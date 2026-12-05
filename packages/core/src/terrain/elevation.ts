@@ -5,7 +5,16 @@ import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
 import type { ResolvedSettings } from "../world/settings";
-import { knownWorld } from "./known-world";
+import {
+  crustDistance,
+  distanceFromSea,
+  fillSmallSeas,
+  labelContinents,
+  seaLevel,
+  straitDistance,
+  type SeaLevel,
+} from "./coastline";
+import { knownWorld, type KnownWorld } from "./known-world";
 import { CRUST_LAND_SHARE, type PlateMap } from "./plates";
 
 const CONTINENTAL_BASE = 0.35;
@@ -41,17 +50,10 @@ const GULF_OCTAVES = 3;
 const GULF_FROM = 0.1;
 const GULF_TO = 0.35;
 /**
- * Enclosed seas smaller than this, km², are filled to their lowest shore: the coast noise leaves
- * pockmarks and lagoon rings, real inland seas are larger.
- */
-const INLAND_SEA_KM2 = 50000;
-/**
  * Continents are kept apart: the crust border stays at least STRAIT_KM (before the coast noise) on
  * its own side of the line halfway between two continents, so the sea between them stays open.
  */
 const STRAIT_KM = 120;
-/** The line between continents is looked for this far from each, km. */
-const STRAIT_REACH = 800;
 /** Extra raw depth of the open ocean: beyond a smoother copy of the frame border, and at the edge. */
 const RIM_DEPTH = 1.2;
 // Interior relief, in shares of maxPeak: uplands and plateaus (noise scale UPLAND_KM) and worn
@@ -146,10 +148,43 @@ export function computeElevation(
   rng: Prng,
 ): Float32Array {
   const n = mesh.cellCount;
+  const isContinental = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    isContinental[c] = plates.plates[plates.plateOf[c]!]!.continental ? 1 : 0;
+  }
+
+  // Plate-boundary relief: boundary types, influence spread inside each plate, uplift, blur.
+  const boundaries = classifyBoundaries(mesh, plates, isContinental);
+  const spread = spreadFromBoundaries(mesh, plates, boundaries);
+  const { uplift, arc } = blurRelief(mesh, s, boundaryRelief(mesh, rng, spread));
+
+  // Continents and the crust border.
+  const world = knownWorld(mesh, s);
+  const owner = labelContinents(mesh, plates, isContinental, world.inKnown);
+  const { crust, nearest, hasBorder } = crustDistance(mesh, owner);
+  const strait = straitDistance(mesh, nearest);
+  const { signed, wobble } = crustBorder(mesh, s, rng, world, owner, crust, strait, hasBorder);
+
+  // Heights, sea level, small seas, interior relief.
+  const raw = rawHeights(mesh, rng, world, signed, wobble, uplift, arc);
+  const level = seaLevel(mesh, raw, s.landFraction * world.area);
+  fillSmallSeas(mesh, raw, level.sea);
+  const inland = distanceFromSea(mesh, raw, level.sea);
+  return finalHeights(mesh, s, rng, raw, level, inland);
+}
+
+interface Boundaries {
+  /** Boundary type of each cell (NONE away from boundaries). */
+  type: Uint8Array;
+  /** Signed convergence speed of the strongest neighbour pair, smoothed along the boundary. */
+  smooth: Float64Array;
+}
+
+/** Boundary cells, their type and their smoothed convergence speed. */
+function classifyBoundaries(mesh: Mesh, plates: PlateMap, isContinental: Uint8Array): Boundaries {
+  const n = mesh.cellCount;
   const { plateOf } = plates;
   const { neighborStart, neighborList } = mesh;
-  const isContinental = new Uint8Array(n);
-  for (let c = 0; c < n; c++) isContinental[c] = plates.plates[plateOf[c]!]!.continental ? 1 : 0;
 
   // Boundary cells: the neighbour pair with the strongest relative motion decides.
   const pair = new Int32Array(n).fill(-1);
@@ -209,8 +244,26 @@ export function computeElevation(
       type[c] = a ? RIFT : RIDGE;
     }
   }
+  return { type, smooth };
+}
 
-  // Dijkstra in km from each plate's boundary cells, inside the plate only.
+/** The boundary each cell inherits its relief from, and how far it lies from it. */
+interface Spread {
+  /** Distance to the boundary cell, km; meaningful where `done` is 1. */
+  dist: Float64Array;
+  /** 1 where a boundary's influence reaches the cell. */
+  done: Uint8Array;
+  /** Smoothed convergence speed and boundary type of that boundary cell. */
+  srcStress: Float64Array;
+  srcType: Uint8Array;
+}
+
+/** Dijkstra in km from each plate's boundary cells, inside the plate only. */
+function spreadFromBoundaries(mesh: Mesh, plates: PlateMap, boundaries: Boundaries): Spread {
+  const n = mesh.cellCount;
+  const { plateOf } = plates;
+  const { neighborStart, neighborList } = mesh;
+  const { type, smooth } = boundaries;
   const heap = new MinHeap(neighborList.length + n);
   const dist = new Float64Array(n).fill(Infinity);
   const srcStress = new Float64Array(n);
@@ -246,13 +299,23 @@ export function computeElevation(
       srcType[c] = type[inherit[c]!]!;
     }
   }
+  return { dist, done, srcStress, srcType };
+}
 
-  // Uplift with a warped distance, then a blur to hide the seams (same width at every world size).
+/** Plate-boundary relief: `uplift` for belts, trenches, rifts and ridges, `arc` for island arcs. */
+interface Relief {
+  uplift: Float64Array;
+  arc: Float64Array;
+}
+
+/** Uplift with a warped distance (not yet blurred). */
+function boundaryRelief(mesh: Mesh, rng: Prng, spread: Spread): Relief {
+  const n = mesh.cellCount;
+  const { dist, done, srcStress, srcType } = spread;
   const warp = createNoise2D(rng.fork("warp"));
-  const islands = createNoise2D(rng.fork("islands"));
   const massif = createNoise2D(rng.fork("massif"));
-  let uplift = new Float64Array(n);
-  let arc = new Float64Array(n);
+  const uplift = new Float64Array(n);
+  const arc = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     if (done[c] === 0) continue;
     const t = srcType[c]!;
@@ -277,9 +340,16 @@ export function computeElevation(
     }
     uplift[c] = value;
   }
-  // Both fields are blurred in the same passes.
-  let spare = new Float64Array(n);
-  let arcSpare = new Float64Array(n);
+  return { uplift, arc };
+}
+
+/** Blur both relief fields in the same passes, to hide the seams (same width at every world size). */
+function blurRelief(mesh: Mesh, s: ResolvedSettings, relief: Relief): Relief {
+  const n = mesh.cellCount;
+  const { neighborStart, neighborList } = mesh;
+  let { uplift, arc } = relief;
+  let spare: Float64Array = new Float64Array(n);
+  let arcSpare: Float64Array = new Float64Array(n);
   const blurRatio = (2 * UPLIFT_BLUR_KM) / s.spacing;
   const blurPasses = Math.ceil(blurRatio * blurRatio);
   for (let pass = 0; pass < blurPasses; pass++) {
@@ -303,115 +373,34 @@ export function computeElevation(
     [uplift, spare] = [spare, uplift];
     [arc, arcSpare] = [arcSpare, arc];
   }
+  return { uplift, arc };
+}
 
-  // Continents: groups of adjacent continental plates (plates.ts keeps different continents from
-  // sharing a plate boundary).
-  const plateCount = plates.plates.length;
-  const parent = new Int32Array(plateCount);
-  for (let p = 0; p < plateCount; p++) parent[p] = p;
-  const root = (p: number): number => {
-    let r = p;
-    while (parent[r] !== r) r = parent[r]!;
-    return r;
-  };
-  for (let c = 0; c < n; c++) {
-    if (isContinental[c] === 0) continue;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (isContinental[nb] === 1) {
-        const a = root(plateOf[c]!);
-        const b = root(plateOf[nb]!);
-        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-      }
-    }
-  }
-
-  // Continental crust inside the known world, labelled by continent; the frame cuts the rest.
-  const world = knownWorld(mesh, s);
-  const { inside } = world;
-  const owner = new Int32Array(n).fill(-1);
-  for (let c = 0; c < n; c++) {
-    if (isContinental[c] === 1 && world.inKnown[c] === 1) owner[c] = root(plateOf[c]!);
-  }
-
-  // Crust: signed distance to the continental/oceanic border, perturbed, then smoothed into a base.
-  // Each cell also learns which continent's border is nearest.
-  const crust = new Float64Array(n).fill(Infinity);
-  const nearest = new Int32Array(n).fill(-1);
-  const crustDone = new Uint8Array(n);
-  heap.clear();
-  for (let c = 0; c < n; c++) {
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (owner[nb]! >= 0 !== owner[c]! >= 0) {
-        const o = owner[c]! >= 0 ? owner[c]! : owner[nb]!;
-        if (crust[c] !== 0 || o < nearest[c]!) nearest[c] = o;
-        crust[c] = 0;
-      }
-    }
-    if (crust[c] === 0) heap.push(0, c);
-  }
-  const hasBorder = heap.size > 0;
-  while (heap.size > 0) {
-    const c = heap.peekValue();
-    const d = heap.peekKey();
-    heap.pop();
-    if (crustDone[c] === 1) continue;
-    crustDone[c] = 1;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (crustDone[nb] === 1) continue;
-      const nd = d + mesh.distance(c, nb);
-      if (nd < crust[nb]!) {
-        crust[nb] = nd;
-        nearest[nb] = nearest[c]!;
-        heap.push(nd, nb);
-      }
-    }
-  }
-  // Continental cells belong to their own continent.
-  for (let c = 0; c < n; c++) if (owner[c]! >= 0) nearest[c] = owner[c]!;
-
-  // Straits: distance to the line halfway between two continents (where the nearest continent
-  // changes), out to STRAIT_REACH.
-  const strait = new Float64Array(n).fill(Infinity);
-  heap.clear();
-  for (let c = 0; c < n; c++) {
-    if (nearest[c]! < 0) continue;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (nearest[nb]! >= 0 && nearest[nb] !== nearest[c]) {
-        const half = 0.5 * mesh.distance(c, nb);
-        if (half < strait[c]!) strait[c] = half;
-      }
-    }
-    if (strait[c]! < Infinity) heap.push(strait[c]!, c);
-  }
-  while (heap.size > 0) {
-    const c = heap.peekValue();
-    const d = heap.peekKey();
-    heap.pop();
-    if (d > strait[c]!) continue;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      const nd = d + mesh.distance(c, nb);
-      if (nd < strait[nb]! && nd <= STRAIT_REACH) {
-        strait[nb] = nd;
-        heap.push(nd, nb);
-      }
-    }
-  }
-
+/**
+ * Signed distance to the crust border, km, positive on continental crust, with the coast noise
+ * (which also cuts gulfs and inland seas into the continents, never outward) and the border moved
+ * so that the known world holds the continental crust the land needs. `wobble` is the coast noise
+ * alone.
+ *
+ * Land is built from continental crust: inside the known world, continental crust covers
+ * landFraction / CRUST_LAND_SHARE of the known world's area, so the sea floods about a fifth of it
+ * as shelf and the coast runs through the continental margin, never across the ocean floor. The
+ * border is moved (within CRUST_SHIFT) to the area quantile that gives that. Straits between
+ * continents do not move with it.
+ */
+function crustBorder(
+  mesh: Mesh,
+  s: ResolvedSettings,
+  rng: Prng,
+  world: KnownWorld,
+  owner: Int32Array,
+  crust: Float64Array,
+  strait: Float64Array,
+  hasBorder: boolean,
+): { signed: Float64Array; wobble: Float64Array } {
+  const n = mesh.cellCount;
   const coast = createNoise2D(rng.fork("coast"));
-  const detail = createNoise2D(rng.fork("detail"));
-  const ridges = createNoise2D(rng.fork("ridges"));
-  const ridgeWarp = createNoise2D(rng.fork("ridgewarp"));
-  const edge = createNoise2D(rng.fork("edge"));
   const gulfs = createNoise2D(rng.fork("gulfs"));
-  const rim = RIM * Math.min(mesh.width, mesh.height);
-
-  // Signed distance to the crust border, km, positive on continental crust; then the coast noise,
-  // which also cuts gulfs and inland seas into the continents (never outward).
   const signed = new Float64Array(n);
   const wobble = new Float64Array(n);
   for (let c = 0; c < n; c++) {
@@ -432,11 +421,6 @@ export function computeElevation(
     }
   }
 
-  // Land is built from continental crust: inside the known world, continental crust covers
-  // landFraction / CRUST_LAND_SHARE of the known world's area, so the sea floods about a fifth of it
-  // as shelf and the coast runs through the continental margin, never across the ocean floor. The
-  // border is moved (within CRUST_SHIFT) to the area quantile that gives that. Straits between
-  // continents do not move with it.
   if (hasBorder) {
     const knownCells: number[] = [];
     for (let c = 0; c < n; c++) if (world.inKnown[c] === 1) knownCells.push(c);
@@ -456,6 +440,27 @@ export function computeElevation(
       signed[c] = Math.min(signed[c]! - wobble[c]! + shift, strait[c]! - STRAIT_KM) + wobble[c]!;
     }
   }
+  return { signed, wobble };
+}
+
+/** Raw heights, before the sea level maps them to metres: crust base, relief, noise and the frame. */
+function rawHeights(
+  mesh: Mesh,
+  rng: Prng,
+  world: KnownWorld,
+  signed: Float64Array,
+  wobble: Float64Array,
+  uplift: Float64Array,
+  arc: Float64Array,
+): Float64Array {
+  const n = mesh.cellCount;
+  const { inside } = world;
+  const islands = createNoise2D(rng.fork("islands"));
+  const detail = createNoise2D(rng.fork("detail"));
+  const ridges = createNoise2D(rng.fork("ridges"));
+  const ridgeWarp = createNoise2D(rng.fork("ridgewarp"));
+  const edge = createNoise2D(rng.fork("edge"));
+  const rim = RIM * Math.min(mesh.width, mesh.height);
   const raw = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     const x = mesh.x[c]!;
@@ -492,103 +497,25 @@ export function computeElevation(
       );
     raw[c] = h;
   }
+  return raw;
+}
 
-  // Sea level: the area-weighted quantile of the raw height that leaves landFraction of the known
-  // world's area above it.
-  const order = new Uint32Array(n);
-  let lo = Infinity;
-  let hi = -Infinity;
-  let totalArea = 0;
-  for (let c = 0; c < n; c++) {
-    order[c] = c;
-    totalArea += mesh.area[c]!;
-    if (raw[c]! < lo) lo = raw[c]!;
-    if (raw[c]! > hi) hi = raw[c]!;
-  }
-  order.sort((a, b) => raw[a]! - raw[b]! || a - b);
-  const target = totalArea - s.landFraction * world.area;
-  let acc = 0;
-  let sea = raw[order[n - 1]!]!;
-  for (let i = 0; i < n; i++) {
-    acc += mesh.area[order[i]!]!;
-    if (acc >= target) {
-      sea = raw[order[i]!]!;
-      break;
-    }
-  }
-
-  // Small enclosed seas (sea cut off from the open ocean, under INLAND_SEA_KM2) become low land at
-  // the height of their lowest shore, so coasts have no pockmarks or lagoon rings; larger ones stay
-  // as inland seas.
-  const reached = new Uint8Array(n);
-  const stack: number[] = [];
-  for (let c = 0; c < n; c++) {
-    if (mesh.isMapEdge[c] === 1 && raw[c]! < sea) {
-      reached[c] = 1;
-      stack.push(c);
-    }
-  }
-  while (stack.length > 0) {
-    const c = stack.pop()!;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (reached[nb] === 0 && raw[nb]! < sea) {
-        reached[nb] = 1;
-        stack.push(nb);
-      }
-    }
-  }
-  for (let start = 0; start < n; start++) {
-    if (reached[start] === 1 || raw[start]! >= sea) continue;
-    const pocket = [start];
-    reached[start] = 1;
-    let area = 0;
-    let shore = Infinity;
-    for (let i = 0; i < pocket.length; i++) {
-      const c = pocket[i]!;
-      area += mesh.area[c]!;
-      for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-        const nb = neighborList[k]!;
-        if (raw[nb]! >= sea) {
-          if (raw[nb]! < shore) shore = raw[nb]!;
-        } else if (reached[nb] === 0) {
-          reached[nb] = 1;
-          pocket.push(nb);
-        }
-      }
-    }
-    if (area < INLAND_SEA_KM2) for (const c of pocket) raw[c] = shore;
-  }
-
-  // Distance from the sea over land, km, so inland relief can fade out towards the coast.
-  const inland = new Float64Array(n).fill(Infinity);
-  heap.clear();
-  for (let c = 0; c < n; c++) {
-    if (raw[c]! >= sea) continue;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      if (raw[neighborList[k]!]! >= sea) {
-        inland[c] = 0;
-        heap.push(0, c);
-        break;
-      }
-    }
-  }
-  while (heap.size > 0) {
-    const c = heap.peekValue();
-    const d = heap.peekKey();
-    heap.pop();
-    if (d > inland[c]!) continue;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (raw[nb]! < sea) continue;
-      const nd = d + mesh.distance(c, nb);
-      if (nd < inland[nb]!) {
-        inland[nb] = nd;
-        heap.push(nd, nb);
-      }
-    }
-  }
-
+/**
+ * Metres from raw heights: land above `sea` is mapped to [0, maxPeak] and the sea floor to
+ * [-maxDepth, 0]. Interior relief goes on top: broad uplands and plateaus with worn hills, fading
+ * out towards the coast (`inland`, km from the sea) and towards the peaks (so it never lifts land
+ * above maxPeak). It is added after sea level is set, so it never moves a coast.
+ */
+function finalHeights(
+  mesh: Mesh,
+  s: ResolvedSettings,
+  rng: Prng,
+  raw: Float64Array,
+  level: SeaLevel,
+  inland: Float64Array,
+): Float32Array {
+  const n = mesh.cellCount;
+  const { sea, lo, hi } = level;
   const upland = createNoise2D(rng.fork("upland"));
   const hills = createNoise2D(rng.fork("hills"));
   const landSpan = hi - sea;
@@ -599,9 +526,6 @@ export function computeElevation(
     let e: number;
     if (h >= sea) {
       const t = landSpan > 0 ? dpow((h - sea) / landSpan, 1.6) : 0;
-      // Interior relief on top: broad uplands and plateaus with worn hills, fading out towards
-      // the coast and towards the peaks (so it never lifts land above maxPeak). It is added
-      // after sea level is set, so it never moves a coast.
       const x = mesh.x[c]!;
       const y = mesh.y[c]!;
       const plateau = smoothstep(-0.1, 0.3, fbm(upland, x / UPLAND_KM, y / UPLAND_KM, 4));
