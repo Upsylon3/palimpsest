@@ -10,6 +10,25 @@ import type { PlateMap } from "./plates";
 const CONTINENTAL_BASE = 0.35;
 const OCEANIC_BASE = -0.45;
 const EDGE_FORCE_M = -50;
+
+// The open-ocean frame along the map edges, in shares of min(width, height). Its inner border lies
+// FRAME_WIDTH from the edge plus FRAME_WANDER times a noise of scale FRAME_SCALE: steep enough that
+// coasts along it bend into capes and gulfs instead of following the edge. Where that would come
+// closer than FRAME_MIN it is reflected back (smoothly, over FRAME_SOFT), so the border touches the
+// minimum only at points and never runs along it. The wander tapers off from FRAME_WIDTH to 2.5
+// FRAME_WIDTH from the edge, so the frame cannot open pockets of open ocean deep inside a continent.
+// Corners are rounded with radius FRAME_CORNER. The frame acts as one more crust border, and the sea
+// floor drops by FRAME_DROP within RIM beyond it.
+const FRAME_WIDTH = 0.09;
+const FRAME_WANDER = 0.3;
+const FRAME_SCALE = 0.1;
+const FRAME_MIN = 0.04;
+const FRAME_SOFT = 0.005;
+const FRAME_CORNER = 0.4;
+const FRAME_DROP = 0.35;
+const RIM = 0.03;
+/** Extra raw depth of the open ocean: beyond a smoother copy of the frame border, and at the edge. */
+const RIM_DEPTH = 1.2;
 const STRESS_SMOOTHING_PASSES = 12;
 /** The uplift field is blurred to about this standard deviation, km. */
 const UPLIFT_BLUR_KM = 40;
@@ -32,6 +51,12 @@ const CUTOFF_LENGTHS = 4;
 const SPREAD_LIMIT = 1000;
 const CUTOFF_FLOOR = dexp(-CUTOFF_LENGTHS);
 
+/** Frame width from its unbounded value, both in shares of min(width, height): reflected at FRAME_MIN. */
+function frameWidth(w: number): number {
+  const below = w - FRAME_MIN;
+  return FRAME_MIN - FRAME_SOFT + Math.sqrt(below * below + FRAME_SOFT * FRAME_SOFT);
+}
+
 function smoothstep(e0: number, e1: number, v: number): number {
   const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -40,9 +65,11 @@ function smoothstep(e0: number, e1: number, v: number): number {
 /**
  * Elevation in metres (sea level 0) for every cell. Plate boundaries push the
  * terrain up or down by type (mountain belts, trenches, island arcs, rifts,
- * ridges), a warped crust border shapes the coasts, noise adds detail, the map
- * edge slopes into open ocean, and the result is mapped so that `landFraction`
- * of the area is above sea level.
+ * ridges), a warped crust border shapes the coasts, noise adds detail, and the
+ * result is mapped so that `landFraction` of the area is above sea level. The
+ * map edges are open ocean: a strongly warped frame along them is one more
+ * crust border, so continents that reach it end in capes and gulfs instead of
+ * being cut along the edge.
  */
 export function computeElevation(
   mesh: Mesh,
@@ -223,29 +250,64 @@ export function computeElevation(
   const ridges = createNoise2D(rng.fork("ridges"));
   const ridgeWarp = createNoise2D(rng.fork("ridgewarp"));
   const edge = createNoise2D(rng.fork("edge"));
-  const margin = 0.12 * Math.min(mesh.width, mesh.height);
+  const frame = createNoise2D(rng.fork("frame"));
+  const side = Math.min(mesh.width, mesh.height);
+  const corner = FRAME_CORNER * side;
+  const frameScale = FRAME_SCALE * side;
+  const rim = RIM * side;
+
+  // Signed distances, km: to the crust border (perturbed, positive on continental crust) and to
+  // the frame's inner border (positive inside the known world).
+  const signed = new Float64Array(n);
+  const inside = new Float64Array(n);
+  const dFrame = new Float64Array(n);
+  const taper = new Float64Array(n);
+  let totalArea = 0;
+  for (let c = 0; c < n; c++) {
+    const x = mesh.x[c]!;
+    const y = mesh.y[c]!;
+    totalArea += mesh.area[c]!;
+    // Distance to the map edge, with corners rounded (constant beyond `corner`).
+    const fx = Math.max(0, corner - x, x - (mesh.width - corner));
+    const fy = Math.max(0, corner - y, y - (mesh.height - corner));
+    const d = corner - Math.sqrt(fx * fx + fy * fy);
+    const t = FRAME_WANDER * (1 - smoothstep(FRAME_WIDTH * side, 2.5 * FRAME_WIDTH * side, d));
+    dFrame[c] = d;
+    taper[c] = t;
+    inside[c] =
+      d - side * frameWidth(FRAME_WIDTH + t * fbm(frame, x / frameScale, y / frameScale, 4));
+    if (hasBorder) {
+      signed[c] =
+        (isContinental[c] === 1 ? crust[c]! : -crust[c]!) + 220 * fbm(coast, x / 700, y / 700, 5);
+    } else {
+      signed[c] = isContinental[c] === 1 ? Infinity : -Infinity;
+    }
+  }
+
   const raw = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     const x = mesh.x[c]!;
     const y = mesh.y[c]!;
-    let base: number;
-    if (hasBorder) {
-      const signed = isContinental[c] === 1 ? crust[c]! : -crust[c]!;
-      const ds = signed + 220 * fbm(coast, x / 700, y / 700, 5);
-      base = OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(-180, 180, ds);
-    } else {
-      base = isContinental[c] === 1 ? CONTINENTAL_BASE : OCEANIC_BASE;
-    }
-    const u = uplift[c]!;
+    const ds = Math.min(signed[c]!, inside[c]!);
+    const base = OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(-180, 180, ds);
+    // Plate-boundary relief fades out before the frame, so ranges end in capes, not at the rim.
+    const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
     let h = base + u + 0.25 * fbm(detail, x / 600, y / 600, 7);
     if (u > 0) {
       const rx = x / 300 + 0.6 * fbm(ridgeWarp, x / 250, y / 250, 3);
       const ry = y / 300 + 0.6 * fbm(ridgeWarp, x / 250 + 31.7, y / 250 + 47.3, 3);
       h += 0.5 * u * smoothstep(-0.2, 0.2, base) * ridged(ridges, rx, ry, 4);
     }
-    const dEdge = Math.min(x, mesh.width - x, y, mesh.height - y);
-    const de = dEdge + 0.5 * margin * fbm(edge, x / 500, y / 500, 4);
-    h -= 1.6 * (1 - smoothstep(0, margin, de));
+    // Beyond the frame border the floor drops, so a low sea level cannot bring land towards the
+    // edge; the open ocean deepens outward from a smoother copy of the border (no isolated deeps in
+    // the shelf), and always within RIM of the edge.
+    const smoothFrame =
+      side * frameWidth(FRAME_WIDTH + taper[c]! * fbm(frame, x / frameScale, y / frameScale, 2));
+    const rimEdge = dFrame[c]! + 0.5 * rim * fbm(edge, x / 500, y / 500, 4);
+    h -= FRAME_DROP * smoothstep(0, rim, -inside[c]!);
+    h -=
+      RIM_DEPTH *
+      Math.max(smoothstep(0, 3 * rim, smoothFrame - dFrame[c]!), 1 - smoothstep(0, rim, rimEdge));
     raw[c] = h;
   }
 
@@ -253,10 +315,8 @@ export function computeElevation(
   const order = new Uint32Array(n);
   let lo = Infinity;
   let hi = -Infinity;
-  let totalArea = 0;
   for (let c = 0; c < n; c++) {
     order[c] = c;
-    totalArea += mesh.area[c]!;
     if (raw[c]! < lo) lo = raw[c]!;
     if (raw[c]! > hi) hi = raw[c]!;
   }

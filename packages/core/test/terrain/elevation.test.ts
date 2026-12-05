@@ -7,7 +7,7 @@ import { assignPlates } from "../../src/terrain/plates";
 import type { PlateMap } from "../../src/terrain/plates";
 import { computeElevation } from "../../src/terrain/elevation";
 import { SIZE_TABLE, resolveSettings } from "../../src/world/settings";
-import type { ResolvedSettings } from "../../src/world/settings";
+import type { ResolvedSettings, WorldSize } from "../../src/world/settings";
 import { tinyMesh } from "../fixtures/synthetic";
 
 interface Built {
@@ -17,23 +17,122 @@ interface Built {
   elevation: Float32Array;
 }
 
-function build(seed: string): Built {
-  const s = resolveSettings({ seed, size: "tiny" });
+function build(seed: string, size: WorldSize = "tiny"): Built {
+  const s = resolveSettings({ seed, size });
   const streams = createStreams(seed);
-  const mesh = createFlatMesh(SIZE_TABLE.tiny, streams("mesh"));
+  const mesh = createFlatMesh(SIZE_TABLE[size], streams("mesh"));
   const plates = assignPlates(mesh, s, streams("plates"));
   const elevation = computeElevation(mesh, plates, s, streams("elevation"));
   return { s, mesh, plates, elevation };
 }
 
 const cache = new Map<string, Built>();
-function built(seed: string): Built {
-  let b = cache.get(seed);
+function built(seed: string, size: WorldSize = "tiny"): Built {
+  const key = `${size}/${seed}`;
+  let b = cache.get(key);
   if (!b) {
-    b = build(seed);
-    cache.set(seed, b);
+    b = build(seed, size);
+    cache.set(key, b);
   }
   return b;
+}
+
+/** One map side: its length, a cell's distance to it and a cell's coordinate along it, km. */
+interface Side {
+  length: number;
+  dist: (c: number) => number;
+  along: (c: number) => number;
+}
+
+function mapSides(mesh: Mesh): Side[] {
+  return [
+    { length: mesh.height, dist: (c) => mesh.x[c]!, along: (c) => mesh.y[c]! },
+    { length: mesh.height, dist: (c) => mesh.width - mesh.x[c]!, along: (c) => mesh.y[c]! },
+    { length: mesh.width, dist: (c) => mesh.y[c]!, along: (c) => mesh.x[c]! },
+    { length: mesh.width, dist: (c) => mesh.height - mesh.y[c]!, along: (c) => mesh.x[c]! },
+  ];
+}
+
+/**
+ * Longest stretch of coast that keeps a constant distance to a map side, km: coast cells within
+ * 0.25 min(width, height) of a side, binned by that distance in bins 2 spacing wide, their positions
+ * along the side merged into runs with gaps of at most 2 spacing.
+ */
+function frameHugging(b: Built): number {
+  const { mesh, elevation, s } = b;
+  const band = 0.25 * Math.min(mesh.width, mesh.height);
+  const step = 2 * s.spacing;
+  const coast: number[] = [];
+  for (let c = 0; c < mesh.cellCount; c++) {
+    if (elevation[c]! < 0) continue;
+    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+      if (elevation[mesh.neighborList[k]!]! < 0) {
+        coast.push(c);
+        break;
+      }
+    }
+  }
+  let longest = 0;
+  for (const side of mapSides(mesh)) {
+    const bins = new Map<number, number[]>();
+    for (const c of coast) {
+      const d = side.dist(c);
+      if (d > band) continue;
+      const key = Math.floor(d / step);
+      const list = bins.get(key) ?? [];
+      list.push(side.along(c));
+      bins.set(key, list);
+    }
+    for (const list of bins.values()) {
+      list.sort((p, q) => p - q);
+      let start = list[0]!;
+      for (let i = 1; i <= list.length; i++) {
+        if (i === list.length || list[i]! - list[i - 1]! > step) {
+          longest = Math.max(longest, list[i - 1]! - start);
+          if (i < list.length) start = list[i]!;
+        }
+      }
+    }
+  }
+  return longest;
+}
+
+/**
+ * Longest stretch of a map side along which the land closest to that side stays within a strip
+ * `strip` km wide, km: the side is cut into columns 2 spacing wide; a column counts if it has land
+ * within 0.25 min(width, height) of the side. Catches coasts that run along the edge at a distance
+ * that wanders a little, which the binned measure above splits into short runs.
+ */
+function frameStrip(b: Built, strip: number): number {
+  const { mesh, elevation, s } = b;
+  const band = 0.25 * Math.min(mesh.width, mesh.height);
+  const step = 2 * s.spacing;
+  let longest = 0;
+  for (const side of mapSides(mesh)) {
+    const columns = Math.ceil(side.length / step);
+    const outer = new Float64Array(columns).fill(Infinity);
+    for (let c = 0; c < mesh.cellCount; c++) {
+      if (elevation[c]! < 0) continue;
+      const d = side.dist(c);
+      if (d > band) continue;
+      const k = Math.min(columns - 1, Math.floor(side.along(c) / step));
+      outer[k] = Math.min(outer[k]!, d);
+    }
+    for (let i = 0; i < columns; i++) {
+      if (outer[i] === Infinity) continue;
+      let lo = outer[i]!;
+      let hi = outer[i]!;
+      let j = i + 1;
+      while (j < columns && outer[j] !== Infinity) {
+        lo = Math.min(lo, outer[j]!);
+        hi = Math.max(hi, outer[j]!);
+        if (hi - lo > strip) break;
+        j++;
+      }
+      longest = Math.max(longest, (j - i) * step);
+    }
+  }
+  return longest;
 }
 
 function landShare(b: Built): number {
@@ -179,18 +278,27 @@ describe("elevation", () => {
 
   it("keeps neighbouring land cells smooth (standard)", () => {
     // First version: 1417 m; second: 592 m; v3: 278 m; current: 311 m. Threshold: 1.5 x current.
-    const seed = "palimpsest";
-    const s = resolveSettings({ seed, size: "standard" });
-    const streams = createStreams(seed);
-    const mesh = createFlatMesh(SIZE_TABLE.standard, streams("mesh"));
-    const plates = assignPlates(mesh, s, streams("plates"));
-    const elevation = computeElevation(mesh, plates, s, streams("elevation"));
-    expect(landStepP99({ s, mesh, plates, elevation })).toBeLessThan(467);
+    expect(landStepP99(built("palimpsest", "standard"))).toBeLessThan(467);
   });
+
+  for (const seed of ["palimpsest", "a"]) {
+    it(`keeps coasts off the map frame (standard, seed ${seed})`, () => {
+      // Before the open-ocean frame (coasts cut along the edge falloff): binned runs 314 and 258 km,
+      // strip runs 1800 and 1710 km; with it: 309 and 223 km, 420 and 600 km.
+      const b = built(seed, "standard");
+      const hugging = frameHugging(b);
+      const strip = frameStrip(b, 100);
+      console.info(
+        `frame seed ${seed}: binned ${hugging.toFixed(0)} km, strip ${strip.toFixed(0)} km`,
+      );
+      expect(hugging).toBeLessThan(450);
+      expect(strip).toBeLessThan(900);
+    });
+  }
 
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
     const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("cfd42a6dfb0c01c4a4d4a7f3c30cd93b");
+    expect(d).toBe("b8d296871abf31877b9ab5d00c8f73ff");
   });
 });
