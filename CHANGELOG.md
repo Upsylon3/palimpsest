@@ -13,6 +13,7 @@ All notable changes to Palimpsest are documented here. The format follows
   seed gives the same world in every browser.
 - Named random streams and a stable hasher for world digests.
 - Seeded gradient noise with fractal and ridged sums.
+- The cell mesh: clipped Voronoi cells over a jittered hex lattice.
 
 ### Fixed
 

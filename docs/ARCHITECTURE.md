@@ -16,3 +16,13 @@ The design is in [design/2026-12-05-palimpsest-design.md](design/2026-12-05-pali
 - ESLint with the determinism restrictions for `packages/core/src`; Prettier for formatting.
 - Vitest with one project per workspace.
 - GitHub Actions: `ci.yml` (lint, typecheck, test, build), `conventions.yml` (commit, branch and PR title rules, release metadata) and `release.yml` (tagged releases, deployment to Pages).
+
+## Core building blocks
+
+These live in `packages/core/src` and are the base every generation step builds on.
+
+- **Deterministic math** (`math/dmath.ts`). `Math.sin`, `cos`, `atan2`, `exp`, `log`, `pow` and friends may differ in the last bit between JavaScript engines, which would give a different world for the same seed. `dsin`, `dcos`, `datan2`, `dexp`, `dlog` and `dpow` use only `+ - * /` and `Math.sqrt`, so they are bit-identical everywhere. ESLint bans the platform versions, `**`, clocks and `crypto` in `packages/core/src`.
+- **Random streams and hashing** (`rng/`, `hash.ts`). `createStreams(seed)` returns named, independent seeded streams (`streams("mesh")`), so adding a draw to one step never shifts another. `Hasher` produces the stable digests used to compare worlds.
+- **Gradient noise** (`noise/`). Seeded 2D gradient noise with fractal (`fbm`) and ridged sums.
+- **Cell mesh** (`geometry/`). `createFlatMesh` builds irregular cells: a jittered hex lattice, a Delaunay triangulation, and Voronoi polygons clipped to the map rectangle. Ghost points one spacing outside the map keep the edge cells bounded and are not cells. Everything is stored in typed arrays: adjacency in CSR form (`neighborStart`, `neighborList`), polygons in CSR form (`polygonStart`, `polygonX`, `polygonY`, counter-clockwise), plus `area` and `isMapEdge`. `cellAt(x, y)` returns the exact nearest cell through a bucket grid, or -1 outside the map. For a worker transfer, `meshToData` yields a plain object of arrays and `meshFromData` rebuilds the methods and the spatial index around the same arrays. Later steps use only the `Mesh` interface and never assume a rectangle, so a spherical mesh can replace the flat one later.
+- **Vendored Delaunator** (`vendor/delaunator.ts`). The npm package calls `Math.pow` (to write 2^-52), which the determinism rule bans, so the triangulation code is vendored as TypeScript with that constant written out. It keeps its ISC licence notice. The exact-arithmetic predicates still come from the `robust-predicates` package, which uses none of the banned functions.
