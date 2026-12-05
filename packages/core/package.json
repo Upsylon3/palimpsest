@@ -7,5 +7,11 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "robust-predicates": "^3.0.3"
+  },
+  "devDependencies": {
+    "delaunator": "^5.1.0"
   }
 }

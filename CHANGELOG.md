@@ -7,6 +7,14 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Deterministic math functions (`sin`, `cos`, `atan2`, `exp`, `log`, `pow`) so the same
+  seed gives the same world in every browser.
+- Named random streams and a stable hasher for world digests.
+- Seeded gradient noise with fractal and ridged sums.
+- The cell mesh: clipped Voronoi cells over a jittered hex lattice.
+
 ### Fixed
 
 - The conventions check no longer fails on the first push to a branch.
