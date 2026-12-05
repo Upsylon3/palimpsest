@@ -46,7 +46,7 @@ export function classifyBiome(t: number, p: number, elevation: number, wet: bool
 }
 
 /** A land cell is wet when it carries a river's worth of water on flat ground in a wet climate. */
-function isWet(
+export function isWet(
   mesh: Mesh,
   elevation: Float32Array,
   precipitation: Float32Array,
