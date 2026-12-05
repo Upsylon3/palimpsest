@@ -42,14 +42,33 @@ const ISLAND_ARC = 4;
 const RIFT = 5;
 const RIDGE = 6;
 
-const AMPLITUDE = [0, 1.0, 0.6, -0.3, 0.8, -0.25, 0.15];
-/** E-folding length, km. */
-const LENGTH = [1, 250, 150, 100, 150, 150, 200];
+/** Trenches, arcs, rifts and ridges: amplitude and e-folding length (km) of an exponential falloff. */
+const AMPLITUDE = [0, 0, 0, -0.3, 0.8, -0.25, 0.15];
+const LENGTH = [1, 1, 1, 100, 150, 150, 200];
+// Mountain belts (continent collisions, and the land side of ocean-continent boundaries): a narrow
+// crest, a Gaussian of half-width CREST_WIDTH km centred CREST_OFFSET km inland of the boundary,
+// over a broad, lower belt of hills falling off exponentially (BELT_LENGTH km) on both sides of it.
+const CREST = [0, 1.0, 0.8, 0, 0, 0, 0];
+const CREST_OFFSET = [0, 0, 110, 0, 0, 0, 0];
+const CREST_WIDTH = [1, 80, 70, 1, 1, 1, 1];
+const BELT = [0, 0.3, 0.25, 0, 0, 0, 0];
+const BELT_LENGTH = [1, 250, 200, 1, 1, 1, 1];
+/**
+ * Mountain belts saturate with the convergence speed v as v (1 + STRESS_HALF) / (v + STRESS_HALF):
+ * full height at speed 1, and still most of it at slow boundaries, so a range keeps its height
+ * along the boundary instead of peaking where the plates meet fastest.
+ */
+const STRESS_HALF = 0.25;
 /** Influence reaches zero at this many e-folding lengths of its own type. */
 const CUTOFF_LENGTHS = 4;
 /** No influence is spread further than this, km (four times the longest length). */
 const SPREAD_LIMIT = 1000;
 const CUTOFF_FLOOR = dexp(-CUTOFF_LENGTHS);
+
+/** Exponential falloff with e-folding length `length`, reaching zero at CUTOFF_LENGTHS lengths. */
+function falloff(d: number, length: number): number {
+  return Math.max(0, (dexp(-d / length) - CUTOFF_FLOOR) / (1 - CUTOFF_FLOOR));
+}
 
 /** Frame width from its unbounded value, both in shares of min(width, height): reflected at FRAME_MIN. */
 function frameWidth(w: number): number {
@@ -182,14 +201,26 @@ export function computeElevation(
   // Uplift with a warped distance, then a blur to hide the seams (same width at every world size).
   const warp = createNoise2D(rng.fork("warp"));
   const islands = createNoise2D(rng.fork("islands"));
+  const massif = createNoise2D(rng.fork("massif"));
   let uplift = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     if (done[c] === 0) continue;
     const t = srcType[c]!;
     const w = 1 + 0.35 * fbm(warp, mesh.x[c]! / 400, mesh.y[c]! / 400, 3);
     const dw = Math.max(0, dist[c]! * w);
-    const falloff = Math.max(0, (dexp(-dw / LENGTH[t]!) - CUTOFF_FLOOR) / (1 - CUTOFF_FLOOR));
-    let value = AMPLITUDE[t]! * Math.abs(srcStress[c]!) * falloff;
+    const strength = Math.abs(srcStress[c]!);
+    let value: number;
+    if (t === CONTINENT_COLLISION || t === OCEAN_CONTINENT_LAND) {
+      const off = dw - CREST_OFFSET[t]!;
+      const q = off / CREST_WIDTH[t]!;
+      // Peaks and saddles along the crest.
+      const along = 0.7 + 0.6 * fbm(massif, mesh.x[c]! / 350, mesh.y[c]! / 350, 3);
+      const height =
+        CREST[t]! * along * dexp(-q * q) + BELT[t]! * falloff(Math.abs(off), BELT_LENGTH[t]!);
+      value = ((strength * (1 + STRESS_HALF)) / (strength + STRESS_HALF)) * height;
+    } else {
+      value = AMPLITUDE[t]! * strength * falloff(dw, LENGTH[t]!);
+    }
     // Island arcs break into chains of separate islands.
     if (t === ISLAND_ARC) {
       value *= 0.6 + 0.8 * Math.max(0, fbm(islands, mesh.x[c]! / 120, mesh.y[c]! / 120, 3));
@@ -294,9 +325,9 @@ export function computeElevation(
     const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
     let h = base + u + 0.25 * fbm(detail, x / 600, y / 600, 7);
     if (u > 0) {
-      const rx = x / 300 + 0.6 * fbm(ridgeWarp, x / 250, y / 250, 3);
-      const ry = y / 300 + 0.6 * fbm(ridgeWarp, x / 250 + 31.7, y / 250 + 47.3, 3);
-      h += 0.5 * u * smoothstep(-0.2, 0.2, base) * ridged(ridges, rx, ry, 4);
+      const rx = x / 150 + 0.6 * fbm(ridgeWarp, x / 150, y / 150, 3);
+      const ry = y / 150 + 0.6 * fbm(ridgeWarp, x / 150 + 31.7, y / 150 + 47.3, 3);
+      h += 0.8 * u * smoothstep(-0.2, 0.2, base) * ridged(ridges, rx, ry, 5);
     }
     // Beyond the frame border the floor drops, so a low sea level cannot bring land towards the
     // edge; the open ocean deepens outward from a smoother copy of the border (no isolated deeps in

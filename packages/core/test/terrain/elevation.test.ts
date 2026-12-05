@@ -161,6 +161,73 @@ function landStepP99(b: Built): number {
   return steps[Math.floor(0.99 * (steps.length - 1))]!;
 }
 
+/** Connected sets of cells where `inSet` holds, each listed from its lowest cell index. */
+function components(mesh: Mesh, inSet: (c: number) => boolean): number[][] {
+  const seen = new Uint8Array(mesh.cellCount);
+  const out: number[][] = [];
+  for (let start = 0; start < mesh.cellCount; start++) {
+    if (seen[start] === 1 || !inSet(start)) continue;
+    const comp = [start];
+    seen[start] = 1;
+    for (let i = 0; i < comp.length; i++) {
+      const c = comp[i]!;
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        const nb = mesh.neighborList[k]!;
+        if (seen[nb] === 0 && inSet(nb)) {
+          seen[nb] = 1;
+          comp.push(nb);
+        }
+      }
+    }
+    out.push(comp);
+  }
+  return out;
+}
+
+/**
+ * Elongation of each mountain region (connected land at or above 0.35 maxPeak, at least 15 cells):
+ * the square root of the ratio of the principal variances of its area-weighted cell positions.
+ * Sorted ascending.
+ */
+function rangeElongations(b: Built): number[] {
+  const { mesh, elevation, s } = b;
+  const threshold = 0.35 * s.maxPeak;
+  const out: number[] = [];
+  for (const region of components(mesh, (c) => elevation[c]! >= threshold)) {
+    if (region.length < 15) continue;
+    let area = 0;
+    let mx = 0;
+    let my = 0;
+    for (const c of region) {
+      area += mesh.area[c]!;
+      mx += mesh.area[c]! * mesh.x[c]!;
+      my += mesh.area[c]! * mesh.y[c]!;
+    }
+    mx /= area;
+    my /= area;
+    let sxx = 0;
+    let syy = 0;
+    let sxy = 0;
+    for (const c of region) {
+      const dx = mesh.x[c]! - mx;
+      const dy = mesh.y[c]! - my;
+      sxx += mesh.area[c]! * dx * dx;
+      syy += mesh.area[c]! * dy * dy;
+      sxy += mesh.area[c]! * dx * dy;
+    }
+    const mean = (sxx + syy) / 2;
+    const half = (sxx - syy) / 2;
+    const spread = Math.sqrt(half * half + sxy * sxy);
+    out.push(Math.sqrt((mean + spread) / Math.max(1e-9, mean - spread)));
+  }
+  return out.sort((p, q) => p - q);
+}
+
+function median(sorted: number[]): number {
+  const m = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[m]! : (sorted[m - 1]! + sorted[m]!) / 2;
+}
+
 describe("elevation", () => {
   for (const seed of ["a", "b", "c"]) {
     it(`keeps land area within 0.015 of landFraction (tiny, seed ${seed})`, () => {
@@ -296,9 +363,21 @@ describe("elevation", () => {
     });
   }
 
+  for (const seed of ["palimpsest", "a"]) {
+    it(`raises elongated mountain ranges (standard, seed ${seed})`, () => {
+      // Before the crest-and-belt profile (round massifs): medians 1.29 and 2.31, maxima 1.40 and
+      // 4.19; with it: medians 3.12 and 2.09, maxima 4.69 and 6.32.
+      const e = rangeElongations(built(seed, "standard"));
+      console.info(`ranges seed ${seed}: ${e.map((v) => v.toFixed(2)).join(" ")}`);
+      expect(e.length).toBeGreaterThanOrEqual(2);
+      expect(median(e)).toBeGreaterThan(1.8);
+      expect(e[e.length - 1]!).toBeGreaterThan(2.7);
+    });
+  }
+
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
     const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("b8d296871abf31877b9ab5d00c8f73ff");
+    expect(d).toBe("c06a02484092f04b17acc9cddd796487");
   });
 });
