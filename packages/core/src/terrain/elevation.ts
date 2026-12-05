@@ -29,6 +29,13 @@ const FRAME_DROP = 0.35;
 const RIM = 0.03;
 /** Extra raw depth of the open ocean: beyond a smoother copy of the frame border, and at the edge. */
 const RIM_DEPTH = 1.2;
+// Interior relief, in shares of maxPeak: uplands and plateaus (noise scale UPLAND_KM) and worn
+// hills (HILLS_KM), reaching full height INLAND_KM from the coast.
+const UPLAND = 0.1;
+const UPLAND_KM = 700;
+const HILLS = 0.04;
+const HILLS_KM = 150;
+const INLAND_KM = 120;
 const STRESS_SMOOTHING_PASSES = 12;
 /** The uplift field is blurred to about this standard deviation, km. */
 const UPLIFT_BLUR_KM = 40;
@@ -94,7 +101,8 @@ function smoothstep(e0: number, e1: number, v: number): number {
  * result is mapped so that `landFraction` of the area is above sea level. The
  * map edges are open ocean: a strongly warped frame along them is one more
  * crust border, so continents that reach it end in capes and gulfs instead of
- * being cut along the edge.
+ * being cut along the edge. Inland, broad uplands and worn hills are added on
+ * top of the mapped land heights, fading out towards the coast.
  */
 export function computeElevation(
   mesh: Mesh,
@@ -381,6 +389,37 @@ export function computeElevation(
     }
   }
 
+  // Distance from the sea over land, km, so inland relief can fade out towards the coast.
+  const inland = new Float64Array(n).fill(Infinity);
+  heap.clear();
+  for (let c = 0; c < n; c++) {
+    if (raw[c]! >= sea) continue;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      if (raw[neighborList[k]!]! >= sea) {
+        inland[c] = 0;
+        heap.push(0, c);
+        break;
+      }
+    }
+  }
+  while (heap.size > 0) {
+    const c = heap.peekValue();
+    const d = heap.peekKey();
+    heap.pop();
+    if (d > inland[c]!) continue;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      const nb = neighborList[k]!;
+      if (raw[nb]! < sea) continue;
+      const nd = d + mesh.distance(c, nb);
+      if (nd < inland[nb]!) {
+        inland[nb] = nd;
+        heap.push(nd, nb);
+      }
+    }
+  }
+
+  const upland = createNoise2D(rng.fork("upland"));
+  const hills = createNoise2D(rng.fork("hills"));
   const landSpan = hi - sea;
   const seaSpan = sea - lo;
   const out = new Float32Array(n);
@@ -388,7 +427,16 @@ export function computeElevation(
     const h = raw[c]!;
     let e: number;
     if (h >= sea) {
-      e = landSpan > 0 ? s.maxPeak * dpow((h - sea) / landSpan, 1.6) : 0;
+      const t = landSpan > 0 ? dpow((h - sea) / landSpan, 1.6) : 0;
+      // Interior relief on top: broad uplands and plateaus with worn hills, fading out towards
+      // the coast and towards the peaks (so it never lifts land above maxPeak). It is added
+      // after sea level is set, so it never moves a coast.
+      const x = mesh.x[c]!;
+      const y = mesh.y[c]!;
+      const plateau = smoothstep(-0.1, 0.3, fbm(upland, x / UPLAND_KM, y / UPLAND_KM, 4));
+      const worn = 0.5 + 0.5 * fbm(hills, x / HILLS_KM, y / HILLS_KM, 2);
+      const relief = UPLAND * plateau + HILLS * worn;
+      e = s.maxPeak * (t + relief * smoothstep(0, INLAND_KM, inland[c]!) * (1 - t));
     } else {
       e = seaSpan > 0 ? -s.maxDepth * dpow((sea - h) / seaSpan, 0.7) : -s.maxDepth;
     }
