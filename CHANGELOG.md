@@ -25,6 +25,9 @@ All notable changes to Palimpsest are documented here. The format follows
 - A generation screen that lists the stages as the world is made, with a live elevation
   preview in parchment and sepia tones. The page stays responsive while the world is
   generated, and **Cancel** returns to the start screen.
+- The map view: once a world is generated it fills the window, and you can pan (drag or
+  arrow keys) and zoom (wheel, double-click, `+` and `-`) over it. A quiet **New world**
+  button returns to the start screen.
 
 ### Fixed
 

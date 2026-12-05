@@ -1,6 +1,8 @@
 import type { World, WorldSettingsInput } from "@palimpsest/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { AtlasScene } from "./map/atlas/scene.js";
+import { MapView } from "./map/MapView.js";
+import { createStubDrawTile } from "./map/stubTile.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import "./styles/app.css";
@@ -24,19 +26,24 @@ export function App() {
     );
   }
   if (screen.name === "ready") {
-    const { world } = screen;
-    return (
-      <main className="screen ready">
-        <h1>Palimpsest</h1>
-        <p className="lede">
-          The world of seed <code>{world.settings.seed}</code> is ready:{" "}
-          {world.geography.landmasses.length} lands and {world.geography.waterBodies.length} waters.
-        </p>
-        <button type="button" className="primary" onClick={toStart}>
-          New world
-        </button>
-      </main>
-    );
+    return <ReadyScreen world={screen.world} onNewWorld={toStart} />;
   }
   return <StartScreen onStart={(input) => setScreen({ name: "generating", input })} />;
+}
+
+function ReadyScreen({ world, onNewWorld }: { world: World; onNewWorld: () => void }) {
+  const mesh = world.geography.mesh;
+  const drawTile = useMemo(
+    () => createStubDrawTile(mesh, world.geography.isLand),
+    [mesh, world.geography.isLand],
+  );
+  const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
+  return (
+    <main className="map-screen">
+      <MapView world={size} drawTile={drawTile} />
+      <button type="button" className="quiet" onClick={onNewWorld}>
+        New world
+      </button>
+    </main>
+  );
 }
