@@ -5,7 +5,10 @@ export type WorldSize = "tiny" | "standard" | "deep";
 export interface WorldSettingsInput {
   seed: string;
   size?: WorldSize;
-  /** Share of the map area above sea level, in [0.1, 0.7]. */
+  /**
+   * Share of the known world (the map inside its open-ocean frame, terrain/known-world.ts) above sea
+   * level, in [0.1, 0.7].
+   */
   landFraction?: number;
   /** Latitude at the middle of the map, degrees, in [-75, 75]. */
   latitudeCenter?: number;
