@@ -14,6 +14,11 @@ All notable changes to Palimpsest are documented here. The format follows
 - Named random streams and a stable hasher for world digests.
 - Seeded gradient noise with fractal and ridged sums.
 - The cell mesh: clipped Voronoi cells over a jittered hex lattice.
+- Generate a world's geography from a seed: a few irregular continents with ranges and
+  coasts, eroded terrain, climate (temperature and rain, with rain shadows behind mountains),
+  lakes and rivers that reach the sea, a basin or each other, biomes, and a list of
+  continents, islands, seas and lakes. `npm run gen -- --seed <seed>` prints a digest,
+  statistics and per-stage timings, and checks the world for consistency.
 
 ### Fixed
 
