@@ -433,6 +433,6 @@ describe("determinism", () => {
       .update(h.lakeOf)
       .update(h.dryBasins)
       .digest();
-    expect(digest).toBe("2e7bb78dfea5146cb89f7fbe518a5017");
+    expect(digest).toBe("27d17ead1c232bc01fbcc1b6257ec81d");
   });
 });

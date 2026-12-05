@@ -35,6 +35,13 @@ const MAX_PRECIPITATION = 4500;
 
 /** Half-width of the zone around 30° and 60° where the wind turns from one band to the next, degrees. */
 const BLEND_HALF_WIDTH = 4;
+/**
+ * The wind bands follow a latitude shifted by up to this many degrees (times a noise of scale
+ * FRONT_SCALE km), so the lines where the band winds meet or part meander instead of running
+ * straight across the map.
+ */
+const FRONT_WANDER = 3;
+const FRONT_SCALE = 1200;
 const PI = 3.141592653589793;
 
 /**
@@ -73,7 +80,8 @@ function turn(x: number, y: number, t: number): { x: number; y: number } {
 /**
  * Annual precipitation in mm. Moist air is carried along the prevailing wind:
  * it is recharged over the sea and rains out over land, faster where the ground
- * rises (windward slopes), which leaves rain shadows behind ranges.
+ * rises (windward slopes), which leaves rain shadows behind ranges. The wind
+ * bands' boundaries meander with a low-frequency noise.
  */
 export function computePrecipitation(
   mesh: Mesh,
@@ -87,8 +95,10 @@ export function computePrecipitation(
   const wx = new Float64Array(n);
   const wy = new Float64Array(n);
   const key = new Float64Array(n);
+  const fronts = createNoise2D(rng.fork("fronts"));
   for (let c = 0; c < n; c++) {
-    const w = prevailingWind(latitude[c]!);
+    const shift = FRONT_WANDER * fbm(fronts, x[c]! / FRONT_SCALE, y[c]! / FRONT_SCALE, 3);
+    const w = prevailingWind(latitude[c]! + shift);
     wx[c] = w.x;
     wy[c] = w.y;
     key[c] = x[c]! * w.x + y[c]! * w.y;

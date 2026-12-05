@@ -299,6 +299,6 @@ describe("precipitation", () => {
       streams("climate"),
     );
     const digest = new Hasher().update(temperature).update(precipitation).digest();
-    expect(digest).toBe("7df707740beeb4cecbcd018b791355d1");
+    expect(digest).toBe("875a254de398a0ebe35a7522cf1c7db0");
   });
 });
