@@ -1,0 +1,37 @@
+import { generateWorld } from "@palimpsest/core";
+import type { FromWorker, ToWorker } from "./protocol.js";
+import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
+import { transferablesOf } from "./transfer.js";
+
+export type Post = (message: FromWorker, transfer: Transferable[]) => void;
+
+/**
+ * The worker's message handler, separate from the worker global so tests can drive it.
+ * Progress messages carry no pipeline arrays (they are still in use); only the preview raster, a
+ * fresh array, is transferred. The finished world is transferred whole.
+ */
+export function createHandler(post: Post): (message: ToWorker) => void {
+  return (message) => {
+    if (message.type !== "generate") return;
+    const { runId, input } = message;
+    try {
+      let lookup: PreviewLookup | null = null;
+      const world = generateWorld(input, (e) => {
+        if (e.mesh) lookup = buildPreviewLookup(e.mesh);
+        const event = { stage: e.stage, stageIndex: e.stageIndex, stageCount: e.stageCount };
+        if (e.preview && lookup) {
+          const preview = samplePreview(lookup, e.preview.elevation);
+          post({ type: "progress", runId, event, preview }, [preview.elevation.buffer]);
+        } else {
+          post({ type: "progress", runId, event }, []);
+        }
+      });
+      // Task 16 builds the atlas scene here; until then the app has none.
+      const scene = null;
+      post({ type: "done", runId, world, scene }, transferablesOf(world));
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      post({ type: "error", runId, message: text }, []);
+    }
+  };
+}

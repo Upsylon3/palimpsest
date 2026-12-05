@@ -76,4 +76,12 @@ describe("generateWorld", () => {
       if (e.preview) expect(e.preview.elevation.length).toBeGreaterThan(0);
     }
   });
+
+  it("carries the mesh on the mesh event only, the same object the world keeps", () => {
+    const events: ProgressEvent[] = [];
+    const world = generateWorld({ seed: "progress", size: "tiny" }, (e) => events.push(e));
+    const withMesh = events.filter((e) => e.mesh !== undefined).map((e) => e.stage);
+    expect(withMesh).toEqual(["mesh"]);
+    expect(events[0]!.mesh).toBe(world.geography.mesh);
+  });
 });

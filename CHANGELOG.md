@@ -19,6 +19,12 @@ All notable changes to Palimpsest are documented here. The format follows
   lakes and rivers that reach the sea, a basin or each other, biomes, and a list of
   continents, islands, seas and lakes. `npm run gen -- --seed <seed>` prints a digest,
   statistics and per-stage timings, and checks the world for consistency.
+- A start screen with a **New world** button, a size choice (Standard, or Deep, which is slower
+  and richer) and an optional seed. Leave the seed empty for a random one; a seed that is not
+  accepted is explained next to the field.
+- A generation screen that lists the stages as the world is made, with a live elevation
+  preview in parchment and sepia tones. The page stays responsive while the world is
+  generated, and **Cancel** returns to the start screen.
 
 ### Fixed
 

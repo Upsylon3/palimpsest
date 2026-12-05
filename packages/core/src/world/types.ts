@@ -59,6 +59,12 @@ export interface ProgressEvent {
   stageCount: number;
   /** Elevation after the "elevation" and "erosion" stages, for a live preview. */
   preview?: { elevation: Float32Array };
+  /**
+   * The cell mesh, on the "mesh" event only. It is the same object that ends up in
+   * `world.geography.mesh`, so a viewer can place the preview's values (indexed by cell) without
+   * waiting for the finished world.
+   */
+  mesh?: MeshData;
 }
 
 export interface InvariantViolation {
