@@ -9,7 +9,14 @@ import {
   type Camera,
   type Viewport,
 } from "./camera.js";
-import { TILE_SIZE, TileCache, tileSizeKm, visibleTiles, type TileKey } from "./tiles.js";
+import {
+  TILE_SIZE,
+  TileCache,
+  cacheCapacityFor,
+  tileSizeKm,
+  visibleTiles,
+  type TileKey,
+} from "./tiles.js";
 
 export interface MapViewProps {
   world: { width: number; height: number };
@@ -20,8 +27,11 @@ export interface MapViewProps {
   onCameraChange?: (c: Camera) => void;
 }
 
-/** About 48 MB of tile canvases (256 x 256 x 4 bytes each). */
-const CACHE_CAPACITY = 192;
+/**
+ * The cache holds at least 192 tiles, about 48 MB at 256 KB each (256 x 256 x 4 bytes), and
+ * grows to 1.5 x the visible tiles. Large high-dpr screens can reach a few hundred tiles.
+ */
+const INITIAL_CAPACITY = 192;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
@@ -41,7 +51,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const cache = new TileCache<HTMLCanvasElement>(CACHE_CAPACITY);
+    const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY);
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
     let raf = 0;
@@ -98,6 +108,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       ctx!.fillRect(0, 0, canvas!.width, canvas!.height);
 
       const tiles = visibleTiles(c, vp, world);
+      cache.setCapacity(cacheCapacityFor(tiles.length));
       // Render missing tiles, those nearest the centre of the view first, within the budget.
       const missing = tiles.filter((t) => cache.get(t) === undefined);
       if (missing.length > 0) {

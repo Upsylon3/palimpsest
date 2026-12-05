@@ -64,7 +64,7 @@ function keyOf(k: TileKey): string {
 export class TileCache<T> {
   private readonly map = new Map<string, T>();
 
-  constructor(private readonly capacity: number) {}
+  constructor(private capacity: number) {}
 
   get(k: TileKey): T | undefined {
     const key = keyOf(k);
@@ -79,6 +79,16 @@ export class TileCache<T> {
     const key = keyOf(k);
     this.map.delete(key);
     this.map.set(key, v);
+    this.evict();
+  }
+
+  /** Changes the capacity; a smaller one drops the least recently used tiles at once. */
+  setCapacity(n: number): void {
+    this.capacity = n;
+    this.evict();
+  }
+
+  private evict(): void {
     while (this.map.size > this.capacity) {
       const oldest = this.map.keys().next();
       if (oldest.done) break;
@@ -89,4 +99,12 @@ export class TileCache<T> {
   clear(): void {
     this.map.clear();
   }
+}
+
+/**
+ * How many tiles to keep: at least 192, and 1.5 x the tiles in view so that rendering one
+ * never evicts another that is visible (which would make the map redraw forever).
+ */
+export function cacheCapacityFor(visibleCount: number): number {
+  return Math.max(192, Math.ceil(1.5 * visibleCount));
 }

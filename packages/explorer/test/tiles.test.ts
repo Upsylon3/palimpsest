@@ -4,6 +4,7 @@ import {
   TILE_SIZE,
   TileCache,
   baseScale,
+  cacheCapacityFor,
   maxTileLevel,
   tileLevel,
   visibleTiles,
@@ -104,5 +105,45 @@ describe("TileCache", () => {
     cache.set(k(2), "c");
     expect(cache.get(k(0))).toBe("a2");
     expect(cache.get(k(1))).toBeUndefined();
+  });
+
+  it("evicts the oldest entries when the capacity shrinks, and keeps all when it grows", () => {
+    const cache = new TileCache<string>(4);
+    for (let i = 0; i < 4; i++) cache.set(k(i), String(i));
+    cache.get(k(0));
+    cache.setCapacity(2);
+    expect(cache.get(k(1))).toBeUndefined();
+    expect(cache.get(k(2))).toBeUndefined();
+    expect(cache.get(k(3))).toBe("3");
+    expect(cache.get(k(0))).toBe("0");
+    cache.setCapacity(10);
+    cache.set(k(5), "5");
+    cache.set(k(6), "6");
+    expect(cache.get(k(3))).toBe("3");
+    expect(cache.get(k(0))).toBe("0");
+  });
+});
+
+describe("cache capacity rule", () => {
+  it("is at least 192 and 1.5 x the visible tiles", () => {
+    expect(cacheCapacityFor(0)).toBe(192);
+    expect(cacheCapacityFor(100)).toBe(192);
+    expect(cacheCapacityFor(200)).toBe(300);
+    expect(cacheCapacityFor(201)).toBe(302);
+  });
+
+  it("covers a 1920 x 1080 viewport at dpr 2 at the coarsest point of a level", () => {
+    const vp: Viewport = { widthCss: 1920, heightCss: 1080, dpr: 2 };
+    const big = { width: 4000, height: 3000 };
+    for (let z = 3; z <= 6; z++) {
+      // Just above half the level's scale: the level's tiles are drawn at about 128 device px.
+      const scale = (baseScale(big) * 2 ** (z - 1) * 1.0001) / vp.dpr;
+      const tiles = visibleTiles({ centerX: 2000, centerY: 1500, scale }, vp, big);
+      expect(tiles.length).toBeGreaterThan(0);
+      expect(cacheCapacityFor(tiles.length)).toBeGreaterThanOrEqual(tiles.length);
+    }
+    const scale = (baseScale(big) * 2 ** 5 * 1.0001) / vp.dpr;
+    const n = visibleTiles({ centerX: 2000, centerY: 1500, scale }, vp, big).length;
+    expect(n).toBeGreaterThan(192);
   });
 });
