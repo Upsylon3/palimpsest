@@ -1,1 +1,130 @@
-console.log("gen: not implemented yet");
+import { performance } from "node:perf_hooks";
+import { parseArgs } from "node:util";
+import {
+  Biome,
+  STAGES,
+  SettingsError,
+  checkGeographyInvariants,
+  generateWorld,
+  knownWorldArea,
+  worldDigest,
+  type StageId,
+  type World,
+  type WorldSize,
+} from "@palimpsest/core";
+
+const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
+  --digest  print only the world digest
+  --stats   print land share, landmasses, water bodies, lakes, rivers and biome shares
+  --time    print the time of each stage in milliseconds
+Every run checks the geography invariants and exits with status 1 if one fails.`;
+
+function fail(message: string): never {
+  console.error(`${message}\n\n${USAGE}`);
+  process.exit(2);
+}
+
+function share(part: number, whole: number): string {
+  return `${((100 * part) / whole).toFixed(1)}%`;
+}
+
+function printStats(world: World): void {
+  const g = world.geography;
+  const n = g.mesh.cellCount;
+  let land = 0;
+  for (let c = 0; c < n; c++) if (g.elevation[c]! >= 0) land += g.mesh.area[c]!;
+  const known = knownWorldArea(world);
+  console.log(
+    `land share: ${(land / known).toFixed(4)} of the known world (wanted ${world.settings.landFraction.toFixed(4)})`,
+  );
+  console.log(`cells: ${n}, plates: ${g.plates.length}`);
+
+  const count = <T extends string>(kinds: T[]): string => {
+    const tally = new Map<T, number>();
+    for (const k of kinds) tally.set(k, (tally.get(k) ?? 0) + 1);
+    return [...tally].map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+  };
+  console.log(`landmasses: ${g.landmasses.length} (${count(g.landmasses.map((l) => l.kind))})`);
+  console.log(`water bodies: ${g.waterBodies.length} (${count(g.waterBodies.map((w) => w.kind))})`);
+  const h = g.hydrology;
+  const endorheic = h.lakes.filter((l) => l.endorheic).length;
+  console.log(
+    `lakes: ${h.lakes.length} (${endorheic} endorheic), rivers: ${h.rivers.length}, dry basins: ${h.dryBasins.length}`,
+  );
+
+  const tally = new Float64Array(Object.keys(Biome).length);
+  for (let c = 0; c < n; c++) tally[g.biome[c]!] = tally[g.biome[c]!]! + g.mesh.area[c]!;
+  let total = 0;
+  for (const v of tally) total += v;
+  const parts = Object.entries(Biome)
+    .map(([name, id]) => ({ name, area: tally[id]! }))
+    .filter((b) => b.area > 0)
+    .sort((a, b) => b.area - a.area)
+    .map((b) => `${b.name} ${share(b.area, total)}`);
+  console.log(`biomes (share of the map): ${parts.join(", ")}`);
+}
+
+function main(): void {
+  let values;
+  try {
+    values = parseArgs({
+      options: {
+        seed: { type: "string" },
+        size: { type: "string", default: "standard" },
+        digest: { type: "boolean", default: false },
+        stats: { type: "boolean", default: false },
+        time: { type: "boolean", default: false },
+        help: { type: "boolean", default: false },
+      },
+    }).values;
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  if (values.help) {
+    console.log(USAGE);
+    return;
+  }
+  if (values.seed === undefined) fail("missing --seed");
+
+  const timings: { stage: StageId; ms: number }[] = [];
+  let last = performance.now();
+  const start = last;
+  let world: World;
+  try {
+    world = generateWorld({ seed: values.seed, size: values.size as WorldSize }, (e) => {
+      const now = performance.now();
+      timings.push({ stage: e.stage, ms: now - last });
+      last = now;
+    });
+  } catch (e) {
+    if (e instanceof SettingsError) fail(e.message);
+    throw e;
+  }
+  const total = performance.now() - start;
+
+  const digest = worldDigest(world);
+  if (values.digest) {
+    console.log(digest);
+  } else {
+    console.log(`seed ${world.settings.seed}, size ${world.settings.size}`);
+    console.log(`generator ${world.generatorVersion}, digest ${digest}`);
+  }
+  if (values.stats) printStats(world);
+  if (values.time) {
+    for (const stage of STAGES) {
+      const t = timings.find((x) => x.stage === stage);
+      console.log(`${stage.padEnd(10)} ${(t?.ms ?? 0).toFixed(0).padStart(7)} ms`);
+    }
+    console.log(`${"total".padEnd(10)} ${total.toFixed(0).padStart(7)} ms`);
+  }
+
+  const violations = checkGeographyInvariants(world);
+  if (violations.length > 0) {
+    for (const v of violations) {
+      console.error(`invariant ${v.code}: ${v.message}`);
+    }
+    process.exit(1);
+  }
+}
+
+main();

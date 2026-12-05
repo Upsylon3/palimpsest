@@ -8,6 +8,8 @@ export default defineConfig({
         test: {
           name: "core",
           environment: "node",
+          // Standard-world tests take several seconds; CI runners are slower than a desktop.
+          testTimeout: 30_000,
           include: ["packages/core/test/**/*.test.ts"],
         },
       },

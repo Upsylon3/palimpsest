@@ -1,1 +1,22 @@
 export { GENERATOR_VERSION } from "./version.js";
+export { resolveSettings, SettingsError, SIZE_TABLE } from "./world/settings.js";
+export type { ResolvedSettings, WorldSettingsInput, WorldSize } from "./world/settings.js";
+export { generateWorld, knownWorldArea } from "./world/generate.js";
+export { worldDigest } from "./world/digest.js";
+export { checkGeographyInvariants } from "./world/invariants.js";
+export { STAGES } from "./world/types.js";
+export type {
+  Geography,
+  InvariantViolation,
+  ProgressEvent,
+  StageId,
+  World,
+} from "./world/types.js";
+export { Biome } from "./biomes/biomes.js";
+export type { Plate } from "./terrain/plates.js";
+export type { Lake } from "./hydrology/lakes.js";
+export type { River } from "./hydrology/rivers.js";
+export type { Hydrology } from "./hydrology/hydrology.js";
+export type { Landmass, WaterBody } from "./world/regions.js";
+export type { MeshData } from "./geometry/mesh.js";
+export { meshFromData } from "./geometry/flat-mesh.js";

@@ -1,0 +1,105 @@
+import { computeBiomes } from "../biomes/biomes";
+import { cellLatitudes } from "../climate/latitude";
+import { computePrecipitation } from "../climate/precipitation";
+import { computeTemperature } from "../climate/temperature";
+import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
+import { computeHydrology } from "../hydrology/hydrology";
+import { createStreams } from "../rng/streams";
+import { computeElevation } from "../terrain/elevation";
+import { erode } from "../terrain/erosion";
+import { knownWorld } from "../terrain/known-world";
+import { assignPlates } from "../terrain/plates";
+import { GENERATOR_VERSION } from "../version";
+import { findLandmasses, findWaterBodies } from "./regions";
+import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
+import { STAGES, type ProgressEvent, type StageId, type World } from "./types";
+
+/**
+ * Generates the geography of a world: mesh, plates, elevation, erosion, climate, hydrology,
+ * biomes and regions, in that order. `onProgress` is called once after each stage; the
+ * "elevation" and "erosion" events carry the elevation so far as a preview. The same input
+ * always gives the same world.
+ */
+export function generateWorld(
+  input: WorldSettingsInput,
+  onProgress?: (e: ProgressEvent) => void,
+): World {
+  const s = resolveSettings(input);
+  const streams = createStreams(s.seed);
+  const report = (stage: StageId, preview?: { elevation: Float32Array }): void => {
+    if (onProgress === undefined) return;
+    const event: ProgressEvent = {
+      stage,
+      stageIndex: STAGES.indexOf(stage),
+      stageCount: STAGES.length,
+    };
+    if (preview !== undefined) event.preview = preview;
+    onProgress(event);
+  };
+
+  const mesh = createFlatMesh(SIZE_TABLE[s.size], streams("mesh"));
+  report("mesh");
+
+  const { plateOf, plates } = assignPlates(mesh, s, streams("plates"));
+  report("plates");
+
+  const raw = computeElevation(mesh, { plateOf, plates }, s, streams("elevation"));
+  report("elevation", { elevation: raw });
+
+  const elevation = erode(mesh, raw, s);
+  report("erosion", { elevation });
+
+  const latitude = cellLatitudes(mesh, s);
+  const temperature = computeTemperature(mesh, elevation, latitude);
+  const precipitation = computePrecipitation(
+    mesh,
+    elevation,
+    latitude,
+    temperature,
+    streams("climate.precipitation"),
+  );
+  report("climate");
+
+  const n = mesh.cellCount;
+  const isSea = new Uint8Array(n);
+  for (let c = 0; c < n; c++) isSea[c] = elevation[c]! < 0 ? 1 : 0;
+  const hydrology = computeHydrology(mesh, elevation, precipitation, temperature, isSea);
+  report("hydrology");
+
+  const biome = computeBiomes(mesh, elevation, temperature, precipitation, hydrology, isSea);
+  report("biomes");
+
+  const { landmassOf, landmasses } = findLandmasses(mesh, isSea, hydrology.lakeOf);
+  const { waterBodyOf, waterBodies } = findWaterBodies(mesh, isSea, hydrology.lakes);
+  const isLand = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    isLand[c] = isSea[c] === 0 && hydrology.lakeOf[c]! < 0 ? 1 : 0;
+  }
+  report("regions");
+
+  return {
+    generatorVersion: GENERATOR_VERSION,
+    settings: s,
+    geography: {
+      mesh: meshToData(mesh),
+      isLand,
+      elevation,
+      plateOf,
+      plates,
+      latitude,
+      temperature,
+      precipitation,
+      hydrology,
+      biome,
+      landmassOf,
+      landmasses,
+      waterBodyOf,
+      waterBodies,
+    },
+  };
+}
+
+/** Area of the known world of `world`, km²: the area `landFraction` is a share of. */
+export function knownWorldArea(world: World): number {
+  return knownWorld(meshFromData(world.geography.mesh), world.settings).area;
+}
