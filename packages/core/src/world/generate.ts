@@ -99,7 +99,7 @@ export function generateWorld(
   };
 }
 
-/** Area of the known world of `world`, km�: the area `landFraction` is a share of. */
+/** Area of the known world of `world`, km²: the area `landFraction` is a share of. */
 export function knownWorldArea(world: World): number {
   return knownWorld(meshFromData(world.geography.mesh), world.settings).area;
 }
