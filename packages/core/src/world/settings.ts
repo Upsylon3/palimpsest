@@ -1,0 +1,114 @@
+import { createStreams } from "../rng/streams";
+
+export type WorldSize = "tiny" | "standard" | "deep";
+
+export interface WorldSettingsInput {
+  seed: string;
+  size?: WorldSize;
+  /** Share of the map area above sea level, in [0.1, 0.7]. */
+  landFraction?: number;
+  /** Latitude at the middle of the map, degrees, in [-75, 75]. */
+  latitudeCenter?: number;
+  /** Latitude range covered from north to south, degrees, in [5, 60]. */
+  latitudeSpan?: number;
+}
+
+export interface ResolvedSettings {
+  seed: string;
+  size: WorldSize;
+  width: number;
+  height: number;
+  spacing: number;
+  landFraction: number;
+  latitudeCenter: number;
+  latitudeSpan: number;
+  plateCount: number;
+  continentalShare: number;
+  /** Highest possible elevation, m. */
+  maxPeak: number;
+  /** Deepest possible sea floor, m. */
+  maxDepth: number;
+}
+
+export class SettingsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SettingsError";
+  }
+}
+
+/** Map size in km, cell spacing in km and the inclusive range of tectonic plate counts. */
+export const SIZE_TABLE: Record<
+  WorldSize,
+  { width: number; height: number; spacing: number; plates: [number, number] }
+> = {
+  tiny: { width: 1600, height: 1000, spacing: 40, plates: [6, 10] },
+  standard: { width: 5000, height: 3200, spacing: 15, plates: [14, 24] },
+  deep: { width: 6000, height: 3800, spacing: 9, plates: [16, 28] },
+};
+
+const MAX_SEED_LENGTH = 256;
+
+function checkRange(name: string, value: number, lo: number, hi: number): void {
+  if (!Number.isFinite(value) || value < lo || value > hi) {
+    throw new SettingsError(`${name} must be a number in [${lo}, ${hi}], got ${value}`);
+  }
+}
+
+/**
+ * Validates `input` and fills every missing value from the "settings" stream.
+ * All values are always drawn in a fixed order, so overriding one never changes
+ * the others. The seed is used verbatim.
+ */
+export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
+  const { seed } = input;
+  if (typeof seed !== "string" || seed.trim() === "") {
+    throw new SettingsError("seed must not be empty");
+  }
+  if (seed.length > MAX_SEED_LENGTH) {
+    throw new SettingsError(`seed must be at most ${MAX_SEED_LENGTH} characters`);
+  }
+  const size = input.size ?? "standard";
+  if (!Object.prototype.hasOwnProperty.call(SIZE_TABLE, size)) {
+    throw new SettingsError(`size must be one of tiny, standard, deep, got ${String(size)}`);
+  }
+  if (input.landFraction !== undefined) checkRange("landFraction", input.landFraction, 0.1, 0.7);
+  if (input.latitudeCenter !== undefined) {
+    checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
+  }
+  if (input.latitudeSpan !== undefined) checkRange("latitudeSpan", input.latitudeSpan, 5, 60);
+
+  const dims = SIZE_TABLE[size];
+  const rng = createStreams(seed)("settings");
+  const drawnLand = rng.range(0.28, 0.45);
+  const drawnCenter = rng.range(35, 55);
+  const drawnSpan = rng.range(22, 34);
+  const continentalShare = rng.range(0.3, 0.5);
+  const maxPeak = rng.range(3500, 6000);
+  const maxDepth = rng.range(4000, 6000);
+  const plateCount = rng.int(dims.plates[0], dims.plates[1]);
+
+  const landFraction = input.landFraction ?? drawnLand;
+  const latitudeCenter = input.latitudeCenter ?? drawnCenter;
+  const latitudeSpan = input.latitudeSpan ?? drawnSpan;
+  if (Math.abs(latitudeCenter) + latitudeSpan / 2 > 90) {
+    throw new SettingsError(
+      `latitudeCenter ${latitudeCenter} and latitudeSpan ${latitudeSpan} put the map beyond a pole`,
+    );
+  }
+
+  return {
+    seed,
+    size,
+    width: dims.width,
+    height: dims.height,
+    spacing: dims.spacing,
+    landFraction,
+    latitudeCenter,
+    latitudeSpan,
+    plateCount,
+    continentalShare,
+    maxPeak,
+    maxDepth,
+  };
+}

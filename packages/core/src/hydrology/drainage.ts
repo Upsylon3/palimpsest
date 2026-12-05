@@ -1,4 +1,5 @@
 import type { Mesh } from "../geometry/mesh";
+import { MinHeap } from "../util/min-heap";
 
 /** Minimum drop between a cell and its downstream cell on the filled surface, m. */
 const EPSILON = 0.001;
@@ -57,68 +58,25 @@ export function computeDrainage(
   const filled = new Float32Array(n);
   const downhill = new Int32Array(n).fill(-1);
   const visited = new Uint8Array(n);
-  const keys = new Float64Array(n);
-  const cells = new Int32Array(n);
+  const heap = new MinHeap(n);
   const popped = new Int32Array(n);
-  let size = 0;
   let outletCount = 0;
-
-  const push = (key: number, cell: number): void => {
-    let i = size++;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      const pk = keys[p]!;
-      if (pk < key || (pk === key && cells[p]! < cell)) break;
-      keys[i] = pk;
-      cells[i] = cells[p]!;
-      i = p;
-    }
-    keys[i] = key;
-    cells[i] = cell;
-  };
-
-  // Removes the root; the caller has already read keys[0] / cells[0].
-  const removeRoot = (): void => {
-    size--;
-    if (size === 0) return;
-    const key = keys[size]!;
-    const cell = cells[size]!;
-    let i = 0;
-    for (;;) {
-      let child = 2 * i + 1;
-      if (child >= size) break;
-      const r = child + 1;
-      if (
-        r < size &&
-        (keys[r]! < keys[child]! || (keys[r] === keys[child] && cells[r]! < cells[child]!))
-      ) {
-        child = r;
-      }
-      const ck = keys[child]!;
-      if (key < ck || (key === ck && cell < cells[child]!)) break;
-      keys[i] = ck;
-      cells[i] = cells[child]!;
-      i = child;
-    }
-    keys[i] = key;
-    cells[i] = cell;
-  };
 
   for (let c = 0; c < n; c++) {
     if (isOutlet[c] === 1) {
       filled[c] = elevation[c]!;
       visited[c] = 1;
       outletCount++;
-      push(filled[c]!, c);
+      heap.push(filled[c]!, c);
     }
   }
   if (outletCount === 0) throw new RangeError("at least one outlet cell is required");
 
   let poppedCount = 0;
-  while (size > 0) {
-    const c = cells[0]!;
-    const base = keys[0]!;
-    removeRoot();
+  while (heap.size > 0) {
+    const c = heap.peekValue();
+    const base = heap.peekKey();
+    heap.pop();
     popped[poppedCount++] = c;
     for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
       const nb = mesh.neighborList[k]!;
@@ -128,7 +86,7 @@ export function computeDrainage(
       const e = elevation[nb]!;
       filled[nb] = e > floor ? e : floor;
       downhill[nb] = c;
-      push(filled[nb]!, nb);
+      heap.push(filled[nb]!, nb);
     }
   }
 
