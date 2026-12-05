@@ -1,0 +1,41 @@
+# Contributing
+
+## Workflow
+
+- Work on a short-lived branch named `<type>/<kebab-name>`, for example `feat/river-network` or `docs/release-guide`. Allowed types: `feat fix docs chore refactor test ci build perf`.
+- Commit with [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <imperative summary>`, lower case, no trailing full stop. A `commit-msg` hook enforces it; enable it once with `git config core.hooksPath .githooks`.
+- Open a pull request, wait for CI and the conventions check to pass, and squash-merge. The PR title is the squash commit, so it follows the same rule.
+- Every user-visible change updates `CHANGELOG.md` under `[Unreleased]` and the relevant docs in the same PR.
+- Releases are annotated `vX.Y.Z` tags on `main`. The tag must equal the root `package.json` version and the newest `CHANGELOG.md` heading (`node scripts/validate-release.mjs vX.Y.Z .` checks it). The app version in `package.json` is separate from `GENERATOR_VERSION`.
+
+## Running the checks
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+`npm run format` rewrites, with Prettier, the files git tracks or would track; `npm run format:check` only reports. `npm run e2e` runs the browser smoke tests once they exist.
+
+## Determinism rules for `packages/core`
+
+The generator must give bit-identical worlds for the same settings on every machine, in the browser and in Node. In `packages/core/src` ESLint therefore forbids:
+
+- `Math.sin cos tan asin acos atan atan2 sinh cosh tanh exp expm1 log log1p log2 log10 pow hypot cbrt random`
+- the `**` and `**=` operators
+- `Date`, `performance` and `crypto`
+
+Allowed: `+ - * / %` and `Math.sqrt abs floor ceil round trunc min max sign fround imul clz32`. Use the deterministic math module and the seeded random streams instead. Tests may call the forbidden `Math` functions as reference values.
+
+Other rules for `core`: no DOM access (its `tsconfig` uses `lib: ["ES2022"]` only), and no iteration over unordered collections where the order can change the result.
+
+## Bumping `GENERATOR_VERSION`
+
+`GENERATOR_VERSION` (in `packages/core/src/version.ts`) is stored with every saved world and shared seed. It starts at `0.1.0`. **Bump it whenever the same settings produce a different world**: a changed algorithm, constant, noise parameter or order of random draws. Bump the minor version for a change to the world, the patch version for a fix that changes results only in rare edge cases. A refactor that leaves every world identical does not bump it. The golden digest test enforces this rule, so a forgotten bump fails CI.
+
+## Units
+
+Distance km, area km², elevation m (sea level 0), temperature in degrees Celsius (annual mean), precipitation mm/year, discharge m³/s. On the map, y = 0 is the north edge.

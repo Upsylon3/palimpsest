@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Palimpsest: atlas style reference</title>
+<style>
+body{margin:0;padding:1.5rem;background:#f3ecd8;color:#3a2c1e;font-family:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:1.5rem;margin:0 0 .5rem}
+p{line-height:1.5;margin:0 0 1rem}
+#busy{font-size:.85rem;margin:.5rem 0}
+canvas{width:100%;height:auto;display:block;border:1px solid #3a2c1e}
+</style>
+</head>
+<body>
+<main>
+<h1>Atlas style: visual reference</h1>
+<p>This page is the visual reference for the antique atlas map style: ink linework and hand-tinted borders on parchment, mountains and forests drawn as symbols, dotted borders, italic serif lettering, a title cartouche and a compass rose. It draws a small throwaway world with its own code, independent of the generator, and the explorer's atlas renderer aims to match its look.</p>
+<div id="busy">Generating the mini-world…</div>
+<canvas id="cA" width="1000" height="560"></canvas>
+</main>
+<script>
+setTimeout(function(){
+const W=1000,H=560,N=W*H;
+function mul(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function perlin(seed){const r=mul(seed),P=new Uint8Array(512);for(let i=0;i<256;i++)P[i]=i;for(let i=255;i>0;i--){const j=(r()*(i+1))|0,t=P[i];P[i]=P[j];P[j]=t}for(let i=0;i<256;i++)P[i+256]=P[i];
+ const gx=new Float32Array(256),gy=new Float32Array(256);for(let i=0;i<256;i++){const a=r()*Math.PI*2;gx[i]=Math.cos(a);gy[i]=Math.sin(a)}
+ const fade=t=>t*t*t*(t*(t*6-15)+10);
+ return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,X=xi&255,Y=yi&255;
+  const h00=P[P[X]+Y],h10=P[P[X+1]+Y],h01=P[P[X]+Y+1],h11=P[P[X+1]+Y+1];
+  const n00=gx[h00]*xf+gy[h00]*yf,n10=gx[h10]*(xf-1)+gy[h10]*yf,n01=gx[h01]*xf+gy[h01]*(yf-1),n11=gx[h11]*(xf-1)+gy[h11]*(yf-1);
+  const u=fade(xf),v=fade(yf),a=n00+(n10-n00)*u,b=n01+(n11-n01)*u;return a+(b-a)*v}}
+function fbm(n,x,y,o){let s=0,a=1,f=1,t=0;for(let i=0;i<o;i++){s+=a*n(x*f,y*f);t+=a;a*=.5;f*=2.03}return s/t}
+const S=48121,R=mul(S*7+1);
+const nA=perlin(S),nB=perlin(S+1),nC=perlin(S+2),nD=perlin(S+3),nE=perlin(S+4),nF=perlin(S+5),nG=perlin(S+6);
+const base=new Float32Array(N),ridge=new Float32Array(N),moist=new Float32Array(N),mott=new Float32Array(N);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;
+ const wx=x+80*fbm(nB,x/280,y/280,3),wy=y+80*fbm(nC,x/280+9.1,y/280+3.7,3);
+ let h=fbm(nA,wx/240,wy/240,6);
+ const nx=x/W*2-1,ny=y/H*2-1,ex=Math.max(0,Math.abs(nx)-.62)/.38,ey=Math.max(0,Math.abs(ny)-.5)/.5;
+ base[i]=h-(ex*ex+ey*ey)*.8;
+ ridge[i]=Math.max(0,1-Math.abs(fbm(nD,wx/130,wy/130,4))*2.4);
+ moist[i]=fbm(nE,x/200,y/200,4);mott[i]=fbm(nF,x/80,y/80,4)}
+const q=(a,p)=>{const s=Float32Array.from(a).sort();return s[Math.floor(s.length*p)]};
+const q55=q(base,.55),h=new Float32Array(N);
+for(let i=0;i<N;i++){const r=ridge[i];h[i]=base[i]+.22*r*r*r*Math.min(1,Math.max(0,(base[i]-q55)*6))}
+const sl=q(h,.6);let hmax=-9;for(let i=0;i<N;i++)if(h[i]>hmax)hmax=h[i];
+const land=new Uint8Array(N),E=new Float32Array(N);
+for(let i=0;i<N;i++){if(h[i]>=sl){land[i]=1;E[i]=Math.pow((h[i]-sl)/(hmax-sl),1.45)}}
+function chamfer(src){const d=new Float32Array(N);for(let i=0;i<N;i++)d[i]=src(i)?0:1e9;const b=1.4142;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let v=d[i];if(!v)continue;if(x>0)v=Math.min(v,d[i-1]+1);if(y>0){v=Math.min(v,d[i-W]+1);if(x>0)v=Math.min(v,d[i-W-1]+b);if(x<W-1)v=Math.min(v,d[i-W+1]+b)}d[i]=v}
+ for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;let v=d[i];if(!v)continue;if(x<W-1)v=Math.min(v,d[i+1]+1);if(y<H-1){v=Math.min(v,d[i+W]+1);if(x<W-1)v=Math.min(v,d[i+W+1]+b);if(x>0)v=Math.min(v,d[i+W-1]+b)}d[i]=v}
+ return d}
+const seaDist=chamfer(i=>land[i]),landDist=chamfer(i=>!land[i]);
+// hillshade
+const shade=new Float32Array(N).fill(1);
+for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!land[i])continue;const dx=E[i+1]-E[i-1],dy=E[i+W]-E[i-W];shade[i]=Math.min(1.3,Math.max(.6,1+(dx+dy)*-38))}
+// names
+const SY=["ar","bel","cor","dan","el","fen","gal","hal","is","kar","lor","mer","nor","or","pel","ros","sal","tor","ul","vel","wen","yr","zan","ath","eth","ith","un","ven","mar","dal","thal","ser","ka","lo","ri","sa","ve","no","mi","dra"];
+const used=new Set();function nm(r,end){let s;for(let k=0;k<40;k++){s=SY[(r()*SY.length)|0]+SY[(r()*SY.length)|0]+(r()<.3?SY[(r()*SY.length)|0]:"");s+=end?["","a","ia","or","en","is"][(r()*6)|0]:"";if(s.length<10&&!used.has(s))break}used.add(s);return s[0].toUpperCase()+s.slice(1)}
+// realms
+const seeds=[];for(let k=0;k<4000&&seeds.length<7;k++){const x=(R()*W)|0,y=(R()*H)|0,i=y*W+x;if(!land[i]||landDist[i]<14)continue;if(seeds.some(s=>Math.hypot(s.x-x,s.y-y)<175))continue;seeds.push({x,y})}
+const realm=new Int8Array(N).fill(-1);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!land[i])continue;const px=x+40*fbm(nG,x/110,y/110,3),py=y+40*fbm(nG,x/110+7,y/110+2,3);let bd=1e9,bk=-1;
+ seeds.forEach((s,k)=>{const d=Math.hypot(s.x-px,s.y-py)*(1+.25*E[i]);if(d<bd){bd=d;bk=k}});realm[i]=bd<270?bk:-1}
+const border=new Uint8Array(N);
+for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){const i=y*W+x;if(!land[i])continue;for(const j of[i+1,i+W])if(land[j]&&realm[j]!==realm[i]){border[i]=1;border[j]=1}}
+const bdist=chamfer(i=>border[i]);
+const realms=seeds.map((s,k)=>({k,name:nm(R,1),sx:0,sy:0,n:0}));
+for(let i=0;i<N;i++){const r=realm[i];if(r>=0){realms[r].sx+=i%W;realms[r].sy+=(i/W)|0;realms[r].n++}}
+realms.forEach((r,k)=>{r.cx=r.sx/r.n;r.cy=r.sy/r.n;const ci=(Math.round(r.cy)*W+Math.round(r.cx));if(realm[ci]!==k){r.cx=seeds[k].x;r.cy=seeds[k].y}});
+// rivers on a coarse grid that always flows toward the sea
+const CS=5,GW=W/CS,GH=Math.floor(H/CS),GN=GW*GH,ce=new Float32Array(GN),cs=new Uint8Array(GN),cd=new Int32Array(GN).fill(-1),riv=new Uint8Array(GN);
+for(let c=0;c<GN;c++){const x=(c%GW)*CS+2,y=((c/GW)|0)*CS+2,i=y*W+x;ce[c]=E[i];cs[c]=land[i]?0:1}
+let fr=[];for(let c=0;c<GN;c++)if(cs[c]){cd[c]=0;fr.push(c)}
+const n8=c=>{const x=c%GW,y=(c/GW)|0,o=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<GW&&Y<GH)o.push(Y*GW+X)}return o};
+while(fr.length){const nf=[];for(const c of fr)for(const n of n8(c))if(cd[n]<0){cd[n]=cd[c]+1;nf.push(n)}fr=nf}
+const rivers=[],srcs=[];
+const order=[...Array(GN).keys()].filter(c=>!cs[c]&&ce[c]>.3).sort(()=>R()-.5);
+for(const s of order){if(rivers.length>=15)break;const sx=(s%GW)*CS,sy=((s/GW)|0)*CS;if(srcs.some(p=>Math.hypot(p[0]-sx,p[1]-sy)<60))continue;
+ let c=s;const path=[c];let joined=false;
+ while(!cs[c]){const cand=n8(c).filter(n=>cd[n]<cd[c]);if(!cand.length)break;let best=cand[0],bv=1e9;for(const n of cand){const v=ce[n]+R()*.06;if(v<bv){bv=v;best=n}}c=best;path.push(c);if(riv[c]){joined=true;break}}
+ if(path.length<9)continue;srcs.push([sx,sy]);path.forEach(p=>riv[p]=1);
+ rivers.push(path.map((p,k)=>[(p%GW)*CS+2.5+(k&&k<path.length-1?(R()-.5)*3:0),((p/GW)|0)*CS+2.5+(k&&k<path.length-1?(R()-.5)*3:0)]))}
+// cities
+const cand=[];for(let c=0;c<GN;c++){if(cs[c])continue;const x=(c%GW)*CS+2,y=((c/GW)|0)*CS+2,i=y*W+x;if(landDist[i]<3)continue;
+ const nearR=n8(c).some(n=>riv[n])||riv[c];cand.push({x,y,i,s:(nearR?1.3:0)+(landDist[i]<10?.9:0)+(1-ce[c])*.6+R()*.8-(ce[c]>.5?3:0)})}
+cand.sort((a,b)=>b.s-a.s);const cities=[];
+for(const c of cand){if(cities.length>=19)break;if(cities.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<78))continue;c.realm=realm[c.i];c.name=nm(R,0);cities.push(c)}
+realms.forEach((r,k)=>{const own=cities.filter(c=>c.realm===k);if(own.length)own[0].cap=true});
+// seas: deepest open-water points
+const seas=[];{const idx=[...Array(N).keys()].filter(i=>!land[i]&&seaDist[i]>40).sort((a,b)=>seaDist[b]-seaDist[a]);for(const i of idx){if(seas.length>=3)break;const x=i%W,y=(i/W)|0;if(x<90||x>W-90||y<40||y>H-40)continue;if(seas.some(s=>Math.hypot(s.x-x,s.y-y)<300))continue;seas.push({x,y,name:(seas.length?["Gulf of ","Straits of "][seas.length-1]:"The ")+nm(R,1)+(seas.length?"":" Sea")})}}
+const hsh=i=>((Math.imul(i,2654435761)>>>0)%9)-4;
+const mix=(c,t,a)=>[c[0]+(t[0]-c[0])*a,c[1]+(t[1]-c[1])*a,c[2]+(t[2]-c[2])*a];
+function dots(spacing){const out=[],grid=new Map(),cell=spacing;for(let i=0;i<N;i++){if(!border[i])continue;const x=i%W,y=(i/W)|0,gx=(x/cell)|0,gy=(y/cell)|0;let ok=true;
+ for(let a=-1;a<=1&&ok;a++)for(let b=-1;b<=1&&ok;b++){const l=grid.get((gx+a)+","+(gy+b));if(l)for(const p of l)if(Math.hypot(p[0]-x,p[1]-y)<spacing){ok=false;break}}
+ if(ok){out.push([x,y]);const k=gx+","+gy;(grid.get(k)||grid.set(k,[]).get(k)).push([x,y])}}return out}
+const bDots=dots(5.5);
+function smooth(g,pts){g.moveTo(pts[0][0],pts[0][1]);for(let k=1;k<pts.length-1;k++){const mx=(pts[k][0]+pts[k+1][0])/2,my=(pts[k][1]+pts[k+1][1])/2;g.quadraticCurveTo(pts[k][0],pts[k][1],mx,my)}g.lineTo(pts[pts.length-1][0],pts[pts.length-1][1])}
+function drawRivers(g,col,w0,w1){g.strokeStyle=col;g.lineCap="round";g.lineJoin="round";for(const r of rivers){const L=r.length;for(let k=0;k<L-1;k+=3){const seg=r.slice(k,Math.min(L,k+5));g.beginPath();smooth(g,seg);g.lineWidth=w0+(w1-w0)*(k/L);g.stroke()}}}
+// label layout with simple collision boxes
+function labeler(g){const boxes=[];return{
+ put(text,x,y,font,fill,halo,hw,ls,align){g.font=font;try{g.letterSpacing=(ls||0)+"px"}catch(e){}const w=g.measureText(text).width,hgt=parseInt(font.match(/(\d+)px/)[1]);
+  const bx=align==="left"?x:x-w/2,b=[bx-2,y-hgt,bx+w+2,y+4];if(b[0]<18||b[2]>W-18||b[1]<18||b[3]>H-18)return false;if(boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3])))return false;boxes.push(b);
+  g.textAlign=align||"center";g.textBaseline="alphabetic";if(halo){g.lineJoin="round";g.strokeStyle=halo;g.lineWidth=hw||3;g.strokeText(text,x,y)}g.fillStyle=fill;g.fillText(text,x,y);try{g.letterSpacing="0px"}catch(e){}return true},
+ block(b){boxes.push(b)}}}
+function cityLabels(L,font,fill,halo,capFont){for(const c of cities){const f=c.cap?capFont:font;const tries=[[c.x+7,c.y+4,"left"],[c.x-7-measure(L,c.name,f),c.y+4,"left"],[c.x,c.y-8,"center"],[c.x,c.y+16,"center"]];for(const t of tries)if(L.put(c.name,t[0],t[1],f,fill,halo,3,0,t[2]))break}}
+let mctx;function measure(L,t,f){mctx.font=f;return mctx.measureText(t).width}
+function realmLabels(L,font,fill,halo,ls,upper){realms.forEach(r=>{const t=upper?r.name.toUpperCase():r.name;L.put(t,r.cx,r.cy,font,fill,halo,4,ls,"center")})}
+function seaLabels(L,font,fill,halo){seas.forEach((s,k)=>L.put(s.name,s.x,s.y,k?font.replace(/\d+px/,m=>Math.round(parseInt(m)*.8)+"px"):font,fill,halo,3,3,"center"))}
+const SERIF="'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif",SANS="'Segoe UI',system-ui,sans-serif";
+
+// ---------- A: antique atlas ----------
+(function(){const cv=document.getElementById("cA"),g=cv.getContext("2d");mctx=g;const img=g.createImageData(W,H),d=img.data;
+ const PA=[[176,80,60],[60,105,150],[85,128,70],[170,125,45],[125,80,140],[50,128,128],[170,85,110]],ink=[58,44,30];
+ for(let i=0;i<N;i++){const x=i%W,y=(i/W)|0,m=mott[i]*46,gr=hsh(i);let c;
+  if(land[i]){c=[239+m+gr,228+m+gr,198+m*.8+gr];const s=Math.pow(shade[i],.35);c=[c[0]*s,c[1]*s,c[2]*s];const re=realm[i];if(re>=0&&bdist[i]<8){c=mix(c,PA[re],.5*(1-bdist[i]/8))}}
+  else{c=[224+m+gr,212+m+gr,182+m*.8+gr];const sd=seaDist[i];for(const[rd,al]of[[4.5,.5],[9.5,.34],[16,.22],[24,.12]]){const k=Math.abs(sd-rd);if(k<.75)c=mix(c,ink,al*(1-k/.75))}}
+  if((land[i]&&landDist[i]<1.5)||(!land[i]&&seaDist[i]<1.2))c=ink;
+  const vx=x/W-.5,vy=y/H-.5,v=1-(vx*vx+vy*vy)*.6;d[i*4]=c[0]*v;d[i*4+1]=c[1]*v;d[i*4+2]=c[2]*v;d[i*4+3]=255}
+ g.putImageData(img,0,0);
+ const glyphs=[],gr=mul(9);
+ for(let y=8;y<H;y+=14)for(let x=8;x<W;x+=15){const jx=x+(gr()-.5)*8,jy=y+(gr()-.5)*8,i=(jy|0)*W+(jx|0);if(!land[i]||landDist[i]<6)continue;
+  if(E[i]>.4)glyphs.push({t:"m",x:jx,y:jy,s:5+E[i]*9});else if(E[i]>.26&&gr()<.6)glyphs.push({t:"h",x:jx,y:jy});else if(moist[i]>.06&&E[i]<.3&&gr()<.75)glyphs.push({t:"t",x:jx,y:jy},{t:"t",x:jx+5,y:jy+3})}
+ glyphs.sort((a,b)=>a.y-b.y);const paper="rgb(236,224,193)";g.strokeStyle="rgb(58,44,30)";
+ for(const o of glyphs){g.lineWidth=1;
+  if(o.t==="m"){const s=o.s;g.beginPath();g.moveTo(o.x-s,o.y+s*.55);g.lineTo(o.x-s*.08,o.y-s);g.lineTo(o.x+s,o.y+s*.55);g.fillStyle=paper;g.fill();g.stroke();g.lineWidth=.7;for(let k=1;k<4;k++){g.beginPath();g.moveTo(o.x-s*.08+k*s*.18,o.y-s+k*s*.34);g.lineTo(o.x+k*s*.12,o.y+s*.55);g.stroke()}}
+  else if(o.t==="h"){g.beginPath();g.arc(o.x,o.y+3,4.5,Math.PI*1.15,Math.PI*1.85);g.stroke()}
+  else{g.beginPath();g.moveTo(o.x,o.y+1.5);g.lineTo(o.x,o.y+4.5);g.stroke();g.beginPath();g.arc(o.x,o.y-.5,2.3,0,7);g.fillStyle="rgba(120,140,90,.55)";g.fill();g.stroke()}}
+ drawRivers(g,"rgb(52,62,78)",.6,2);
+ g.fillStyle="rgb(132,52,38)";for(const p of bDots){g.beginPath();g.arc(p[0]+.5,p[1]+.5,1.05,0,7);g.fill()}
+ for(const c of cities){g.strokeStyle="rgb(58,44,30)";g.fillStyle=paper;g.lineWidth=1.2;if(c.cap){g.beginPath();g.arc(c.x,c.y,4.6,0,7);g.fill();g.stroke();g.beginPath();g.arc(c.x,c.y,1.8,0,7);g.fillStyle="rgb(132,52,38)";g.fill()}else{g.beginPath();g.arc(c.x,c.y,2.6,0,7);g.fillStyle="rgb(58,44,30)";g.fill()}}
+ // cartouche
+ const cx=26,cy=22,cw=250,ch=62;g.fillStyle="rgba(240,229,200,.96)";g.fillRect(cx,cy,cw,ch);g.strokeStyle="rgb(58,44,30)";g.lineWidth=1.6;g.strokeRect(cx,cy,cw,ch);g.lineWidth=.7;g.strokeRect(cx+4,cy+4,cw-8,ch-8);
+ g.fillStyle="rgb(58,44,30)";g.textAlign="center";g.font="italic 21px "+SERIF;g.fillText("The Western Reaches",cx+cw/2,cy+31);g.font="italic 11px "+SERIF;g.fillText("as surveyed in the 1,487th year",cx+cw/2,cy+49);
+ const L=labeler(g);L.block([cx,cy,cx+cw,cy+ch]);
+ // compass rose
+ const rx=W-70,ry=H-72;L.block([rx-44,ry-44,rx+44,ry+44]);g.save();g.translate(rx,ry);g.strokeStyle="rgb(58,44,30)";g.lineWidth=.8;g.beginPath();g.arc(0,0,30,0,7);g.stroke();g.beginPath();g.arc(0,0,26,0,7);g.stroke();
+ for(let k=0;k<8;k++){const a=k*Math.PI/4,l=k%2?22:38;g.save();g.rotate(a);g.beginPath();g.moveTo(0,-l);g.lineTo(4,0);g.lineTo(0,0);g.closePath();g.fillStyle="rgb(58,44,30)";g.fill();g.beginPath();g.moveTo(0,-l);g.lineTo(-4,0);g.lineTo(0,0);g.closePath();g.fillStyle=paper;g.fill();g.stroke();g.restore()}
+ g.font="bold 11px "+SERIF;g.fillStyle="rgb(58,44,30)";g.textAlign="center";g.fillText("N",0,-42);g.restore();
+ g.lineWidth=2;g.strokeStyle="rgb(58,44,30)";g.strokeRect(6,6,W-12,H-12);g.lineWidth=.8;g.strokeRect(11,11,W-22,H-22);
+ seaLabels(L,"italic 19px "+SERIF,"rgb(70,58,44)","rgba(228,216,186,.9)");
+ realmLabels(L,"600 17px "+SERIF,"rgb(118,48,34)","rgba(239,228,198,.85)",5,true);
+ cityLabels(L,"italic 12px "+SERIF,"rgb(48,36,24)","rgba(239,228,198,.9)","italic 600 13px "+SERIF);
+})();
+document.getElementById("busy").remove();
+},30);
+</script>
+</body>
+</html>

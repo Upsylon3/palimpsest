@@ -1,0 +1,66 @@
+name: Repository conventions
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Commit, PR and branch conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      - name: Validate pull-request branch
+        if: github.event_name == 'pull_request'
+        env:
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/check-commit-message.mjs --branch "$BRANCH_NAME"
+
+      - name: Validate pull-request title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-commit-message.mjs --message "$PR_TITLE"
+
+      - name: Validate pull-request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-commit-message.mjs --range "$BASE_SHA..$HEAD_SHA"
+
+      # The root package.json version, the newest CHANGELOG.md heading and the
+      # release validator must agree on every commit, not only when a tag is
+      # pushed, so a forgotten changelog entry is caught in the PR that caused it.
+      - name: Validate the current release metadata
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          node scripts/validate-release.mjs "v$VERSION" . > /dev/null
+          if node scripts/validate-release.mjs v999.999.999 . > /dev/null 2>&1; then
+            echo "The release validator accepted an intentionally mismatched version." >&2
+            exit 1
+          fi
+
+      - name: Validate commits pushed to main
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            node scripts/check-commit-message.mjs --range "HEAD~1..$HEAD_SHA"
+          else
+            node scripts/check-commit-message.mjs --range "$BEFORE_SHA..$HEAD_SHA"
+          fi
