@@ -7,6 +7,11 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Deterministic math functions (`sin`, `cos`, `atan2`, `exp`, `log`, `pow`) so the same
+  seed gives the same world in every browser.
+
 ### Fixed
 
 - The conventions check no longer fails on the first push to a branch.
