@@ -128,6 +128,15 @@ describe("erode", () => {
     });
   }
 
+  it("treats the sea as sea level: deepening every sea cell leaves the eroded land unchanged", () => {
+    const b = built("palimpsest");
+    const deeper = b.before.map((e) => (e < 0 ? 2 * e : e));
+    const again = erode(b.mesh, deeper, b.s);
+    for (let c = 0; c < b.mesh.cellCount; c++) {
+      if (b.before[c]! >= 0) expect(again[c]).toBe(b.after[c]);
+    }
+  });
+
   it("is deterministic", () => {
     const b = built("a");
     const again = erode(b.mesh, b.before, b.s);
@@ -136,6 +145,6 @@ describe("erode", () => {
 
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const d = new Hasher().update(built("palimpsest").after).digest();
-    expect(d).toBe("da3257e6949530b1f01ffe21c1a65692");
+    expect(d).toBe("dabee842b36f6ea6cb0d170972880112");
   });
 });

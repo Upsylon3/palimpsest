@@ -28,7 +28,8 @@ const LAND_FLOOR = 1;
 /**
  * Carves drainage valleys into land with a light stream-power pass (implicit scheme of Braun
  * and Willett 2013) followed by thermal relaxation of over-steep slopes. Sea cells (below 0)
- * are never changed and land never crosses sea level. Returns a new array; draws no randomness.
+ * are never changed and count as sea level (0), not their depth, for the land that drains or
+ * slides into them; land never crosses sea level. Returns a new array; draws no randomness.
  */
 export function erode(mesh: Mesh, elevation: Float32Array, s: ResolvedSettings): Float32Array {
   const n = mesh.cellCount;
@@ -58,7 +59,8 @@ export function erode(mesh: Mesh, elevation: Float32Array, s: ResolvedSettings):
       if (elevation[c]! < 0) continue;
       const down = downhill[c]!;
       const hc = h[c]!;
-      const hd = h[down]!;
+      // A sea receiver is a base level at sea level, not at its depth.
+      const hd = elevation[down]! < 0 ? 0 : h[down]!;
       if (hc <= hd) continue;
       const f = (K * Math.sqrt(area[c]!)) / (mesh.distance(c, down) * 1000);
       h[c] = Math.max(floor[c]!, (hc + f * hd) / (1 + f));
@@ -73,8 +75,9 @@ export function erode(mesh: Mesh, elevation: Float32Array, s: ResolvedSettings):
       let lowestH = hc;
       for (let j = neighborStart[c]!; j < neighborStart[c + 1]!; j++) {
         const m = neighborList[j]!;
-        if (h[m]! < lowestH) {
-          lowestH = h[m]!;
+        const hm = elevation[m]! < 0 ? 0 : h[m]!;
+        if (hm < lowestH) {
+          lowestH = hm;
           lowest = m;
         }
       }
