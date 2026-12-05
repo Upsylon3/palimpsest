@@ -353,7 +353,8 @@ describe("elevation", () => {
   for (const seed of ["palimpsest", "a"]) {
     it(`keeps coasts off the map frame (standard, seed ${seed})`, () => {
       // Before the open-ocean frame (coasts cut along the edge falloff): binned runs 314 and 258 km,
-      // strip runs 1800 and 1710 km; with it: 309 and 223 km, 420 and 600 km.
+      // strip runs 1800 and 1710 km; with it: 309 and 223 km, 420 and 600 km; with a broad frame
+      // noise and no pockets: 271 and 338 km, 390 and 780 km.
       const b = built(seed, "standard");
       const hugging = frameHugging(b);
       const strip = frameStrip(b, 100);
@@ -380,6 +381,6 @@ describe("elevation", () => {
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
     const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("0a09266d5d4b01ff4a014e96a98801b4");
+    expect(d).toBe("b48a2715d17b8ca739c40d805712c1f7");
   });
 });

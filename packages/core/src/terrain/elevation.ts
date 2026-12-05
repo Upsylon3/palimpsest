@@ -12,21 +12,27 @@ const OCEANIC_BASE = -0.45;
 const EDGE_FORCE_M = -50;
 
 // The open-ocean frame along the map edges, in shares of min(width, height). Its inner border lies
-// FRAME_WIDTH from the edge plus FRAME_WANDER times a noise of scale FRAME_SCALE: steep enough that
-// coasts along it bend into capes and gulfs instead of following the edge. Where that would come
-// closer than FRAME_MIN it is reflected back (smoothly, over FRAME_SOFT), so the border touches the
-// minimum only at points and never runs along it. The wander tapers off from FRAME_WIDTH to 2.5
-// FRAME_WIDTH from the edge, so the frame cannot open pockets of open ocean deep inside a continent.
-// Corners are rounded with radius FRAME_CORNER. The frame acts as one more crust border, and the sea
-// floor drops by FRAME_DROP within RIM beyond it.
+// FRAME_WIDTH from the edge plus FRAME_WANDER times a broad noise of scale FRAME_SCALE, so coasts
+// along it bend into capes and gulfs and the known world is no rounded rectangle, and it carries
+// the same coast noise as the crust border, so coasts along it are as irregular as any other.
+// Where it would come closer than FRAME_MIN it is reflected back (smoothly, over FRAME_SOFT), so it
+// touches the minimum only at points; it never goes deeper than FRAME_MAX. Corners are rounded with
+// radius FRAME_CORNER. Only open ocean connected to the edge counts: the known world measures its
+// distance to it, so the frame leaves no enclosed pockets. The frame acts as one more crust border,
+// and the sea floor drops by FRAME_DROP within RIM beyond it.
 const FRAME_WIDTH = 0.09;
-const FRAME_WANDER = 0.3;
-const FRAME_SCALE = 0.1;
+const FRAME_WANDER = 0.45;
+const FRAME_SCALE = 0.25;
+const FRAME_OCTAVES = 3;
 const FRAME_MIN = 0.04;
+const FRAME_MAX = 0.26;
 const FRAME_SOFT = 0.005;
 const FRAME_CORNER = 0.4;
 const FRAME_DROP = 0.35;
 const RIM = 0.03;
+/** Coast noise on the crust border and the frame border: amplitude and scale, km. */
+const COAST_KM = 220;
+const COAST_SCALE_KM = 700;
 /** Extra raw depth of the open ocean: beyond a smoother copy of the frame border, and at the edge. */
 const RIM_DEPTH = 1.2;
 // Interior relief, in shares of maxPeak: uplands and plateaus (noise scale UPLAND_KM) and worn
@@ -83,9 +89,14 @@ function falloff(d: number, length: number): number {
   return Math.max(0, (dexp(-d / length) - CUTOFF_FLOOR) / (1 - CUTOFF_FLOOR));
 }
 
-/** Frame width from its unbounded value, both in shares of min(width, height): reflected at FRAME_MIN. */
+/**
+ * Frame width from its unbounded value, both in shares of min(width, height): reflected (smoothly)
+ * at FRAME_MAX and then at FRAME_MIN.
+ */
 function frameWidth(w: number): number {
-  const below = w - FRAME_MIN;
+  const above = FRAME_MAX - w;
+  const r = FRAME_MAX + FRAME_SOFT - Math.sqrt(above * above + FRAME_SOFT * FRAME_SOFT);
+  const below = r - FRAME_MIN;
   return FRAME_MIN - FRAME_SOFT + Math.sqrt(below * below + FRAME_SOFT * FRAME_SOFT);
 }
 
@@ -316,7 +327,8 @@ export function computeElevation(
   const signed = new Float64Array(n);
   const inside = new Float64Array(n);
   const dFrame = new Float64Array(n);
-  const taper = new Float64Array(n);
+  const swellFrame = new Float64Array(n);
+  const coastNoise = new Float64Array(n);
   let totalArea = 0;
   for (let c = 0; c < n; c++) {
     const x = mesh.x[c]!;
@@ -326,17 +338,71 @@ export function computeElevation(
     const fx = Math.max(0, corner - x, x - (mesh.width - corner));
     const fy = Math.max(0, corner - y, y - (mesh.height - corner));
     const d = corner - Math.sqrt(fx * fx + fy * fy);
-    const t = FRAME_WANDER * (1 - smoothstep(FRAME_WIDTH * side, 2.5 * FRAME_WIDTH * side, d));
+    const wobble = COAST_KM * fbm(coast, x / COAST_SCALE_KM, y / COAST_SCALE_KM, 5);
+    const wander = fbm(frame, x / frameScale, y / frameScale, FRAME_OCTAVES);
     dFrame[c] = d;
-    taper[c] = t;
-    inside[c] =
-      d - side * frameWidth(FRAME_WIDTH + t * fbm(frame, x / frameScale, y / frameScale, 4));
+    // The open ocean deepens beyond a smoother copy of the border (no isolated deeps in shelves).
+    swellFrame[c] =
+      side * frameWidth(FRAME_WIDTH + FRAME_WANDER * fbm(frame, x / frameScale, y / frameScale, 1));
+    coastNoise[c] = wobble;
+    inside[c] = d - side * frameWidth(FRAME_WIDTH + FRAME_WANDER * wander);
     if (hasBorder) {
-      signed[c] =
-        (isContinental[c] === 1 ? crust[c]! : -crust[c]!) + 220 * fbm(coast, x / 700, y / 700, 5);
+      signed[c] = (isContinental[c] === 1 ? crust[c]! : -crust[c]!) + wobble;
     } else {
       signed[c] = isContinental[c] === 1 ? Infinity : -Infinity;
     }
+  }
+
+  // Only open ocean connected to the map edge is frame: the known world (everything else) takes
+  // its distance to it, which leaves no enclosed pockets and is continuous across the border.
+  const open = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let c = 0; c < n; c++) {
+    if (mesh.isMapEdge[c] === 1 && inside[c]! <= 0) {
+      open[c] = 1;
+      stack.push(c);
+    }
+  }
+  while (stack.length > 0) {
+    const c = stack.pop()!;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      const nb = neighborList[k]!;
+      if (open[nb] === 0 && inside[nb]! <= 0) {
+        open[nb] = 1;
+        stack.push(nb);
+      }
+    }
+  }
+  const known = new Float64Array(n).fill(Infinity);
+  heap.clear();
+  for (let c = 0; c < n; c++) {
+    if (open[c] === 1) continue;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      const nb = neighborList[k]!;
+      if (open[nb] === 0) continue;
+      // The border crosses this link where the noise border lies, between the two cells.
+      const at = (inside[c]! / (inside[c]! - inside[nb]!)) * mesh.distance(c, nb);
+      if (at < known[c]!) known[c] = at;
+    }
+    if (known[c]! < Infinity) heap.push(known[c]!, c);
+  }
+  while (heap.size > 0) {
+    const c = heap.peekValue();
+    const d = heap.peekKey();
+    heap.pop();
+    if (d > known[c]!) continue;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      const nb = neighborList[k]!;
+      if (open[nb] === 1) continue;
+      const nd = d + mesh.distance(c, nb);
+      if (nd < known[nb]!) {
+        known[nb] = nd;
+        heap.push(nd, nb);
+      }
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    inside[c] = (open[c] === 1 ? inside[c]! : known[c]!) + coastNoise[c]!;
   }
 
   const raw = new Float64Array(n);
@@ -357,14 +423,16 @@ export function computeElevation(
     }
     // Beyond the frame border the floor drops, so a low sea level cannot bring land towards the
     // edge; the open ocean deepens outward from a smoother copy of the border (no isolated deeps in
-    // the shelf), and always within RIM of the edge.
-    const smoothFrame =
-      side * frameWidth(FRAME_WIDTH + taper[c]! * fbm(frame, x / frameScale, y / frameScale, 2));
+    // the shelf), only once past the border itself, and always within RIM of the edge.
+    const beyond = smoothstep(0, rim, -inside[c]!);
     const rimEdge = dFrame[c]! + 0.5 * rim * fbm(edge, x / 500, y / 500, 4);
-    h -= FRAME_DROP * smoothstep(0, rim, -inside[c]!);
+    h -= FRAME_DROP * beyond;
     h -=
       RIM_DEPTH *
-      Math.max(smoothstep(0, 3 * rim, smoothFrame - dFrame[c]!), 1 - smoothstep(0, rim, rimEdge));
+      Math.max(
+        beyond * smoothstep(0, 3 * rim, swellFrame[c]! - dFrame[c]!),
+        1 - smoothstep(0, rim, rimEdge),
+      );
     raw[c] = h;
   }
 
