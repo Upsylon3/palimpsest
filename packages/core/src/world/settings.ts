@@ -23,6 +23,10 @@ export interface ResolvedSettings {
   latitudeCenter: number;
   latitudeSpan: number;
   plateCount: number;
+  /**
+   * No longer used: continental plates are chosen to hold the crust the land needs. Still drawn,
+   * so every later value keeps its draw.
+   */
   continentalShare: number;
   /** Highest possible elevation, m. */
   maxPeak: number;

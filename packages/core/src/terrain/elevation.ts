@@ -5,10 +5,16 @@ import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
 import type { ResolvedSettings } from "../world/settings";
-import type { PlateMap } from "./plates";
+import { CRUST_LAND_SHARE, type PlateMap } from "./plates";
 
 const CONTINENTAL_BASE = 0.35;
 const OCEANIC_BASE = -0.45;
+// The continental margin: the base rises from the ocean floor MARGIN_FROM km outside the crust
+// border to the continental plateau MARGIN_TO km inside it. The sea floods about a fifth of the
+// continental crust, about 110 km in, midway up the margin: ridge swells stay submerged, and
+// rifts and lows in the plateau stay well above the sea.
+const MARGIN_FROM = -100;
+const MARGIN_TO = 320;
 const EDGE_FORCE_M = -50;
 
 // The open-ocean frame along the map edges, in shares of min(width, height). Its inner border lies
@@ -42,6 +48,11 @@ const UPLAND_KM = 700;
 const HILLS = 0.04;
 const HILLS_KM = 150;
 const INLAND_KM = 120;
+/**
+ * The crust border moves by at most this many km (outward or inward) so that the known world holds
+ * exactly the continental crust the land needs; the choice of continental plates gets it close.
+ */
+const CRUST_SHIFT = 150;
 const STRESS_SMOOTHING_PASSES = 12;
 /** The uplift field is blurred to about this standard deviation, km. */
 const UPLIFT_BLUR_KM = 40;
@@ -61,14 +72,16 @@ const LENGTH = [1, 1, 1, 100, 1, 150, 200];
 // Island arcs: a narrow submarine ridge (a Gaussian of half-width ARC_WIDTH km on the boundary)
 // that only breaks the surface where an island noise of scale ARC_ISLAND_KM is high, so arcs
 // become chains of separate islands instead of long plateaus.
-const ARC = 1.0;
+const ARC = 2.0;
 const ARC_WIDTH = 50;
 const ARC_ISLAND_KM = 110;
 // Mountain belts (continent collisions, and the land side of ocean-continent boundaries): a narrow
 // crest, a Gaussian of half-width CREST_WIDTH km centred CREST_OFFSET km inland of the boundary,
 // over a broad, lower belt of hills falling off exponentially (BELT_LENGTH km) on both sides of it.
+// The edge of a continental plate lies on the margin, below the sea, so a coastal range stands well
+// inland of its ocean-continent boundary.
 const CREST = [0, 1.0, 0.8, 0, 0, 0, 0];
-const CREST_OFFSET = [0, 0, 110, 0, 0, 0, 0];
+const CREST_OFFSET = [0, 0, 220, 0, 0, 0, 0];
 const CREST_WIDTH = [1, 80, 70, 1, 1, 1, 1];
 const BELT = [0, 0.3, 0.25, 0, 0, 0, 0];
 const BELT_LENGTH = [1, 250, 200, 1, 1, 1, 1];
@@ -109,11 +122,14 @@ function smoothstep(e0: number, e1: number, v: number): number {
  * Elevation in metres (sea level 0) for every cell. Plate boundaries push the
  * terrain up or down by type (mountain belts, trenches, island arcs, rifts,
  * ridges), a warped crust border shapes the coasts, noise adds detail, and the
- * result is mapped so that `landFraction` of the area is above sea level. The
- * map edges are open ocean: a strongly warped frame along them is one more
- * crust border, so continents that reach it end in capes and gulfs instead of
- * being cut along the edge. Inland, broad uplands and worn hills are added on
- * top of the mapped land heights, fading out towards the coast.
+ * result is mapped so that `landFraction` of the area is above sea level.
+ * Land is built from continental crust: the crust border is moved so that the
+ * known world holds the crust the land needs, and coasts run through the
+ * continental margins, not across the ocean floor. The map edges are open
+ * ocean: a strongly warped frame along them is one more crust border, so
+ * continents that reach it end in capes and gulfs instead of being cut along
+ * the edge. Inland, broad uplands and worn hills are added on top of the
+ * mapped land heights, fading out towards the coast.
  */
 export function computeElevation(
   mesh: Mesh,
@@ -405,12 +421,34 @@ export function computeElevation(
     inside[c] = (open[c] === 1 ? inside[c]! : known[c]!) + coastNoise[c]!;
   }
 
+  // Land is built from continental crust: inside the known world (outside the frame), continental
+  // crust covers landFraction / CRUST_LAND_SHARE of the map, so the sea floods about a fifth of it as
+  // shelf and the coast runs through the continental margin, never across the ocean floor. The
+  // border is moved (within CRUST_SHIFT) to the area quantile that gives that.
+  if (hasBorder) {
+    const knownCells: number[] = [];
+    for (let c = 0; c < n; c++) if (inside[c]! > 0) knownCells.push(c);
+    knownCells.sort((a, b) => signed[b]! - signed[a]! || a - b);
+    const want = (s.landFraction * totalArea) / CRUST_LAND_SHARE;
+    let acc = 0;
+    // Too little crust even with every known cell counted: move outward as far as allowed.
+    let shift = CRUST_SHIFT;
+    for (const c of knownCells) {
+      acc += mesh.area[c]!;
+      if (acc >= want) {
+        shift = Math.max(-CRUST_SHIFT, Math.min(CRUST_SHIFT, -signed[c]!));
+        break;
+      }
+    }
+    for (let c = 0; c < n; c++) signed[c] = signed[c]! + shift;
+  }
   const raw = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     const x = mesh.x[c]!;
     const y = mesh.y[c]!;
     const ds = Math.min(signed[c]!, inside[c]!);
-    const base = OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(-180, 180, ds);
+    const base =
+      OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(MARGIN_FROM, MARGIN_TO, ds);
     // Plate-boundary relief fades out before the frame, so ranges end in capes, not at the rim.
     const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
     const isle = smoothstep(0.05, 0.3, fbm(islands, x / ARC_ISLAND_KM, y / ARC_ISLAND_KM, 3));

@@ -195,16 +195,19 @@ describe("precipitation", () => {
     const p = computePrecipitation(mesh, elevation, latitude, temperature, streams("climate"));
     let sum = 0;
     let n = 0;
-    let min = Infinity;
+    let dry = 0;
     for (let i = 0; i < mesh.cellCount; i++) {
       if (elevation[i]! < 0) continue;
       sum += p[i]!;
       n++;
-      min = Math.min(min, p[i]!);
+      if (p[i]! < 80) dry++;
     }
     expect(sum / n).toBeGreaterThanOrEqual(600);
     expect(sum / n).toBeLessThanOrEqual(850);
-    expect(min).toBeGreaterThanOrEqual(80);
+    // No land got less than 80 mm until land was built from continental crust; since then this
+    // world is one continent 4000 km across, with a small rain-shadow basin east of its highest
+    // range (0.6% of the land below 80 mm, at least 54 mm).
+    expect(dry / n).toBeLessThanOrEqual(0.01);
   });
 
   it("dries out inland along the wind without mountains", () => {
@@ -299,6 +302,6 @@ describe("precipitation", () => {
       streams("climate"),
     );
     const digest = new Hasher().update(temperature).update(precipitation).digest();
-    expect(digest).toBe("57306c7939285230a534d6f844aeca01");
+    expect(digest).toBe("d228472e003df56575d0e02ee40440e5");
   });
 });

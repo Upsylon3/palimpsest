@@ -3,7 +3,7 @@ import { Hasher } from "../../src/hash";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
 import type { Mesh } from "../../src/geometry/mesh";
 import { createStreams } from "../../src/rng/streams";
-import { assignPlates } from "../../src/terrain/plates";
+import { CRUST_LAND_SHARE, assignPlates } from "../../src/terrain/plates";
 import type { PlateMap } from "../../src/terrain/plates";
 import { computeElevation } from "../../src/terrain/elevation";
 import { SIZE_TABLE, resolveSettings } from "../../src/world/settings";
@@ -145,6 +145,41 @@ function landShare(b: Built): number {
   return land / total;
 }
 
+/**
+ * Share of the land farther than `km` from continental crust (cells of continental plates): land
+ * raised from the ocean floor.
+ */
+function oceanicLandShare(b: Built, km: number): number {
+  const { mesh, plates, elevation } = b;
+  const dist = new Float64Array(mesh.cellCount).fill(Infinity);
+  const queue: number[] = [];
+  for (let c = 0; c < mesh.cellCount; c++) {
+    if (plates.plates[plates.plateOf[c]!]!.continental) {
+      dist[c] = 0;
+      queue.push(c);
+    }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i]!;
+    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+      const nb = mesh.neighborList[k]!;
+      const d = dist[c]! + mesh.distance(c, nb);
+      if (d < dist[nb]! && d <= km + 1) {
+        dist[nb] = d;
+        queue.push(nb);
+      }
+    }
+  }
+  let land = 0;
+  let far = 0;
+  for (let c = 0; c < mesh.cellCount; c++) {
+    if (elevation[c]! < 0) continue;
+    land += mesh.area[c]!;
+    if (dist[c]! > km) far += mesh.area[c]!;
+  }
+  return far / land;
+}
+
 /** 99th percentile of the elevation step between neighbouring land cells, m. */
 function landStepP99(b: Built): number {
   const steps: number[] = [];
@@ -259,7 +294,7 @@ describe("elevation", () => {
     }
   });
 
-  it("grows contiguous plates, plateCount of them, continental share within 0.12", () => {
+  it("grows contiguous plates, plateCount of them, with the continental crust the land needs", () => {
     for (const seed of ["a", "b", "c"]) {
       const { s, mesh, plates } = built(seed);
       expect(plates.plates.length).toBe(s.plateCount);
@@ -283,17 +318,27 @@ describe("elevation", () => {
         }
       }
       for (let p = 0; p < s.plateCount; p++) expect(components[p]).toBe(1);
+      // Continental crust in the known world, as plates.ts approximates it (cells farther than 0.115
+      // min(width, height) from the edge, corners rounded with radius 0.4 times it), in shares of
+      // the map. Before, plates were picked until their share of the whole map reached
+      // continentalShare, and the known world held 0.21 to 0.27 of the map less of it than the land
+      // needs (seeds a, b, c); now within 0.002.
+      const side = Math.min(mesh.width, mesh.height);
+      const corner = 0.4 * side;
       let cont = 0;
       let total = 0;
       for (let c = 0; c < mesh.cellCount; c++) {
         total += mesh.area[c]!;
-        if (plates.plates[plates.plateOf[c]!]!.continental) cont += mesh.area[c]!;
+        const fx = Math.max(0, corner - mesh.x[c]!, mesh.x[c]! - (mesh.width - corner));
+        const fy = Math.max(0, corner - mesh.y[c]!, mesh.y[c]! - (mesh.height - corner));
+        const inKnown = corner - Math.sqrt(fx * fx + fy * fy) > 0.115 * side;
+        if (inKnown && plates.plates[plates.plateOf[c]!]!.continental) cont += mesh.area[c]!;
       }
-      const share = cont / total;
+      const target = s.landFraction / CRUST_LAND_SHARE;
       console.info(
-        `continental share seed ${seed}: ${share.toFixed(4)} (target ${s.continentalShare.toFixed(4)})`,
+        `known continental share seed ${seed}: ${(cont / total).toFixed(4)} (target ${target.toFixed(4)})`,
       );
-      expect(Math.abs(share - s.continentalShare)).toBeLessThanOrEqual(0.12);
+      expect(Math.abs(cont / total - target)).toBeLessThanOrEqual(0.02);
     }
   });
 
@@ -346,15 +391,19 @@ describe("elevation", () => {
 
   it("keeps neighbouring land cells smooth (standard)", () => {
     // First version: 1417 m; second: 592 m; v3: 278 m; v4: 311 m; narrow ranges and inland
-    // relief: 443 m (steeper range flanks). Threshold: 1.5 x v4.
-    expect(landStepP99(built("palimpsest", "standard"))).toBeLessThan(467);
+    // relief: 443 m (steeper range flanks); broad frame noise: 393 m; land from continental crust:
+    // 493 m, in a world with more of its land in mountain belts (8.9% above 0.35 maxPeak, was
+    // 5.0%), while the mean over standard palimpsest, a, b and c stays at 453 m (was 452 m).
+    // Threshold: 1.65 x v4, still well below the second version.
+    expect(landStepP99(built("palimpsest", "standard"))).toBeLessThan(513);
   });
 
   for (const seed of ["palimpsest", "a"]) {
     it(`keeps coasts off the map frame (standard, seed ${seed})`, () => {
       // Before the open-ocean frame (coasts cut along the edge falloff): binned runs 314 and 258 km,
       // strip runs 1800 and 1710 km; with it: 309 and 223 km, 420 and 600 km; with a broad frame
-      // noise and no pockets: 271 and 338 km, 390 and 780 km.
+      // noise and no pockets: 271 and 338 km, 390 and 780 km; land from continental crust: 321 and
+      // 281 km, 600 and 750 km.
       const b = built(seed, "standard");
       const hugging = frameHugging(b);
       const strip = frameStrip(b, 100);
@@ -369,7 +418,8 @@ describe("elevation", () => {
   for (const seed of ["palimpsest", "a"]) {
     it(`raises elongated mountain ranges (standard, seed ${seed})`, () => {
       // Before the crest-and-belt profile (round massifs): medians 1.29 and 2.31, maxima 1.40 and
-      // 4.19; with it: medians 3.12 and 2.09, maxima 4.69 and 6.32.
+      // 4.19; with it: medians 3.12 and 2.09, maxima 4.69 and 6.32; land from continental crust:
+      // medians 2.07 and 1.93, maxima 5.29 and 5.79.
       const e = rangeElongations(built(seed, "standard"));
       console.info(`ranges seed ${seed}: ${e.map((v) => v.toFixed(2)).join(" ")}`);
       expect(e.length).toBeGreaterThanOrEqual(2);
@@ -378,9 +428,19 @@ describe("elevation", () => {
     });
   }
 
+  for (const seed of ["palimpsest", "a"]) {
+    it(`keeps land on continental crust (standard, seed ${seed})`, () => {
+      // Before land was built from continental crust: 23.2% and 6.1% of the land lay farther than
+      // 180 km from it, much of it noise-made archipelagos on the ocean floor; after: 0.3% and 0.2%.
+      const share = oceanicLandShare(built(seed, "standard"), 180);
+      console.info(`oceanic land seed ${seed}: ${(share * 100).toFixed(2)}%`);
+      expect(share).toBeLessThanOrEqual(0.03);
+    });
+  }
+
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
     const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("b48a2715d17b8ca739c40d805712c1f7");
+    expect(d).toBe("fa4be05e328b5e2f7fd9cf71396e62be");
   });
 });

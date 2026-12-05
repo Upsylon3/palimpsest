@@ -17,9 +17,30 @@ export interface PlateMap {
 }
 
 /**
+ * Share of the continental crust in the known world that stands above sea level; the rest floods
+ * as shelf sea. Land is built from continental crust, so the known world holds `landFraction /
+ * CRUST_LAND_SHARE` of the map's area as continental crust.
+ */
+export const CRUST_LAND_SHARE = 0.8;
+
+/**
+ * The known world, for choosing continental plates: cells farther than KNOWN_EDGE times
+ * min(width, height) from the map edge, corners rounded with radius KNOWN_CORNER times it. This is
+ * about the mean width of the open-ocean frame that elevation draws; elevation then moves the
+ * crust border to fit the exact frame.
+ */
+const KNOWN_EDGE = 0.115;
+const KNOWN_CORNER = 0.4;
+/** Plate areas are compared in units of the map area divided by this. */
+const AREA_UNITS = 4000;
+
+/**
  * Splits the mesh into `s.plateCount` contiguous plates by a randomised
- * multi-source flood fill, then marks plates continental (in random order) until
- * their area share reaches `s.continentalShare`, and gives each a drift vector.
+ * multi-source flood fill, then marks plates continental so that their area
+ * inside the known world comes as close as any choice of plates can to the
+ * crust the land needs (`landFraction / CRUST_LAND_SHARE` of the map), and
+ * gives each a drift vector. Among the closest choices, plates earlier in a
+ * random order are preferred. `s.continentalShare` is not used.
  */
 export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateMap {
   const n = mesh.cellCount;
@@ -71,25 +92,54 @@ export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateM
     }
   }
 
-  // Continental plates, in random order, until the area share is reached.
-  const plateArea = new Float64Array(count);
+  // Continental plates: the subset whose known-world area is closest to the target, by an exact
+  // subset sum over whole area units.
+  const side = Math.min(mesh.width, mesh.height);
+  const corner = KNOWN_CORNER * side;
+  const known = new Float64Array(count);
   let totalArea = 0;
   for (let c = 0; c < n; c++) {
-    plateArea[plateOf[c]!]! += mesh.area[c]!;
+    const x = mesh.x[c]!;
+    const y = mesh.y[c]!;
     totalArea += mesh.area[c]!;
+    const fx = Math.max(0, corner - x, x - (mesh.width - corner));
+    const fy = Math.max(0, corner - y, y - (mesh.height - corner));
+    if (corner - Math.sqrt(fx * fx + fy * fy) > KNOWN_EDGE * side) {
+      known[plateOf[c]!]! += mesh.area[c]!;
+    }
   }
   const order: number[] = [];
   for (let p = 0; p < count; p++) order.push(p);
   rng.shuffle(order);
+  const unit = totalArea / AREA_UNITS;
+  const units = order.map((p) => Math.round(known[p]! / unit));
+  let sum = 0;
+  for (const u of units) sum += u;
+  // reach[j * (sum + 1) + v] = 1 if plates order[j..] can add up to exactly v units.
+  const width = sum + 1;
+  const reach = new Uint8Array((count + 1) * width);
+  reach[count * width] = 1;
+  for (let j = count - 1; j >= 0; j--) {
+    const u = units[j]!;
+    for (let v = 0; v <= sum; v++) {
+      reach[j * width + v] =
+        reach[(j + 1) * width + v]! | (v >= u ? reach[(j + 1) * width + v - u]! : 0);
+    }
+  }
+  const target = (s.landFraction * AREA_UNITS) / CRUST_LAND_SHARE;
+  let best = 0;
+  for (let v = 1; v <= sum; v++) {
+    // Ties go to the larger total: too much crust floods as shelf, too little lifts sea floor.
+    if (reach[v] === 1 && Math.abs(v - target) <= Math.abs(best - target)) best = v;
+  }
   const continental = new Uint8Array(count);
-  let share = 0;
-  for (const p of order) {
-    if (share >= s.continentalShare) break;
-    // Take the plate unless skipping it leaves the share closer to the target.
-    const next = share + plateArea[p]! / totalArea;
-    if (next - s.continentalShare > s.continentalShare - share && share > 0) continue;
-    continental[p] = 1;
-    share = next;
+  let left = best;
+  for (let j = 0; j < count; j++) {
+    const u = units[j]!;
+    if (u <= left && reach[(j + 1) * width + left - u] === 1) {
+      continental[order[j]!] = 1;
+      left -= u;
+    }
   }
 
   const plates: Plate[] = [];
