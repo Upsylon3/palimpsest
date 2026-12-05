@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The conventions check no longer fails on the first push to a branch.
+
 ## [0.0.0]
 
 ### Added

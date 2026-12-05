@@ -59,8 +59,10 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
+          # The push that creates a branch has no previous commit to start a
+          # range from (a root commit has no parent either), so check the head.
           if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
-            node scripts/check-commit-message.mjs --range "HEAD~1..$HEAD_SHA"
+            node scripts/check-commit-message.mjs --message "$(git log -1 --format=%s "$HEAD_SHA")"
           else
             node scripts/check-commit-message.mjs --range "$BEFORE_SHA..$HEAD_SHA"
           fi
