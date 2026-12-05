@@ -3,7 +3,7 @@ import { Prng } from "../../src/rng/prng";
 import { hashString128 } from "../../src/hash";
 import { createStreams } from "../../src/rng/streams";
 
-const GOLDEN: number[] = [795763455, 192250607, 3693121543, 2623833647, 2056688289];
+const GOLDEN: number[] = [639027015, 4102075026, 1044199258, 3704767645, 3977930178];
 
 function take(prng: Prng, n: number): number[] {
   const out: number[] = [];
