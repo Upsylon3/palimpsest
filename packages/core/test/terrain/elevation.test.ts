@@ -338,13 +338,15 @@ describe("elevation", () => {
   });
 
   it("keeps neighbouring land cells smooth (tiny)", () => {
-    // First version: 3030 m; second: 2429 m; v3: 2017 m; current: 2193 m. Threshold: 1.5 x current.
+    // First version: 3030 m; second: 2429 m; v3: 2017 m; v4: 2193 m; narrow ranges and inland
+    // relief: 2527 m. Threshold: 1.5 x v4.
     // On tiny this no longer separates the first version from the current one; the standard test is the strong one.
     expect(landStepP99(built("palimpsest"))).toBeLessThan(3290);
   });
 
   it("keeps neighbouring land cells smooth (standard)", () => {
-    // First version: 1417 m; second: 592 m; v3: 278 m; current: 311 m. Threshold: 1.5 x current.
+    // First version: 1417 m; second: 592 m; v3: 278 m; v4: 311 m; narrow ranges and inland
+    // relief: 443 m (steeper range flanks). Threshold: 1.5 x v4.
     expect(landStepP99(built("palimpsest", "standard"))).toBeLessThan(467);
   });
 
