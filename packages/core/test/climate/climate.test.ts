@@ -63,6 +63,42 @@ function bandMean(c: Climate, x0: number, x1: number): number {
   return sum / n;
 }
 
+/** Standard worlds the land climate test averages over. */
+const STANDARD_SEEDS = ["palimpsest", "a", "c", "e"];
+
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+const landClimates = new Map<string, { mean: number; dry: number }>();
+
+/** Mean precipitation over the land of a standard world, mm, and the share of it below 80 mm. */
+function standardLandClimate(seed: string): { mean: number; dry: number } {
+  let result = landClimates.get(seed);
+  if (!result) {
+    const s = resolveSettings({ seed, size: "standard" });
+    const streams = createStreams(seed);
+    const mesh = createFlatMesh(SIZE_TABLE.standard, streams("mesh"));
+    const plates = assignPlates(mesh, s, streams("plates"));
+    const elevation = erode(mesh, computeElevation(mesh, plates, s, streams("elevation")), s);
+    const latitude = cellLatitudes(mesh, s);
+    const temperature = computeTemperature(mesh, elevation, latitude);
+    const p = computePrecipitation(mesh, elevation, latitude, temperature, streams("climate"));
+    let sum = 0;
+    let n = 0;
+    let dry = 0;
+    for (let i = 0; i < mesh.cellCount; i++) {
+      if (elevation[i]! < 0) continue;
+      sum += p[i]!;
+      n++;
+      if (p[i]! < 80) dry++;
+    }
+    result = { mean: sum / n, dry: dry / n };
+    landClimates.set(seed, result);
+  }
+  return result;
+}
+
 describe("latitude", () => {
   it("runs from center + span/2 at the north edge to center - span/2 at the south edge", () => {
     const mesh = tinyMesh();
@@ -183,31 +219,22 @@ describe("precipitation", () => {
     expect(ratio).toBeLessThan(1);
   });
 
-  it("gives the standard 'palimpsest' world a temperate land climate", () => {
-    const seed = "palimpsest";
-    const s = resolveSettings({ seed, size: "standard" });
-    const streams = createStreams(seed);
-    const mesh = createFlatMesh(SIZE_TABLE.standard, streams("mesh"));
-    const plates = assignPlates(mesh, s, streams("plates"));
-    const elevation = erode(mesh, computeElevation(mesh, plates, s, streams("elevation")), s);
-    const latitude = cellLatitudes(mesh, s);
-    const temperature = computeTemperature(mesh, elevation, latitude);
-    const p = computePrecipitation(mesh, elevation, latitude, temperature, streams("climate"));
-    let sum = 0;
-    let n = 0;
-    let dry = 0;
-    for (let i = 0; i < mesh.cellCount; i++) {
-      if (elevation[i]! < 0) continue;
-      sum += p[i]!;
-      n++;
-      if (p[i]! < 80) dry++;
-    }
-    expect(sum / n).toBeGreaterThanOrEqual(600);
-    expect(sum / n).toBeLessThanOrEqual(850);
-    // No land got less than 80 mm until land was built from continental crust; since then this
-    // world is one continent 4000 km across, with a small rain-shadow basin east of its highest
-    // range (0.6% of the land below 80 mm, at least 54 mm).
-    expect(dry / n).toBeLessThanOrEqual(0.01);
+  it("gives standard worlds a temperate land climate", () => {
+    // Standard palimpsest, a, c and e: the mean precipitation over the land of each world, and the
+    // share of the land below 80 mm. Means 824, 785, 997 and 1607 mm (mean 1053 mm): one seed moves
+    // by 20% or more with any change in the plate or elevation streams, so the bounds are on the
+    // mean (600 to 1250 mm, at least 18% headroom). No land lies below 80 mm now; the driest of
+    // eight standard worlds has 0.15% of it (seed d), and an earlier version of standard palimpsest
+    // had a rain-shadow basin down to 54 mm covering 0.6% of its land.
+    const worlds = STANDARD_SEEDS.map((seed) => standardLandClimate(seed));
+    const means = worlds.map((w) => w.mean);
+    const dry = worlds.map((w) => w.dry);
+    console.info(
+      `land precipitation: means ${means.map((v) => v.toFixed(0)).join(" ")} mm, below 80 mm ${dry.map((v) => (100 * v).toFixed(2)).join("% ")}%`,
+    );
+    expect(mean(means)).toBeGreaterThanOrEqual(600);
+    expect(mean(means)).toBeLessThanOrEqual(1250);
+    expect(mean(dry)).toBeLessThanOrEqual(0.01);
   });
 
   it("dries out inland along the wind without mountains", () => {

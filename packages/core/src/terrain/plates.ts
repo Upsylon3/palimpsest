@@ -226,7 +226,7 @@ export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateM
   rng.shuffle(order);
 
   const target = (s.landFraction * world.area) / CRUST_LAND_SHARE;
-  const drawnK = 1 + continentRng.weightedIndex(CONTINENT_WEIGHTS);
+  const drawnK = drawContinentCount(continentRng);
   const draws: number[] = [];
   for (let i = 0; i < CONTINENT_WEIGHTS.length; i++) draws.push(-dlog(1 - continentRng.next()));
   let layout: Layout | null = null;
@@ -252,6 +252,14 @@ export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateM
     });
   }
   return { plateOf, plates };
+}
+
+/**
+ * The number of continents of a world, 1 to 4 (weights CONTINENT_WEIGHTS): the first draw of the
+ * "continents" fork of the plates stream. Internal, exported for tests only.
+ */
+export function drawContinentCount(continentRng: Prng): number {
+  return 1 + continentRng.weightedIndex(CONTINENT_WEIGHTS);
 }
 
 /** Shares of the crust per continent, largest first: `draws` normalised, floored at SHARE_FLOOR. */

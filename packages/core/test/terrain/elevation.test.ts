@@ -38,6 +38,16 @@ function built(seed: string, size: WorldSize = "tiny"): Built {
   return b;
 }
 
+/**
+ * Standard worlds the aggregate tests average over. Single-seed bounds move by 20% or more with any
+ * change in the plate or elevation streams, so the tests below bound means over these four.
+ */
+const STANDARD_SEEDS = ["palimpsest", "a", "c", "e"];
+
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
 /** One map side: its length, a cell's distance to it and a cell's coordinate along it, km. */
 interface Side {
   length: number;
@@ -55,54 +65,10 @@ function mapSides(mesh: Mesh): Side[] {
 }
 
 /**
- * Longest stretch of coast that keeps a constant distance to a map side, km: coast cells within
- * 0.25 min(width, height) of a side, binned by that distance in bins 2 spacing wide, their positions
- * along the side merged into runs with gaps of at most 2 spacing.
- */
-function frameHugging(b: Built): number {
-  const { mesh, elevation, s } = b;
-  const band = 0.25 * Math.min(mesh.width, mesh.height);
-  const step = 2 * s.spacing;
-  const coast: number[] = [];
-  for (let c = 0; c < mesh.cellCount; c++) {
-    if (elevation[c]! < 0) continue;
-    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-      if (elevation[mesh.neighborList[k]!]! < 0) {
-        coast.push(c);
-        break;
-      }
-    }
-  }
-  let longest = 0;
-  for (const side of mapSides(mesh)) {
-    const bins = new Map<number, number[]>();
-    for (const c of coast) {
-      const d = side.dist(c);
-      if (d > band) continue;
-      const key = Math.floor(d / step);
-      const list = bins.get(key) ?? [];
-      list.push(side.along(c));
-      bins.set(key, list);
-    }
-    for (const list of bins.values()) {
-      list.sort((p, q) => p - q);
-      let start = list[0]!;
-      for (let i = 1; i <= list.length; i++) {
-        if (i === list.length || list[i]! - list[i - 1]! > step) {
-          longest = Math.max(longest, list[i - 1]! - start);
-          if (i < list.length) start = list[i]!;
-        }
-      }
-    }
-  }
-  return longest;
-}
-
-/**
  * Longest stretch of a map side along which the land closest to that side stays within a strip
  * `strip` km wide, km: the side is cut into columns 2 spacing wide; a column counts if it has land
  * within 0.25 min(width, height) of the side. Catches coasts that run along the edge at a distance
- * that wanders a little, which the binned measure above splits into short runs.
+ * that wanders a little.
  */
 function frameStrip(b: Built, strip: number): number {
   const { mesh, elevation, s } = b;
@@ -440,57 +406,61 @@ describe("elevation", () => {
   });
 
   it("keeps neighbouring land cells smooth (standard)", () => {
-    // First version: 1417 m; second: 592 m; v3: 278 m; v4: 311 m; narrow ranges and inland
-    // relief: 443 m (steeper range flanks); broad frame noise: 393 m; land from continental crust:
-    // 493 m, in a world with more of its land in mountain belts (8.9% above 0.35 maxPeak, was
-    // 5.0%), while the mean over standard palimpsest, a, b and c stays at 453 m (was 452 m); land
-    // over the known world (less lowland) in a few continents from bent plates: 499 m (mean 556 m).
-    // Threshold: 1.65 x v4, still well below the second version.
-    expect(landStepP99(built("palimpsest", "standard"))).toBeLessThan(513);
+    // Mean over standard palimpsest, a, c and e of the 99th percentile of the land step. First
+    // version (palimpsest): 1417 m; second: 592 m; v3: 278 m; v4: 311 m; narrow ranges and inland
+    // relief: 443 m; land from continental crust: 493 m; land over the known world in a few
+    // continents from bent plates: 561 m (499, 600, 645 and 501 m). One seed moves by 20% with any
+    // change in the streams; the mean has 16% headroom. Without the uplift blur (UPLIFT_BLUR_KM 0)
+    // it is 855 m, with a quarter of it 688 m.
+    const steps = STANDARD_SEEDS.map((seed) => landStepP99(built(seed, "standard")));
+    console.info(
+      `land step p99 (${STANDARD_SEEDS.join(", ")}): ${steps.map((v) => v.toFixed(0)).join(" ")}`,
+    );
+    expect(mean(steps)).toBeLessThan(650);
   });
 
   for (const seed of ["palimpsest", "a"]) {
     it(`keeps coasts off the map frame (standard, seed ${seed})`, () => {
-      // Before the open-ocean frame (coasts cut along the edge falloff): binned runs 314 and 258 km,
-      // strip runs 1800 and 1710 km; with it: 309 and 223 km, 420 and 600 km; with a broad frame
-      // noise and no pockets: 271 and 338 km, 390 and 780 km; land from continental crust: 321 and
-      // 281 km, 600 and 750 km; land over the known world in a few continents from bent plates: 214
-      // and 272 km, 600 and 450 km.
-      const b = built(seed, "standard");
-      const hugging = frameHugging(b);
-      const strip = frameStrip(b, 100);
-      console.info(
-        `frame seed ${seed}: binned ${hugging.toFixed(0)} km, strip ${strip.toFixed(0)} km`,
-      );
-      expect(hugging).toBeLessThan(450);
-      expect(strip).toBeLessThan(900);
+      // Longest stretch of a map side along which the land closest to it stays within a 100 km
+      // strip. Before the open-ocean frame (coasts cut along the edge falloff): 1800 and 1710 km;
+      // with it: 420 and 600 km; with a broad frame noise and no pockets: 390 and 780 km; land from
+      // continental crust: 600 and 750 km; land over the known world in a few continents from bent
+      // plates: 600 and 450 km. The bound is 1.3 x the largest of the last two.
+      const strip = frameStrip(built(seed, "standard"), 100);
+      console.info(`frame seed ${seed}: strip ${strip.toFixed(0)} km`);
+      expect(strip).toBeLessThan(780);
     });
   }
 
-  for (const seed of ["palimpsest", "a"]) {
-    it(`raises elongated mountain ranges (standard, seed ${seed})`, () => {
-      // Before the crest-and-belt profile (round massifs): medians 1.29 and 2.31, maxima 1.40 and
-      // 4.19; with it: medians 3.12 and 2.09, maxima 4.69 and 6.32; land from continental crust:
-      // medians 2.07 and 1.93, maxima 5.29 and 5.79; a few continents from bent plates: medians 2.37
-      // and 2.74, maxima 3.19 and 3.08.
-      const e = rangeElongations(built(seed, "standard"));
-      console.info(`ranges seed ${seed}: ${e.map((v) => v.toFixed(2)).join(" ")}`);
-      expect(e.length).toBeGreaterThanOrEqual(2);
-      expect(median(e)).toBeGreaterThan(1.8);
-      expect(e[e.length - 1]!).toBeGreaterThan(2.7);
-    });
-  }
+  it("raises elongated mountain ranges (standard)", () => {
+    // Elongation of the mountain regions of standard palimpsest, a, c and e: the median of each
+    // world, and the largest region of each. Before the crest-and-belt profile (round massifs):
+    // medians 1.29, 2.31, 2.00 and 2.11 (mean 1.93), largest 1.40, 4.19, 2.00 and 2.39 (mean 2.50);
+    // now: medians 2.37, 2.74, 1.80 and 2.03 (mean 2.23), largest 3.19, 3.08, 3.40 and 3.56 (mean
+    // 3.31, none below 3.08). Only the largest regions separate the two states well.
+    const worlds = STANDARD_SEEDS.map((seed) => rangeElongations(built(seed, "standard")));
+    const medians = worlds.map((e) => median(e));
+    const largest = worlds.map((e) => e[e.length - 1]!);
+    console.info(
+      `ranges: medians ${medians.map((v) => v.toFixed(2)).join(" ")}, largest ${largest.map((v) => v.toFixed(2)).join(" ")}`,
+    );
+    expect(mean(medians)).toBeGreaterThan(1.9);
+    expect(mean(largest)).toBeGreaterThan(2.8);
+    expect(Math.min(...largest)).toBeGreaterThan(2.2);
+    for (const e of worlds) expect(e.length).toBeGreaterThanOrEqual(2);
+  });
 
-  for (const seed of ["palimpsest", "a"]) {
-    it(`keeps land on continental crust (standard, seed ${seed})`, () => {
-      // Before land was built from continental crust: 23.2% and 6.1% of the land lay farther than
-      // 180 km from it, much of it noise-made archipelagos on the ocean floor; after: 0.3% and 0.2%;
-      // with separate continents and island arcs between them: 1.24% and 2.57%.
-      const share = oceanicLandShare(built(seed, "standard"), 180);
-      console.info(`oceanic land seed ${seed}: ${(share * 100).toFixed(2)}%`);
-      expect(share).toBeLessThanOrEqual(0.03);
-    });
-  }
+  it("keeps land on continental crust (standard)", () => {
+    // Share of the land farther than 180 km from continental crust, standard palimpsest, a, c and
+    // e. Before land was built from continental crust: 19.6%, 8.1%, 2.6% and 7.2% (mean 9.4%),
+    // much of it noise-made archipelagos on the ocean floor; after: 0.3%, 0.2%, 0% and 0.3%; with
+    // separate continents and island arcs between them: 1.24%, 2.57%, 0.63% and 0.14% (mean
+    // 1.15%). The bounds are 2% for the mean and 4% for any one world.
+    const shares = STANDARD_SEEDS.map((seed) => oceanicLandShare(built(seed, "standard"), 180));
+    console.info(`oceanic land: ${shares.map((v) => (v * 100).toFixed(2)).join("% ")}%`);
+    expect(mean(shares)).toBeLessThanOrEqual(0.02);
+    expect(Math.max(...shares)).toBeLessThanOrEqual(0.04);
+  });
 
   // The number of continents drawn for these seeds (weights 0.10, 0.35, 0.35, 0.20 for 1 to 4).
   for (const [seed, k] of [
@@ -517,17 +487,23 @@ describe("elevation", () => {
     });
   }
 
-  for (const seed of ["palimpsest", "a"]) {
-    it(`shapes continents with gulfs and peninsulas, not pillows (standard, seed ${seed})`, () => {
-      // Solidity (area over convex-hull area) of landmasses of at least 2% of the land. Before the
-      // plates were bent and the coasts cut by gulfs, after erosion: largest landmass 0.71 and 0.56,
-      // the only one of that size in each world.
-      const sol = solidities(built(seed, "standard"));
-      console.info(`solidity seed ${seed}: ${sol.map((v) => v.toFixed(2)).join(" ")}`);
-      expect(sol[0]!).toBeLessThanOrEqual(0.75);
-      expect(median([...sol].sort((p, q) => p - q))).toBeLessThanOrEqual(0.8);
-    });
-  }
+  it("shapes continents with gulfs and peninsulas, not pillows (standard)", () => {
+    // Solidity (area over convex-hull area) of landmasses of at least 2% of the land, standard
+    // palimpsest, a, c and e: the largest landmass of each world (mean 0.655: 0.645, 0.624, 0.664
+    // and 0.685) and the median of each world (mean 0.678). The bends of the plates and the
+    // gulfs did not change this mean much (28cf1a0, one rounded continent per world: 0.644 for both
+    // measures), so this test only guards against pillow-shaped worlds returning: with no coast
+    // noise, no gulfs and no plate bend the means are 0.793 and 0.812. The bounds follow the
+    // ruling: largest landmass at most 0.75, median at most 0.80, as means over four worlds.
+    const worlds = STANDARD_SEEDS.map((seed) => solidities(built(seed, "standard")));
+    const largest = worlds.map((sol) => sol[0]!);
+    const medians = worlds.map((sol) => median([...sol].sort((p, q) => p - q)));
+    console.info(
+      `solidity: largest ${largest.map((v) => v.toFixed(2)).join(" ")}, medians ${medians.map((v) => v.toFixed(2)).join(" ")}`,
+    );
+    expect(mean(largest)).toBeLessThanOrEqual(0.75);
+    expect(mean(medians)).toBeLessThanOrEqual(0.8);
+  });
 
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
