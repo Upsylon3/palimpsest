@@ -378,6 +378,6 @@ describe("elevation", () => {
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const b = build("palimpsest");
     const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("c06a02484092f04b17acc9cddd796487");
+    expect(d).toBe("9c00b6ff6bdadb30151c59a0c3cd9fdb");
   });
 });

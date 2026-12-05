@@ -145,6 +145,6 @@ describe("erode", () => {
 
   it("matches the frozen digest for the tiny palimpsest world", () => {
     const d = new Hasher().update(built("palimpsest").after).digest();
-    expect(d).toBe("ff026ac01560e44c83c2c72169127a19");
+    expect(d).toBe("ce1cc9971b5dabaaf7c1bf00b5a8c5dc");
   });
 });

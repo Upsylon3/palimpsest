@@ -42,9 +42,15 @@ const ISLAND_ARC = 4;
 const RIFT = 5;
 const RIDGE = 6;
 
-/** Trenches, arcs, rifts and ridges: amplitude and e-folding length (km) of an exponential falloff. */
-const AMPLITUDE = [0, 0, 0, -0.3, 0.8, -0.25, 0.15];
-const LENGTH = [1, 1, 1, 100, 150, 150, 200];
+/** Trenches, rifts and ridges: amplitude and e-folding length (km) of an exponential falloff. */
+const AMPLITUDE = [0, 0, 0, -0.3, 0, -0.25, 0.15];
+const LENGTH = [1, 1, 1, 100, 1, 150, 200];
+// Island arcs: a narrow submarine ridge (a Gaussian of half-width ARC_WIDTH km on the boundary)
+// that only breaks the surface where an island noise of scale ARC_ISLAND_KM is high, so arcs
+// become chains of separate islands instead of long plateaus.
+const ARC = 1.0;
+const ARC_WIDTH = 50;
+const ARC_ISLAND_KM = 110;
 // Mountain belts (continent collisions, and the land side of ocean-continent boundaries): a narrow
 // crest, a Gaussian of half-width CREST_WIDTH km centred CREST_OFFSET km inland of the boundary,
 // over a broad, lower belt of hills falling off exponentially (BELT_LENGTH km) on both sides of it.
@@ -203,6 +209,7 @@ export function computeElevation(
   const islands = createNoise2D(rng.fork("islands"));
   const massif = createNoise2D(rng.fork("massif"));
   let uplift = new Float64Array(n);
+  let arc = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     if (done[c] === 0) continue;
     const t = srcType[c]!;
@@ -218,16 +225,18 @@ export function computeElevation(
       const height =
         CREST[t]! * along * dexp(-q * q) + BELT[t]! * falloff(Math.abs(off), BELT_LENGTH[t]!);
       value = ((strength * (1 + STRESS_HALF)) / (strength + STRESS_HALF)) * height;
+    } else if (t === ISLAND_ARC) {
+      const q = dw / ARC_WIDTH;
+      arc[c] = ((ARC * strength * (1 + STRESS_HALF)) / (strength + STRESS_HALF)) * dexp(-q * q);
+      value = 0;
     } else {
       value = AMPLITUDE[t]! * strength * falloff(dw, LENGTH[t]!);
     }
-    // Island arcs break into chains of separate islands.
-    if (t === ISLAND_ARC) {
-      value *= 0.6 + 0.8 * Math.max(0, fbm(islands, mesh.x[c]! / 120, mesh.y[c]! / 120, 3));
-    }
     uplift[c] = value;
   }
+  // Both fields are blurred in the same passes.
   let spare = new Float64Array(n);
+  let arcSpare = new Float64Array(n);
   const blurRatio = (2 * UPLIFT_BLUR_KM) / s.spacing;
   const blurPasses = Math.ceil(blurRatio * blurRatio);
   for (let pass = 0; pass < blurPasses; pass++) {
@@ -236,13 +245,20 @@ export function computeElevation(
       const to = neighborStart[c + 1]!;
       if (to === from) {
         spare[c] = uplift[c]!;
+        arcSpare[c] = arc[c]!;
         continue;
       }
       let sum = 0;
-      for (let k = from; k < to; k++) sum += uplift[neighborList[k]!]!;
+      let arcSum = 0;
+      for (let k = from; k < to; k++) {
+        sum += uplift[neighborList[k]!]!;
+        arcSum += arc[neighborList[k]!]!;
+      }
       spare[c] = 0.5 * uplift[c]! + (0.5 * sum) / (to - from);
+      arcSpare[c] = 0.5 * arc[c]! + (0.5 * arcSum) / (to - from);
     }
     [uplift, spare] = [spare, uplift];
+    [arc, arcSpare] = [arcSpare, arc];
   }
 
   // Crust: signed distance to the continental/oceanic border, perturbed, then smoothed into a base.
@@ -323,7 +339,9 @@ export function computeElevation(
     const base = OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(-180, 180, ds);
     // Plate-boundary relief fades out before the frame, so ranges end in capes, not at the rim.
     const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
-    let h = base + u + 0.25 * fbm(detail, x / 600, y / 600, 7);
+    const isle = smoothstep(0.05, 0.3, fbm(islands, x / ARC_ISLAND_KM, y / ARC_ISLAND_KM, 3));
+    let h = base + u + arc[c]! * isle * smoothstep(-50, 150, inside[c]!);
+    h += 0.25 * fbm(detail, x / 600, y / 600, 7);
     if (u > 0) {
       const rx = x / 150 + 0.6 * fbm(ridgeWarp, x / 150, y / 150, 3);
       const ry = y / 150 + 0.6 * fbm(ridgeWarp, x / 150 + 31.7, y / 150 + 47.3, 3);
