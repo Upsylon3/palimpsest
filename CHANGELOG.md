@@ -9,7 +9,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Added
 
-- Generated languages, first part: every language gets its own sound inventory (12 to 24 consonants from a pool of 31, and one of five vowel systems), syllable shapes with allowed clusters, an English-readable spelling, and word-building pieces (a linker, a people suffix and place suffixes), plus random word roots. Nothing reaches the map yet.
+- Generated languages, first part: every language gets its own sound inventory (12 to 24 consonants from a pool of 31, and one of five vowel systems), syllable shapes with allowed clusters, an English-readable spelling, and word-building pieces (a linker, a people suffix and place suffixes), plus a word root for each of about 125 concepts (water, landforms, colours, animals, peoples and more). A daughter language can be derived from a parent by 2 to 4 regular sound changes, and names are coined from a language's roots with an English gloss such as "white ford" (unique within a world, free of blocked words and at most 14 letters). Nothing reaches the map yet.
 - The land stage: every land cell gets a fertility, a carrying capacity in people (from its
   biome, rivers, coast, height and cold), resources (ore, timber, salt, stone, fish and
   floodplain) and a site quality for settlements. `npm run gen -- --stats` prints the world's

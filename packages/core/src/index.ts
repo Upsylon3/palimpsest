@@ -44,3 +44,24 @@ export { SPELLINGS, generateOrthography, spell } from "./language/orthography.js
 export type { Orthography } from "./language/orthography.js";
 export { generateMorphology } from "./language/morphology.js";
 export type { Morphology } from "./language/morphology.js";
+export { CONCEPTS, conceptById } from "./language/concepts.js";
+export type { Concept } from "./language/concepts.js";
+export { generateLanguage } from "./language/lexicon.js";
+export type { Language } from "./language/lexicon.js";
+export {
+  SOUND_CHANGE_LIBRARY,
+  applySoundChanges,
+  deriveLanguage,
+  lexiconDistance,
+  normalisedDistance,
+} from "./language/sound-change.js";
+export type { SoundChange, SoundContext } from "./language/sound-change.js";
+export { JARRING, OFFENSIVE } from "./language/blocklist.js";
+export {
+  coinName,
+  foldName,
+  isNameFree,
+  languageAdjective,
+  registerName,
+} from "./language/names.js";
+export type { NameBook, NameKind, NameRecord } from "./language/names.js";
