@@ -19,6 +19,37 @@ function rowOf(start: Int32Array, list: Int32Array, p: number): number[] {
   return Array.from(list.subarray(start[p]!, start[p + 1]!));
 }
 
+/**
+ * The area of each land cell's land component: cells joined through land only, never through
+ * lake cells. Provinces are seeded and merged per component, so a small component (an island,
+ * or land a lake cuts off) may keep a small province even on a large landmass.
+ */
+function landComponentAreas(world: World): Float64Array {
+  const g = world.geography;
+  const mesh = meshFromData(g.mesh);
+  const out = new Float64Array(mesh.cellCount);
+  const seen = new Uint8Array(mesh.cellCount);
+  for (let start = 0; start < mesh.cellCount; start++) {
+    if (g.isLand[start] !== 1 || seen[start] === 1) continue;
+    const cells = [start];
+    seen[start] = 1;
+    let area = 0;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i]!;
+      area += mesh.area[c]!;
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        const v = mesh.neighborList[k]!;
+        if (g.isLand[v] === 1 && seen[v] === 0) {
+          seen[v] = 1;
+          cells.push(v);
+        }
+      }
+    }
+    for (const c of cells) out[c] = area;
+  }
+  return out;
+}
+
 /** Checks the structure every ProvinceMap must have, whatever the world. */
 function checkStructure(world: World): void {
   const g = world.geography;
@@ -264,12 +295,11 @@ describe("computeProvinces on standard 'palimpsest'", () => {
     expect(median).toBeLessThanOrEqual(1.6 * target);
   });
 
-  it("has no province below a quarter of the target unless its landmass is", () => {
+  it("has no province below a quarter of the target unless its land component is", () => {
+    const area = landComponentAreas(world);
     for (const p of pm.provinces) {
       if (p.areaKm2 >= 0.25 * PROVINCE_TARGET_KM2.standard) continue;
-      expect(world.geography.landmasses[p.landmass]!.areaKm2).toBeLessThan(
-        0.25 * PROVINCE_TARGET_KM2.standard,
-      );
+      expect(area[p.seat]!, `province ${p.id}`).toBeLessThan(0.25 * PROVINCE_TARGET_KM2.standard);
     }
   });
 
