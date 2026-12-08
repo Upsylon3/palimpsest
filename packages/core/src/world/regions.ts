@@ -32,8 +32,8 @@ function checkLength(name: string, field: ArrayLike<number>, n: number): void {
 }
 
 /**
- * Labels the connected components of the cells flagged in `member` (4-connected through the
- * mesh adjacency). Iterative BFS, so no recursion depth limit. Unflagged cells get -1.
+ * Labels the connected components of the cells flagged in `member` (connected through the mesh
+ * adjacency: cells that share a Voronoi edge). Iterative BFS, so no recursion depth limit. Unflagged cells get -1.
  */
 function labelComponents(mesh: Mesh, member: Uint8Array): { label: Int32Array; count: number } {
   const n = mesh.cellCount;

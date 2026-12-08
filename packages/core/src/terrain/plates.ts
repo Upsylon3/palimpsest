@@ -52,8 +52,9 @@ const PLATE_WARP_OCTAVES = 3;
 
 /**
  * Bends the plate map by a smooth domain warp: each cell takes the plate of the cell at its warped
- * position. Each plate keeps its seed cell and its largest connected piece; cells of other pieces
- * go to the neighbouring plates, so plates stay contiguous.
+ * position (a plate's seed cell always starts in its own plate). Each plate keeps only its largest
+ * connected piece, which need not contain the seed cell; cells of its other pieces are given to the
+ * neighbouring plates by a flood from the kept cells, so plates stay contiguous.
  */
 function warpPlates(
   mesh: Mesh,
@@ -80,7 +81,7 @@ function warpPlates(
     warped[c] = plateOf[src >= 0 ? src : c]!;
   }
   for (let p = 0; p < count; p++) warped[seeds[p]!] = p;
-  // Connected pieces of each plate; the largest (first found on ties) is kept, plus the seed's.
+  // Connected pieces of each plate; only the largest (the first found on ties) is kept.
   const piece = new Int32Array(n).fill(-1);
   const keep = new Int32Array(count).fill(-1);
   const keepSize = new Int32Array(count);

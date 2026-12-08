@@ -18,6 +18,12 @@ describe("checkGeographyInvariants", () => {
     }
   });
 
+  // The size users actually get. det-0 has endorheic lakes and dry basins, det-2 has both too.
+  it.each(["det-0", "det-2"])("passes every invariant for the standard seed %s", (seed) => {
+    const world = generateWorld({ seed, size: "standard" });
+    expect(summary(world), `seed ${seed}`).toBe("");
+  });
+
   const edges: Partial<WorldSettingsInput>[] = [
     { landFraction: 0.28 },
     { landFraction: 0.45 },

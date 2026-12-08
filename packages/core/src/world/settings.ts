@@ -45,14 +45,31 @@ export class SettingsError extends Error {
 }
 
 /** Map size in km, cell spacing in km and the inclusive range of tectonic plate counts. */
-export const SIZE_TABLE: Record<
-  WorldSize,
-  { width: number; height: number; spacing: number; plates: [number, number] }
-> = {
-  tiny: { width: 1600, height: 1000, spacing: 40, plates: [6, 10] },
-  standard: { width: 5000, height: 3200, spacing: 15, plates: [14, 24] },
-  deep: { width: 6000, height: 3800, spacing: 9, plates: [16, 28] },
-};
+export const SIZE_TABLE: Readonly<
+  Record<
+    WorldSize,
+    Readonly<{ width: number; height: number; spacing: number; plates: readonly [number, number] }>
+  >
+> = Object.freeze({
+  tiny: Object.freeze({
+    width: 1600,
+    height: 1000,
+    spacing: 40,
+    plates: Object.freeze([6, 10] as const),
+  }),
+  standard: Object.freeze({
+    width: 5000,
+    height: 3200,
+    spacing: 15,
+    plates: Object.freeze([14, 24] as const),
+  }),
+  deep: Object.freeze({
+    width: 6000,
+    height: 3800,
+    spacing: 9,
+    plates: Object.freeze([16, 28] as const),
+  }),
+});
 
 const MAX_SEED_LENGTH = 256;
 

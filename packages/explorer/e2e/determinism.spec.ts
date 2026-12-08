@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DETERMINISM_SEED, DETERMINISM_SIZE } from "./global-setup.js";
+import { DETERMINISM_WORLDS, digestVariable } from "./global-setup.js";
 
 declare global {
   interface Window {
@@ -7,14 +7,13 @@ declare global {
   }
 }
 
-test("the same tiny world digest in every engine and in Node", async ({ page }) => {
-  const nodeDigest = process.env.E2E_NODE_DIGEST;
-  expect(nodeDigest).toMatch(/^[0-9a-f]{32}$/);
-  await page.goto("test-harness.html");
-  await page.waitForFunction(() => typeof window.harnessDigest === "function");
-  const digest = await page.evaluate(
-    ([seed, size]) => window.harnessDigest(seed!, size!),
-    [DETERMINISM_SEED, DETERMINISM_SIZE],
-  );
-  expect(digest).toBe(nodeDigest);
-});
+for (const { seed, size } of DETERMINISM_WORLDS) {
+  test(`the same ${size} world digest in every engine and in Node (${seed})`, async ({ page }) => {
+    const nodeDigest = process.env[digestVariable(seed, size)];
+    expect(nodeDigest).toMatch(/^[0-9a-f]{32}$/);
+    await page.goto("test-harness.html");
+    await page.waitForFunction(() => typeof window.harnessDigest === "function");
+    const digest = await page.evaluate(([s, z]) => window.harnessDigest(s!, z!), [seed, size]);
+    expect(digest).toBe(nodeDigest);
+  });
+}
