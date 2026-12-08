@@ -6,6 +6,8 @@ import {
   type HistorySystem,
   type SimContext,
 } from "../../src/history/simulate";
+import { generateLanguage } from "../../src/language/lexicon";
+import type { ProvinceMap } from "../../src/provinces/provinces";
 import { createStreams } from "../../src/rng/streams";
 import type { World } from "../../src/world/types";
 
@@ -61,3 +63,83 @@ export const flipper: HistorySystem = {
     }
   },
 };
+
+/** The five tiny seeds the history system tests run on. */
+export const HISTORY_SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"] as const;
+
+/** The context of an already generated world, for reading effective capacities. */
+export function readContext(world: World): SimContext {
+  return { ...contextFor(world, world.settings.historyYears), society: world.society };
+}
+
+/**
+ * A constructed graph over six real provinces: 0 is the cradle and borders 1 to 4 by land;
+ * province 5 is an island, linked to 0 and 1 by 200 km of sea only. Every province holds 30 000
+ * people (farming), the one people has the given seafaring.
+ */
+export function sixProvinces(base: World, seafaring: number) {
+  // The six provinces with the most good building sites, so a settlements run has room.
+  const good = (p: { cells: Int32Array }): number =>
+    p.cells.filter((c) => base.land.siteQuality[c]! >= 0.3).length;
+  const real = [...base.provinces.provinces]
+    .sort((a, b) => good(b) - good(a) || a.id - b.id)
+    .slice(0, 6);
+  const provinces = real.map((p, id) => ({
+    ...p,
+    id,
+    landmass: 0,
+    capacity: 30_000,
+    areaKm2: 1000,
+  }));
+  const land: number[][] = [[1, 2, 3, 4], [0], [0], [0], [0], []];
+  const sea: number[][] = [[5], [5], [], [], [], [0, 1]];
+  const csr = (lists: number[][]): { start: Int32Array; to: Int32Array } => {
+    const start = new Int32Array(lists.length + 1);
+    lists.forEach((l, i) => (start[i + 1] = start[i]! + l.length));
+    return { start, to: Int32Array.from(lists.flat()) };
+  };
+  const a = csr(land);
+  const s = csr(sea);
+  const pm: ProvinceMap = {
+    provinceOf: new Int32Array(0),
+    provinces,
+    adjacencyStart: a.start,
+    adjacency: a.to,
+    borderKm: new Float32Array(a.to.length).fill(50),
+    seaLinkStart: s.start,
+    seaLinks: s.to,
+    seaKm: new Float32Array(s.to.length).fill(200),
+  };
+  const parts = {
+    settings: { ...base.settings, historyYears: 300 },
+    geography: base.geography,
+    land: base.land,
+    provinces: pm,
+  };
+  const book = { records: [], used: {}, skeletons: {} };
+  const streams = createStreams("six-provinces");
+  const ctx = createSimContext({
+    world: parts,
+    society: createSociety(parts, book),
+    book,
+    log: new EventLog(),
+    state: createSimState(6),
+    streams,
+  });
+  ctx.society.languages.push(generateLanguage(0, 0, streams("language")));
+  ctx.society.peoples.push({
+    id: 0,
+    nameId: -1,
+    languageId: 0,
+    parent: -1,
+    originProvince: 0,
+    founded: 0,
+    ended: -1,
+    culture: { subsistence: "farming", seafaring, martial: 0.5, mercantile: 0.5 },
+  });
+  ctx.state.peopleAlive.push(1);
+  ctx.state.provincePopulation[0] = 20_000;
+  ctx.state.provincePeople[0] = 0;
+  ctx.state.provinceSettled[0] = 0;
+  return { ctx, island: 5 };
+}

@@ -22,6 +22,18 @@ A standard world takes about a second, far inside the budget, and a deep one abo
 
 Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, which bans clocks.
 
+## Peoples and history
+
+The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the three systems of Task 7 (demography, expansion, settlements) over the default 1 500 years.
+
+| Stage                                 | standard (perf-1) | deep (perf-1) |
+| ------------------------------------- | ----------------- | ------------- |
+| peoples                               | 119 ms            | 163 ms        |
+| history                               | 131 ms            | 284 ms        |
+| **end to end, with the stages above** | **1 244 ms**      | **4 596 ms**  |
+
+The history takes about a tenth of a standard world's time, far inside the 45 s history budget (90 s end to end), because only about 150 to 400 provinces are ever settled and the systems loop over typed arrays. Later systems (realms, wars) add to it; the budget leaves room for a hundredfold increase. A tiny world's whole generation takes about 0.1 s.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

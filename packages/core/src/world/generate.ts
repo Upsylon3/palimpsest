@@ -5,7 +5,9 @@ import { computeTemperature } from "../climate/temperature";
 import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeLand } from "../land/land";
+import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
+import { createSettlementsSystem } from "../history/settlements";
 import {
   createSimContext,
   createSimState,
@@ -27,8 +29,13 @@ import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
 import { STAGES, type Geography, type ProgressEvent, type StageId, type World } from "./types";
 
-/** The history systems in the order they run each year. None yet: later tasks add them. */
-const HISTORY_SYSTEMS: readonly HistorySystem[] = [];
+/**
+ * The history systems in the order they run each year, built afresh for every run so that no
+ * system keeps state between worlds: demography, expansion, settlements. Later tasks add more.
+ */
+function createHistorySystems(): HistorySystem[] {
+  return [createDemographySystem(), createExpansionSystem(), createSettlementsSystem()];
+}
 
 /**
  * Generates the geography of a world: mesh, plates, elevation, erosion, climate, hydrology,
@@ -140,7 +147,7 @@ export function generateWorld(
   foundPeoples(ctx, streams("peoples"));
   report("peoples");
 
-  society.history = simulateHistory(ctx, HISTORY_SYSTEMS, (year) => {
+  society.history = simulateHistory(ctx, createHistorySystems(), (year) => {
     if (year % 10 === 0) report("history", { year, years: s.historyYears });
   });
   report("history");

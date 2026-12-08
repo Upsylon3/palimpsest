@@ -57,3 +57,40 @@ The rules of `packages/core/src/peoples/`. All thresholds are estimates.
 - **Subsistence**, in order: density of 15 or more is farming; else a homeland biome of TemperateGrassland, Shrubland or Savanna is herding; else a coastal homeland is fishing; else farming. The homeland biome is the one covering most of the province's area (ties: lower `Biome` value). A province is coastal when one of its cells borders a sea or ocean cell (lake shores do not count).
 - **Seafaring** is the coastal share of the provinces within 3 steps (land borders and sea links, the province itself included) times U(0.6, 1.2), clamped to [0, 1], and at most 0.5 when the homeland is not coastal. **Martial** and **mercantile** are each the mean of three uniforms; martial gets +0.2 for a TemperateGrassland, Savanna or Shrubland homeland, mercantile +0.2 for a coastal one; both are clamped to [0, 1].
 - **Population.** 20 000 people in each cradle province at year 0, 0 elsewhere.
+
+## History: demography, expansion and settlements
+
+The rules of `packages/core/src/history/demography.ts` and `settlements.ts`. The values are the brief's starting values; none was moved in tuning (see the results).
+
+| Constant                                     | Value                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Growth rate `r` (farming, herding, fishing)  | 0.008, 0.006, 0.007 per year, logistic                                                                |
+| Capacity where the way of life does not suit | x 0.6                                                                                                 |
+| Bad harvest                                  | 2 % a year per landmass with people, 300 km, above 0.6 K, loss 10 to 25 %, notable from 20 000 deaths |
+| Expansion                                    | from P >= 0.5 K (and 1 000 people), 10 % a year                                                       |
+| Colonists                                    | max(500, 15 % of the source), at most half the target's K; target K >= 1 000                          |
+| Sea crossing                                 | seafaring >= 0.4, link <= 150 x (1 + 2 x seafaring) km, extra draw of the seafaring                   |
+| People per settlement                        | tiny 20 000, standard 15 000, deep 6 000                                                              |
+| Free site                                    | site quality >= 0.3, no living settlement within 2 cells, no ruin under 100 years old                 |
+| Abandoning                                   | P < (count - 1) x per-settlement x 0.6; never the seat or a capital                                   |
+| Urban share                                  | 0.12, +0.08 realm capital, +0.04 coastal and mercantile >= 0.6                                        |
+| Roles                                        | town from 2 000, city from 10 000; back down below 90 % of the threshold                              |
+
+### Targets and what the runs reach
+
+Standard worlds at 1 500 years (the opt-in suite, `HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`), and deep `palimpsest` and `perf-1` at their default length:
+
+| Target                                       | Wanted            | `palimpsest`   | `a`            | `perf-1`       | `det-0`        |
+| -------------------------------------------- | ----------------- | -------------- | -------------- | -------------- | -------------- |
+| Present-day settlements, standard            | 2 000 to 6 000    | 278            | 485            | 398            | 323            |
+| Largest settlement, standard                 | 30 000 to 400 000 | 67 648         | 77 645         | 46 358         | 44 998         |
+| Continent provinces settled, standard        | at least 80 %     | 29 % (132/451) | 76 % (270/355) | 33 % (164/504) | 24 % (116/479) |
+| Founding peoples                             |                   | 3              | 7              | 6              | 3              |
+| Present-day settlements, deep (`palimpsest`) | 8 000 to 30 000   | 503            |                |                |                |
+
+The largest settlement is on target. The other two are not, and no value of `PEOPLE_PER_SETTLEMENT` changes that (3 000 instead of 15 000 on a standard world gives 288 and 500 settlements instead of 278 and 485). Both come from the brief's fixed rules, not from a constant that was left untuned:
+
+- **Settlements are limited by sites, not by people.** A standard province holds about 39 cells of 195 km² and about 12 with a site quality of at least 0.3. With no living settlement within 2 cells, packing the best sites greedily fits at most 1 044 settlements into the whole standard `palimpsest` world with every province full (1 968 with 1 cell, 5 860 with none), so 2 000 is out of reach even if every province were settled. A province of 200 000 people wants 14 settlements and holds two or three.
+- **Expansion is slow.** A target gets about 15 % of a source that is half full, then needs roughly 300 years of growth at r = 0.008 to be half full itself, so the settled area spreads about one province every 300 years and a continent with one or two cradles is a third settled after 1 500 years. A world with seven founding peoples (`a`) reaches 76 %.
+
+What would meet the targets: a growth rate or colonist share above the brief's (the rate of 0.008 and the 15 % are fixed by the brief and by ruling R12), and a free-site rule of at most one cell (or a lower minimum site quality) for the count.

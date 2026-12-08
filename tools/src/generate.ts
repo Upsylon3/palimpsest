@@ -7,6 +7,7 @@ import {
   SettingsError,
   checkGeographyInvariants,
   generateWorld,
+  historyStats,
   knownWorldArea,
   worldDigest,
   type StageId,
@@ -16,7 +17,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces and the founding peoples
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the founding peoples, and the present-day settlements and settled provinces
   --time    print the time of each stage in milliseconds
 Every run checks the geography invariants and exits with status 1 if one fails.`;
 
@@ -83,6 +84,13 @@ function printStats(world: World): void {
   const median = areas.length === 0 ? 0 : areas[areas.length >> 1]!;
   console.log(`provinces: ${areas.length} (median area ${Math.round(median)} km²)`);
   console.log(`peoples: ${world.society.peoples.length}`);
+  const history = historyStats(world);
+  console.log(
+    `settlements: ${history.settlements} at the present, largest ${Math.round(history.largestSettlement)} people`,
+  );
+  console.log(
+    `settled: ${history.settledProvinces} of ${history.cradleProvinces} provinces on the continents (${share(history.settledProvinces, Math.max(1, history.cradleProvinces))})`,
+  );
 }
 
 function main(): void {
@@ -133,8 +141,9 @@ function main(): void {
   if (values.stats) printStats(world);
   if (values.time) {
     for (const stage of STAGES) {
-      const t = timings.find((x) => x.stage === stage);
-      console.log(`${stage.padEnd(10)} ${(t?.ms ?? 0).toFixed(0).padStart(7)} ms`);
+      // A stage may report several times (the history reports every 10 years): sum them.
+      const ms = timings.filter((x) => x.stage === stage).reduce((a, x) => a + x.ms, 0);
+      console.log(`${stage.padEnd(10)} ${ms.toFixed(0).padStart(7)} ms`);
     }
     console.log(`${"total".padEnd(10)} ${total.toFixed(0).padStart(7)} ms`);
   }

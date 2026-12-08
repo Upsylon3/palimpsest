@@ -74,6 +74,19 @@ export {
   simulateHistory,
 } from "./history/simulate.js";
 export type { HistorySystem, SimContext, SimState } from "./history/simulate.js";
+export {
+  GROWTH_RATE,
+  createDemographySystem,
+  createExpansionSystem,
+  effectiveCapacity,
+} from "./history/demography.js";
+export {
+  PEOPLE_PER_SETTLEMENT,
+  ROLE_THRESHOLDS,
+  createSettlementsSystem,
+} from "./history/settlements.js";
+export { historyStats } from "./history/stats.js";
+export type { HistoryStats } from "./history/stats.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
 export type {

@@ -1,0 +1,467 @@
+import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
+import { CONCEPTS } from "../language/concepts";
+import type { Concept } from "../language/concepts";
+import { coinName } from "../language/names";
+import { isForest } from "../land/land";
+import type { Prng } from "../rng/prng";
+import type { WorldSize } from "../world/settings";
+import type { HistorySystem, SimContext, SimState } from "./simulate";
+import type { Cause, SettlementRole } from "./types";
+
+/** People a province needs per settlement it can hold: `wanted = 1 + floor(P / this)`. */
+export const PEOPLE_PER_SETTLEMENT: Record<WorldSize, number> = {
+  tiny: 20000,
+  standard: 15000,
+  deep: 6000,
+};
+/** Population from which a settlement is a town, and a city. */
+export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };
+/** The settlements system runs every this many years. */
+export const SETTLEMENT_INTERVAL = 5;
+/** A cell below this site quality is never settled. */
+export const MIN_SITE_QUALITY = 0.3;
+/** No new settlement within this many cells of a living one. */
+export const EXCLUSION_STEPS = 2;
+/** A cell stays a ruin, and cannot be settled again, for this many years. */
+export const RUIN_YEARS = 100;
+/** A province is thinned out when its population is below this share of what its settlements need. */
+export const ABANDON_SHARE = 0.6;
+/** A settlement falls back a role only below this share of the threshold, so it does not flicker. */
+export const ROLE_HYSTERESIS = 0.9;
+/** Years back to look for the famine or conquest that emptied a settlement. */
+export const ABANDON_LOOKBACK = 20;
+/** The share of a province's people who live in its settlements. */
+export const URBAN_SHARE = { base: 0.12, capital: 0.08, harbour: 0.04 };
+/** A coastal people at least this mercantile gets the harbour bonus. */
+export const HARBOUR_MERCANTILE = 0.6;
+/** Site fertility from which "field" and "green" name a settlement. */
+export const FERTILE_NAME = 0.6;
+/** A cell this far (m) above the mean of its land neighbours is a hill. */
+const HILL_RISE = 50;
+
+/**
+ * Where the living settlements and the ruins are, derived from the run's settlements the first
+ * time a system asks and kept up to date by `foundSettlement` and `abandonSettlement`. It is a
+ * cache of the simulation state (keyed by it, so a new run starts from nothing), never a source
+ * of truth: `occupant` entries are re-checked against the state before they are believed.
+ */
+interface SiteIndex {
+  /** Per cell, the id of the settlement founded there last, -1 for none. */
+  occupant: Int32Array;
+  /** Per cell, the year the last settlement there was abandoned, -1 for none. */
+  ruined: Int32Array;
+  /** Per province, its living settlements, ascending by id (oldest first). */
+  living: number[][];
+  /** Per people, the head concepts its settlement names already use. */
+  heads: Map<number, Set<string>>;
+}
+
+const indexes = new WeakMap<SimState, SiteIndex>();
+
+function siteIndex(ctx: SimContext): SiteIndex {
+  let index = indexes.get(ctx.state);
+  if (index !== undefined) return index;
+  const cells = ctx.world.geography.mesh.cellCount;
+  index = {
+    occupant: new Int32Array(cells).fill(-1),
+    ruined: new Int32Array(cells).fill(-1),
+    living: ctx.world.provinces.provinces.map(() => []),
+    heads: new Map(),
+  };
+  for (const s of ctx.society.history.settlements) {
+    if (ctx.state.settlementAlive[s.id] === 1) {
+      index.occupant[s.cell] = s.id;
+      index.living[s.province]!.push(s.id);
+    } else if (s.abandoned >= 0)
+      index.ruined[s.cell] = Math.max(index.ruined[s.cell]!, s.abandoned);
+    const concepts = ctx.society.names[s.nameId]!.concepts;
+    noteHead(index, s.people, concepts[concepts.length - 1]);
+  }
+  indexes.set(ctx.state, index);
+  return index;
+}
+
+function noteHead(index: SiteIndex, people: number, head: string | undefined): void {
+  if (head === undefined) return;
+  let heads = index.heads.get(people);
+  if (heads === undefined) index.heads.set(people, (heads = new Set()));
+  heads.add(head);
+}
+
+/** True when a living settlement stands on `cell` or within `EXCLUSION_STEPS` cells of it. */
+function nearLiving(ctx: SimContext, index: SiteIndex, cell: number): boolean {
+  const mesh = ctx.world.geography.mesh;
+  const living = (c: number): boolean => {
+    const id = index.occupant[c]!;
+    return id >= 0 && ctx.state.settlementAlive[id] === 1;
+  };
+  if (living(cell)) return true;
+  for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
+    const a = mesh.neighborList[i]!;
+    if (living(a)) return true;
+    for (let j = mesh.neighborStart[a]!; j < mesh.neighborStart[a + 1]!; j++) {
+      if (living(mesh.neighborList[j]!)) return true;
+    }
+  }
+  return false;
+}
+
+/** The best free site of a province: site quality of at least 0.3, no living settlement within 2 cells, no recent ruin. -1 for none. */
+function bestFreeSite(ctx: SimContext, index: SiteIndex, province: number, year: number): number {
+  const quality = ctx.world.land.siteQuality;
+  let best = -1;
+  for (const cell of ctx.world.provinces.provinces[province]!.cells) {
+    const q = quality[cell]!;
+    if (q < MIN_SITE_QUALITY) continue;
+    if (best >= 0 && q <= quality[best]!) continue;
+    const ruined = index.ruined[cell]!;
+    if (ruined >= 0 && year - ruined < RUIN_YEARS) continue;
+    if (nearLiving(ctx, index, cell)) continue;
+    best = cell;
+  }
+  return best;
+}
+
+const conceptsOf = (kind: Concept["kind"], tags: readonly string[]): Concept[] =>
+  CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
+
+/** Colour and quality adjectives; "new" is kept for a second settlement of the same kind. */
+const SETTLEMENT_MODIFIERS = conceptsOf("adjective", ["colour", "quality"])
+  .map((c) => c.id)
+  .filter((id) => id !== "new");
+/** What a settlement with nothing notable about its site is named for. */
+const GENERIC_HEADS = ["stead", "hold", "home", "village"];
+
+interface SiteTraits {
+  river: boolean;
+  coast: boolean;
+  hill: boolean;
+  forest: boolean;
+  fertile: boolean;
+}
+
+function siteTraits(ctx: SimContext, cell: number): SiteTraits {
+  const g = ctx.world.geography;
+  const mesh = g.mesh;
+  let coast = false;
+  let landNeighbours = 0;
+  let landElevation = 0;
+  for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
+    const nb = mesh.neighborList[i]!;
+    if (g.isLand[nb] === 1) {
+      landNeighbours++;
+      landElevation += g.elevation[nb]!;
+    } else if (g.elevation[nb]! < 0) coast = true;
+  }
+  return {
+    river: g.hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE,
+    coast,
+    hill: landNeighbours > 0 && g.elevation[cell]! - landElevation / landNeighbours >= HILL_RISE,
+    forest: isForest(g.biome[cell]!),
+    fertile: ctx.world.land.fertility[cell]! >= FERTILE_NAME,
+  };
+}
+
+const isNoun = (id: string): boolean => id !== "high" && id !== "green";
+
+/**
+ * Three alternative `[modifier, head]` tuples for a settlement at `cell`, for `coinName` to try
+ * in order. The site picks the concepts: a river gives ford, bridge or river; a coast harbour or
+ * bay; a hill hill or high; a forest wood or oak; fertile land field or green. One feature is
+ * drawn from those the site has, then one of its concepts; an adjective there (high, green)
+ * takes a noun from the other features, or from a generic list, as its head. The modifier is
+ * "new" when the people already has a settlement name with the same head, else a colour or
+ * quality adjective; the other two tuples use other adjectives.
+ */
+function settlementTuples(
+  ctx: SimContext,
+  index: SiteIndex,
+  cell: number,
+  people: number,
+  rng: Prng,
+): string[][] {
+  const t = siteTraits(ctx, cell);
+  const groups: string[][] = [];
+  if (t.river) groups.push(["ford", "bridge", "river"]);
+  if (t.coast) groups.push(["harbour", "bay"]);
+  if (t.hill) groups.push(["hill", "high"]);
+  if (t.forest) groups.push(["wood", "oak"]);
+  if (t.fertile) groups.push(["field", "green"]);
+  const group = groups.length === 0 ? GENERIC_HEADS : rng.pick(groups);
+  const pick = rng.pick(group);
+
+  let head = pick;
+  let modifier: string | undefined;
+  if (!isNoun(pick)) {
+    modifier = pick;
+    const nouns = groups.flat().filter(isNoun);
+    head = rng.pick(nouns.length > 0 ? nouns : GENERIC_HEADS);
+  }
+  if (modifier === undefined && index.heads.get(people)?.has(head)) modifier = "new";
+
+  const mods: string[] = modifier === undefined ? [] : [modifier];
+  while (mods.length < 3) {
+    const m = rng.pick(SETTLEMENT_MODIFIERS);
+    if (!mods.includes(m)) mods.push(m);
+  }
+  return mods.map((m) => [m, head]);
+}
+
+/**
+ * Founds a settlement at the best free site of `province` for the people living there, in
+ * `year`, with `cause`: one `settlement-founded` event (effect `settlement-alive`), a new id and
+ * a name coined in the people's language from the site's features, all drawn from `rng` (the
+ * calling system's stream). Returns the new settlement's id, or -1 when the province has no
+ * people or no free site. It does not set the population: `refreshPopulations` does.
+ */
+export function foundSettlement(
+  ctx: SimContext,
+  rng: Prng,
+  province: number,
+  year: number,
+  cause: Cause,
+): number {
+  const { state, society, book } = ctx;
+  const people = state.provincePeople[province]!;
+  if (people < 0) return -1;
+  const index = siteIndex(ctx);
+  const cell = bestFreeSite(ctx, index, province, year);
+  if (cell < 0) return -1;
+
+  const language = society.languages[society.peoples[people]!.languageId]!;
+  const name = coinName(
+    book,
+    language,
+    "settlement",
+    settlementTuples(ctx, index, cell, people, rng),
+    year,
+    people,
+    rng,
+  );
+  const id = society.history.settlements.length;
+  society.history.settlements.push({
+    id,
+    nameId: name.id,
+    province,
+    cell,
+    founded: year,
+    abandoned: -1,
+    people,
+  });
+  state.settlementPopulation.push(0);
+  state.settlementAlive.push(1);
+  state.settlementRole.push(0);
+  index.occupant[cell] = id;
+  index.living[province]!.push(id);
+  noteHead(index, people, name.concepts[name.concepts.length - 1]);
+
+  ctx.log.add({
+    year,
+    type: "settlement-founded",
+    province,
+    cell,
+    realms: [],
+    peoples: [people],
+    settlements: [id],
+    wars: [],
+    provinces: [province],
+    causes: [cause],
+    effects: [{ kind: "settlement-alive", settlement: id, alive: true }],
+    notable: false,
+  });
+  return id;
+}
+
+/** The event that most plausibly emptied `province` in the last 20 years: its latest famine or conquest, or -1. */
+function recentCalamity(ctx: SimContext, province: number, year: number): number {
+  const events = ctx.log.events;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.year < year - ABANDON_LOOKBACK) break;
+    if ((e.type === "famine" || e.type === "province-conquered") && e.provinces.includes(province))
+      return e.id;
+  }
+  return -1;
+}
+
+/** The settlements that are the capital of a living realm. */
+function capitalSet(state: SimState): Set<number> {
+  const out = new Set<number>();
+  state.realmCapital.forEach((s, realm) => {
+    if (state.realmAlive[realm] === 1 && s >= 0) out.add(s);
+  });
+  return out;
+}
+
+/**
+ * Abandons the smallest settlement of `province` that is neither its seat (the oldest living
+ * one) nor a realm capital: one `settlement-abandoned` event, caused by the province's latest
+ * famine or conquest within 20 years, else by `decline`. Returns the id, or -1 if none qualifies.
+ */
+function abandonSettlement(ctx: SimContext, province: number, year: number): number {
+  const index = siteIndex(ctx);
+  const { state, society } = ctx;
+  const living = index.living[province]!;
+  const capitals = capitalSet(state);
+  let victim = -1;
+  for (let i = 1; i < living.length; i++) {
+    const id = living[i]!;
+    if (capitals.has(id)) continue;
+    if (victim < 0 || state.settlementPopulation[id]! <= state.settlementPopulation[victim]!)
+      victim = id;
+  }
+  if (victim < 0) return -1;
+
+  const settlement = society.history.settlements[victim]!;
+  const calamity = recentCalamity(ctx, province, year);
+  const cause: Cause =
+    calamity >= 0
+      ? { kind: "event", event: calamity }
+      : {
+          kind: "condition",
+          code: "decline",
+          province,
+          realm: -1,
+          people: settlement.people,
+          value: state.provincePopulation[province]!,
+        };
+  settlement.abandoned = year;
+  state.settlementAlive[victim] = 0;
+  state.settlementPopulation[victim] = 0;
+  index.ruined[settlement.cell] = year;
+  index.living[province] = living.filter((id) => id !== victim);
+  ctx.log.add({
+    year,
+    type: "settlement-abandoned",
+    province,
+    cell: settlement.cell,
+    realms: [],
+    peoples: [settlement.people],
+    settlements: [victim],
+    wars: [],
+    provinces: [province],
+    causes: [cause],
+    effects: [{ kind: "settlement-alive", settlement: victim, alive: false }],
+    notable: false,
+  });
+  return victim;
+}
+
+/** The role a settlement of `population` has, moving up at a threshold and down only below 90 % of it. */
+function roleFor(current: number, population: number): SettlementRole {
+  const thresholds = [ROLE_THRESHOLDS.town, ROLE_THRESHOLDS.city];
+  let role = current;
+  while (role < 2 && population >= thresholds[role]!) role++;
+  while (role > 0 && population < thresholds[role - 1]! * ROLE_HYSTERESIS) role--;
+  return role as SettlementRole;
+}
+
+/**
+ * Sets the population of every living settlement of `province`: the province's people times its
+ * urban share (0.12, +0.08 when a realm capital stands in it, +0.04 when it is coastal and its
+ * people are at least 0.6 mercantile) split by `siteQuality^2 / rank`, rank 1 being the oldest.
+ * A settlement that crosses a role threshold gets a `settlement-grew` or `settlement-declined`
+ * event (effect `settlement-role`).
+ */
+export function refreshPopulations(ctx: SimContext, province: number, year: number): void {
+  const { state, society } = ctx;
+  const living = siteIndex(ctx).living[province]!;
+  if (living.length === 0) return;
+  const settlements = society.history.settlements;
+  const quality = ctx.world.land.siteQuality;
+  const people = state.provincePeople[province]!;
+
+  let share = URBAN_SHARE.base;
+  for (const id of capitalSet(state)) {
+    if (settlements[id]!.province === province) {
+      share += URBAN_SHARE.capital;
+      break;
+    }
+  }
+  const culture = people >= 0 ? society.peoples[people]!.culture : undefined;
+  if (
+    culture !== undefined &&
+    ctx.world.provinces.provinces[province]!.coastal &&
+    culture.mercantile >= HARBOUR_MERCANTILE
+  )
+    share += URBAN_SHARE.harbour;
+
+  const weights = living.map((id, i) => {
+    const q = quality[settlements[id]!.cell]!;
+    return (q * q) / (i + 1);
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  const urban = state.provincePopulation[province]! * share;
+  living.forEach((id, i) => {
+    const population = total > 0 ? (urban * weights[i]!) / total : urban / living.length;
+    state.settlementPopulation[id] = population;
+    const before = state.settlementRole[id]!;
+    const role = roleFor(before, population);
+    if (role === before) return;
+    state.settlementRole[id] = role;
+    const grew = role > before;
+    const s = settlements[id]!;
+    ctx.log.add({
+      year,
+      type: grew ? "settlement-grew" : "settlement-declined",
+      province,
+      cell: s.cell,
+      realms: [],
+      peoples: [s.people],
+      settlements: [id],
+      wars: [],
+      provinces: [province],
+      causes: [
+        {
+          kind: "condition",
+          code: grew ? "growth" : "decline",
+          province,
+          realm: -1,
+          people: s.people,
+          value: population,
+        },
+      ],
+      effects: [{ kind: "settlement-role", settlement: id, role }],
+      notable: grew && role === 2,
+    });
+  });
+}
+
+/**
+ * The settlements system, every 5 years, for each province with people in id order: found a
+ * settlement when it has fewer than `1 + floor(P / PEOPLE_PER_SETTLEMENT)` (the best free site,
+ * cause `growth`; the first in a cradle comes at year 5), else abandon the smallest when P is
+ * below `(count - 1) x PEOPLE_PER_SETTLEMENT x 0.6`; then refresh the populations and roles.
+ * Names are coined with the system's own stream, `ctx.rng("settlements")`.
+ */
+export function createSettlementsSystem(): HistorySystem {
+  return {
+    name: "settlements",
+    every: SETTLEMENT_INTERVAL,
+    step(ctx, year) {
+      const rng = ctx.rng("settlements");
+      const perSettlement = PEOPLE_PER_SETTLEMENT[ctx.world.settings.size];
+      const { state } = ctx;
+      for (let province = 0; province < state.provincePeople.length; province++) {
+        const people = state.provincePeople[province]!;
+        if (people < 0) continue;
+        const population = state.provincePopulation[province]!;
+        const count = siteIndex(ctx).living[province]!.length;
+        const wanted = 1 + Math.floor(population / perSettlement);
+        if (count < wanted) {
+          foundSettlement(ctx, rng, province, year, {
+            kind: "condition",
+            code: "growth",
+            province,
+            realm: -1,
+            people,
+            value: population,
+          });
+        } else if (count > 1 && population < (count - 1) * perSettlement * ABANDON_SHARE) {
+          abandonSettlement(ctx, province, year);
+        }
+        refreshPopulations(ctx, province, year);
+      }
+    },
+  };
+}
