@@ -87,6 +87,24 @@ test("hover shows the cell's figures", async ({ page }) => {
   await expect(details(page)).toBeHidden();
 });
 
+test("the hover panel follows a camera that moves under a still pointer", async ({ page }) => {
+  await generateTiny(page, "e2e-follow");
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(details(page)).toBeVisible();
+  const before = await details(page).innerText();
+  // Plus zooms about the middle, so the point under the still pointer changes; try a few presses.
+  await map(page).focus();
+  const texts = new Set<string>([before]);
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    texts.add(await details(page).innerText());
+  }
+  expect(texts.size).toBeGreaterThan(1);
+});
+
 test("wheel zoom changes the scale bar", async ({ page }) => {
   await generateTiny(page, "e2e-zoom");
   const box = (await map(page).boundingBox())!;

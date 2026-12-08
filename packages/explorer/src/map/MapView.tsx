@@ -65,9 +65,18 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       raf = requestAnimationFrame(frame);
     };
 
+    // The pointer's last position in the canvas, so the hover follows a camera that moves under it.
+    let pointer: { x: number; y: number } | null = null;
+    const reportHover = (): void => {
+      if (!camera || !pointer) return;
+      const w = screenToWorld(camera, vp, pointer.x, pointer.y);
+      props.current.onHover?.(w.x, w.y);
+    };
+
     const setCamera = (next: Camera): void => {
       camera = next;
       props.current.onCameraChange?.(next);
+      reportHover();
       schedule();
     };
 
@@ -107,7 +116,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       ctx!.fillStyle = paper;
       ctx!.fillRect(0, 0, canvas!.width, canvas!.height);
 
-      const tiles = visibleTiles(c, vp, world);
+      const tiles = visibleTiles(c, vp, world, true);
       cache.setCapacity(cacheCapacityFor(tiles.length));
       // Render missing tiles, those nearest the centre of the view first, within the budget.
       const missing = tiles.filter((t) => cache.get(t) === undefined);
@@ -188,14 +197,12 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     };
     const onPointerMove = (e: PointerEvent): void => {
       if (!camera) return;
+      pointer = local(e);
       if (drag && drag.id === e.pointerId) {
         const next = panBy(camera, e.clientX - drag.x, e.clientY - drag.y, world);
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         setCamera(next);
-      }
-      const p = local(e);
-      const w = screenToWorld(camera, vp, p.x, p.y);
-      props.current.onHover?.(w.x, w.y);
+      } else reportHover();
     };
     const endDrag = (e: PointerEvent): void => {
       if (drag && drag.id === e.pointerId) {
@@ -203,7 +210,10 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         canvas.style.cursor = "";
       }
     };
-    const onPointerLeave = (): void => props.current.onHover?.(NaN, NaN);
+    const onPointerLeave = (): void => {
+      pointer = null;
+      props.current.onHover?.(NaN, NaN);
+    };
 
     const zoomBy = (sx: number, sy: number, factor: number): void => {
       if (!camera) return;
