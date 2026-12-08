@@ -1,6 +1,7 @@
 import type { MeshData } from "../geometry/mesh";
 import type { Hydrology } from "../hydrology/hydrology";
 import type { Plate } from "../terrain/plates";
+import type { Land } from "../land/land";
 import type { Landmass, WaterBody } from "./regions";
 import type { ResolvedSettings } from "./settings";
 
@@ -35,10 +36,19 @@ export interface World {
   generatorVersion: string;
   settings: ResolvedSettings;
   geography: Geography;
+  land: Land;
 }
 
 export type StageId =
-  "mesh" | "plates" | "elevation" | "erosion" | "climate" | "hydrology" | "biomes" | "regions";
+  | "mesh"
+  | "plates"
+  | "elevation"
+  | "erosion"
+  | "climate"
+  | "hydrology"
+  | "biomes"
+  | "regions"
+  | "land";
 
 /** The stages in the order they run. */
 export const STAGES: readonly StageId[] = [
@@ -50,6 +60,7 @@ export const STAGES: readonly StageId[] = [
   "hydrology",
   "biomes",
   "regions",
+  "land",
 ];
 
 export interface ProgressEvent {

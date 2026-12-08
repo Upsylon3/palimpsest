@@ -85,7 +85,7 @@ test("generates a world and shows the atlas", async ({ page }) => {
   await page.getByRole("button", { name: "New world" }).click();
 
   const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(9);
+  await expect(stages).toHaveCount(10);
   await expect(stages.first()).toHaveText("Laying out the cells");
   await expect(stages.last()).toHaveText("Drawing the map");
 
@@ -224,7 +224,7 @@ test("cancel returns to the start screen and a second run then completes", async
   await page.goto("");
   await page.getByRole("button", { name: "New world" }).click();
   const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(9);
+  await expect(stages).toHaveCount(10);
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("heading", { name: "Palimpsest" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New world" })).toBeVisible();

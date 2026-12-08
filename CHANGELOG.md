@@ -7,6 +7,19 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The land stage: every land cell gets a fertility, a carrying capacity in people (from its
+  biome, rivers, coast, height and cold), resources (ore, timber, salt, stone, fish and
+  floodplain) and a site quality for settlements. `npm run gen -- --stats` prints the world's
+  capacity, mean density and ore share. The generation screen lists a new step, "Judging the
+  land". The numbers and their sources are in `docs/CALIBRATION.md`.
+
+### Changed
+
+- The generator version is `0.2.0-dev`: the world digest now covers the land, while the
+  geography is unchanged (`geographyDigest` keeps its value).
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

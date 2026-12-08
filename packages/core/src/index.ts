@@ -12,6 +12,9 @@ export type {
   StageId,
   World,
 } from "./world/types.js";
+export { computeLand, Resource } from "./land/land.js";
+export type { Land } from "./land/land.js";
+export { computeSiteQuality } from "./land/site.js";
 export { Biome } from "./biomes/biomes.js";
 export type { Plate } from "./terrain/plates.js";
 export type { Lake } from "./hydrology/lakes.js";

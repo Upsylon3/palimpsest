@@ -27,7 +27,7 @@ export function createHandler(post: Post): (message: ToWorker) => void {
           post({ type: "progress", runId, event }, []);
         }
       });
-      // The ninth step: the screen shows "Drawing the map" once the eight stages are done.
+      // The last step: the screen shows "Drawing the map" once the core stages are done.
       const scene = buildAtlasScene(world);
       post({ type: "done", runId, world, scene }, transferablesOf({ world, scene }));
     } catch (error) {

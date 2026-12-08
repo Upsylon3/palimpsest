@@ -73,7 +73,10 @@ export function geographyDigest(world: World): string {
  * 6. the hydrology: downhill, discharge, lakeOf, dryBasins, then the lakes (count, then id,
  *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
  *    cells, endsIn, joins, dischargeAtEnd each);
- * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2).
+ * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2);
+ * 8. the land: fertility, capacity, resources, siteQuality.
+ *
+ * `geographyDigest` covers sections 3 to 7 only.
  */
 export function worldDigest(world: World): string {
   const h = new Hasher();
@@ -87,6 +90,10 @@ export function worldDigest(world: World): string {
   }
 
   feedGeography(h, g);
+
+  const land = world.land;
+  h.update(land.fertility).update(land.capacity);
+  h.update(land.resources).update(land.siteQuality);
 
   return h.digest();
 }
