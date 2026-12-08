@@ -1,35 +1,8 @@
 import { Hasher } from "../hash";
-import type { World } from "./types";
+import type { Geography, World } from "./types";
 
-/**
- * A 128-bit digest (32 hex characters) of a whole world. Two worlds have the same digest only if
- * they are identical, so it is the check for determinism and for unintended changes.
- *
- * Fed to one `Hasher`, in this order (a change to the order or the content changes every
- * digest, so it needs a GENERATOR_VERSION bump):
- * 1. the generator version;
- * 2. every `ResolvedSettings` field, in sorted key order (key, then value);
- * 3. the mesh data: width, height, cellCount, then x, y, area, neighborStart, neighborList,
- *    polygonStart, polygonX, polygonY, isMapEdge;
- * 4. the per-cell arrays: isLand, elevation, plateOf, latitude, temperature, precipitation,
- *    biome, landmassOf, waterBodyOf;
- * 5. the plates (count, then id, continental, driftX, driftY each);
- * 6. the hydrology: downhill, discharge, lakeOf, dryBasins, then the lakes (count, then id,
- *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
- *    cells, endsIn, joins, dischargeAtEnd each);
- * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2).
- */
-export function worldDigest(world: World): string {
-  const h = new Hasher();
-  const g = world.geography;
-  h.update(world.generatorVersion);
-
-  const settings = world.settings as unknown as Record<string, string | number>;
-  for (const key of Object.keys(settings).sort()) {
-    h.update(key);
-    h.update(settings[key]!);
-  }
-
+/** Feeds sections 3 to 7 of the world digest (the geography) to `h`. */
+function feedGeography(h: Hasher, g: Geography): void {
   const m = g.mesh;
   h.update(m.kind).update(m.width).update(m.height).update(m.cellCount);
   h.update(m.x).update(m.y).update(m.area);
@@ -70,6 +43,50 @@ export function worldDigest(world: World): string {
   }
   h.update(g.waterBodies.length);
   for (const w of g.waterBodies) h.update(w.id).update(w.kind).update(w.areaKm2);
+}
+
+/**
+ * The digest of the geography alone: sections 3 to 7 of `worldDigest` (mesh, per-cell arrays,
+ * plates, hydrology, landmasses and water bodies), without the version or the settings. Later
+ * milestones add layers on top of the geography and must never change it, so this value stays
+ * the same for a given seed across versions.
+ */
+export function geographyDigest(world: World): string {
+  const h = new Hasher();
+  feedGeography(h, world.geography);
+  return h.digest();
+}
+
+/**
+ * A 128-bit digest (32 hex characters) of a whole world. Two worlds have the same digest only if
+ * they are identical, so it is the check for determinism and for unintended changes.
+ *
+ * Fed to one `Hasher`, in this order (a change to the order or the content changes every
+ * digest, so it needs a GENERATOR_VERSION bump):
+ * 1. the generator version;
+ * 2. every `ResolvedSettings` field, in sorted key order (key, then value);
+ * 3. the mesh data: width, height, cellCount, then x, y, area, neighborStart, neighborList,
+ *    polygonStart, polygonX, polygonY, isMapEdge;
+ * 4. the per-cell arrays: isLand, elevation, plateOf, latitude, temperature, precipitation,
+ *    biome, landmassOf, waterBodyOf;
+ * 5. the plates (count, then id, continental, driftX, driftY each);
+ * 6. the hydrology: downhill, discharge, lakeOf, dryBasins, then the lakes (count, then id,
+ *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
+ *    cells, endsIn, joins, dischargeAtEnd each);
+ * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2).
+ */
+export function worldDigest(world: World): string {
+  const h = new Hasher();
+  const g = world.geography;
+  h.update(world.generatorVersion);
+
+  const settings = world.settings as unknown as Record<string, string | number>;
+  for (const key of Object.keys(settings).sort()) {
+    h.update(key);
+    h.update(settings[key]!);
+  }
+
+  feedGeography(h, g);
 
   return h.digest();
 }

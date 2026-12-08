@@ -2,7 +2,7 @@ export { GENERATOR_VERSION } from "./version.js";
 export { resolveSettings, SettingsError, SIZE_TABLE } from "./world/settings.js";
 export type { ResolvedSettings, WorldSettingsInput, WorldSize } from "./world/settings.js";
 export { generateWorld, knownWorldArea } from "./world/generate.js";
-export { worldDigest } from "./world/digest.js";
+export { geographyDigest, worldDigest } from "./world/digest.js";
 export { checkGeographyInvariants } from "./world/invariants.js";
 export { STAGES } from "./world/types.js";
 export type {
