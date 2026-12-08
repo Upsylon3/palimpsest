@@ -27,7 +27,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     world = generateWorld({ seed, size });
   }, 60_000);
 
-  it("gives every cradle landmass a cradle, distinct and at or above the 60th percentile", () => {
+  it("gives every cradle landmass a cradle (at a candidate first), all distinct", () => {
     const sites = cradleSites(world);
     const cradles = world.society.peoples.map((p) => p.originProvince);
     expect(new Set(cradles).size).toBe(cradles.length);
@@ -36,9 +36,10 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     const rank = densities.filter((d) => d < sites.threshold).length / densities.length;
     expect(rank).toBeLessThan(0.6);
     for (const c of cradles) {
-      expect(provinceDensity(c, world)).toBeGreaterThanOrEqual(sites.threshold);
-      expect(sites.candidates).toContain(c);
+      expect([...sites.candidates, ...sites.reserve]).toContain(c);
     }
+    for (const c of cradles.slice(0, sites.landmasses.length))
+      expect(sites.candidates).toContain(c);
     for (const lm of sites.landmasses) {
       expect(cradles.some((c) => provinces[c]!.landmass === lm)).toBe(true);
     }
@@ -52,12 +53,35 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     }
   });
 
-  it("has max(foundingPeoples, cradle landmasses) peoples", () => {
+  it("has max(foundingPeoples, cradle landmasses) peoples while qualifying provinces last", () => {
     const sites = cradleSites(world);
     const wanted = cradleCount(world, world.settings.foundingPeoples);
     expect(wanted).toBe(Math.max(world.settings.foundingPeoples, sites.landmasses.length));
-    expect(world.society.peoples).toHaveLength(Math.min(wanted, sites.candidates.length));
+    const available = sites.candidates.length + sites.reserve.length;
+    expect(world.society.peoples).toHaveLength(Math.min(wanted, available));
+    if (available >= wanted) expect(world.society.peoples).toHaveLength(wanted);
     expect(world.society.peoples.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("takes a cradle below the 60th percentile only when the pool ran short", () => {
+    const sites = cradleSites(world);
+    const cradles = world.society.peoples.map((p) => p.originProvince);
+    const low = cradles.filter((c) => !sites.candidates.includes(c));
+    if (low.length === 0) return;
+    // Every candidate is a cradle already, and the widened ones are the densest of the reserve.
+    for (const c of sites.candidates) expect(cradles).toContain(c);
+    expect(world.society.peoples).toHaveLength(
+      Math.min(
+        cradleCount(world, world.settings.foundingPeoples),
+        sites.candidates.length + sites.reserve.length,
+      ),
+    );
+    for (const c of low) {
+      expect(world.provinces.provinces[c]!.capacity).toBeGreaterThanOrEqual(1_000);
+      for (const r of sites.reserve) {
+        if (provinceDensity(r, world) > provinceDensity(c, world)) expect(cradles).toContain(r);
+      }
+    }
   });
 
   it("gives each people its own language and unique names", () => {
@@ -143,6 +167,15 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
   it("is deterministic", () => {
     expect(worldDigest(generateWorld({ seed, size }))).toBe(worldDigest(world));
   }, 60_000);
+});
+
+describe("the cradle count on tiny inv-0", () => {
+  it("holds foundingPeoples by widening the pool past the 60th percentile", () => {
+    const world = generateWorld({ seed: "inv-0", size: "tiny" });
+    const sites = cradleSites(world);
+    expect(sites.candidates.length).toBeLessThan(world.settings.foundingPeoples);
+    expect(world.society.peoples).toHaveLength(world.settings.foundingPeoples);
+  });
 });
 
 describe("chooseCradles", () => {

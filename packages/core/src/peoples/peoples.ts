@@ -15,6 +15,8 @@ export const FOUNDING_POPULATION = 20_000;
 export const CRADLE_PERCENTILE = 0.6;
 /** A landmass of at least this area (km²), or half the largest landmass, may have a cradle. */
 export const CRADLE_LANDMASS_KM2 = 500_000;
+/** A province below this capacity (people) is never added to a widened cradle pool. */
+export const MIN_WIDENED_CAPACITY = 1_000;
 
 export interface CradleSites {
   /** The density (people per km²) a cradle province must reach. */
@@ -23,6 +25,12 @@ export interface CradleSites {
   landmasses: number[];
   /** Candidate provinces on those landmasses, ascending. */
   candidates: number[];
+  /**
+   * Provinces on cradle landmasses below the threshold with a capacity of at least
+   * `MIN_WIDENED_CAPACITY`, densest first (ties: lower id): the pool widens with them when the
+   * candidates run short.
+   */
+  reserve: number[];
 }
 
 /**
@@ -32,7 +40,7 @@ export interface CradleSites {
  */
 export function cradleSites(world: FoundingWorld): CradleSites {
   const provinces = world.provinces.provinces;
-  if (provinces.length === 0) return { threshold: 0, landmasses: [], candidates: [] };
+  if (provinces.length === 0) return { threshold: 0, landmasses: [], candidates: [], reserve: [] };
   const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
   const threshold = densities[Math.ceil(CRADLE_PERCENTILE * densities.length) - 1]!;
 
@@ -43,13 +51,19 @@ export function cradleSites(world: FoundingWorld): CradleSites {
   const cradleMass = new Set(masses.filter((m) => m.areaKm2 >= minArea).map((m) => m.id));
 
   const candidates: number[] = [];
+  const reserve: number[] = [];
   const withCandidate = new Set<number>();
   for (const p of provinces) {
-    if (!cradleMass.has(p.landmass) || provinceDensity(p.id, world) < threshold) continue;
+    if (!cradleMass.has(p.landmass)) continue;
+    if (provinceDensity(p.id, world) < threshold) {
+      if (p.capacity >= MIN_WIDENED_CAPACITY) reserve.push(p.id);
+      continue;
+    }
     candidates.push(p.id);
     withCandidate.add(p.landmass);
   }
-  return { threshold, landmasses: [...withCandidate].sort((a, b) => a - b), candidates };
+  reserve.sort((a, b) => provinceDensity(b, world) - provinceDensity(a, world) || a - b);
+  return { threshold, landmasses: [...withCandidate].sort((a, b) => a - b), candidates, reserve };
 }
 
 /** The number of founding peoples: `foundingPeoples`, or one per cradle landmass if that is more. */
@@ -90,18 +104,27 @@ function provinceGraph(world: FoundingWorld): { start: Int32Array; to: number[];
  * Chooses up to `count` cradle provinces (ids). Every cradle landmass that has a candidate
  * gets one first, at the candidate of the highest capacity (ties: lower id), best landmass
  * first. The rest go by farthest-point sampling over the travel cost between province seats
- * across land and sea links, among the candidates only, so islands never get a cradle; exact
+ * across land and sea links, among the candidates only, so islands never get a cradle. When
+ * the candidates number fewer than `count`, the pool first widens with the next-densest
+ * provinces of the cradle landmasses (capacity at least 1 000), until the count is met or none
+ * is left; coverage still goes to the qualifying candidates. Exact
  * ties (and unreachable provinces, all at infinity) are drawn from `rng`. Fewer than `count`
  * come back only when the candidates run out.
  */
 export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): number[] {
-  const { landmasses, candidates } = cradleSites(world);
+  const sites = cradleSites(world);
+  const { landmasses } = sites;
+  // Short of candidates, the pool widens with the next-densest provinces of the cradle landmasses.
+  const candidates = [
+    ...sites.candidates,
+    ...sites.reserve.slice(0, Math.max(0, count - sites.candidates.length)),
+  ];
   const provinces = world.provinces.provinces;
   const chosen: number[] = [];
 
   const best: number[] = landmasses.map((lm) => {
     let top = -1;
-    for (const p of candidates) {
+    for (const p of sites.candidates) {
       if (provinces[p]!.landmass !== lm) continue;
       if (top < 0 || provinces[p]!.capacity > provinces[top]!.capacity) top = p;
     }
