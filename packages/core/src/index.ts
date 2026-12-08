@@ -88,6 +88,8 @@ export {
   createSettlementsSystem,
   foundSettlement,
 } from "./history/settlements.js";
+export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
+export type { SplitsOptions } from "./history/splits.js";
 export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";
 export { applyEffects, stateAt } from "./history/state.js";

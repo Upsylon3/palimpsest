@@ -91,3 +91,18 @@ Standard worlds at 1 500 years (the opt-in suite, `HISTORY_SLOW=1 npx vitest run
 Other standard seeds at their default length: `perf-1` 1 610 settlements, 81 % settled; `det-0` 1 582, 72 % (three founding peoples on a large continent; the target is checked on the two slow seeds only).
 
 Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world at 1 044 settlements, and the front moved about one province per 300 years (29 % and 76 % settled). Steps tried: growth 0.012 with the old thresholds gave 49 % and 94 %; growth 0.016 with the threshold at 0.5 K gave 72 % and 99 %; 0.016 with 0.4 K gave 82 % and 100 % and was kept (the colonist share stayed at 15 %). The margin on `palimpsest` is thin (81 %).
+
+## History: people splits
+
+The rules of `packages/core/src/history/splits.ts`. All thresholds are estimates, taken from the plan and not tuned.
+
+| Constant                             | Value                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Run every                            | 25 years                                                                                                            |
+| Cut off (cause `separated-by-sea`)   | a connected group (land borders, sea links of at most 400 km) cut off from the origin for 100 years                 |
+| Far away (cause `distance-from-kin`) | at least 5 provinces, all farther than `SPLIT_KM` in travel cost from the origin; the people at least 300 years old |
+| `SPLIT_KM`                           | tiny 500, standard 1 200, deep 1 400                                                                                |
+| Daughter language                    | `deriveLanguage`, mean root distance to the parent in [0.1, 0.5]                                                    |
+| Culture drift                        | seafaring, martial and mercantile each by U(-0.15, 0.15), clamped to [0, 1]; subsistence kept                       |
+
+What the runs reach, at the default distances (standard worlds at 1 500 years): the Task 7 targets are unchanged by splits (`palimpsest` 1 446 settlements, largest 65 122, 81 % settled, 3 peoples; `a` 1 266, 62 836, 100 %, 7 peoples). Splits are rare on a standard world, because a continent is about 1 200 km across: the farthest a people reaches from its origin is 1 186 km on `palimpsest` and 1 262 km on `a`, so neither splits. Of 15 standard seeds tried, `det-0` splits once (year 1 375) and `hello` twice (years 825 and 1 025), all by distance. A cut-off group is rarer still: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with 150 km, four split (one to three times each, one of them by a cut-off group) and `a` does not. The growth rate was not changed.

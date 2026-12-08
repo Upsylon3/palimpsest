@@ -1,6 +1,7 @@
 import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { generateLanguage } from "../language/lexicon";
+import type { Language } from "../language/lexicon";
 import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
 import { effectiveCapacity } from "../history/demography";
 import type { SimContext } from "../history/simulate";
@@ -77,8 +78,15 @@ export function cradleCount(world: FoundingWorld, foundingPeoples: number): numb
   return Math.max(foundingPeoples, cradleSites(world).landmasses.length);
 }
 
+/** The province graph in CSR form: edge `i` of province `p` (from `start[p]` to `start[p + 1]`) goes to `to[i]` at `cost[i]` km. */
+export interface ProvinceGraph {
+  start: Int32Array;
+  to: number[];
+  cost: number[];
+}
+
 /** Province graph in CSR form: land borders and sea links, each edge with its travel cost. */
-function provinceGraph(world: FoundingWorld): { start: Int32Array; to: number[]; cost: number[] } {
+export function provinceGraph(world: FoundingWorld): ProvinceGraph {
   const pm = world.provinces;
   const g = world.geography;
   const m = g.mesh;
@@ -215,6 +223,35 @@ function languageNameText(book: SimContext["book"], peopleName: string): string 
   throw new Error(`foundPeoples: no free language name for the ${peopleName}`);
 }
 
+/** Three alternative tuples for the name of a new people: a modifier and a head, tagged people or place. */
+export function peopleTuples(rng: Prng): string[][] {
+  return tuplesFrom(PEOPLE_HEADS, PEOPLE_MODIFIERS, rng);
+}
+
+/**
+ * Names `language` after the people called `peopleName`: the people name's adjective (the first
+ * free variant), registered in the book as a language name, and set as `language.nameId`.
+ */
+export function nameLanguage(
+  book: SimContext["book"],
+  language: Language,
+  peopleName: string,
+  gloss: string,
+  year: number,
+  peopleId: number,
+): void {
+  const record = registerName(book, {
+    text: languageNameText(book, peopleName),
+    gloss: `language of ${gloss}`,
+    languageId: language.id,
+    concepts: [],
+    kind: "language",
+    coinedYear: year,
+    coinedBy: peopleId,
+  });
+  language.nameId = record.id;
+}
+
 /**
  * Year 0. Chooses the cradles (`cradleCount` of them) with `rng`, the "peoples" stream, then
  * for each, in order: a founding language (from `ctx.streams("language")`), the people's
@@ -244,16 +281,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       id,
       namingRng,
     );
-    const languageName = registerName(book, {
-      text: languageNameText(book, peopleName.text),
-      gloss: `language of ${peopleName.gloss}`,
-      languageId: id,
-      concepts: [],
-      kind: "language",
-      coinedYear: 0,
-      coinedBy: id,
-    });
-    language.nameId = languageName.id;
+    nameLanguage(book, language, peopleName.text, peopleName.gloss, 0, id);
     society.features.province[province] = coinName(
       book,
       language,

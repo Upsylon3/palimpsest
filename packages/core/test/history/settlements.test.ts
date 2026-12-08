@@ -32,7 +32,7 @@ describe("founding", () => {
   it("founds the first settlement of each cradle at year 5 with the cause growth", () => {
     for (const world of worlds) {
       const founded = eventsOf(world, "settlement-founded");
-      for (const people of world.society.peoples) {
+      for (const people of world.society.peoples.filter((q) => q.parent < 0)) {
         const first = founded.find((e) => e.province === people.originProvince);
         expect(first).toBeDefined();
         expect(first!.year).toBe(5);

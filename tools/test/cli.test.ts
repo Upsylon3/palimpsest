@@ -32,7 +32,7 @@ describe("gen CLI", () => {
       /land: capacity \d+ people, mean density [\d.]+\/km², ore on [\d.]+ % of land cells/,
     );
     expect(r.stdout).toMatch(/provinces: \d+ \(median area \d+ km²\)/);
-    expect(r.stdout).toMatch(/^peoples: [1-9]\d*$/m);
+    expect(r.stdout).toMatch(/^peoples: [1-9]\d* alive at the present, [1-9]\d* in all$/m);
     expect(r.stdout).toMatch(/^settlements: \d+ at the present, largest \d+ people$/m);
     expect(r.stdout).toMatch(/^settled: \d+ of \d+ provinces on the continents \([\d.]+%\)$/m);
     expect(r.stdout).toContain("hydrology");

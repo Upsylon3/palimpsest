@@ -21,6 +21,9 @@ import { worldDigest } from "../../src/world/digest";
 import type { World } from "../../src/world/types";
 import { readContext } from "../history/helpers";
 
+/** The peoples founded at year 0: later splits add daughters, with a parent. */
+const foundersOf = (world: World) => world.society.peoples.filter((p) => p.parent < 0);
+
 const CASES: { name: string; seed: string; size: "tiny" | "standard" }[] = [
   { name: "tiny golden", seed: "palimpsest-golden", size: "tiny" },
   { name: "tiny inv-0", seed: "inv-0", size: "tiny" },
@@ -36,7 +39,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
 
   it("gives every cradle landmass a cradle (at a candidate first), all distinct", () => {
     const sites = cradleSites(world);
-    const cradles = world.society.peoples.map((p) => p.originProvince);
+    const cradles = foundersOf(world).map((p) => p.originProvince);
     expect(new Set(cradles).size).toBe(cradles.length);
     const provinces = world.provinces.provinces;
     const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
@@ -65,19 +68,19 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     const wanted = cradleCount(world, world.settings.foundingPeoples);
     expect(wanted).toBe(Math.max(world.settings.foundingPeoples, sites.landmasses.length));
     const available = sites.candidates.length + sites.reserve.length;
-    expect(world.society.peoples).toHaveLength(Math.min(wanted, available));
-    if (available >= wanted) expect(world.society.peoples).toHaveLength(wanted);
-    expect(world.society.peoples.length).toBeGreaterThanOrEqual(1);
+    expect(foundersOf(world)).toHaveLength(Math.min(wanted, available));
+    if (available >= wanted) expect(foundersOf(world)).toHaveLength(wanted);
+    expect(foundersOf(world).length).toBeGreaterThanOrEqual(1);
   });
 
   it("takes a cradle below the 60th percentile only when the pool ran short", () => {
     const sites = cradleSites(world);
-    const cradles = world.society.peoples.map((p) => p.originProvince);
+    const cradles = foundersOf(world).map((p) => p.originProvince);
     const low = cradles.filter((c) => !sites.candidates.includes(c));
     if (low.length === 0) return;
     // Every candidate is a cradle already, and the widened ones are the densest of the reserve.
     for (const c of sites.candidates) expect(cradles).toContain(c);
-    expect(world.society.peoples).toHaveLength(
+    expect(foundersOf(world)).toHaveLength(
       Math.min(
         cradleCount(world, world.settings.foundingPeoples),
         sites.candidates.length + sites.reserve.length,
@@ -107,7 +110,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     const folded = names.map((n) => foldName(n.text));
     expect(new Set(folded).size).toBe(folded.length);
     // The cradle provinces are named in the founding language.
-    for (const p of world.society.peoples) {
+    for (const p of foundersOf(world)) {
       const id = world.society.features.province[p.originProvince]!;
       expect(id).toBeGreaterThanOrEqual(0);
       expect(names[id]!.kind).toBe("province");
@@ -116,7 +119,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
   });
 
   it("keeps culture in [0, 1] and seafaring above 0.5 only on a coast", () => {
-    for (const p of world.society.peoples) {
+    for (const p of foundersOf(world)) {
       const c = p.culture;
       for (const v of [c.seafaring, c.martial, c.mercantile]) {
         expect(v).toBeGreaterThanOrEqual(0);
@@ -133,9 +136,9 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
   it("records a notable people-founded event at year 0 per people", () => {
     const events = world.society.history.events.filter((e) => e.type === "people-founded");
     expect(events.length).toBeGreaterThan(0);
-    expect(events).toHaveLength(world.society.peoples.length);
+    expect(events).toHaveLength(foundersOf(world).length);
     for (const [i, e] of events.entries()) {
-      const p = world.society.peoples[i]!;
+      const p = foundersOf(world)[i]!;
       expect(e.year).toBe(0);
       expect(e.notable).toBe(true);
       expect(e.province).toBe(p.originProvince);
@@ -160,8 +163,8 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
 
   it("shows min(20 000, effective capacity) people in each cradle in the year-0 state", () => {
     const s = stateAt(world.society.history, 0);
-    expect(world.society.peoples.length).toBeGreaterThan(0);
-    const cradles = new Map(world.society.peoples.map((p) => [p.originProvince, p.id]));
+    expect(foundersOf(world).length).toBeGreaterThan(0);
+    const cradles = new Map(foundersOf(world).map((p) => [p.originProvince, p.id]));
     const ctx = readContext(world);
     for (let p = 0; p < world.provinces.provinces.length; p++) {
       const people = cradles.get(p);
@@ -169,7 +172,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
         people === undefined ? 0 : Math.min(FOUNDING_POPULATION, effectiveCapacity(p, people, ctx));
       expect(s.provincePopulation[p]).toBe(Math.fround(expected));
     }
-    for (const p of world.society.peoples) {
+    for (const p of foundersOf(world)) {
       expect(s.provincePeople[p.originProvince]).toBe(p.id);
       expect(s.peopleAlive[p.id]).toBe(1);
     }
@@ -185,7 +188,7 @@ describe("the cradle count on tiny inv-0", () => {
     const world = generateWorld({ seed: "inv-0", size: "tiny" });
     const sites = cradleSites(world);
     expect(sites.candidates.length).toBeLessThan(world.settings.foundingPeoples);
-    expect(world.society.peoples).toHaveLength(world.settings.foundingPeoples);
+    expect(foundersOf(world)).toHaveLength(world.settings.foundingPeoples);
   });
 });
 

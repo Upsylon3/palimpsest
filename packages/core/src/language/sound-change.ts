@@ -247,7 +247,10 @@ const isConsonant = (ph: string): boolean => CONSONANT_SET.has(ph);
 const DERIVE_ATTEMPTS = 40;
 const MIN_DISTANCE = 0.1;
 const MAX_DISTANCE = 0.5;
+/** Changes drawn at first: 2 to this many. */
 const MAX_CHANGES = 4;
+/** More changes are added, one at a time, only while the daughter is still too close, up to this many. */
+const MAX_EXTENDED_CHANGES = 8;
 
 interface Trial {
   changes: SoundChange[];
@@ -357,15 +360,67 @@ function changedRoots(before: Trial, after: Trial): number {
   return n;
 }
 
+/** Contexts a generated change may have. */
+const GENERATED_CONTEXTS: readonly SoundContext[] = [
+  "any",
+  "any",
+  "intervocalic",
+  "initial",
+  "final",
+  "before-front-vowel",
+  "after-nasal",
+  "in-cluster",
+];
+/** Generated changes proposed per step. */
+const GENERATED_PER_STEP = 24;
+
 /**
- * Derives a daughter language. Draws 2 to 4 changes from SOUND_CHANGE_LIBRARY (more if the
- * daughter is still too close, up to 4), each weighted by the square of how many roots it
- * alters, and keeps a change only if it alters at least one root and the trial stays valid
- * (`trialValid`: readable and unique roots with allowed onsets, readable pieces, distinct
- * suffixes, and readable spelling). Up to 40 whole draws are tried for a mean root distance in
- * [0.1, 0.5]; if none lands there the nearest is used. The daughter's inventory is the
- * phonemes its lexicon and word pieces use; a phoneme the parent did not have is spelled with
- * the first SPELLINGS alternative no other phoneme uses (the default if all are taken).
+ * Changes beyond the library, for a language it can no longer move: a phoneme the trial's roots
+ * use becomes another phoneme of its class (consonant or vowel) in a context of the authored list.
+ * Duplicates and changes already in the trial are left out.
+ */
+function generatedChanges(t: Trial, rng: Prng): SoundChange[] {
+  const used = new Set<string>();
+  for (const root of t.roots.values()) for (const ph of root) used.add(ph);
+  const consonants = CONSONANT_POOL.filter((ph) => used.has(ph));
+  const vowels = VOWEL_SYMBOLS.filter((ph) => used.has(ph));
+  const sources = [...consonants, ...vowels];
+  const out: SoundChange[] = [];
+  const key = (ch: SoundChange): string => `${ch.from}>${ch.to}/${ch.context}`;
+  const taken = new Set(t.changes.map(key));
+  for (let i = 0; i < GENERATED_PER_STEP; i++) {
+    const from = rng.pick(sources);
+    const pool = (isConsonant(from) ? CONSONANT_POOL : VOWEL_SYMBOLS).filter((ph) => ph !== from);
+    const change: SoundChange = {
+      from,
+      to: rng.pick(pool),
+      context: rng.pick(GENERATED_CONTEXTS),
+    };
+    if (taken.has(key(change))) continue;
+    taken.add(key(change));
+    out.push(change);
+  }
+  return out;
+}
+
+/** How far a mean distance lies outside [0.1, 0.5]; 0 inside. */
+function missOf(d: number): number {
+  return d < MIN_DISTANCE ? MIN_DISTANCE - d : d > MAX_DISTANCE ? d - MAX_DISTANCE : 0;
+}
+
+/**
+ * Derives a daughter language. Draws 2 to 4 changes from SOUND_CHANGE_LIBRARY, each weighted by
+ * the square of how many roots it alters, and keeps a change only if it alters at least one root
+ * and the trial stays valid (`trialValid`: readable and unique roots with allowed onsets,
+ * readable pieces, distinct suffixes, and readable spelling). While the daughter is still too
+ * close (mean root distance under 0.1) more changes are added, up to 8 in all, so a parent
+ * whose few applicable changes each touch few roots still gets far enough. Each whole draw is
+ * judged at its full length and, if that overshoots 0.5, at each shorter length down to 2
+ * changes (dropping the last changes); the first length with a mean root distance in [0.1, 0.5]
+ * wins. Up to 40 whole draws are tried; only if none lands in range is the nearest used (the
+ * caller can tell by `lexiconDistance`). The daughter's inventory is the phonemes its lexicon
+ * and word pieces use; a phoneme the parent did not have is spelled with the first SPELLINGS
+ * alternative no other phoneme uses (the default if all are taken).
  */
 export function deriveLanguage(parent: Language, id: number, born: number, rng: Prng): Language {
   const base = morphologyPieces(parent.morphology);
@@ -374,28 +429,52 @@ export function deriveLanguage(parent: Language, id: number, born: number, rng: 
 
   for (let attempt = 0; attempt < DERIVE_ATTEMPTS; attempt++) {
     let trial = startTrial(parent, base);
-    const count = rng.int(2, 4);
-    for (let k = 0; k < MAX_CHANGES; k++) {
+    const prefixes: Trial[] = [trial];
+    const count = rng.int(2, MAX_CHANGES);
+    for (let k = 0; k < MAX_EXTENDED_CHANGES; k++) {
       // After the drawn count, keep adding changes only while the daughter is still too close.
       if (k >= count && trialDistance(parent, trial) >= MIN_DISTANCE) break;
-      const options: { trial: Trial; weight: number }[] = [];
-      for (const change of SOUND_CHANGE_LIBRARY) {
-        if (trial.changes.includes(change)) continue;
-        const next = extend(parent, trial, change);
-        const n = changedRoots(trial, next);
-        if (n > 0 && trialValid(parent, next)) options.push({ trial: next, weight: n * n });
+      // Draw by weight among the changes that alter a root, and drop a draw that makes the
+      // trial invalid: the same as drawing among the valid ones, without checking them all.
+      const draw = (changes: readonly SoundChange[]): Trial | undefined => {
+        const options: { trial: Trial; weight: number }[] = [];
+        for (const change of changes) {
+          if (trial.changes.includes(change)) continue;
+          const next = extend(parent, trial, change);
+          const n = changedRoots(trial, next);
+          if (n > 0) options.push({ trial: next, weight: n * n });
+        }
+        while (options.length > 0) {
+          const i = rng.weightedIndex(options.map((o) => o.weight));
+          const picked = options.splice(i, 1)[0]!;
+          if (trialValid(parent, picked.trial)) return picked.trial;
+        }
+        return undefined;
+      };
+      // A daughter still too close after its drawn changes (or with none left in the library to
+      // add) also considers generated changes: a language far down a chain has merged many
+      // phonemes, so the library alone may no longer reach 0.1.
+      const library =
+        k >= count
+          ? [...SOUND_CHANGE_LIBRARY, ...generatedChanges(trial, rng)]
+          : SOUND_CHANGE_LIBRARY;
+      let next = draw(library);
+      if (next === undefined && k < count) next = draw(generatedChanges(trial, rng));
+      if (next === undefined) break;
+      trial = next;
+      prefixes.push(trial);
+    }
+    // The full draw first, then shorter ones: the first in range wins.
+    for (let len = prefixes.length - 1; len >= 2; len--) {
+      const candidate = prefixes[len]!;
+      const miss = missOf(trialDistance(parent, candidate));
+      if (miss < bestMiss) {
+        best = candidate;
+        bestMiss = miss;
       }
-      if (options.length === 0) break;
-      trial = options[rng.weightedIndex(options.map((o) => o.weight))]!.trial;
+      if (miss === 0) break;
     }
-    if (trial.changes.length < 2) continue;
-    const d = trialDistance(parent, trial);
-    const miss = d < MIN_DISTANCE ? MIN_DISTANCE - d : d > MAX_DISTANCE ? d - MAX_DISTANCE : 0;
-    if (miss < bestMiss) {
-      best = trial;
-      bestMiss = miss;
-    }
-    if (miss === 0) break;
+    if (bestMiss === 0) break;
   }
   if (best === null) throw new Error("deriveLanguage: no sound change applies to this language");
   return assemble(parent, id, born, best);

@@ -8,6 +8,7 @@ import { computeLand } from "../land/land";
 import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
+import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
   createSimState,
@@ -31,11 +32,16 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
- * system keeps state between worlds: demography, expansion, settlements. Later tasks add more.
+ * system keeps state between worlds: demography, expansion, settlements, splits. Later tasks add more.
  */
 function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
-  return [createDemographySystem(), createExpansionSystem(index), createSettlementsSystem(index)];
+  return [
+    createDemographySystem(),
+    createExpansionSystem(index),
+    createSettlementsSystem(index),
+    createSplitsSystem(),
+  ];
 }
 
 /**
