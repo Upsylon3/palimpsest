@@ -70,7 +70,7 @@ Sea is every cell below 0 m. `isLand` is dry land: at or above 0 m and not a lak
 
 - `phonology.ts` holds the authored consonant pool (symbols are stable names, never shown) and the vowel systems of 3, 5, 6, 7 and 9 vowels. `generatePhonology` draws 12 to 24 consonants (always a stop, a nasal and a liquid), one vowel system, weighted syllable patterns over C and V, and the onset and coda clusters those patterns may use. `makeRoot` builds a word root as phonemes from those rules and keeps it short enough to spell in at most 10 letters.
 - `orthography.ts` holds `SPELLINGS`, the one authored table of spellings per phoneme (first alternative is the default). `generateOrthography` picks an alternative per phoneme without making two phonemes collide; a few languages write some vowels with accents. `spell` turns phonemes into letters from the name alphabet, softens "c" before front vowels and never writes a letter three times in a row.
-- `morphology.ts` draws the head order, a linker and the people and place suffixes as phoneme strings from the language's own inventory.
+- `morphology.ts` draws the head order, a linker and the people and place suffixes as phoneme strings from the language's own inventory. Pieces avoid `kw`, end only in a consonant the language allows as a single coda, and never put `u` after `w`. `joinPhonemes` builds every name from roots, linker and suffix: it repairs each junction (a lone linker consonant, a leading vowel or a leading consonant of the next part is dropped) so a name never has more than 2 vowel phonemes or 3 consonant phonemes in a row.
 
 All of it is plain data and uses the `"language"` stream.
 
