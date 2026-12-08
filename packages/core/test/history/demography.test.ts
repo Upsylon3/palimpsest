@@ -5,6 +5,7 @@ import {
   createExpansionSystem,
   effectiveCapacity,
 } from "../../src/history/demography";
+import { createSettlementIndex } from "../../src/history/settlements";
 import { simulateHistory } from "../../src/history/simulate";
 import { createSimContext, createSimState, createSociety } from "../../src/history/simulate";
 import { EventLog } from "../../src/history/log";
@@ -182,7 +183,10 @@ describe("expansion", () => {
   it("never reaches an island without seafaring, and does with it", () => {
     const run = (seafaring: number): { settled: number[]; island: boolean } => {
       const { ctx, island } = sixProvinces(worlds[0]!, seafaring);
-      simulateHistory(ctx, [createDemographySystem(), createExpansionSystem()]);
+      simulateHistory(ctx, [
+        createDemographySystem(),
+        createExpansionSystem(createSettlementIndex()),
+      ]);
       const settled = [0, 1, 2, 3, 4, 5].filter((p) => ctx.state.provinceSettled[p]! >= 0);
       return { settled, island: ctx.state.provinceSettled[island]! >= 0 };
     };

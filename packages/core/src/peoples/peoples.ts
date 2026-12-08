@@ -1,4 +1,4 @@
-import { CONCEPTS } from "../language/concepts";
+import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { generateLanguage } from "../language/lexicon";
 import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
@@ -180,9 +180,6 @@ export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): n
   }
   return chosen;
 }
-
-const conceptsOf = (kind: Concept["kind"], tags: readonly string[]): Concept[] =>
-  CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
 
 const PEOPLE_HEADS = conceptsOf("noun", ["people", "place"]);
 const PEOPLE_MODIFIERS = [

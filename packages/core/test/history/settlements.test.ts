@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   PEOPLE_PER_SETTLEMENT,
   ROLE_THRESHOLDS,
+  createSettlementIndex,
   createSettlementsSystem,
 } from "../../src/history/settlements";
 import { simulateHistory } from "../../src/history/simulate";
@@ -192,7 +193,10 @@ describe("abandoning and refounding (constructed)", () => {
         }
       },
     };
-    return { ctx, history: simulateHistory(ctx, [driver, createSettlementsSystem()]) };
+    return {
+      ctx,
+      history: simulateHistory(ctx, [driver, createSettlementsSystem(createSettlementIndex())]),
+    };
   };
 
   it("founds up to the wanted count, drops the smallest but never the seat, and refounds after 100 years", () => {

@@ -6,12 +6,7 @@ import { homelandBiome, subsistenceSuits } from "../peoples/culture";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import type { ProvinceMap } from "../provinces/provinces";
-import {
-  createSettlementIndex,
-  foundSettlement,
-  refreshPopulations,
-  type SettlementIndex,
-} from "./settlements";
+import { foundSettlement, refreshPopulations, type SettlementIndex } from "./settlements";
 import type { Cause, Culture } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 
@@ -218,7 +213,7 @@ interface Target {
 }
 
 /**
- * Expansion, every year. A province with people, at least 1 000 of them and at least half its
+ * Expansion, every year. A province with people, at least 1 000 of them and at least 0.4 of its
  * effective capacity, has a 10 % chance to send colonists to the best uninhabited neighbour:
  * over land, or over a sea link of at most `150 x (1 + 2 x seafaring)` km when the people's
  * seafaring is at least 0.4 (a sea crossing then also needs a draw below the seafaring). The best
@@ -229,9 +224,7 @@ interface Target {
  * `settlement-founded` of the seat, caused by it. The province is named in the settlers' language.
  * Draws come from `ctx.rng("expansion")`.
  */
-export function createExpansionSystem(
-  index: SettlementIndex = createSettlementIndex(),
-): HistorySystem {
+export function createExpansionSystem(index: SettlementIndex): HistorySystem {
   return {
     name: "expansion",
     every: 1,

@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Biome } from "../../src/biomes/biomes";
 import { foldName } from "../../src/language/names";
-import { chooseCradles, cradleCount, cradleSites } from "../../src/peoples/peoples";
+import { effectiveCapacity } from "../../src/history/demography";
+import {
+  FOUNDING_POPULATION,
+  chooseCradles,
+  cradleCount,
+  cradleSites,
+} from "../../src/peoples/peoples";
 import {
   cultureFor,
   homelandBiome,
@@ -13,6 +19,7 @@ import { stateAt } from "../../src/history/state";
 import { generateWorld } from "../../src/world/generate";
 import { worldDigest } from "../../src/world/digest";
 import type { World } from "../../src/world/types";
+import { readContext } from "../history/helpers";
 
 const CASES: { name: string; seed: string; size: "tiny" | "standard" }[] = [
   { name: "tiny golden", seed: "palimpsest-golden", size: "tiny" },
@@ -100,7 +107,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     const folded = names.map((n) => foldName(n.text));
     expect(new Set(folded).size).toBe(folded.length);
     // The cradle provinces are named in the founding language.
-    for (const p of peoples) {
+    for (const p of world.society.peoples) {
       const id = world.society.features.province[p.originProvince]!;
       expect(id).toBeGreaterThanOrEqual(0);
       expect(names[id]!.kind).toBe("province");
@@ -151,12 +158,16 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     }
   });
 
-  it("shows 20 000 people in each cradle in the year-0 state", () => {
+  it("shows min(20 000, effective capacity) people in each cradle in the year-0 state", () => {
     const s = stateAt(world.society.history, 0);
     expect(world.society.peoples.length).toBeGreaterThan(0);
-    const cradles = new Set(world.society.peoples.map((p) => p.originProvince));
+    const cradles = new Map(world.society.peoples.map((p) => [p.originProvince, p.id]));
+    const ctx = readContext(world);
     for (let p = 0; p < world.provinces.provinces.length; p++) {
-      expect(s.provincePopulation[p]).toBe(cradles.has(p) ? 20_000 : 0);
+      const people = cradles.get(p);
+      const expected =
+        people === undefined ? 0 : Math.min(FOUNDING_POPULATION, effectiveCapacity(p, people, ctx));
+      expect(s.provincePopulation[p]).toBe(Math.fround(expected));
     }
     for (const p of world.society.peoples) {
       expect(s.provincePeople[p.originProvince]).toBe(p.id);

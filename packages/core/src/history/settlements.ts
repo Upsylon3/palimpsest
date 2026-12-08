@@ -469,9 +469,7 @@ export function refreshPopulations(
  * below `(count - 1) x PEOPLE_PER_SETTLEMENT x 0.6`; then refresh the populations and roles.
  * Names are coined with the system's own stream, `ctx.rng("settlements")`.
  */
-export function createSettlementsSystem(
-  index: SettlementIndex = createSettlementIndex(),
-): HistorySystem {
+export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
   return {
     name: "settlements",
     every: SETTLEMENT_INTERVAL,
