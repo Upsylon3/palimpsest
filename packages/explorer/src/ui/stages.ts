@@ -10,6 +10,8 @@ export const STAGE_LABELS: Record<StageId, string> = {
   hydrology: "Running the rivers",
   biomes: "Mapping the biomes",
   regions: "Counting the lands and waters",
+  land: "Judging the land",
+  provinces: "Drawing the provinces",
 };
 
 /** Every step the generation screen lists: the core stages, then the explorer's own drawing step. */

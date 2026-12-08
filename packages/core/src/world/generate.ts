@@ -4,6 +4,8 @@ import { computePrecipitation } from "../climate/precipitation";
 import { computeTemperature } from "../climate/temperature";
 import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
+import { computeLand } from "../land/land";
+import { computeProvinces } from "../provinces/provinces";
 import { computeHydrology } from "../hydrology/hydrology";
 import { createStreams } from "../rng/streams";
 import { computeElevation } from "../terrain/elevation";
@@ -13,11 +15,11 @@ import { assignPlates } from "../terrain/plates";
 import { GENERATOR_VERSION } from "../version";
 import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
-import { STAGES, type ProgressEvent, type StageId, type World } from "./types";
+import { STAGES, type Geography, type ProgressEvent, type StageId, type World } from "./types";
 
 /**
  * Generates the geography of a world: mesh, plates, elevation, erosion, climate, hydrology,
- * biomes and regions, in that order. `onProgress` is called once after each stage; the
+ * biomes, regions, land and provinces, in that order. `onProgress` is called once after each stage; the
  * "elevation" and "erosion" events carry the elevation so far as a preview, and the "mesh" event carries the mesh. The same input
  * always gives the same world.
  */
@@ -83,25 +85,34 @@ export function generateWorld(
   }
   report("regions");
 
+  const geography: Geography = {
+    mesh: meshData,
+    isLand,
+    elevation,
+    plateOf,
+    plates,
+    latitude,
+    temperature,
+    precipitation,
+    hydrology,
+    biome,
+    landmassOf,
+    landmasses,
+    waterBodyOf,
+    waterBodies,
+  };
+  const land = computeLand(mesh, geography, streams("land"));
+  report("land");
+
+  const provinces = computeProvinces(mesh, geography, land, s, streams("provinces"));
+  report("provinces");
+
   return {
     generatorVersion: GENERATOR_VERSION,
     settings: s,
-    geography: {
-      mesh: meshData,
-      isLand,
-      elevation,
-      plateOf,
-      plates,
-      latitude,
-      temperature,
-      precipitation,
-      hydrology,
-      biome,
-      landmassOf,
-      landmasses,
-      waterBodyOf,
-      waterBodies,
-    },
+    geography,
+    land,
+    provinces,
   };
 }
 

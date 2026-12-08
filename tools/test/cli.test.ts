@@ -28,6 +28,10 @@ describe("gen CLI", () => {
     const r = run(["--seed", "cli-1", "--size", "tiny", "--stats", "--time"]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("land share");
+    expect(r.stdout).toMatch(
+      /land: capacity \d+ people, mean density [\d.]+\/km², ore on [\d.]+ % of land cells/,
+    );
+    expect(r.stdout).toMatch(/provinces: \d+ \(median area \d+ km²\)/);
     expect(r.stdout).toContain("hydrology");
   }, 60_000);
 

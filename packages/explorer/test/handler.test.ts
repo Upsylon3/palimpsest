@@ -17,7 +17,7 @@ describe("worker message handler", () => {
     const done = posts.filter((p) => p.message.type === "done");
     const progress = posts.filter((p) => p.message.type === "progress");
     expect(done).toHaveLength(1);
-    expect(progress).toHaveLength(8);
+    expect(progress).toHaveLength(10);
     expect(posts.every((p) => p.message.runId === 7)).toBe(true);
     expect(posts[posts.length - 1]).toBe(done[0]);
 

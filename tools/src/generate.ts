@@ -2,6 +2,7 @@ import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import {
   Biome,
+  Resource,
   STAGES,
   SettingsError,
   checkGeographyInvariants,
@@ -15,7 +16,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers and biome shares
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity and the provinces
   --time    print the time of each stage in milliseconds
 Every run checks the geography invariants and exits with status 1 if one fails.`;
 
@@ -62,6 +63,25 @@ function printStats(world: World): void {
     .sort((a, b) => b.area - a.area)
     .map((b) => `${b.name} ${share(b.area, total)}`);
   console.log(`biomes (share of the map): ${parts.join(", ")}`);
+
+  let capacity = 0;
+  let landArea = 0;
+  let landCells = 0;
+  let ore = 0;
+  for (let c = 0; c < n; c++) {
+    capacity += world.land.capacity[c]!;
+    if (g.isLand[c] !== 1) continue;
+    landArea += g.mesh.area[c]!;
+    landCells++;
+    if ((world.land.resources[c]! & Resource.Ore) !== 0) ore++;
+  }
+  console.log(
+    `land: capacity ${Math.round(capacity)} people, mean density ${(capacity / landArea).toFixed(1)}/km², ore on ${((100 * ore) / landCells).toFixed(1)} % of land cells`,
+  );
+
+  const areas = world.provinces.provinces.map((p) => p.areaKm2).sort((a, b) => a - b);
+  const median = areas.length === 0 ? 0 : areas[areas.length >> 1]!;
+  console.log(`provinces: ${areas.length} (median area ${Math.round(median)} km²)`);
 }
 
 function main(): void {

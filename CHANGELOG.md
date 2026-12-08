@@ -7,6 +7,21 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Generated languages, first part: every language gets its own sound inventory (12 to 24 consonants from a pool of 31, and one of five vowel systems), syllable shapes with allowed clusters, an English-readable spelling, and word-building pieces (a linker, a people suffix and place suffixes), plus a short word root for each of 128 concepts (water, landforms, colours, animals, peoples and more). A daughter language can be derived from a parent by 2 to 4 regular sound changes, and names are coined from a language's roots with an English gloss such as "white ford" (unique within a world, never a near copy of another name, free of blocked words, readable by an English speaker and at most 14 letters). Nothing reaches the map yet.
+- The land stage: every land cell gets a fertility, a carrying capacity in people (from its
+  biome, rivers, coast, height and cold), resources (ore, timber, salt, stone, fish and
+  floodplain) and a site quality for settlements. `npm run gen -- --stats` prints the world's
+  capacity, mean density and ore share. The generation screen lists a new step, "Judging the
+  land". The numbers and their sources are in `docs/CALIBRATION.md`.
+- The provinces stage: the land is divided into contiguous provinces of roughly 8 000 km² on a standard world (20 000 tiny, 6 000 deep), grown from the best settlement sites by travel cost over hills, mountains, marsh and rivers. Each province knows its land neighbours and border lengths and its sea links to provinces across the water. `npm run gen -- --stats` prints the province count and median area. The generation screen lists a new step, "Drawing the provinces".
+
+### Changed
+
+- The generator version is `0.2.0-dev`: the world digest now covers the land and the
+  provinces, while the geography is unchanged (`geographyDigest` keeps its value).
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

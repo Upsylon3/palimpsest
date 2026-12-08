@@ -85,7 +85,7 @@ test("generates a world and shows the atlas", async ({ page }) => {
   await page.getByRole("button", { name: "New world" }).click();
 
   const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(9);
+  await expect(stages).toHaveCount(11);
   await expect(stages.first()).toHaveText("Laying out the cells");
   await expect(stages.last()).toHaveText("Drawing the map");
 
@@ -172,7 +172,7 @@ test("wheel zoom changes the scale bar", async ({ page }) => {
 test("the seed chip shows the seed, the size and the generator version", async ({ page }) => {
   await generateTiny(page, "e2e-chip");
   const chip = page.getByText(/^Seed "/);
-  await expect(chip).toHaveText(/^Seed "e2e-chip" · tiny · v\d+\.\d+\.\d+$/);
+  await expect(chip).toHaveText(/^Seed "e2e-chip" · tiny · v\d+\.\d+\.\d+(-[0-9a-z.]+)?$/);
   // It sits clear of the scale bar, the compass and the zoom buttons.
   const box = (await chip.boundingBox())!;
   for (const other of [
@@ -224,7 +224,7 @@ test("cancel returns to the start screen and a second run then completes", async
   await page.goto("");
   await page.getByRole("button", { name: "New world" }).click();
   const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(9);
+  await expect(stages).toHaveCount(11);
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("heading", { name: "Palimpsest" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New world" })).toBeVisible();
