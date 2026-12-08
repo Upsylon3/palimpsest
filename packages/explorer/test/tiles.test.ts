@@ -147,3 +147,25 @@ describe("cache capacity rule", () => {
     expect(n).toBeGreaterThan(192);
   });
 });
+
+describe("tiles beyond the world", () => {
+  const vp: Viewport = { widthCss: 1600, heightCss: 800, dpr: 1 };
+
+  it("lists the tiles outside the map that the view shows, when asked", () => {
+    // A 1600 x 800 view of a 1000 x 1000 map: bands to the left and right of the map.
+    const square = { width: 1000, height: 1000 };
+    const c = fitCamera(square, vp);
+    const inside = visibleTiles(c, vp, square);
+    const all = visibleTiles(c, vp, square, true);
+    expect(all.length).toBeGreaterThan(inside.length);
+    for (const k of inside) expect(all).toContainEqual(k);
+    expect(all.some((k) => k.tx < 0)).toBe(true);
+    expect(all.some((k) => k.tx >= 2 ** k.z)).toBe(true);
+    // Every tile listed meets the view.
+    const size = 1000 / 2 ** all[0]!.z;
+    for (const k of all) {
+      expect((k.tx + 1) * size).toBeGreaterThan(c.centerX - vp.widthCss / 2 / c.scale);
+      expect(k.tx * size).toBeLessThan(c.centerX + vp.widthCss / 2 / c.scale);
+    }
+  });
+});
