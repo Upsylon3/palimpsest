@@ -108,15 +108,15 @@ export interface SceneLines {
 }
 
 /**
- * The view of every tile level, 0..maxTileLevel, made once with the scene (in the worker) so
- * that entering a level costs the main thread nothing. Rivers are thinned by `riverMinLevels`.
+ * The first tile level at which each river is drawn (see `riverMinLevels`). A tile of level z is
+ * shown at anywhere from half its own scale up to that scale, so the comb rule measures its
+ * 10 px at the lower one: what a reader sees on screen is never closer.
  */
-export function buildLevelViews(
-  scene: SceneLines,
+export function riverFirstLevels(
+  rivers: readonly RiverLine[],
   world: { width: number; height: number },
-): LevelView[] {
-  const maxLevel = maxTileLevel(world);
-  const info: RiverLodInfo[] = scene.rivers.map((r) => ({
+): Uint8Array {
+  const info: RiverLodInfo[] = rivers.map((r) => ({
     discharge: r.discharge,
     joins: r.joins,
     shortCoastal: r.shortCoastal,
@@ -124,9 +124,20 @@ export function buildLevelViews(
     mouthX: r.points[r.points.length - 2] ?? 0,
     mouthY: r.points[r.points.length - 1] ?? 0,
   }));
-  // A tile of level z is shown at anywhere from half its own scale up to that scale, so the comb
-  // rule measures its 10 px at the lower one: what a reader sees on screen is never closer.
-  const minLevels = riverMinLevels(info, maxLevel, (z) => baseScale(world) * 2 ** (z - 1));
+  return riverMinLevels(info, maxTileLevel(world), (z) => baseScale(world) * 2 ** (z - 1));
+}
+
+/**
+ * The view of every tile level, 0..maxTileLevel, made once with the scene (in the worker) so
+ * that entering a level costs the main thread nothing. Rivers are thinned by `riverMinLevels`;
+ * pass `minLevels` when they are already known.
+ */
+export function buildLevelViews(
+  scene: SceneLines,
+  world: { width: number; height: number },
+  minLevels: Uint8Array = riverFirstLevels(scene.rivers, world),
+): LevelView[] {
+  const maxLevel = maxTileLevel(world);
   const views: LevelView[] = [];
   for (let z = 0; z <= maxLevel; z++) {
     const minDist = MIN_STEP_PX / (baseScale(world) * 2 ** z);

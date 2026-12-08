@@ -33,6 +33,9 @@ All notable changes to Palimpsest are documented here. The format follows
   combs are thinned until you zoom in; every river ends on the coast or lake it flows into,
   and no two shores cross. The generation screen
   has a ninth step, "Drawing the map".
+- Terrain symbols on the map: mountains, hills, forests, marshes, dunes and ice, drawn in ink
+  like the reference atlas and thinned as you zoom out, so a range stays a range at every zoom
+  and symbols keep off coasts, lakes and (for mountains) rivers.
 
 ### Fixed
 

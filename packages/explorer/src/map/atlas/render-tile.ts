@@ -18,6 +18,8 @@ import {
   SEA_MOTTLE,
   TILE_MARGIN,
 } from "./palette.js";
+import { drawGlyphs } from "./draw-glyphs.js";
+import { glyphIndexFor } from "./glyphs.js";
 import type { AtlasScene } from "./scene.js";
 
 let scratch: HTMLCanvasElement | null = null;
@@ -142,7 +144,7 @@ function drawRivers(ctx: CanvasRenderingContext2D, rivers: RiverView[], f: Frame
 
 /**
  * Paints one tile of the atlas into a TILE_SIZE canvas: sea with water-lines off the coasts,
- * land, lakes, rivers and the inked coastline, on mottled parchment. Everything is drawn in
+ * land, lakes, rivers, terrain symbols and the inked coastline, on mottled parchment. Everything is drawn in
  * device px at the tile's scale; the scene's lines are simplified for the level and clipped to
  * the tile plus a margin, so neighbouring tiles join without seams.
  */
@@ -215,6 +217,13 @@ export function renderTile(
   }
 
   drawRivers(ctx, view.rivers, f);
+
+  // Terrain symbols over the rivers, before the coast's ink; every tile stacks the glyphs that
+  // reach it in the same order, so what crosses a tile border joins.
+  drawGlyphs(ctx, glyphIndexFor(scene.glyphs, dims).forTile(key), (x, y) => [
+    (x - f.left) * f.scale,
+    (y - f.top) * f.scale,
+  ]);
 
   if (coast) {
     ctx.strokeStyle = INK;

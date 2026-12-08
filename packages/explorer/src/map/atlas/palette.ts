@@ -27,3 +27,8 @@ export const SEA_MOTTLE = 0.45;
 
 /** Strokes and ripples of a coast reach this far (px) into a tile, so tiles draw what lies this near. */
 export const TILE_MARGIN = RIPPLES[RIPPLES.length - 1]![0] + RIPPLE_HALF_WIDTH + 1.5;
+
+/** Terrain glyphs: ink as above, mountains filled with the land's paper, tree crowns tinted. */
+export const TREE_CROWN = "rgba(120,140,90,.55)";
+export const GLYPH_LINE_WIDTH = 1;
+export const GLYPH_HATCH_WIDTH = 0.7;

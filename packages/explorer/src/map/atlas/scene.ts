@@ -2,7 +2,8 @@ import type { World } from "@palimpsest/core";
 import { extractCoastlines } from "./coast.js";
 import { detailLoops, roughen } from "./detail.js";
 import { ShoreIndex, endAtShore } from "./shore.js";
-import { buildLevelViews, type LevelView } from "./level-view.js";
+import { buildLevelViews, riverFirstLevels, type LevelView } from "./level-view.js";
+import { placeGlyphs } from "./glyphs.js";
 import { chaikin, chaikinStride } from "./smooth.js";
 
 export interface Polyline {
@@ -28,15 +29,18 @@ export interface Glyph {
   y: number;
   size: number;
   rank: number;
-} // size 0..1; rank 0..1
+  /** The first tile level at which the glyph is drawn; it is drawn at every finer one. */
+  level: number;
+} // x, y in km; size 0..1; rank 0..1
 export interface AtlasScene {
   coastlines: Polyline[];
   lakeShores: Polyline[];
   rivers: RiverLine[];
+  /** Terrain symbols, each with the first tile level that draws it. */
   glyphs: Glyph[];
   /** The simplified view of each tile level, built with the scene so the main thread need not. */
   levels: LevelView[];
-} // glyphs stays [] until Task 17
+}
 
 /** Natural detail: levels of midpoint displacement and its size (share of segment length). */
 const COAST_DETAIL_LEVELS = 3;
@@ -76,7 +80,8 @@ function nearestOnLine(
  * Everything the atlas draws, in km, built once per world (in the worker). Coasts and shores are
  * the outlines of the not-sea cells (lakes count as land) and of the lake cells, smoothed; rivers
  * follow their cells, smoothed, with widths growing downstream, ending on the coast, on a lake's
- * shore, or on the river they join.
+ * shore, or on the river they join. Terrain glyphs are placed last, clear of the finished shores
+ * and rivers.
  */
 export function buildAtlasScene(world: World): AtlasScene {
   const g = world.geography;
@@ -180,6 +185,11 @@ export function buildAtlasScene(world: World): AtlasScene {
       endsInSea: r.endsIn === "sea",
     });
   }
-  const levels = buildLevelViews({ coastlines, lakeShores, rivers }, mesh);
-  return { coastlines, lakeShores, rivers, glyphs: [], levels };
+  const riverLevels = riverFirstLevels(rivers, mesh);
+  const levels = buildLevelViews({ coastlines, lakeShores, rivers }, mesh, riverLevels);
+  const glyphs = placeGlyphs(world, {
+    shores: [...coastlines, ...lakeShores],
+    rivers: rivers.map((r, i) => ({ points: r.points, level: riverLevels[i]! })),
+  });
+  return { coastlines, lakeShores, rivers, glyphs, levels };
 }
