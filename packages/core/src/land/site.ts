@@ -7,7 +7,8 @@ import type { Land } from "./land";
 /**
  * How good a place each land cell is for a settlement, 0..1: fertility plus water, a sheltered
  * coast, a river mouth, a confluence and a defensible hill, minus wetland and alpine ground.
- * Water cells score 0.
+ * A hill is judged against the land around it only: a coastal cell does not rise above the
+ * seabed. Water cells score 0.
  */
 export function computeSiteQuality(
   mesh: Mesh,
@@ -28,12 +29,13 @@ export function computeSiteQuality(
     let nearLake = false;
     let landNeighbours = 0;
     let upstreamRivers = 0;
-    let neighbourElevation = 0;
+    let landElevation = 0;
     for (let i = from; i < to; i++) {
       const nb = mesh.neighborList[i]!;
-      neighbourElevation += g.elevation[nb]!;
-      if (g.isLand[nb] === 1) landNeighbours++;
-      else if (g.elevation[nb]! < 0) nearSea = true;
+      if (g.isLand[nb] === 1) {
+        landNeighbours++;
+        landElevation += g.elevation[nb]!;
+      } else if (g.elevation[nb]! < 0) nearSea = true;
       else nearLake = true;
       if (downhill[nb] === c && g.isLand[nb] === 1 && q[nb]! >= RIVER_MIN_DISCHARGE)
         upstreamRivers++;
@@ -47,8 +49,10 @@ export function computeSiteQuality(
     const d = downhill[c]!;
     if (river && d >= 0 && g.isLand[d] !== 1) score += 0.15;
     if (upstreamRivers >= 2) score += 0.1;
-    const rise = g.elevation[c]! - neighbourElevation / (to - from);
-    if (rise >= 50 && rise <= 300) score += 0.05;
+    if (landNeighbours > 0) {
+      const rise = g.elevation[c]! - landElevation / landNeighbours;
+      if (rise >= 50 && rise <= 300) score += 0.05;
+    }
     if (g.biome[c] === Biome.Wetland) score -= 0.2;
     else if (g.biome[c] === Biome.Alpine) score -= 0.3;
 

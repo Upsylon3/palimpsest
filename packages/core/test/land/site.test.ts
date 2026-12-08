@@ -77,6 +77,25 @@ describe("computeSiteQuality", () => {
     expect(quality(hill)[c]! - quality(flat)[c]!).toBeCloseTo(0.05, 6);
   });
 
+  it("judges a hill against land neighbours only, so a level coast is no hill", () => {
+    const at = (sea: number, raised = -1) => {
+      const base = landTerrain({ biome: Biome.TemperateForest });
+      return landTerrain({
+        biome: Biome.TemperateForest,
+        elevation: (x, y) => (x < 320 ? sea : base.mesh.cellAt(x, y) === raised ? 250 : 100),
+      });
+    };
+    const shallow = quality(at(-1));
+    const deep = at(-200);
+    const q = quality(deep);
+    // A coastal cell 300 m above a -200 m seabed is level with the land around it.
+    for (let c = 0; c < deep.mesh.cellCount; c++) expect(q[c], `cell ${c}`).toBe(shallow[c]);
+    // A coastal cell 150 m above its land neighbours is still a hill.
+    const { cell } = coast(deep);
+    const hill = quality(at(-200, cell));
+    expect(hill[cell]! - q[cell]!).toBeCloseTo(0.05, 6);
+  });
+
   it("scores water cells 0", () => {
     const t = landTerrain();
     expect(quality(t)[t.mesh.cellAt(100, 500)]).toBe(0);
