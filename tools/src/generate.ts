@@ -16,7 +16,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares and the land's capacity
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity and the provinces
   --time    print the time of each stage in milliseconds
 Every run checks the geography invariants and exits with status 1 if one fails.`;
 
@@ -78,6 +78,10 @@ function printStats(world: World): void {
   console.log(
     `land: capacity ${Math.round(capacity)} people, mean density ${(capacity / landArea).toFixed(1)}/km², ore on ${((100 * ore) / landCells).toFixed(1)} % of land cells`,
   );
+
+  const areas = world.provinces.provinces.map((p) => p.areaKm2).sort((a, b) => a - b);
+  const median = areas.length === 0 ? 0 : areas[areas.length >> 1]!;
+  console.log(`provinces: ${areas.length} (median area ${Math.round(median)} km²)`);
 }
 
 function main(): void {

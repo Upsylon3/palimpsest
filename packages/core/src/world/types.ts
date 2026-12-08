@@ -2,6 +2,7 @@ import type { MeshData } from "../geometry/mesh";
 import type { Hydrology } from "../hydrology/hydrology";
 import type { Plate } from "../terrain/plates";
 import type { Land } from "../land/land";
+import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass, WaterBody } from "./regions";
 import type { ResolvedSettings } from "./settings";
 
@@ -37,6 +38,7 @@ export interface World {
   settings: ResolvedSettings;
   geography: Geography;
   land: Land;
+  provinces: ProvinceMap;
 }
 
 export type StageId =
@@ -48,7 +50,8 @@ export type StageId =
   | "hydrology"
   | "biomes"
   | "regions"
-  | "land";
+  | "land"
+  | "provinces";
 
 /** The stages in the order they run. */
 export const STAGES: readonly StageId[] = [
@@ -61,6 +64,7 @@ export const STAGES: readonly StageId[] = [
   "biomes",
   "regions",
   "land",
+  "provinces",
 ];
 
 export interface ProgressEvent {

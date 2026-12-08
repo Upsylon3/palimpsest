@@ -31,6 +31,7 @@ describe("gen CLI", () => {
     expect(r.stdout).toMatch(
       /land: capacity \d+ people, mean density [\d.]+\/km², ore on [\d.]+ % of land cells/,
     );
+    expect(r.stdout).toMatch(/provinces: \d+ \(median area \d+ km²\)/);
     expect(r.stdout).toContain("hydrology");
   }, 60_000);
 

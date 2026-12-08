@@ -14,6 +14,13 @@ export type {
 } from "./world/types.js";
 export { computeLand, Resource } from "./land/land.js";
 export type { Land } from "./land/land.js";
+export {
+  computeProvinces,
+  travelCost,
+  MAX_SEA_LINK_KM,
+  PROVINCE_TARGET_KM2,
+} from "./provinces/provinces.js";
+export type { Province, ProvinceMap } from "./provinces/provinces.js";
 export { computeSiteQuality } from "./land/site.js";
 export { Biome } from "./biomes/biomes.js";
 export type { Plate } from "./terrain/plates.js";

@@ -74,7 +74,9 @@ export function geographyDigest(world: World): string {
  *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
  *    cells, endsIn, joins, dischargeAtEnd each);
  * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2);
- * 8. the land: fertility, capacity, resources, siteQuality.
+ * 8. the land: fertility, capacity, resources, siteQuality;
+ * 9. the provinces: provinceOf, the count, then id, cells, seat, landmass, areaKm2, capacity and
+ *    coastal of each, then adjacencyStart, adjacency, borderKm, seaLinkStart, seaLinks, seaKm.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */
@@ -94,6 +96,17 @@ export function worldDigest(world: World): string {
   const land = world.land;
   h.update(land.fertility).update(land.capacity);
   h.update(land.resources).update(land.siteQuality);
+
+  const pm = world.provinces;
+  h.update(pm.provinceOf).update(pm.provinces.length);
+  for (const p of pm.provinces) {
+    h.update(p.id).update(p.cells).update(p.seat).update(p.landmass);
+    h.update(p.areaKm2)
+      .update(p.capacity)
+      .update(p.coastal ? 1 : 0);
+  }
+  h.update(pm.adjacencyStart).update(pm.adjacency).update(pm.borderKm);
+  h.update(pm.seaLinkStart).update(pm.seaLinks).update(pm.seaKm);
 
   return h.digest();
 }

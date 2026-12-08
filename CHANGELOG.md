@@ -14,6 +14,7 @@ All notable changes to Palimpsest are documented here. The format follows
   floodplain) and a site quality for settlements. `npm run gen -- --stats` prints the world's
   capacity, mean density and ore share. The generation screen lists a new step, "Judging the
   land". The numbers and their sources are in `docs/CALIBRATION.md`.
+- The provinces stage: the land is divided into contiguous provinces of roughly 8 000 km² on a standard world (20 000 tiny, 6 000 deep), grown from the best settlement sites by travel cost over hills, mountains, marsh and rivers. Each province knows its land neighbours and border lengths and its sea links to provinces across the water. `npm run gen -- --stats` prints the province count and median area. The generation screen lists a new step, "Drawing the provinces".
 
 ### Changed
 
