@@ -1,4 +1,4 @@
-import { Biome, type World } from "@palimpsest/core";
+import { Biome, createStreams, type World } from "@palimpsest/core";
 import { baseScale, maxTileLevel, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { SegmentGrid } from "./seg-grid.js";
 import type { Glyph, GlyphKind, Polyline } from "./scene.js";
@@ -16,40 +16,6 @@ export const MAX_GLYPH_EXTENT_PX = 16;
 /** Mountains grow from 6 px at 1500 m to 14 px at the world's highest peak. */
 const MOUNTAIN_MIN_PX = 6;
 const MOUNTAIN_MAX_PX = 14;
-
-/**
- * The "glyphs" stream of a seed: a seeded generator of its own (the core does not export its
- * streams), SFC32 started from a hash of the seed and the stream's name. Same seed, same numbers,
- * in every browser; it uses no Math.random.
- */
-export function glyphStream(seed: string): () => number {
-  const text = seed + "\u0000glyphs";
-  let h = 1779033703 ^ text.length;
-  for (let i = 0; i < text.length; i++) {
-    h = Math.imul(h ^ text.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  const word = (): number => {
-    h = Math.imul(h ^ (h >>> 16), 2246822507);
-    h = Math.imul(h ^ (h >>> 13), 3266489909);
-    return (h ^= h >>> 16) >>> 0;
-  };
-  let a = word();
-  let b = word();
-  let c = word();
-  let d = word();
-  const next = (): number => {
-    const t = (((a + b) | 0) + d) | 0;
-    d = (d + 1) | 0;
-    a = b ^ (b >>> 9);
-    b = (c + (c << 3)) | 0;
-    c = (c << 21) | (c >>> 11);
-    c = (c + t) | 0;
-    return (t >>> 0) / 4294967296;
-  };
-  for (let i = 0; i < 12; i++) next();
-  return next;
-}
 
 /** Rivers and shores the glyphs keep off, in km. A river carries the first level it is drawn at. */
 export interface GlyphObstacles {
@@ -128,7 +94,7 @@ function kindOf(elevation: number, biome: number): GlyphKind | null {
 
 /**
  * One candidate per dry cell, jittered inside its cell, in a fixed draw order (cells ascending,
- * the same four numbers from the glyph stream for every cell, so a change in one cell's
+ * the same four numbers from the "glyphs" stream for every cell, so a change in one cell's
  * terrain moves no other glyph). The kind follows elevation, then biome. The rank decides who is
  * kept first when two glyphs crowd each other.
  *
@@ -145,7 +111,7 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
   const mesh = g.mesh;
   const n = mesh.cellCount;
   const dims = { width: mesh.width, height: mesh.height };
-  const next = glyphStream(world.settings.seed);
+  const rng = createStreams(world.settings.seed)("glyphs");
 
   let maxElevation = MOUNTAIN_FROM + 1;
   for (let c = 0; c < n; c++) {
@@ -167,10 +133,10 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
   const shoreGap: number[] = []; // km to the nearest shore, Infinity beyond `farthest`
   for (let c = 0; c < n; c++) {
     // Always the same draws, whether or not the cell gets a glyph.
-    const pick = next();
-    const ua = next();
-    const ub = next();
-    const drawn = next();
+    const pick = rng.next();
+    const ua = rng.next();
+    const ub = rng.next();
+    const drawn = rng.next();
     if (g.isLand[c] !== 1 || g.hydrology.lakeOf[c]! >= 0) continue;
     const kind = kindOf(g.elevation[c]!, g.biome[c]!);
     if (kind === null) continue;
