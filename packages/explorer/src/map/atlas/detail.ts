@@ -1,3 +1,5 @@
+import { chaikin } from "./smooth.js";
+
 const QUANT = 65536;
 
 /** A deterministic hash of the two endpoints, in either order, to two numbers in [0, 1). */
@@ -74,56 +76,124 @@ export function roughen(
   return cur === data ? data.slice() : cur;
 }
 
-/** Does a closed line of x,y points cross itself? Segments are bucketed in a grid to keep it fast. */
-export function hasSelfCrossing(points: Float64Array): boolean {
-  const n = points.length / 2;
-  if (n < 4) return false;
+/**
+ * The indices of the closed loops (x,y points) that cross themselves or another loop. Segments
+ * are bucketed in a grid to keep it fast.
+ */
+export function loopsInCrossing(loops: readonly Float64Array[]): Set<number> {
+  const found = new Set<number>();
   let total = 0;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    total += Math.hypot(points[2 * j]! - points[2 * i]!, points[2 * j + 1]! - points[2 * i + 1]!);
+  let count = 0;
+  for (const p of loops) {
+    const n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      total += Math.hypot(p[2 * j]! - p[2 * i]!, p[2 * j + 1]! - p[2 * i + 1]!);
+    }
+    count += n;
   }
-  const cell = Math.max((total / n) * 2, 1e-9);
-  const grid = new Map<string, number[]>();
-  const seg = (i: number): number[] => {
-    const j = (i + 1) % n;
-    return [points[2 * i]!, points[2 * i + 1]!, points[2 * j]!, points[2 * j + 1]!];
-  };
-  for (let i = 0; i < n; i++) {
-    const [ax, ay, bx, by] = seg(i) as [number, number, number, number];
-    for (
-      let gx = Math.floor(Math.min(ax, bx) / cell);
-      gx <= Math.floor(Math.max(ax, bx) / cell);
-      gx++
-    ) {
+  if (count < 4) return found;
+  const cell = Math.max((total / count) * 2, 1e-9);
+  const OFFSET = 1 << 20;
+  const keyOf = (gx: number, gy: number): number => (gx + OFFSET) * 4194304 + (gy + OFFSET);
+  // Segment s of loop k: ids are packed as parallel arrays.
+  const segLoop: number[] = [];
+  const segIdx: number[] = [];
+  const segN: number[] = [];
+  const grid = new Map<number, number[]>();
+  loops.forEach((p, k) => {
+    const n = p.length / 2;
+    if (n < 3) return;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const id = segLoop.length;
+      segLoop.push(k);
+      segIdx.push(i);
+      segN.push(n);
+      const ax = p[2 * i]!;
+      const ay = p[2 * i + 1]!;
+      const bx = p[2 * j]!;
+      const by = p[2 * j + 1]!;
       for (
-        let gy = Math.floor(Math.min(ay, by) / cell);
-        gy <= Math.floor(Math.max(ay, by) / cell);
-        gy++
+        let gx = Math.floor(Math.min(ax, bx) / cell);
+        gx <= Math.floor(Math.max(ax, bx) / cell);
+        gx++
       ) {
-        const key = `${gx},${gy}`;
-        const list = grid.get(key);
-        if (list === undefined) grid.set(key, [i]);
-        else list.push(i);
+        for (
+          let gy = Math.floor(Math.min(ay, by) / cell);
+          gy <= Math.floor(Math.max(ay, by) / cell);
+          gy++
+        ) {
+          const key = keyOf(gx, gy);
+          const list = grid.get(key);
+          if (list === undefined) grid.set(key, [id]);
+          else list.push(id);
+        }
       }
     }
-  }
+  });
+  const coords = (id: number): [number, number, number, number] => {
+    const p = loops[segLoop[id]!]!;
+    const i = segIdx[id]!;
+    const j = (i + 1) % segN[id]!;
+    return [p[2 * i]!, p[2 * i + 1]!, p[2 * j]!, p[2 * j + 1]!];
+  };
   for (const list of grid.values()) {
     for (let a = 0; a < list.length; a++) {
       for (let b = a + 1; b < list.length; b++) {
-        const i = list[a]!;
-        const j = list[b]!;
-        const gap = Math.abs(i - j);
-        if (gap <= 1 || gap === n - 1) continue;
-        const [ax, ay, bx, by] = seg(i) as [number, number, number, number];
-        const [cx, cy, dx, dy] = seg(j) as [number, number, number, number];
+        const ia = list[a]!;
+        const ib = list[b]!;
+        const la = segLoop[ia]!;
+        const lb = segLoop[ib]!;
+        if (found.has(la) && found.has(lb)) continue;
+        if (la === lb) {
+          const gap = Math.abs(segIdx[ia]! - segIdx[ib]!);
+          if (gap <= 1 || gap === segN[ia]! - 1) continue;
+        }
+        const [ax, ay, bx, by] = coords(ia);
+        const [cx, cy, dx, dy] = coords(ib);
         const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
         const d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
         const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
         const d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
-        if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+        if (d1 * d2 < 0 && d3 * d4 < 0) {
+          found.add(la);
+          found.add(lb);
+        }
       }
     }
   }
-  return false;
+  return found;
+}
+
+/** Does a closed line of x,y points cross itself? */
+export function hasSelfCrossing(points: Float64Array): boolean {
+  return loopsInCrossing([points]).size > 0;
+}
+
+/**
+ * Natural detail for a set of closed loops that must not cross each other or themselves: each
+ * loop gets `levels` of midpoint displacement at `amplitude` and then `smoothing` Chaikin passes;
+ * loops that come out crossing (themselves or one another) are redone at half the amplitude, then
+ * a quarter, then none, until no crossing is left.
+ */
+export function detailLoops(
+  loops: readonly Float64Array[],
+  amplitude: number,
+  levels: number,
+  smoothing: number,
+): Float64Array[] {
+  const amps = [amplitude, amplitude / 2, amplitude / 4, 0];
+  const step = loops.map(() => 0);
+  const make = (i: number): Float64Array =>
+    chaikin(roughen(loops[i]!, 2, true, amps[step[i]!]!, levels), smoothing, true);
+  const out = loops.map((_, i) => make(i));
+  for (;;) {
+    const bad = [...loopsInCrossing(out)].filter((i) => step[i]! < amps.length - 1);
+    if (bad.length === 0) return out;
+    for (const i of bad) {
+      step[i]!++;
+      out[i] = make(i);
+    }
+  }
 }

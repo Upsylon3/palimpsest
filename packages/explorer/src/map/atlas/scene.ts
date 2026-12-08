@@ -1,6 +1,7 @@
 import type { World } from "@palimpsest/core";
 import { extractCoastlines } from "./coast.js";
-import { hasSelfCrossing, roughen } from "./detail.js";
+import { detailLoops, roughen } from "./detail.js";
+import { ShoreIndex, endAtShore } from "./shore.js";
 import { buildLevelViews, type LevelView } from "./level-view.js";
 import { chaikin, chaikinStride } from "./smooth.js";
 
@@ -44,73 +45,6 @@ const RIVER_DETAIL_LEVELS = 2;
 const RIVER_DETAIL = 0.1;
 const COAST_SMOOTHING = 1;
 const RIVER_SMOOTHING = 2;
-/** Smoothed segments at a river's end that are searched for the crossing of a shore. */
-const MOUTH_WINDOW = 24;
-const INDEX_CELL = 40; // km
-
-/** A uniform grid over the segments of closed polylines, for crossing queries. */
-class SegmentIndex {
-  private readonly cells = new Map<number, number[]>();
-  private readonly seg: number[] = []; // ax, ay, bx, by per segment
-
-  constructor(lines: Polyline[]) {
-    for (const l of lines) {
-      const p = l.points;
-      const n = p.length / 2;
-      const count = l.closed ? n : n - 1;
-      for (let i = 0; i < count; i++) {
-        const j = (i + 1) % n;
-        this.add(p[2 * i]!, p[2 * i + 1]!, p[2 * j]!, p[2 * j + 1]!);
-      }
-    }
-  }
-
-  private add(ax: number, ay: number, bx: number, by: number): void {
-    const id = this.seg.length / 4;
-    this.seg.push(ax, ay, bx, by);
-    const gx0 = Math.floor(Math.min(ax, bx) / INDEX_CELL);
-    const gx1 = Math.floor(Math.max(ax, bx) / INDEX_CELL);
-    const gy0 = Math.floor(Math.min(ay, by) / INDEX_CELL);
-    const gy1 = Math.floor(Math.max(ay, by) / INDEX_CELL);
-    for (let gy = gy0; gy <= gy1; gy++) {
-      for (let gx = gx0; gx <= gx1; gx++) {
-        const key = gx + gy * 8192;
-        const list = this.cells.get(key);
-        if (list === undefined) this.cells.set(key, [id]);
-        else list.push(id);
-      }
-    }
-  }
-
-  /** The smallest t in [0, 1] at which the segment P→Q crosses a stored segment, or -1. */
-  firstCrossing(px: number, py: number, qx: number, qy: number): number {
-    const gx0 = Math.floor(Math.min(px, qx) / INDEX_CELL);
-    const gx1 = Math.floor(Math.max(px, qx) / INDEX_CELL);
-    const gy0 = Math.floor(Math.min(py, qy) / INDEX_CELL);
-    const gy1 = Math.floor(Math.max(py, qy) / INDEX_CELL);
-    let best = -1;
-    const rx = qx - px;
-    const ry = qy - py;
-    for (let gy = gy0; gy <= gy1; gy++) {
-      for (let gx = gx0; gx <= gx1; gx++) {
-        const list = this.cells.get(gx + gy * 8192);
-        if (list === undefined) continue;
-        for (const id of list) {
-          const ax = this.seg[4 * id]!;
-          const ay = this.seg[4 * id + 1]!;
-          const sx = this.seg[4 * id + 2]! - ax;
-          const sy = this.seg[4 * id + 3]! - ay;
-          const den = rx * sy - ry * sx;
-          if (den === 0) continue;
-          const t = ((ax - px) * sy - (ay - py) * sx) / den;
-          const u = ((ax - px) * ry - (ay - py) * rx) / den;
-          if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && (best < 0 || t < best)) best = t;
-        }
-      }
-    }
-    return best;
-  }
-}
 
 /** The point of the x,y,w line nearest to (x, y), with its interpolated width. */
 function nearestOnLine(
@@ -139,31 +73,6 @@ function nearestOnLine(
 }
 
 /**
- * Cuts an x,y,w line where it first crosses a shore near its end, so that a river ends on the
- * coast and neither stops short of it nor runs on into the water. The line is returned as it
- * was when no shore is found.
- */
-function clipAtShore(line: Float64Array, shores: SegmentIndex): Float64Array {
-  const n = line.length / 3;
-  for (let i = Math.max(0, n - 1 - MOUTH_WINDOW); i < n - 1; i++) {
-    const t = shores.firstCrossing(
-      line[3 * i]!,
-      line[3 * i + 1]!,
-      line[3 * i + 3]!,
-      line[3 * i + 4]!,
-    );
-    if (t < 0) continue;
-    const out = new Float64Array(3 * (i + 2));
-    out.set(line.subarray(0, 3 * (i + 1)));
-    for (let k = 0; k < 3; k++) {
-      out[3 * (i + 1) + k] = line[3 * i + k]! * (1 - t) + line[3 * i + 3 + k]! * t;
-    }
-    return out;
-  }
-  return line;
-}
-
-/**
  * Everything the atlas draws, in km, built once per world (in the worker). Coasts and shores are
  * the outlines of the not-sea cells (lakes count as land) and of the lake cells, smoothed; rivers
  * follow their cells, smoothed, with widths growing downstream, ending on the coast, on a lake's
@@ -182,25 +91,35 @@ export function buildAtlasScene(world: World): AtlasScene {
     isLake[c] = lake ? 1 : 0;
     notSea[c] = g.isLand[c] === 1 || lake ? 1 : 0;
   }
-  // Detail is as large as it can be without the loop crossing itself (two sides of a narrow
-  // neck can meet): when it would, the amplitude is halved, down to none.
-  const smooth = (lines: ReturnType<typeof extractCoastlines>) =>
-    lines.map((l) => {
-      let points = l.points;
-      for (const amplitude of [COAST_DETAIL, COAST_DETAIL / 2, COAST_DETAIL / 4, 0]) {
-        points = chaikin(
-          roughen(l.points, 2, l.closed, amplitude, COAST_DETAIL_LEVELS),
-          COAST_SMOOTHING,
-          l.closed,
-        );
-        if (!l.closed || !hasSelfCrossing(points)) break;
-      }
-      return { points, closed: l.closed };
-    });
-  const coastlines = smooth(extractCoastlines(mesh, notSea, g.elevation));
-  const lakeShores = smooth(extractCoastlines(mesh, isLake));
-  const coastIndex = new SegmentIndex(coastlines);
-  const lakeIndex = new SegmentIndex(lakeShores);
+  // Detail is as large as it can be without any loop crossing itself or another (two sides of a
+  // narrow neck, or two shores across a strait, can meet): where it would, the amplitude of the
+  // loops involved is halved, down to none. Coasts and lake shores are checked together.
+  const rawCoasts = extractCoastlines(mesh, notSea, g.elevation);
+  const rawLakes = extractCoastlines(mesh, isLake);
+  const raws = [...rawCoasts, ...rawLakes];
+  const closedIdx = raws.flatMap((l, i) => (l.closed ? [i] : []));
+  const detailed = detailLoops(
+    closedIdx.map((i) => raws[i]!.points),
+    COAST_DETAIL,
+    COAST_DETAIL_LEVELS,
+    COAST_SMOOTHING,
+  );
+  const lines: Polyline[] = raws.map((l) => ({
+    // An open outline cannot occur on a map whose edge cells are water; it is only smoothed.
+    points: chaikin(
+      roughen(l.points, 2, false, COAST_DETAIL, COAST_DETAIL_LEVELS),
+      COAST_SMOOTHING,
+      false,
+    ),
+    closed: l.closed,
+  }));
+  closedIdx.forEach((i, k) => {
+    lines[i] = { points: detailed[k]!, closed: true };
+  });
+  const coastlines = lines.slice(0, rawCoasts.length);
+  const lakeShores = lines.slice(rawCoasts.length);
+  const coastIndex = new ShoreIndex(coastlines);
+  const lakeIndex = new ShoreIndex(lakeShores);
 
   let maxDischarge = 1;
   for (const r of hyd.rivers) {
@@ -240,8 +159,8 @@ export function buildAtlasScene(world: World): AtlasScene {
       RIVER_SMOOTHING,
       false,
     );
-    if (r.endsIn === "sea") line = clipAtShore(line, coastIndex);
-    else if (r.endsIn === "lake") line = clipAtShore(line, lakeIndex);
+    if (r.endsIn === "sea") line = endAtShore(line, coastIndex);
+    else if (r.endsIn === "lake") line = endAtShore(line, lakeIndex);
     finished.push(line);
 
     const count = line.length / 3;

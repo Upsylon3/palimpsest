@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hasSelfCrossing, roughen } from "../../src/map/atlas/detail.js";
+import {
+  detailLoops,
+  hasSelfCrossing,
+  loopsInCrossing,
+  roughen,
+} from "../../src/map/atlas/detail.js";
 import { signedArea } from "./grid-mesh.js";
 
 const loop = Float64Array.from([0, 0, 100, 0, 100, 60, 40, 90, 0, 60]);
@@ -115,5 +120,37 @@ describe("hasSelfCrossing", () => {
   it("is false for a simple loop and true for a bow tie", () => {
     expect(hasSelfCrossing(loop)).toBe(false);
     expect(hasSelfCrossing(Float64Array.from([0, 0, 10, 10, 10, 0, 0, 10]))).toBe(true);
+  });
+});
+
+describe("loopsInCrossing and detailLoops", () => {
+  const square = (x: number, y: number, side: number): Float64Array =>
+    Float64Array.from([x, y, x + side, y, x + side, y + side, x, y + side]);
+
+  it("reports the loops that cross each other, and the ones that cross themselves", () => {
+    const a = square(0, 0, 100);
+    const b = square(50, 50, 100);
+    const c = square(500, 500, 10);
+    expect(Array.from(loopsInCrossing([a, b, c])).sort()).toEqual([0, 1]);
+    expect(loopsInCrossing([a, c]).size).toBe(0);
+    expect(Array.from(loopsInCrossing([Float64Array.from([0, 0, 10, 10, 10, 0, 0, 10])]))).toEqual([
+      0,
+    ]);
+  });
+
+  it("keeps two close loops from crossing each other when detail is added", () => {
+    let naive = 0;
+    for (let k = 0; k < 24; k++) {
+      const gap = 2 + (k % 8);
+      const shift = (k * 7) % 40;
+      const loops = [square(0, 0, 100), square(shift, 100 + gap, 100)];
+      const rough = loops.map((l) => roughen(l, 2, true, 0.15, 3));
+      if (loopsInCrossing(rough).size > 0) naive++;
+      const out = detailLoops(loops, 0.15, 3, 0);
+      expect(loopsInCrossing(out).size).toBe(0);
+      expect(out[0]!.length).toBeGreaterThan(loops[0]!.length);
+    }
+    // The configurations are tight enough that detail at full amplitude would have crossed.
+    expect(naive).toBeGreaterThan(0);
   });
 });

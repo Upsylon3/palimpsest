@@ -30,7 +30,8 @@ All notable changes to Palimpsest are documented here. The format follows
   button returns to the start screen.
 - The antique-atlas base map: coasts with water-lines, lakes and rivers drawn as ink linework
   on mottled parchment. Coasts follow the 0 m contour with natural detail, and dense river
-  combs are thinned until you zoom in. The generation screen
+  combs are thinned until you zoom in; every river ends on the coast or lake it flows into,
+  and no two shores cross. The generation screen
   has a ninth step, "Drawing the map".
 
 ### Fixed
