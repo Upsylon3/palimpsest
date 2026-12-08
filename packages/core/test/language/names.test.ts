@@ -12,6 +12,9 @@ import {
   registerName,
 } from "../../src/language/names";
 import type { NameBook } from "../../src/language/names";
+import type { Language } from "../../src/language/lexicon";
+import { joinPhonemes } from "../../src/language/morphology";
+import { spell } from "../../src/language/orthography";
 
 const language = (i: number) => generateLanguage(i, 0, createStreams(`nm-${i}`)("language"));
 const emptyBook = (): NameBook => ({ records: [], used: {} });
@@ -87,13 +90,42 @@ describe("coinName", () => {
     expect(coinName(emptyBook(), l, "people", [["white"]], 0, -1, rng).gloss).toBe("the white people");
   });
 
-  it("builds from the language's roots, suffix and head order", () => {
-    const l = language(3);
-    const book = emptyBook();
-    const settlement = coinName(book, l, "settlement", [["ford"]], 0, -1, createStreams("c")("naming"));
-    const river = coinName(emptyBook(), l, "river", [["ford"]], 0, -1, createStreams("c")("naming"));
-    expect(settlement.text.length).toBeGreaterThan(river.text.length - 1);
-    expect(river.text[0]).toBe(river.text[0]!.toUpperCase());
+  it("builds names from the roots in head order, the linker and the kind's suffix", () => {
+    const split = (x: string): string[] => (x === "" ? [] : x.split("+"));
+    const cap = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
+    const expected = (l: Language, ids: string[], suffix: string, reversed: boolean): string => {
+      const roots = ids.map((id) => split(l.lexicon[id]!));
+      if (reversed) roots.reverse();
+      const parts: string[][] = [];
+      roots.forEach((r, i) => {
+        if (i > 0 && l.morphology.linker !== "") parts.push(split(l.morphology.linker));
+        parts.push(r);
+      });
+      if (suffix !== "") parts.push(split(suffix));
+      return cap(spell(joinPhonemes(parts, l.phonology), l.orthography));
+    };
+    const seen = new Set<string>();
+    for (let i = 0; i < 80 && seen.size < 2; i++) {
+      const l = language(i);
+      const order = l.morphology.order;
+      if (seen.has(order)) continue;
+      const reversed = order === "head-modifier";
+      // The first settlement candidate uses the suffix the first rng draw picks.
+      const start = createStreams(`b${i}`)("naming").int(0, l.morphology.placeSuffixes.length - 1);
+      const settlement = coinNameTraced(emptyBook(), l, "settlement", [["white", "ford"]], 0, -1, createStreams(`b${i}`)("naming"));
+      const people = coinNameTraced(emptyBook(), l, "people", [["ford"]], 0, -1, createStreams(`b${i}`)("naming"));
+      if (settlement.stage !== "first" || people.stage !== "first") continue;
+      seen.add(order);
+      const suffix = l.morphology.placeSuffixes[start]!;
+      expect(settlement.record.text).toBe(expected(l, ["white", "ford"], suffix, reversed));
+      expect(people.record.text).toBe(expected(l, ["ford"], l.morphology.peopleSuffix, false));
+      // The other head order would give another name, so the order is really applied.
+      const other = expected(l, ["white", "ford"], suffix, !reversed);
+      expect(other).not.toBe(settlement.record.text);
+      // Both the suffix and the roots show in the text.
+      expect(people.record.text.length).toBeGreaterThan(spell(split(l.lexicon["ford"]!), l.orthography).length);
+    }
+    expect([...seen].sort()).toEqual(["head-modifier", "modifier-head"]);
   });
 
   it("gives 3000 distinct, clean, capitalised names in one book", () => {
@@ -165,19 +197,29 @@ describe("coinName", () => {
     const book = emptyBook();
     const rng = createStreams("fb")("naming");
     let fallbacks = 0;
-    let none = 0;
+    let kept = 0;
     for (let n = 0; n < 400; n++) {
       const { record, stage } = coinNameTraced(book, l, "river", [["white", "ford"]], 0, -1, rng);
       if (stage !== "fallback") continue;
       fallbacks++;
+      // Only roots that remain are glossed, and each shows in the text.
       expect(["white", "ford"]).toEqual(expect.arrayContaining(record.concepts));
+      const text = foldName(record.text);
+      for (const id of record.concepts) {
+        const letters = foldName(spell(l.lexicon[id]!.split("+"), l.orthography));
+        expect(text, `${record.text} ${id}`).toContain(letters);
+      }
       if (record.concepts.length === 0) {
-        none++;
         expect(record.gloss).toBe("a river");
-      } else expect(record.gloss).toBe(record.concepts.join(" "));
+      } else {
+        kept++;
+        expect(record.gloss).toBe(record.concepts.join(" "));
+        const order = ["white", "ford"].filter((id) => record.concepts.includes(id));
+        expect(record.concepts).toEqual(order);
+      }
     }
     expect(fallbacks).toBeGreaterThan(0);
-    expect(none + fallbacks).toBeGreaterThan(0);
+    expect(kept).toBeGreaterThan(0);
   });
 
   it("throws on a concept the language lacks", () => {
