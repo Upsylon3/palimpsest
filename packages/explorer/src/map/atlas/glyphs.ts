@@ -56,11 +56,11 @@ export function glyphExtent(g: Glyph): GlyphExtent {
         ? { left: 8, right: 4, up: 4, down: 8 }
         : { left: 4, right: 8, up: 4, down: 8 };
     case "marsh":
-      return { left: 6, right: 6, up: 5, down: 4 };
+      return { left: 8, right: 7, up: 6, down: 4 };
     case "dunes":
-      return { left: 7, right: 7, up: 4, down: 4 };
+      return { left: 8, right: 8, up: 6, down: 4 };
     case "ice":
-      return { left: 5, right: 5, up: 5, down: 3 };
+      return { left: 5, right: 5, up: 5, down: 4 };
   }
 }
 
