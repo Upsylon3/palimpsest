@@ -131,6 +131,54 @@ describe("makeRoot and spell", () => {
   });
 });
 
+describe("readable onsets", () => {
+  const ALLOWED = new Set([
+    "pl", "pr", "bl", "br", "tr", "dr", "kl", "kr", "gl", "gr", "fr", "thr", "shr", "fl",
+    "sp", "st", "sk", "sm", "sn", "sl", "sw", "tw", "dw", "kw", "gw",
+  ]);
+  const flat = (onset: string): string => onset.split("+").join("");
+
+  it("allows no onset outside the English-readable set", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p } = language(i);
+      for (const onset of p.onsets) {
+        if (onset.split("+").length < 2) continue;
+        expect(ALLOWED.has(flat(onset)), `lang-${i}: ${onset}`).toBe(true);
+      }
+    }
+  });
+
+  it("never puts a u vowel after a w onset, over 1000 roots of each language", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p, o, rng } = language(i);
+      const cons = new Set(p.consonants);
+      const codas = new Set(p.codas);
+      const forbidden = (onset: string): boolean => onset === "kw" || onset.endsWith("+w");
+      const onsets = new Set(p.onsets);
+      for (let k = 0; k < 1000; k++) {
+        const root = makeRoot(p, rng);
+        const w = spell(root, o);
+        expect(w, `lang-${i}`).not.toMatch(/quu/);
+        // Each u needs a parse of its consonant run in which its onset is not a w onset.
+        root.forEach((ph, at) => {
+          if (ph !== "u") return;
+          let start = at;
+          while (start > 0 && cons.has(root[start - 1]!)) start--;
+          const run = root.slice(start, at);
+          let ok = false;
+          for (let c = 0; c <= run.length; c++) {
+            const coda = run.slice(0, c).join("+");
+            const onset = run.slice(c).join("+");
+            const codaOk = start === 0 ? c === 0 : codas.has(coda);
+            if (codaOk && onsets.has(onset) && !forbidden(onset)) ok = true;
+          }
+          expect(ok, `lang-${i}: ${root.join("+")}`).toBe(true);
+        });
+      }
+    }
+  });
+});
+
 describe("variety across languages", () => {
   const langs = Array.from({ length: 50 }, (_, i) => language(i));
 

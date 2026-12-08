@@ -79,9 +79,18 @@ const OPTIONAL_PATTERNS: readonly (readonly [string, number])[] = [
   ["CCVC", 0.15],
 ];
 
-const ONSET_PAIRS: readonly (readonly [readonly string[], readonly string[]])[] = [
-  [["p", "b", "t", "d", "k", "g", "f", "v", "s", "sh", "th", "kh"], ["l", "r"]],
-  [["s", "sh"], ["p", "t", "k", "m", "n"]],
+/** Two-consonant onsets a language may use: only clusters an English reader can say. */
+const ONSET_CLUSTERS: readonly string[] = [
+  ...["pl", "pr", "bl", "br", "tr", "dr", "kl", "kr", "gl", "gr"].map((c) => `${c[0]}+${c[1]}`),
+  "f+r",
+  "th+r",
+  "sh+r",
+  "f+l",
+  ...["p", "t", "k", "m", "n", "l", "w"].map((c) => `s+${c}`),
+  "t+w",
+  "d+w",
+  "k+w",
+  "g+w",
 ];
 
 const CODA_PAIRS: readonly (readonly [readonly string[], readonly string[]])[] = [
@@ -120,6 +129,10 @@ function pairs(
   return out;
 }
 
+function onsetClusters(have: Set<string>, keep: number, rng: Prng): string[] {
+  return ONSET_CLUSTERS.filter((c) => c.split("+").every((x) => have.has(x)) && rng.chance(keep));
+}
+
 export function generatePhonology(rng: Prng): Phonology {
   // Consonants: one stop, one nasal and one liquid are guaranteed, the rest are drawn.
   const jitter = CONSONANTS.map((c) => c.weight * (0.25 + rng.next() * 1.5));
@@ -138,7 +151,7 @@ export function generatePhonology(rng: Prng): Phonology {
 
   // Clusters.
   const singleOnsets = consonants.filter((c) => c !== "ng");
-  const onsets2 = pairs(ONSET_PAIRS, have, 0.6, rng);
+  const onsets2 = onsetClusters(have, 0.6, rng);
   const codaSingles = consonants.filter(() => rng.chance(0.55));
   if (codaSingles.length === 0) codaSingles.push(consonants[0]!);
   const codas2 = pairs(CODA_PAIRS, have, 0.5, rng);
@@ -190,8 +203,15 @@ export function makeRoot(p: Phonology, rng: Prng): string[] {
       const pattern = p.syllables[rng.weightedIndex(patternWeights)]!.pattern;
       const lead = pattern.indexOf("V");
       const trail = pattern.length - 1 - pattern.lastIndexOf("V");
-      if (lead > 0) root.push(...rng.pick(onsetBySize[lead - 1]!).split("+"));
-      root.push(p.vowels[rng.weightedIndex(vowelWeights)]!);
+      let afterW = false;
+      if (lead > 0) {
+        const onset = rng.pick(onsetBySize[lead - 1]!);
+        root.push(...onset.split("+"));
+        // "qu", "kw", "sw" and the like are never followed by a "u" sound.
+        afterW = onset === "kw" || onset.endsWith("+w");
+      }
+      const vw = p.vowels.map((v, i) => (afterW && v === "u" ? 0 : vowelWeights[i]!));
+      root.push(p.vowels[rng.weightedIndex(vw)]!);
       if (trail > 0) root.push(...rng.pick(codaBySize[trail - 1]!).split("+"));
     }
     if (root.length >= 2 && symbolLength(root) <= 10) return root;
