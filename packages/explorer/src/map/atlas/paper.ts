@@ -28,6 +28,27 @@ function periodicNoise(x: number, y: number, cells: number, salt: number): numbe
 }
 
 /**
+ * The coarse unevenness: lattices of 3, 5, 9 and 17 cells per texture (none a power of two, so
+ * no two share an alignment), with the weight on the finer ones so no blotch dominates, all
+ * read through a slowly bending domain so the lattices' axes do not show.
+ */
+function unevenness(x: number, y: number): number {
+  const wx = (periodicNoise(x, y, 6, 11) - 0.5) * 0.05 * PAPER_SIZE;
+  const wy = (periodicNoise(x, y, 6, 12) - 0.5) * 0.05 * PAPER_SIZE;
+  // Wrapping keeps the warped coordinates inside the period, so the texture stays seamless.
+  const u = (((x + wx) % PAPER_SIZE) + PAPER_SIZE) % PAPER_SIZE;
+  const v = (((y + wy) % PAPER_SIZE) + PAPER_SIZE) % PAPER_SIZE;
+  return (
+    0.06 * periodicNoise(u, v, 3, 1) +
+    0.1 * periodicNoise(u, v, 5, 2) +
+    0.2 * periodicNoise(u, v, 9, 5) +
+    0.28 * periodicNoise(u, v, 17, 6) +
+    0.2 * periodicNoise(u, v, 41, 3) +
+    0.16 * periodicNoise(u, v, 128, 4)
+  );
+}
+
+/**
  * The paper's mottling as 512 x 512 RGBA pixels: pale blotches and a few darker stains of
  * several sizes, plus a fine grain, as transparent ink over any base colour. Fixed seed, no
  * random source, and seamless: every layer wraps at the texture's edge.
@@ -36,12 +57,7 @@ export function paperPixels(): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(new ArrayBuffer(PAPER_SIZE * PAPER_SIZE * 4));
   for (let y = 0; y < PAPER_SIZE; y++) {
     for (let x = 0; x < PAPER_SIZE; x++) {
-      const blotch =
-        0.45 * periodicNoise(x, y, 4, 1) +
-        0.3 * periodicNoise(x, y, 8, 2) +
-        0.15 * periodicNoise(x, y, 32, 3) +
-        0.1 * periodicNoise(x, y, 128, 4);
-      const v = (blotch - 0.5) * 2.4 + (hash(x, y, 9) - 0.5) * 0.22;
+      const v = (unevenness(x, y) - 0.5) * 3.4 + (hash(x, y, 9) - 0.5) * 0.22;
       const o = (y * PAPER_SIZE + x) * 4;
       if (v >= 0) {
         out[o] = 255;

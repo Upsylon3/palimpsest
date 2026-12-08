@@ -33,4 +33,37 @@ describe("paper texture", () => {
     const wrapAvg = wrap / (512 + 512 * (511 / 512));
     expect(wrapAvg).toBeLessThan(insideAvg * 1.5);
   });
+
+  it("has no regular lattice: the coarse-scale autocorrelation is far from its peak", () => {
+    const n = 512;
+    const signed = new Float64Array(n * n);
+    let mean = 0;
+    for (let i = 0; i < n * n; i++) {
+      const alpha = a[i * 4 + 3]!;
+      signed[i] = a[i * 4] === 255 ? alpha : -alpha;
+      mean += signed[i]!;
+    }
+    mean /= n * n;
+    for (let i = 0; i < n * n; i++) signed[i] = signed[i]! - mean;
+    const corr = (dx: number, dy: number): number => {
+      let sum = 0;
+      for (let y = 0; y < n; y += 2) {
+        for (let x = 0; x < n; x += 2) {
+          sum += signed[y * n + x]! * signed[((y + dy) % n) * n + ((x + dx) % n)]!;
+        }
+      }
+      return sum;
+    };
+    const peak = corr(0, 0);
+    for (const [dx, dy] of [
+      [128, 0],
+      [0, 128],
+      [256, 0],
+      [0, 256],
+      [128, 128],
+      [256, 256],
+    ] as const) {
+      expect(Math.abs(corr(dx, dy) / peak)).toBeLessThan(0.3);
+    }
+  });
 });
