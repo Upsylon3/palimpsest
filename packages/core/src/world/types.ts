@@ -2,6 +2,7 @@ import type { MeshData } from "../geometry/mesh";
 import type { Hydrology } from "../hydrology/hydrology";
 import type { Plate } from "../terrain/plates";
 import type { Land } from "../land/land";
+import type { Society } from "../history/types";
 import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass, WaterBody } from "./regions";
 import type { ResolvedSettings } from "./settings";
@@ -39,6 +40,7 @@ export interface World {
   geography: Geography;
   land: Land;
   provinces: ProvinceMap;
+  society: Society;
 }
 
 export type StageId =
@@ -51,7 +53,9 @@ export type StageId =
   | "biomes"
   | "regions"
   | "land"
-  | "provinces";
+  | "provinces"
+  | "peoples"
+  | "history";
 
 /** The stages in the order they run. */
 export const STAGES: readonly StageId[] = [
@@ -65,6 +69,8 @@ export const STAGES: readonly StageId[] = [
   "regions",
   "land",
   "provinces",
+  "peoples",
+  "history",
 ];
 
 export interface ProgressEvent {
@@ -80,6 +86,12 @@ export interface ProgressEvent {
    * waiting for the finished world.
    */
   mesh?: MeshData;
+  /**
+   * On the "history" stage's progress events, every 10 years: the year just simulated and the
+   * length of the history. The stage's closing event carries neither.
+   */
+  year?: number;
+  years?: number;
 }
 
 export interface InvariantViolation {

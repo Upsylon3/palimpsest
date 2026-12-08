@@ -1,6 +1,6 @@
 import { generateWorld } from "@palimpsest/core";
 import { buildAtlasScene } from "../map/atlas/scene.js";
-import type { FromWorker, ToWorker } from "./protocol.js";
+import type { FromWorker, StageProgress, ToWorker } from "./protocol.js";
 import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
 import { transferablesOf } from "./transfer.js";
 
@@ -19,7 +19,15 @@ export function createHandler(post: Post): (message: ToWorker) => void {
       let lookup: PreviewLookup | null = null;
       const world = generateWorld(input, (e) => {
         if (e.mesh) lookup = buildPreviewLookup(e.mesh);
-        const event = { stage: e.stage, stageIndex: e.stageIndex, stageCount: e.stageCount };
+        const event: StageProgress = {
+          stage: e.stage,
+          stageIndex: e.stageIndex,
+          stageCount: e.stageCount,
+        };
+        if (e.year !== undefined && e.years !== undefined) {
+          event.year = e.year;
+          event.years = e.years;
+        }
         if (e.preview && lookup) {
           const preview = samplePreview(lookup, e.preview.elevation);
           post({ type: "progress", runId, event, preview }, [preview.elevation.buffer]);

@@ -1,4 +1,5 @@
 import { Hasher } from "../hash";
+import type { Society } from "../history/types";
 import type { Geography, World } from "./types";
 
 /** Feeds sections 3 to 7 of the world digest (the geography) to `h`. */
@@ -45,6 +46,89 @@ function feedGeography(h: Hasher, g: Geography): void {
   for (const w of g.waterBodies) h.update(w.id).update(w.kind).update(w.areaKm2);
 }
 
+/** JSON with object keys sorted, so equal plain values always give the same text. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return (
+      "{" +
+      Object.keys(record)
+        .sort()
+        .map((k) => JSON.stringify(k) + ":" + canonical(record[k]))
+        .join(",") +
+      "}"
+    );
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Feeds section 10 of the world digest (the society) to `h`. */
+function feedSociety(h: Hasher, so: Society): void {
+  const ints = (list: readonly number[]): Int32Array => Int32Array.from(list);
+
+  h.update(so.languages.length);
+  for (const l of so.languages) {
+    h.update(l.id).update(l.parent).update(l.born).update(l.nameId);
+    h.update(canonical(l.phonology)).update(canonical(l.orthography));
+    h.update(canonical(l.morphology)).update(canonical(l.lexicon)).update(canonical(l.changes));
+  }
+
+  h.update(so.peoples.length);
+  for (const p of so.peoples) {
+    h.update(p.id).update(p.nameId).update(p.languageId).update(p.parent);
+    h.update(p.originProvince).update(p.founded).update(p.ended);
+    h.update(p.culture.subsistence)
+      .update(p.culture.seafaring)
+      .update(p.culture.martial)
+      .update(p.culture.mercantile);
+  }
+
+  h.update(so.names.length);
+  for (const n of so.names) {
+    h.update(n.id).update(n.text).update(n.gloss).update(n.languageId);
+    h.update(n.concepts.length);
+    for (const c of n.concepts) h.update(c);
+    h.update(n.kind).update(n.coinedYear).update(n.coinedBy);
+  }
+
+  const f = so.features;
+  h.update(f.landmass).update(f.waterBody).update(f.river).update(f.lake).update(f.province);
+
+  const hi = so.history;
+  h.update(hi.years);
+  h.update(hi.events.length);
+  for (const e of hi.events) {
+    h.update(e.id).update(e.year).update(e.type).update(e.province).update(e.cell);
+    h.update(ints(e.realms)).update(ints(e.peoples)).update(ints(e.settlements));
+    h.update(ints(e.wars)).update(ints(e.provinces));
+    h.update(canonical(e.causes)).update(canonical(e.effects));
+    h.update(e.notable ? 1 : 0);
+  }
+  h.update(hi.snapshots.length);
+  for (const s of hi.snapshots) {
+    h.update(s.year).update(s.provincePopulation).update(s.provincePeople).update(s.provinceOwner);
+    h.update(s.settlementPopulation).update(s.settlementAlive).update(s.settlementRole);
+    h.update(s.realmAlive).update(s.realmCapital).update(s.realmGovernment);
+    h.update(s.warActive).update(s.peopleAlive);
+  }
+  h.update(hi.settlements.length);
+  for (const x of hi.settlements) {
+    h.update(x.id).update(x.nameId).update(x.province).update(x.cell);
+    h.update(x.founded).update(x.abandoned).update(x.people);
+  }
+  h.update(hi.realms.length);
+  for (const r of hi.realms) {
+    h.update(r.id).update(r.nameId).update(r.founded).update(r.ended);
+    h.update(r.people).update(r.foundingEvent);
+  }
+  h.update(hi.wars.length);
+  for (const w of hi.wars) {
+    h.update(w.id).update(w.attacker).update(w.defender).update(w.started).update(w.ended);
+    h.update(ints(w.goal)).update(w.outcome);
+  }
+}
+
 /**
  * The digest of the geography alone: sections 3 to 7 of `worldDigest` (mesh, per-cell arrays,
  * plates, hydrology, landmasses and water bodies), without the version or the settings. Later
@@ -76,7 +160,25 @@ export function geographyDigest(world: World): string {
  * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2);
  * 8. the land: fertility, capacity, resources, siteQuality;
  * 9. the provinces: provinceOf, the count, then id, cells, seat, landmass, areaKm2, capacity and
- *    coastal of each, then adjacencyStart, adjacency, borderKm, seaLinkStart, seaLinks, seaKm.
+ *    coastal of each, then adjacencyStart, adjacency, borderKm, seaLinkStart, seaLinks, seaKm;
+ * 10. the society, in this order:
+ *     - languages: the count, then per language id, parent, born, nameId, and its phonology,
+ *       orthography, morphology, lexicon and changes each as canonical JSON (keys sorted);
+ *     - peoples: the count, then per people id, nameId, languageId, parent, originProvince,
+ *       founded, ended, and the culture's subsistence, seafaring, martial and mercantile;
+ *     - names: the count, then per record id, text, gloss, languageId, the number of concepts and
+ *       each concept, kind, coinedYear, coinedBy;
+ *     - feature names: landmass, waterBody, river, lake, province;
+ *     - history: years; the event count, then per event id, year, type, province, cell, the
+ *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
+ *       the effects each as canonical JSON, notable (0 or 1);
+ *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
+ *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
+ *       realmCapital, realmGovernment, warActive, peopleAlive;
+ *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
+ *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent;
+ *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
+ *       array, outcome.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */
@@ -107,6 +209,8 @@ export function worldDigest(world: World): string {
   }
   h.update(pm.adjacencyStart).update(pm.adjacency).update(pm.borderKm);
   h.update(pm.seaLinkStart).update(pm.seaLinks).update(pm.seaKm);
+
+  feedSociety(h, world.society);
 
   return h.digest();
 }

@@ -65,3 +65,32 @@ export {
   registerName,
 } from "./language/names.js";
 export type { NameBook, NameKind, NameRecord } from "./language/names.js";
+export { EventLog } from "./history/log.js";
+export {
+  SNAPSHOT_INTERVAL,
+  createSimContext,
+  createSimState,
+  createSociety,
+  simulateHistory,
+} from "./history/simulate.js";
+export type { HistorySystem, SimContext, SimState } from "./history/simulate.js";
+export { applyEffects, stateAt } from "./history/state.js";
+export type { YearState } from "./history/state.js";
+export type {
+  Cause,
+  ConditionCode,
+  Culture,
+  Effect,
+  EventType,
+  FeatureNames,
+  GovernmentForm,
+  History,
+  HistoryEvent,
+  People,
+  Realm,
+  SettlementRole,
+  Settlement,
+  Snapshot,
+  Society,
+  War,
+} from "./history/types.js";

@@ -24,7 +24,7 @@ Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, whi
 
 ## Drawing the map
 
-After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the eleventh step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.
+After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.
 
 | Step                          | standard (perf-1) | deep (perf-1) |
 | ----------------------------- | ----------------- | ------------- |

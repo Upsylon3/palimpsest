@@ -5,6 +5,15 @@ import { computeTemperature } from "../climate/temperature";
 import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeLand } from "../land/land";
+import { EventLog } from "../history/log";
+import {
+  createSimContext,
+  createSimState,
+  createSociety,
+  simulateHistory,
+  type HistorySystem,
+} from "../history/simulate";
+import type { NameBook } from "../language/names";
 import { computeProvinces } from "../provinces/provinces";
 import { computeHydrology } from "../hydrology/hydrology";
 import { createStreams } from "../rng/streams";
@@ -17,9 +26,12 @@ import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
 import { STAGES, type Geography, type ProgressEvent, type StageId, type World } from "./types";
 
+/** The history systems in the order they run each year. None yet: later tasks add them. */
+const HISTORY_SYSTEMS: readonly HistorySystem[] = [];
+
 /**
  * Generates the geography of a world: mesh, plates, elevation, erosion, climate, hydrology,
- * biomes, regions, land and provinces, in that order. `onProgress` is called once after each stage; the
+ * biomes, regions, land, provinces, peoples and history, in that order. `onProgress` is called once after each stage; the
  * "elevation" and "erosion" events carry the elevation so far as a preview, and the "mesh" event carries the mesh. The same input
  * always gives the same world.
  */
@@ -31,7 +43,12 @@ export function generateWorld(
   const streams = createStreams(s.seed);
   const report = (
     stage: StageId,
-    extra?: { preview?: { elevation: Float32Array }; mesh?: MeshData },
+    extra?: {
+      preview?: { elevation: Float32Array };
+      mesh?: MeshData;
+      year?: number;
+      years?: number;
+    },
   ): void => {
     if (onProgress === undefined) return;
     const event: ProgressEvent = {
@@ -41,6 +58,8 @@ export function generateWorld(
     };
     if (extra?.preview !== undefined) event.preview = extra.preview;
     if (extra?.mesh !== undefined) event.mesh = extra.mesh;
+    if (extra?.year !== undefined) event.year = extra.year;
+    if (extra?.years !== undefined) event.years = extra.years;
     onProgress(event);
   };
 
@@ -107,12 +126,30 @@ export function generateWorld(
   const provinces = computeProvinces(mesh, geography, land, s, streams("provinces"));
   report("provinces");
 
+  const book: NameBook = { records: [], used: {}, skeletons: {} };
+  const society = createSociety({ settings: s, geography, provinces }, book);
+  report("peoples");
+
+  const ctx = createSimContext({
+    world: { settings: s, geography, land, provinces },
+    society,
+    book,
+    log: new EventLog(),
+    state: createSimState(provinces.provinces.length),
+    streams,
+  });
+  society.history = simulateHistory(ctx, HISTORY_SYSTEMS, (year) => {
+    if (year % 10 === 0) report("history", { year, years: s.historyYears });
+  });
+  report("history");
+
   return {
     generatorVersion: GENERATOR_VERSION,
     settings: s,
     geography,
     land,
     provinces,
+    society,
   };
 }
 

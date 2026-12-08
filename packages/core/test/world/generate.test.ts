@@ -72,8 +72,10 @@ describe("generateWorld", () => {
   });
 
   it("reports each stage once, in order, with elevation previews after elevation and erosion", () => {
-    const events: ProgressEvent[] = [];
-    generateWorld({ seed: "progress", size: "tiny" }, (e) => events.push(e));
+    const all: ProgressEvent[] = [];
+    generateWorld({ seed: "progress", size: "tiny" }, (e) => all.push(e));
+    // The history stage also reports every 10 years; those events carry a year.
+    const events = all.filter((e) => e.year === undefined);
     expect(events.map((e) => e.stage)).toEqual([...STAGES]);
     events.forEach((e, i) => {
       expect(e.stageIndex).toBe(i);
@@ -84,6 +86,20 @@ describe("generateWorld", () => {
     for (const e of events) {
       if (e.preview) expect(e.preview.elevation.length).toBeGreaterThan(0);
     }
+  });
+
+  it("reports the history stage's progress every 10 years with the year and the length", () => {
+    const all: ProgressEvent[] = [];
+    generateWorld({ seed: "progress", size: "tiny", historyYears: 125 }, (e) => all.push(e));
+    const yearly = all.filter((e) => e.year !== undefined);
+    expect(yearly.map((e) => e.year)).toEqual(Array.from({ length: 12 }, (_, i) => (i + 1) * 10));
+    for (const e of yearly) {
+      expect(e.stage).toBe("history");
+      expect(e.years).toBe(125);
+      expect(e.stageIndex).toBe(STAGES.indexOf("history"));
+    }
+    expect(all[all.length - 1]!.year).toBeUndefined();
+    expect(all[all.length - 1]!.stage).toBe("history");
   });
 
   it("carries the mesh on the mesh event only, the same object the world keeps", () => {

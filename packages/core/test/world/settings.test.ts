@@ -104,4 +104,86 @@ describe("resolveSettings", () => {
       SettingsError,
     );
   });
+
+  describe("history settings", () => {
+    it("defaults historyYears by size without drawing it", () => {
+      expect(resolveSettings({ seed: "x", size: "tiny" }).historyYears).toBe(400);
+      expect(resolveSettings({ seed: "x", size: "standard" }).historyYears).toBe(1500);
+      expect(resolveSettings({ seed: "x", size: "deep" }).historyYears).toBe(1500);
+      expect(resolveSettings({ seed: "x" })).toMatchObject({ historyYears: 1500 });
+    });
+
+    it.each([100, 3000, 777])("accepts historyYears %i", (historyYears) => {
+      expect(resolveSettings({ seed: "x", historyYears }).historyYears).toBe(historyYears);
+    });
+
+    it.each([
+      ["historyYears", { historyYears: 99 }],
+      ["historyYears", { historyYears: 3001 }],
+      ["historyYears", { historyYears: 150.5 }],
+      ["foundingPeoples", { foundingPeoples: 0 }],
+      ["foundingPeoples", { foundingPeoples: 17 }],
+      ["foundingPeoples", { foundingPeoples: 2.5 }],
+      ["turbulence", { turbulence: -0.1 }],
+      ["turbulence", { turbulence: 1.1 }],
+      ["turbulence", { turbulence: NaN }],
+    ])("rejects an out-of-range %s", (field, override) => {
+      let error: unknown;
+      try {
+        resolveSettings({ seed: "x", ...override });
+      } catch (e) {
+        error = e;
+      }
+      expect(error).toBeInstanceOf(SettingsError);
+      expect((error as SettingsError).message).toContain(field);
+    });
+
+    it("accepts the limits of foundingPeoples and turbulence", () => {
+      for (const foundingPeoples of [1, 16]) {
+        expect(resolveSettings({ seed: "x", foundingPeoples }).foundingPeoples).toBe(
+          foundingPeoples,
+        );
+      }
+      for (const turbulence of [0, 1]) {
+        expect(resolveSettings({ seed: "x", turbulence }).turbulence).toBe(turbulence);
+      }
+    });
+
+    it("draws foundingPeoples and turbulence inside their ranges over 200 seeds", () => {
+      const ranges = { tiny: [2, 3], standard: [3, 8], deep: [4, 10] } as const;
+      for (const size of ["tiny", "standard", "deep"] as const) {
+        const seen = new Set<number>();
+        for (let i = 0; i < 200; i++) {
+          const s = resolveSettings({ seed: `hist-${i}`, size });
+          const [lo, hi] = ranges[size];
+          expect(Number.isInteger(s.foundingPeoples)).toBe(true);
+          expect(s.foundingPeoples).toBeGreaterThanOrEqual(lo);
+          expect(s.foundingPeoples).toBeLessThanOrEqual(hi);
+          expect(s.turbulence).toBeGreaterThanOrEqual(0.2);
+          expect(s.turbulence).toBeLessThan(0.8);
+          seen.add(s.foundingPeoples);
+        }
+        expect(seen.size).toBe(ranges[size][1] - ranges[size][0] + 1);
+      }
+    });
+
+    it("does not change any other value when a history setting is overridden", () => {
+      const base = resolveSettings({ seed: "stable", size: "tiny" });
+      const over = resolveSettings({
+        seed: "stable",
+        size: "tiny",
+        historyYears: 900,
+        foundingPeoples: 9,
+        turbulence: 0.5,
+      });
+      expect({ ...over, historyYears: 0, foundingPeoples: 0, turbulence: 0 }).toEqual({
+        ...base,
+        historyYears: 0,
+        foundingPeoples: 0,
+        turbulence: 0,
+      });
+      const one = resolveSettings({ seed: "stable", size: "tiny", turbulence: 0.5 });
+      expect(one.foundingPeoples).toBe(base.foundingPeoples);
+    });
+  });
 });

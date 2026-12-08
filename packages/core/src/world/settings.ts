@@ -14,6 +14,12 @@ export interface WorldSettingsInput {
   latitudeCenter?: number;
   /** Latitude range covered from north to south, degrees, in [5, 60]. */
   latitudeSpan?: number;
+  /** Years of history, an integer in [100, 3000]. Default 400 for tiny, 1500 for standard and deep. */
+  historyYears?: number;
+  /** How many peoples begin the history, an integer in [1, 16]. */
+  foundingPeoples?: number;
+  /** How restless the world is, in [0, 1]: it scales how often wars, revolts and migrations start. */
+  turbulence?: number;
 }
 
 export interface ResolvedSettings {
@@ -35,6 +41,12 @@ export interface ResolvedSettings {
   maxPeak: number;
   /** Deepest possible sea floor, m. */
   maxDepth: number;
+  /** Years of history: years run from 0 (the dawn) to this (the present). */
+  historyYears: number;
+  /** Peoples at the dawn of history. */
+  foundingPeoples: number;
+  /** 0 (calm) to 1 (restless). */
+  turbulence: number;
 }
 
 export class SettingsError extends Error {
@@ -71,7 +83,23 @@ export const SIZE_TABLE: Readonly<
   }),
 });
 
+/** Default years of history per size, and the inclusive range of the drawn founding peoples. */
+const HISTORY_TABLE: Readonly<
+  Record<WorldSize, Readonly<{ years: number; peoples: readonly [number, number] }>>
+> = Object.freeze({
+  tiny: Object.freeze({ years: 400, peoples: Object.freeze([2, 3] as const) }),
+  standard: Object.freeze({ years: 1500, peoples: Object.freeze([3, 8] as const) }),
+  deep: Object.freeze({ years: 1500, peoples: Object.freeze([4, 10] as const) }),
+});
+
 const MAX_SEED_LENGTH = 256;
+
+function checkInteger(name: string, value: number, lo: number, hi: number): void {
+  checkRange(name, value, lo, hi);
+  if (!Number.isInteger(value)) {
+    throw new SettingsError(`${name} must be a whole number in [${lo}, ${hi}], got ${value}`);
+  }
+}
 
 function checkRange(name: string, value: number, lo: number, hi: number): void {
   if (!Number.isFinite(value) || value < lo || value > hi) {
@@ -101,6 +129,11 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
     checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
   }
   if (input.latitudeSpan !== undefined) checkRange("latitudeSpan", input.latitudeSpan, 5, 60);
+  if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000);
+  if (input.foundingPeoples !== undefined) {
+    checkInteger("foundingPeoples", input.foundingPeoples, 1, 16);
+  }
+  if (input.turbulence !== undefined) checkRange("turbulence", input.turbulence, 0, 1);
 
   const dims = SIZE_TABLE[size];
   const rng = createStreams(seed)("settings");
@@ -111,6 +144,9 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
   const maxPeak = rng.range(3500, 6000);
   const maxDepth = rng.range(4000, 6000);
   const plateCount = rng.int(dims.plates[0], dims.plates[1]);
+  // Drawn after the milestone 1 values, in this order, so those keep their draws.
+  const drawnPeoples = rng.int(HISTORY_TABLE[size].peoples[0], HISTORY_TABLE[size].peoples[1]);
+  const drawnTurbulence = rng.range(0.2, 0.8);
 
   const landFraction = input.landFraction ?? drawnLand;
   const latitudeCenter = input.latitudeCenter ?? drawnCenter;
@@ -134,5 +170,8 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
     continentalShare,
     maxPeak,
     maxDepth,
+    historyYears: input.historyYears ?? HISTORY_TABLE[size].years,
+    foundingPeoples: input.foundingPeoples ?? drawnPeoples,
+    turbulence: input.turbulence ?? drawnTurbulence,
   };
 }

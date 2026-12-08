@@ -1,0 +1,225 @@
+import type { NameBook } from "../language/names";
+import type { Prng } from "../rng/prng";
+import type { StreamFactory } from "../rng/streams";
+import type { World } from "../world/types";
+import type { EventLog } from "./log";
+import type { History, Snapshot, Society } from "./types";
+
+/** A snapshot is taken every this many years from year 0, and once more at the last year. */
+export const SNAPSHOT_INTERVAL = 50;
+
+export interface SimState {
+  // Per province, typed arrays sized to the province count.
+  provincePopulation: Float64Array;
+  provincePeople: Int32Array;
+  provinceOwner: Int32Array;
+  provinceUnrest: Float32Array;
+  /** Year the province was first settled, -1 while it is empty. */
+  provinceSettled: Int32Array;
+  // Per entity, plain arrays that grow as entities are created; snapshots copy them into typed arrays.
+  settlementPopulation: number[];
+  settlementAlive: number[];
+  settlementRole: number[];
+  realmAlive: number[];
+  realmCapital: number[];
+  realmGovernment: number[];
+  warActive: number[];
+  peopleAlive: number[];
+  /** Per province, the realm occupying it in a war, -1 for none. */
+  occupiedBy: Int32Array;
+}
+
+export interface SimContext {
+  world: Pick<World, "settings" | "geography" | "land" | "provinces">;
+  /** Being filled: languages, peoples, names, features and the history's entity lists. */
+  society: Society;
+  /** The name book; its records become `society.names`. */
+  book: NameBook;
+  log: EventLog;
+  state: SimState;
+  /** The world's stream factory, for streams a system needs besides its own. */
+  streams: StreamFactory;
+  /** `streams("history." + system)`, created once per system: the same object on every call. */
+  rng(system: string): Prng;
+}
+
+export interface HistorySystem {
+  name: string;
+  /** The system runs in years that are multiples of this. */
+  every: number;
+  step(ctx: SimContext, year: number): void;
+}
+
+/** A state of an empty world with `provinceCount` provinces: nobody anywhere, no entities. */
+export function createSimState(provinceCount: number): SimState {
+  return {
+    provincePopulation: new Float64Array(provinceCount),
+    provincePeople: new Int32Array(provinceCount).fill(-1),
+    provinceOwner: new Int32Array(provinceCount).fill(-1),
+    provinceUnrest: new Float32Array(provinceCount),
+    provinceSettled: new Int32Array(provinceCount).fill(-1),
+    settlementPopulation: [],
+    settlementAlive: [],
+    settlementRole: [],
+    realmAlive: [],
+    realmCapital: [],
+    realmGovernment: [],
+    warActive: [],
+    peopleAlive: [],
+    occupiedBy: new Int32Array(provinceCount).fill(-1),
+  };
+}
+
+/** Builds a context whose `rng` memoises one stream per system name. */
+export function createSimContext(parts: Omit<SimContext, "rng">): SimContext {
+  const cache = new Map<string, Prng>();
+  return {
+    ...parts,
+    rng(system: string): Prng {
+      let rng = cache.get(system);
+      if (rng === undefined) {
+        rng = parts.streams("history." + system);
+        cache.set(system, rng);
+      }
+      return rng;
+    },
+  };
+}
+
+type Typed = Float32Array | Uint8Array | Int32Array;
+
+/** `a` grown to `length` entries, the new ones set to `fill`. */
+function grow<T extends Typed>(a: T, length: number, fill: number): T {
+  const out = new (a.constructor as new (n: number) => T)(length);
+  if (fill !== 0) out.fill(fill);
+  out.set(a);
+  return out;
+}
+
+/** A snapshot of `state` with per-entity arrays as long as the lists are now. */
+function takeSnapshot(state: SimState, year: number): Snapshot {
+  return {
+    year,
+    provincePopulation: Float32Array.from(state.provincePopulation),
+    provincePeople: state.provincePeople.slice(),
+    provinceOwner: state.provinceOwner.slice(),
+    settlementPopulation: Float32Array.from(state.settlementPopulation),
+    settlementAlive: Uint8Array.from(state.settlementAlive),
+    settlementRole: Uint8Array.from(state.settlementRole),
+    realmAlive: Uint8Array.from(state.realmAlive),
+    realmCapital: Int32Array.from(state.realmCapital),
+    realmGovernment: Uint8Array.from(state.realmGovernment),
+    warActive: Uint8Array.from(state.warActive),
+    peopleAlive: Uint8Array.from(state.peopleAlive),
+  };
+}
+
+function padSnapshot(
+  s: Snapshot,
+  counts: { settlements: number; realms: number; wars: number; peoples: number },
+): Snapshot {
+  return {
+    year: s.year,
+    provincePopulation: s.provincePopulation,
+    provincePeople: s.provincePeople,
+    provinceOwner: s.provinceOwner,
+    settlementPopulation: grow(s.settlementPopulation, counts.settlements, 0),
+    settlementAlive: grow(s.settlementAlive, counts.settlements, 0),
+    settlementRole: grow(s.settlementRole, counts.settlements, 0),
+    realmAlive: grow(s.realmAlive, counts.realms, 0),
+    realmCapital: grow(s.realmCapital, counts.realms, -1),
+    realmGovernment: grow(s.realmGovernment, counts.realms, 0),
+    warActive: grow(s.warActive, counts.wars, 0),
+    peopleAlive: grow(s.peopleAlive, counts.peoples, 0),
+  };
+}
+
+/**
+ * Runs the year loop and returns the history. Founding has already happened: the year-0
+ * snapshot is taken first, before any system. Then for each year 1..`historyYears` every
+ * system whose `every` divides the year runs in list order, and a snapshot follows the last
+ * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
+ * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
+ * are padded to the final entity counts (0, or -1 for a capital).
+ */
+export function simulateHistory(
+  ctx: SimContext,
+  systems: readonly HistorySystem[],
+  onYear?: (year: number) => void,
+): History {
+  const years = ctx.world.settings.historyYears;
+  for (const system of systems) {
+    if (!Number.isInteger(system.every) || system.every < 1) {
+      throw new RangeError(`simulateHistory: system ${system.name} has every = ${system.every}`);
+    }
+  }
+
+  const raw: Snapshot[] = [takeSnapshot(ctx.state, 0)];
+  for (let year = 1; year <= years; year++) {
+    for (const system of systems) {
+      if (year % system.every === 0) system.step(ctx, year);
+    }
+    if (year % SNAPSHOT_INTERVAL === 0 || year === years) raw.push(takeSnapshot(ctx.state, year));
+    if (onYear !== undefined) onYear(year);
+  }
+
+  const h = ctx.society.history;
+  const counts = {
+    settlements: h.settlements.length,
+    realms: h.realms.length,
+    wars: h.wars.length,
+    peoples: ctx.society.peoples.length,
+  };
+  const sizes: [string, number, number][] = [
+    ["settlement", ctx.state.settlementAlive.length, counts.settlements],
+    ["realm", ctx.state.realmAlive.length, counts.realms],
+    ["war", ctx.state.warActive.length, counts.wars],
+    ["people", ctx.state.peopleAlive.length, counts.peoples],
+  ];
+  for (const [what, inState, inList] of sizes) {
+    if (inState > inList) {
+      throw new Error(`simulateHistory: state has ${inState} ${what}s but only ${inList} exist`);
+    }
+  }
+
+  return {
+    years,
+    events: ctx.log.events,
+    snapshots: raw.map((s) => padSnapshot(s, counts)),
+    settlements: h.settlements,
+    realms: h.realms,
+    wars: h.wars,
+  };
+}
+
+/**
+ * The society of a world before anyone is founded: no languages, peoples or history entities,
+ * the book's records as the names, and every feature name -1 (sized to its feature count).
+ */
+export function createSociety(
+  world: Pick<World, "settings" | "geography" | "provinces">,
+  book: NameBook,
+): Society {
+  const g = world.geography;
+  const unnamed = (n: number): Int32Array => new Int32Array(n).fill(-1);
+  return {
+    languages: [],
+    peoples: [],
+    names: book.records,
+    features: {
+      landmass: unnamed(g.landmasses.length),
+      waterBody: unnamed(g.waterBodies.length),
+      river: unnamed(g.hydrology.rivers.length),
+      lake: unnamed(g.hydrology.lakes.length),
+      province: unnamed(world.provinces.provinces.length),
+    },
+    history: {
+      years: world.settings.historyYears,
+      events: [],
+      snapshots: [],
+      settlements: [],
+      realms: [],
+      wars: [],
+    },
+  };
+}

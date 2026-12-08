@@ -17,7 +17,13 @@ describe("worker message handler", () => {
     const done = posts.filter((p) => p.message.type === "done");
     const progress = posts.filter((p) => p.message.type === "progress");
     expect(done).toHaveLength(1);
-    expect(progress).toHaveLength(10);
+    // One closing event per core stage, plus a year report every 10 years of the history.
+    const closing = progress.filter((p) => p.message.type === "progress" && !p.message.event.year);
+    expect(closing).toHaveLength(12);
+    const years = progress.filter((p) => p.message.type === "progress" && p.message.event.year);
+    expect(years.map((p) => (p.message.type === "progress" ? p.message.event.year : 0))).toEqual(
+      Array.from({ length: 40 }, (_, i) => (i + 1) * 10),
+    );
     expect(posts.every((p) => p.message.runId === 7)).toBe(true);
     expect(posts[posts.length - 1]).toBe(done[0]);
 
@@ -31,7 +37,12 @@ describe("worker message handler", () => {
         expect(p.transfer).toEqual([p.message.preview.elevation.buffer]);
       }
       if (p.message.type === "progress") {
-        expect(Object.keys(p.message.event).sort()).toEqual(["stage", "stageCount", "stageIndex"]);
+        const keys = Object.keys(p.message.event).sort();
+        expect(keys).toEqual(
+          p.message.event.year === undefined
+            ? ["stage", "stageCount", "stageIndex"]
+            : ["stage", "stageCount", "stageIndex", "year", "years"],
+        );
       }
     }
 

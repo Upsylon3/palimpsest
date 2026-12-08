@@ -12,6 +12,8 @@ export const STAGE_LABELS: Record<StageId, string> = {
   regions: "Counting the lands and waters",
   land: "Judging the land",
   provinces: "Drawing the provinces",
+  peoples: "Founding the peoples",
+  history: "Living through the centuries",
 };
 
 /** Every step the generation screen lists: the core stages, then the explorer's own drawing step. */
