@@ -144,11 +144,15 @@ export function computeLand(mesh: Mesh, g: Geography, rng: Prng): Land {
     const wet = nearSea || nearLake;
 
     const floodplain = elevation < FLOODPLAIN_MAX_ELEVATION && hasRiver(mesh, g, c);
-    let density = BIOME_DENSITY[biome] ?? 0;
-    if (floodplain) density = biome === Biome.Desert ? 40 : density * 2;
-    if (wet) density += FISH_BONUS;
-    if (elevation > HIGH_ELEVATION) density *= HIGH_FACTOR;
-    if (g.temperature[c]! < 0) density *= COLD_FACTOR;
+    const base = BIOME_DENSITY[biome] ?? 0;
+    let density = base;
+    // The modifiers only change a biome that can feed people at all: Ice stays at 0.
+    if (base > 0) {
+      if (floodplain) density = biome === Biome.Desert ? 40 : density * 2;
+      if (wet) density += FISH_BONUS;
+      if (elevation > HIGH_ELEVATION) density *= HIGH_FACTOR;
+      if (g.temperature[c]! < 0) density *= COLD_FACTOR;
+    }
 
     fertility[c] = Math.min(1, density / FULL_DENSITY);
     capacity[c] = density * mesh.area[c]!;

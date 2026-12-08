@@ -76,7 +76,7 @@ function printStats(world: World): void {
     if ((world.land.resources[c]! & Resource.Ore) !== 0) ore++;
   }
   console.log(
-    `land: capacity ${Math.round(capacity)} people, mean density ${(capacity / landArea).toFixed(1)}/km², ore on ${((100 * ore) / landCells).toFixed(1)} % of land cells`,
+    `land: capacity ${Math.round(capacity)} people, mean density ${(capacity / landArea).toFixed(1)}/kmÂ², ore on ${((100 * ore) / landCells).toFixed(1)} % of land cells`,
   );
 }
 

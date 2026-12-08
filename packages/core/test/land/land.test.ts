@@ -82,16 +82,16 @@ describe("computeLand on constructed terrain", () => {
     const { mesh, g } = landTerrain({ biome: Biome.Ice, temperature: -20 });
     const land = computeLand(mesh, g, rng());
     for (let c = 0; c < mesh.cellCount; c++) {
-      if (g.isLand[c] === 1 && g.biome[c] === Biome.Ice) {
-        // Ice carries no people inland; a coast still has its fish.
-        expect(land.capacity[c]).toBeLessThanOrEqual(Math.fround(0.9 * mesh.area[c]!));
-      } else {
-        expect(land.capacity[c]).toBe(0);
-      }
+      // Ice carries no people, a coastal Ice cell included, though it keeps its Fish flag.
+      expect(land.capacity[c]).toBe(0);
+      expect(land.fertility[c]).toBe(0);
       expect(Number.isFinite(land.capacity[c]!)).toBe(true);
       expect(land.capacity[c]!).toBeGreaterThanOrEqual(0);
       expect(Number.isFinite(land.fertility[c]!)).toBe(true);
     }
+    const shore = mesh.cellAt(340, 500);
+    expect(g.isLand[shore]).toBe(1);
+    expect(land.resources[shore]! & Resource.Fish).toBe(Resource.Fish);
     const sea = mesh.cellAt(100, 500);
     expect(land.capacity[sea]).toBe(0);
     expect(land.siteQuality[sea]).toBe(0);
