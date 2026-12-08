@@ -2,20 +2,27 @@ import { useEffect, useRef } from "react";
 import {
   fitCamera,
   panBy,
+  pinchCamera,
   screenToWorld,
   worldToScreen,
   zoomAt,
   zoomLimits,
   type Camera,
+  type Point,
   type Viewport,
 } from "./camera.js";
 import {
   TILE_SIZE,
+  PINNED_LEVELS,
   TileCache,
   cacheCapacityFor,
+  keyOf,
+  pinnedTiles,
+  renderTiles,
   tileSizeKm,
   visibleTiles,
   type TileKey,
+  type TileRenderer,
 } from "./tiles.js";
 
 export interface MapViewProps {
@@ -32,6 +39,8 @@ export interface MapViewProps {
  * grows to 1.5 x the visible tiles. Large high-dpr screens can reach a few hundred tiles.
  */
 const INITIAL_CAPACITY = 192;
+/** The factor of one press of a zoom button or of the + and - keys. */
+const ZOOM_STEP = 1.5;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
@@ -44,6 +53,8 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const props = useRef({ drawTile, onHover, onCameraChange });
   props.current = { drawTile, onHover, onCameraChange };
+  // Set by the effect: zooms about the centre of the view by a factor.
+  const zoomCentre = useRef<(factor: number) => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -51,7 +62,9 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY);
+    const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
+    const failed = new Set<string>();
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
     let raf = 0;
@@ -80,14 +93,22 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       schedule();
     };
 
-    const renderTile = (key: TileKey): HTMLCanvasElement => {
-      const tile = document.createElement("canvas");
-      tile.width = TILE_SIZE;
-      tile.height = TILE_SIZE;
-      const tctx = tile.getContext("2d");
-      if (tctx) props.current.drawTile(tctx, key);
-      cache.set(key, tile);
-      return tile;
+    const resetTiles = (): void => {
+      cache.clear();
+      failed.clear();
+    };
+
+    const tileRenderer: TileRenderer<HTMLCanvasElement> = {
+      create: () => {
+        const tile = document.createElement("canvas");
+        tile.width = TILE_SIZE;
+        tile.height = TILE_SIZE;
+        return { tile, ctx: tile.getContext("2d") };
+      },
+      draw: (tctx, key) => props.current.drawTile(tctx, key),
+      now: () => performance.now(),
+      budgetMs: FRAME_BUDGET_MS,
+      report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
     };
 
     /** Draws a tile's area from the nearest cached coarser tile, if there is one. */
@@ -108,7 +129,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (disposed || !camera) return;
       if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
-        cache.clear();
+        resetTiles();
       }
       const { dpr } = vp;
       const c = camera;
@@ -119,20 +140,20 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       const tiles = visibleTiles(c, vp, world, true);
       cache.setCapacity(cacheCapacityFor(tiles.length));
       // Render missing tiles, those nearest the centre of the view first, within the budget.
-      const missing = tiles.filter((t) => cache.get(t) === undefined);
+      const isMissing = (t: TileKey): boolean =>
+        !failed.has(keyOf(t)) && cache.get(t) === undefined;
+      const missing = tiles.filter(isMissing);
       if (missing.length > 0) {
         const size = tileSizeKm(missing[0]!.z, world);
         const dist = (t: TileKey): number =>
           Math.hypot((t.tx + 0.5) * size - c.centerX, (t.ty + 0.5) * size - c.centerY);
         missing.sort((a, b) => dist(a) - dist(b));
-        const start = performance.now();
-        for (const t of missing) {
-          renderTile(t);
-          if (performance.now() - start >= FRAME_BUDGET_MS) break;
-        }
       }
+      // The pinned coarse levels come after the visible tiles, once, within the same budget.
+      const coarse = pinnedTiles();
+      renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
-      let pending = false;
+      let pending = coarse.some(isMissing);
       for (const key of tiles) {
         const size = tileSizeKm(key.z, world);
         const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
@@ -145,7 +166,8 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         const tile = cache.get(key);
         if (tile) ctx!.drawImage(tile, x0, y0, x1 - x0, y1 - y0);
         else {
-          pending = true;
+          // A tile that failed is not waited for: the coarser tile stands in for it.
+          if (!failed.has(keyOf(key))) pending = true;
           drawFromAncestor(key, x0, y0, x1 - x0, y1 - y0);
         }
       }
@@ -153,16 +175,19 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (pending) schedule();
     }
 
-    const measure = (): void => {
+    const measure = (entry?: ResizeObserverEntry): void => {
       const dpr = window.devicePixelRatio || 1;
       const widthCss = canvas.clientWidth;
       const heightCss = canvas.clientHeight;
       if (widthCss === 0 || heightCss === 0) return;
-      canvas.width = Math.round(widthCss * dpr);
-      canvas.height = Math.round(heightCss * dpr);
+      // The browser's own device-pixel size of the box keeps the canvas pixel-exact at a
+      // fractional dpr; without it the size is the CSS size times the dpr.
+      const exact = entry?.devicePixelContentBoxSize?.[0];
+      canvas.width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
+      canvas.height = exact ? exact.blockSize : Math.round(heightCss * dpr);
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };
-      if (dprChanged) cache.clear();
+      if (dprChanged) resetTiles();
       if (!camera) camera = fitCamera(world, vp);
       else {
         const lim = zoomLimits(world, vp);
@@ -175,40 +200,60 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
 
     // A window moved to another screen, or browser zoom, changes the dpr without a resize.
     function watchDpr(): void {
-      mediaQuery?.removeEventListener("change", measure);
+      mediaQuery?.removeEventListener("change", onDprChange);
       mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-      mediaQuery.addEventListener("change", measure, { once: true });
+      mediaQuery.addEventListener("change", onDprChange, { once: true });
+    }
+    function onDprChange(): void {
+      measure();
     }
 
-    const observer = new ResizeObserver(measure);
-    observer.observe(canvas);
+    const observer = new ResizeObserver((entries) => measure(entries[entries.length - 1]));
+    try {
+      observer.observe(canvas, { box: "device-pixel-content-box" });
+    } catch {
+      observer.observe(canvas); // an engine without the device-pixel box
+    }
 
-    // Pointer: drag to pan, hover to report km.
-    let drag: { id: number; x: number; y: number } | null = null;
-    const local = (e: { clientX: number; clientY: number }): { x: number; y: number } => {
+    // Pointers: one drags to pan, two pinch (zoom and pan about their midpoint). Positions are
+    // in CSS px inside the canvas. Lifting one of two fingers goes on as a one-pointer pan.
+    const pointers = new Map<number, Point>();
+    const local = (e: { clientX: number; clientY: number }): Point => {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onPointerDown = (e: PointerEvent): void => {
       if (e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      pointers.set(e.pointerId, local(e));
       canvas.style.cursor = "grabbing";
     };
     const onPointerMove = (e: PointerEvent): void => {
       if (!camera) return;
-      pointer = local(e);
-      if (drag && drag.id === e.pointerId) {
-        const next = panBy(camera, e.clientX - drag.x, e.clientY - drag.y, world);
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-        setCamera(next);
-      } else reportHover();
+      const here = local(e);
+      const previous = pointers.get(e.pointerId);
+      if (!previous) {
+        pointer = here;
+        reportHover();
+        return;
+      }
+      pointer = here;
+      pointers.set(e.pointerId, here);
+      if (pointers.size === 1) {
+        setCamera(panBy(camera, here.x - previous.x, here.y - previous.y, world));
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.entries()];
+        const [idA, pa] = a!;
+        const [, pb] = b!;
+        // Where the pair was before this move: the moved pointer's old place and the other's.
+        const old: readonly [Point, Point] = idA === e.pointerId ? [previous, pb] : [pa, previous];
+        const next = pinchCamera(camera, vp, old, [pa, pb], zoomLimits(world, vp));
+        setCamera(panBy(next, 0, 0, world));
+      }
     };
     const endDrag = (e: PointerEvent): void => {
-      if (drag && drag.id === e.pointerId) {
-        drag = null;
-        canvas.style.cursor = "";
-      }
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size === 0) canvas.style.cursor = "";
     };
     const onPointerLeave = (): void => {
       pointer = null;
@@ -230,17 +275,18 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       const p = local(e);
       zoomBy(p.x, p.y, 2);
     };
+    zoomCentre.current = (factor) => zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!camera || e.ctrlKey || e.metaKey || e.altKey) return;
       const step = 0.1;
       switch (e.key) {
         case "+":
         case "=":
-          zoomBy(vp.widthCss / 2, vp.heightCss / 2, 1.5);
+          zoomBy(vp.widthCss / 2, vp.heightCss / 2, ZOOM_STEP);
           break;
         case "-":
         case "_":
-          zoomBy(vp.widthCss / 2, vp.heightCss / 2, 1 / 1.5);
+          zoomBy(vp.widthCss / 2, vp.heightCss / 2, 1 / ZOOM_STEP);
           break;
         case "ArrowLeft":
           setCamera(panBy(camera, vp.widthCss * step, 0, world));
@@ -274,7 +320,8 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
-      mediaQuery?.removeEventListener("change", measure);
+      mediaQuery?.removeEventListener("change", onDprChange);
+      zoomCentre.current = () => {};
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", endDrag);
@@ -283,16 +330,26 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("keydown", onKeyDown);
-      cache.clear();
+      resetTiles();
     };
   }, [world]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="map-canvas"
-      tabIndex={0}
-      aria-label="Map of the world. Drag to pan, scroll to zoom, or use the arrow keys and plus and minus."
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        className="map-canvas"
+        tabIndex={0}
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom, or use the arrow keys and plus and minus."
+      />
+      <div className="zoom-controls" role="group" aria-label="Zoom">
+        <button type="button" className="quiet" onClick={() => zoomCentre.current(ZOOM_STEP)}>
+          Zoom in
+        </button>
+        <button type="button" className="quiet" onClick={() => zoomCentre.current(1 / ZOOM_STEP)}>
+          Zoom out
+        </button>
+      </div>
+    </>
   );
 }

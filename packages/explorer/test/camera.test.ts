@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   fitCamera,
   panBy,
+  pinchCamera,
   screenToWorld,
   worldToScreen,
   zoomAt,
@@ -116,5 +117,75 @@ describe("camera", () => {
     const moved = panBy(c, 100, 40, world);
     expect(moved.centerX).toBeCloseTo(950, 12);
     expect(moved.centerY).toBeCloseTo(480, 12);
+  });
+});
+
+describe("pinchCamera", () => {
+  const lim = zoomLimits(world, vp);
+  const start: Camera = { centerX: 900, centerY: 400, scale: 0.8 };
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+    Math.hypot(a.x - b.x, a.y - b.y);
+
+  it("keeps the world point under the midpoint under the new midpoint", () => {
+    const before = [
+      { x: 400, y: 300 },
+      { x: 600, y: 360 },
+    ] as const;
+    const after = [
+      { x: 500, y: 250 },
+      { x: 860, y: 430 },
+    ] as const;
+    const anchor = screenToWorld(start, vp, 500, 330);
+    const next = pinchCamera(start, vp, before, after, lim);
+    const now = screenToWorld(next, vp, 680, 340);
+    expect(Math.abs(now.x - anchor.x)).toBeLessThan(1e-9);
+    expect(Math.abs(now.y - anchor.y)).toBeLessThan(1e-9);
+  });
+
+  it("scales by the ratio of the distances between the pointers", () => {
+    const before = [
+      { x: 400, y: 300 },
+      { x: 600, y: 300 },
+    ] as const;
+    const after = [
+      { x: 350, y: 300 },
+      { x: 700, y: 300 },
+    ] as const;
+    const next = pinchCamera(start, vp, before, after, lim);
+    expect(next.scale / start.scale).toBeCloseTo(
+      dist(after[0], after[1]) / dist(before[0], before[1]),
+      12,
+    );
+  });
+
+  it("does not change the camera when the pointers keep their places", () => {
+    const pts = [
+      { x: 400, y: 300 },
+      { x: 700, y: 400 },
+    ] as const;
+    const next = pinchCamera(start, vp, pts, pts, lim);
+    expect(next.scale).toBeCloseTo(start.scale, 12);
+    expect(next.centerX).toBeCloseTo(start.centerX, 9);
+    expect(next.centerY).toBeCloseTo(start.centerY, 9);
+  });
+
+  it("respects the zoom limits and stays finite for coincident pointers", () => {
+    const close = [
+      { x: 600, y: 300 },
+      { x: 601, y: 300 },
+    ] as const;
+    const far = [
+      { x: 0, y: 300 },
+      { x: 1280, y: 300 },
+    ] as const;
+    expect(pinchCamera(start, vp, close, far, lim).scale).toBe(lim.max);
+    expect(pinchCamera(start, vp, far, close, lim).scale).toBe(lim.min);
+    const same = [
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+    ] as const;
+    const next = pinchCamera(start, vp, same, far, lim);
+    expect(Number.isFinite(next.centerX) && Number.isFinite(next.scale)).toBe(true);
+    expect(next.scale).toBe(start.scale);
   });
 });

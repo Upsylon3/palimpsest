@@ -115,6 +115,18 @@ input[aria-invalid="true"] {
   font-size: 0.9rem;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .generating h1 {
   text-align: center;
 }
@@ -205,7 +217,8 @@ input[aria-invalid="true"] {
 }
 
 .hover-panel,
-.scale-bar {
+.scale-bar,
+.seed-chip {
   position: absolute;
   padding: 0.4rem 0.75rem;
   font-size: 0.85rem;
@@ -215,6 +228,35 @@ input[aria-invalid="true"] {
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
   pointer-events: none;
+}
+
+.zoom-controls {
+  position: absolute;
+  top: 3.25rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.map-screen .zoom-controls button.quiet {
+  position: static;
+}
+
+/* Centred at the bottom between the scale bar (left) and the compass (right), and narrower than
+   the free space, so a long seed is cut short on screen but stays whole for copying and reading. */
+.seed-chip {
+  left: 50%;
+  bottom: 0.75rem;
+  max-width: calc(100% - 22rem);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
 }
 
 .hover-panel {

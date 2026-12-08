@@ -96,3 +96,38 @@ export function panBy(c: Camera, dxCss: number, dyCss: number, world: WorldSize)
     scale: c.scale,
   };
 }
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * The camera after two pointers move from `before` to `after` (CSS px in the viewport): the scale
+ * follows the ratio of the distances between them, within `lim`, and the world point that was
+ * under the midpoint of `before` ends under the midpoint of `after`, so a pinch also pans.
+ */
+export function pinchCamera(
+  c: Camera,
+  vp: Viewport,
+  before: readonly [Point, Point],
+  after: readonly [Point, Point],
+  lim: { min: number; max: number },
+): Camera {
+  const d0 = Math.hypot(before[0].x - before[1].x, before[0].y - before[1].y);
+  const d1 = Math.hypot(after[0].x - after[1].x, after[0].y - after[1].y);
+  const scale = d0 > 0 && d1 > 0 ? clamp(c.scale * (d1 / d0), lim.min, lim.max) : c.scale;
+  const anchor = screenToWorld(
+    c,
+    vp,
+    (before[0].x + before[1].x) / 2,
+    (before[0].y + before[1].y) / 2,
+  );
+  const mx = (after[0].x + after[1].x) / 2;
+  const my = (after[0].y + after[1].y) / 2;
+  return {
+    centerX: anchor.x - (mx - vp.widthCss / 2) / scale,
+    centerY: anchor.y - (my - vp.heightCss / 2) / scale,
+    scale,
+  };
+}

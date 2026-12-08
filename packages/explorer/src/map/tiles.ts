@@ -66,15 +66,39 @@ export function visibleTiles(
   return tiles;
 }
 
-function keyOf(k: TileKey): string {
+export function keyOf(k: TileKey): string {
   return `${k.z}/${k.tx}/${k.ty}`;
 }
 
-/** A least-recently-used cache. `get` and `set` both count as a use. */
+/** Levels 0 and 1 (five tiles) stay in the cache for good: the coarse fallback of every zoom-out. */
+export const PINNED_LEVELS = 2;
+
+/** The keys of the pinned levels, coarsest first. */
+export function pinnedTiles(): TileKey[] {
+  const keys: TileKey[] = [];
+  for (let z = 0; z < PINNED_LEVELS; z++) {
+    for (let ty = 0; ty < 2 ** z; ty++)
+      for (let tx = 0; tx < 2 ** z; tx++) keys.push({ z, tx, ty });
+  }
+  return keys;
+}
+
+/**
+ * A least-recently-used cache. `get` and `set` both count as a use. Tiles of the first
+ * `pinLevels` levels are never evicted and do not count against the capacity.
+ */
 export class TileCache<T> {
   private readonly map = new Map<string, T>();
+  private pinned = 0;
 
-  constructor(private capacity: number) {}
+  constructor(
+    private capacity: number,
+    private readonly pinLevels = 0,
+  ) {}
+
+  private isPinned(k: TileKey): boolean {
+    return k.z < this.pinLevels;
+  }
 
   get(k: TileKey): T | undefined {
     const key = keyOf(k);
@@ -87,8 +111,9 @@ export class TileCache<T> {
 
   set(k: TileKey, v: T): void {
     const key = keyOf(k);
-    this.map.delete(key);
+    if (this.map.delete(key) && this.isPinned(k)) this.pinned--;
     this.map.set(key, v);
+    if (this.isPinned(k)) this.pinned++;
     this.evict();
   }
 
@@ -99,15 +124,17 @@ export class TileCache<T> {
   }
 
   private evict(): void {
-    while (this.map.size > this.capacity) {
-      const oldest = this.map.keys().next();
-      if (oldest.done) break;
-      this.map.delete(oldest.value);
+    if (this.map.size - this.pinned <= this.capacity) return;
+    for (const key of this.map.keys()) {
+      if (this.map.size - this.pinned <= this.capacity) break;
+      if (Number(key.slice(0, key.indexOf("/"))) < this.pinLevels) continue;
+      this.map.delete(key);
     }
   }
 
   clear(): void {
     this.map.clear();
+    this.pinned = 0;
   }
 }
 
@@ -117,4 +144,43 @@ export class TileCache<T> {
  */
 export function cacheCapacityFor(visibleCount: number): number {
   return Math.max(192, Math.ceil(1.5 * visibleCount));
+}
+
+export interface TileRenderer<T> {
+  /** A fresh tile and its context; the context is null when the browser gives none. */
+  create(): { tile: T; ctx: CanvasRenderingContext2D | null };
+  draw(ctx: CanvasRenderingContext2D, key: TileKey): void;
+  now(): number;
+  budgetMs: number;
+  /** Called once for each tile key that failed. */
+  report(key: TileKey, error: unknown): void;
+}
+
+/**
+ * Renders the keys in order into the cache until the time budget is spent. A tile whose drawing
+ * throws, or that gets no 2D context, is recorded in `failed` and reported once, and is not
+ * cached: the nearest coarser tile shows in its place, and the others still render. Keys in
+ * `failed` are never tried again (the caller clears the set when the drawing function changes).
+ */
+export function renderTiles<T>(
+  keys: readonly TileKey[],
+  cache: TileCache<T>,
+  failed: Set<string>,
+  renderer: TileRenderer<T>,
+): void {
+  const start = renderer.now();
+  for (const key of keys) {
+    const id = keyOf(key);
+    if (failed.has(id) || cache.get(key) !== undefined) continue;
+    const { tile, ctx } = renderer.create();
+    try {
+      if (!ctx) throw new Error("no 2D context for the tile");
+      renderer.draw(ctx, key);
+      cache.set(key, tile);
+    } catch (error) {
+      failed.add(id);
+      renderer.report(key, error);
+    }
+    if (renderer.now() - start >= renderer.budgetMs) break;
+  }
 }

@@ -6,6 +6,9 @@ import {
   baseScale,
   cacheCapacityFor,
   maxTileLevel,
+  pinnedTiles,
+  renderTiles,
+  type TileKey,
   tileLevel,
   visibleTiles,
 } from "../src/map/tiles.js";
@@ -167,5 +170,98 @@ describe("tiles beyond the world", () => {
       expect((k.tx + 1) * size).toBeGreaterThan(c.centerX - vp.widthCss / 2 / c.scale);
       expect(k.tx * size).toBeLessThan(c.centerX + vp.widthCss / 2 / c.scale);
     }
+  });
+});
+
+describe("pinned levels", () => {
+  it("lists the five tiles of levels 0 and 1", () => {
+    expect(pinnedTiles()).toEqual([
+      { z: 0, tx: 0, ty: 0 },
+      { z: 1, tx: 0, ty: 0 },
+      { z: 1, tx: 1, ty: 0 },
+      { z: 1, tx: 0, ty: 1 },
+      { z: 1, tx: 1, ty: 1 },
+    ]);
+  });
+
+  it("never evicts levels 0 and 1, however much deeper tiles fill the cache", () => {
+    const cache = new TileCache<string>(4, 2);
+    for (const k of pinnedTiles()) cache.set(k, `pinned ${k.z}/${k.tx}/${k.ty}`);
+    for (let i = 0; i < 50; i++) cache.set({ z: 5, tx: i, ty: 0 }, "deep");
+    cache.setCapacity(1);
+    for (const k of pinnedTiles()) expect(cache.get(k)).toBeDefined();
+    // The deep tiles still obey the capacity: only the newest one is left.
+    expect(cache.get({ z: 5, tx: 49, ty: 0 })).toBe("deep");
+    expect(cache.get({ z: 5, tx: 48, ty: 0 })).toBeUndefined();
+  });
+
+  it("drops pinned tiles on clear, and counts them again afterwards", () => {
+    const cache = new TileCache<string>(1, 2);
+    cache.set({ z: 0, tx: 0, ty: 0 }, "a");
+    cache.clear();
+    expect(cache.get({ z: 0, tx: 0, ty: 0 })).toBeUndefined();
+    cache.set({ z: 3, tx: 0, ty: 0 }, "x");
+    cache.set({ z: 3, tx: 1, ty: 0 }, "y");
+    expect(cache.get({ z: 3, tx: 0, ty: 0 })).toBeUndefined();
+    expect(cache.get({ z: 3, tx: 1, ty: 0 })).toBe("y");
+  });
+});
+
+describe("renderTiles", () => {
+  const keys: TileKey[] = [0, 1, 2, 3].map((tx) => ({ z: 2, tx, ty: 0 }));
+  const fakeCtx = {} as CanvasRenderingContext2D;
+
+  function setup(draw: (key: TileKey) => void, ctx: CanvasRenderingContext2D | null = fakeCtx) {
+    const cache = new TileCache<string>(10);
+    const failed = new Set<string>();
+    const reported: string[] = [];
+    const run = () =>
+      renderTiles(keys, cache, failed, {
+        create: () => ({ tile: "tile", ctx }),
+        draw: (_c, key) => draw(key),
+        now: () => 0,
+        budgetMs: 8,
+        report: (key) => reported.push(`${key.z}/${key.tx}/${key.ty}`),
+      });
+    return { cache, failed, reported, run };
+  }
+
+  it("still draws the other tiles when one throws, and reports it once", () => {
+    const drawn: number[] = [];
+    const t = setup((key) => {
+      if (key.tx === 1) throw new Error("boom");
+      drawn.push(key.tx);
+    });
+    t.run();
+    t.run();
+    expect(drawn).toEqual([0, 2, 3]);
+    expect(t.cache.get(keys[1]!)).toBeUndefined();
+    for (const i of [0, 2, 3]) expect(t.cache.get(keys[i]!)).toBe("tile");
+    expect(t.reported).toEqual(["2/1/0"]);
+  });
+
+  it("does not cache a tile that has no 2D context", () => {
+    const t = setup(() => {}, null);
+    t.run();
+    for (const k of keys) expect(t.cache.get(k)).toBeUndefined();
+    expect(t.reported).toHaveLength(4);
+  });
+
+  it("stops at the time budget, and carries on in the next call", () => {
+    const cache = new TileCache<string>(10);
+    let clock = 0;
+    const renderer = {
+      create: () => ({ tile: "t", ctx: fakeCtx }),
+      draw: () => {
+        clock += 5;
+      },
+      now: () => clock,
+      budgetMs: 8,
+      report: () => {},
+    };
+    renderTiles(keys, cache, new Set(), renderer);
+    expect(keys.filter((k) => cache.get(k) !== undefined)).toHaveLength(2);
+    renderTiles(keys, cache, new Set(), renderer);
+    expect(keys.filter((k) => cache.get(k) !== undefined)).toHaveLength(4);
   });
 });
