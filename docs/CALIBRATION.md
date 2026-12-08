@@ -20,7 +20,7 @@ People per km² at full pre-modern use (farming, herding, fishing, before the mo
 | Desert             | 0.5     | Estimate. Oases excepted (see the floodplain rule).                                                                                                                                       |
 | Ice, Lake, Ocean   | 0       | Nobody lives on them as land.                                                                                                                                                             |
 
-The calibration target is a standard world of about 20 to 200 million people at a mean land density of 5 to 40 per km², the range of the pre-modern world's total (roughly 300 to 450 million around 1000 to 1500 CE, McEvedy and Jones) scaled to a smaller map. The standard `palimpsest` seed gives about 97 million at about 26 per km².
+The calibration target is a standard world of about 20 to 200 million people at a mean land density of 5 to 40 per km², the scale of the pre-modern world's total (about 265 million people in 1000 CE and about 425 million in 1500 CE, McEvedy and Jones, _Atlas of World Population History_, 1978) on a smaller map. The standard `palimpsest` seed gives about 97 million at about 26 per km².
 
 ## Modifiers
 
@@ -38,7 +38,7 @@ Drawn from the `"land"` stream, three numbers per land cell (ore, salt, stone) s
 | Resource   | Rule                                                                                                          |
 | ---------- | ------------------------------------------------------------------------------------------------------------- |
 | Ore        | 500 to 2,500 m: probability 0.08 within two neighbour rings of a different plate, else 0.02.                  |
-| Timber     | Every TemperateForest and TropicalForest cell.                                                                |
+| Timber     | Every forest cell: TemperateForest, TropicalForest and Taiga.                                                 |
 | Salt       | Probability 0.3 on coastal Desert, Shrubland and Savanna cells; every cell on the shore of an endorheic lake. |
 | Stone      | Probability 0.15 at 200 to 1,500 m.                                                                           |
 | Fish       | Every coastal or lake-shore cell.                                                                             |

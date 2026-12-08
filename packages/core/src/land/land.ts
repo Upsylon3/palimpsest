@@ -49,6 +49,18 @@ export const BIOME_DENSITY: readonly number[] = (() => {
   return d;
 })();
 
+/** The forest biomes: temperate, tropical and boreal (Taiga). */
+export const FOREST_BIOMES: readonly number[] = [
+  Biome.TemperateForest,
+  Biome.TropicalForest,
+  Biome.Taiga,
+];
+
+/** True when `biome` is a forest biome. */
+export function isForest(biome: number): boolean {
+  return FOREST_BIOMES.includes(biome);
+}
+
 const FLOODPLAIN_MAX_ELEVATION = 500;
 const FISH_BONUS = 3;
 const HIGH_ELEVATION = 1500;
@@ -149,7 +161,7 @@ export function computeLand(mesh: Mesh, g: Geography, rng: Prng): Land {
       const p = nearPlateBoundary(mesh, g.plateOf, c) ? ORE_AT_BOUNDARY : ORE_ELSEWHERE;
       if (oreDraw < p) r |= Resource.Ore;
     }
-    if (biome === Biome.TemperateForest || biome === Biome.TropicalForest) r |= Resource.Timber;
+    if (isForest(biome)) r |= Resource.Timber;
     const dryCoast =
       nearSea && (biome === Biome.Desert || biome === Biome.Shrubland || biome === Biome.Savanna);
     if ((dryCoast && saltDraw < SALT_ON_COAST) || endorheicShore[c] === 1) r |= Resource.Salt;

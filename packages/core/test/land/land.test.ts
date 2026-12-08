@@ -25,6 +25,17 @@ describe("computeLand on constructed terrain", () => {
     expect(land.resources[c]! & Resource.Timber).toBe(Resource.Timber);
   });
 
+  it("gives Timber to every forest biome, Taiga included, and to no other", () => {
+    for (const biome of [Biome.TemperateForest, Biome.TropicalForest, Biome.Taiga]) {
+      const { mesh, g } = landTerrain({ biome });
+      const c = mesh.cellAt(1000, 500);
+      expect(computeLand(mesh, g, rng()).resources[c]! & Resource.Timber).toBe(Resource.Timber);
+    }
+    const { mesh, g } = landTerrain({ biome: Biome.Shrubland });
+    const c = mesh.cellAt(1000, 500);
+    expect(computeLand(mesh, g, rng()).resources[c]! & Resource.Timber).toBe(0);
+  });
+
   it("gives a Desert cell beside a 100 m³/s river a capacity of 40 people per km²", () => {
     const base = landTerrain();
     const { c, r } = interior(base.mesh);
