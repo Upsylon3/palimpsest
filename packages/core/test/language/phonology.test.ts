@@ -179,6 +179,44 @@ describe("readable onsets", () => {
   });
 });
 
+describe("readable codas and joins", () => {
+  const CODAS = new Set([
+    "n+t", "n+d", "n+k", "m+p", "l+t", "l+d", "l+k", "l+p", "l+f", "l+m", "l+s",
+    "r+t", "r+d", "r+k", "r+n", "r+m", "r+s", "s+t", "s+k", "s+p", "f+t", "k+t", "k+s",
+  ]);
+
+  it("allows only readable codas, and never h or w alone", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p } = language(i);
+      for (const coda of p.codas) {
+        if (coda === "") continue;
+        if (coda.includes("+")) expect(CODAS.has(coda), `lang-${i}: ${coda}`).toBe(true);
+        else expect(["h", "w", "kw"], `lang-${i}: ${coda}`).not.toContain(coda);
+      }
+    }
+  });
+
+  it("keeps every join of coda and onset within three consonants, over 1000 roots each", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p, rng } = language(i);
+      const cons = new Set(p.consonants);
+      for (let k = 0; k < 1000; k++) {
+        const root = makeRoot(p, rng);
+        let run = 0;
+        root.forEach((ph, at) => {
+          run = cons.has(ph) ? run + 1 : 0;
+          const next = root[at + 1];
+          if (next === undefined || !cons.has(next)) {
+            const medial = at !== root.length - 1 && run > 0;
+            if (medial) expect(run, `lang-${i}: ${root.join("+")}`).toBeLessThanOrEqual(3);
+            expect(run, `lang-${i}: ${root.join("+")}`).toBeLessThanOrEqual(3);
+          }
+        });
+      }
+    }
+  });
+});
+
 describe("variety across languages", () => {
   const langs = Array.from({ length: 50 }, (_, i) => language(i));
 

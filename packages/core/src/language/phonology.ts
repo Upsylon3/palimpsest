@@ -93,12 +93,17 @@ const ONSET_CLUSTERS: readonly string[] = [
   "g+w",
 ];
 
-const CODA_PAIRS: readonly (readonly [readonly string[], readonly string[]])[] = [
-  [["l", "r"], ["p", "t", "k", "d", "m", "n", "s", "f"]],
-  [["n", "m"], ["p", "t", "k", "d", "s"]],
-  [["s"], ["p", "t", "k"]],
-  [["k"], ["s"]],
+/** Two-consonant codas a language may use: only clusters an English reader can say. */
+const CODA_CLUSTERS: readonly string[] = [
+  "n+t", "n+d", "n+k", "m+p", "l+t", "l+d", "l+k", "l+p", "l+f", "l+m", "l+s",
+  "r+t", "r+d", "r+k", "r+n", "r+m", "r+s", "s+t", "s+k", "s+p", "f+t", "k+t", "k+s",
 ];
+
+/** Consonants that never end a syllable on their own ("qu" would meet a following "u"). */
+const NO_CODA = new Set(["h", "w", "kw"]);
+
+/** Most consonant phonemes where one syllable's coda meets the next one's onset. */
+const MAX_JOIN = 3;
 
 /** Draws `count` indices without replacement, in proportion to the weights. */
 function drawWithoutReplacement(weights: number[], count: number, rng: Prng): number[] {
@@ -112,25 +117,8 @@ function drawWithoutReplacement(weights: number[], count: number, rng: Prng): nu
   return out;
 }
 
-function pairs(
-  table: readonly (readonly [readonly string[], readonly string[]])[],
-  have: Set<string>,
-  keep: number,
-  rng: Prng,
-): string[] {
-  const out: string[] = [];
-  for (const [firsts, seconds] of table) {
-    for (const a of firsts) {
-      for (const b of seconds) {
-        if (have.has(a) && have.has(b) && a !== b && rng.chance(keep)) out.push(`${a}+${b}`);
-      }
-    }
-  }
-  return out;
-}
-
-function onsetClusters(have: Set<string>, keep: number, rng: Prng): string[] {
-  return ONSET_CLUSTERS.filter((c) => c.split("+").every((x) => have.has(x)) && rng.chance(keep));
+function clusters(table: readonly string[], have: Set<string>, keep: number, rng: Prng): string[] {
+  return table.filter((c) => c.split("+").every((x) => have.has(x)) && rng.chance(keep));
 }
 
 export function generatePhonology(rng: Prng): Phonology {
@@ -151,10 +139,10 @@ export function generatePhonology(rng: Prng): Phonology {
 
   // Clusters.
   const singleOnsets = consonants.filter((c) => c !== "ng");
-  const onsets2 = onsetClusters(have, 0.6, rng);
-  const codaSingles = consonants.filter(() => rng.chance(0.55));
-  if (codaSingles.length === 0) codaSingles.push(consonants[0]!);
-  const codas2 = pairs(CODA_PAIRS, have, 0.5, rng);
+  const onsets2 = clusters(ONSET_CLUSTERS, have, 0.6, rng);
+  const codaSingles = consonants.filter((c) => !NO_CODA.has(c) && rng.chance(0.55));
+  if (codaSingles.length === 0) codaSingles.push(consonants.find((c) => !NO_CODA.has(c))!);
+  const codas2 = clusters(CODA_CLUSTERS, have, 0.5, rng);
   const onsets = ["", ...singleOnsets, ...onsets2];
   const codas = ["", ...codaSingles, ...codas2];
 
@@ -191,6 +179,7 @@ function symbolLength(phonemes: readonly string[]): number {
 export function makeRoot(p: Phonology, rng: Prng): string[] {
   const patternWeights = p.syllables.map((s) => s.weight);
   const vowelWeights = p.vowels.map((_, i) => p.vowels.length - i + 1);
+  const cons = new Set(p.consonants);
   const bySize = (clusters: string[], size: number): string[] =>
     clusters.filter((c) => (c === "" ? 0 : c.split("+").length) === size);
   const onsetBySize = [1, 2].map((n) => bySize(p.onsets, n));
@@ -205,7 +194,16 @@ export function makeRoot(p: Phonology, rng: Prng): string[] {
       const trail = pattern.length - 1 - pattern.lastIndexOf("V");
       let afterW = false;
       if (lead > 0) {
-        const onset = rng.pick(onsetBySize[lead - 1]!);
+        let codaLen = 0;
+        while (codaLen < root.length && cons.has(root[root.length - 1 - codaLen]!)) codaLen++;
+        // The join with the previous coda may hold at most MAX_JOIN consonants.
+        let size = lead;
+        let fits = onsetBySize[size - 1]!;
+        if (codaLen + size > MAX_JOIN) {
+          size = MAX_JOIN - codaLen;
+          fits = onsetBySize[size - 1]!;
+        }
+        const onset = rng.pick(fits);
         root.push(...onset.split("+"));
         // "qu", "kw", "sw" and the like are never followed by a "u" sound.
         afterW = onset === "kw" || onset.endsWith("+w");
