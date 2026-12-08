@@ -58,7 +58,18 @@ const coreDeterminism = {
 };
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/dist-types/**", "**/node_modules/**", "coverage/**", "docs/**"] },
+  {
+    ignores: [
+      "**/dist/**",
+      "**/dist-e2e/**",
+      "playwright-report/**",
+      "test-results/**",
+      "**/dist-types/**",
+      "**/node_modules/**",
+      "coverage/**",
+      "docs/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

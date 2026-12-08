@@ -4,3 +4,4 @@ dist-types
 coverage
 package-lock.json
 docs/design/atlas-style-reference.html
+dist-e2e
