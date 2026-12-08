@@ -1,14 +1,14 @@
-import { STAGES, type World, type WorldSettingsInput } from "@palimpsest/core";
+import { type World, type WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import { GenerationCancelled, startGeneration } from "../worker/client.js";
-import { STAGE_LABELS } from "./stages.js";
+import { GENERATION_STEPS } from "./stages.js";
 import { paintPreview } from "./preview-paint.js";
 
 interface Props {
   input: WorldSettingsInput;
   onCancel: () => void;
-  onDone: (result: { world: World; scene: AtlasScene | null }) => void;
+  onDone: (result: { world: World; scene: AtlasScene }) => void;
 }
 
 export function GenerationScreen({ input, onCancel, onDone }: Props) {
@@ -47,16 +47,16 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
           aria-label="Elevation preview of the world taking shape"
         />
         <ol className="stages" aria-label="Stages">
-          {STAGES.map((stage, i) => {
+          {GENERATION_STEPS.map((label, i) => {
             const state =
               i < finished ? "done" : i === finished && !failure ? "current" : "waiting";
             return (
               <li
-                key={stage}
+                key={label}
                 className={state}
                 aria-current={state === "current" ? "step" : undefined}
               >
-                {STAGE_LABELS[stage]}
+                {label}
               </li>
             );
           })}

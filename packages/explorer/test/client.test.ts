@@ -32,6 +32,7 @@ const factoryOf = (workers: FakeWorker[]) => () => {
 };
 const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 8 });
 const fakeWorld = { generatorVersion: "x" } as unknown as World;
+const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [] };
 
 describe("startGeneration", () => {
   it("forwards progress in order and resolves with the world", async () => {
@@ -42,8 +43,8 @@ describe("startGeneration", () => {
     expect(w.sent).toEqual([{ type: "generate", runId: w.runId, input }]);
     w.emit({ type: "progress", runId: w.runId, event: stage(0) });
     w.emit({ type: "progress", runId: w.runId, event: stage(1) });
-    w.emit({ type: "done", runId: w.runId, world: fakeWorld, scene: null });
-    await expect(handle.done).resolves.toEqual({ world: fakeWorld, scene: null });
+    w.emit({ type: "done", runId: w.runId, world: fakeWorld, scene: fakeScene });
+    await expect(handle.done).resolves.toEqual({ world: fakeWorld, scene: fakeScene });
     expect(seen).toEqual([0, 1]);
     expect(w.terminated).toBe(1);
   });
@@ -59,7 +60,7 @@ describe("startGeneration", () => {
     await expect(handle.done).rejects.toBeInstanceOf(GenerationCancelled);
     expect(w.terminated).toBe(1);
     w.emit({ type: "progress", runId, event: stage(2) });
-    w.emit({ type: "done", runId, world: fakeWorld, scene: null });
+    w.emit({ type: "done", runId, world: fakeWorld, scene: fakeScene });
     expect(seen).toEqual([]);
   });
 
@@ -79,7 +80,7 @@ describe("startGeneration", () => {
     // A late message of the old run, even if it arrived on the new worker, is dropped.
     w2.emit({ type: "progress", runId: oldRun, event: stage(5) });
     w2.emit({ type: "progress", runId: w2.runId, event: stage(1) });
-    w2.emit({ type: "done", runId: w2.runId, world: fakeWorld, scene: null });
+    w2.emit({ type: "done", runId: w2.runId, world: fakeWorld, scene: fakeScene });
     await expect(b.done).resolves.toBeDefined();
     expect(first).toEqual([]);
     expect(second).toEqual([1]);

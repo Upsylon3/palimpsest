@@ -1,4 +1,4 @@
-import type { StageId } from "@palimpsest/core";
+import { STAGES, type StageId } from "@palimpsest/core";
 
 /** Plain names for what each stage is doing while it runs. */
 export const STAGE_LABELS: Record<StageId, string> = {
@@ -11,3 +11,9 @@ export const STAGE_LABELS: Record<StageId, string> = {
   biomes: "Mapping the biomes",
   regions: "Counting the lands and waters",
 };
+
+/** Every step the generation screen lists: the core stages, then the explorer's own drawing step. */
+export const GENERATION_STEPS: readonly string[] = [
+  ...STAGES.map((stage) => STAGE_LABELS[stage]),
+  "Drawing the map",
+];

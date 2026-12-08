@@ -28,6 +28,9 @@ All notable changes to Palimpsest are documented here. The format follows
 - The map view: once a world is generated it fills the window, and you can pan (drag or
   arrow keys) and zoom (wheel, double-click, `+` and `-`) over it. A quiet **New world**
   button returns to the start screen.
+- The antique-atlas base map: coasts with water-lines, lakes and rivers drawn as ink linework
+  on mottled parchment. Dense river combs are thinned until you zoom in. The generation screen
+  has a ninth step, "Drawing the map".
 
 ### Fixed
 

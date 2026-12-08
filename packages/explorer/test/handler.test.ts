@@ -38,7 +38,9 @@ describe("worker message handler", () => {
     const last = done[0]!;
     if (last.message.type !== "done") throw new Error("unreachable");
     const geo = last.message.world.geography;
-    expect(last.message.scene).toBeNull();
+    expect(last.message.scene.rivers.length).toBe(
+      last.message.world.geography.hydrology.rivers.length,
+    );
     expect(last.transfer).toContain(geo.elevation.buffer);
     expect(last.transfer).toContain(geo.mesh.x.buffer);
     expect(new Set(last.transfer).size).toBe(last.transfer.length);

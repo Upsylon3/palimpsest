@@ -1,4 +1,5 @@
 import { generateWorld } from "@palimpsest/core";
+import { buildAtlasScene } from "../map/atlas/scene.js";
 import type { FromWorker, ToWorker } from "./protocol.js";
 import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
 import { transferablesOf } from "./transfer.js";
@@ -26,9 +27,9 @@ export function createHandler(post: Post): (message: ToWorker) => void {
           post({ type: "progress", runId, event }, []);
         }
       });
-      // Task 16 builds the atlas scene here; until then the app has none.
-      const scene = null;
-      post({ type: "done", runId, world, scene }, transferablesOf(world));
+      // The ninth step: the screen shows "Drawing the map" once the eight stages are done.
+      const scene = buildAtlasScene(world);
+      post({ type: "done", runId, world, scene }, transferablesOf({ world, scene }));
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       post({ type: "error", runId, message: text }, []);

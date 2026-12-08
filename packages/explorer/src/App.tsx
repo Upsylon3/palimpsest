@@ -1,8 +1,10 @@
 import type { World, WorldSettingsInput } from "@palimpsest/core";
 import { useMemo, useState } from "react";
+import { createPaperPattern } from "./map/atlas/paper.js";
+import { renderTile } from "./map/atlas/render-tile.js";
 import type { AtlasScene } from "./map/atlas/scene.js";
 import { MapView } from "./map/MapView.js";
-import { createStubDrawTile } from "./map/stubTile.js";
+import type { TileKey } from "./map/tiles.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import "./styles/app.css";
@@ -10,7 +12,7 @@ import "./styles/app.css";
 type Screen =
   | { name: "start" }
   | { name: "generating"; input: WorldSettingsInput }
-  | { name: "ready"; world: World; scene: AtlasScene | null };
+  | { name: "ready"; world: World; scene: AtlasScene };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "start" });
@@ -26,17 +28,26 @@ export function App() {
     );
   }
   if (screen.name === "ready") {
-    return <ReadyScreen world={screen.world} onNewWorld={toStart} />;
+    return <ReadyScreen world={screen.world} scene={screen.scene} onNewWorld={toStart} />;
   }
   return <StartScreen onStart={(input) => setScreen({ name: "generating", input })} />;
 }
 
-function ReadyScreen({ world, onNewWorld }: { world: World; onNewWorld: () => void }) {
+function ReadyScreen({
+  world,
+  scene,
+  onNewWorld,
+}: {
+  world: World;
+  scene: AtlasScene;
+  onNewWorld: () => void;
+}) {
   const mesh = world.geography.mesh;
-  const drawTile = useMemo(
-    () => createStubDrawTile(mesh, world.geography.isLand),
-    [mesh, world.geography.isLand],
-  );
+  const drawTile = useMemo(() => {
+    const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
+    return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
+      renderTile(ctx, scene, world, key, paper);
+  }, [scene, world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   return (
     <main className="map-screen">

@@ -15,5 +15,5 @@ export type ToWorker = { type: "generate"; runId: number; input: WorldSettingsIn
 
 export type FromWorker =
   | { type: "progress"; runId: number; event: StageProgress; preview?: PreviewRaster }
-  | { type: "done"; runId: number; world: World; scene: AtlasScene | null }
+  | { type: "done"; runId: number; world: World; scene: AtlasScene }
   | { type: "error"; runId: number; message: string };

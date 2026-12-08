@@ -11,7 +11,7 @@ export class GenerationCancelled extends Error {
 
 export interface GenerationHandle {
   cancel(): void;
-  done: Promise<{ world: World; scene: AtlasScene | null }>;
+  done: Promise<{ world: World; scene: AtlasScene }>;
 }
 
 const defaultWorkerFactory = (): Worker =>
@@ -31,9 +31,9 @@ export function startGeneration(
   const runId = nextRunId++;
   let worker: Worker | null = null;
   let settled = false;
-  let resolve!: (value: { world: World; scene: AtlasScene | null }) => void;
+  let resolve!: (value: { world: World; scene: AtlasScene }) => void;
   let reject!: (reason: Error) => void;
-  const done = new Promise<{ world: World; scene: AtlasScene | null }>((res, rej) => {
+  const done = new Promise<{ world: World; scene: AtlasScene }>((res, rej) => {
     resolve = res;
     reject = rej;
   });
