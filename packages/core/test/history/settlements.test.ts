@@ -92,6 +92,44 @@ describe("founding", () => {
   });
 });
 
+describe("seats and spacing", () => {
+  it("gives every settled province a seat, and every later site quality 0.3 and no living neighbour", () => {
+    for (const world of worlds) {
+      const h = world.society.history;
+      const last = h.snapshots.at(-1)!;
+      const seated = new Set<number>();
+      for (const s of h.settlements) if (last.settlementAlive[s.id] === 1) seated.add(s.province);
+      for (let p = 0; p < last.provincePeople.length; p++) {
+        if (last.provincePeople[p]! >= 0) expect(seated.has(p)).toBe(true);
+      }
+      const mesh = world.geography.mesh;
+      const living = new Map<number, number>();
+      const firstOf = new Set<number>();
+      for (const e of h.events) {
+        if (e.type === "settlement-founded") {
+          const s = h.settlements[e.settlements[0]!]!;
+          const count = [...living.values()].filter((p) => p === s.province).length;
+          if (count > 0) {
+            expect(world.land.siteQuality[s.cell]!).toBeGreaterThanOrEqual(0.3);
+            expect(firstOf.has(s.province)).toBe(true);
+          }
+          firstOf.add(s.province);
+          for (let i = mesh.neighborStart[s.cell]!; i < mesh.neighborStart[s.cell + 1]!; i++) {
+            const nb = h.settlements.find(
+              (o) => living.has(o.id) && o.cell === mesh.neighborList[i],
+            );
+            if (count > 0) expect(nb).toBeUndefined();
+          }
+          living.set(s.id, s.province);
+        }
+        for (const eff of e.effects) {
+          if (eff.kind === "settlement-alive" && !eff.alive) living.delete(eff.settlement);
+        }
+      }
+    }
+  });
+});
+
 describe("abandoning", () => {
   it("never revives an abandoned settlement and records the year", () => {
     for (const world of worlds) {

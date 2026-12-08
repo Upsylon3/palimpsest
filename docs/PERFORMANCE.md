@@ -28,11 +28,11 @@ The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> 
 
 | Stage                                 | standard (perf-1) | deep (perf-1) |
 | ------------------------------------- | ----------------- | ------------- |
-| peoples                               | 119 ms            | 163 ms        |
-| history                               | 131 ms            | 284 ms        |
-| **end to end, with the stages above** | **1 244 ms**      | **4 596 ms**  |
+| peoples                               | 115 ms            | 281 ms        |
+| history                               | 512 ms            | 2 701 ms      |
+| **end to end, with the stages above** | **1 636 ms**      | **7 647 ms**  |
 
-The history takes about a tenth of a standard world's time, far inside the 45 s history budget (90 s end to end), because only about 150 to 400 provinces are ever settled and the systems loop over typed arrays. Later systems (realms, wars) add to it; the budget leaves room for a hundredfold increase. A tiny world's whole generation takes about 0.1 s.
+The history takes about a third of a standard world's time and a third of a deep one's (after the tuning pass, when most of the continents get settled), far inside the 45 s history budget (90 s end to end; 8 min for deep). Later systems (realms, wars) add to it; the budget leaves ample room for them. A tiny world's whole generation takes about 0.1 s.
 
 ## Drawing the map
 

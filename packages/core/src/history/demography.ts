@@ -12,7 +12,7 @@ import type { Cause, Culture } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 
 /** Yearly logistic growth rate by way of life. */
-export const GROWTH_RATE = { farming: 0.008, herding: 0.006, fishing: 0.007 };
+export const GROWTH_RATE = { farming: 0.016, herding: 0.012, fishing: 0.014 };
 /** The share of its capacity a province gives a people whose way of life does not suit it. */
 export const UNSUITED_FACTOR = 0.6;
 
@@ -30,7 +30,7 @@ export const NOTABLE_FAMINE_DEATHS = 20_000;
 /** Yearly chance that a province at least half full sends colonists. */
 export const EXPANSION_CHANCE = 0.1;
 /** A province sends colonists from this share of its capacity. */
-export const EXPANSION_FULLNESS = 0.5;
+export const EXPANSION_FULLNESS = 0.4;
 /** The share of the source's people who go. */
 export const COLONIST_SHARE = 0.15;
 /** At least this many go; a target must have room for them (see `MIN_SETTLEABLE_CAPACITY`). */

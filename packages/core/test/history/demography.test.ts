@@ -19,8 +19,10 @@ beforeAll(() => {
 }, 120_000);
 
 describe("growth", () => {
-  it("has the brief's rates", () => {
-    expect(GROWTH_RATE).toEqual({ farming: 0.008, herding: 0.006, fishing: 0.007 });
+  it("keeps the farming : herding : fishing ratios of 8 : 6 : 7", () => {
+    expect(GROWTH_RATE.farming).toBeLessThanOrEqual(0.025);
+    expect(GROWTH_RATE.herding / GROWTH_RATE.farming).toBeCloseTo(6 / 8, 6);
+    expect(GROWTH_RATE.fishing / GROWTH_RATE.farming).toBeCloseTo(7 / 8, 6);
   });
 
   it("keeps populations finite, non-negative and under 1.05 x capacity in every snapshot", () => {

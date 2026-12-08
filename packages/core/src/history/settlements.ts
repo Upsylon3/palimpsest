@@ -20,8 +20,8 @@ export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };
 export const SETTLEMENT_INTERVAL = 5;
 /** A cell below this site quality is never settled. */
 export const MIN_SITE_QUALITY = 0.3;
-/** No new settlement within this many cells of a living one. */
-export const EXCLUSION_STEPS = 2;
+/** No new settlement next to a living one (within this many cells). */
+export const EXCLUSION_STEPS = 1;
 /** A cell stays a ruin, and cannot be settled again, for this many years. */
 export const RUIN_YEARS = 100;
 /** A province is thinned out when its population is below this share of what its settlements need. */
@@ -88,7 +88,7 @@ function noteHead(index: SiteIndex, people: number, head: string | undefined): v
   heads.add(head);
 }
 
-/** True when a living settlement stands on `cell` or within `EXCLUSION_STEPS` cells of it. */
+/** True when a living settlement stands on `cell` or on a cell next to it (`EXCLUSION_STEPS` = 1). */
 function nearLiving(ctx: SimContext, index: SiteIndex, cell: number): boolean {
   const mesh = ctx.world.geography.mesh;
   const living = (c: number): boolean => {
@@ -97,29 +97,49 @@ function nearLiving(ctx: SimContext, index: SiteIndex, cell: number): boolean {
   };
   if (living(cell)) return true;
   for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
-    const a = mesh.neighborList[i]!;
-    if (living(a)) return true;
-    for (let j = mesh.neighborStart[a]!; j < mesh.neighborStart[a + 1]!; j++) {
-      if (living(mesh.neighborList[j]!)) return true;
-    }
+    if (living(mesh.neighborList[i]!)) return true;
   }
   return false;
 }
 
-/** The best free site of a province: site quality of at least 0.3, no living settlement within 2 cells, no recent ruin. -1 for none. */
-function bestFreeSite(ctx: SimContext, index: SiteIndex, province: number, year: number): number {
+/**
+ * The best free site of a province, -1 for none. An ordinary site has a quality of at least 0.3,
+ * no living settlement on or next to it and no ruin under 100 years old. A seat (the province's
+ * first settlement) takes such a site if there is one, else the best free cell of any quality,
+ * else the best cell without a living settlement on it.
+ */
+function bestFreeSite(
+  ctx: SimContext,
+  index: SiteIndex,
+  province: number,
+  year: number,
+  seat: boolean,
+): number {
   const quality = ctx.world.land.siteQuality;
-  let best = -1;
-  for (const cell of ctx.world.provinces.provinces[province]!.cells) {
-    const q = quality[cell]!;
-    if (q < MIN_SITE_QUALITY) continue;
-    if (best >= 0 && q <= quality[best]!) continue;
+  const cells = ctx.world.provinces.provinces[province]!.cells;
+  const pick = (minQuality: number, free: (cell: number) => boolean): number => {
+    let best = -1;
+    for (const cell of cells) {
+      const q = quality[cell]!;
+      if (q < minQuality || (best >= 0 && q <= quality[best]!)) continue;
+      if (free(cell)) best = cell;
+    }
+    return best;
+  };
+  const noRuin = (cell: number): boolean => {
     const ruined = index.ruined[cell]!;
-    if (ruined >= 0 && year - ruined < RUIN_YEARS) continue;
-    if (nearLiving(ctx, index, cell)) continue;
-    best = cell;
-  }
-  return best;
+    return ruined < 0 || year - ruined >= RUIN_YEARS;
+  };
+  const free = (cell: number): boolean => noRuin(cell) && !nearLiving(ctx, index, cell);
+  let best = pick(MIN_SITE_QUALITY, free);
+  if (best >= 0 || !seat) return best;
+  best = pick(0, free);
+  if (best >= 0) return best;
+  const onLiving = (c: number): boolean => {
+    const id = index.occupant[c]!;
+    return id >= 0 && ctx.state.settlementAlive[id] === 1;
+  };
+  return pick(0, (cell) => !onLiving(cell));
 }
 
 const conceptsOf = (kind: Concept["kind"], tags: readonly string[]): Concept[] =>
@@ -225,7 +245,7 @@ export function foundSettlement(
   const people = state.provincePeople[province]!;
   if (people < 0) return -1;
   const index = siteIndex(ctx);
-  const cell = bestFreeSite(ctx, index, province, year);
+  const cell = bestFreeSite(ctx, index, province, year, index.living[province]!.length === 0);
   if (cell < 0) return -1;
 
   const language = society.languages[society.peoples[people]!.languageId]!;

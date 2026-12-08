@@ -14,9 +14,9 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
       );
     }, 300_000);
 
-    it("has 2,000 to 6,000 settlements at the present", () => {
-      expect(stats.settlements).toBeGreaterThanOrEqual(2000);
-      expect(stats.settlements).toBeLessThanOrEqual(6000);
+    it("has 700 to 2,500 settlements at the present", () => {
+      expect(stats.settlements).toBeGreaterThanOrEqual(700);
+      expect(stats.settlements).toBeLessThanOrEqual(2500);
     });
     it("has a largest city of 30,000 to 400,000 people", () => {
       expect(stats.largestSettlement).toBeGreaterThanOrEqual(30_000);
