@@ -8,6 +8,7 @@
  * - `animal`: creatures (nouns)
  * - `people`: words for a group of people (nouns)
  * - `place`: things people build or settle: fort, hall, home, hearth (nouns)
+ * - `ruler`: those who rule (nouns)
  * - `colour`: colours and metals (adjectives)
  * - `quality`: size, age, feel and character (adjectives)
  * - `direction`: compass and distance words (adjectives)
@@ -25,6 +26,12 @@ const nouns = (tag: string, ids: string): Concept[] =>
 const adjectives = (tag: string, ids: string): Concept[] =>
   ids.split(" ").map((id) => ({ id, gloss: id, kind: "adjective", tags: [tag] }));
 
+/**
+ * Every concept, in the order a language draws its roots. Append-only: a concept inserted in
+ * the middle would shift every later root draw and reshuffle every lexicon, so new concepts go
+ * at the end.
+ */
+// prettier-ignore
 export const CONCEPTS: readonly Concept[] = [
   ...nouns("water", "ford river harbour bay lake sea spring marsh stream pool brook falls shore fen tide"),
   ...nouns("water landform", "island coast"),
@@ -37,6 +44,9 @@ export const CONCEPTS: readonly Concept[] = [
   ...adjectives("colour", "white black red green grey golden blue brown yellow pale dark silver"),
   ...adjectives("quality", "high low old new great little deep long fair swift still cold warm bright broad narrow sacred lost wild hidden lonely bitter sweet"),
   ...adjectives("direction", "north south east west far near"),
+  // Added later, so at the end.
+  ...nouns("ruler", "king"),
+  ...adjectives("colour", "iron"),
 ];
 
 const BY_ID: ReadonlyMap<string, Concept> = new Map(CONCEPTS.map((c) => [c.id, c]));

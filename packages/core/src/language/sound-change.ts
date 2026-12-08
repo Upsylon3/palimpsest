@@ -3,7 +3,17 @@ import type { Language } from "./lexicon";
 import type { Morphology } from "./morphology";
 import { CONSONANT_POOL, VOWEL_SYSTEMS } from "./phonology";
 import type { Phonology } from "./phonology";
-import { SPELLINGS } from "./orthography";
+import { SPELLINGS, spell } from "./orthography";
+import {
+  consonantSkeleton,
+  isCoda,
+  isOnset,
+  lettersReadable,
+  runsReadable,
+  split,
+  startReadable,
+  wordReadable,
+} from "./readability";
 
 /** Where in a word a change happens. */
 export type SoundContext =
@@ -137,7 +147,12 @@ function vowelSet(vowels: readonly string[]): Set<string> {
   return new Set([...vowels, ...VOWEL_SYMBOLS]);
 }
 
-function applies(seq: readonly string[], i: number, ctx: SoundContext, isVowel: Set<string>): boolean {
+function applies(
+  seq: readonly string[],
+  i: number,
+  ctx: SoundContext,
+  isVowel: Set<string>,
+): boolean {
   const prev = i > 0 ? seq[i - 1] : undefined;
   const next = i < seq.length - 1 ? seq[i + 1] : undefined;
   switch (ctx) {
@@ -154,8 +169,21 @@ function applies(seq: readonly string[], i: number, ctx: SoundContext, isVowel: 
     case "after-nasal":
       return prev !== undefined && NASAL.has(prev);
     case "in-cluster":
-      return (prev !== undefined && !isVowel.has(prev)) || (next !== undefined && !isVowel.has(next));
+      return (
+        (prev !== undefined && !isVowel.has(prev)) || (next !== undefined && !isVowel.has(next))
+      );
   }
+}
+
+/** One change applied regularly: every match in the word as it stood before the change. */
+function applyChange(seq: readonly string[], ch: SoundChange, isVowel: Set<string>): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < seq.length; i++) {
+    if (seq[i] === ch.from && applies(seq, i, ch.context, isVowel)) {
+      if (ch.to !== "") out.push(ch.to);
+    } else out.push(seq[i]!);
+  }
+  return out;
 }
 
 /**
@@ -169,16 +197,18 @@ export function applySoundChanges(
 ): string[] {
   const isVowel = vowelSet(vowels);
   let seq = phonemes.slice();
-  for (const ch of changes) {
-    const out: string[] = [];
-    for (let i = 0; i < seq.length; i++) {
-      if (seq[i] === ch.from && applies(seq, i, ch.context, isVowel)) {
-        if (ch.to !== "") out.push(ch.to);
-      } else out.push(seq[i]!);
-    }
-    seq = out;
-  }
+  for (const ch of changes) seq = applyChange(seq, ch, isVowel);
   return seq;
+}
+
+/**
+ * What a root becomes under each change of SOUND_CHANGE_LIBRARY on its own, in library order
+ * (phonemes joined by "+"). Two roots of one language with the same image under some change
+ * would merge in a daughter that took it.
+ */
+export function libraryImages(root: readonly string[], vowels: readonly string[]): string[] {
+  const isVowel = vowelSet(vowels);
+  return SOUND_CHANGE_LIBRARY.map((ch) => applyChange(root, ch, isVowel).join("+"));
 }
 
 /** Levenshtein distance over phoneme sequences, divided by the longer length (0 when both are empty). */
@@ -197,8 +227,6 @@ export function normalisedDistance(a: readonly string[], b: readonly string[]): 
   return prev[b.length]! / longer;
 }
 
-const split = (s: string): string[] => (s === "" ? [] : s.split("+"));
-
 /** Mean normalised distance between two languages' roots, over the concepts both have. */
 export function lexiconDistance(a: Language, b: Language): number {
   let total = 0;
@@ -210,46 +238,6 @@ export function lexiconDistance(a: Language, b: Language): number {
     n++;
   }
   return n === 0 ? 0 : total / n;
-}
-
-/** A word is readable: a consonant and a vowel, at most 2 vowels or 3 consonants in a row, no "w" or "kw" before "u". */
-function readable(word: readonly string[], isConsonant: (ph: string) => boolean): boolean {
-  let vowelRun = 0;
-  let consonantRun = 0;
-  let hasConsonant = false;
-  let hasVowel = false;
-  for (let i = 0; i < word.length; i++) {
-    const ph = word[i]!;
-    if (isConsonant(ph)) {
-      hasConsonant = true;
-      vowelRun = 0;
-      if (++consonantRun > 3) return false;
-      if ((ph === "w" || ph === "kw") && word[i + 1] === "u") return false;
-    } else {
-      hasVowel = true;
-      consonantRun = 0;
-      if (++vowelRun > 2) return false;
-    }
-  }
-  return hasConsonant && hasVowel;
-}
-
-/** A piece (linker, suffix) only needs to avoid long runs. */
-function pieceReadable(piece: readonly string[], isConsonant: (ph: string) => boolean): boolean {
-  let vowelRun = 0;
-  let consonantRun = 0;
-  for (let i = 0; i < piece.length; i++) {
-    const ph = piece[i]!;
-    if (isConsonant(ph)) {
-      vowelRun = 0;
-      if (++consonantRun > 3) return false;
-      if ((ph === "w" || ph === "kw") && piece[i + 1] === "u") return false;
-    } else {
-      consonantRun = 0;
-      if (++vowelRun > 2) return false;
-    }
-  }
-  return true;
 }
 
 const CONSONANT_SET = new Set(CONSONANT_POOL);
@@ -275,13 +263,13 @@ function startTrial(parent: Language, pieces: readonly string[][]): Trial {
 
 /** The trial after one more change, applied to the words as the trial left them. */
 function extend(parent: Language, t: Trial, change: SoundChange): Trial {
-  const vowels = parent.phonology.vowels;
+  const isVowel = vowelSet(parent.phonology.vowels);
   const roots = new Map<string, string[]>();
-  for (const [id, root] of t.roots) roots.set(id, applySoundChanges(root, [change], vowels));
+  for (const [id, root] of t.roots) roots.set(id, applyChange(root, change, isVowel));
   return {
     changes: [...t.changes, change],
     roots,
-    pieces: t.pieces.map((p) => applySoundChanges(p, [change], vowels)),
+    pieces: t.pieces.map((p) => applyChange(p, change, isVowel)),
   };
 }
 
@@ -289,18 +277,69 @@ function morphologyPieces(m: Morphology): string[][] {
   return [split(m.linker), split(m.peopleSuffix), ...m.placeSuffixes.map(split)];
 }
 
-/** Every root readable and unique, every suffix kept non-empty and distinct. */
-function trialValid(t: Trial): boolean {
+/** The phonemes a trial's roots and pieces use: consonants in pool order, then vowels. */
+function usedPhonemes(t: Trial): { consonants: string[]; vowels: string[] } {
+  const used = new Set<string>();
+  for (const root of t.roots.values()) for (const ph of root) used.add(ph);
+  for (const piece of t.pieces) for (const ph of piece) used.add(ph);
+  return {
+    consonants: CONSONANT_POOL.filter((ph) => used.has(ph)),
+    vowels: VOWEL_SYMBOLS.filter((ph) => used.has(ph)),
+  };
+}
+
+/**
+ * How the daughter writes its phonemes (`used`, in pool order): the parent's spelling, or for a
+ * phoneme new to the daughter the first SPELLINGS alternative that no other phoneme it uses
+ * already writes (the default if all are taken).
+ */
+function daughterSpelling(parent: Language, used: readonly string[]): Record<string, string> {
+  const spelling: Record<string, string> = {};
+  const taken = new Set<string>();
+  const fresh: string[] = [];
+  for (const ph of used) {
+    const old = parent.orthography.spelling[ph];
+    if (old !== undefined) {
+      spelling[ph] = old;
+      taken.add(old);
+    } else fresh.push(ph);
+  }
+  for (const ph of fresh) {
+    const alts = SPELLINGS[ph]!;
+    const pick = alts.find((a) => !taken.has(a)) ?? alts[0]!;
+    spelling[ph] = pick;
+    taken.add(pick);
+  }
+  return spelling;
+}
+
+/**
+ * Every root readable (`wordReadable`, so its onsets are allowed) and unique; every suffix kept
+ * non-empty and distinct, the place suffixes with distinct consonants; every piece
+ * `runsReadable`; and every root and piece, spelled alone as the daughter would spell it,
+ * `lettersReadable` (roots also `startReadable`).
+ */
+function trialValid(parent: Language, t: Trial): boolean {
   const seen = new Set<string>();
   for (const root of t.roots.values()) {
-    if (!readable(root, isConsonant)) return false;
+    if (!wordReadable(root, isConsonant)) return false;
     const key = root.join("+");
     if (seen.has(key)) return false;
     seen.add(key);
   }
   const suffixes = t.pieces.slice(1).map((p) => p.join("+"));
   if (suffixes.some((s) => s === "") || new Set(suffixes).size !== suffixes.length) return false;
-  return t.pieces.every((p) => pieceReadable(p, isConsonant));
+  const places = t.pieces.slice(2).map((p) => consonantSkeleton(p, isConsonant));
+  if (new Set(places).size !== places.length) return false;
+  if (!t.pieces.every((p) => runsReadable(p, isConsonant))) return false;
+
+  const { consonants, vowels } = usedPhonemes(t);
+  const o = { spelling: daughterSpelling(parent, [...consonants, ...vowels]) };
+  for (const root of t.roots.values()) {
+    const letters = spell(root, o);
+    if (!lettersReadable(letters) || !startReadable(letters)) return false;
+  }
+  return t.pieces.every((p) => lettersReadable(spell(p, o)));
 }
 
 function trialDistance(parent: Language, t: Trial): number {
@@ -319,14 +358,14 @@ function changedRoots(before: Trial, after: Trial): number {
 }
 
 /**
- * Derives a daughter language. Draws 2 to 4 changes from SOUND_CHANGE_LIBRARY,
- * each weighted by the square of how many roots it alters (more if the daughter is still too close, up to 4), and keeps a change only if it
- * alters at least one root and leaves every root readable and unique and every
- * suffix non-empty. Up to 40 whole draws are tried for a mean root distance in
- * [0.1, 0.5]; if none lands there the nearest is used. The daughter's
- * inventory is the phonemes its lexicon and word pieces use; a phoneme the
- * parent did not have is spelled with the first SPELLINGS alternative no other
- * phoneme uses (the default if all are taken).
+ * Derives a daughter language. Draws 2 to 4 changes from SOUND_CHANGE_LIBRARY (more if the
+ * daughter is still too close, up to 4), each weighted by the square of how many roots it
+ * alters, and keeps a change only if it alters at least one root and the trial stays valid
+ * (`trialValid`: readable and unique roots with allowed onsets, readable pieces, distinct
+ * suffixes, and readable spelling). Up to 40 whole draws are tried for a mean root distance in
+ * [0.1, 0.5]; if none lands there the nearest is used. The daughter's inventory is the
+ * phonemes its lexicon and word pieces use; a phoneme the parent did not have is spelled with
+ * the first SPELLINGS alternative no other phoneme uses (the default if all are taken).
  */
 export function deriveLanguage(parent: Language, id: number, born: number, rng: Prng): Language {
   const base = morphologyPieces(parent.morphology);
@@ -344,7 +383,7 @@ export function deriveLanguage(parent: Language, id: number, born: number, rng: 
         if (trial.changes.includes(change)) continue;
         const next = extend(parent, trial, change);
         const n = changedRoots(trial, next);
-        if (n > 0 && trialValid(next)) options.push({ trial: next, weight: n * n });
+        if (n > 0 && trialValid(parent, next)) options.push({ trial: next, weight: n * n });
       }
       if (options.length === 0) break;
       trial = options[rng.weightedIndex(options.map((o) => o.weight))]!.trial;
@@ -374,13 +413,8 @@ function assemble(parent: Language, id: number, born: number, t: Trial): Languag
     placeSuffixes,
   };
 
-  const used = new Set<string>();
-  for (const root of t.roots.values()) for (const ph of root) used.add(ph);
-  for (const piece of t.pieces) for (const ph of piece) used.add(ph);
-  const consonants = CONSONANT_POOL.filter((ph) => used.has(ph));
-  const vowels = VOWEL_SYMBOLS.filter((ph) => used.has(ph));
-
-  const { onsets, codas } = clustersOf(t, parent.phonology);
+  const { consonants, vowels } = usedPhonemes(t);
+  const { onsets, codas } = clustersOf(t);
   const phonology: Phonology = {
     consonants,
     vowels,
@@ -389,23 +423,7 @@ function assemble(parent: Language, id: number, born: number, t: Trial): Languag
     codas,
     rootSyllables: [parent.phonology.rootSyllables[0], parent.phonology.rootSyllables[1]],
   };
-
-  const spelling: Record<string, string> = {};
-  const taken = new Set<string>();
-  const fresh: string[] = [];
-  for (const ph of [...consonants, ...vowels]) {
-    const old = parent.orthography.spelling[ph];
-    if (old !== undefined) {
-      spelling[ph] = old;
-      taken.add(old);
-    } else fresh.push(ph);
-  }
-  for (const ph of fresh) {
-    const alts = SPELLINGS[ph]!;
-    const pick = alts.find((a) => !taken.has(a)) ?? alts[0]!;
-    spelling[ph] = pick;
-    taken.add(pick);
-  }
+  const spelling = daughterSpelling(parent, [...consonants, ...vowels]);
 
   return {
     id,
@@ -421,13 +439,11 @@ function assemble(parent: Language, id: number, born: number, t: Trial): Languag
 }
 
 /**
- * The onsets and codas the daughter's roots use. A word's first consonant run is
- * an onset and its last a coda; a run between vowels gives its longest end that
- * the parent allowed as an onset to the next syllable and the rest to the last.
+ * The onsets and codas the daughter's roots use. A word's first consonant run is an onset and
+ * its last a coda; a run between vowels is split where the onset (the end of the run) is as
+ * long as possible while both parts are allowed (`isOnset`, `isCoda`).
  */
-function clustersOf(t: Trial, parent: Phonology): { onsets: string[]; codas: string[] } {
-  const allowed = new Set(parent.onsets.filter((o) => o !== ""));
-  for (const ph of CONSONANT_POOL) allowed.add(ph);
+function clustersOf(t: Trial): { onsets: string[]; codas: string[] } {
   const onsets = new Set<string>([""]);
   const codas = new Set<string>([""]);
   for (const root of t.roots.values()) {
@@ -444,14 +460,9 @@ function clustersOf(t: Trial, parent: Phonology): { onsets: string[]; codas: str
       else if (j === root.length) codas.add(run.join("+"));
       else {
         let cut = 0;
-        for (let size = Math.min(2, run.length); size >= 1; size--) {
-          if (allowed.has(run.slice(run.length - size).join("+"))) {
-            cut = run.length - size;
-            break;
-          }
-        }
+        while (cut < run.length && !(isCoda(run.slice(0, cut)) && isOnset(run.slice(cut)))) cut++;
         if (cut > 0) codas.add(run.slice(0, cut).join("+"));
-        onsets.add(run.slice(cut).join("+"));
+        if (cut < run.length) onsets.add(run.slice(cut).join("+"));
       }
       i = j;
     }

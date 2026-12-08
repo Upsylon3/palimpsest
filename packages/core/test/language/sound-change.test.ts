@@ -11,11 +11,31 @@ import {
   normalisedDistance,
 } from "../../src/language/sound-change";
 import type { SoundChange } from "../../src/language/sound-change";
+import type { Language } from "../../src/language/lexicon";
 
 const V = ["a", "e", "i", "o", "u"];
 const founder = (i: number) => generateLanguage(i, 0, createStreams(`sc-${i}`)("language"));
-const daughter = (i: number) => deriveLanguage(founder(i), 100 + i, 300, createStreams(`sc-d-${i}`)("language"));
+const daughter = (i: number) =>
+  deriveLanguage(founder(i), 100 + i, 300, createStreams(`sc-d-${i}`)("language"));
 const split = (s: string): string[] => (s === "" ? [] : s.split("+"));
+// Onsets of two or three consonants a root may start with (the readable-onset table).
+// prettier-ignore
+const ONSETS = new Set([
+  "pl", "pr", "bl", "br", "tr", "dr", "kl", "kr", "gl", "gr", "fr", "thr", "shr", "fl",
+  "sp", "st", "sk", "sm", "sn", "sl", "sw", "tw", "dw", "kw", "gw",
+  "spl", "spr", "str", "skl", "skr", "stw", "skw",
+]);
+/** True if letters break a letter rule: 3 vowels, 4 consonants, quu, a cluster w before u, or a doubled h j q v w x y. */
+const badLetters = (w: string): boolean => {
+  const t = w.toLowerCase();
+  const noQu = t.replace(/q[uúü]/g, "q");
+  return (
+    /[aeiouáéíóúâêôäëöü]{3}/.test(noQu) ||
+    /[^aeiouyáéíóúâêôäëöü' ]{4}/.test(noQu) ||
+    /q[uúü][uúü]|[stdkcg]w[uúü]/.test(t) ||
+    /([hjqvwxy])\1/.test(t)
+  );
+};
 
 describe("applySoundChanges", () => {
   const p: SoundChange = { from: "p", to: "f", context: "intervocalic" };
@@ -31,7 +51,12 @@ describe("applySoundChanges", () => {
       applySoundChanges(w, [{ from, to, context }], V);
     expect(run("t", "s", "initial", ["t", "a", "t"])).toEqual(["s", "a", "t"]);
     expect(run("t", "s", "final", ["t", "a", "t"])).toEqual(["t", "a", "s"]);
-    expect(run("k", "ch", "before-front-vowel", ["k", "i", "k", "a"])).toEqual(["ch", "i", "k", "a"]);
+    expect(run("k", "ch", "before-front-vowel", ["k", "i", "k", "a"])).toEqual([
+      "ch",
+      "i",
+      "k",
+      "a",
+    ]);
     expect(run("t", "d", "after-nasal", ["n", "t", "a", "t"])).toEqual(["n", "d", "a", "t"]);
     expect(run("r", "l", "in-cluster", ["t", "r", "a", "r"])).toEqual(["t", "l", "a", "r"]);
     expect(run("h", "", "intervocalic", ["a", "h", "a", "h"])).toEqual(["a", "a", "h"]);
@@ -92,7 +117,9 @@ describe("deriveLanguage", () => {
     const parent = founder(2);
     const d = daughter(2);
     for (const [id, root] of Object.entries(parent.lexicon)) {
-      expect(d.lexicon[id]).toBe(applySoundChanges(split(root), d.changes, parent.phonology.vowels).join("+"));
+      expect(d.lexicon[id]).toBe(
+        applySoundChanges(split(root), d.changes, parent.phonology.vowels).join("+"),
+      );
     }
   });
 
@@ -116,21 +143,53 @@ describe("deriveLanguage", () => {
           } else {
             cr++;
             vr = 0;
-            if (ph === "w" || ph === "kw") expect(w[k + 1]).not.toBe("u");
+            // No u after kw or after a w that ends a cluster; a single w before u is fine.
+            const cluster = ph === "w" && ["s", "t", "d", "k", "g"].includes(w[k - 1] ?? "");
+            if (ph === "kw" || cluster) expect(w[k + 1], root).not.toBe("u");
           }
           expect(vr).toBeLessThanOrEqual(2);
           expect(cr).toBeLessThanOrEqual(3);
         }
         expect(w.some((x) => cons.has(x))).toBe(true);
-        expect(spell(w, d.orthography).length).toBeGreaterThan(0);
+        const letters = spell(w, d.orthography);
+        expect(letters.length).toBeGreaterThan(0);
+        expect(badLetters(letters), `${i} ${letters}`).toBe(false);
+        const first = w.slice(
+          0,
+          w.findIndex((x) => vows.has(x)),
+        );
+        if (first.length >= 2) expect(ONSETS.has(first.join("")), `${i} ${root}`).toBe(true);
+        if (first.length === 1) expect(first[0], `${i} ${root}`).not.toBe("ng");
       }
-      for (const piece of [d.morphology.linker, d.morphology.peopleSuffix, ...d.morphology.placeSuffixes]) {
+      for (const piece of [
+        d.morphology.linker,
+        d.morphology.peopleSuffix,
+        ...d.morphology.placeSuffixes,
+      ]) {
         for (const ph of split(piece)) expect(cons.has(ph) || vows.has(ph)).toBe(true);
       }
       expect(d.morphology.placeSuffixes.every((s) => s !== "")).toBe(true);
+      const skeletons = d.morphology.placeSuffixes.map((s) =>
+        split(s)
+          .filter((ph) => cons.has(ph))
+          .join("+"),
+      );
+      expect(new Set(skeletons).size, `${i} ${skeletons.join(" ")}`).toBe(skeletons.length);
+      for (const piece of [d.morphology.peopleSuffix, ...d.morphology.placeSuffixes]) {
+        expect(badLetters(spell(split(piece), d.orthography)), `${i} ${piece}`).toBe(false);
+      }
       expect(d.phonology.onsets).toContain("");
       expect(d.phonology.codas).toContain("");
     }
+  });
+
+  it("lets a daughter keep a single w before u", () => {
+    // makeRoot allows "wu" at the start or after a vowel; sound change must not force it out.
+    const wu = (l: Language) =>
+      Object.values(l.lexicon).filter((r) => /(^|[aeiou]\+)w\+u/.test(r)).length;
+    let kept = 0;
+    for (let i = 0; i < 40; i++) if (wu(founder(i)) > 0 && wu(daughter(i)) > 0) kept++;
+    expect(kept).toBeGreaterThan(0);
   });
 
   it("spells phonemes new to the daughter with an unused alternative where there is one", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createStreams } from "../../src/rng/streams";
 import {
+  ADJECTIVE_SYLLABLES,
   CONSONANT_POOL,
   VOWEL_SYSTEMS,
   generatePhonology,
@@ -18,7 +19,12 @@ function language(i: number) {
   return { rng, p, o };
 }
 
-function isValidRoot(root: string[], consonants: Set<string>, onsets: Set<string>, codas: Set<string>): boolean {
+function isValidRoot(
+  root: string[],
+  consonants: Set<string>,
+  onsets: Set<string>,
+  codas: Set<string>,
+): boolean {
   const runs: string[][] = [[]];
   for (const ph of root) {
     if (consonants.has(ph)) runs[runs.length - 1]!.push(ph);
@@ -133,8 +139,31 @@ describe("makeRoot and spell", () => {
 
 describe("readable onsets", () => {
   const ALLOWED = new Set([
-    "pl", "pr", "bl", "br", "tr", "dr", "kl", "kr", "gl", "gr", "fr", "thr", "shr", "fl",
-    "sp", "st", "sk", "sm", "sn", "sl", "sw", "tw", "dw", "kw", "gw",
+    "pl",
+    "pr",
+    "bl",
+    "br",
+    "tr",
+    "dr",
+    "kl",
+    "kr",
+    "gl",
+    "gr",
+    "fr",
+    "thr",
+    "shr",
+    "fl",
+    "sp",
+    "st",
+    "sk",
+    "sm",
+    "sn",
+    "sl",
+    "sw",
+    "tw",
+    "dw",
+    "kw",
+    "gw",
   ]);
   const flat = (onset: string): string => onset.split("+").join("");
 
@@ -181,17 +210,41 @@ describe("readable onsets", () => {
 
 describe("readable codas and joins", () => {
   const CODAS = new Set([
-    "n+t", "n+d", "n+k", "m+p", "l+t", "l+d", "l+k", "l+p", "l+f", "l+m", "l+s",
-    "r+t", "r+d", "r+k", "r+n", "r+m", "r+s", "s+t", "s+k", "s+p", "f+t", "k+t", "k+s",
+    "n+t",
+    "n+d",
+    "n+k",
+    "m+p",
+    "l+t",
+    "l+d",
+    "l+k",
+    "l+p",
+    "l+f",
+    "l+m",
+    "l+s",
+    "r+t",
+    "r+d",
+    "r+k",
+    "r+n",
+    "r+m",
+    "r+s",
+    "s+t",
+    "s+k",
+    "s+p",
+    "f+t",
+    "k+t",
+    "k+s",
   ]);
 
-  it("allows only readable codas, and never h or w alone", () => {
+  it("allows only readable codas, and never h, w, kw, ny, y, zh, gh or dh alone", () => {
     for (let i = 0; i < 50; i++) {
       const { p } = language(i);
       for (const coda of p.codas) {
         if (coda === "") continue;
         if (coda.includes("+")) expect(CODAS.has(coda), `lang-${i}: ${coda}`).toBe(true);
-        else expect(["h", "w", "kw"], `lang-${i}: ${coda}`).not.toContain(coda);
+        else
+          expect(["h", "w", "kw", "ny", "y", "zh", "gh", "dh"], `lang-${i}: ${coda}`).not.toContain(
+            coda,
+          );
       }
     }
   });
@@ -225,12 +278,34 @@ describe("thin roots", () => {
       for (let k = 0; k < 1000; k++) {
         const root = makeRoot(p, rng);
         const label = `lang-${i}: ${root.join("+")}`;
-        expect(root.some((ph) => cons.has(ph)), label).toBe(true);
+        expect(
+          root.some((ph) => cons.has(ph)),
+          label,
+        ).toBe(true);
         let run = 0;
         for (const ph of root) {
           run = cons.has(ph) ? 0 : run + 1;
           expect(run, label).toBeLessThanOrEqual(2);
         }
+      }
+    }
+  });
+});
+
+describe("root length", () => {
+  it("draws roots of 1 or 2 syllables, and adjective roots of one", () => {
+    expect(ADJECTIVE_SYLLABLES).toEqual([1, 1]);
+    for (let i = 0; i < 20; i++) {
+      const { p, rng } = language(i);
+      expect(p.rootSyllables[0]).toBeGreaterThanOrEqual(1);
+      expect(p.rootSyllables[1]).toBeLessThanOrEqual(2);
+      const vowels = new Set(p.vowels);
+      // A vowel phoneme starts a syllable nucleus unless it follows another vowel.
+      const nuclei = (root: string[]) =>
+        root.filter((ph, k) => vowels.has(ph) && !vowels.has(root[k - 1] ?? "")).length;
+      for (let k = 0; k < 200; k++) {
+        expect(nuclei(makeRoot(p, rng, ADJECTIVE_SYLLABLES))).toBe(1);
+        expect(nuclei(makeRoot(p, rng))).toBeLessThanOrEqual(2);
       }
     }
   });

@@ -1,4 +1,5 @@
 import type { Prng } from "../rng/prng";
+import { CODA_PAIRS, NO_CODA, ONSET_PAIRS, W_CLUSTER, wordReadable } from "./readability";
 
 /** A language's sound inventory and the shapes its words can take. Plain data. */
 export interface Phonology {
@@ -12,7 +13,7 @@ export interface Phonology {
   onsets: string[];
   /** Allowed syllable-final clusters, phonemes joined by "+". "" is allowed. */
   codas: string[];
-  /** Fewest and most syllables of a root. */
+  /** Fewest and most syllables of a noun's root (at most 2); adjectives take one syllable. */
   rootSyllables: [number, number];
 }
 
@@ -79,29 +80,6 @@ const OPTIONAL_PATTERNS: readonly (readonly [string, number])[] = [
   ["CCVC", 0.15],
 ];
 
-/** Two-consonant onsets a language may use: only clusters an English reader can say. */
-const ONSET_CLUSTERS: readonly string[] = [
-  ...["pl", "pr", "bl", "br", "tr", "dr", "kl", "kr", "gl", "gr"].map((c) => `${c[0]}+${c[1]}`),
-  "f+r",
-  "th+r",
-  "sh+r",
-  "f+l",
-  ...["p", "t", "k", "m", "n", "l", "w"].map((c) => `s+${c}`),
-  "t+w",
-  "d+w",
-  "k+w",
-  "g+w",
-];
-
-/** Two-consonant codas a language may use: only clusters an English reader can say. */
-const CODA_CLUSTERS: readonly string[] = [
-  "n+t", "n+d", "n+k", "m+p", "l+t", "l+d", "l+k", "l+p", "l+f", "l+m", "l+s",
-  "r+t", "r+d", "r+k", "r+n", "r+m", "r+s", "s+t", "s+k", "s+p", "f+t", "k+t", "k+s",
-];
-
-/** Consonants that never end a syllable on their own ("qu" would meet a following "u"). */
-const NO_CODA = new Set(["h", "w", "kw"]);
-
 /** Most consonant phonemes where one syllable's coda meets the next one's onset. */
 const MAX_JOIN = 3;
 
@@ -139,10 +117,10 @@ export function generatePhonology(rng: Prng): Phonology {
 
   // Clusters.
   const singleOnsets = consonants.filter((c) => c !== "ng");
-  const onsets2 = clusters(ONSET_CLUSTERS, have, 0.6, rng);
+  const onsets2 = clusters(ONSET_PAIRS, have, 0.6, rng);
   const codaSingles = consonants.filter((c) => !NO_CODA.has(c) && rng.chance(0.55));
   if (codaSingles.length === 0) codaSingles.push(consonants.find((c) => !NO_CODA.has(c))!);
-  const codas2 = clusters(CODA_CLUSTERS, have, 0.5, rng);
+  const codas2 = clusters(CODA_PAIRS, have, 0.5, rng);
   const onsets = ["", ...singleOnsets, ...onsets2];
   const codas = ["", ...codaSingles, ...codas2];
 
@@ -157,13 +135,12 @@ export function generatePhonology(rng: Prng): Phonology {
     syllables.push({ pattern, weight: rng.int(1, 4) });
   }
 
+  // Nouns take at most two syllables, so an adjective, noun and suffix fit in 14 letters.
   const shapes: [number, number][] = [
     [1, 2],
-    [1, 3],
     [2, 2],
-    [2, 3],
   ];
-  const rootSyllables = shapes[rng.weightedIndex([2, 3, 3, 2])]!;
+  const rootSyllables = shapes[rng.weightedIndex([3, 2])]!;
 
   return { consonants, vowels, syllables, onsets, codas, rootSyllables };
 }
@@ -175,33 +152,35 @@ function symbolLength(phonemes: readonly string[]): number {
   return n;
 }
 
-/** Builds one random word root as phonemes, short enough to spell in at most 10 letters. */
-export function makeRoot(p: Phonology, rng: Prng): string[] {
+/** Syllables of an adjective's root: one, so a compound name stays short. */
+export const ADJECTIVE_SYLLABLES: readonly [number, number] = [1, 1];
+
+/**
+ * Builds one random word root as phonemes, with `syllables` syllables (default: the noun range
+ * `p.rootSyllables`), short enough to spell in at most 10 letters and readable by
+ * `wordReadable` (readability.ts).
+ */
+export function makeRoot(
+  p: Phonology,
+  rng: Prng,
+  syllables: readonly [number, number] = p.rootSyllables,
+): string[] {
   const patternWeights = p.syllables.map((s) => s.weight);
   const vowelWeights = p.vowels.map((_, i) => p.vowels.length - i + 1);
   const cons = new Set(p.consonants);
+  const isConsonant = (ph: string): boolean => cons.has(ph);
   const bySize = (clusters: string[], size: number): string[] =>
     clusters.filter((c) => (c === "" ? 0 : c.split("+").length) === size);
   const onsetBySize = [1, 2].map((n) => bySize(p.onsets, n));
   const codaBySize = [1, 2].map((n) => bySize(p.codas, n));
 
-  // A root needs a consonant and never more than two vowels in a row.
-  const readable = (root: string[]): boolean => {
-    let vowelRun = 0;
-    let hasConsonant = false;
-    for (const ph of root) {
-      if (cons.has(ph)) {
-        hasConsonant = true;
-        vowelRun = 0;
-      } else if (++vowelRun > 2) return false;
-    }
-    return hasConsonant && root.length >= 2 && symbolLength(root) <= 10;
-  };
+  const readable = (root: string[]): boolean =>
+    root.length >= 2 && symbolLength(root) <= 10 && wordReadable(root, isConsonant);
 
   // Plain tries first; later tries force a single-consonant onset onto every onsetless syllable.
   for (let attempt = 0; attempt < 60; attempt++) {
     const force = attempt >= 30;
-    const n = rng.int(p.rootSyllables[0], p.rootSyllables[1]);
+    const n = rng.int(syllables[0], syllables[1]);
     const root: string[] = [];
     for (let s = 0; s < n; s++) {
       const pattern = p.syllables[rng.weightedIndex(patternWeights)]!.pattern;
@@ -211,23 +190,30 @@ export function makeRoot(p: Phonology, rng: Prng): string[] {
       if (lead > 0) {
         let codaLen = 0;
         while (codaLen < root.length && cons.has(root[root.length - 1 - codaLen]!)) codaLen++;
-        // The join with the previous coda may hold at most MAX_JOIN consonants.
-        let size = lead;
-        let fits = onsetBySize[size - 1]!;
-        if (codaLen + size > MAX_JOIN) {
-          size = MAX_JOIN - codaLen;
-          fits = onsetBySize[size - 1]!;
+        // The join with the previous coda may hold at most MAX_JOIN consonants. A derived
+        // language may lack clusters of a size its syllable patterns name: take a smaller one.
+        let size = Math.min(lead, MAX_JOIN - codaLen, 2);
+        while (size > 0 && onsetBySize[size - 1]!.length === 0) size--;
+        if (size > 0) {
+          const onset = rng.pick(onsetBySize[size - 1]!);
+          const before = root[root.length - 1];
+          root.push(...onset.split("+"));
+          // "qu", "sw", "tw" and the like are never followed by a "u" sound, even across a join.
+          afterW =
+            onset === "kw" ||
+            onset.endsWith("+w") ||
+            (onset === "w" && before !== undefined && W_CLUSTER.has(before));
         }
-        const onset = rng.pick(fits);
-        root.push(...onset.split("+"));
-        // "qu", "kw", "sw" and the like are never followed by a "u" sound.
-        afterW = onset === "kw" || onset.endsWith("+w");
       }
       const vw = p.vowels.map((v, i) => (afterW && v === "u" ? 0 : vowelWeights[i]!));
-      root.push(p.vowels[rng.weightedIndex(vw)]!);
-      if (trail > 0) root.push(...rng.pick(codaBySize[trail - 1]!).split("+"));
+      root.push(p.vowels[rng.weightedIndex(vw.some((w) => w > 0) ? vw : vowelWeights)]!);
+      let codaSize = Math.min(trail, 2);
+      while (codaSize > 0 && codaBySize[codaSize - 1]!.length === 0) codaSize--;
+      if (codaSize > 0) root.push(...rng.pick(codaBySize[codaSize - 1]!).split("+"));
     }
     if (readable(root)) return root;
   }
-  return [p.consonants[0]!, p.vowels[0]!];
+  // A single consonant that can start a word, and the first vowel.
+  const c = p.consonants.find((x) => x !== "ng" && x !== "w" && x !== "kw") ?? p.consonants[0]!;
+  return [c, p.vowels[0]!];
 }

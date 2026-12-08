@@ -1,18 +1,23 @@
 /** A content filter: no name may contain any of these (compared against the folded name). */
+// prettier-ignore
 export const OFFENSIVE: readonly string[] = [
   "fuck", "shit", "cunt", "dick", "cock", "piss", "twat", "slut", "whore", "bitch", "wank",
   "bollock", "turd", "tits", "penis", "vagina", "dildo", "porn", "rape",
-  "nazi", "hitler", "kike", "chink", "gook", "spic", "coon", "negro", "nigg", "fagg", "dyke",
-  "tranny", "retard", "wetback", "cracker", "honky", "pedo", "molest", "incest",
+  "nazi", "hitler", "kike", "chink", "gook", "spic", "coon", "negro", "nigg", "niga", "nigr",
+  "fagg", "dyke", "tranny", "retard", "wetback", "cracker", "honky", "pedo", "molest", "incest",
   "genocide", "suicide", "murder", "bastard", "devil", "satan",
   "fart", "pussy", "bugger", "bloody", "jizz", "cumshot", "orgasm", "sperm",
+  "phuk", "prick", "skank", "spunk", "scrot", "boobs", "kraut", "darkie", "raghead", "beaner",
+  "redskin", "squaw", "injun", "pikey", "lesbo", "shemale",
 ];
 
 /**
  * Whole-name matches to avoid, compared against the folded name: real places,
  * peoples and short common English words that would read as an ordinary word
- * or a place on our own map rather than a coined name.
+ * or a place on our own map rather than a coined name, and short rude words and
+ * slurs that are too common as syllables to filter as a part of a name.
  */
+// prettier-ignore
 export const JARRING: readonly string[] = [
   // Countries and regions
   "france", "spain", "italy", "greece", "turkey", "russia", "china", "india", "japan", "korea",
@@ -82,4 +87,10 @@ export const JARRING: readonly string[] = [
   "tin", "tip", "toe", "tub", "van", "vet", "web", "wig", "yak", "yam", "zip", "love", "hate",
   "home", "town", "city", "king", "queen", "lord", "lady", "road", "street", "field", "river",
   "mount", "castle", "tower", "bridge", "island", "forest", "village", "harbour", "market",
+  // Short rude words and slurs, only bad as a whole name
+  "paki", "nig", "jap", "fag", "fagot", "wog", "wop", "yid", "spik", "dago", "gypo", "abo",
+  "boong", "sambo", "spaz", "mong", "homo", "fuk", "fuc", "fuq", "kunt", "dik", "kok", "cok",
+  "anus", "anal", "arse", "ass", "butt", "bum", "cum", "kum", "sex", "sexy", "tit", "titi",
+  "titty", "boob", "nob", "knob", "dong", "pube", "pubes", "semen", "hore", "horny", "nude",
+  "poo", "poop", "pee", "wee", "crap", "shat", "puke", "damn", "hell", "slag", "tart",
 ];

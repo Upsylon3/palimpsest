@@ -106,7 +106,7 @@ export function spell(phonemes: readonly string[], o: Orthography): string {
     if (s === undefined) throw new Error(`spell: no spelling for phoneme "${ph}"`);
     raw += s;
   }
-  raw = raw.replace(/c(?=[eiyéíê])/g, "k");
+  raw = raw.replace(/c(?=[eiyéíêë])/g, "k");
   let out = "";
   for (const ch of raw) {
     const n = out.length;
