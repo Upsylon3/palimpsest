@@ -1,7 +1,7 @@
 import type { World } from "@palimpsest/core";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { clipPolygon } from "./clip.js";
-import { levelView, type Bounds, type LoopView } from "./level-view.js";
+import type { Bounds, LoopView, RiverView } from "./level-view.js";
 import {
   COAST_WIDTH,
   INK,
@@ -93,8 +93,9 @@ function rippleLayer(
 ): HTMLCanvasElement {
   const s = scratchContext(size);
   s.strokeStyle = INK;
-  // Miter joins are far cheaper to stroke at these widths; turns are small on a smoothed coast.
-  s.lineJoin = "miter";
+  // Round joins: a miter puts spikes on the rings at the sharp corners of small loops, and a
+  // bevel makes small islands' rings look faceted.
+  s.lineJoin = "round";
   // Farthest first: the rings are disjoint, so each cut leaves the others alone.
   for (let i = rings.length - 1; i >= 0; i--) {
     const [d, alpha] = rings[i]!;
@@ -114,11 +115,7 @@ function rippleLayer(
 const RIVER_BUCKETS = 6;
 const LAKE_RIPPLE_MIN_EXTENT = 14; // px
 
-function drawRivers(
-  ctx: CanvasRenderingContext2D,
-  rivers: ReturnType<typeof levelView>["rivers"],
-  f: Frame,
-): void {
+function drawRivers(ctx: CanvasRenderingContext2D, rivers: RiverView[], f: Frame): void {
   const paths: Array<Path2D | null> = new Array<Path2D | null>(RIVER_BUCKETS).fill(null);
   for (const r of rivers) {
     if (!meets(r, f, 4)) continue;
@@ -165,7 +162,7 @@ export function renderTile(
     scale: baseScale(dims) * 2 ** key.z,
     size: TILE_SIZE,
   };
-  const view = levelView(scene, dims, key.z);
+  const view = scene.levels[key.z] ?? scene.levels[scene.levels.length - 1]!;
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);

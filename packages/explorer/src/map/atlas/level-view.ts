@@ -1,6 +1,6 @@
 import { baseScale, maxTileLevel } from "../tiles.js";
-import { riverMinLevels } from "./river-lod.js";
-import type { AtlasScene, Polyline } from "./scene.js";
+import { riverMinLevels, type RiverLodInfo } from "./river-lod.js";
+import type { Polyline, RiverLine } from "./scene.js";
 
 export interface Bounds {
   minX: number;
@@ -100,73 +100,65 @@ function simplifyLoop(line: Polyline, minDist: number, floorDist = 0): LoopView 
   return { points: out, ...bounds(out) };
 }
 
-interface SceneCache {
-  levels: Map<number, LevelView>;
-  minLevels: Uint8Array | null;
-}
-const caches = new WeakMap<AtlasScene, SceneCache>();
-
-/** The river thinning of `scene`: the first tile level each river is drawn at. */
-export function sceneRiverLevels(scene: AtlasScene, maxLevel: number): Uint8Array {
-  let cache = caches.get(scene);
-  if (!cache) caches.set(scene, (cache = { levels: new Map(), minLevels: null }));
-  cache.minLevels ??= riverMinLevels(scene.rivers, maxLevel);
-  return cache.minLevels;
+/** The line data a level view is made from. */
+export interface SceneLines {
+  coastlines: Polyline[];
+  lakeShores: Polyline[];
+  rivers: RiverLine[];
 }
 
-export function levelView(
-  scene: AtlasScene,
+/**
+ * The view of every tile level, 0..maxTileLevel, made once with the scene (in the worker) so
+ * that entering a level costs the main thread nothing. Rivers are thinned by `riverMinLevels`.
+ */
+export function buildLevelViews(
+  scene: SceneLines,
   world: { width: number; height: number },
-  z: number,
-): LevelView {
-  let cache = caches.get(scene);
-  if (!cache) caches.set(scene, (cache = { levels: new Map(), minLevels: null }));
-  const hit = cache.levels.get(z);
-  if (hit) return hit;
-
-  const minDist = MIN_STEP_PX / (baseScale(world) * 2 ** z);
-  const loops = (lines: Polyline[], step = minDist, floor = 0): LoopView[] =>
-    lines.flatMap((l) => {
-      const v = l.closed ? simplifyLoop(l, step, floor) : null;
-      return v ? [v] : [];
+): LevelView[] {
+  const maxLevel = maxTileLevel(world);
+  const info: RiverLodInfo[] = scene.rivers.map((r) => ({
+    discharge: r.discharge,
+    joins: r.joins,
+    shortCoastal: r.shortCoastal,
+    endsInSea: r.endsInSea,
+    mouthX: r.points[r.points.length - 2] ?? 0,
+    mouthY: r.points[r.points.length - 1] ?? 0,
+  }));
+  // A tile of level z is shown at anywhere from half its own scale up to that scale, so the comb
+  // rule measures its 10 px at the lower one: what a reader sees on screen is never closer.
+  const minLevels = riverMinLevels(info, maxLevel, (z) => baseScale(world) * 2 ** (z - 1));
+  const views: LevelView[] = [];
+  for (let z = 0; z <= maxLevel; z++) {
+    const minDist = MIN_STEP_PX / (baseScale(world) * 2 ** z);
+    const loops = (lines: Polyline[], step = minDist, floor = 0): LoopView[] =>
+      lines.flatMap((l) => {
+        const v = l.closed ? simplifyLoop(l, step, floor) : null;
+        return v ? [v] : [];
+      });
+    const rivers: RiverView[] = [];
+    scene.rivers.forEach((r, i) => {
+      if (z < minLevels[i]! || r.points.length < 4) return;
+      const idx = keptIndices(r.points, false, minDist);
+      const points = new Float64Array(idx.length * 2);
+      const widths = new Float32Array(idx.length);
+      idx.forEach((k, j) => {
+        points[2 * j] = r.points[2 * k]!;
+        points[2 * j + 1] = r.points[2 * k + 1]!;
+        widths[j] = r.widths[k]!;
+      });
+      rivers.push({ points, widths, ...bounds(points) });
     });
-  const minLevels = sceneRiverLevels(scene, maxTileLevel(world));
-  const rivers: RiverView[] = [];
-  scene.rivers.forEach((r, i) => {
-    if (z < minLevels[i]! || r.points.length < 4) return;
-    const idx = keptIndices(r.points, false, minDist);
-    const points = new Float64Array(idx.length * 2);
-    const widths = new Float32Array(idx.length);
-    idx.forEach((k, j) => {
-      points[2 * j] = r.points[2 * k]!;
-      points[2 * j + 1] = r.points[2 * k + 1]!;
-      widths[j] = r.widths[k]!;
+    views.push({
+      coasts: loops(scene.coastlines),
+      coastsCoarse: loops(scene.coastlines, minDist * (RIPPLE_STEP_PX / MIN_STEP_PX), minDist),
+      lakes: loops(scene.lakeShores),
+      rivers,
     });
-    rivers.push({ points, widths, ...bounds(points) });
-  });
-  const view = {
-    coasts: loops(scene.coastlines),
-    coastsCoarse: loops(scene.coastlines, minDist * (RIPPLE_STEP_PX / MIN_STEP_PX), minDist),
-    lakes: loops(scene.lakeShores),
-    rivers,
-  };
-  cache.levels.set(z, view);
-  return view;
+  }
+  return views;
 }
 
 /** How many rivers are drawn at each tile level 0..maxTileLevel. */
-export function riverCountsByLevel(
-  scene: AtlasScene,
-  world: { width: number; height: number },
-): number[] {
-  const maxLevel = maxTileLevel(world);
-  const min = sceneRiverLevels(scene, maxLevel);
-  const counts: number[] = [];
-  for (let z = 0; z <= maxLevel; z++) {
-    let k = 0;
-    for (let i = 0; i < scene.rivers.length; i++)
-      if (scene.rivers[i]!.points.length >= 4 && min[i]! <= z) k++;
-    counts.push(k);
-  }
-  return counts;
+export function riverCountsByLevel(scene: { levels: LevelView[] }): number[] {
+  return scene.levels.map((v) => v.rivers.length);
 }

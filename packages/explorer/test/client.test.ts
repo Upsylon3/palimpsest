@@ -32,7 +32,7 @@ const factoryOf = (workers: FakeWorker[]) => () => {
 };
 const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 8 });
 const fakeWorld = { generatorVersion: "x" } as unknown as World;
-const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [] };
+const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
 
 describe("startGeneration", () => {
   it("forwards progress in order and resolves with the world", async () => {

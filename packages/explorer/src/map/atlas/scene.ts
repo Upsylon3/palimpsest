@@ -1,5 +1,7 @@
 import type { World } from "@palimpsest/core";
 import { extractCoastlines } from "./coast.js";
+import { hasSelfCrossing, roughen } from "./detail.js";
+import { buildLevelViews, type LevelView } from "./level-view.js";
 import { chaikin, chaikinStride } from "./smooth.js";
 
 export interface Polyline {
@@ -15,6 +17,8 @@ export interface RiverLine {
   joins: number;
   /** Under about three cells long and ending in the sea. */
   shortCoastal: boolean;
+  /** Ends in the sea. */
+  endsInSea: boolean;
 } // widths 0..1 per vertex (√discharge normalised)
 export type GlyphKind = "mountain" | "hill" | "broadleaf" | "conifer" | "marsh" | "dunes" | "ice";
 export interface Glyph {
@@ -29,9 +33,16 @@ export interface AtlasScene {
   lakeShores: Polyline[];
   rivers: RiverLine[];
   glyphs: Glyph[];
+  /** The simplified view of each tile level, built with the scene so the main thread need not. */
+  levels: LevelView[];
 } // glyphs stays [] until Task 17
 
-const COAST_SMOOTHING = 2;
+/** Natural detail: levels of midpoint displacement and its size (share of segment length). */
+const COAST_DETAIL_LEVELS = 3;
+const COAST_DETAIL = 0.15;
+const RIVER_DETAIL_LEVELS = 2;
+const RIVER_DETAIL = 0.1;
+const COAST_SMOOTHING = 1;
 const RIVER_SMOOTHING = 2;
 /** Smoothed segments at a river's end that are searched for the crossing of a shore. */
 const MOUTH_WINDOW = 24;
@@ -171,12 +182,22 @@ export function buildAtlasScene(world: World): AtlasScene {
     isLake[c] = lake ? 1 : 0;
     notSea[c] = g.isLand[c] === 1 || lake ? 1 : 0;
   }
+  // Detail is as large as it can be without the loop crossing itself (two sides of a narrow
+  // neck can meet): when it would, the amplitude is halved, down to none.
   const smooth = (lines: ReturnType<typeof extractCoastlines>) =>
-    lines.map((l) => ({
-      points: chaikin(l.points, COAST_SMOOTHING, l.closed),
-      closed: l.closed,
-    }));
-  const coastlines = smooth(extractCoastlines(mesh, notSea));
+    lines.map((l) => {
+      let points = l.points;
+      for (const amplitude of [COAST_DETAIL, COAST_DETAIL / 2, COAST_DETAIL / 4, 0]) {
+        points = chaikin(
+          roughen(l.points, 2, l.closed, amplitude, COAST_DETAIL_LEVELS),
+          COAST_SMOOTHING,
+          l.closed,
+        );
+        if (!l.closed || !hasSelfCrossing(points)) break;
+      }
+      return { points, closed: l.closed };
+    });
+  const coastlines = smooth(extractCoastlines(mesh, notSea, g.elevation));
   const lakeShores = smooth(extractCoastlines(mesh, isLake));
   const coastIndex = new SegmentIndex(coastlines);
   const lakeIndex = new SegmentIndex(lakeShores);
@@ -213,7 +234,12 @@ export function buildAtlasScene(world: World): AtlasScene {
       const d = hyd.downhill[cells[cells.length - 1]!]!;
       if (d >= 0) raw.push(mesh.x[d]!, mesh.y[d]!, w);
     }
-    let line = chaikinStride(Float64Array.from(raw), 3, RIVER_SMOOTHING, false);
+    let line = chaikinStride(
+      roughen(Float64Array.from(raw), 3, false, RIVER_DETAIL, RIVER_DETAIL_LEVELS),
+      3,
+      RIVER_SMOOTHING,
+      false,
+    );
     if (r.endsIn === "sea") line = clipAtShore(line, coastIndex);
     else if (r.endsIn === "lake") line = clipAtShore(line, lakeIndex);
     finished.push(line);
@@ -232,7 +258,9 @@ export function buildAtlasScene(world: World): AtlasScene {
       discharge: r.dischargeAtEnd,
       joins: r.endsIn === "river" ? r.joins : -1,
       shortCoastal: r.endsIn === "sea" && r.cells.length < 3,
+      endsInSea: r.endsIn === "sea",
     });
   }
-  return { coastlines, lakeShores, rivers, glyphs: [] };
+  const levels = buildLevelViews({ coastlines, lakeShores, rivers }, mesh);
+  return { coastlines, lakeShores, rivers, glyphs: [], levels };
 }

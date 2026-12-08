@@ -1,6 +1,7 @@
 import { generateWorld, type World } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlasScene, type AtlasScene } from "../../src/map/atlas/scene.js";
+import { maxTileLevel } from "../../src/map/tiles.js";
 
 let world: World;
 let scene: AtlasScene;
@@ -44,6 +45,69 @@ describe("buildAtlasScene", () => {
         expect(w).toBeGreaterThanOrEqual(0);
         expect(w).toBeLessThanOrEqual(1);
       }
+    }
+  });
+
+  it("builds every tile level's view with the scene, nested from coarse to fine", () => {
+    const m = world.geography.mesh;
+    expect(scene.levels).toHaveLength(maxTileLevel({ width: m.width, height: m.height }) + 1);
+    for (let z = 1; z < scene.levels.length; z++) {
+      const prev = scene.levels[z - 1]!.rivers.length;
+      expect(scene.levels[z]!.rivers.length).toBeGreaterThanOrEqual(prev);
+    }
+    expect(scene.levels[scene.levels.length - 1]!.rivers.length).toBeGreaterThan(0);
+    for (const v of scene.levels) {
+      expect(v.coasts.length).toBeGreaterThan(0);
+      expect(v.coastsCoarse.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("leaves no coastline or lake shore crossing itself or another", () => {
+    for (const lines of [scene.coastlines, scene.lakeShores]) {
+      const segs: number[][] = [];
+      lines.forEach((l, k) => {
+        const n = l.points.length / 2;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          segs.push([
+            l.points[2 * i]!,
+            l.points[2 * i + 1]!,
+            l.points[2 * j]!,
+            l.points[2 * j + 1]!,
+            k,
+            i,
+            n,
+          ]);
+        }
+      });
+      let crossings = 0;
+      for (let a = 0; a < segs.length; a++) {
+        const s = segs[a]!;
+        for (let b = a + 1; b < segs.length; b++) {
+          const t = segs[b]!;
+          if (
+            Math.max(s[0]!, s[2]!) < Math.min(t[0]!, t[2]!) ||
+            Math.max(t[0]!, t[2]!) < Math.min(s[0]!, s[2]!)
+          )
+            continue;
+          if (
+            Math.max(s[1]!, s[3]!) < Math.min(t[1]!, t[3]!) ||
+            Math.max(t[1]!, t[3]!) < Math.min(s[1]!, s[3]!)
+          )
+            continue;
+          if (
+            s[4] === t[4] &&
+            (Math.abs(s[5]! - t[5]!) <= 1 || Math.abs(s[5]! - t[5]!) === s[6]! - 1)
+          )
+            continue;
+          const d1 = (s[2]! - s[0]!) * (t[1]! - s[1]!) - (s[3]! - s[1]!) * (t[0]! - s[0]!);
+          const d2 = (s[2]! - s[0]!) * (t[3]! - s[1]!) - (s[3]! - s[1]!) * (t[2]! - s[0]!);
+          const d3 = (t[2]! - t[0]!) * (s[1]! - t[1]!) - (t[3]! - t[1]!) * (s[0]! - t[0]!);
+          const d4 = (t[2]! - t[0]!) * (s[3]! - t[1]!) - (t[3]! - t[1]!) * (s[2]! - t[0]!);
+          if (d1 * d2 < 0 && d3 * d4 < 0) crossings++;
+        }
+      }
+      expect(crossings).toBe(0);
     }
   });
 
