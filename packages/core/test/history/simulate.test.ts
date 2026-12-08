@@ -50,11 +50,13 @@ describe("simulateHistory", () => {
 
   it("memoises one stream per system and keeps systems apart", () => {
     const ctx = contextFor(tiny, 100);
-    expect(ctx.rng("x")).toBe(ctx.rng("x"));
-    expect(ctx.rng("x")).not.toBe(ctx.rng("y"));
-    expect(ctx.rng("x").next()).not.toBe(ctx.streams("history.x").next() + 2);
-    const fresh = contextFor(tiny, 100);
-    expect(fresh.rng("x").next()).toBe(contextFor(tiny, 100).rng("x").next());
+    const x = ctx.rng("x");
+    expect(ctx.rng("x")).toBe(x);
+    const draw = (rng: { next(): number }): number[] => Array.from({ length: 5 }, () => rng.next());
+    const fresh = draw(ctx.streams("history.x"));
+    expect(draw(x)).toEqual(fresh);
+    expect(draw(ctx.rng("y"))).not.toEqual(fresh);
+    expect(ctx.rng("y")).not.toBe(x);
   });
 
   it("pads every snapshot to the final entity counts", () => {
