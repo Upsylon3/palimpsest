@@ -34,9 +34,16 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
     return () => handle.cancel();
   }, [input]);
 
+  const current = GENERATION_STEPS[finished];
   return (
     <main className="screen generating">
       <h1>Palimpsest</h1>
+      {/* Only this line is live, so a screen reader hears the stage change, not the whole list. */}
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {failure === null && current !== undefined
+          ? `Step ${finished + 1} of ${GENERATION_STEPS.length}: ${current}`
+          : ""}
+      </p>
       <div className="generation">
         <canvas
           ref={canvas}

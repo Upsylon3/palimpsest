@@ -1,4 +1,4 @@
-import { meshFromData, type World } from "@palimpsest/core";
+import { GENERATOR_VERSION, meshFromData, type World } from "@palimpsest/core";
 import { useCallback, useMemo, useState } from "react";
 import { createPaperPattern } from "../map/atlas/paper.js";
 import { renderTile } from "../map/atlas/render-tile.js";
@@ -62,6 +62,9 @@ export function MapScreen({ world, scene, onNewWorld }: Props) {
           <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
         </div>
       )}
+      <p className="seed-chip">
+        Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+      </p>
       <Compass />
     </main>
   );

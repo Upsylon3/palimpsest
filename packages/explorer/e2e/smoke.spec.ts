@@ -148,7 +148,10 @@ test("the hover panel follows a camera that moves under a still pointer", async 
     .poll(async () => {
       await page.keyboard.press("ArrowLeft");
       await nextFrames(page);
-      return (await details(page).isVisible()) ? await details(page).innerText() : "";
+      // A panel that is hidden or empty is not a different cell: only visible text counts.
+      if (!(await details(page).isVisible())) return before;
+      const text = (await details(page).innerText()).trim();
+      return text === "" ? before : text;
     })
     .not.toBe(before);
 });
@@ -164,6 +167,42 @@ test("wheel zoom changes the scale bar", async ({ page }) => {
   const after = await scaleLabel(page).innerText();
   expect(after).toMatch(/^[\d,.]+ km$/);
   expect(parseFloat(after.replace(/,/g, ""))).toBeLessThan(parseFloat(before.replace(/,/g, "")));
+});
+
+test("the seed chip shows the seed, the size and the generator version", async ({ page }) => {
+  await generateTiny(page, "e2e-chip");
+  const chip = page.getByText(/^Seed "/);
+  await expect(chip).toHaveText(/^Seed "e2e-chip" · tiny · v\d+\.\d+\.\d+$/);
+  // It sits clear of the scale bar, the compass and the zoom buttons.
+  const box = (await chip.boundingBox())!;
+  for (const other of [
+    scaleLabel(page),
+    page.getByRole("img", { name: /^Compass rose/ }),
+    page.getByRole("group", { name: "Zoom" }),
+  ]) {
+    const o = (await other.boundingBox())!;
+    const apart =
+      box.x + box.width <= o.x ||
+      o.x + o.width <= box.x ||
+      box.y + box.height <= o.y ||
+      o.y + o.height <= box.y;
+    expect(apart).toBe(true);
+  }
+});
+
+test("the zoom buttons zoom in and out about the centre", async ({ page }) => {
+  await generateTiny(page, "e2e-buttons");
+  const km = async (): Promise<number> =>
+    parseFloat((await scaleLabel(page).innerText()).replace(/,/g, ""));
+  const start = await km();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(km).toBeLessThan(start);
+  const zoomed = await km();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(km).toBeGreaterThan(zoomed);
 });
 
 /** What the shown world says at nine fixed points: a fingerprint of which world it is. */
