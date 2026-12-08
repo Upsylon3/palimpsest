@@ -147,6 +147,69 @@ describe("computeProvinces on constructed terrain", () => {
   });
 });
 
+describe("computeProvinces when a lake splits a landmass", () => {
+  it("gives every land cell of both land components a province", () => {
+    const { mesh, g } = landTerrain({ biome: Biome.TemperateGrassland });
+    const n = mesh.cellCount;
+    let area = 0;
+    let cells = 0;
+    for (let c = 0; c < n; c++) {
+      // A lake band across the whole map from x = 1500 to 1560 km.
+      if (g.isLand[c] === 1 && mesh.x[c]! >= 1500 && mesh.x[c]! < 1560) {
+        g.isLand[c] = 0;
+        g.waterBodyOf[c] = 1;
+      } else if (g.isLand[c] === 1) {
+        g.landmassOf[c] = 0;
+        area += mesh.area[c]!;
+        cells++;
+      } else {
+        g.waterBodyOf[c] = 0;
+      }
+    }
+    g.landmasses.push({ id: 0, cellCount: cells, areaKm2: area, kind: "island" });
+    g.waterBodies.push({ id: 0, kind: "ocean", areaKm2: 1 });
+    g.waterBodies.push({ id: 1, kind: "lake", areaKm2: 1 });
+    // The small east strip is the worst site, so a per-landmass seeding would never reach it.
+    const siteQuality = new Float32Array(n);
+    for (let c = 0; c < n; c++) siteQuality[c] = mesh.x[c]! < 1500 ? 1 : 0.1;
+    const land = {
+      fertility: new Float32Array(n),
+      capacity: new Float32Array(n).fill(1),
+      resources: new Uint8Array(n),
+      siteQuality,
+    };
+    const pm = computeProvinces(
+      mesh,
+      g,
+      land,
+      { size: "tiny" } as ResolvedSettings,
+      createStreams("p")("provinces"),
+    );
+    let west = 0;
+    let east = 0;
+    for (let c = 0; c < n; c++) {
+      expect(pm.provinceOf[c] === -1).toBe(g.isLand[c] !== 1);
+      if (g.isLand[c] === 1 && mesh.x[c]! < 1500) west++;
+      else if (g.isLand[c] === 1) east++;
+    }
+    expect(west).toBeGreaterThan(0);
+    expect(east).toBeGreaterThan(0);
+    const sides = new Set(pm.provinces.map((p) => mesh.x[p.seat]! < 1500));
+    expect(sides.size).toBe(2);
+  });
+});
+
+describe("province structure over many worlds", () => {
+  it("holds for 30 tiny inv-* seeds and standard det-0 and det-2", () => {
+    for (let i = 0; i < 30; i++) {
+      checkStructure(generateWorld({ seed: `inv-${i}`, size: "tiny" }));
+    }
+    for (const seed of ["det-0", "det-2"]) {
+      checkStructure(generateWorld({ seed, size: "standard" }));
+    }
+  }, 120_000);
+});
+
 describe("computeProvinces on tiny 'palimpsest-golden'", () => {
   let world: World;
   beforeAll(() => {

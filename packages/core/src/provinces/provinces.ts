@@ -107,10 +107,10 @@ function sharedEdgeKm(mesh: Mesh, a: number, b: number): number {
 }
 
 /**
- * Picks the seeds of one landmass: its land cells by `siteQuality` descending (ties by cell
+ * Picks the seeds of one land component: its cells by `siteQuality` descending (ties by cell
  * index), each accepted when its travel cost to every accepted seed is at least `spacing`, up to
  * `wanted` seeds. Fewer come back if the spacing leaves no more candidates; at least one always
- * does. `near` and `heap` are scratch shared across landmasses (`near` starts at Infinity).
+ * does. `near` and `heap` are scratch shared across components (`near` starts at Infinity).
  */
 export function placeSeeds(
   mesh: Mesh,
@@ -187,9 +187,9 @@ function toCsr(
  * Divides the land into provinces and finds their land borders and sea links. Deterministic and
  * random-free: `rng` (the "provinces" stream) is not drawn from, so nothing else can shift.
  *
- * 1. Each landmass gets `max(1, round(area / target))` seeds (`placeSeeds`).
+ * 1. Each land component (cells connected through land, never lake cells) gets `max(1, round(area / target))` seeds (`placeSeeds`).
  * 2. Every land cell joins the seed it is cheapest to reach (`travelCost`), by multi-source Dijkstra over land.
- * 3. While a province is below 0.25 x target on a landmass of at least that size, the smallest
+ * 3. While a province is below 0.25 x target in a component of at least that size, the smallest
  *    (ties: lower id) merges into the neighbour it shares the longest border with (ties: lower id).
  * 4. Ids become dense, ordered by seat cell.
  * 5. Sea links: multi-source Dijkstra over sea and ocean cells (never lakes) from every coastal
@@ -214,14 +214,31 @@ export function computeProvinces(
 
   // 1. Seeds.
   const near = new Float64Array(n).fill(Infinity);
-  const cellsOf: number[][] = g.landmasses.map(() => []);
-  for (let c = 0; c < n; c++) if (g.isLand[c] === 1) cellsOf[g.landmassOf[c]!]!.push(c);
+  // A landmass can join land through lake cells, so seeds go per land-only component.
+  const comp = new Int32Array(n).fill(-1);
   const seatOf: number[] = [];
-  for (const lm of g.landmasses) {
-    const cells = cellsOf[lm.id]!;
-    if (cells.length === 0) continue;
-    const wanted = Math.max(1, Math.round(lm.areaKm2 / target));
-    seatOf.push(...placeSeeds(mesh, g, land, cells, wanted, spacing, near, heap));
+  const seatArea: number[] = [];
+  for (let start = 0; start < n; start++) {
+    if (g.isLand[start] !== 1 || comp[start]! >= 0) continue;
+    const cells = [start];
+    comp[start] = start;
+    let compArea = 0;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i]!;
+      compArea += mesh.area[c]!;
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        const v = mesh.neighborList[k]!;
+        if (g.isLand[v] === 1 && comp[v]! < 0) {
+          comp[v] = start;
+          cells.push(v);
+        }
+      }
+    }
+    const wanted = Math.max(1, Math.round(compArea / target));
+    for (const seat of placeSeeds(mesh, g, land, cells, wanted, spacing, near, heap)) {
+      seatOf.push(seat);
+      seatArea.push(compArea);
+    }
   }
 
   // 2. Growth.
@@ -274,8 +291,7 @@ export function computeProvinces(
     let small = -1;
     for (let p = 0; p < count; p++) {
       if (alive[p] !== 1) continue;
-      const lmArea = g.landmasses[landmassOfProvince[p]!]!.areaKm2;
-      if (area[p]! >= MIN_SHARE * target || lmArea < MIN_SHARE * target) continue;
+      if (area[p]! >= MIN_SHARE * target || seatArea[p]! < MIN_SHARE * target) continue;
       if (borders[p]!.size === 0) continue;
       if (small < 0 || area[p]! < area[small]!) small = p;
     }
