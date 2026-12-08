@@ -185,12 +185,27 @@ export function makeRoot(p: Phonology, rng: Prng): string[] {
   const onsetBySize = [1, 2].map((n) => bySize(p.onsets, n));
   const codaBySize = [1, 2].map((n) => bySize(p.codas, n));
 
-  for (let attempt = 0; attempt < 30; attempt++) {
+  // A root needs a consonant and never more than two vowels in a row.
+  const readable = (root: string[]): boolean => {
+    let vowelRun = 0;
+    let hasConsonant = false;
+    for (const ph of root) {
+      if (cons.has(ph)) {
+        hasConsonant = true;
+        vowelRun = 0;
+      } else if (++vowelRun > 2) return false;
+    }
+    return hasConsonant && root.length >= 2 && symbolLength(root) <= 10;
+  };
+
+  // Plain tries first; later tries force a single-consonant onset onto every onsetless syllable.
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const force = attempt >= 30;
     const n = rng.int(p.rootSyllables[0], p.rootSyllables[1]);
     const root: string[] = [];
     for (let s = 0; s < n; s++) {
       const pattern = p.syllables[rng.weightedIndex(patternWeights)]!.pattern;
-      const lead = pattern.indexOf("V");
+      const lead = force ? Math.max(1, pattern.indexOf("V")) : pattern.indexOf("V");
       const trail = pattern.length - 1 - pattern.lastIndexOf("V");
       let afterW = false;
       if (lead > 0) {
@@ -212,7 +227,7 @@ export function makeRoot(p: Phonology, rng: Prng): string[] {
       root.push(p.vowels[rng.weightedIndex(vw)]!);
       if (trail > 0) root.push(...rng.pick(codaBySize[trail - 1]!).split("+"));
     }
-    if (root.length >= 2 && symbolLength(root) <= 10) return root;
+    if (readable(root)) return root;
   }
   return [p.consonants[0]!, p.vowels[0]!];
 }

@@ -217,6 +217,25 @@ describe("readable codas and joins", () => {
   });
 });
 
+describe("thin roots", () => {
+  it("gives every root a consonant and at most two vowels in a row, over 1000 roots each", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p, rng } = language(i);
+      const cons = new Set(p.consonants);
+      for (let k = 0; k < 1000; k++) {
+        const root = makeRoot(p, rng);
+        const label = `lang-${i}: ${root.join("+")}`;
+        expect(root.some((ph) => cons.has(ph)), label).toBe(true);
+        let run = 0;
+        for (const ph of root) {
+          run = cons.has(ph) ? 0 : run + 1;
+          expect(run, label).toBeLessThanOrEqual(2);
+        }
+      }
+    }
+  });
+});
+
 describe("variety across languages", () => {
   const langs = Array.from({ length: 50 }, (_, i) => language(i));
 
