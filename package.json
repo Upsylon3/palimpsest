@@ -1,12 +1,12 @@
 {
   "name": "palimpsest",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "A procedurally generated pre-modern world, simulated through centuries of history",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "workspaces": [
     "packages/*",
@@ -18,13 +18,14 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "build": "tsc -b && npm run build --workspace @palimpsest/explorer",
-    "e2e": "node -e \"console.log('no e2e tests yet')\"",
+    "e2e": "playwright test -c packages/explorer/playwright.config.ts",
     "gen": "tsx tools/src/generate.ts",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -7,6 +7,8 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Added
 
 - Deterministic math functions (`sin`, `cos`, `atan2`, `exp`, `log`, `pow`) so the same
@@ -19,10 +21,53 @@ All notable changes to Palimpsest are documented here. The format follows
   lakes and rivers that reach the sea, a basin or each other, biomes, and a list of
   continents, islands, seas and lakes. `npm run gen -- --seed <seed>` prints a digest,
   statistics and per-stage timings, and checks the world for consistency.
+- A start screen with a **New world** button, a size choice (Standard, or Deep, which is slower
+  and richer) and an optional seed. Leave the seed empty for a random one; a seed that is not
+  accepted is explained next to the field.
+- A generation screen that lists the stages as the world is made, with a live elevation
+  preview in parchment and sepia tones. The page stays responsive while the world is
+  generated, and **Cancel** returns to the start screen.
+- The map view: once a world is generated it fills the window, and you can pan (drag or
+  arrow keys) and zoom (wheel, double-click, `+` and `-`) over it. A quiet **New world**
+  button returns to the start screen.
+- The antique-atlas base map: coasts with water-lines, lakes and rivers drawn as ink linework
+  on mottled parchment. Coasts follow the 0 m contour with natural detail, and dense river
+  combs are thinned until you zoom in; every river ends on the coast or lake it flows into,
+  and no two shores cross. The generation screen
+  has a ninth step, "Drawing the map".
+- Terrain symbols on the map: mountains, hills, forests, marshes, dunes and ice, drawn in ink
+  like the reference atlas and thinned as you zoom out, so a range stays a range at every zoom
+  and symbols keep off coasts, lakes and (for mountains) rivers.
+- The map screen: a scale bar in kilometres that follows the zoom, a compass rose, and a hover
+  panel that gives the biome, elevation, temperature and precipitation under the pointer, the
+  river's flow where there is one, and the depth of the sea or the surface height of a lake.
+- End-to-end tests (Playwright) that check the same world gives the same digest in Chromium,
+  Firefox, WebKit and Node, and exercise generating, hovering, zooming and cancelling.
+  The comparison covers a tiny world and a standard-size one that has endorheic lakes and dry
+  basins.
+- A quiet chip at the bottom of the map shows the world's seed, size and generator version, as
+  selectable text.
+- Zoom in and Zoom out buttons, and pinch-to-zoom with two fingers (which also pans), so touch
+  screens can zoom both ways.
+- The release workflow publishes the GitHub Release only after the Pages deploy succeeded, and
+  each job holds only the token permissions it needs (setup in CONTRIBUTING.md).
+- The generation screen announces the current step to screen readers.
+- Documentation of the "Drawing the map" step's time and payload size in PERFORMANCE.md.
 
 ### Fixed
 
 - The conventions check no longer fails on the first push to a branch.
+- A map tile that fails to draw no longer blanks the map: the others still draw, the coarser
+  tile stands in, and the error is logged once.
+- Zooming out after a long visit at deep zoom no longer shows bare parchment: the two coarsest
+  tile levels are kept in the cache for good.
+- The map canvas is sharp at a fractional display scale (it takes the browser's own device-pixel
+  size), and a touch drag is no longer lost when a second finger is lifted.
+- A coast or lake outline that cannot be drawn is reported in development builds instead of
+  being dropped silently.
+- The golden digest test is keyed by the generator version and says so when a version has no
+  entry; the size table is frozen; and the documentation of the plate warp, the tile cache and
+  the invariant tests now says what the code does. The Node requirement is 24 or newer.
 
 ## [0.0.0]
 

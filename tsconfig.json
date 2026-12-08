@@ -1,4 +1,17 @@
 {
   "files": [],
-  "references": [{ "path": "packages/core" }, { "path": "packages/explorer" }, { "path": "tools" }]
+  "references": [
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/explorer"
+    },
+    {
+      "path": "tools"
+    },
+    {
+      "path": "packages/explorer/e2e"
+    }
+  ]
 }

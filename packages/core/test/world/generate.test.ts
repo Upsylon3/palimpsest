@@ -4,7 +4,11 @@ import { generateWorld } from "../../src/world/generate";
 import { worldDigest } from "../../src/world/digest";
 import { STAGES, type ProgressEvent } from "../../src/world/types";
 
-const GOLDEN_DIGEST = "48b6edc9efcd3b463bb3c7a3fe11b19e";
+/**
+ * The digest of tiny seed 'palimpsest-golden', per GENERATOR_VERSION. Add an entry when the
+ * version is bumped; never edit an existing one (CONTRIBUTING.md).
+ */
+const GOLDEN: Record<string, string> = { "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e" };
 
 const seeds = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${i}`);
@@ -20,10 +24,13 @@ describe("generateWorld", () => {
   });
 
   it("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {
-    // Changing this value requires bumping GENERATOR_VERSION (CONTRIBUTING.md).
-    expect(worldDigest(generateWorld({ seed: "palimpsest-golden", size: "tiny" }))).toBe(
-      GOLDEN_DIGEST,
-    );
+    const golden = GOLDEN[GENERATOR_VERSION];
+    if (golden === undefined) {
+      throw new Error(
+        `GENERATOR_VERSION ${GENERATOR_VERSION} has no golden digest: add an entry to GOLDEN for it.`,
+      );
+    }
+    expect(worldDigest(generateWorld({ seed: "palimpsest-golden", size: "tiny" }))).toBe(golden);
   });
 
   it("changes the digest when any setting changes", () => {
@@ -75,5 +82,13 @@ describe("generateWorld", () => {
     for (const e of events) {
       if (e.preview) expect(e.preview.elevation.length).toBeGreaterThan(0);
     }
+  });
+
+  it("carries the mesh on the mesh event only, the same object the world keeps", () => {
+    const events: ProgressEvent[] = [];
+    const world = generateWorld({ seed: "progress", size: "tiny" }, (e) => events.push(e));
+    const withMesh = events.filter((e) => e.mesh !== undefined).map((e) => e.stage);
+    expect(withMesh).toEqual(["mesh"]);
+    expect(events[0]!.mesh).toBe(world.geography.mesh);
   });
 });

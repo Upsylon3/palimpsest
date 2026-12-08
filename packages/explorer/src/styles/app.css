@@ -1,0 +1,341 @@
+/* Parchment and ink, taken from docs/design/atlas-style-reference.html. No web fonts. */
+:root {
+  --parchment: #f3ecd8;
+  --land: rgb(239, 228, 198);
+  --sea: rgb(224, 212, 182);
+  --ink: rgb(58, 44, 30);
+  --ink-soft: rgb(107, 90, 68);
+  --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: var(--serif);
+  line-height: 1.5;
+}
+
+.screen {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+}
+
+.start,
+.ready {
+  max-width: 34rem;
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 2.6rem;
+  font-weight: normal;
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+
+.lede {
+  margin: 0 0 2rem;
+  color: var(--ink-soft);
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: var(--ink);
+}
+
+button {
+  padding: 0.5rem 1.4rem;
+  background: var(--land);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--sea);
+}
+
+button.primary {
+  padding: 0.9rem 3rem;
+  font-size: 1.4rem;
+  font-style: italic;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.options label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+select,
+input[type="text"] {
+  min-width: 13rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--land);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+input[aria-invalid="true"] {
+  border-color: #7a2a1e;
+}
+
+.error {
+  min-height: 1.5rem;
+  margin: 1rem 0 0;
+  color: #7a2a1e;
+  font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.generating h1 {
+  text-align: center;
+}
+
+.generation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: flex-start;
+  margin: 1.5rem 0;
+}
+
+.preview {
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  background: var(--sea);
+  border: 1px solid var(--ink);
+}
+
+.stages {
+  flex: 0 0 15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stages li {
+  padding: 0.3rem 0 0.3rem 1.4rem;
+  color: var(--ink-soft);
+  position: relative;
+}
+
+.stages li::before {
+  position: absolute;
+  left: 0;
+  content: "\00b7";
+}
+
+.stages li.done::before {
+  content: "\2713";
+}
+
+.stages li.current {
+  color: var(--ink);
+  font-weight: bold;
+  font-style: italic;
+}
+
+.stages li.current::before {
+  content: "\2022";
+}
+
+.generating > button {
+  display: block;
+  margin: 0 auto;
+}
+
+.map-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--parchment);
+}
+
+.map-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-canvas:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+
+.map-screen button.quiet {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.25rem 0.9rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  background: rgba(243, 236, 216, 0.85);
+  border-color: var(--ink-soft);
+}
+
+.hover-panel,
+.scale-bar,
+.seed-chip {
+  position: absolute;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.zoom-controls {
+  position: absolute;
+  top: 3.25rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.map-screen .zoom-controls button.quiet {
+  position: static;
+}
+
+/* Centred at the bottom between the scale bar (left) and the compass (right), and narrower than
+   the free space, so a long seed is cut short on screen but stays whole for copying and reading. */
+.seed-chip {
+  left: 50%;
+  bottom: 0.75rem;
+  max-width: calc(100% - 22rem);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+}
+
+.hover-panel {
+  top: 0.75rem;
+  right: 0.75rem;
+  min-width: 11rem;
+}
+
+.hover-title {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+  font-style: italic;
+}
+
+.hover-panel dl {
+  margin: 0;
+}
+
+.hover-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hover-panel dt {
+  color: var(--ink-soft);
+}
+
+.hover-panel dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-bar {
+  left: 0.75rem;
+  bottom: 0.75rem;
+}
+
+.scale-label {
+  display: block;
+  font-style: italic;
+}
+
+.scale-line {
+  display: block;
+  height: 6px;
+  margin-top: 0.15rem;
+  border: 1px solid var(--ink);
+  border-top: none;
+}
+
+.compass {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  pointer-events: none;
+}
+
+.compass .ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .shade {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .light {
+  fill: var(--parchment);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .north {
+  fill: var(--ink);
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: bold;
+}

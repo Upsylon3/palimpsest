@@ -1,0 +1,248 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const LAND = [239, 228, 198];
+const SEA = [224, 212, 182];
+const TOLERANCE = 12;
+
+const map = (page: Page) => page.getByLabel(/^Map of the world/);
+const scaleLabel = (page: Page) => page.getByRole("group", { name: "Scale" });
+const details = (page: Page) => page.getByRole("group", { name: "Cell details" });
+
+/** Two animation frames: React has committed whatever the last pointer event asked for. */
+const nextFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+
+/** The hover panel's text with the pointer at a fraction of the map, or null off the cells. */
+async function hoverText(page: Page, fx: number, fy: number): Promise<string | null> {
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await nextFrames(page);
+  if (!(await details(page).isVisible())) return null;
+  return (await details(page).innerText()).replace(/\s+/g, " ");
+}
+
+/** The median colour of a 15 x 15 block of the map canvas around a fraction of its size. */
+async function medianColour(page: Page, fx: number, fy: number): Promise<number[]> {
+  return map(page).evaluate(
+    (canvas: HTMLCanvasElement, [x, y]) => {
+      const ctx = canvas.getContext("2d")!;
+      const cx = Math.round(canvas.width * x!);
+      const cy = Math.round(canvas.height * y!);
+      const { data } = ctx.getImageData(cx - 7, cy - 7, 15, 15);
+      const median = (channel: number): number => {
+        const values: number[] = [];
+        for (let i = channel; i < data.length; i += 4) values.push(data[i]!);
+        return values.sort((p, q) => p - q)[values.length >> 1]!;
+      };
+      return [median(0), median(1), median(2)];
+    },
+    [fx, fy] as const,
+  );
+}
+
+const luminance = (c: number[]): number => (c[0]! + c[1]! + c[2]!) / 3;
+const medianOf = (values: number[]): number =>
+  [...values].sort((p, q) => p - q)[values.length >> 1]!;
+
+/**
+ * Samples the canvas where the hover panel says Sea and where it says land, and compares the
+ * two: the paint under the pointer must be land-coloured on land, sea-coloured on the sea, and
+ * land must be clearly paler than sea. Returns null until there are at least three of each.
+ */
+async function landSeaPaint(page: Page): Promise<{ land: number[]; sea: number[] } | null> {
+  const land: number[][] = [];
+  const sea: number[][] = [];
+  for (let i = 1; i <= 11; i++) {
+    for (let j = 1; j <= 11; j++) {
+      const text = await hoverText(page, i / 12, j / 12);
+      if (text === null) continue;
+      if (/Sea/.test(text)) sea.push(await medianColour(page, i / 12, j / 12));
+      else if (/mm\/yr/.test(text)) land.push(await medianColour(page, i / 12, j / 12));
+    }
+  }
+  if (land.length < 3 || sea.length < 3) return null;
+  const channels = (colours: number[][]): number[] =>
+    [0, 1, 2].map((k) => medianOf(colours.map((c) => c[k]!)));
+  return { land: channels(land), sea: channels(sea) };
+}
+
+const within = (colour: number[], target: number[]): boolean =>
+  colour.every((v, k) => Math.abs(v - target[k]!) <= TOLERANCE);
+
+async function generateTiny(page: Page, seed: string): Promise<void> {
+  await page.goto("?size=tiny");
+  await page.getByLabel("Seed").fill(seed);
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+}
+
+test("generates a world and shows the atlas", async ({ page }) => {
+  await page.goto("?size=tiny");
+  await page.getByLabel("Seed").fill("e2e-atlas");
+  await page.getByRole("button", { name: "New world" }).click();
+
+  const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
+  await expect(stages).toHaveCount(9);
+  await expect(stages.first()).toHaveText("Laying out the cells");
+  await expect(stages.last()).toHaveText("Drawing the map");
+
+  await expect(map(page)).toBeVisible();
+  // Land is land-coloured where the panel says land, sea is sea-coloured where it says Sea, and
+  // land is clearly paler than sea (the two colours differ by about 16 per channel).
+  await expect
+    .poll(async () => {
+      const paint = await landSeaPaint(page);
+      return (
+        paint !== null &&
+        within(paint.land, LAND) &&
+        within(paint.sea, SEA) &&
+        luminance(paint.land) - luminance(paint.sea) >= 8
+      );
+    })
+    .toBe(true);
+});
+
+test("hover shows the cell's figures", async ({ page }) => {
+  await generateTiny(page, "e2e-hover");
+  const seen = new Set<string>();
+  let land = false;
+  let sea = false;
+  for (let i = 1; i <= 7 && !(land && sea); i++) {
+    for (let j = 1; j <= 7 && !(land && sea); j++) {
+      const text = await hoverText(page, i / 8, j / 8);
+      if (text === null) continue;
+      seen.add(text);
+      if (/Sea/.test(text)) {
+        sea = true;
+        expect(text).toMatch(/Depth [\d,]+ m/);
+      } else if (/mm\/yr/.test(text)) {
+        land = true;
+        expect(text).toMatch(/Elevation -?[\d,]+ m/);
+        expect(text).toMatch(/Temperature -?\d+\.\d °C/);
+        expect(text).toMatch(/Precipitation [\d,]+ mm\/yr/);
+      }
+    }
+  }
+  expect(land, `no land cell among ${[...seen].join(" | ")}`).toBe(true);
+  expect(sea, `no sea cell among ${[...seen].join(" | ")}`).toBe(true);
+
+  // Over the New world button the pointer has left the map, so the panel hides.
+  await page.getByRole("button", { name: "New world" }).hover();
+  await expect(details(page)).toBeHidden();
+});
+
+test("the hover panel follows a camera that moves under a still pointer", async ({ page }) => {
+  await generateTiny(page, "e2e-follow");
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(details(page)).toBeVisible();
+  await nextFrames(page);
+  const before = await details(page).innerText();
+  // The arrow keys pan the map under the pointer, which does not move. Keep panning until the
+  // cell under it changes; the panel must then show the new cell.
+  await map(page).focus();
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("ArrowLeft");
+      await nextFrames(page);
+      // A panel that is hidden or empty is not a different cell: only visible text counts.
+      if (!(await details(page).isVisible())) return before;
+      const text = (await details(page).innerText()).trim();
+      return text === "" ? before : text;
+    })
+    .not.toBe(before);
+});
+
+test("wheel zoom changes the scale bar", async ({ page }) => {
+  await generateTiny(page, "e2e-zoom");
+  const box = (await map(page).boundingBox())!;
+  const before = await scaleLabel(page).innerText();
+  expect(before).toMatch(/^[\d,.]+ km$/);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -1000);
+  await expect(scaleLabel(page)).not.toHaveText(before);
+  const after = await scaleLabel(page).innerText();
+  expect(after).toMatch(/^[\d,.]+ km$/);
+  expect(parseFloat(after.replace(/,/g, ""))).toBeLessThan(parseFloat(before.replace(/,/g, "")));
+});
+
+test("the seed chip shows the seed, the size and the generator version", async ({ page }) => {
+  await generateTiny(page, "e2e-chip");
+  const chip = page.getByText(/^Seed "/);
+  await expect(chip).toHaveText(/^Seed "e2e-chip" · tiny · v\d+\.\d+\.\d+$/);
+  // It sits clear of the scale bar, the compass and the zoom buttons.
+  const box = (await chip.boundingBox())!;
+  for (const other of [
+    scaleLabel(page),
+    page.getByRole("img", { name: /^Compass rose/ }),
+    page.getByRole("group", { name: "Zoom" }),
+  ]) {
+    const o = (await other.boundingBox())!;
+    const apart =
+      box.x + box.width <= o.x ||
+      o.x + o.width <= box.x ||
+      box.y + box.height <= o.y ||
+      o.y + o.height <= box.y;
+    expect(apart).toBe(true);
+  }
+});
+
+test("the zoom buttons zoom in and out about the centre", async ({ page }) => {
+  await generateTiny(page, "e2e-buttons");
+  const km = async (): Promise<number> =>
+    parseFloat((await scaleLabel(page).innerText()).replace(/,/g, ""));
+  const start = await km();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(km).toBeLessThan(start);
+  const zoomed = await km();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(km).toBeGreaterThan(zoomed);
+});
+
+/** What the shown world says at nine fixed points: a fingerprint of which world it is. */
+async function fingerprint(page: Page): Promise<string> {
+  const texts: string[] = [];
+  for (const fy of [0.25, 0.5, 0.75]) {
+    for (const fx of [0.25, 0.5, 0.75]) texts.push((await hoverText(page, fx, fy)) ?? "-");
+  }
+  return texts.join(" | ");
+}
+
+// A standard world takes about 1.4 s to generate on the development machine; the cancelled run
+// is watched for 8 s after the second run is on screen (about 5 times as long), so a result that
+// leaked out of the cancelled run would have arrived by then.
+const LEAK_WATCH_MS = 8_000;
+
+test("cancel returns to the start screen and a second run then completes", async ({ page }) => {
+  // A standard world is the slow one, so Cancel lands while a stage is running.
+  await page.goto("");
+  await page.getByRole("button", { name: "New world" }).click();
+  const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
+  await expect(stages).toHaveCount(9);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Palimpsest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New world" })).toBeVisible();
+  await expect(map(page)).toHaveCount(0);
+
+  // The second run is a tiny one (the address changes without a reload).
+  await page.evaluate(() => history.replaceState(null, "", "?size=tiny"));
+  await page.getByLabel("Seed").fill("e2e-second");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+  const shown = await fingerprint(page);
+  expect(shown).toContain("mm/yr");
+
+  // The cancelled run must never replace it: the same world stays on screen for the whole watch.
+  const until = Date.now() + LEAK_WATCH_MS;
+  while (Date.now() < until) {
+    expect(await fingerprint(page)).toBe(shown);
+    await expect(map(page)).toHaveCount(1);
+    await expect(page.getByRole("list", { name: "Stages" })).toHaveCount(0);
+  }
+});

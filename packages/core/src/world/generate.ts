@@ -2,6 +2,7 @@ import { computeBiomes } from "../biomes/biomes";
 import { cellLatitudes } from "../climate/latitude";
 import { computePrecipitation } from "../climate/precipitation";
 import { computeTemperature } from "../climate/temperature";
+import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeHydrology } from "../hydrology/hydrology";
 import { createStreams } from "../rng/streams";
@@ -17,7 +18,7 @@ import { STAGES, type ProgressEvent, type StageId, type World } from "./types";
 /**
  * Generates the geography of a world: mesh, plates, elevation, erosion, climate, hydrology,
  * biomes and regions, in that order. `onProgress` is called once after each stage; the
- * "elevation" and "erosion" events carry the elevation so far as a preview. The same input
+ * "elevation" and "erosion" events carry the elevation so far as a preview, and the "mesh" event carries the mesh. The same input
  * always gives the same world.
  */
 export function generateWorld(
@@ -26,28 +27,33 @@ export function generateWorld(
 ): World {
   const s = resolveSettings(input);
   const streams = createStreams(s.seed);
-  const report = (stage: StageId, preview?: { elevation: Float32Array }): void => {
+  const report = (
+    stage: StageId,
+    extra?: { preview?: { elevation: Float32Array }; mesh?: MeshData },
+  ): void => {
     if (onProgress === undefined) return;
     const event: ProgressEvent = {
       stage,
       stageIndex: STAGES.indexOf(stage),
       stageCount: STAGES.length,
     };
-    if (preview !== undefined) event.preview = preview;
+    if (extra?.preview !== undefined) event.preview = extra.preview;
+    if (extra?.mesh !== undefined) event.mesh = extra.mesh;
     onProgress(event);
   };
 
   const mesh = createFlatMesh(SIZE_TABLE[s.size], streams("mesh"));
-  report("mesh");
+  const meshData = meshToData(mesh);
+  report("mesh", { mesh: meshData });
 
   const { plateOf, plates } = assignPlates(mesh, s, streams("plates"));
   report("plates");
 
   const raw = computeElevation(mesh, { plateOf, plates }, s, streams("elevation"));
-  report("elevation", { elevation: raw });
+  report("elevation", { preview: { elevation: raw } });
 
   const elevation = erode(mesh, raw, s);
-  report("erosion", { elevation });
+  report("erosion", { preview: { elevation } });
 
   const latitude = cellLatitudes(mesh, s);
   const temperature = computeTemperature(mesh, elevation, latitude);
@@ -81,7 +87,7 @@ export function generateWorld(
     generatorVersion: GENERATOR_VERSION,
     settings: s,
     geography: {
-      mesh: meshToData(mesh),
+      mesh: meshData,
       isLand,
       elevation,
       plateOf,

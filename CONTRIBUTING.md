@@ -6,7 +6,7 @@
 - Commit with [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <imperative summary>`, lower case, no trailing full stop. A `commit-msg` hook enforces it; enable it once with `git config core.hooksPath .githooks`.
 - Open a pull request, wait for CI and the conventions check to pass, and squash-merge. The PR title is the squash commit, so it follows the same rule.
 - Every user-visible change updates `CHANGELOG.md` under `[Unreleased]` and the relevant docs in the same PR.
-- Releases are annotated `vX.Y.Z` tags on `main`. The tag must equal the root `package.json` version and the newest `CHANGELOG.md` heading (`node scripts/validate-release.mjs vX.Y.Z .` checks it). The app version in `package.json` is separate from `GENERATOR_VERSION`.
+- Releases are annotated `vX.Y.Z` tags on `main`. The tag must equal the root `package.json` version and the newest `CHANGELOG.md` heading (`node scripts/validate-release.mjs vX.Y.Z .` checks it). The app version in `package.json` is separate from `GENERATOR_VERSION`. See "Releasing" below for the one-time repository setup.
 
 ## Running the checks
 
@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm run format` rewrites, with Prettier, the files git tracks or would track; `npm run format:check` only reports. `npm run e2e` runs the browser smoke tests once they exist.
+`npm run format` rewrites, with Prettier, the files git tracks or would track; `npm run format:check` only reports. `npm run e2e` builds the app with the test harness and runs the Playwright tests in Chromium, Firefox and WebKit (install the browsers once with `npx playwright install chromium firefox webkit`).
 
 ## Determinism rules for `packages/core`
 
@@ -34,8 +34,17 @@ Other rules for `core`: no DOM access (its `tsconfig` uses `lib: ["ES2022"]` onl
 
 ## Bumping `GENERATOR_VERSION`
 
-`GENERATOR_VERSION` (in `packages/core/src/version.ts`) is stored with every saved world and shared seed. It starts at `0.1.0`. **Bump it whenever the same settings produce a different world**: a changed algorithm, constant, noise parameter or order of random draws. Bump the minor version for a change to the world, the patch version for a fix that changes results only in rare edge cases. A refactor that leaves every world identical does not bump it. The golden digest test enforces this rule, so a forgotten bump fails CI.
+`GENERATOR_VERSION` (in `packages/core/src/version.ts`) is stored with every saved world and shared seed. It starts at `0.1.0`. **Bump it whenever the same settings produce a different world**: a changed algorithm, constant, noise parameter or order of random draws. Bump the minor version for a change to the world, the patch version for a fix that changes results only in rare edge cases. A refactor that leaves every world identical does not bump it. The golden digest test enforces this rule, so a forgotten bump fails CI. The pinned digests are keyed by `GENERATOR_VERSION` (`GOLDEN` in `packages/core/test/world/generate.test.ts`): when you bump the version, add an entry for the new version; never edit an existing one. A version with no entry fails with a message that says so.
 
 ## Units
 
 Distance km, area km², elevation m (sea level 0), temperature in degrees Celsius (annual mean), precipitation mm/year, discharge m³/s. On the map, y = 0 is the north edge.
+
+## Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml` in three jobs: `build` validates the tag and checks the build, `deploy` publishes it to GitHub Pages, and only then `release` creates the GitHub Release from the matching `CHANGELOG.md` section. A rejected deploy therefore never leaves a public release behind. Each job holds only the token permissions it needs.
+
+One-time repository setup, done by the owner before the first tag:
+
+- Settings > Pages: set the source to "GitHub Actions".
+- Settings > Environments > `github-pages`: under deployment branches and tags, allow `main` and add a deployment tag rule `v*` next to it. Without the tag rule the deploy job is rejected for a tag push.

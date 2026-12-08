@@ -1,0 +1,71 @@
+import { SettingsError, resolveSettings, type WorldSettingsInput } from "@palimpsest/core";
+import { useState, type FormEvent } from "react";
+import { newSeed } from "../worker/transfer.js";
+
+/** Tests add `?size=tiny` to the address to get a small, quick world. */
+function sizeOverride(): "tiny" | null {
+  return new URLSearchParams(window.location.search).get("size") === "tiny" ? "tiny" : null;
+}
+
+export function StartScreen({ onStart }: { onStart: (input: WorldSettingsInput) => void }) {
+  const [size, setSize] = useState<"standard" | "deep">("standard");
+  const [seedText, setSeedText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const seed = seedText.trim() === "" ? newSeed() : seedText;
+    const input: WorldSettingsInput = { seed, size: sizeOverride() ?? size };
+    try {
+      resolveSettings(input);
+    } catch (e) {
+      if (e instanceof SettingsError) {
+        setError(e.message);
+        return;
+      }
+      throw e;
+    }
+    setError(null);
+    onStart(input);
+  };
+
+  return (
+    <main className="screen start">
+      <h1>Palimpsest</h1>
+      <p className="lede">A world with a history, drawn as an atlas.</p>
+      <form onSubmit={submit} noValidate>
+        <button type="submit" className="primary">
+          New world
+        </button>
+        <div className="options">
+          <label>
+            <span>Size</span>
+            <select value={size} onChange={(e) => setSize(e.target.value as "standard" | "deep")}>
+              <option value="standard">Standard</option>
+              <option value="deep">Deep (slower, richer)</option>
+            </select>
+          </label>
+          <label>
+            <span>Seed</span>
+            <input
+              type="text"
+              value={seedText}
+              placeholder="Chosen at random"
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={error !== null}
+              aria-describedby={error !== null ? "seed-error" : undefined}
+              onChange={(e) => {
+                setSeedText(e.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+        </div>
+        <p id="seed-error" className="error" role="alert">
+          {error}
+        </p>
+      </form>
+    </main>
+  );
+}

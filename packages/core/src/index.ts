@@ -20,3 +20,6 @@ export type { Hydrology } from "./hydrology/hydrology.js";
 export type { Landmass, WaterBody } from "./world/regions.js";
 export type { MeshData } from "./geometry/mesh.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
+export { createStreams } from "./rng/streams.js";
+export type { StreamFactory } from "./rng/streams.js";
+export type { Prng } from "./rng/prng.js";
