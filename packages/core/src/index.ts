@@ -33,3 +33,14 @@ export { meshFromData } from "./geometry/flat-mesh.js";
 export { createStreams } from "./rng/streams.js";
 export type { StreamFactory } from "./rng/streams.js";
 export type { Prng } from "./rng/prng.js";
+export {
+  CONSONANT_POOL,
+  VOWEL_SYSTEMS,
+  generatePhonology,
+  makeRoot,
+} from "./language/phonology.js";
+export type { Phonology } from "./language/phonology.js";
+export { SPELLINGS, generateOrthography, spell } from "./language/orthography.js";
+export type { Orthography } from "./language/orthography.js";
+export { generateMorphology } from "./language/morphology.js";
+export type { Morphology } from "./language/morphology.js";

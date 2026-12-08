@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { createStreams } from "../../src/rng/streams";
+import {
+  CONSONANT_POOL,
+  VOWEL_SYSTEMS,
+  generatePhonology,
+  makeRoot,
+} from "../../src/language/phonology";
+import { SPELLINGS, generateOrthography, spell } from "../../src/language/orthography";
+
+const ALPHABET = /^[a-záéíóúâêôäëöü]+$/;
+const ACCENTED = /[áéíóúâêôäëöü]/;
+
+function language(i: number) {
+  const rng = createStreams(`lang-${i}`)("language");
+  const p = generatePhonology(rng);
+  const o = generateOrthography(p, rng);
+  return { rng, p, o };
+}
+
+function isValidRoot(root: string[], consonants: Set<string>, onsets: Set<string>, codas: Set<string>): boolean {
+  const runs: string[][] = [[]];
+  for (const ph of root) {
+    if (consonants.has(ph)) runs[runs.length - 1]!.push(ph);
+    else runs.push([]);
+  }
+  const first = runs[0]!.join("+");
+  const last = runs[runs.length - 1]!.join("+");
+  if (runs.length === 1) return false; // no vowel at all
+  if (!onsets.has(first) || !codas.has(last)) return false;
+  for (let r = 1; r < runs.length - 1; r++) {
+    const run = runs[r]!;
+    let ok = false;
+    for (let k = 0; k <= run.length; k++) {
+      if (codas.has(run.slice(0, k).join("+")) && onsets.has(run.slice(k).join("+"))) ok = true;
+    }
+    if (!ok) return false;
+  }
+  return true;
+}
+
+describe("phoneme pools", () => {
+  it("has at least 28 consonants and the five vowel system sizes", () => {
+    expect(CONSONANT_POOL.length).toBeGreaterThanOrEqual(28);
+    expect(new Set(CONSONANT_POOL).size).toBe(CONSONANT_POOL.length);
+    expect(VOWEL_SYSTEMS.map((s) => s.length)).toEqual([3, 5, 6, 7, 9]);
+  });
+
+  it("spells every pool phoneme, within the name alphabet and never longer than its symbol", () => {
+    const all = [...CONSONANT_POOL, ...new Set(VOWEL_SYSTEMS.flat())];
+    for (const ph of all) {
+      const alts = SPELLINGS[ph];
+      expect(alts, ph).toBeDefined();
+      expect(alts!.length, ph).toBeGreaterThan(0);
+      for (const a of alts!) {
+        expect(a, ph).toMatch(ALPHABET);
+        expect(a.length, ph).toBeLessThanOrEqual(ph.length);
+      }
+    }
+  });
+});
+
+describe("generatePhonology", () => {
+  it("keeps inventory sizes in range and syllable patterns over C and V", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p } = language(i);
+      expect(p.consonants.length).toBeGreaterThanOrEqual(12);
+      expect(p.consonants.length).toBeLessThanOrEqual(24);
+      expect(new Set(p.consonants).size).toBe(p.consonants.length);
+      for (const c of p.consonants) expect(CONSONANT_POOL).toContain(c);
+      expect(VOWEL_SYSTEMS.some((s) => s.join() === p.vowels.join())).toBe(true);
+      expect(p.syllables.length).toBeGreaterThan(0);
+      for (const s of p.syllables) {
+        expect(s.pattern).toMatch(/^[CV]+$/);
+        expect(s.pattern).toContain("V");
+        expect(s.weight).toBeGreaterThan(0);
+      }
+      expect(p.onsets).toContain("");
+      expect(p.codas).toContain("");
+      expect(p.rootSyllables[0]).toBeGreaterThanOrEqual(1);
+      expect(p.rootSyllables[1]).toBeGreaterThanOrEqual(p.rootSyllables[0]);
+    }
+  });
+
+  it("is deterministic and survives structuredClone", () => {
+    const a = language(7);
+    const b = language(7);
+    expect(a.p).toEqual(b.p);
+    expect(a.o).toEqual(b.o);
+    expect(structuredClone(a.p)).toEqual(a.p);
+    expect(structuredClone(a.o)).toEqual(a.o);
+    const r1 = Array.from({ length: 20 }, () => makeRoot(a.p, a.rng));
+    const r2 = Array.from({ length: 20 }, () => makeRoot(b.p, b.rng));
+    expect(r1).toEqual(r2);
+  });
+
+  it("spells every inventory phoneme, with different phonemes spelled differently", () => {
+    for (let i = 0; i < 50; i++) {
+      const { p, o } = language(i);
+      const all = [...p.consonants, ...p.vowels];
+      for (const ph of all) expect(o.spelling[ph], ph).toMatch(ALPHABET);
+      expect(new Set(all.map((ph) => o.spelling[ph])).size).toBe(all.length);
+    }
+  });
+});
+
+describe("makeRoot and spell", () => {
+  it("builds roots from allowed clusters, spelled in 2-10 letters with no triple", () => {
+    for (let i = 0; i < 10; i++) {
+      const { p, o, rng } = language(i);
+      const cons = new Set(p.consonants);
+      const onsets = new Set(p.onsets);
+      const codas = new Set(p.codas);
+      for (let k = 0; k < 1000; k++) {
+        const root = makeRoot(p, rng);
+        expect(isValidRoot(root, cons, onsets, codas), root.join("+")).toBe(true);
+        const w = spell(root, o);
+        expect(w).toMatch(ALPHABET);
+        expect(w.length).toBeGreaterThanOrEqual(2);
+        expect(w.length).toBeLessThanOrEqual(10);
+        expect(w).not.toMatch(/(.)\1\1/);
+      }
+    }
+  });
+
+  it("collapses a triple letter and softens c", () => {
+    const o = { spelling: { a: "a", k: "c", e: "e" } };
+    expect(spell(["a", "a", "a"], o)).toBe("aa");
+    expect(spell(["k", "e"], o)).toBe("ke");
+    expect(spell(["k", "a"], o)).toBe("ca");
+  });
+});
+
+describe("variety across languages", () => {
+  const langs = Array.from({ length: 50 }, (_, i) => language(i));
+
+  it("gives at least 45 distinct consonant inventories", () => {
+    expect(new Set(langs.map((l) => l.p.consonants.join(","))).size).toBeGreaterThanOrEqual(45);
+  });
+
+  it("gives at least 30 distinct sets of the five most frequent bigrams", () => {
+    const sets = new Set<string>();
+    for (const { p, o, rng } of langs) {
+      const counts = new Map<string, number>();
+      for (let k = 0; k < 200; k++) {
+        const w = spell(makeRoot(p, rng), o);
+        for (let j = 0; j + 1 < w.length; j++) {
+          const bg = w.slice(j, j + 2);
+          counts.set(bg, (counts.get(bg) ?? 0) + 1);
+        }
+      }
+      const top = [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+        .slice(0, 5)
+        .map((e) => e[0])
+        .sort();
+      sets.add(top.join(","));
+    }
+    expect(sets.size).toBeGreaterThanOrEqual(30);
+  });
+
+  it("uses accented vowels in at most a quarter of languages", () => {
+    const n = langs.filter((l) => Object.values(l.o.spelling).some((s) => ACCENTED.test(s))).length;
+    expect(n).toBeLessThanOrEqual(12);
+  });
+});

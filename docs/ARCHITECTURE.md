@@ -64,6 +64,16 @@ Sea is every cell below 0 m. `isLand` is dry land: at or above 0 m and not a lak
 
 **CLI and speed.** `npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]` generates a world headlessly. Timings are in [PERFORMANCE.md](PERFORMANCE.md).
 
+## Languages: sounds, spelling and word pieces
+
+`packages/core/src/language/` is a pure module that builds the sound layer of a language; it is not yet part of any stage.
+
+- `phonology.ts` holds the authored consonant pool (symbols are stable names, never shown) and the vowel systems of 3, 5, 6, 7 and 9 vowels. `generatePhonology` draws 12 to 24 consonants (always a stop, a nasal and a liquid), one vowel system, weighted syllable patterns over C and V, and the onset and coda clusters those patterns may use. `makeRoot` builds a word root as phonemes from those rules and keeps it short enough to spell in at most 10 letters.
+- `orthography.ts` holds `SPELLINGS`, the one authored table of spellings per phoneme (first alternative is the default). `generateOrthography` picks an alternative per phoneme without making two phonemes collide; a few languages write some vowels with accents. `spell` turns phonemes into letters from the name alphabet, softens "c" before front vowels and never writes a letter three times in a row.
+- `morphology.ts` draws the head order, a linker and the people and place suffixes as phoneme strings from the language's own inventory.
+
+All of it is plain data and uses the `"language"` stream.
+
 ## Explorer: generating in a worker
 
 `packages/explorer/src/worker/` runs generation off the main thread.
