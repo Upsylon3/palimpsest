@@ -76,8 +76,8 @@ function keptIndices(points: Float64Array, closed: boolean, minDist: number): nu
 }
 
 /**
- * `minDist` between kept vertices; with `scaleToSize`, no more than a sixteenth of the loop's own
- * extent, so that small islands keep a round outline.
+ * `minDist` between kept vertices; with a positive `floorDist`, no more than a sixteenth of the
+ * loop's own extent (but at least `floorDist`), so that small islands keep a round outline.
  */
 function simplifyLoop(line: Polyline, minDist: number, floorDist = 0): LoopView | null {
   const p = line.points;
@@ -127,6 +127,11 @@ export function riverFirstLevels(
   return riverMinLevels(info, maxTileLevel(world), (z) => baseScale(world) * 2 ** (z - 1));
 }
 
+/** What happens to an outline that cannot be drawn: development builds warn, production is quiet. */
+function defaultWarn(message: string): void {
+  if (import.meta.env.DEV) console.warn(message);
+}
+
 /**
  * The view of every tile level, 0..maxTileLevel, made once with the scene (in the worker) so
  * that entering a level costs the main thread nothing. Rivers are thinned by `riverMinLevels`;
@@ -136,14 +141,17 @@ export function buildLevelViews(
   scene: SceneLines,
   world: { width: number; height: number },
   minLevels: Uint8Array = riverFirstLevels(scene.rivers, world),
+  warn: (message: string) => void = defaultWarn,
 ): LevelView[] {
   const maxLevel = maxTileLevel(world);
   const views: LevelView[] = [];
   for (let z = 0; z <= maxLevel; z++) {
     const minDist = MIN_STEP_PX / (baseScale(world) * 2 ** z);
-    const loops = (lines: Polyline[], step = minDist, floor = 0): LoopView[] =>
-      lines.flatMap((l) => {
+    const loops = (lines: Polyline[], what: string, step = minDist, floor = 0): LoopView[] =>
+      lines.flatMap((l, i) => {
         const v = l.closed ? simplifyLoop(l, step, floor) : null;
+        if (!v)
+          warn(`level ${z}: ${what} outline ${i} is not closed or too short, so it is not drawn`);
         return v ? [v] : [];
       });
     const rivers: RiverView[] = [];
@@ -160,9 +168,14 @@ export function buildLevelViews(
       rivers.push({ points, widths, ...bounds(points) });
     });
     views.push({
-      coasts: loops(scene.coastlines),
-      coastsCoarse: loops(scene.coastlines, minDist * (RIPPLE_STEP_PX / MIN_STEP_PX), minDist),
-      lakes: loops(scene.lakeShores),
+      coasts: loops(scene.coastlines, "coast"),
+      coastsCoarse: loops(
+        scene.coastlines,
+        "coast",
+        minDist * (RIPPLE_STEP_PX / MIN_STEP_PX),
+        minDist,
+      ),
+      lakes: loops(scene.lakeShores, "lake"),
       rivers,
     });
   }
