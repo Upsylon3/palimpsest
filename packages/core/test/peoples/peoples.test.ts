@@ -1,0 +1,212 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { Biome } from "../../src/biomes/biomes";
+import { foldName } from "../../src/language/names";
+import { chooseCradles, cradleCount, cradleSites } from "../../src/peoples/peoples";
+import {
+  cultureFor,
+  homelandBiome,
+  provinceDensity,
+  subsistenceSuits,
+} from "../../src/peoples/culture";
+import { createStreams } from "../../src/rng/streams";
+import { stateAt } from "../../src/history/state";
+import { generateWorld } from "../../src/world/generate";
+import { worldDigest } from "../../src/world/digest";
+import type { World } from "../../src/world/types";
+
+const CASES: { name: string; seed: string; size: "tiny" | "standard" }[] = [
+  { name: "tiny golden", seed: "palimpsest-golden", size: "tiny" },
+  { name: "tiny inv-0", seed: "inv-0", size: "tiny" },
+  { name: "standard det-0", seed: "det-0", size: "standard" },
+  { name: "standard palimpsest", seed: "palimpsest", size: "standard" },
+];
+
+describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
+  let world: World;
+  beforeAll(() => {
+    world = generateWorld({ seed, size });
+  }, 60_000);
+
+  it("gives every cradle landmass a cradle, distinct and at or above the 60th percentile", () => {
+    const sites = cradleSites(world);
+    const cradles = world.society.peoples.map((p) => p.originProvince);
+    expect(new Set(cradles).size).toBe(cradles.length);
+    const provinces = world.provinces.provinces;
+    const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
+    const rank = densities.filter((d) => d < sites.threshold).length / densities.length;
+    expect(rank).toBeLessThan(0.6);
+    for (const c of cradles) {
+      expect(provinceDensity(c, world)).toBeGreaterThanOrEqual(sites.threshold);
+      expect(sites.candidates).toContain(c);
+    }
+    for (const lm of sites.landmasses) {
+      expect(cradles.some((c) => provinces[c]!.landmass === lm)).toBe(true);
+    }
+    // Continents and large landmasses are covered; islands (below the cutoff) never get one.
+    for (const m of world.geography.landmasses) {
+      if (m.kind === "continent" && sites.landmasses.length > 0 && !sites.landmasses.includes(m.id))
+        continue;
+      if (m.kind !== "continent" && !sites.landmasses.includes(m.id)) {
+        expect(cradles.some((c) => provinces[c]!.landmass === m.id)).toBe(false);
+      }
+    }
+  });
+
+  it("has max(foundingPeoples, cradle landmasses) peoples", () => {
+    const sites = cradleSites(world);
+    const wanted = cradleCount(world, world.settings.foundingPeoples);
+    expect(wanted).toBe(Math.max(world.settings.foundingPeoples, sites.landmasses.length));
+    expect(world.society.peoples).toHaveLength(Math.min(wanted, sites.candidates.length));
+    expect(world.society.peoples.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("gives each people its own language and unique names", () => {
+    const { peoples, languages, names } = world.society;
+    expect(languages).toHaveLength(peoples.length);
+    expect(new Set(peoples.map((p) => p.languageId)).size).toBe(peoples.length);
+    for (const p of peoples) {
+      const language = languages[p.languageId]!;
+      expect(language.nameId).toBeGreaterThanOrEqual(0);
+      const people = names[p.nameId]!;
+      expect(people.kind).toBe("people");
+      expect(people.gloss).toMatch(/^(the|people of the) /);
+      expect(people.languageId).toBe(p.languageId);
+      expect(names[language.nameId]!.kind).toBe("language");
+    }
+    const folded = names.map((n) => foldName(n.text));
+    expect(new Set(folded).size).toBe(folded.length);
+    // The cradle provinces are named in the founding language.
+    for (const p of peoples) {
+      const id = world.society.features.province[p.originProvince]!;
+      expect(id).toBeGreaterThanOrEqual(0);
+      expect(names[id]!.kind).toBe("province");
+      expect(names[id]!.languageId).toBe(p.languageId);
+    }
+  });
+
+  it("keeps culture in [0, 1] and seafaring above 0.5 only on a coast", () => {
+    for (const p of world.society.peoples) {
+      const c = p.culture;
+      for (const v of [c.seafaring, c.martial, c.mercantile]) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+      if (c.seafaring > 0.5)
+        expect(world.provinces.provinces[p.originProvince]!.coastal).toBe(true);
+      expect(
+        subsistenceSuits(c.subsistence, p.originProvince, world) || c.subsistence === "farming",
+      ).toBe(true);
+    }
+  });
+
+  it("records a notable people-founded event at year 0 per people", () => {
+    const events = world.society.history.events.filter((e) => e.type === "people-founded");
+    expect(events.length).toBeGreaterThan(0);
+    expect(events).toHaveLength(world.society.peoples.length);
+    for (const [i, e] of events.entries()) {
+      const p = world.society.peoples[i]!;
+      expect(e.year).toBe(0);
+      expect(e.notable).toBe(true);
+      expect(e.province).toBe(p.originProvince);
+      expect(e.cell).toBe(world.provinces.provinces[p.originProvince]!.seat);
+      expect(e.peoples).toEqual([p.id]);
+      expect(e.causes).toEqual([
+        {
+          kind: "condition",
+          code: "fertile-land",
+          province: p.originProvince,
+          realm: -1,
+          people: p.id,
+          value: provinceDensity(p.originProvince, world),
+        },
+      ]);
+      expect(e.effects).toEqual([
+        { kind: "people", province: p.originProvince, people: p.id },
+        { kind: "people-alive", people: p.id, alive: true },
+      ]);
+    }
+  });
+
+  it("shows 20 000 people in each cradle in the year-0 state", () => {
+    const s = stateAt(world.society.history, 0);
+    expect(world.society.peoples.length).toBeGreaterThan(0);
+    const cradles = new Set(world.society.peoples.map((p) => p.originProvince));
+    for (let p = 0; p < world.provinces.provinces.length; p++) {
+      expect(s.provincePopulation[p]).toBe(cradles.has(p) ? 20_000 : 0);
+    }
+    for (const p of world.society.peoples) {
+      expect(s.provincePeople[p.originProvince]).toBe(p.id);
+      expect(s.peopleAlive[p.id]).toBe(1);
+    }
+  });
+
+  it("is deterministic", () => {
+    expect(worldDigest(generateWorld({ seed, size }))).toBe(worldDigest(world));
+  }, 60_000);
+});
+
+describe("chooseCradles", () => {
+  let world: World;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "standard" });
+  }, 60_000);
+
+  it("is a prefix-stable, distinct selection that grows with the count", () => {
+    const rng = () => createStreams("cc")("peoples");
+    const few = chooseCradles(world, 4, rng());
+    const more = chooseCradles(world, 8, rng());
+    expect(new Set(more).size).toBe(more.length);
+    expect(more.slice(0, few.length)).toEqual(few);
+  });
+
+  it("spreads cradles apart: no two are neighbours when candidates are plentiful", () => {
+    const cradles = chooseCradles(world, 6, createStreams("cc")("peoples"));
+    const pm = world.provinces;
+    for (const a of cradles) {
+      for (let i = pm.adjacencyStart[a]!; i < pm.adjacencyStart[a + 1]!; i++) {
+        expect(cradles).not.toContain(pm.adjacency[i]!);
+      }
+    }
+  });
+});
+
+describe("cultureFor", () => {
+  let world: World;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "standard" });
+  }, 60_000);
+
+  it("follows the subsistence rules in order, and the homeland biome rule", () => {
+    const rng = createStreams("cu")("peoples");
+    for (const p of world.provinces.provinces) {
+      const c = cultureFor(p.id, world, rng);
+      const density = provinceDensity(p.id, world);
+      const biome = homelandBiome(p.id, world);
+      const steppe = [Biome.TemperateGrassland, Biome.Shrubland, Biome.Savanna].includes(
+        biome as 6 | 7 | 9,
+      );
+      if (density >= 15) expect(c.subsistence).toBe("farming");
+      else if (steppe) expect(c.subsistence).toBe("herding");
+      else if (p.coastal) expect(c.subsistence).toBe("fishing");
+      else expect(c.subsistence).toBe("farming");
+      if (!p.coastal) expect(c.seafaring).toBeLessThanOrEqual(0.5);
+      for (const v of [c.seafaring, c.martial, c.mercantile]) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("names the most common biome by area, ties to the lower value", () => {
+    for (const p of world.provinces.provinces.slice(0, 40)) {
+      const area = new Map<number, number>();
+      for (const c of p.cells) {
+        const b = world.geography.biome[c]!;
+        area.set(b, (area.get(b) ?? 0) + world.geography.mesh.area[c]!);
+      }
+      const top = Math.max(...area.values());
+      const lowest = Math.min(...[...area].filter(([, a]) => a === top).map(([b]) => b));
+      expect(homelandBiome(p.id, world)).toBe(lowest);
+    }
+  });
+});

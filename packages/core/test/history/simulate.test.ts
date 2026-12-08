@@ -115,13 +115,13 @@ describe("simulateHistory", () => {
 
 describe("a world with no founding", () => {
   it("has an empty society, feature names of -1 and unchanged geography", () => {
-    const so = tiny.society;
+    const so = contextFor(tiny, 400).society;
     expect(so.languages).toEqual([]);
     expect(so.peoples).toEqual([]);
     expect(so.names).toEqual([]);
     expect(so.history.years).toBe(400);
     expect(so.history.events).toEqual([]);
-    expect(so.history.snapshots.map((s) => s.year)).toEqual([
+    expect(tiny.society.history.snapshots.map((s) => s.year)).toEqual([
       0, 50, 100, 150, 200, 250, 300, 350, 400,
     ]);
     const g = tiny.geography;

@@ -14,6 +14,7 @@ import {
   type HistorySystem,
 } from "../history/simulate";
 import type { NameBook } from "../language/names";
+import { foundPeoples } from "../peoples/peoples";
 import { computeProvinces } from "../provinces/provinces";
 import { computeHydrology } from "../hydrology/hydrology";
 import { createStreams } from "../rng/streams";
@@ -128,8 +129,6 @@ export function generateWorld(
 
   const book: NameBook = { records: [], used: {}, skeletons: {} };
   const society = createSociety({ settings: s, geography, provinces }, book);
-  report("peoples");
-
   const ctx = createSimContext({
     world: { settings: s, geography, land, provinces },
     society,
@@ -138,6 +137,9 @@ export function generateWorld(
     state: createSimState(provinces.provinces.length),
     streams,
   });
+  foundPeoples(ctx, streams("peoples"));
+  report("peoples");
+
   society.history = simulateHistory(ctx, HISTORY_SYSTEMS, (year) => {
     if (year % 10 === 0) report("history", { year, years: s.historyYears });
   });

@@ -94,3 +94,19 @@ export type {
   Society,
   War,
 } from "./history/types.js";
+export {
+  CRADLE_PERCENTILE,
+  FOUNDING_POPULATION,
+  chooseCradles,
+  cradleCount,
+  cradleSites,
+  foundPeoples,
+} from "./peoples/peoples.js";
+export type { CradleSites } from "./peoples/peoples.js";
+export {
+  FARMING_DENSITY,
+  cultureFor,
+  homelandBiome,
+  provinceDensity,
+  subsistenceSuits,
+} from "./peoples/culture.js";
