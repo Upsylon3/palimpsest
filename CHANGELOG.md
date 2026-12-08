@@ -43,10 +43,31 @@ All notable changes to Palimpsest are documented here. The format follows
   river's flow where there is one, and the depth of the sea or the surface height of a lake.
 - End-to-end tests (Playwright) that check the same world gives the same digest in Chromium,
   Firefox, WebKit and Node, and exercise generating, hovering, zooming and cancelling.
+  The comparison covers a tiny world and a standard-size one that has endorheic lakes and dry
+  basins.
+- A quiet chip at the bottom of the map shows the world's seed, size and generator version, as
+  selectable text.
+- Zoom in and Zoom out buttons, and pinch-to-zoom with two fingers (which also pans), so touch
+  screens can zoom both ways.
+- The release workflow publishes the GitHub Release only after the Pages deploy succeeded, and
+  each job holds only the token permissions it needs (setup in CONTRIBUTING.md).
+- The generation screen announces the current step to screen readers.
+- Documentation of the "Drawing the map" step's time and payload size in PERFORMANCE.md.
 
 ### Fixed
 
 - The conventions check no longer fails on the first push to a branch.
+- A map tile that fails to draw no longer blanks the map: the others still draw, the coarser
+  tile stands in, and the error is logged once.
+- Zooming out after a long visit at deep zoom no longer shows bare parchment: the two coarsest
+  tile levels are kept in the cache for good.
+- The map canvas is sharp at a fractional display scale (it takes the browser's own device-pixel
+  size), and a touch drag is no longer lost when a second finger is lifted.
+- A coast or lake outline that cannot be drawn is reported in development builds instead of
+  being dropped silently.
+- The golden digest test is keyed by the generator version and says so when a version has no
+  entry; the size table is frozen; and the documentation of the plate warp, the tile cache and
+  the invariant tests now says what the code does. The Node requirement is 24 or newer.
 
 ## [0.0.0]
 
