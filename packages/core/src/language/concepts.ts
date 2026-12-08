@@ -57,3 +57,8 @@ export function conceptById(id: string): Concept {
   if (c === undefined) throw new Error(`unknown concept "${id}"`);
   return c;
 }
+
+/** The concepts of one kind that carry at least one of the tags. */
+export function conceptsOf(kind: Concept["kind"], tags: readonly string[]): Concept[] {
+  return CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
+}

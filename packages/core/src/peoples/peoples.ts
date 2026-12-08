@@ -2,6 +2,7 @@ import { CONCEPTS } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { generateLanguage } from "../language/lexicon";
 import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
+import { effectiveCapacity } from "../history/demography";
 import type { SimContext } from "../history/simulate";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
@@ -9,7 +10,7 @@ import { MinHeap } from "../util/min-heap";
 import { cultureFor, provinceDensity } from "./culture";
 import type { FoundingWorld } from "./culture";
 
-/** People in a cradle province at year 0. */
+/** People in a cradle province at year 0, at most: a cradle that feeds fewer starts with its capacity. */
 export const FOUNDING_POPULATION = 20_000;
 /** Cradle provinces are at or above this percentile of the land provinces' capacity density. */
 export const CRADLE_PERCENTILE = 0.6;
@@ -17,6 +18,15 @@ export const CRADLE_PERCENTILE = 0.6;
 export const CRADLE_LANDMASS_KM2 = 500_000;
 /** A province below this capacity (people) is never added to a widened cradle pool. */
 export const MIN_WIDENED_CAPACITY = 1_000;
+
+/** The landmasses that can have a cradle: an area of at least min(500 000 km², half the largest). */
+export function cradleLandmassIds(world: Pick<FoundingWorld, "geography">): Set<number> {
+  const masses = world.geography.landmasses;
+  let largest = 0;
+  for (const m of masses) if (m.areaKm2 > largest) largest = m.areaKm2;
+  const minArea = Math.min(CRADLE_LANDMASS_KM2, largest / 2);
+  return new Set(masses.filter((m) => m.areaKm2 >= minArea).map((m) => m.id));
+}
 
 export interface CradleSites {
   /** The density (people per km²) a cradle province must reach. */
@@ -44,11 +54,7 @@ export function cradleSites(world: FoundingWorld): CradleSites {
   const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
   const threshold = densities[Math.ceil(CRADLE_PERCENTILE * densities.length) - 1]!;
 
-  const masses = world.geography.landmasses;
-  let largest = 0;
-  for (const m of masses) if (m.areaKm2 > largest) largest = m.areaKm2;
-  const minArea = Math.min(CRADLE_LANDMASS_KM2, largest / 2);
-  const cradleMass = new Set(masses.filter((m) => m.areaKm2 >= minArea).map((m) => m.id));
+  const cradleMass = cradleLandmassIds(world);
 
   const candidates: number[] = [];
   const reserve: number[] = [];
@@ -218,7 +224,7 @@ function languageNameText(book: SimContext["book"], peopleName: string): string 
  * name, the language's name (its adjective, registered through the book) and the cradle
  * province's name in that language (these names from `ctx.streams("naming")`), then the
  * people's culture (from `rng`) and its `people-founded` event. Each cradle province
- * gets 20 000 people, its people and its settled year 0; no settlement exists yet. Both name
+ * gets min(20 000, its effective capacity) people, its people and its settled year 0; no settlement exists yet. Both name
  * streams are created once per run.
  */
 export function foundPeoples(ctx: SimContext, rng: Prng): void {
@@ -273,8 +279,11 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       culture,
     });
 
-    state.provincePopulation[province] = FOUNDING_POPULATION;
     state.provincePeople[province] = id;
+    state.provincePopulation[province] = Math.min(
+      FOUNDING_POPULATION,
+      effectiveCapacity(province, id, ctx),
+    );
     state.provinceSettled[province] = 0;
     state.peopleAlive.push(1);
     log.add({

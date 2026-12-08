@@ -1,13 +1,17 @@
 import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
-import { CONCEPTS } from "../language/concepts";
-import type { Concept } from "../language/concepts";
+import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import { homelandBiome, subsistenceSuits } from "../peoples/culture";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import type { ProvinceMap } from "../provinces/provinces";
-import { foundSettlement, refreshPopulations } from "./settlements";
+import {
+  createSettlementIndex,
+  foundSettlement,
+  refreshPopulations,
+  type SettlementIndex,
+} from "./settlements";
 import type { Cause, Culture } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 
@@ -27,7 +31,7 @@ export const FAMINE_LOSS: readonly [number, number] = [0.1, 0.25];
 /** A famine this deadly is notable. */
 export const NOTABLE_FAMINE_DEATHS = 20_000;
 
-/** Yearly chance that a province at least half full sends colonists. */
+/** Yearly chance that a province at least 0.4 full sends colonists. */
 export const EXPANSION_CHANCE = 0.1;
 /** A province sends colonists from this share of its capacity. */
 export const EXPANSION_FULLNESS = 0.4;
@@ -162,9 +166,6 @@ function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: nu
   });
 }
 
-const conceptsOf = (kind: Concept["kind"], tags: readonly string[]): Concept[] =>
-  CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
-
 const PROVINCE_MODIFIERS = [
   ...conceptsOf("adjective", ["colour", "quality", "direction"]),
   ...conceptsOf("noun", ["animal", "plant"]),
@@ -228,7 +229,9 @@ interface Target {
  * `settlement-founded` of the seat, caused by it. The province is named in the settlers' language.
  * Draws come from `ctx.rng("expansion")`.
  */
-export function createExpansionSystem(): HistorySystem {
+export function createExpansionSystem(
+  index: SettlementIndex = createSettlementIndex(),
+): HistorySystem {
   return {
     name: "expansion",
     every: 1,
@@ -247,7 +250,7 @@ export function createExpansionSystem(): HistorySystem {
         if (target === undefined) continue;
         const seafaring = ctx.society.peoples[people]!.culture.seafaring;
         if (target.sea && !rng.chance(seafaring)) continue;
-        settle(ctx, rng, source, target, year);
+        settle(ctx, index, rng, source, target, year);
       }
     },
   };
@@ -286,7 +289,14 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   return best;
 }
 
-function settle(ctx: SimContext, rng: Prng, source: number, target: Target, year: number): void {
+function settle(
+  ctx: SimContext,
+  index: SettlementIndex,
+  rng: Prng,
+  source: number,
+  target: Target,
+  year: number,
+): void {
   const { state, society, world } = ctx;
   const people = state.provincePeople[source]!;
   const t = target.province;
@@ -346,6 +356,6 @@ function settle(ctx: SimContext, rng: Prng, source: number, target: Target, year
     effects: [{ kind: "people", province: t, people }],
     notable: false,
   });
-  foundSettlement(ctx, rng, t, year, { kind: "event", event });
-  refreshPopulations(ctx, t, year);
+  foundSettlement(ctx, index, rng, t, year, { kind: "event", event });
+  refreshPopulations(ctx, index, t, year);
 }

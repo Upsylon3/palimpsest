@@ -1,6 +1,5 @@
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
-import { CONCEPTS } from "../language/concepts";
-import type { Concept } from "../language/concepts";
+import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import { isForest } from "../land/land";
 import type { Prng } from "../rng/prng";
@@ -40,12 +39,16 @@ export const FERTILE_NAME = 0.6;
 const HILL_RISE = 50;
 
 /**
- * Where the living settlements and the ruins are, derived from the run's settlements the first
- * time a system asks and kept up to date by `foundSettlement` and `abandonSettlement`. It is a
- * cache of the simulation state (keyed by it, so a new run starts from nothing), never a source
- * of truth: `occupant` entries are re-checked against the state before they are believed.
+ * Where the living settlements and the ruins are, one object per simulation run: `generateWorld`
+ * creates it with the run's systems and hands it to every system that founds, abandons or reads
+ * settlements, so nothing lives at module level. It is filled from the run's state the first
+ * time a system uses it. `foundSettlement` and `abandonSettlement` are the only functions that
+ * add or remove settlements and keep it in step: any later system that kills or moves a
+ * settlement must go through them (or the index goes stale).
  */
-interface SiteIndex {
+export interface SettlementIndex {
+  /** False until the first use fills the arrays from the run's state. */
+  ready: boolean;
   /** Per cell, the id of the settlement founded there last, -1 for none. */
   occupant: Int32Array;
   /** Per cell, the year the last settlement there was abandoned, -1 for none. */
@@ -56,18 +59,24 @@ interface SiteIndex {
   heads: Map<number, Set<string>>;
 }
 
-const indexes = new WeakMap<SimState, SiteIndex>();
-
-function siteIndex(ctx: SimContext): SiteIndex {
-  let index = indexes.get(ctx.state);
-  if (index !== undefined) return index;
-  const cells = ctx.world.geography.mesh.cellCount;
-  index = {
-    occupant: new Int32Array(cells).fill(-1),
-    ruined: new Int32Array(cells).fill(-1),
-    living: ctx.world.provinces.provinces.map(() => []),
+/** An empty index for one run. */
+export function createSettlementIndex(): SettlementIndex {
+  return {
+    ready: false,
+    occupant: new Int32Array(0),
+    ruined: new Int32Array(0),
+    living: [],
     heads: new Map(),
   };
+}
+
+/** Fills `index` from the run's state on first use. */
+function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
+  if (index.ready) return index;
+  const cells = ctx.world.geography.mesh.cellCount;
+  index.occupant = new Int32Array(cells).fill(-1);
+  index.ruined = new Int32Array(cells).fill(-1);
+  index.living = ctx.world.provinces.provinces.map(() => []);
   for (const s of ctx.society.history.settlements) {
     if (ctx.state.settlementAlive[s.id] === 1) {
       index.occupant[s.cell] = s.id;
@@ -77,11 +86,17 @@ function siteIndex(ctx: SimContext): SiteIndex {
     const concepts = ctx.society.names[s.nameId]!.concepts;
     noteHead(index, s.people, concepts[concepts.length - 1]);
   }
-  indexes.set(ctx.state, index);
+  index.ready = true;
   return index;
 }
 
-function noteHead(index: SiteIndex, people: number, head: string | undefined): void {
+/** True when a living settlement stands on `cell`. */
+function isOccupied(ctx: SimContext, index: SettlementIndex, cell: number): boolean {
+  const id = index.occupant[cell]!;
+  return id >= 0 && ctx.state.settlementAlive[id] === 1;
+}
+
+function noteHead(index: SettlementIndex, people: number, head: string | undefined): void {
   if (head === undefined) return;
   let heads = index.heads.get(people);
   if (heads === undefined) index.heads.set(people, (heads = new Set()));
@@ -89,15 +104,11 @@ function noteHead(index: SiteIndex, people: number, head: string | undefined): v
 }
 
 /** True when a living settlement stands on `cell` or on a cell next to it (`EXCLUSION_STEPS` = 1). */
-function nearLiving(ctx: SimContext, index: SiteIndex, cell: number): boolean {
+function nearLiving(ctx: SimContext, index: SettlementIndex, cell: number): boolean {
   const mesh = ctx.world.geography.mesh;
-  const living = (c: number): boolean => {
-    const id = index.occupant[c]!;
-    return id >= 0 && ctx.state.settlementAlive[id] === 1;
-  };
-  if (living(cell)) return true;
+  if (isOccupied(ctx, index, cell)) return true;
   for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
-    if (living(mesh.neighborList[i]!)) return true;
+    if (isOccupied(ctx, index, mesh.neighborList[i]!)) return true;
   }
   return false;
 }
@@ -110,7 +121,7 @@ function nearLiving(ctx: SimContext, index: SiteIndex, cell: number): boolean {
  */
 function bestFreeSite(
   ctx: SimContext,
-  index: SiteIndex,
+  index: SettlementIndex,
   province: number,
   year: number,
   seat: boolean,
@@ -135,15 +146,8 @@ function bestFreeSite(
   if (best >= 0 || !seat) return best;
   best = pick(0, free);
   if (best >= 0) return best;
-  const onLiving = (c: number): boolean => {
-    const id = index.occupant[c]!;
-    return id >= 0 && ctx.state.settlementAlive[id] === 1;
-  };
-  return pick(0, (cell) => !onLiving(cell));
+  return pick(0, (cell) => !isOccupied(ctx, index, cell));
 }
-
-const conceptsOf = (kind: Concept["kind"], tags: readonly string[]): Concept[] =>
-  CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
 
 /** Colour and quality adjectives; "new" is kept for a second settlement of the same kind. */
 const SETTLEMENT_MODIFIERS = conceptsOf("adjective", ["colour", "quality"])
@@ -195,7 +199,7 @@ const isNoun = (id: string): boolean => id !== "high" && id !== "green";
  */
 function settlementTuples(
   ctx: SimContext,
-  index: SiteIndex,
+  index: SettlementIndex,
   cell: number,
   people: number,
   rng: Prng,
@@ -236,6 +240,7 @@ function settlementTuples(
  */
 export function foundSettlement(
   ctx: SimContext,
+  index: SettlementIndex,
   rng: Prng,
   province: number,
   year: number,
@@ -244,7 +249,7 @@ export function foundSettlement(
   const { state, society, book } = ctx;
   const people = state.provincePeople[province]!;
   if (people < 0) return -1;
-  const index = siteIndex(ctx);
+  ensureIndex(ctx, index);
   const cell = bestFreeSite(ctx, index, province, year, index.living[province]!.length === 0);
   if (cell < 0) return -1;
 
@@ -318,8 +323,13 @@ function capitalSet(state: SimState): Set<number> {
  * one) nor a realm capital: one `settlement-abandoned` event, caused by the province's latest
  * famine or conquest within 20 years, else by `decline`. Returns the id, or -1 if none qualifies.
  */
-function abandonSettlement(ctx: SimContext, province: number, year: number): number {
-  const index = siteIndex(ctx);
+export function abandonSettlement(
+  ctx: SimContext,
+  index: SettlementIndex,
+  province: number,
+  year: number,
+): number {
+  ensureIndex(ctx, index);
   const { state, society } = ctx;
   const living = index.living[province]!;
   const capitals = capitalSet(state);
@@ -383,9 +393,14 @@ function roleFor(current: number, population: number): SettlementRole {
  * A settlement that crosses a role threshold gets a `settlement-grew` or `settlement-declined`
  * event (effect `settlement-role`).
  */
-export function refreshPopulations(ctx: SimContext, province: number, year: number): void {
+export function refreshPopulations(
+  ctx: SimContext,
+  index: SettlementIndex,
+  province: number,
+  year: number,
+): void {
   const { state, society } = ctx;
-  const living = siteIndex(ctx).living[province]!;
+  const living = ensureIndex(ctx, index).living[province]!;
   if (living.length === 0) return;
   const settlements = society.history.settlements;
   const quality = ctx.world.land.siteQuality;
@@ -454,7 +469,9 @@ export function refreshPopulations(ctx: SimContext, province: number, year: numb
  * below `(count - 1) x PEOPLE_PER_SETTLEMENT x 0.6`; then refresh the populations and roles.
  * Names are coined with the system's own stream, `ctx.rng("settlements")`.
  */
-export function createSettlementsSystem(): HistorySystem {
+export function createSettlementsSystem(
+  index: SettlementIndex = createSettlementIndex(),
+): HistorySystem {
   return {
     name: "settlements",
     every: SETTLEMENT_INTERVAL,
@@ -466,10 +483,10 @@ export function createSettlementsSystem(): HistorySystem {
         const people = state.provincePeople[province]!;
         if (people < 0) continue;
         const population = state.provincePopulation[province]!;
-        const count = siteIndex(ctx).living[province]!.length;
+        const count = ensureIndex(ctx, index).living[province]!.length;
         const wanted = 1 + Math.floor(population / perSettlement);
         if (count < wanted) {
-          foundSettlement(ctx, rng, province, year, {
+          foundSettlement(ctx, index, rng, province, year, {
             kind: "condition",
             code: "growth",
             province,
@@ -478,9 +495,9 @@ export function createSettlementsSystem(): HistorySystem {
             value: population,
           });
         } else if (count > 1 && population < (count - 1) * perSettlement * ABANDON_SHARE) {
-          abandonSettlement(ctx, province, year);
+          abandonSettlement(ctx, index, province, year);
         }
-        refreshPopulations(ctx, province, year);
+        refreshPopulations(ctx, index, province, year);
       }
     },
   };

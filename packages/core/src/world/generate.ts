@@ -7,7 +7,7 @@ import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh"
 import { computeLand } from "../land/land";
 import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
-import { createSettlementsSystem } from "../history/settlements";
+import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
 import {
   createSimContext,
   createSimState,
@@ -34,7 +34,8 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
  * system keeps state between worlds: demography, expansion, settlements. Later tasks add more.
  */
 function createHistorySystems(): HistorySystem[] {
-  return [createDemographySystem(), createExpansionSystem(), createSettlementsSystem()];
+  const index = createSettlementIndex();
+  return [createDemographySystem(), createExpansionSystem(index), createSettlementsSystem(index)];
 }
 
 /**

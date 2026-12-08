@@ -83,7 +83,10 @@ export {
 export {
   PEOPLE_PER_SETTLEMENT,
   ROLE_THRESHOLDS,
+  abandonSettlement,
+  createSettlementIndex,
   createSettlementsSystem,
+  foundSettlement,
 } from "./history/settlements.js";
 export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";
@@ -112,6 +115,7 @@ export {
   FOUNDING_POPULATION,
   chooseCradles,
   cradleCount,
+  cradleLandmassIds,
   cradleSites,
   foundPeoples,
 } from "./peoples/peoples.js";

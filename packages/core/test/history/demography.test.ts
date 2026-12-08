@@ -6,7 +6,10 @@ import {
   effectiveCapacity,
 } from "../../src/history/demography";
 import { simulateHistory } from "../../src/history/simulate";
-import { FOUNDING_POPULATION } from "../../src/peoples/peoples";
+import { createSimContext, createSimState, createSociety } from "../../src/history/simulate";
+import { EventLog } from "../../src/history/log";
+import { createStreams } from "../../src/rng/streams";
+import { FOUNDING_POPULATION, foundPeoples } from "../../src/peoples/peoples";
 import { subsistenceSuits } from "../../src/peoples/culture";
 import { generateWorld } from "../../src/world/generate";
 import { worldDigest } from "../../src/world/digest";
@@ -40,8 +43,8 @@ describe("growth", () => {
             continue;
           }
           const k = effectiveCapacity(p, people, ctx);
-          if (snap.year === 0) expect(pop).toBe(FOUNDING_POPULATION);
-          else expect(pop).toBeLessThanOrEqual(1.05 * k + 1e-3);
+          expect(pop).toBeLessThanOrEqual(1.05 * k + 1e-3);
+          if (snap.year === 0) expect(pop).toBe(Math.min(FOUNDING_POPULATION, k));
         }
       }
     }
@@ -54,6 +57,41 @@ describe("growth", () => {
       expect(sum(snaps[snaps.length - 1]!.provincePopulation)).toBeGreaterThan(
         sum(snaps[0]!.provincePopulation),
       );
+    }
+  });
+});
+
+describe("founding population", () => {
+  it("is capped at the cradle's effective capacity, so the bound holds from year 0", () => {
+    const base = worlds[0]!;
+    // Every province feeds 10 000 people: no cradle can hold 20 000.
+    const provinces = {
+      ...base.provinces,
+      provinces: base.provinces.provinces.map((p) => ({ ...p, capacity: 10_000 })),
+    };
+    const parts = { ...base, provinces, settings: { ...base.settings, historyYears: 200 } };
+    const book = { records: [], used: {}, skeletons: {} };
+    const streams = createStreams("low-capacity");
+    const ctx = createSimContext({
+      world: parts,
+      society: createSociety(parts, book),
+      book,
+      log: new EventLog(),
+      state: createSimState(provinces.provinces.length),
+      streams,
+    });
+    foundPeoples(ctx, streams("peoples"));
+    expect(ctx.society.peoples.length).toBeGreaterThan(0);
+    const history = simulateHistory(ctx, [createDemographySystem()]);
+    for (const snap of history.snapshots) {
+      for (let p = 0; p < snap.provincePeople.length; p++) {
+        const people = snap.provincePeople[p]!;
+        if (people < 0) continue;
+        const k = effectiveCapacity(p, people, ctx);
+        expect(k).toBeLessThan(FOUNDING_POPULATION);
+        expect(snap.provincePopulation[p]!).toBeLessThanOrEqual(1.05 * k + 1e-3);
+        if (snap.year === 0) expect(snap.provincePopulation[p]).toBeCloseTo(k, 3);
+      }
     }
   });
 });

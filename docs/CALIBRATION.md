@@ -56,7 +56,7 @@ The rules of `packages/core/src/peoples/`. All thresholds are estimates.
 - **Candidates.** Provinces whose capacity density (capacity over area) is at or above the 60th percentile, nearest rank, of all land provinces, on a cradle landmass.
 - **Subsistence**, in order: density of 15 or more is farming; else a homeland biome of TemperateGrassland, Shrubland or Savanna is herding; else a coastal homeland is fishing; else farming. The homeland biome is the one covering most of the province's area (ties: lower `Biome` value). A province is coastal when one of its cells borders a sea or ocean cell (lake shores do not count).
 - **Seafaring** is the coastal share of the provinces within 3 steps (land borders and sea links, the province itself included) times U(0.6, 1.2), clamped to [0, 1], and at most 0.5 when the homeland is not coastal. **Martial** and **mercantile** are each the mean of three uniforms; martial gets +0.2 for a TemperateGrassland, Savanna or Shrubland homeland, mercantile +0.2 for a coastal one; both are clamped to [0, 1].
-- **Population.** 20 000 people in each cradle province at year 0, 0 elsewhere.
+- **Population.** min(20 000, the cradle's effective capacity for its people) in each cradle province at year 0 (a widened-pool cradle that feeds fewer than 20 000 starts at its capacity, so the population never exceeds 1.05 times the capacity), 0 elsewhere.
 
 ## History: demography, expansion and settlements
 

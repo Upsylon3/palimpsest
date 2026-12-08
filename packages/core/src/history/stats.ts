@@ -1,4 +1,4 @@
-import { CRADLE_LANDMASS_KM2 } from "../peoples/peoples";
+import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
 
 /** What a finished history comes to at the present, for the CLI and the calibration tests. */
@@ -27,10 +27,7 @@ export function historyStats(world: World): HistoryStats {
     largest = Math.max(largest, last.settlementPopulation[i]!);
   }
 
-  const masses = world.geography.landmasses;
-  const biggest = masses.reduce((m, l) => Math.max(m, l.areaKm2), 0);
-  const minArea = Math.min(CRADLE_LANDMASS_KM2, biggest / 2);
-  const continent = new Set(masses.filter((m) => m.areaKm2 >= minArea).map((m) => m.id));
+  const continent = cradleLandmassIds(world);
   let cradleProvinces = 0;
   let settledProvinces = 0;
   for (const p of world.provinces.provinces) {
