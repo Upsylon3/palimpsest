@@ -55,10 +55,20 @@ export function foldName(text: string): string {
 const ALPHABET = /^[a-záéíóúâêôäëöü' ]+$/;
 const JARRING_SET: ReadonlySet<string> = new Set(JARRING);
 
-/** True if the text uses only the name alphabet, is not taken (folded), has no offensive part and is not a jarring name. */
+const CONSONANT_RUN = /[^aeiouy' ]{4}/;
+
+/**
+ * True if the text uses only the name alphabet, reads easily (no run of more than
+ * 3 consonant letters, where a e i o u y and the accented vowels are vowels and an
+ * apostrophe or space breaks a run; no doubled first letter), is not taken
+ * (folded), has no offensive part and is not a jarring name.
+ */
 export function isNameFree(book: NameBook, text: string): boolean {
-  if (!ALPHABET.test(text.toLowerCase())) return false;
+  const lower = text.toLowerCase();
+  if (!ALPHABET.test(lower)) return false;
   const folded = foldName(text);
+  if (CONSONANT_RUN.test(folded)) return false;
+  if (folded.length > 1 && folded[0] === folded[1]) return false;
   if (Object.prototype.hasOwnProperty.call(book.used, folded)) return false;
   if (JARRING_SET.has(folded)) return false;
   return !OFFENSIVE.some((bad) => folded.includes(bad));
@@ -154,7 +164,7 @@ export function coinNameTraced(
     if (!isNameFree(book, text)) return null;
     const record = registerName(book, {
       text,
-      gloss: glossOf(englishOrder(ids), kind),
+      gloss: ids.length === 0 ? `a ${kind}` : glossOf(englishOrder(ids), kind),
       languageId: lang.id,
       concepts: englishOrder(ids).map((c) => c.id),
       kind,
@@ -197,8 +207,7 @@ export function coinNameTraced(
 
   // 5. Append syllables of the language until the name is free. A name that would be
   // too long first loses its leading roots, then its suffix, so the limit always holds.
-  const ids = concepts[0]!;
-  const ordered = englishOrder(ids);
+  const ordered = englishOrder(concepts[0]!);
   if (lang.morphology.order === "head-modifier") ordered.reverse();
   const base = ordered.map((c) => split(lang.lexicon[c.id]!));
   const tail = suffixes[0] === "" ? [] : [split(suffixes[0]!)];
@@ -208,7 +217,9 @@ export function coinNameTraced(
       const keepTail = drop <= base.length;
       const parts = [...base.slice(Math.min(drop, base.length)), ...extra, ...(keepTail ? tail : [])];
       const text = capitalise(spell(joinPhonemes(parts, lang.phonology), lang.orthography));
-      const found = accept(ids, text, "fallback");
+      // Appended syllables mean nothing: the gloss lists only the roots that remain.
+      const kept = ordered.slice(Math.min(drop, base.length)).map((c) => c.id);
+      const found = accept(kept, text, "fallback");
       if (found !== null) return found;
     }
   }
@@ -222,7 +233,7 @@ export function coinNameTraced(
  * letters is retried: the next tuple, the other suffixes, a repeated vowel or
  * another vowel as the linker, then up to 20 draws from the rng that swap a
  * concept for one sharing a tag, and finally extra syllables are appended
- * (dropping leading roots or the suffix when the name would be too long), so the
+ * (dropping leading roots or the suffix when the name would be too long; the gloss then lists only the concepts whose roots remain, or "a river" and the like), so the
  * call always succeeds.
  */
 export function coinName(

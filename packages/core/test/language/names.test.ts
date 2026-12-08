@@ -41,6 +41,16 @@ describe("blocklists", () => {
     expect(isNameFree(book, "Kafucker")).toBe(false);
     expect(isNameFree(book, "Tess1")).toBe(false);
     expect(isNameFree(book, "Tessar")).toBe(true);
+    expect(isNameFree(book, "Zhoplavngpapa")).toBe(false); // vngp: 4 consonant letters in a row
+    expect(isNameFree(book, "Strand")).toBe(true); // 3 in a row is fine
+    expect(isNameFree(book, "Rrêrít")).toBe(false);
+    expect(isNameFree(book, "Ssana")).toBe(false);
+    expect(isNameFree(book, "Tess")).toBe(true);
+    expect(isNameFree(book, "Dyrnth")).toBe(false); // y is a vowel, but "rnth" is 4
+    expect(isNameFree(book, "Ald'str")).toBe(true); // an apostrophe breaks a run
+    expect(() =>
+      registerName(book, { text: "Zhoplavngpapa", gloss: "x", languageId: 0, concepts: [], kind: "people", coinedYear: 0, coinedBy: -1 }),
+    ).toThrow();
     registerName(book, { text: "Tessar", gloss: "x", languageId: 0, concepts: [], kind: "people", coinedYear: 0, coinedBy: -1 });
     expect(isNameFree(book, "TESSAR")).toBe(false);
     expect(isNameFree(book, "Téssar")).toBe(false);
@@ -54,11 +64,18 @@ describe("blocklists", () => {
 
 describe("coinName", () => {
   it("glosses a tuple in English order", () => {
+    let exact = 0;
+    for (let i = 0; i < 30; i++) {
+      const l = language(i);
+      const r = coinName(emptyBook(), l, "river", [["white", "ford"]], 10, 3, createStreams("c")("naming"));
+      expect(r).toMatchObject({ kind: "river", coinedYear: 10, coinedBy: 3, languageId: i, id: 0 });
+      if (r.concepts.join(" ") === "white ford") {
+        exact++;
+        expect(r.gloss).toBe("white ford");
+      }
+    }
+    expect(exact).toBeGreaterThan(15);
     const l = language(1);
-    const r = coinName(emptyBook(), l, "river", [["white", "ford"]], 10, 3, createStreams("c")("naming"));
-    expect(r.gloss).toBe("white ford");
-    expect(r.concepts).toEqual(["white", "ford"]);
-    expect(r).toMatchObject({ kind: "river", coinedYear: 10, coinedBy: 3, languageId: 1, id: 0 });
     const flipped = coinName(emptyBook(), l, "lake", [["ford", "old"]], 0, -1, createStreams("c")("naming"));
     expect(flipped.gloss).toBe("old ford");
   });
@@ -100,7 +117,7 @@ describe("coinName", () => {
     expect(book.records.length).toBe(3000);
     // The fixed retry order finds nearly every name; syllable appending is rare.
     expect(retried).toBeGreaterThan(0);
-    expect(fallbacks).toBeLessThan(150);
+    expect(fallbacks).toBeLessThan(60);
     const folded = new Set<string>();
     for (const r of book.records) {
       const f = foldName(r.text);
@@ -108,6 +125,8 @@ describe("coinName", () => {
       folded.add(f);
       expect(book.used[f]).toBe(r.id);
       expect(ALPHABET.test(r.text.toLowerCase()), r.text).toBe(true);
+      expect(/[^aeiouyáéíóúâêôäëöü' ]{4}/.test(r.text.toLowerCase()), r.text).toBe(false);
+      expect(r.text[1]!.toLowerCase(), r.text).not.toBe(r.text[0]!.toLowerCase());
       expect(r.text[0]).toBe(r.text[0]!.toUpperCase());
       expect(r.text[0]).not.toBe(r.text[0]!.toLowerCase());
       for (const bad of OFFENSIVE) expect(f.includes(bad), r.text).toBe(false);
@@ -139,6 +158,26 @@ describe("coinName", () => {
     expect(fallbacks).toBeGreaterThan(0);
     expect(new Set(book.records.map((r) => foldName(r.text))).size).toBe(300);
     for (const r of book.records) expect(r.text.replace(/[' ]/g, "").length).toBeLessThanOrEqual(14);
+  });
+
+  it("glosses a fallback name with only the concepts whose roots remain", () => {
+    const l = language(8);
+    const book = emptyBook();
+    const rng = createStreams("fb")("naming");
+    let fallbacks = 0;
+    let none = 0;
+    for (let n = 0; n < 400; n++) {
+      const { record, stage } = coinNameTraced(book, l, "river", [["white", "ford"]], 0, -1, rng);
+      if (stage !== "fallback") continue;
+      fallbacks++;
+      expect(["white", "ford"]).toEqual(expect.arrayContaining(record.concepts));
+      if (record.concepts.length === 0) {
+        none++;
+        expect(record.gloss).toBe("a river");
+      } else expect(record.gloss).toBe(record.concepts.join(" "));
+    }
+    expect(fallbacks).toBeGreaterThan(0);
+    expect(none + fallbacks).toBeGreaterThan(0);
   });
 
   it("throws on a concept the language lacks", () => {
