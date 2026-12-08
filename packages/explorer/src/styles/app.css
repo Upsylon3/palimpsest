@@ -203,3 +203,97 @@ input[aria-invalid="true"] {
   background: rgba(243, 236, 216, 0.85);
   border-color: var(--ink-soft);
 }
+
+.hover-panel,
+.scale-bar {
+  position: absolute;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.hover-panel {
+  top: 0.75rem;
+  right: 0.75rem;
+  min-width: 11rem;
+}
+
+.hover-title {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+  font-style: italic;
+}
+
+.hover-panel dl {
+  margin: 0;
+}
+
+.hover-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hover-panel dt {
+  color: var(--ink-soft);
+}
+
+.hover-panel dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-bar {
+  left: 0.75rem;
+  bottom: 0.75rem;
+}
+
+.scale-label {
+  display: block;
+  font-style: italic;
+}
+
+.scale-line {
+  display: block;
+  height: 6px;
+  margin-top: 0.15rem;
+  border: 1px solid var(--ink);
+  border-top: none;
+}
+
+.compass {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  pointer-events: none;
+}
+
+.compass .ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .shade {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .light {
+  fill: var(--parchment);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.compass .north {
+  fill: var(--ink);
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: bold;
+}

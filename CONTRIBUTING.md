@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm run format` rewrites, with Prettier, the files git tracks or would track; `npm run format:check` only reports. `npm run e2e` runs the browser smoke tests once they exist.
+`npm run format` rewrites, with Prettier, the files git tracks or would track; `npm run format:check` only reports. `npm run e2e` builds the app with the test harness and runs the Playwright tests in Chromium, Firefox and WebKit (install the browsers once with `npx playwright install chromium firefox webkit`).
 
 ## Determinism rules for `packages/core`
 

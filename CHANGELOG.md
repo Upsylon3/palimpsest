@@ -7,6 +7,8 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Added
 
 - Deterministic math functions (`sin`, `cos`, `atan2`, `exp`, `log`, `pow`) so the same
@@ -36,6 +38,11 @@ All notable changes to Palimpsest are documented here. The format follows
 - Terrain symbols on the map: mountains, hills, forests, marshes, dunes and ice, drawn in ink
   like the reference atlas and thinned as you zoom out, so a range stays a range at every zoom
   and symbols keep off coasts, lakes and (for mountains) rivers.
+- The map screen: a scale bar in kilometres that follows the zoom, a compass rose, and a hover
+  panel that gives the biome, elevation, temperature and precipitation under the pointer, the
+  river's flow where there is one, and the depth of the sea or the surface height of a lake.
+- End-to-end tests (Playwright) that check the same world gives the same digest in Chromium,
+  Firefox, WebKit and Node, and exercise generating, hovering, zooming and cancelling.
 
 ### Fixed
 
