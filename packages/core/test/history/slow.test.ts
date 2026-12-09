@@ -29,9 +29,8 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
   },
 );
 
-// With the distance of 1 200 km most standard worlds never split a people: `palimpsest` and `a`
-// keep their founders, `hello` splits twice and `det-0` once.
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["hello", "det-0"])(
+// Splits are an ordinary part of a standard world (SPLIT_KM is calibrated in CALIBRATION.md).
+describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
   "people splits on standard %s (1500 years)",
   (seed) => {
     let world: ReturnType<typeof generateWorld>;

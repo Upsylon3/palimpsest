@@ -8,8 +8,8 @@ import type { WorldSize } from "../world/settings";
 import type { HistorySystem, SimContext } from "./simulate";
 import type { Cause, Culture, Effect } from "./types";
 
-/** The farthest (km of travel cost from its origin) a group of a people's provinces can lie before it splits off. */
-export const SPLIT_KM: Record<WorldSize, number> = { tiny: 500, standard: 1200, deep: 1400 };
+/** The farthest (km of travel cost from its origin) a group of a people's provinces can lie before it splits off; calibrated in docs/CALIBRATION.md. */
+export const SPLIT_KM: Record<WorldSize, number> = { tiny: 300, standard: 750, deep: 900 };
 /** The splits system runs every this many years. */
 export const SPLIT_INTERVAL = 25;
 /** A group cut off from the people's origin this long (years) splits off. */

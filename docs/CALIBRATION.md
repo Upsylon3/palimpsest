@@ -101,8 +101,29 @@ The rules of `packages/core/src/history/splits.ts`. All thresholds are estimates
 | Run every                            | 25 years                                                                                                            |
 | Cut off (cause `separated-by-sea`)   | a connected group (land borders, sea links of at most 400 km) cut off from the origin for 100 years                 |
 | Far away (cause `distance-from-kin`) | at least 5 provinces, all farther than `SPLIT_KM` in travel cost from the origin; the people at least 300 years old |
-| `SPLIT_KM`                           | tiny 500, standard 1 200, deep 1 400                                                                                |
+| `SPLIT_KM`                           | tiny 300, standard 750, deep 900 (was 500, 1 200, 1 400)                                                            |
 | Daughter language                    | `deriveLanguage`, mean root distance to the parent in [0.1, 0.5]                                                    |
 | Culture drift                        | seafaring, martial and mercantile each by U(-0.15, 0.15), clamped to [0, 1]; subsistence kept                       |
 
-What the runs reach, at the default distances (standard worlds at 1 500 years): the Task 7 targets are unchanged by splits (`palimpsest` 1 446 settlements, largest 65 122, 81 % settled, 3 peoples; `a` 1 266, 62 836, 100 %, 7 peoples). Splits are rare on a standard world, because a continent is about 1 200 km across: the farthest a people reaches from its origin is 1 186 km on `palimpsest` and 1 262 km on `a`, so neither splits. Of 15 standard seeds tried, `det-0` splits once (year 1 375) and `hello` twice (years 825 and 1 025), all by distance. A cut-off group is rarer still: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with 150 km, four split (one to three times each, one of them by a cut-off group) and `a` does not. The growth rate was not changed.
+### Calibrating `SPLIT_KM`
+
+The first values (tiny 500, standard 1 200, deep 1 400) left standard worlds almost without splits: the farthest a people reaches from its origin, in travel cost, was 1 186 km on `palimpsest`, 1 262 on `a`, 1 460 on `det-0`, 1 198 on `perf-1`, 1 193 on `x1` and 938 on `det-2`, and only `hello` (2 splits) and `det-0` (1) split among 15 seeds. The wanted behaviour: at least 12 of 15 standard seeds split at least once at 1 500 years, and none ends with more than 4 times its founding peoples alive. Tiny and deep keep the ratios of the first values to the standard one, rounded to 50 km.
+
+Sweep over the 15 seeds (`palimpsest`, `a`, `det-0`, `perf-1`, `det-2`, `x1`, `b`, `c`, `d`, `e`, `seed-1`, `seed-2`, `atlas`, `world`, `hello`), one run each; the worst ratio is the most peoples alive over founders:
+
+| Standard km | Seeds that split | Worst alive / founders |
+| ----------- | ---------------- | ---------------------- |
+| 400         | 15               | 7.67                   |
+| 500         | 15               | 5.33                   |
+| 600         | 15               | 4.67                   |
+| 700         | 15               | 4.33                   |
+| 725         | 14               | 4.00                   |
+| 750         | 13               | 3.33                   |
+| 775         | 12               | 3.67                   |
+| 800         | 11               | 3.33                   |
+| 900         | 8                | 2.00                   |
+| 1 000       | 6                | 1.67                   |
+
+750 km is kept (13 of 15 split, worst ratio 3.33, with room on both bounds); tiny becomes 300 (312.5 rounded) and deep 900 (875 rounded up). At 750 km, splits and peoples alive at the end, per seed (splits / alive, founders): `palimpsest` 7 / 10 (3), `a` 2 / 9 (7), `det-0` 2 / 5 (3), `perf-1` 2 / 8 (6), `det-2` 1 / 7 (6), `x1` 4 / 10 (6), `b` 2 / 7 (5), `c` 2 / 10 (8), `d` 1 / 8 (7), `e` 0 / 6 (6), `seed-1` 0 / 7 (7), `seed-2` 1 / 6 (5), `atlas` 2 / 6 (4), `world` 3 / 8 (5), `hello` 4 / 8 (4).
+
+Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with a lowered distance of 150 km, four split (one of them by a cut-off group) and `a` does not. The Task 7 targets still hold with splits on (settlement names and sites follow the people of a province, so the numbers move slightly): `palimpsest` 1 447 settlements, largest 66 208, 81 % settled (365/451); `a` 1 262, 61 003, 100 % (354/355). The growth rate was not changed.

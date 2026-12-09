@@ -42,7 +42,7 @@ const splitsOf = (ctx: SimContext): HistoryEvent[] =>
 
 describe("constants", () => {
   it("has the distances of the brief and runs every 25 years", () => {
-    expect(SPLIT_KM).toEqual({ tiny: 500, standard: 1200, deep: 1400 });
+    expect(SPLIT_KM).toEqual({ tiny: 300, standard: 750, deep: 900 });
     const system = createSplitsSystem();
     expect(system.name).toBe("splits");
     expect(system.every).toBe(25);
