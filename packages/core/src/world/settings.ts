@@ -129,7 +129,7 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
     checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
   }
   if (input.latitudeSpan !== undefined) checkRange("latitudeSpan", input.latitudeSpan, 5, 60);
-  if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000;
+  if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000);
   if (input.foundingPeoples !== undefined) {
     checkInteger("foundingPeoples", input.foundingPeoples, 1, 16);
   }
