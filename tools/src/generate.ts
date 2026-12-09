@@ -19,8 +19,9 @@ import {
   type WorldSize,
 } from "@palimpsest/core";
 
-const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
+const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
   [--chronicle [N]] [--events]
+  --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
             capacity, the provinces, the peoples (alive at the present and in all), the languages,
@@ -168,6 +169,7 @@ function main(): void {
       options: {
         seed: { type: "string" },
         size: { type: "string", default: "standard" },
+        "history-years": { type: "string" },
         digest: { type: "boolean", default: false },
         stats: { type: "boolean", default: false },
         time: { type: "boolean", default: false },
@@ -188,17 +190,29 @@ function main(): void {
     fail("--chronicle takes a whole number of events");
   }
   if (values.seed === undefined) fail("missing --seed");
+  const historyYears =
+    values["history-years"] === undefined ? undefined : Number(values["history-years"]);
+  if (historyYears !== undefined && !Number.isInteger(historyYears)) {
+    fail("--history-years takes a whole number of years");
+  }
 
   const timings: { stage: StageId; ms: number }[] = [];
   let last = performance.now();
   const start = last;
   let world: World;
   try {
-    world = generateWorld({ seed: values.seed, size: values.size as WorldSize }, (e) => {
-      const now = performance.now();
-      timings.push({ stage: e.stage, ms: now - last });
-      last = now;
-    });
+    world = generateWorld(
+      {
+        seed: values.seed,
+        size: values.size as WorldSize,
+        ...(historyYears === undefined ? {} : { historyYears }),
+      },
+      (e) => {
+        const now = performance.now();
+        timings.push({ stage: e.stage, ms: now - last });
+        last = now;
+      },
+    );
   } catch (e) {
     if (e instanceof SettingsError) fail(e.message);
     throw e;

@@ -133,7 +133,14 @@ export {
   seaIds,
 } from "./history/features.js";
 export type { FeatureCount } from "./history/features.js";
-export { EVENT_LABELS, displayName, glossLine } from "./text/entity.js";
+export {
+  EVENT_LABELS,
+  FORM_NOUNS,
+  displayName,
+  glossLine,
+  governmentAt,
+  governmentBefore,
+} from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { describeCause, describeEvent, describePlain } from "./text/describe.js";
 export { checkHistoryInvariants } from "./history/invariants.js";

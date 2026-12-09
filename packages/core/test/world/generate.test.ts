@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GENERATOR_VERSION } from "../../src/version";
 import { generateWorld } from "../../src/world/generate";
 import { worldDigest } from "../../src/world/digest";
+import { describePlain } from "../../src/text/describe";
 import { STAGES, type ProgressEvent } from "../../src/world/types";
 
 /**
@@ -10,7 +11,7 @@ import { STAGES, type ProgressEvent } from "../../src/world/types";
  */
 const GOLDEN: Record<string, string> = {
   "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e",
-  "0.2.0": "c6f846edf8bd7b2e83434d896ded5efa",
+  "0.2.0": "a1db6203c05d10aae94f5459376d6c5d",
 };
 
 const seeds = (prefix: string, count: number): string[] =>
@@ -101,6 +102,30 @@ describe("generateWorld", () => {
     }
     expect(all[all.length - 1]!.year).toBeUndefined();
     expect(all[all.length - 1]!.stage).toBe("history");
+  });
+
+  it("adds ticker lines to the history reports without changing the world", () => {
+    const all: ProgressEvent[] = [];
+    const watched = generateWorld({ seed: "ticker", size: "tiny" }, (e) => all.push(e));
+    const plain = generateWorld({ seed: "ticker", size: "tiny" });
+    expect(worldDigest(watched)).toBe(worldDigest(plain));
+
+    const yearly = all.filter((e) => e.year !== undefined);
+    // Every ticker line words a notable event of the finished log.
+    const lines = yearly.flatMap((e) => e.ticker ?? []);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const e of all) {
+      if (e.year === undefined) expect(e.ticker).toBeUndefined();
+      else expect(e.ticker!.length).toBeLessThanOrEqual(3);
+    }
+    const words = new Set(
+      watched.society.history.events
+        .filter((ev) => ev.notable)
+        .map((ev) => describePlain(watched, ev)),
+    );
+    for (const line of lines) expect(words.has(line)).toBe(true);
+    // A decade without a notable event reports an empty ticker, not a missing one.
+    expect(yearly.every((e) => Array.isArray(e.ticker))).toBe(true);
   });
 
   it("carries the mesh on the mesh event only, the same object the world keeps", () => {

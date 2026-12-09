@@ -11,6 +11,8 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
+import { drawLabels, LABEL_FONT_FAMILY } from "./labels/draw-labels.js";
+import type { PlacedLabel } from "./labels/place.js";
 import {
   TILE_SIZE,
   PINNED_LEVELS,
@@ -18,10 +20,16 @@ import {
   cacheCapacityFor,
   keyOf,
   pinnedTiles,
+  tileLevel,
+  allSettled,
+  nearestFirst,
+  pickTile,
   renderTiles,
+  retireTiles,
   tileSizeKm,
   visibleTiles,
   type TileKey,
+  type TilePick,
   type TileRenderer,
 } from "./tiles.js";
 
@@ -29,8 +37,37 @@ export interface MapViewProps {
   world: { width: number; height: number };
   /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas. */
   drawTile: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
+  /**
+   * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
+   * function means a new state of that layer, such as another year: its tiles are drawn again
+   * while the previous ones stay on screen until the new ones are ready. Returning false says the
+   * tile came out empty, and it is then kept as one shared blank.
+   */
+  drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void | boolean;
+  /**
+   * The names to draw at a tile level (and device pixel ratio), over everything, on a canvas of
+   * their own sized in CSS px. A new function means another year: the labels are drawn again.
+   */
+  labels?: (level: number, dpr: number, scale: number) => readonly PlacedLabel[];
+  /** The controls on the map, in CSS px of the map: a label that meets one is not drawn. */
+  labelExclusions?: () => readonly DOMRectReadOnly[];
+  /** Changes when the exclusions do (a panel appears, say), so the labels are drawn again. */
+  labelRedrawKey?: unknown;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
+  /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
+  onPick?: (x: number, y: number) => void;
+  /**
+   * Asks the camera to pan to a point (km) without changing the zoom. A new `key` is a new
+   * request. `inset` is read when the pan starts and gives the CSS px of the map a panel covers,
+   * so the point comes to the middle of what is left in view.
+   */
+  flyTo?: {
+    x: number;
+    y: number;
+    key: number;
+    inset?: () => { left: number; top: number; right: number; bottom: number };
+  } | null;
   onCameraChange?: (c: Camera) => void;
 }
 
@@ -44,27 +81,79 @@ const ZOOM_STEP = 1.5;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
+/** A press that moves farther than this, CSS px, is a drag and not a click. */
+const CLICK_SLOP_PX = 5;
+/** A click waits this long, ms, for a second click: a double click zooms and picks nothing. */
+const DOUBLE_CLICK_MS = 250;
+/** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
+const FLY_MS = 320;
+
+type Inset = { left: number; top: number; right: number; bottom: number };
 
 function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewProps) {
+export function MapView({
+  world,
+  drawTile,
+  drawOverlay,
+  labels,
+  labelExclusions,
+  labelRedrawKey,
+  onHover,
+  onPick,
+  flyTo,
+  onCameraChange,
+}: MapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ drawTile, onHover, onCameraChange });
-  props.current = { drawTile, onHover, onCameraChange };
+  const labelCanvasRef = useRef<HTMLCanvasElement>(null);
+  const props = useRef({
+    drawTile,
+    drawOverlay,
+    labels,
+    labelExclusions,
+    onHover,
+    onPick,
+    flyTo,
+    onCameraChange,
+  });
+  props.current = {
+    drawTile,
+    drawOverlay,
+    labels,
+    labelExclusions,
+    onHover,
+    onPick,
+    flyTo,
+    onCameraChange,
+  };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
+  // Set by the effect: pans the camera to a point, with an animation unless motion is reduced.
+  const panTo = useRef<(x: number, y: number, inset?: Inset) => void>(() => {});
+  // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
+  const requestFrame = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const labelCanvas = labelCanvasRef.current;
+    const labelCtx = labelCanvas?.getContext("2d") ?? null;
+    const labelFamily = cssVar("--serif", LABEL_FONT_FAMILY);
 
     const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
     // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
     const failed = new Set<string>();
+    // The overlay's own tiles, keyed like the base's. When its drawing function changes the tiles
+    // move to `previous` and are drawn in place of the new ones until those are ready, so a change
+    // of year never shows a blank map. `previous` is emptied once the new tiles are all there.
+    const overlayCache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    const previousOverlay = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    const overlayFailed = new Set<string>();
+    let lastOverlay = props.current.drawOverlay;
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
     let raf = 0;
@@ -77,6 +166,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (raf || disposed) return;
       raf = requestAnimationFrame(frame);
     };
+    requestFrame.current = schedule;
 
     // The pointer's last position in the canvas, so the hover follows a camera that moves under it.
     let pointer: { x: number; y: number } | null = null;
@@ -96,6 +186,9 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const resetTiles = (): void => {
       cache.clear();
       failed.clear();
+      overlayCache.clear();
+      previousOverlay.clear();
+      overlayFailed.clear();
     };
 
     const tileRenderer: TileRenderer<HTMLCanvasElement> = {
@@ -111,25 +204,48 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
     };
 
-    /** Draws a tile's area from the nearest cached coarser tile, if there is one. */
-    const drawFromAncestor = (key: TileKey, x: number, y: number, w: number, h: number): void => {
-      for (let k = 1; k <= key.z; k++) {
-        const parent = cache.get({ z: key.z - k, tx: key.tx >> k, ty: key.ty >> k });
-        if (!parent) continue;
-        const part = TILE_SIZE / 2 ** k;
-        const sx = (key.tx & (2 ** k - 1)) * part;
-        const sy = (key.ty & (2 ** k - 1)) * part;
-        ctx.drawImage(parent, sx, sy, part, part, x, y, w, h);
-        return;
-      }
+    // Empty overlay tiles (open sea, unowned land with nothing on it) all share this one canvas.
+    const blank = document.createElement("canvas");
+    blank.width = TILE_SIZE;
+    blank.height = TILE_SIZE;
+    const overlayRenderer: TileRenderer<HTMLCanvasElement> = {
+      ...tileRenderer,
+      draw: (tctx, key) => props.current.drawOverlay?.(tctx, key),
+      blank,
+      report: (key, error) =>
+        console.error(`Palimpsest: overlay tile ${keyOf(key)} failed to draw`, error),
+    };
+
+    /** Draws a picked tile (or the part of a coarser one that covers the key's area) into a rectangle. */
+    const drawPicked = (
+      pick: TilePick<HTMLCanvasElement> | null,
+      key: TileKey,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ): void => {
+      if (!pick || pick.tile === blank) return;
+      const k = pick.up;
+      const part = TILE_SIZE / 2 ** k;
+      const sx = (key.tx & (2 ** k - 1)) * part;
+      const sy = (key.ty & (2 ** k - 1)) * part;
+      ctx!.drawImage(pick.tile, sx, sy, part, part, x, y, w, h);
     };
 
     function frame(): void {
       raf = 0;
       if (disposed || !camera) return;
+      const frameStart = performance.now();
       if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
         resetTiles();
+      }
+      if (props.current.drawOverlay !== lastOverlay) {
+        lastOverlay = props.current.drawOverlay;
+        // The tiles drawn so far stand in for the new ones; older stand-ins give way to them.
+        retireTiles(overlayCache, previousOverlay);
+        overlayFailed.clear();
       }
       const { dpr } = vp;
       const c = camera;
@@ -142,18 +258,27 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       // Render missing tiles, those nearest the centre of the view first, within the budget.
       const isMissing = (t: TileKey): boolean =>
         !failed.has(keyOf(t)) && cache.get(t) === undefined;
-      const missing = tiles.filter(isMissing);
-      if (missing.length > 0) {
-        const size = tileSizeKm(missing[0]!.z, world);
-        const dist = (t: TileKey): number =>
-          Math.hypot((t.tx + 0.5) * size - c.centerX, (t.ty + 0.5) * size - c.centerY);
-        missing.sort((a, b) => dist(a) - dist(b));
-      }
+      const missing = nearestFirst(tiles.filter(isMissing), world, c.centerX, c.centerY);
       // The pinned coarse levels come after the visible tiles, once, within the same budget.
       const coarse = pinnedTiles();
       renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
-      let pending = coarse.some(isMissing);
+      // The overlay is drawn after the base, with what is left of the frame's budget (at least
+      // one tile, so it always moves on).
+      const hasOverlay = props.current.drawOverlay !== undefined;
+      const overlayMissing = (t: TileKey): boolean =>
+        hasOverlay && !overlayFailed.has(keyOf(t)) && overlayCache.get(t) === undefined;
+      if (hasOverlay) {
+        overlayCache.setCapacity(cacheCapacityFor(tiles.length));
+        previousOverlay.setCapacity(cacheCapacityFor(tiles.length));
+        const wanted = nearestFirst(tiles.filter(overlayMissing), world, c.centerX, c.centerY);
+        renderTiles([...wanted, ...coarse], overlayCache, overlayFailed, {
+          ...overlayRenderer,
+          budgetMs: Math.max(0, FRAME_BUDGET_MS - (performance.now() - frameStart)),
+        });
+      }
+
+      let pending = coarse.some(isMissing) || (hasOverlay && coarse.some(overlayMissing));
       for (const key of tiles) {
         const size = tileSizeKm(key.z, world);
         const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
@@ -163,12 +288,29 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         const y0 = Math.floor(a.sy * dpr);
         const x1 = Math.ceil(b.sx * dpr);
         const y1 = Math.ceil(b.sy * dpr);
-        const tile = cache.get(key);
-        if (tile) ctx!.drawImage(tile, x0, y0, x1 - x0, y1 - y0);
-        else {
-          // A tile that failed is not waited for: the coarser tile stands in for it.
-          if (!failed.has(keyOf(key))) pending = true;
-          drawFromAncestor(key, x0, y0, x1 - x0, y1 - y0);
+        // A tile that failed is not waited for: the coarser tile stands in for it.
+        if (cache.get(key) === undefined && !failed.has(keyOf(key))) pending = true;
+        drawPicked(pickTile(key, [cache]), key, x0, y0, x1 - x0, y1 - y0);
+        if (!hasOverlay) continue;
+        if (overlayMissing(key)) pending = true;
+        // The overlay tile, else the previous state's, else the nearest coarser one of either.
+        drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
+      }
+      // Once every visible overlay tile of the new state is there, the old state's are not needed.
+      if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {
+        previousOverlay.clear();
+      }
+
+      // The names, on their own canvas in CSS px (the context is scaled by the dpr).
+      if (labelCanvas && labelCtx) {
+        labelCtx.setTransform(1, 0, 0, 1, 0, 0);
+        labelCtx.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
+        const names = props.current.labels;
+        if (names) {
+          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
+          const exclusions = props.current.labelExclusions?.() ?? [];
+          drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily);
         }
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.
@@ -185,6 +327,10 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       const exact = entry?.devicePixelContentBoxSize?.[0];
       canvas.width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
       canvas.height = exact ? exact.blockSize : Math.round(heightCss * dpr);
+      if (labelCanvas) {
+        labelCanvas.width = canvas.width;
+        labelCanvas.height = canvas.height;
+      }
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };
       if (dprChanged) resetTiles();
@@ -194,6 +340,8 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         camera = { ...camera, scale: Math.min(lim.max, Math.max(lim.min, camera.scale)) };
       }
       props.current.onCameraChange?.(camera);
+      // The window changed under a still pointer: what it points at has too.
+      reportHover();
       watchDpr();
       schedule();
     };
@@ -217,15 +365,22 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
 
     // Pointers: one drags to pan, two pinch (zoom and pan about their midpoint). Positions are
     // in CSS px inside the canvas. Lifting one of two fingers goes on as a one-pointer pan.
+    let stopFlight = (): void => {};
     const pointers = new Map<number, Point>();
+    // Where the primary pointer went down, and whether it has moved or a second one has joined
+    // since: only a press that stayed put is a click.
+    let press: { x: number; y: number; still: boolean } | null = null;
     const local = (e: { clientX: number; clientY: number }): Point => {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onPointerDown = (e: PointerEvent): void => {
       if (e.button !== 0) return;
+      stopFlight();
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
+      const at = local(e);
+      press = pointers.size === 1 ? { x: at.x, y: at.y, still: true } : null;
       canvas.style.cursor = "grabbing";
     };
     const onPointerMove = (e: PointerEvent): void => {
@@ -239,6 +394,8 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       }
       pointer = here;
       pointers.set(e.pointerId, here);
+      if (press && Math.hypot(here.x - press.x, here.y - press.y) > CLICK_SLOP_PX)
+        press.still = false;
       if (pointers.size === 1) {
         setCamera(panBy(camera, here.x - previous.x, here.y - previous.y, world));
       } else if (pointers.size === 2) {
@@ -254,6 +411,25 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const endDrag = (e: PointerEvent): void => {
       if (!pointers.delete(e.pointerId)) return;
       if (pointers.size === 0) canvas.style.cursor = "";
+      if (pointers.size > 0 && press) press.still = false;
+    };
+    // A click that was not a drag and not the second of a double click picks the point it is on.
+    let pickTimer = 0;
+    const cancelPick = (): void => {
+      if (pickTimer) clearTimeout(pickTimer);
+      pickTimer = 0;
+    };
+    const onClick = (e: MouseEvent): void => {
+      const was = press;
+      press = null;
+      cancelPick();
+      if (!camera || !was?.still || e.detail > 1) return;
+      const p = local(e);
+      const w = screenToWorld(camera, vp, p.x, p.y);
+      pickTimer = window.setTimeout(() => {
+        pickTimer = 0;
+        props.current.onPick?.(w.x, w.y);
+      }, DOUBLE_CLICK_MS);
     };
     const onPointerLeave = (): void => {
       pointer = null;
@@ -267,17 +443,65 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     };
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
+      stopFlight();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.heightCss : 1;
       const p = local(e);
       zoomBy(p.x, p.y, 1.0015 ** -(e.deltaY * unit));
     };
     const onDoubleClick = (e: MouseEvent): void => {
+      cancelPick();
       const p = local(e);
       zoomBy(p.x, p.y, 2);
     };
-    zoomCentre.current = (factor) => zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+    zoomCentre.current = (factor) => {
+      stopFlight();
+      zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+    };
+
+    // Panning to a point: the camera moves to where the point lands in the middle of the part of
+    // the map that nothing covers, at the same zoom. A touch of the map or a key cancels it.
+    let flight = 0;
+    stopFlight = (): void => {
+      if (flight) cancelAnimationFrame(flight);
+      flight = 0;
+    };
+    panTo.current = (x, y, inset) => {
+      if (!camera) return;
+      stopFlight();
+      const from = camera;
+      const room = inset ?? { left: 0, top: 0, right: 0, bottom: 0 };
+      const sx = (room.left + vp.widthCss - room.right) / 2;
+      const sy = (room.top + vp.heightCss - room.bottom) / 2;
+      const goal = panBy(
+        {
+          ...from,
+          centerX: x - (sx - vp.widthCss / 2) / from.scale,
+          centerY: y - (sy - vp.heightCss / 2) / from.scale,
+        },
+        0,
+        0,
+        world,
+      );
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setCamera(goal);
+        return;
+      }
+      const t0 = performance.now();
+      const step = (now: number): void => {
+        const t = Math.min(1, (now - t0) / FLY_MS);
+        const k = 1 - (1 - t) ** 3;
+        setCamera({
+          ...from,
+          centerX: from.centerX + (goal.centerX - from.centerX) * k,
+          centerY: from.centerY + (goal.centerY - from.centerY) * k,
+        });
+        flight = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      flight = requestAnimationFrame(step);
+    };
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!camera || e.ctrlKey || e.metaKey || e.altKey) return;
+      stopFlight();
       const step = 0.1;
       switch (e.key) {
         case "+":
@@ -310,6 +534,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("click", onClick);
     canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("dblclick", onDoubleClick);
@@ -321,11 +546,16 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);
+      stopFlight();
+      cancelPick();
       zoomCentre.current = () => {};
+      panTo.current = () => {};
+      requestFrame.current = () => {};
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", endDrag);
       canvas.removeEventListener("pointercancel", endDrag);
+      canvas.removeEventListener("click", onClick);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDoubleClick);
@@ -333,6 +563,19 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       resetTiles();
     };
   }, [world]);
+
+  // A new request to pan the camera.
+  const flyKey = flyTo?.key;
+  useEffect(() => {
+    const target = props.current.flyTo;
+    if (target) panTo.current(target.x, target.y, target.inset?.());
+  }, [flyKey]);
+
+  // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
+  useEffect(
+    () => requestFrame.current(),
+    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey],
+  );
 
   return (
     <>
@@ -342,6 +585,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         tabIndex={0}
         aria-label="Map of the world. Drag to pan, scroll or pinch to zoom, or use the arrow keys and plus and minus."
       />
+      <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls" role="group" aria-label="Zoom">
         <button type="button" className="quiet" onClick={() => zoomCentre.current(ZOOM_STEP)}>
           Zoom in

@@ -158,7 +158,14 @@ input[aria-invalid="true"] {
 .stages li {
   padding: 0.3rem 0 0.3rem 1.4rem;
   color: var(--ink-soft);
+  line-height: 1.3;
   position: relative;
+}
+
+/* The history step grows a second line when its year shows ("... centuries: Year 812 of 1500"):
+   its room is reserved from the start, so nothing below it, Cancel included, moves. */
+.stages li.history {
+  min-height: calc(2 * 1.3em + 0.6rem);
 }
 
 .stages li::before {
@@ -200,6 +207,15 @@ input[aria-invalid="true"] {
   touch-action: none;
 }
 
+/* The names sit on a canvas of their own over the map and let every pointer event through. */
+.label-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .map-canvas:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -4px;
@@ -214,6 +230,116 @@ input[aria-invalid="true"] {
   color: var(--ink-soft);
   background: rgba(243, 236, 216, 0.85);
   border-color: var(--ink-soft);
+}
+
+/* The top-left group: New world and the search box side by side. The group lets the pointer through
+   between its parts; the list of hits drops below the box. */
+.map-top {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.map-top > * {
+  pointer-events: auto;
+}
+
+.map-screen .map-top button.quiet {
+  position: static;
+}
+
+.map-search {
+  position: relative;
+}
+
+.search-input {
+  box-sizing: border-box;
+  width: 13rem;
+  padding: 0.25rem 0.6rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+.search-input::placeholder {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.search-input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.search-list,
+.search-empty {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: calc(100vw - 1.5rem);
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.3;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.98);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+.search-list {
+  max-height: min(20rem, calc(100vh - 6rem));
+  padding: 0.2rem 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.search-empty {
+  padding: 0.4rem 0.75rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.search-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+}
+
+.search-option[aria-selected="true"] {
+  background: rgba(107, 90, 68, 0.2);
+}
+
+.search-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-kind {
+  flex: none;
+  max-width: 45%;
+  font-size: 0.8rem;
+  font-style: italic;
+  text-align: right;
+  color: var(--ink-soft);
+}
+
+.search-later .search-text {
+  color: var(--ink-soft);
 }
 
 .hover-panel,
@@ -243,26 +369,104 @@ input[aria-invalid="true"] {
   position: static;
 }
 
-/* Centred at the bottom between the scale bar (left) and the compass (right), and narrower than
-   the free space, so a long seed is cut short on screen but stays whole for copying and reading. */
-.seed-chip {
+/* The bottom bar sits between the scale bar (left) and the compass (right), narrower than the free
+   space: the timeline, and under it the seed chip, which a long seed cuts short on screen but
+   keeps whole for copying and reading. The bar lets the pointer through; its parts do not. */
+.bottom-bar {
+  position: absolute;
   left: 50%;
   bottom: 0.75rem;
-  max-width: calc(100% - 22rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: min(36rem, calc(100% - 22rem));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.timeline-track {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.timeline-track label {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.timeline-track input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.timeline-year {
+  min-width: 5.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-buttons {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.map-screen .timeline-buttons button.quiet {
+  position: static;
+  min-width: 2.4rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.map-screen .timeline-buttons button.quiet:last-child {
+  margin-left: 0.5rem;
+}
+
+.seed-chip {
+  position: static;
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
   overflow: hidden;
+  font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateX(-50%);
   pointer-events: auto;
   user-select: text;
   cursor: text;
 }
 
+/* A fixed width, so the corner the names keep clear of never changes: a long value is cut short
+   with its full text in the title. */
 .hover-panel {
   top: 0.75rem;
   right: 0.75rem;
-  min-width: 11rem;
+  width: 17rem;
+  max-width: calc(100% - 1.5rem);
+}
+
+/* The same panel with the most rows it can have, unseen: the labels keep its corner free. */
+.hover-sizer {
+  visibility: hidden;
 }
 
 .hover-title {
@@ -282,12 +486,18 @@ input[aria-invalid="true"] {
 }
 
 .hover-panel dt {
+  flex: none;
   color: var(--ink-soft);
 }
 
 .hover-panel dd {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .scale-bar {
@@ -338,4 +548,249 @@ input[aria-invalid="true"] {
   font-family: var(--serif);
   font-size: 11px;
   font-weight: bold;
+}
+
+.ticker {
+  max-width: 40rem;
+  margin: 1rem auto;
+  padding: 0;
+  /* Room for exactly 5 lines (each one line long, see below), so Cancel stays where it is while
+     the ticker fills: a row is 1.2rem of line plus 2 x 0.15rem of padding = 1.5rem, and
+     5 x 1.5rem = 7.5rem. (The body's 1.5 line height would make a row 1.65rem and cut the fifth.) */
+  height: 7.5rem;
+  overflow: hidden;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+.ticker li {
+  padding: 0.15rem 0;
+  line-height: 1.2rem;
+  /* One line each: a sentence that is longer is cut with an ellipsis (its full text is the title). */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The page panel: the page of whatever was clicked or linked. Its box is fixed (never as tall as
+   its content), so the names the map draws keep clear of it by its rectangle alone. From 900 px
+   it is 380 px wide on the right edge and the controls move aside for it; below that it is a
+   sheet over the lower part of the map, above the timeline, so New world, the zoom buttons and
+   the timeline stay reachable. */
+.page-panel {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.97);
+  border: 1px solid var(--ink-soft);
+}
+
+@media (min-width: 900px) {
+  .page-panel {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 380px;
+    border-width: 0 0 0 1px;
+  }
+
+  .page-open .hover-panel,
+  .page-open .compass {
+    right: calc(380px + 0.75rem);
+  }
+
+  .page-open .bottom-bar {
+    left: 10rem;
+    right: calc(380px + 7.5rem);
+    width: auto;
+    max-width: 36rem;
+    margin: 0 auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  /* The sheet would cover the lower rows of the hover panel; the page says the same. The hidden
+     twin stays, so its corner is still kept clear of names. */
+  .page-open .hover-panel:not(.hover-sizer) {
+    display: none;
+  }
+
+  .page-panel {
+    left: 0;
+    right: 0;
+    bottom: 7.75rem;
+    height: min(50vh, 24rem);
+    border-width: 1px 0;
+  }
+}
+
+.page-bar {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--ink-soft);
+}
+
+.page-button {
+  padding: 0.1rem 0.7rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  background: var(--land);
+  border: 1px solid var(--ink-soft);
+}
+
+.page-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-title:focus {
+  outline: none;
+}
+
+.page-title:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.page-close {
+  margin-left: auto;
+  min-width: 2rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.1rem;
+  line-height: 1.2;
+}
+
+.page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.6rem 0.9rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: normal;
+  font-style: italic;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.page-name-line {
+  margin: 0.15rem 0 0.5rem;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.page-status {
+  margin: 0.6rem 0;
+  padding: 0.35rem 0.6rem;
+  font-style: italic;
+  background: var(--land);
+  border-left: 3px solid var(--ink-soft);
+}
+
+.page-facts {
+  margin: 0.6rem 0 0;
+}
+
+.page-facts > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+.page-facts dt {
+  color: var(--ink-soft);
+}
+
+.page-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.page-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-soft);
+  text-underline-offset: 2px;
+}
+
+.page-link:hover {
+  background: var(--land);
+}
+
+.page-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.page-hint {
+  margin: 0.6rem 0 0;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.page-events h3 {
+  margin: 1.1rem 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.event-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-list li {
+  padding: 0.3rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+.event-year {
+  font-style: italic;
+  white-space: nowrap;
+}
+
+/*
+ * What lies after the viewed year is shown fainter, in a solid lighter ink and not through
+ * opacity, which dropped the text under 3:1. rgb(120, 102, 78) on the parchment (#f3ecd8) has a
+ * contrast ratio of 4.67:1, above the 4.5:1 that text needs (WCAG AA).
+ */
+.event-list.later,
+.event-list.later * {
+  color: rgb(120, 102, 78);
+}
+
+.quiet-link {
+  padding: 0.1rem 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--ink-soft);
+  background: none;
+  border: none;
+  text-decoration: underline;
+}
+
+.quiet-link:hover {
+  background: none;
+  color: var(--ink);
 }

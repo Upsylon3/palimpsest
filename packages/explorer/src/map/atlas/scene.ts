@@ -43,11 +43,11 @@ export interface AtlasScene {
 }
 
 /** Natural detail: levels of midpoint displacement and its size (share of segment length). */
-const COAST_DETAIL_LEVELS = 3;
-const COAST_DETAIL = 0.15;
+export const COAST_DETAIL_LEVELS = 3;
+export const COAST_DETAIL = 0.15;
 const RIVER_DETAIL_LEVELS = 2;
 const RIVER_DETAIL = 0.1;
-const COAST_SMOOTHING = 1;
+export const COAST_SMOOTHING = 1;
 const RIVER_SMOOTHING = 2;
 
 /** The point of the x,y,w line nearest to (x, y), with its interpolated width. */

@@ -1,6 +1,8 @@
 import type { World } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
 import type { FromWorker, StageProgress, ToWorker } from "../src/worker/protocol.js";
+import type { OverlayScene } from "../src/map/overlay/overlay-scene.js";
+import type { WorldIndex } from "../src/worker/index-build.js";
 import { GenerationCancelled, startGeneration } from "../src/worker/client.js";
 
 class FakeWorker {
@@ -32,6 +34,8 @@ const factoryOf = (workers: FakeWorker[]) => () => {
 };
 const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 12 });
 const fakeWorld = { generatorVersion: "x" } as unknown as World;
+const fakeIndex = {} as unknown as WorldIndex;
+const fakeOverlay = {} as unknown as OverlayScene;
 const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
 
 describe("startGeneration", () => {
@@ -43,8 +47,20 @@ describe("startGeneration", () => {
     expect(w.sent).toEqual([{ type: "generate", runId: w.runId, input }]);
     w.emit({ type: "progress", runId: w.runId, event: stage(0) });
     w.emit({ type: "progress", runId: w.runId, event: stage(1) });
-    w.emit({ type: "done", runId: w.runId, world: fakeWorld, scene: fakeScene });
-    await expect(handle.done).resolves.toEqual({ world: fakeWorld, scene: fakeScene });
+    w.emit({
+      type: "done",
+      runId: w.runId,
+      world: fakeWorld,
+      scene: fakeScene,
+      overlay: fakeOverlay,
+      index: fakeIndex,
+    });
+    await expect(handle.done).resolves.toEqual({
+      world: fakeWorld,
+      scene: fakeScene,
+      overlay: fakeOverlay,
+      index: fakeIndex,
+    });
     expect(seen).toEqual([0, 1]);
     expect(w.terminated).toBe(1);
   });
@@ -60,7 +76,14 @@ describe("startGeneration", () => {
     await expect(handle.done).rejects.toBeInstanceOf(GenerationCancelled);
     expect(w.terminated).toBe(1);
     w.emit({ type: "progress", runId, event: stage(2) });
-    w.emit({ type: "done", runId, world: fakeWorld, scene: fakeScene });
+    w.emit({
+      type: "done",
+      runId,
+      world: fakeWorld,
+      scene: fakeScene,
+      overlay: fakeOverlay,
+      index: fakeIndex,
+    });
     expect(seen).toEqual([]);
   });
 
@@ -80,7 +103,14 @@ describe("startGeneration", () => {
     // A late message of the old run, even if it arrived on the new worker, is dropped.
     w2.emit({ type: "progress", runId: oldRun, event: stage(5) });
     w2.emit({ type: "progress", runId: w2.runId, event: stage(1) });
-    w2.emit({ type: "done", runId: w2.runId, world: fakeWorld, scene: fakeScene });
+    w2.emit({
+      type: "done",
+      runId: w2.runId,
+      world: fakeWorld,
+      scene: fakeScene,
+      overlay: fakeOverlay,
+      index: fakeIndex,
+    });
     await expect(b.done).resolves.toBeDefined();
     expect(first).toEqual([]);
     expect(second).toEqual([1]);

@@ -103,3 +103,102 @@ After the last core stage the worker builds the atlas scene (`buildAtlasScene`: 
 | `done` message payload        | about 35 MB       | about 104 MB  |
 
 Measured on the machine above, in Node 26 with a throwaway script that generated the world, ran `buildAtlasScene` once to warm up, then timed three further runs (all within 6% of each other) and summed the byte lengths of the buffers `transferablesOf({ world, scene })` returns, which is what the `done` message transfers (1 MB is 10^6 bytes). The payload moves between threads by transfer, not by copy, so its size costs memory and no time. A deep world's wait is therefore dominated by generation (3.9 s) and the scene build (3.1 s) together; tiles are then drawn on demand on the main thread.
+
+**Tile memory.** `MapView` keeps three tile caches (the base map, the political overlay and the overlay of the year before, which a year change fades from), each of 192 tiles of 256 x 256 device px at 4 bytes a pixel plus the pinned levels 0 and 1. A tile is 262 144 bytes, so a cache of 192 is 50.3 MB and the three together about 151 MB (144 MiB) in the worst case, more when a very large window needs 1.5 x its visible tiles (`cacheCapacityFor`).
+
+## The `done` message with the history (0.2.0)
+
+The finished world now carries a society and the worker builds a `WorldIndex` (`worker/index-build.ts`) after the scene. Seed `palimpsest`, history of 1 500 years, in Node 26 with a throwaway script (the index is built once to warm up, then timed five times; the times below are the range of those five). Bytes are the buffers `transferablesOf({ world, scene, index })` lists (1 MB is 10^6 bytes).
+
+| `done` payload          | standard      | deep          |
+| ----------------------- | ------------- | ------------- |
+| world and scene         | 34.90 MB      | 102.41 MB     |
+| of which the society    | 0.47 MB       | 0.96 MB       |
+| index                   | 0.09 MB       | 0.16 MB       |
+| **total**               | **34.99 MB**  | **102.57 MB** |
+| Events, names           | 4 773, 2 091  | 8 074, 4 378  |
+| Time to build the index | 1.1 to 2.1 ms | 3.9 to 6.7 ms |
+
+The index adds 0.25% (standard) and 0.16% (deep) to the payload and a few milliseconds to the wait. The ticker costs nothing measurable: standard worlds took 1.3 s and 2.3 s with progress reporting and 1.4 s and 2.6 s without it, deep worlds 8.3 s and 8.1 s with and 8.3 s and 8.1 s without, within the noise of the machine.
+
+## The political overlay (0.2.0)
+
+Seed `palimpsest`, standard, the present (year 1 500: 20 realms, 1 447 settlements alive, 7 ever abandoned). The target is an overlay tile in 16 ms at standard fit.
+
+**Overlay tile time.** Measured in Chromium (Playwright's, headless) on the machine above with the test hook's `timeOverlayTile(z, tx, ty)`, which draws one tile into a scratch canvas and then reads a pixel back, so the browser has finished rasterising. It draws every tile of the map's fit level (all of them, including the empty ones), three runs per window; the first draw of each tile is listed, then the best of five draws of each.
+
+| Window (fit level)          | Tiles per run | First draw, median / p95 / max | Best of five, max |
+| --------------------------- | ------------- | ------------------------------ | ----------------- |
+| 1280 x 800, dpr 1 (level 3) | 48            | 0.3 / 5.6 / 8.0 ms             | 7.0 ms            |
+| 1280 x 800, dpr 2 (level 4) | 176           | 0.2 / 3.3 / 25.3 ms            | 4.6 ms            |
+| 800 x 600, dpr 1 (level 2)  | 12            | 1.4 / 11.8 / 11.9 ms           | 11.8 ms           |
+
+The busiest tile is a coast crowded with borders and settlements: 8 to 12 ms at dpr 1, up to 6 ms at dpr 2 (its tiles are smaller). All are inside 16 ms. The 25 ms at dpr 2 was one tile in one of eight runs and did not come back in four more (a garbage collection or a raster warm-up); no tile was slow twice. The cost is the lines and symbols inside the tile (a tile takes the border stretches within 20 px of it, with vertices closer than 0.6 px dropped, and the symbols thinned per level and cached per year), so it does not grow with the world's size. `renderOverlayTile` against a recording context (the geometry and path building without the raster) takes under 1 ms per tile (first draw, 48 tiles at 1280 x 800); it guards the geometry, and the budget itself is asserted by the end-to-end test on real tiles.
+
+**Scene.** `buildOverlayScene` takes 42 ms (`palimpsest`), 76 ms (`a`) and 57 to 80 ms (`perf-1`, `b`, `c`) on a standard world, 5 ms on a tiny one, and adds 0.8 to 1.1 MB (about 1 150 to 1 580 buffers, one per chain) to the `done` payload, under 3 % of its 35 MB. The tint colouring found no conflict on any of those seeds.
+
+The e2e test "overlay tile budget" runs the same measurement on every PR (standard `palimpsest`, Playwright's default 1280 x 720 window at dpr 1, fit level 3, 48 tiles, the first draw of each, tile read back): it asserts a median of at most 16 ms and a maximum of at most 48 ms (generous for slower CI runners). Three local runs: median 0.2 ms (many tiles are open sea), p95 3.8 to 4.0 ms, max 5.9 to 6.4 ms. The unit test that draws the same tiles against a recording context only guards the path-building work, and says so.
+
+## Labels (0.2.0)
+
+Seed `palimpsest`, standard (5 000 x 3 200 km, 81 918 cells), the present (year 1 500: 20 realms, 1 447 settlements alive) and year 500 (6 realms). The target is label placement in 30 ms per (level, year). Measured in Node on the machine above: `labelCandidates` (which builds the year's own places and picks the symbols) plus `placeLabels` (greedy placement over the grid), each from a freshly built `YearState`, the median of nine runs after a warm-up. A level is placed once per (year, level, dpr, scale step), the scale being rounded down to a quarter octave, and then kept (the last 48).
+
+| Year | Level | Candidates | Placed | Candidates, ms | Placement, ms | Total, ms | Worst of nine, ms |
+| ---- | ----- | ---------- | ------ | -------------- | ------------- | --------- | ----------------- |
+| 1500 | 0     | 46         | 5      | 1.8            | 0.1           | 1.9       | 2.2               |
+| 1500 | 1     | 94         | 11     | 1.8            | 0.2           | 2.0       | 2.3               |
+| 1500 | 2     | 207        | 28     | 2.2            | 0.3           | 2.5       | 2.8               |
+| 1500 | 3     | 757        | 87     | 2.5            | 0.8           | 3.3       | 3.8               |
+| 1500 | 4     | 1 234      | 276    | 3.4            | 1.7           | 5.2       | 5.9               |
+| 1500 | 5     | 1 962      | 845    | 4.3            | 3.4           | 7.6       | 8.8               |
+| 1500 | 6     | 1 988      | 1 652  | 4.4            | 3.6           | 8.0       | 9.3               |
+| 1500 | 7     | 2 020      | 1 837  | 4.3            | 3.4           | 7.8       | 8.3               |
+| 1500 | 8     | 2 032      | 1 892  | 4.6            | 3.3           | 7.9       | 8.3               |
+| 1500 | 9     | 2 040      | 1 904  | 4.8            | 3.3           | 8.1       | 10.4              |
+| 1500 | 10    | 2 046      | 1 910  | 5.1            | 3.4           | 8.8       | 9.5               |
+| 500  | 0     | 16         | 3      | 0.9            | 0.0           | 0.9       | 1.0               |
+| 500  | 2     | 39         | 17     | 1.0            | 0.1           | 1.0       | 1.2               |
+| 500  | 4     | 251        | 87     | 1.2            | 0.3           | 1.6       | 2.4               |
+| 500  | 6     | 385        | 328    | 1.3            | 0.6           | 2.0       | 2.3               |
+| 500  | 10    | 394        | 371    | 1.2            | 0.6           | 1.8       | 2.3               |
+
+The busiest levels take 8 to 9 ms, a third of the budget (these rows were measured before the names were sized in CSS px for the dpr and placed on a finer scale grid; the work is the same, and the cold and warm figures below are from the final code).
+
+**Cold and warm.** The places that do not depend on the year (the farthest-from-the-edge cell of every landmass, province, lake and sea, by breadth-first search over the cells) are built in the worker with the overlay scene (`buildLabelSites`: 10 to 16 ms on standard, inside the scene's 66 ms) and travel in `done` as 13 typed arrays, so the first placement on the main thread no longer pays for them (it used to take 35 ms). A realm's interior point depends on the year and is built for each year (about 1.5 to 2 ms). Placing the names for the fit level of a 1280 x 800 window from a fresh `YearState`: in Node, 9.0 ms for the very first call of the process (cold code), then 3.8 to 5.2 ms. In Chromium with the real text widths (the e2e test "label placement budget", `timeLabelPlacement` in the test hook: a fresh year state, candidates and placement, no cache; cold also measures every word afresh): cold 9.1 to 9.5 ms (69 names placed), warm 5.0 to 5.4 ms when run alone (25 ms and 9 ms in the full parallel Playwright run, with four browsers loading the machine, which is why the test takes the best of three cold runs and the median of five warm ones, with 90 ms as a ceiling for any one run). The words' widths are measured once per text in the browser (`canvasMeasure`) and cached. Drawing a frame's labels (about 90 at fit, up to a few hundred in view when zoomed in) costs a few milliseconds of canvas text on top.
+
+The unit test asserts the median of three runs per (level, year) at most 30 ms, for levels 0 to 4 at the present and at year 500, and the first placement on a fresh world and year (with `stateAt` inside the timer) at most 30 ms; the e2e test asserts both cold and warm in the browser.
+
+## The timeline and `stateAt` (0.2.0)
+
+Seed `palimpsest`, standard (1 500 years, 4 489 events, 31 snapshots), on the machine above. The target is `stateAt` in 5 ms.
+
+**`stateAt`.** Measured in Node 26 (a warm-up call, then every year from 0 to 1 500, three runs): median 0.01 ms, p95 0.04 to 0.05 ms, maximum 0.12 to 3.14 ms (the 3 ms was one call in one run, a garbage collection; no year was slow twice). A state is the copy of a snapshot's eleven typed arrays, the interpolation of two populations and the replay of at most 49 years of events, so its cost is flat over the whole history and three orders of magnitude under the target. The unit test (`packages/explorer/test/year-state.test.ts`) asserts a median of at most 5 ms and a worst of at most 25 ms over every tenth year, so a slow CI runner does not fail it.
+
+**The memo during a drag.** `createYearStates` keeps the 8 latest years. In the browser (Chromium, 1280 x 800, a mouse drag of the slider from the present to year 0 and back in 302 pointer moves, read from the memo's `stats` through the test hook): 294 lookups, 7 hits and 294 states built, one per applied year, and never more than 8 held. A monotone drag never asks for the same year twice, so the memo does not help it (it is not why a drag is cheap: `stateAt` is); it pays for the stepping and scrubbing that does come back to a year, such as the -1 and +1 buttons or a slow wobble of the slider (in the unit test, a full descent a year at a time and the 8 years back up are 8 hits for 8 lookups), and it gives the overlay's symbol cache and the labels' realm-site cache the same `YearState` object to key by. Year changes reach the map at most once per animation frame, so a drag makes at most one state, one set of overlay tiles and one label placement per frame. Neither cache floods: the label placements are capped at 48 (the oldest dropped first) and the overlay keeps only the previous year's tiles as stand-ins until the new year's are drawn.
+
+**The page.** In the same drag the map stayed drawn (the e2e test checks every frame of a tiny world's drag for paper, sea and ink pixels); the slowest frame was 89 ms and 12 of 853 frames took over 50 ms, with another browser rendering screenshots on the same machine at the time, so these are an upper bound.
+
+## Search (0.2.0)
+
+Seed `palimpsest`, standard (1 500 years, 2 091 name records), on the machine above, in Node 26: `search` (`ui/search-index.ts`) for each of 25 runs of a query at the present, at year 500 and at year 0. The target is a fraction of a frame, since it runs on every keystroke.
+
+| Query                          | Hits | Median       | Slowest of 25 |
+| ------------------------------ | ---- | ------------ | ------------- |
+| "a" (most names hold it)       | 12   | 0.5-0.8 ms   | 0.7-2.9 ms    |
+| "ab"                           | 12   | 0.1 ms       | 0.1-0.3 ms    |
+| "sh"                           | 12   | 0.2 ms       | 0.2-0.4 ms    |
+| "ahi", "zz", "xyzq" (no match) | 0    | 0.03-0.05 ms | 0.04-0.08 ms  |
+
+The cost is one pass over the folded names, one `lifeOf` and one `displayName` per match, a sort of the matches and the labels of the twelve hits; the `YearState` it needs for populations and roles comes from one `stateAt` (about 0.01 ms, see above) built once per search that has a hit. The slowest runs are the first of each query (cold code). The listbox renders at most twelve rows.
+
+## The determinism check with history (0.2.0)
+
+`e2e/determinism.spec.ts` compares the digest of a tiny world (`e2e-det`, 400 years) and of a standard world with 600 years of history (`det-0`), each generated in a worker of Chromium, Firefox and WebKit, with Node's (`worldDigest` covers the whole society and history). Playwright's time per test on the machine above, the three engines alone and then in the full parallel run (10 workers, so the second is an upper bound):
+
+| Engine   | tiny alone | standard alone | tiny, full run | standard, full run |
+| -------- | ---------- | -------------- | -------------- | ------------------ |
+| Chromium | 0.4 s      | 1.6 s          | 7.5 s          | 4.1 s              |
+| Firefox  | 3.0 s      | 4.1 s          | 4.6 s          | 7.1 s              |
+| WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
+
+The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own.

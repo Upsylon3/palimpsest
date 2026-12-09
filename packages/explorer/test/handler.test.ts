@@ -41,7 +41,7 @@ describe("worker message handler", () => {
         expect(keys).toEqual(
           p.message.event.year === undefined
             ? ["stage", "stageCount", "stageIndex"]
-            : ["stage", "stageCount", "stageIndex", "year", "years"],
+            : ["stage", "stageCount", "stageIndex", "ticker", "year", "years"],
         );
       }
     }
@@ -55,6 +55,48 @@ describe("worker message handler", () => {
     expect(last.transfer).toContain(geo.elevation.buffer);
     expect(last.transfer).toContain(geo.mesh.x.buffer);
     expect(new Set(last.transfer).size).toBe(last.transfer.length);
+  });
+
+  it("reports a year at least every 10 years, with ticker lines in the busy decades", () => {
+    const posts = run({ seed: "handler", size: "tiny" });
+    const reports = posts.flatMap((p) =>
+      p.message.type === "progress" && p.message.event.year !== undefined ? [p.message.event] : [],
+    );
+    const years = reports.map((e) => e.year!);
+    expect(years[0]).toBeLessThanOrEqual(10);
+    for (let i = 1; i < years.length; i++)
+      expect(years[i]! - years[i - 1]!).toBeLessThanOrEqual(10);
+    expect(years[years.length - 1]).toBe(400);
+    expect(reports.every((e) => e.years === 400)).toBe(true);
+    const lines = reports.flatMap((e) => e.ticker ?? []);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const e of reports) {
+      expect(e.ticker).toBeDefined();
+      expect(e.ticker!.length).toBeLessThanOrEqual(3);
+    }
+    for (const line of lines) expect(line).toMatch(/^[A-Z].*\.$/);
+  });
+
+  it("transfers every typed array of the society and the index exactly once", () => {
+    const posts = run({ seed: "handler", size: "tiny" });
+    const done = posts[posts.length - 1]!;
+    if (done.message.type !== "done") throw new Error("unreachable");
+    const { world, index, overlay } = done.message;
+    const arrays: ArrayBufferView[] = [];
+    const walk = (value: unknown): void => {
+      if (typeof value !== "object" || value === null) return;
+      if (ArrayBuffer.isView(value)) arrays.push(value);
+      else for (const v of Object.values(value)) walk(v);
+    };
+    walk(world.society);
+    walk(index);
+    walk(overlay);
+    // The snapshots alone hold 11 arrays each; the index holds two per kind of event row, and the
+    // overlay one array per border chain and four more.
+    expect(arrays.length).toBeGreaterThan(40 + overlay.chains.length);
+    for (const a of arrays) expect(done.transfer).toContain(a.buffer);
+    expect(new Set(done.transfer).size).toBe(done.transfer.length);
+    expect(index.names.text).toHaveLength(world.society.names.length);
   });
 
   it("posts an error message when the input is unusable", () => {

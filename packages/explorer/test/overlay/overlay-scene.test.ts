@@ -1,0 +1,91 @@
+import { applyEffects, generateWorld, stateAt, type World } from "@palimpsest/core";
+import { beforeAll, describe, expect, it } from "vitest";
+import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { TINTS } from "../../src/map/overlay/render-overlay.js";
+
+/**
+ * Realm pairs that were ever neighbours while both lived: a full scan of the province borders at
+ * every snapshot, and after every event that changes an owner. Written separately from the
+ * scene's own incremental scan so the two can disagree.
+ */
+function neighbourRealms(world: World): Set<string> {
+  const h = world.society.history;
+  const p = world.provinces;
+  const found = new Set<string>();
+  const scan = (owner: Int32Array, alive: Uint8Array): void => {
+    for (let a = 0; a < p.provinces.length; a++) {
+      for (let i = p.adjacencyStart[a]!; i < p.adjacencyStart[a + 1]!; i++) {
+        const b = p.adjacency[i]!;
+        const ra = owner[a]!;
+        const rb = owner[b]!;
+        if (ra < 0 || rb < 0 || ra === rb || alive[ra] !== 1 || alive[rb] !== 1) continue;
+        found.add(`${Math.min(ra, rb)}/${Math.max(ra, rb)}`);
+      }
+    }
+  };
+  for (const s of h.snapshots) scan(s.provinceOwner, s.realmAlive);
+  const state = stateAt(h, 0);
+  for (const e of h.events) {
+    if (e.year <= 0) continue;
+    applyEffects(state, e.effects);
+    if (e.effects.some((x) => x.kind === "owner")) scan(state.provinceOwner, state.realmAlive);
+  }
+  return found;
+}
+
+function expectDistinctTints(world: World, scene: OverlayScene): void {
+  const realms = world.society.history.realms.length;
+  expect(scene.realmTint).toHaveLength(realms);
+  for (const t of scene.realmTint) expect(t).toBeLessThan(TINTS.length);
+  const pairs = neighbourRealms(world);
+  for (const k of pairs) {
+    const [a, b] = k.split("/").map(Number) as [number, number];
+    expect(scene.realmTint[a], `realms ${a} and ${b} touch while both live`).not.toBe(
+      scene.realmTint[b],
+    );
+  }
+  expect(scene.tintConflicts).toBe(0);
+}
+
+describe("the 8 tints", () => {
+  it("are eight authored colour strings", () => {
+    expect(TINTS).toHaveLength(8);
+    expect(new Set(TINTS).size).toBe(8);
+  });
+});
+
+describe("buildOverlayScene on the tiny fixture", () => {
+  let world: World;
+  let scene: OverlayScene;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "tiny" });
+    scene = buildOverlayScene(world);
+  });
+
+  it("puts every settlement at its site cell, in km", () => {
+    const mesh = world.geography.mesh;
+    const settlements = world.society.history.settlements;
+    expect(scene.settlementXY).toHaveLength(2 * settlements.length);
+    settlements.forEach((s, i) => {
+      expect(scene.settlementXY[2 * i]!).toBeCloseTo(mesh.x[s.cell]!, 2);
+      expect(scene.settlementXY[2 * i + 1]!).toBeCloseTo(mesh.y[s.cell]!, 2);
+    });
+  });
+
+  it("tints realms that touch while both live differently", () => {
+    expect(world.society.history.realms.length).toBeGreaterThan(2);
+    expect(neighbourRealms(world).size).toBeGreaterThan(0);
+    expectDistinctTints(world, scene);
+  });
+});
+
+describe("buildOverlayScene on standard worlds", () => {
+  for (const seed of ["palimpsest", "a"]) {
+    it(`tints realms that touch while both live differently (seed ${seed})`, () => {
+      const world = generateWorld({ seed, size: "standard" });
+      const scene = buildOverlayScene(world);
+      expect(neighbourRealms(world).size).toBeGreaterThan(5);
+      expectDistinctTints(world, scene);
+    }, 120_000);
+  }
+});

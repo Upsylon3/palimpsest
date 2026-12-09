@@ -19,6 +19,7 @@ import {
   simulateHistory,
   type HistorySystem,
 } from "../history/simulate";
+import type { HistoryEvent } from "../history/types";
 import type { NameBook } from "../language/names";
 import { foundPeoples } from "../peoples/peoples";
 import { computeProvinces } from "../provinces/provinces";
@@ -28,6 +29,7 @@ import { computeElevation } from "../terrain/elevation";
 import { erode } from "../terrain/erosion";
 import { knownWorld } from "../terrain/known-world";
 import { assignPlates } from "../terrain/plates";
+import { describePlain } from "../text/describe";
 import { GENERATOR_VERSION } from "../version";
 import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
@@ -69,6 +71,7 @@ export function generateWorld(
       mesh?: MeshData;
       year?: number;
       years?: number;
+      ticker?: string[];
     },
   ): void => {
     if (onProgress === undefined) return;
@@ -81,6 +84,7 @@ export function generateWorld(
     if (extra?.mesh !== undefined) event.mesh = extra.mesh;
     if (extra?.year !== undefined) event.year = extra.year;
     if (extra?.years !== undefined) event.years = extra.years;
+    if (extra?.ticker !== undefined) event.ticker = extra.ticker;
     onProgress(event);
   };
 
@@ -160,8 +164,32 @@ export function generateWorld(
   foundPeoples(ctx, streams("peoples"));
   report("peoples");
 
+  // While the history runs the log is not yet in `society.history`, so the ticker words its
+  // events against a view that has it. Each view is new: `displayName` caches a history's
+  // governments, and the cache must not outlive the log that was still growing.
+  const log = ctx.log.events;
+  const tickerLimit = 3;
+  let reported = 0;
+  const ticker = (): string[] => {
+    const fresh: HistoryEvent[] = [];
+    for (let i = log.length - 1; i >= reported && fresh.length < tickerLimit; i--) {
+      if (log[i]!.notable) fresh.push(log[i]!);
+    }
+    reported = log.length;
+    if (fresh.length === 0) return [];
+    const view: World = {
+      generatorVersion: GENERATOR_VERSION,
+      settings: s,
+      geography,
+      land,
+      provinces,
+      society: { ...society, history: { ...society.history, events: log } },
+    };
+    return fresh.reverse().map((e) => describePlain(view, e));
+  };
   society.history = simulateHistory(ctx, createHistorySystems(), (year) => {
-    if (year % 10 === 0) report("history", { year, years: s.historyYears });
+    if (year % 10 !== 0 || onProgress === undefined) return;
+    report("history", { year, years: s.historyYears, ticker: ticker() });
   });
   report("history");
 

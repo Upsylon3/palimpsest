@@ -1,0 +1,142 @@
+import type { EntityRef, World } from "@palimpsest/core";
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import type { WorldIndex } from "../worker/index-build.js";
+import { lifeOf } from "./pages/facts.js";
+import { SEARCH_LIMIT, search, searchAnnouncement } from "./search-index.js";
+
+interface Props {
+  world: World;
+  index: WorldIndex;
+  /** The year the map shows: names, kinds and what exists are those of that year. */
+  year: number;
+  /** Opens the page of a hit (and pans the map to a place), as following a link does. */
+  onOpen: (ref: EntityRef) => void;
+}
+
+/**
+ * The search box: a combobox over a listbox of the names that match what is typed, as they are
+ * called in the viewed year. Arrow keys move through the hits, Enter opens the highlighted one (the
+ * first until an arrow key moves it) and a click opens the one clicked; Escape closes the list and
+ * empties the box. The focus stays in the box when a hit opens, so closing the page gives it back
+ * here and the next search starts where the last one did.
+ */
+export function Search({ world, index, year, onOpen }: Props) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [listed, setListed] = useState(true);
+  const id = useId();
+  // One name more than the list holds is asked for, to know whether the list was cut.
+  const found = useMemo(
+    () => search(index, world, query, year, SEARCH_LIMIT + 1),
+    [index, world, query, year],
+  );
+  const hits = useMemo(() => found.slice(0, SEARCH_LIMIT), [found]);
+  const shown = listed && hits.length > 0;
+  const current = Math.min(active, Math.max(0, hits.length - 1));
+  const optionId = (i: number): string => `${id}-option-${i}`;
+
+  const choose = (i: number): void => {
+    const hit = hits[i];
+    if (hit === undefined) return;
+    setQuery("");
+    setActive(0);
+    setListed(false);
+    onOpen(hit.ref);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        if (hits.length === 0) return;
+        e.preventDefault();
+        setListed(true);
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setActive((current + step + hits.length) % hits.length);
+        return;
+      }
+      case "Enter":
+        if (shown) {
+          e.preventDefault();
+          choose(current);
+        }
+        return;
+      case "Escape":
+        if (query !== "" || shown) {
+          e.preventDefault();
+          e.stopPropagation();
+          setQuery("");
+          setActive(0);
+          setListed(false);
+        }
+        return;
+    }
+  };
+
+  return (
+    <div
+      className="map-search"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setListed(false);
+      }}
+    >
+      <input
+        type="text"
+        role="combobox"
+        className="search-input"
+        aria-label="Search the world"
+        aria-autocomplete="list"
+        aria-expanded={shown}
+        aria-controls={shown ? `${id}-list` : undefined}
+        aria-activedescendant={shown ? optionId(current) : undefined}
+        placeholder="Search names"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+          setListed(true);
+        }}
+        onFocus={() => setListed(true)}
+        onKeyDown={onKeyDown}
+      />
+      {shown && (
+        <ul
+          id={`${id}-list`}
+          className="search-list"
+          role="listbox"
+          aria-label="Search results"
+          // A click must not take the focus off the box: the list would close before it landed.
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {hits.map((hit, i) => {
+            const phase = lifeOf(world, hit.ref, year).phase;
+            const later = phase === "unborn" || phase === "ended";
+            return (
+              <li
+                key={`${hit.ref.kind}:${hit.ref.id}`}
+                id={optionId(i)}
+                role="option"
+                aria-selected={i === current}
+                className={later ? "search-option search-later" : "search-option"}
+                onClick={() => choose(i)}
+                onMouseMove={() => i !== current && setActive(i)}
+              >
+                <span className="search-text">{hit.text}</span>
+                <span className="search-kind">{hit.kindLabel}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {listed && query.trim() !== "" && hits.length === 0 && (
+        <p className="search-empty" aria-hidden="true">
+          No name matches.
+        </p>
+      )}
+      <span className="visually-hidden" role="status">
+        {!listed || query.trim() === "" ? "" : searchAnnouncement(found.length)}
+      </span>
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 import type { WorldSettingsInput, World } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import type { WorldIndex } from "./index-build.js";
 import type { FromWorker, PreviewRaster, StageProgress, ToWorker } from "./protocol.js";
 
 export class GenerationCancelled extends Error {
@@ -9,9 +11,16 @@ export class GenerationCancelled extends Error {
   }
 }
 
+export interface GenerationResult {
+  world: World;
+  scene: AtlasScene;
+  overlay: OverlayScene;
+  index: WorldIndex;
+}
+
 export interface GenerationHandle {
   cancel(): void;
-  done: Promise<{ world: World; scene: AtlasScene }>;
+  done: Promise<GenerationResult>;
 }
 
 const defaultWorkerFactory = (): Worker =>
@@ -31,9 +40,9 @@ export function startGeneration(
   const runId = nextRunId++;
   let worker: Worker | null = null;
   let settled = false;
-  let resolve!: (value: { world: World; scene: AtlasScene }) => void;
+  let resolve!: (value: GenerationResult) => void;
   let reject!: (reason: Error) => void;
-  const done = new Promise<{ world: World; scene: AtlasScene }>((res, rej) => {
+  const done = new Promise<GenerationResult>((res, rej) => {
     resolve = res;
     reject = rej;
   });
@@ -62,7 +71,14 @@ export function startGeneration(
         if (message.preview) onProgress(message.event, message.preview);
         else onProgress(message.event);
       } else if (message.type === "done") {
-        finish(() => resolve({ world: message.world, scene: message.scene }));
+        finish(() =>
+          resolve({
+            world: message.world,
+            scene: message.scene,
+            overlay: message.overlay,
+            index: message.index,
+          }),
+        );
       } else {
         finish(() => reject(new Error(message.message)));
       }

@@ -6,8 +6,13 @@ import {
   baseScale,
   cacheCapacityFor,
   maxTileLevel,
+  allSettled,
+  keyOf,
+  nearestFirst,
+  pickTile,
   pinnedTiles,
   renderTiles,
+  retireTiles,
   type TileKey,
   tileLevel,
   visibleTiles,
@@ -124,6 +129,21 @@ describe("TileCache", () => {
     cache.set(k(6), "6");
     expect(cache.get(k(3))).toBe("3");
     expect(cache.get(k(0))).toBe("0");
+  });
+
+  it("lists every tile with its key, least recently used first, without counting as a use", () => {
+    const cache = new TileCache<string>(3);
+    cache.set({ z: 2, tx: 3, ty: 1 }, "a");
+    cache.set({ z: 0, tx: 0, ty: 0 }, "b");
+    cache.set({ z: 5, tx: 17, ty: 30 }, "c");
+    expect([...cache.entries()]).toEqual([
+      [{ z: 2, tx: 3, ty: 1 }, "a"],
+      [{ z: 0, tx: 0, ty: 0 }, "b"],
+      [{ z: 5, tx: 17, ty: 30 }, "c"],
+    ]);
+    // Listing did not refresh "a": it is still the first to go.
+    cache.set({ z: 1, tx: 1, ty: 1 }, "d");
+    expect(cache.get({ z: 2, tx: 3, ty: 1 })).toBeUndefined();
   });
 });
 
@@ -263,5 +283,93 @@ describe("renderTiles", () => {
     expect(keys.filter((k) => cache.get(k) !== undefined)).toHaveLength(2);
     renderTiles(keys, cache, new Set(), renderer);
     expect(keys.filter((k) => cache.get(k) !== undefined)).toHaveLength(4);
+  });
+});
+
+describe("which overlay tile to draw (never blank)", () => {
+  const at = (z: number, tx: number, ty: number): TileKey => ({ z, tx, ty });
+  /** Two caches as the map keeps them: the current state's and the previous state's. */
+  const caches = () => ({
+    current: new TileCache<string>(50, 2),
+    previous: new TileCache<string>(50, 2),
+    failed: new Set<string>(),
+  });
+  const choose = (c: ReturnType<typeof caches>, key: TileKey) =>
+    pickTile(key, [c.current, c.previous]);
+
+  it("prefers the tile itself, then the previous state's tile, then the nearest coarser one", () => {
+    const c = caches();
+    const key = at(4, 5, 6);
+    expect(choose(c, key)).toBeNull();
+    c.current.set(at(2, 1, 1), "current z2");
+    expect(choose(c, key)).toEqual({ tile: "current z2", up: 2 });
+    c.previous.set(at(3, 2, 3), "previous z3");
+    // A coarser tile of the previous state is nearer than a coarser one of the current state.
+    expect(choose(c, key)).toEqual({ tile: "previous z3", up: 1 });
+    c.previous.set(key, "previous");
+    expect(choose(c, key)).toEqual({ tile: "previous", up: 0 });
+    c.current.set(key, "current");
+    expect(choose(c, key)).toEqual({ tile: "current", up: 0 });
+  });
+
+  it("draws the previous tile while the new one is missing, and drops the previous ones once all are ready", () => {
+    const c = caches();
+    const keys = [at(3, 0, 0), at(3, 1, 0), at(3, 0, 1)];
+    for (const k of keys) c.current.set(k, `old ${k.tx}${k.ty}`);
+    // The year changes: the drawn tiles retire, the new state starts empty.
+    retireTiles(c.current, c.previous);
+    expect(allSettled(keys, c.current, c.failed)).toBe(false);
+    for (const k of keys) expect(choose(c, k)?.tile).toBe(`old ${k.tx}${k.ty}`);
+    // New tiles arrive one by one; each shows at once, the others still show the old ones.
+    c.current.set(keys[0]!, "new 00");
+    expect(choose(c, keys[0]!)?.tile).toBe("new 00");
+    expect(choose(c, keys[1]!)?.tile).toBe("old 10");
+    expect(allSettled(keys, c.current, c.failed)).toBe(false);
+    // A tile that failed is not waited for.
+    c.current.set(keys[1]!, "new 10");
+    c.failed.add("3/0/1");
+    expect(allSettled(keys, c.current, c.failed)).toBe(true);
+    c.previous.clear();
+    expect(choose(c, keys[0]!)?.tile).toBe("new 00");
+    expect(choose(c, keys[2]!)).toBeNull(); // failed: nothing to show, nothing waited for
+  });
+
+  it("never leaves a tile with nothing to draw across rapid successive changes", () => {
+    const c = caches();
+    const keys = [at(3, 0, 0), at(3, 1, 0), at(3, 0, 1), at(3, 1, 1)];
+    for (const k of keys) c.current.set(k, "year 1");
+    for (let year = 2; year <= 6; year++) {
+      retireTiles(c.current, c.previous);
+      // Only some tiles of the new year are ready before the next change.
+      c.current.set(keys[year % keys.length]!, `year ${year}`);
+      for (const k of keys) expect(choose(c, k), `year ${year} ${keyOf(k)}`).not.toBeNull();
+    }
+    // The newest picture wins over the older stand-ins.
+    expect(choose(c, keys[6 % keys.length]!)?.tile).toBe("year 6");
+    for (const k of keys) {
+      if (k !== keys[6 % keys.length]) expect(choose(c, k)?.tile).toMatch(/^year/);
+    }
+    expect(c.current.get(keys[0]!)).toBeUndefined();
+  });
+
+  it("caches the shared blank for a tile whose drawing says it is empty", () => {
+    const cache = new TileCache<string>(10);
+    const blank = "blank";
+    const keys = [at(1, 0, 0), at(1, 1, 0)];
+    renderTiles(keys, cache, new Set(), {
+      create: () => ({ tile: "fresh", ctx: {} as CanvasRenderingContext2D }),
+      draw: (_ctx, key) => key.tx === 1,
+      blank,
+      now: () => 0,
+      budgetMs: 100,
+      report: () => {},
+    });
+    expect(cache.get(keys[0]!)).toBe("blank");
+    expect(cache.get(keys[1]!)).toBe("fresh");
+  });
+
+  it("orders tiles nearest the view's centre first", () => {
+    const ordered = nearestFirst([at(2, 0, 0), at(2, 3, 3), at(2, 2, 1)], world, 1400, 700);
+    expect(ordered[0]).toEqual(at(2, 2, 1));
   });
 });

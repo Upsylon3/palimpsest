@@ -2,13 +2,13 @@
 // the browsers' digests can be compared with Node's. Not part of the production build.
 declare global {
   interface Window {
-    harnessDigest(seed: string, size: string): Promise<string>;
+    harnessDigest(seed: string, size: string, historyYears?: number): Promise<string>;
   }
 }
 
 let nextId = 1;
 
-window.harnessDigest = (seed, size) =>
+window.harnessDigest = (seed, size, historyYears) =>
   new Promise<string>((resolve, reject) => {
     const id = nextId++;
     const worker = new Worker(new URL("./harness.worker.ts", import.meta.url), { type: "module" });
@@ -26,5 +26,5 @@ window.harnessDigest = (seed, size) =>
       }
     };
     worker.onerror = (e) => end(() => reject(new Error(e.message || "The harness worker failed")));
-    worker.postMessage({ id, seed, size });
+    worker.postMessage({ id, seed, size, historyYears });
   });

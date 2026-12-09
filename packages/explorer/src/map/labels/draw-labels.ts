@@ -1,0 +1,322 @@
+import { worldToScreen, type Camera, type Viewport } from "../camera.js";
+import { LABEL_STYLE, NAME_FLOOR, type LabelKind, type LabelStyle } from "./candidates.js";
+import type { PlacedLabel, TextMeasure } from "./place.js";
+
+/** The app's serif, the same stack as `--serif` in the style sheet. */
+export const LABEL_FONT_FAMILY = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
+
+/** The paper-coloured halo that keeps a name legible over coast lines and borders. */
+const HALO = "rgba(243,236,216,0.88)";
+/** Air kept between a drawn name and an exclusion, CSS px. */
+const MARGIN = 3;
+
+/** The CSS font of a label of `size` px. */
+export function fontOf(style: LabelStyle, size: number, family: string): string {
+  return `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}${size}px ${family}`;
+}
+
+/**
+ * A measure that asks a scratch canvas for the real width in the real face, once per text and
+ * style at 100 px (widths grow in step with the size, letter spacing included).
+ */
+export function canvasMeasure(family: string = LABEL_FONT_FAMILY): TextMeasure {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const cache = new Map<string, number>();
+  return (text, size, style) => {
+    const key = `${style.italic ? "i" : ""}${style.bold ? "b" : ""}${style.spacing}|${text}`;
+    let w = cache.get(key);
+    if (w === undefined) {
+      if (ctx === null) return size * text.length * 0.55;
+      ctx.font = fontOf(style, 100, family);
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${style.spacing * 100}px`;
+      // Without letter spacing in the browser the text is narrower than its box, which is safe.
+      w =
+        ctx.measureText(text).width +
+        ("letterSpacing" in ctx ? 0 : style.spacing * 100 * text.length);
+      cache.set(key, w);
+    }
+    return (w * size) / 100;
+  };
+}
+
+/** A rectangle in CSS px of the viewport: what a `DOMRectReadOnly` has. */
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** A label that is drawn: where its centre falls on screen (CSS px), the size and the lines it is set in. */
+export interface DrawnLabel {
+  label: PlacedLabel;
+  sx: number;
+  sy: number;
+  size: number;
+  /** CSS px: the width of the longest line at `size`. */
+  width: number;
+  lines: readonly string[];
+}
+
+/**
+ * How far a realm, continent or water name may slide from its place to clear an exclusion: up to
+ * this share of its width sideways and this many lines up or down. The places tried are every
+ * 0.05 of the width and half a line, the nearest first.
+ */
+export const SLIDE_WIDTH = 0.3;
+export const SLIDE_LINES = 1;
+const SLIDES: readonly { dx: number; dy: number }[] = (() => {
+  const out: { dx: number; dy: number }[] = [];
+  for (let i = -6; i <= 6; i++) {
+    for (let j = -2; j <= 2; j++) {
+      if (i !== 0 || j !== 0) {
+        out.push({ dx: (i * SLIDE_WIDTH) / 6, dy: (j * SLIDE_LINES) / 2 });
+      }
+    }
+  }
+  const cost = (s: { dx: number; dy: number }): number =>
+    Math.abs(s.dx) / SLIDE_WIDTH + Math.abs(s.dy) / SLIDE_LINES;
+  return out.sort((p, q) => cost(p) - cost(q) || Math.abs(p.dy) - Math.abs(q.dy) || p.dx - q.dx);
+})();
+
+/** The offsets, in lines, a name moved to a spot tries: at the spot, then a little above or below. */
+const MOVES: readonly number[] = [0, 0.5, -0.5, 1, -1];
+
+const slides = (kind: LabelKind): boolean =>
+  kind === "realm" || kind === "continent" || kind === "water";
+
+const meets = (a: Rect, b: Rect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** A text box on screen: its centre and half extents (rotated), CSS px, and the size it is set at. */
+interface Geometry {
+  sx: number;
+  sy: number;
+  size: number;
+  /** The text's width and the pitch of its lines, CSS px. */
+  width: number;
+  line: number;
+  hw: number;
+  hh: number;
+}
+
+/** The text box of `lines` lines `width` px wide set at `size`, centred on (`sx`, `sy`), turned by `angle`. */
+function boxOf(
+  sx: number,
+  sy: number,
+  size: number,
+  width: number,
+  lines: number,
+  angle: number,
+): Geometry {
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const line = size * 1.15;
+  const h = line * lines;
+  return {
+    sx,
+    sy,
+    size,
+    width,
+    line,
+    hw: (cos * width + sin * h) / 2,
+    hh: (sin * width + cos * h) / 2,
+  };
+}
+
+function geometryOf(p: PlacedLabel, camera: Camera, vp: Viewport): Geometry {
+  const { sx, sy } = worldToScreen(camera, vp, p.x, p.y);
+  const f = Math.min(1, camera.scale / p.scale);
+  return boxOf(sx, sy, p.size * f, p.width * f, p.lines.length, p.angle);
+}
+
+const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
+  left: g.sx + dx - g.hw - air,
+  right: g.sx + dx + g.hw + air,
+  top: g.sy + dy - g.hh - air,
+  bottom: g.sy + dy + g.hh + air,
+});
+
+/**
+ * Which of the placed labels are drawn, and where: the one rule `drawLabels` paints and the test
+ * hook reports. The labels are in order of importance. A label wholly outside the viewport is not
+ * drawn, and one the window's edge cuts is drawn and clipped there. A label whose drawn extent
+ * meets an exclusion rectangle (the controls on the map, in CSS px of the viewport) is not drawn
+ * where it is placed. A realm, continent or water name then tries, in this order:
+ *
+ * 1. to slide to the nearest of the places up to `SLIDE_WIDTH` of its width sideways and
+ *    `SLIDE_LINES` lines up or down;
+ * 2. to move to one of the other places of its realm or landmass (`LabelCandidate.spots`), the
+ *    nearest first, set in each of its wordings in turn and, where the place is narrower, shrunk
+ *    as far as the kind's smallest size (`NAME_FLOOR`) allows.
+ *
+ * A new place must clear every exclusion and every label already drawn; a slide must also keep
+ * clear of the places of all the labels after it (so it never takes a lesser name's place), while
+ * a moved name keeps clear of the other realm, continent and water names only and a lesser name
+ * it covers is not drawn (a name of a realm outranks the villages in it). A spot must hold the
+ * name wholly inside the window. A name for which none does is not drawn.
+ */
+export function visibleLabels(
+  placed: readonly PlacedLabel[],
+  camera: Camera,
+  exclusions: readonly Rect[],
+  vp: Viewport,
+): DrawnLabel[] {
+  const geos = placed.map((p) => geometryOf(p, camera, vp));
+  const drawn: Rect[] = [];
+  const out: DrawnLabel[] = [];
+  const onScreen = (r: Rect): boolean =>
+    !(r.right < 0 || r.bottom < 0 || r.left > vp.widthCss || r.top > vp.heightCss);
+  const inside = (r: Rect): boolean =>
+    r.left >= 0 && r.top >= 0 && r.right <= vp.widthCss && r.bottom <= vp.heightCss;
+  const clear = (r: Rect): boolean => !exclusions.some((x) => meets(r, x));
+  // A new place for label `i`: on screen (wholly, for a spot), clear of the controls, of the
+  // names drawn and of the places of the names after it.
+  const free = (i: number, g: Geometry, dx: number, dy: number, moved: boolean): boolean => {
+    const r = around(g, dx, dy, MARGIN);
+    if (moved ? !inside(r) : !onScreen(r)) return false;
+    if (!clear(r)) return false;
+    const text = around(g, dx, dy, SLIDE_AIR);
+    if (drawn.some((d) => meets(text, d))) return false;
+    for (let j = i + 1; j < placed.length; j++) {
+      if (moved && !slides(placed[j]!.kind)) continue;
+      if (meets(text, around(geos[j]!, 0, 0, SLIDE_AIR))) return false;
+    }
+    return true;
+  };
+  // The places of the moved names: the lesser names they cover are not drawn.
+  const covered: Rect[] = [];
+  const relocated = (i: number): DrawnLabel | null => {
+    const p = placed[i]!;
+    const f = Math.min(1, camera.scale / p.scale);
+    const at = worldToScreen(camera, vp, p.x, p.y);
+    const near = (p.spots ?? [])
+      .map((s) => ({ ...worldToScreen(camera, vp, s.x, s.y), px: s.extent * camera.scale }))
+      .sort(
+        (a, b) => Math.hypot(a.sx - at.sx, a.sy - at.sy) - Math.hypot(b.sx - at.sx, b.sy - at.sy),
+      );
+    for (const o of p.options) {
+      for (const s of near) {
+        // The largest size the wording can be set at in the room the spot has (never over its own).
+        const k = Math.min(1, (0.98 * s.px) / (o.width * f));
+        if (o.size * k < (NAME_FLOOR[p.kind] ?? 0) - 1e-9) continue;
+        const g = boxOf(s.sx, s.sy, o.size * f * k, o.width * f * k, o.lines.length, p.angle);
+        // At the spot, or half a line or a line above or below it.
+        for (const lines of MOVES) {
+          const dy = lines * g.line;
+          if (free(i, g, 0, dy, true)) {
+            return {
+              label: p,
+              sx: s.sx,
+              sy: s.sy + dy,
+              size: g.size,
+              width: g.width,
+              lines: o.lines,
+            };
+          }
+        }
+      }
+    }
+    return null;
+  };
+  for (let i = 0; i < placed.length; i++) {
+    const p = placed[i]!;
+    const g = geos[i]!;
+    // A name the window's edge cuts is clipped there, as an atlas's page edge does.
+    if (!onScreen(around(g, 0, 0, MARGIN))) continue;
+    let shown: DrawnLabel | null = clear(around(g, 0, 0, MARGIN))
+      ? { label: p, sx: g.sx, sy: g.sy, size: g.size, width: g.width, lines: p.lines }
+      : null;
+    if (shown === null && slides(p.kind)) {
+      for (const s of SLIDES) {
+        const dx = s.dx * g.width;
+        const dy = s.dy * g.line;
+        if (free(i, g, dx, dy, false)) {
+          shown = {
+            label: p,
+            sx: g.sx + dx,
+            sy: g.sy + dy,
+            size: g.size,
+            width: g.width,
+            lines: p.lines,
+          };
+          break;
+        }
+      }
+    }
+    if (shown === null && slides(p.kind)) {
+      shown = relocated(i);
+      if (shown !== null) {
+        covered.push(
+          around(
+            boxOf(shown.sx, shown.sy, shown.size, shown.width, shown.lines.length, p.angle),
+            0,
+            0,
+            SLIDE_AIR,
+          ),
+        );
+      }
+    } else if (shown !== null && covered.length > 0) {
+      const text = around(
+        boxOf(shown.sx, shown.sy, shown.size, shown.width, shown.lines.length, p.angle),
+        0,
+        0,
+        0,
+      );
+      if (covered.some((c) => meets(text, c))) shown = null;
+    }
+    if (shown === null) continue;
+    drawn.push(
+      around(
+        boxOf(shown.sx, shown.sy, shown.size, shown.width, shown.lines.length, p.angle),
+        0,
+        0,
+        0,
+      ),
+    );
+    out.push(shown);
+  }
+  return out;
+}
+
+/** Air kept between a slid name and the names round it, CSS px. */
+const SLIDE_AIR = 1;
+
+/**
+ * Draws the placed labels into a canvas whose context is scaled to CSS px (the caller applies
+ * the device pixel ratio), so a label's `size` is its true size in CSS px. A label sits where its
+ * km position falls under `camera`, in a paper halo, one line under another when it has two;
+ * below the scale its box was measured at it is drawn smaller (never under 0.8 x, which the
+ * level scheme guarantees), so it never grows out of its box. Which labels are drawn, and
+ * where, is `visibleLabels`.
+ */
+export function drawLabels(
+  ctx: CanvasRenderingContext2D,
+  placed: readonly PlacedLabel[],
+  camera: Camera,
+  exclusions: readonly Rect[],
+  vp: Viewport,
+  family: string = LABEL_FONT_FAMILY,
+): void {
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  for (const { label: p, sx, sy, size, lines } of visibleLabels(placed, camera, exclusions, vp)) {
+    const style = LABEL_STYLE[p.kind];
+    ctx.font = fontOf(style, size, family);
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${style.spacing * size}px`;
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (p.angle !== 0) ctx.rotate(p.angle);
+    ctx.strokeStyle = HALO;
+    ctx.lineWidth = Math.max(2.5, size * 0.3);
+    ctx.fillStyle = style.colour;
+    const pitch = size * 1.15;
+    const at = (i: number): number => (i - (lines.length - 1) / 2) * pitch;
+    lines.forEach((line, i) => ctx.strokeText(line, 0, at(i)));
+    lines.forEach((line, i) => ctx.fillText(line, 0, at(i)));
+    ctx.restore();
+  }
+  ctx.restore();
+}
