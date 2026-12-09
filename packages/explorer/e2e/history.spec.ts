@@ -325,6 +325,14 @@ const openWorldPage = (page: Page): Promise<void> =>
   page.evaluate(() =>
     (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({ kind: "world", id: 0 }),
   );
+const openEventPage = (page: Page, id: number): Promise<void> =>
+  page.evaluate(
+    (n) =>
+      (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({ kind: "event", id: n }),
+    id,
+  );
+const opened = (page: Page): Promise<{ kind: string; id: number } | null> =>
+  page.evaluate(() => (window as unknown as { __palimpsest: Hook }).__palimpsest.openedPage());
 const panel = (page: Page) => page.getByRole("complementary", { name: "Page" });
 const pageTitle = (page: Page) => panel(page).getByRole("heading", { level: 2 });
 /** The value cell of a key fact on the open page. */
@@ -390,22 +398,83 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
   await expect(panel(page)).toHaveCount(0);
 });
 
-test("an event's page tells why: each cause is a link", async ({ page }) => {
+test("an event's page tells why: a cause that is an earlier event is a link that opens that event", async ({
+  page,
+}) => {
   await generateTiny(page, "e2e-why");
+  // Event 33 of this world (Year 154) is a founding whose cause is the earlier event 32.
+  await openEventPage(page, 33);
+  await expect(pageTitle(page)).toHaveText(/^The founding of a settlement in Year 154$/);
+  await expect(fact(page, "Year")).toHaveText("Year 154");
+  const cause = fact(page, "Because").getByRole("link");
+  await expect(cause, "the cause is a link").toHaveCount(1);
+  const target = Number((await cause.getAttribute("href"))!.replace("#event-", ""));
+  expect(target).toBe(32);
+  await cause.click();
+  await expect.poll(() => opened(page)).toEqual({ kind: "event", id: 32 });
+  await expect(pageTitle(page)).toHaveText(/^The .+ in Year \d+$/);
+  const year = Number((await fact(page, "Year").innerText()).replace("Year ", ""));
+  expect(year).toBeLessThanOrEqual(154);
+});
+
+test("the keyboard follows a link, the focus is on the new title, and Escape closes and gives the focus back", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-why");
+  await map(page).focus();
   await openWorldPage(page);
-  await expect(pageTitle(page)).toHaveText("The known world");
-  // The first event row names its year, and the year opens the event.
-  const first = panel(page).locator(".event-list a.event-year").first();
-  await first.click();
-  await expect(pageTitle(page)).toHaveText(/^the .+ in Year \d+$/);
-  await expect(fact(page, "Year")).toHaveText(/^Year \d+$/);
-  await expect(fact(page, "Because").first()).toBeVisible();
-  // Following a cause that is an earlier event opens that event.
-  const cause = fact(page, "Because").locator("a").first();
-  if ((await cause.count()) > 0) {
-    await cause.click();
+  await expect(pageTitle(page)).toBeFocused();
+  const link = panel(page).locator(".page-facts a").first();
+  const name = (await link.innerText()).trim();
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(pageTitle(page)).toHaveText(name);
+  await expect(pageTitle(page)).toBeFocused();
+  // Back is a button that does nothing while it has nowhere to go.
+  const backButton = panel(page).getByRole("button", { name: "Back", exact: true });
+  await expect(backButton).toHaveAttribute("aria-disabled", "false");
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(map(page)).toBeFocused();
+});
+
+test("a double click on the map zooms and opens no page", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  const box = (await map(page).boundingBox())!;
+  const scale = (): Promise<string> => page.locator(".scale-label").innerText();
+  const before = await scale();
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(scale).not.toBe(before);
+  await page.waitForTimeout(600);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("the hover panel never overlaps the page panel (900 px and up), and gives way to the sheet below", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [900, 700],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await generateTiny(page, "e2e-pages");
+    await openWorldPage(page);
     await expect(panel(page)).toBeVisible();
+    await hoverText(page, 0.3, 0.5);
+    await expect(details(page)).toBeVisible();
+    const hover = (await details(page).boundingBox())!;
+    const sheet = (await panel(page).boundingBox())!;
+    expect(
+      hover.x + hover.width,
+      `${width}: hover panel ends before the page panel`,
+    ).toBeLessThanOrEqual(sheet.x);
   }
+  await page.setViewportSize({ width: 800, height: 600 });
+  await generateTiny(page, "e2e-pages");
+  await openWorldPage(page);
+  await expect(panel(page)).toBeVisible();
+  await hoverText(page, 0.3, 0.2);
+  await expect(details(page)).toBeHidden();
 });
 
 test("while a page is open no name is drawn under the panel", async ({ page }) => {

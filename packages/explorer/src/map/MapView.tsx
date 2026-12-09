@@ -83,6 +83,8 @@ const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
 /** A press that moves farther than this, CSS px, is a drag and not a click. */
 const CLICK_SLOP_PX = 5;
+/** A click waits this long, ms, for a second click: a double click zooms and picks nothing. */
+const DOUBLE_CLICK_MS = 250;
 /** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
 const FLY_MS = 320;
 
@@ -412,13 +414,22 @@ export function MapView({
       if (pointers.size > 0 && press) press.still = false;
     };
     // A click that was not a drag and not the second of a double click picks the point it is on.
+    let pickTimer = 0;
+    const cancelPick = (): void => {
+      if (pickTimer) clearTimeout(pickTimer);
+      pickTimer = 0;
+    };
     const onClick = (e: MouseEvent): void => {
       const was = press;
       press = null;
+      cancelPick();
       if (!camera || !was?.still || e.detail > 1) return;
       const p = local(e);
       const w = screenToWorld(camera, vp, p.x, p.y);
-      props.current.onPick?.(w.x, w.y);
+      pickTimer = window.setTimeout(() => {
+        pickTimer = 0;
+        props.current.onPick?.(w.x, w.y);
+      }, DOUBLE_CLICK_MS);
     };
     const onPointerLeave = (): void => {
       pointer = null;
@@ -438,10 +449,14 @@ export function MapView({
       zoomBy(p.x, p.y, 1.0015 ** -(e.deltaY * unit));
     };
     const onDoubleClick = (e: MouseEvent): void => {
+      cancelPick();
       const p = local(e);
       zoomBy(p.x, p.y, 2);
     };
-    zoomCentre.current = (factor) => zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+    zoomCentre.current = (factor) => {
+      stopFlight();
+      zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+    };
 
     // Panning to a point: the camera moves to where the point lands in the middle of the part of
     // the map that nothing covers, at the same zoom. A touch of the map or a key cancels it.
@@ -532,6 +547,7 @@ export function MapView({
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);
       stopFlight();
+      cancelPick();
       zoomCentre.current = () => {};
       panTo.current = () => {};
       requestFrame.current = () => {};

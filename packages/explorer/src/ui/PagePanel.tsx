@@ -52,11 +52,28 @@ function Page(props: PageProps) {
  */
 export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Props) {
   const entity = openPage(history);
+  const open = entity !== null;
   const body = useRef<HTMLDivElement>(null);
   const key = entity === null ? "" : `${entity.kind}:${entity.id}`;
-  // Each page starts at its top.
+  // The element that had the focus when the panel opened, which gets it back when it closes.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    } else if (!open && wasOpen.current) {
+      const back = opener.current;
+      opener.current = null;
+      (back?.isConnected ? back : document.querySelector<HTMLElement>(".map-canvas"))?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
+  // Each page starts at its top, with the focus on its title: a keyboard user who followed a link
+  // is at the new page, and Escape still closes the panel from there.
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
+    body.current?.querySelector<HTMLElement>(".page-title")?.focus({ preventScroll: true });
   }, [key]);
   if (entity === null) return null;
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -65,22 +82,24 @@ export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Prop
       onClose();
     }
   };
+  const canBack = canGoBack(history);
+  const canForward = canGoForward(history);
   return (
     <aside className="page-panel" aria-label="Page" onKeyDown={onKeyDown}>
       <header className="page-bar">
         <button
           type="button"
           className="page-button"
-          disabled={!canGoBack(history)}
-          onClick={onBack}
+          aria-disabled={!canBack}
+          onClick={() => canBack && onBack()}
         >
           Back
         </button>
         <button
           type="button"
           className="page-button"
-          disabled={!canGoForward(history)}
-          onClick={onForward}
+          aria-disabled={!canForward}
+          onClick={() => canForward && onForward()}
         >
           Forward
         </button>

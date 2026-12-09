@@ -132,7 +132,9 @@ export function PageFrame({
   const shownLater = allLater ? later : later.slice(0, LATER_SHOWN);
   return (
     <article className="page">
-      <h2 className="page-title">{titleOf(world, entity, year)}</h2>
+      <h2 className="page-title" tabIndex={-1}>
+        {titleOf(world, entity, year)}
+      </h2>
       {line !== null && <p className="page-name-line">{line}</p>}
       <Facts facts={facts} onOpen={onOpen} />
       {children}

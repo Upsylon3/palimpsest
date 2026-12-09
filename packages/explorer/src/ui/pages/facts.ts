@@ -5,7 +5,6 @@ import {
   displayName,
   glossLine,
   spell,
-  stateAt,
   CONCEPTS,
   type EntityKind,
   type EntityRef,
@@ -14,6 +13,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
+import { createYearStates, type YearStates } from "../../state/year-state.js";
 import { provinceNameAt } from "../map-info.js";
 
 /** One line of a page's key facts: a label and its value, a sentence whose links open pages. */
@@ -94,6 +94,25 @@ function coinedYearOf(world: World, ref: EntityRef): number | null {
  * A province goes through `provinceNameAt`, so nothing shows a province name before it exists.
  */
 export function titleOf(world: World, ref: EntityRef, year: number): string {
+  return capitalise(plainTitle(world, ref, year));
+}
+
+/** The text with its first letter in capitals ("the founding of a realm" is a page's title as "The founding ..."). */
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Capitalises the start of a fact's value, the start of a cell, whether it is text or a link. */
+function capitaliseValue(value: SentencePart[]): SentencePart[] {
+  const first = value[0];
+  if (first === undefined) return value;
+  const head =
+    typeof first === "string" ? capitalise(first) : { ...first, text: capitalise(first.text) };
+  return [head, ...value.slice(1)];
+}
+
+/** `titleOf` as it stands in a running sentence, before any capital. */
+function plainTitle(world: World, ref: EntityRef, year: number): string {
   if (ref.kind === "province") {
     return provinceNameAt(world, ref.id, year) ?? "Unnamed province";
   }
@@ -114,7 +133,7 @@ export function nameLine(world: World, ref: EntityRef, year: number): string | n
 
 /** A link to an entity, named as `titleOf` names it in `year`. */
 function link(world: World, kind: EntityKind, id: number, year: number): SentencePart {
-  return { ref: { kind, id }, text: titleOf(world, { kind, id }, year) };
+  return { ref: { kind, id }, text: plainTitle(world, { kind, id }, year) };
 }
 
 /** "A, B and C" as parts, at most `LIST_MAX` links, then "and N more". Empty: `none`. */
@@ -134,6 +153,46 @@ function linkList(
   });
   if (ids.length > shown.length) out.push(` and ${ids.length - shown.length} more`);
   return out;
+}
+
+/** Whether the world has a record for the entity: a page for an id that has none says so. */
+function recordExists(world: World, ref: EntityRef): boolean {
+  const h = world.society.history;
+  const g = world.geography;
+  switch (ref.kind) {
+    case "world":
+      return true;
+    case "realm":
+      return h.realms[ref.id] !== undefined;
+    case "settlement":
+      return h.settlements[ref.id] !== undefined;
+    case "people":
+      return world.society.peoples[ref.id] !== undefined;
+    case "language":
+      return world.society.languages[ref.id] !== undefined;
+    case "war":
+      return h.wars[ref.id] !== undefined;
+    case "event":
+      return h.events[ref.id] !== undefined;
+    case "province":
+      return world.provinces.provinces[ref.id] !== undefined;
+    case "landmass":
+      return g.landmasses[ref.id] !== undefined;
+    case "water":
+      return g.waterBodies[ref.id] !== undefined;
+    case "lake":
+      return g.hydrology.lakes.some((l) => l.id === ref.id);
+    case "river":
+      return g.hydrology.rivers.some((r) => r.id === ref.id);
+  }
+}
+
+/** The states of the last years of ended entities, kept per world so a page does not replay the log each time. */
+const pastStates = new WeakMap<World, YearStates>();
+function stateOf(world: World, year: number): YearState {
+  let at = pastStates.get(world);
+  if (at === undefined) pastStates.set(world, (at = createYearStates(world)));
+  return at(year);
 }
 
 /** Whether an entity has been founded, born or begun by `year`: only those can be linked to in a fact. */
@@ -442,12 +501,16 @@ function warFacts(world: World, index: WorldIndex, ref: EntityRef, year: number)
   ];
 }
 
-function eventFacts(world: World, ref: EntityRef): Fact[] {
+function eventFacts(world: World, ref: EntityRef, viewed: number): Fact[] {
   const e = world.society.history.events[ref.id]!;
-  const facts: Fact[] = [
+  const facts: Fact[] = [];
+  if (viewed < e.year) {
+    facts.push({ label: STATUS_LABEL, value: [`This happens later, in Year ${e.year}.`] });
+  }
+  facts.push(
     { label: "What", value: describeEvent(world, e) },
     { label: "Year", value: [`Year ${e.year}`] },
-  ];
+  );
   if (e.province >= 0)
     facts.push({ label: "Place", value: [link(world, "province", e.province, e.year)] });
   if (e.causes.length === 0) facts.push({ label: "Because", value: ["No cause is recorded."] });
@@ -570,14 +633,14 @@ export function keyFacts(
   ref: EntityRef,
   state: YearState,
 ): Fact[] {
+  if (!recordExists(world, ref)) {
+    return [{ label: STATUS_LABEL, value: ["Nothing is known of this."] }];
+  }
   const life = lifeOf(world, ref, state.year);
   const status = statusFact(ref, life);
   if (life.phase === "unborn") return status === null ? [] : [status];
   // After the end the facts are those of the last year of life.
-  const s =
-    life.phase === "ended"
-      ? stateAt(world.society.history, Math.max(life.from, life.at - 1))
-      : state;
+  const s = life.phase === "ended" ? stateOf(world, Math.max(life.from, life.at - 1)) : state;
   const facts = ((): Fact[] => {
     switch (ref.kind) {
       case "realm":
@@ -593,14 +656,17 @@ export function keyFacts(
       case "war":
         return warFacts(world, index, ref, state.year);
       case "event":
-        return eventFacts(world, ref);
+        return eventFacts(world, ref, state.year);
       case "world":
         return worldFacts(world, state);
       default:
         return featureFacts(world, ref, state.year);
     }
   })();
-  return status === null ? facts : [status, ...facts];
+  const told = facts.map((f) =>
+    f.label === "Sample words" ? f : { ...f, value: capitaliseValue(f.value) },
+  );
+  return status === null ? told : [status, ...told];
 }
 
 /**

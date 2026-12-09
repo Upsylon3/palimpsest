@@ -89,24 +89,33 @@ describe("keyFacts", () => {
   });
 
   it("uses the founded wording for a people and a language, and says a war has not begun", () => {
-    const people = world.society.peoples.find((p) => p.founded >= 1);
-    if (people !== undefined) {
-      const f = factsAt({ kind: "people", id: people.id }, people.founded - 1);
-      expect(f.map((x) => textOf(x.value))).toEqual([
-        `Not yet founded — founded in Year ${people.founded}`,
-      ]);
-    }
-    const war = world.society.history.wars[0];
-    if (war !== undefined) {
-      const f = factsAt({ kind: "war", id: war.id }, war.started - 1);
-      expect(f.map((x) => textOf(x.value))).toEqual([
-        `Not yet begun — begins in Year ${war.started}`,
-      ]);
-    }
+    // A standard world of 600 years: its people 7 and language 7 begin in Year 525.
+    const late = generateWorld({ seed: "a", size: "standard", historyYears: 600 });
+    const lateIndex = buildWorldIndex(late);
+    const people = late.society.peoples[7]!;
+    const language = late.society.languages[7]!;
+    expect(people.founded).toBeGreaterThanOrEqual(1);
+    expect(language.born).toBeGreaterThanOrEqual(1);
+    const at = (ref: EntityRef, year: number): string[] =>
+      keyFacts(late, lateIndex, ref, stateAt(late.society.history, year)).map((f) =>
+        textOf(f.value),
+      );
+    expect(at({ kind: "people", id: 7 }, people.founded - 1)).toEqual([
+      `Not yet founded — founded in Year ${people.founded}`,
+    ]);
+    expect(at({ kind: "language", id: 7 }, language.born - 1)).toEqual([
+      `Not yet founded — founded in Year ${language.born}`,
+    ]);
+    const war = world.society.history.wars[0]!;
+    expect(war.started).toBeGreaterThanOrEqual(1);
+    expect(factsAt({ kind: "war", id: 0 }, war.started - 1).map((x) => textOf(x.value))).toEqual([
+      `Not yet begun — begins in Year ${war.started}`,
+    ]);
   });
 
   it("says a settlement is abandoned from the year it was abandoned, with the facts of its last year", () => {
-    // A tiny world of 400 years abandons nothing, so one settlement is given a record of it.
+    // A tiny world of 400 years abandons nothing (checked on many seeds), so one settlement of a
+    // world made for this test is given an abandoned year; only the page's reading of the record is under test.
     const own = generateWorld({ seed: "pages", size: "tiny" });
     const ownIndex = buildWorldIndex(own);
     const ruin = own.society.history.settlements[0]!;
@@ -175,11 +184,64 @@ describe("keyFacts", () => {
     }
   });
 
-  it("explains an event with one fact for each cause", () => {
+  it("explains an event with one fact for each cause, an earlier event as a link to it", () => {
     const e = world.society.history.events.find((x) => x.causes.length >= 2)!;
     const facts = factsAt({ kind: "event", id: e.id }, present);
     expect(facts.filter((f) => f.label === "Because")).toHaveLength(e.causes.length);
     expect(textOf(facts.find((f) => f.label === "Year")!.value)).toBe(`Year ${e.year}`);
+    const withEventCause = world.society.history.events.filter((x) =>
+      x.causes.some((c) => c.kind === "event"),
+    );
+    expect(withEventCause.length).toBeGreaterThan(0);
+    for (const x of withEventCause) {
+      const because = factsAt({ kind: "event", id: x.id }, present).filter(
+        (f) => f.label === "Because",
+      );
+      const linked = because.flatMap((f) => refsOf([f])).filter((r) => r.kind === "event");
+      const wanted = x.causes.flatMap((c) => (c.kind === "event" ? [c.event] : []));
+      expect(linked.map((r) => r.id)).toEqual(expect.arrayContaining(wanted));
+    }
+  });
+
+  it("capitalises titles and the start of a fact, and says an event is still to come", () => {
+    const first = world.society.history.events[3]!;
+    const ref: EntityRef = { kind: "event", id: first.id };
+    expect(titleOf(world, ref, present)).toMatch(/^The .+ in Year \d+$/);
+    const facts = factsAt({ kind: "landmass", id: 0 }, present);
+    expect(textOf(facts.find((f) => f.label === "Kind")!.value)).toMatch(/^[A-Z]/);
+    const cause = world.society.history.events.find((e) =>
+      e.causes.some((c) => c.kind === "condition"),
+    )!;
+    const because = factsAt({ kind: "event", id: cause.id }, present).find(
+      (f) => f.label === "Because",
+    )!;
+    expect(textOf(because.value)).toMatch(/^[A-Z]/);
+    const future = factsAt(ref, first.year - 1);
+    expect(textOf(future[0]!.value)).toBe(`This happens later, in Year ${first.year}.`);
+    expect(future[0]!.label).toBe(STATUS_LABEL);
+  });
+
+  it("says nothing is known of an id that does not exist, for every kind", () => {
+    const kinds: EntityKind[] = [
+      "world",
+      "realm",
+      "province",
+      "settlement",
+      "people",
+      "language",
+      "war",
+      "event",
+      "landmass",
+      "water",
+      "lake",
+      "river",
+    ];
+    for (const kind of kinds) {
+      if (kind === "world") continue;
+      const facts = factsAt({ kind, id: 987654 }, present);
+      expect(facts, kind).toHaveLength(1);
+      expect(textOf(facts[0]!.value)).toBe("Nothing is known of this.");
+    }
   });
 
   it("never names a province before it is named, nor a feature", () => {
