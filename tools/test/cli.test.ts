@@ -37,6 +37,9 @@ describe("gen CLI", () => {
     expect(r.stdout).toMatch(
       /^realms: \d+ ever, \d+ alive at the present, median lifespan \d+ years$/m,
     );
+    expect(r.stdout).toMatch(
+      /^wars: \d+ \([\d.]+ per realm per century\), \d+ battles, median length \d+ years$/m,
+    );
     expect(r.stdout).toMatch(/^settled: \d+ of \d+ provinces on the continents \([\d.]+%\)$/m);
     expect(r.stdout).toContain("hydrology");
   }, 60_000);

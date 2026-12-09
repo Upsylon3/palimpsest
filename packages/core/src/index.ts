@@ -107,6 +107,16 @@ export {
 } from "./history/realms.js";
 export type { GovernmentFacts } from "./history/realms.js";
 export { REVOLT_CHANCE, UNREST, createUnrestSystem } from "./history/unrest.js";
+export {
+  DECLARE_CHANCE,
+  MOTIVES,
+  TERRAIN,
+  WAR_RULES,
+  battleOdds,
+  createWarSystem,
+  terrainFactor,
+} from "./history/war.js";
+export type { WarOptions } from "./history/war.js";
 export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
 export type { SplitsOptions } from "./history/splits.js";
 export { historyStats } from "./history/stats.js";

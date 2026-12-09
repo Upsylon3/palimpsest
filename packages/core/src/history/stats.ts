@@ -24,6 +24,16 @@ export interface HistoryStats {
    * up to the present (censored at `historyYears`). 0 when there were none.
    */
   medianRealmLifespan: number;
+  /** Wars that ever were. */
+  wars: number;
+  /** Battles fought. */
+  battles: number;
+  /** Wars per realm per century: the wars over the realm-years lived (a realm standing counts up to the present). */
+  warsPerRealmCentury: number;
+  /** The share of wars with at least one battle, 0 to 1 (1 when there were no wars). */
+  warsWithBattle: number;
+  /** The median length of a war in years (a war still on counts up to the present), 0 when there were none. */
+  medianWarLength: number;
 }
 
 /** The present-day settlement count, the largest settlement, the peoples and how much of the continents is settled. */
@@ -40,6 +50,11 @@ export function historyStats(world: World): HistoryStats {
       realmsEver: 0,
       realmsAlive: 0,
       medianRealmLifespan: 0,
+      wars: 0,
+      battles: 0,
+      warsPerRealmCentury: 0,
+      warsWithBattle: 1,
+      medianWarLength: 0,
     };
   }
   let settlements = 0;
@@ -69,6 +84,18 @@ export function historyStats(world: World): HistoryStats {
     .sort((a, b) => a - b);
   const medianRealmLifespan = lifespans.length === 0 ? 0 : lifespans[lifespans.length >> 1]!;
 
+  const fought = new Set<number>();
+  let battles = 0;
+  for (const e of history.events) {
+    if (e.type !== "battle") continue;
+    battles++;
+    for (const w of e.wars) fought.add(w);
+  }
+  const realmYears = lifespans.reduce((sum, years) => sum + years, 0);
+  const lengths = history.wars
+    .map((w) => (w.ended >= 0 ? w.ended : history.years) - w.started)
+    .sort((a, b) => a - b);
+
   return {
     settlements,
     largestSettlement: largest,
@@ -79,5 +106,10 @@ export function historyStats(world: World): HistoryStats {
     realmsEver: history.realms.length,
     realmsAlive,
     medianRealmLifespan,
+    wars: history.wars.length,
+    battles,
+    warsPerRealmCentury: realmYears === 0 ? 0 : history.wars.length / (realmYears / 100),
+    warsWithBattle: history.wars.length === 0 ? 1 : fought.size / history.wars.length,
+    medianWarLength: lengths.length === 0 ? 0 : lengths[lengths.length >> 1]!,
   };
 }

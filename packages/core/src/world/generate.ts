@@ -10,6 +10,7 @@ import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
 import { createRealmsSystem } from "../history/realms";
 import { createUnrestSystem } from "../history/unrest";
+import { createWarSystem } from "../history/war";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -34,7 +35,7 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
- * system keeps state between worlds: demography, expansion, settlements, splits, realms, unrest. Later tasks add more.
+ * system keeps state between worlds: demography, expansion, settlements, splits, realms, unrest, war. Later tasks add more.
  */
 function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -45,6 +46,7 @@ function createHistorySystems(): HistorySystem[] {
     createSplitsSystem(),
     createRealmsSystem(),
     createUnrestSystem(),
+    createWarSystem(),
   ];
 }
 

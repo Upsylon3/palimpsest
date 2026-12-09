@@ -16,17 +16,18 @@ export const REVOLT_CHANCE = 0.1;
 
 /**
  * Unrest: the yearly rises and fall of a province's unrest, and the level at which it can revolt.
- * The turbulence rise was tuned from 0.01 to 0.011 (docs/CALIBRATION.md).
+ * Tuned (docs/CALIBRATION.md): the turbulence rise from 0.01 to 0.011, and once wars existed the
+ * foreign rise from 0.02 to 0.01, the far rise from 0.01 to 0.005 and the fall from 0.005 to 0.01.
  */
 export const UNREST = {
   /** The province's people is not the realm's. */
-  foreign: 0.02,
+  foreign: 0.01,
   /** The province is more than `farSteps` province steps from the capital. */
-  far: 0.01,
+  far: 0.005,
   farSteps: 8,
   /** Times the world's turbulence. */
   turbulence: 0.011,
-  fall: 0.005,
+  fall: 0.01,
   revolt: 1,
 };
 
@@ -51,9 +52,9 @@ function stepsFrom(ctx: SimContext, from: number): Uint8Array {
 }
 
 /**
- * The unrest system, every year. In each owned province unrest rises by 0.02 where the people
- * living there is not the realm's, by 0.01 more than 8 province steps (land borders and sea links)
- * from the capital, and by 0.01 x turbulence, and falls by 0.005, never below 0. A province at
+ * The unrest system, every year. In each owned province unrest rises by 0.01 where the people
+ * living there is not the realm's, by 0.005 more than 8 province steps (land borders and sea links)
+ * from the capital, and by 0.011 x turbulence, and falls by 0.01, never below 0. A province at
  * unrest 1 or more revolts with a chance of 0.1 a year: a `revolt` event (causes `foreign-rule`
  * and/or `overextension`, else `grievance`), and the province with its same-people neighbours of
  * the same realm becomes a new realm (`realm-founded`, caused by the revolt, over a seat that has

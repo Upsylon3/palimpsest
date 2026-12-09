@@ -101,3 +101,43 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
     });
   },
 );
+
+// Wars: how many, how long and whether they are fought (the constants are calibrated in CALIBRATION.md).
+describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
+  "wars on standard %s (1500 years)",
+  (seed) => {
+    let world: ReturnType<typeof generateWorld>;
+    let stats: HistoryStats;
+    beforeAll(() => {
+      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
+      stats = historyStats(world);
+      console.log(
+        `${seed}: ${stats.wars} wars (${stats.warsPerRealmCentury.toFixed(2)} per realm per century), ${stats.battles} battles, median length ${stats.medianWarLength}, ${Math.round(100 * stats.warsWithBattle)} % fought`,
+      );
+    }, 300_000);
+
+    it("has 0.3 to 4 wars per realm per century", () => {
+      expect(stats.warsPerRealmCentury).toBeGreaterThanOrEqual(0.3);
+      expect(stats.warsPerRealmCentury).toBeLessThanOrEqual(4);
+    });
+    it("has a median war length of 1 to 8 years", () => {
+      expect(stats.medianWarLength).toBeGreaterThanOrEqual(1);
+      expect(stats.medianWarLength).toBeLessThanOrEqual(8);
+    });
+    it("fights at least one battle in at least 90 % of the wars", () => {
+      expect(stats.warsWithBattle).toBeGreaterThanOrEqual(0.9);
+    });
+    it("keeps ownership and capitals consistent at every snapshot", () => {
+      const { snapshots, settlements } = world.society.history;
+      for (const s of snapshots) {
+        for (let r = 0; r < s.realmAlive.length; r++) {
+          if (s.realmAlive[r] !== 1) continue;
+          const cap = s.realmCapital[r]!;
+          expect(s.settlementAlive[cap]).toBe(1);
+          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
+        }
+        for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
+      }
+    });
+  },
+);
