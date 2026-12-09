@@ -125,7 +125,16 @@ describe("realms on five tiny seeds", () => {
           if (c.kind !== "event") continue;
           const cause = events[c.event]!;
           expect(["revolt", "province-conquered", "settlement-abandoned"]).toContain(cause.type);
-          if (cause.type !== "settlement-abandoned") expect(cause.realms).toContain(e.realms[0]);
+          // The cited event removed the old capital: it ended its settlement or took its province.
+          const lost = e.causes.find((x) => x.kind === "condition" && x.code === "lost-capital");
+          if (lost?.kind !== "condition")
+            throw new Error("a capital move has a lost-capital cause");
+          if (cause.type === "settlement-abandoned") {
+            expect(cause.settlements).toContain(lost.value);
+          } else {
+            expect(cause.realms).toContain(e.realms[0]);
+            expect(cause.provinces).toContain(lost.province);
+          }
         }
       }
     }

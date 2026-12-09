@@ -130,7 +130,7 @@ Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cros
 
 ## History: realms and unrest
 
-The rules of `packages/core/src/history/realms.ts`. The values are the plan's, except the one tuned below.
+The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/src/history/unrest.ts` (unrest and revolts). The values are the plan's, except the one tuned below.
 
 | Constant                | Value                                                                                                                                                                                   |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
