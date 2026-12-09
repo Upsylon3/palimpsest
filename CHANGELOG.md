@@ -7,6 +7,16 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
+### Added
+
+- A history-length slider on the start screen. Choose 100 to 3,000 years in 100-year steps; the defaults remain 400 years for Tiny and 1,500 years for Standard and Deep.
+
+### Changed
+
+- Restore the default history length for Standard and Deep worlds to 1,500 years.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
