@@ -33,7 +33,11 @@ describe("gen CLI", () => {
     );
     expect(r.stdout).toMatch(/provinces: \d+ \(median area \d+ km²\)/);
     expect(r.stdout).toMatch(/^peoples: [1-9]\d* alive at the present, [1-9]\d* in all$/m);
-    expect(r.stdout).toMatch(/^settlements: \d+ at the present, largest \d+ people$/m);
+    expect(r.stdout).toMatch(/^languages: [1-9]\d*$/m);
+    expect(r.stdout).toMatch(
+      /^settlements: \d+ ever, \d+ alive at the present \(\d+ villages, \d+ towns, \d+ cities\), largest city \d+ people$/m,
+    );
+    expect(r.stdout).toMatch(/^events: \d+ \(\d+ notable\)$/m);
     expect(r.stdout).toMatch(
       /^realms: \d+ ever, \d+ alive at the present, median lifespan \d+ years$/m,
     );
@@ -45,6 +49,33 @@ describe("gen CLI", () => {
     );
     expect(r.stdout).toMatch(/^settled: \d+ of \d+ provinces on the continents \([\d.]+%\)$/m);
     expect(r.stdout).toContain("hydrology");
+  }, 60_000);
+
+  it("prints the first notable events of the history in plain text with --chronicle", () => {
+    const r = run(["--seed", "cli-1", "--size", "tiny", "--chronicle", "6"]);
+    expect(r.status).toBe(0);
+    const lines = r.stdout.split("\n").filter((l) => /^Year \d+: /.test(l));
+    expect(lines).toHaveLength(6);
+    for (const line of lines) expect(line).toMatch(/^Year \d+: [A-Z].*\.$/);
+    expect(lines[0]).toMatch(/^Year 0: /);
+    // A bare --chronicle prints a default number of events.
+    const bare = run(["--seed", "cli-1", "--size", "tiny", "--chronicle"]);
+    expect(bare.status).toBe(0);
+    expect(bare.stdout.split("\n").filter((l) => /^Year \d+: /.test(l)).length).toBeGreaterThan(6);
+  }, 60_000);
+
+  it("prints every event with --events", () => {
+    const world = generateWorld({ seed: "cli-1", size: "tiny" });
+    const r = run(["--seed", "cli-1", "--size", "tiny", "--events"]);
+    expect(r.status).toBe(0);
+    const lines = r.stdout.split("\n").filter((l) => /^Year \d+: /.test(l));
+    expect(lines).toHaveLength(world.society.history.events.length);
+  }, 60_000);
+
+  it("checks the history invariants as well", () => {
+    const r = run(["--seed", "cli-1", "--size", "tiny"]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
   }, 60_000);
 
   it("rejects a missing seed", () => {

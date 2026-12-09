@@ -214,3 +214,37 @@ One run each at 1 500 years (`npm run gen -- --seed <seed> --stats`). Realms end
 | `hello`      | 70          | 15    | 55    | 70              | 231  | 4                 |
 
 The war targets hold on every seed (0.69 to 2.01 wars per realm per century, medians of 3 to 4 years). The median realm lifespan is 80 or more on `palimpsest`, `a`, `b` and `seed-1`; it is 63 to 77 on `x1`, `hello`, `det-0` and `perf-1`, which are not the slow-suite seeds, so no target is missed. Realms ended is realms ever minus alive.
+
+## History: the whole at 0.2.0
+
+The generator version is 0.2.0 and the history core is closed: every system is in. Nothing was retuned for the release; these are the figures the finished core gives. The invariants of `checkHistoryInvariants` pass on every world quoted here.
+
+### Standard worlds at 1 500 years
+
+One run each (`npm run gen -- --seed <seed> --stats`; the figures changed a little from the tables above because the naming and sentence tasks that followed them moved some random draws). Realms ended is realms ever minus alive; settlements are those standing at the present; settled is the share of the continents' provinces whose people live there at the present.
+
+| Seed         | Realms ever | Alive | Median lifespan | Wars | Wars per realm per century | Median war length | Settlements | Largest city | Settled | Peoples (alive / in all) |
+| ------------ | ----------- | ----- | --------------- | ---- | -------------------------- | ----------------- | ----------- | ------------ | ------- | ------------------------ |
+| `palimpsest` | 40          | 20    | 85              | 84   | 0.91                       | 4                 | 1 447       | 66 208       | 81.4 %  | 11 / 11                  |
+| `a`          | 72          | 15    | 81              | 257  | 1.61                       | 3                 | 1 266       | 62 842       | 99.7 %  | 9 / 9                    |
+| `b`          | 33          | 7     | 116             | 86   | 0.86                       | 3                 | 2 164       | 91 738       | 99.8 %  | 7 / 7                    |
+| `x1`         | 104         | 14    | 66              | 311  | 2.02                       | 4                 | 2 445       | 93 251       | 93.2 %  | 11 / 11                  |
+| `perf-1`     | 34          | 10    | 105             | 82   | 0.92                       | 4                 | 1 601       | 63 942       | 79.8 %  | 8 / 8                    |
+| `seed-1`     | 58          | 8     | 116             | 176  | 1.05                       | 3                 | 1 749       | 71 820       | 100.0 % | 7 / 7                    |
+| `det-0`      | 51          | 10    | 71              | 134  | 1.54                       | 4                 | 1 596       | 59 619       | 71.8 %  | 5 / 5                    |
+| `hello`      | 66          | 12    | 70              | 227  | 1.90                       | 4                 | 1 586       | 91 663       | 99.4 %  | 9 / 9                    |
+
+Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). On the others the wars per realm per century (0.86 to 2.02) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 266 to 2 445) and the largest cities (59 600 to 93 300); the median lifespan is 66 to 71 on `x1`, `det-0` and `hello`, under the slow suite's 80, which is not asserted for them. Of the continents' provinces, 71.8 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (7 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
+
+### Variety across tiny worlds
+
+`packages/core/test/history/variety.test.ts` generates 20 tiny worlds (`variety-0` to `variety-19`, the default 400 years) and measures the spread of their histories as the coefficient of variation (the standard deviation over the mean, population form).
+
+| What                                          | Wanted       | Measured   |
+| --------------------------------------------- | ------------ | ---------- |
+| Realms ever (cv)                              | at least 0.2 | 0.32       |
+| Wars (cv)                                     | at least 0.2 | 0.60       |
+| Peoples (cv)                                  | at least 0.2 | 0.20       |
+| Settlement names found in more than one world | at most 2 %  | 0 of 1 041 |
+
+The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 in half the worlds and 3 in the other half (exactly 0.200). It passes, but it is the figure to watch if the settings or the splits change.

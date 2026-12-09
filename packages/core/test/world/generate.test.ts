@@ -8,7 +8,10 @@ import { STAGES, type ProgressEvent } from "../../src/world/types";
  * The digest of tiny seed 'palimpsest-golden', per GENERATOR_VERSION. Add an entry when the
  * version is bumped; never edit an existing one (CONTRIBUTING.md).
  */
-const GOLDEN: Record<string, string> = { "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e" };
+const GOLDEN: Record<string, string> = {
+  "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e",
+  "0.2.0": "af0aea4adb866ed04c96151012fb54d4",
+};
 
 const seeds = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${i}`);
@@ -23,9 +26,7 @@ describe("generateWorld", () => {
     expect(digests.size).toBe(30);
   });
 
-  // While the version ends in "-dev" the world is still changing, so there is nothing to pin.
-  const pinned = GENERATOR_VERSION.endsWith("-dev") ? it.todo : it;
-  pinned("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {
+  it("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {
     const golden = GOLDEN[GENERATOR_VERSION];
     if (golden === undefined) {
       throw new Error(

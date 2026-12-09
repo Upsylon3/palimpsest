@@ -6,21 +6,25 @@ import {
   STAGES,
   SettingsError,
   checkGeographyInvariants,
+  checkHistoryInvariants,
   featureCounts,
   generateWorld,
   historyStats,
   knownWorldArea,
+  describePlain,
   worldDigest,
   type StageId,
   type World,
   type WorldSize,
 } from "@palimpsest/core";
 
-const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
+const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time] [--chronicle [N]] [--events]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the present-day settlements, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length), the named geographic features (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the languages, the settlements (ever, alive at the present and by role, and the largest city), the event count, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length), the named geographic features (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
-Every run checks the geography invariants and exits with status 1 if one fails.`;
+  --chronicle [N]  print the first N notable events (default 20) as plain sentences, one per line
+  --events  print every event as a plain sentence, one per line
+Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
   console.error(`${message}\n\n${USAGE}`);
@@ -88,8 +92,18 @@ function printStats(world: World): void {
   console.log(
     `peoples: ${history.peoplesAlive} alive at the present, ${history.peoplesTotal} in all`,
   );
+  console.log(`languages: ${world.society.languages.length}`);
+  const hist = world.society.history;
+  const last = hist.snapshots.at(-1)!;
+  const roles = [0, 0, 0];
+  for (let i = 0; i < last.settlementAlive.length; i++) {
+    if (last.settlementAlive[i] === 1) roles[last.settlementRole[i]!]!++;
+  }
   console.log(
-    `settlements: ${history.settlements} at the present, largest ${Math.round(history.largestSettlement)} people`,
+    `settlements: ${hist.settlements.length} ever, ${history.settlements} alive at the present (${roles[0]} villages, ${roles[1]} towns, ${roles[2]} cities), largest city ${Math.round(history.largestSettlement)} people`,
+  );
+  console.log(
+    `events: ${hist.events.length} (${hist.events.filter((e) => e.notable).length} notable)`,
   );
   console.log(
     `realms: ${history.realmsEver} ever, ${history.realmsAlive} alive at the present, median lifespan ${history.medianRealmLifespan} years`,
@@ -108,21 +122,51 @@ function printStats(world: World): void {
   );
 }
 
+/** The number of events `--chronicle` prints when it is given without a number. */
+const DEFAULT_CHRONICLE = 20;
+
+/** Gives a `--chronicle` without a number its default, so `parseArgs` can read it as `--chronicle=20`. */
+function bareChronicle(args: string[]): string[] {
+  return args.map((a, i) =>
+    a === "--chronicle" && !/^\d+$/.test(args[i + 1] ?? "")
+      ? `--chronicle=${DEFAULT_CHRONICLE}`
+      : a,
+  );
+}
+
+/** Prints events as "Year N: sentence", one per line. */
+function printEvents(world: World, notableOnly: boolean, limit: number): void {
+  let printed = 0;
+  for (const e of world.society.history.events) {
+    if (printed >= limit) break;
+    if (notableOnly && !e.notable) continue;
+    console.log(`Year ${e.year}: ${describePlain(world, e)}`);
+    printed++;
+  }
+}
+
 function main(): void {
   let values;
   try {
     values = parseArgs({
+      args: bareChronicle(process.argv.slice(2)),
       options: {
         seed: { type: "string" },
         size: { type: "string", default: "standard" },
         digest: { type: "boolean", default: false },
         stats: { type: "boolean", default: false },
         time: { type: "boolean", default: false },
+        chronicle: { type: "string" },
+        events: { type: "boolean", default: false },
         help: { type: "boolean", default: false },
       },
     }).values;
   } catch (e) {
     fail((e as Error).message);
+  }
+  const chronicle = values.chronicle === undefined ? undefined : Number(values.chronicle);
+  if (chronicle !== undefined && !(Number.isInteger(chronicle) && chronicle >= 0)) {
+    fail("--chronicle takes a whole number of events");
   }
   if (values.help) {
     console.log(USAGE);
@@ -154,6 +198,8 @@ function main(): void {
     console.log(`generator ${world.generatorVersion}, digest ${digest}`);
   }
   if (values.stats) printStats(world);
+  if (chronicle !== undefined) printEvents(world, true, chronicle);
+  if (values.events) printEvents(world, false, Infinity);
   if (values.time) {
     for (const stage of STAGES) {
       // A stage may report several times (the history reports every 10 years): sum them.
@@ -163,7 +209,7 @@ function main(): void {
     console.log(`${"total".padEnd(10)} ${total.toFixed(0).padStart(7)} ms`);
   }
 
-  const violations = checkGeographyInvariants(world);
+  const violations = [...checkGeographyInvariants(world), ...checkHistoryInvariants(world)];
   if (violations.length > 0) {
     for (const v of violations) {
       console.error(`invariant ${v.code}: ${v.message}`);

@@ -1,0 +1,271 @@
+import { describe, expect, it } from "vitest";
+import { checkHistoryInvariants } from "../../src/history/invariants";
+import { generateWorld } from "../../src/world/generate";
+import type { InvariantViolation, World } from "../../src/world/types";
+import type { WorldSettingsInput } from "../../src/world/settings";
+
+function summary(world: World): string {
+  return checkHistoryInvariants(world)
+    .map((v) => `${v.code}: ${v.message}`)
+    .join("\n");
+}
+
+const TINY_SEEDS = [
+  "palimpsest-golden",
+  "inv-0",
+  "det-0",
+  "a",
+  "history-5",
+  "inv-1",
+  "inv-2",
+  "inv-3",
+] as const;
+
+describe("checkHistoryInvariants", () => {
+  it.each(TINY_SEEDS)("passes every invariant on tiny %s", (seed) => {
+    expect(summary(generateWorld({ seed, size: "tiny" })), `seed ${seed}`).toBe("");
+  });
+
+  it.each([100, 3000])(
+    "passes every invariant on tiny with %i years of history",
+    (years) => {
+      for (const seed of ["palimpsest-golden", "inv-1"]) {
+        const world = generateWorld({ seed, size: "tiny", historyYears: years });
+        expect(summary(world), `seed ${seed}, ${years} years`).toBe("");
+        expect(world.society.history.snapshots.at(-1)!.year).toBe(years);
+      }
+    },
+    120_000,
+  );
+
+  // The size users actually get, with a long history but not the full 1500 years.
+  it.each(["palimpsest", "a"])(
+    "passes every invariant on standard %s with 600 years",
+    (seed) => {
+      const world = generateWorld({ seed, size: "standard", historyYears: 600 });
+      expect(summary(world), `seed ${seed}`).toBe("");
+    },
+    120_000,
+  );
+
+  it("passes on a world with one founding people and on a turbulent one", () => {
+    const settings: Partial<WorldSettingsInput>[] = [
+      { foundingPeoples: 1 },
+      { turbulence: 1 },
+      { turbulence: 0 },
+    ];
+    for (const extra of settings) {
+      const world = generateWorld({ seed: "inv-2", size: "tiny", ...extra });
+      expect(summary(world), JSON.stringify(extra)).toBe("");
+    }
+  });
+});
+
+describe("checkHistoryInvariants: every code catches its corruption", () => {
+  const cache = new Map<string, World>();
+  /** A tiny world, generated once per seed. */
+  function base(seed: string): World {
+    let w = cache.get(seed);
+    if (w === undefined) {
+      w = generateWorld({ seed, size: "tiny" });
+      cache.set(seed, w);
+    }
+    return w;
+  }
+
+  /** A world with wars, a realm that fell and two languages: the first of the tiny seeds that has them. */
+  function rich(): World {
+    for (const seed of TINY_SEEDS) {
+      const w = base(seed);
+      const h = w.society.history;
+      if (
+        h.wars.length > 0 &&
+        h.realms.some((r) => r.ended >= 0) &&
+        w.society.languages.length >= 2 &&
+        h.settlements.length >= 2
+      ) {
+        return w;
+      }
+    }
+    throw new Error("no tiny seed has wars, a fallen realm and two languages");
+  }
+
+  function codesAfter(corrupt: (w: World) => void): string[] {
+    const w = structuredClone(rich());
+    corrupt(w);
+    return [...new Set(checkHistoryInvariants(w).map((v: InvariantViolation) => v.code))];
+  }
+
+  it("starts from a clean world", () => {
+    expect(summary(rich())).toBe("");
+  });
+
+  it("event-order: an id out of place and a year going back", () => {
+    expect(
+      codesAfter((w) => {
+        w.society.history.events[2]!.id = 99;
+      }),
+    ).toContain("event-order");
+    expect(
+      codesAfter((w) => {
+        const ev = w.society.history.events;
+        ev[ev.length - 1]!.year = 0;
+      }),
+    ).toContain("event-order");
+  });
+
+  it("cause-forward: a cause on the event itself", () => {
+    expect(
+      codesAfter((w) => {
+        const e = w.society.history.events[5]!;
+        e.causes = [{ kind: "event", event: e.id }];
+      }),
+    ).toContain("cause-forward");
+  });
+
+  it("cause-missing: an event with no cause", () => {
+    expect(
+      codesAfter((w) => {
+        w.society.history.events[5]!.causes = [];
+      }),
+    ).toContain("cause-missing");
+  });
+
+  it("capital-outside: a capital moved to a settlement of another province", () => {
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const last = h.snapshots.at(-1)!;
+        const r = [...last.realmAlive].findIndex((a) => a === 1);
+        const cap = h.settlements[last.realmCapital[r]!]!;
+        const other = h.settlements.find(
+          (s) => s.province !== cap.province && last.settlementAlive[s.id] === 1,
+        )!;
+        last.provinceOwner[other.province] = -1;
+        last.realmCapital[r] = other.id;
+      }),
+    ).toContain("capital-outside");
+  });
+
+  it("owner-dead-realm: a province owned by a realm that is not alive", () => {
+    expect(
+      codesAfter((w) => {
+        const last = w.society.history.snapshots.at(-1)!;
+        const p = [...last.provinceOwner].findIndex((o) => o >= 0);
+        last.realmAlive[last.provinceOwner[p]!] = 0;
+      }),
+    ).toContain("owner-dead-realm");
+  });
+
+  it("owner-dead-realm: an event that involves a realm after it fell", () => {
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const fell = h.events.find((e) => e.type === "realm-fell")!;
+        const later = h.events.find((e) => e.id > fell.id && e.type === "settlement-grew");
+        const target = later ?? h.events.at(-1)!;
+        target.realms = [...target.realms, fell.realms[0]!];
+      }),
+    ).toContain("owner-dead-realm");
+  });
+
+  it("actor-out-of-life: a realm in an event before it was founded", () => {
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const late = h.realms.reduce((m, r) => (r.founded > m.founded ? r : m));
+        h.events[0]!.realms = [late.id];
+      }),
+    ).toContain("actor-out-of-life");
+  });
+
+  it("province-overfed: a province far above what it feeds", () => {
+    expect(
+      codesAfter((w) => {
+        const last = w.society.history.snapshots.at(-1)!;
+        const p = [...last.provincePeople].findIndex((x) => x >= 0);
+        last.provincePopulation[p] = 1e9;
+      }),
+    ).toContain("province-overfed");
+  });
+
+  it("settlement-outside: a settlement placed in another province", () => {
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const a = h.settlements[0]!;
+        const b = h.settlements.find((s) => s.province !== a.province)!;
+        a.cell = b.cell;
+      }),
+    ).toContain("settlement-outside");
+  });
+
+  it("replay-mismatch: a snapshot that the effects do not reproduce", () => {
+    expect(
+      codesAfter((w) => {
+        const s = w.society.history.snapshots[1]!;
+        s.provinceOwner[0] = s.provinceOwner[0] === 0 ? 1 : 0;
+      }),
+    ).toContain("replay-mismatch");
+  });
+
+  it("name-unique: two names with the same text", () => {
+    expect(
+      codesAfter((w) => {
+        const names = w.society.names;
+        names[1]!.text = names[0]!.text.toUpperCase();
+      }),
+    ).toContain("name-unique");
+  });
+
+  it("name-language: a settlement named in a language of a people not holding the province", () => {
+    expect(
+      codesAfter((w) => {
+        const so = w.society;
+        const s = so.history.settlements[0]!;
+        const name = so.names[s.nameId]!;
+        name.languageId = (name.languageId + 1) % so.languages.length;
+      }),
+    ).toContain("name-language");
+  });
+
+  it("name-language: a province named in the wrong language", () => {
+    expect(
+      codesAfter((w) => {
+        const so = w.society;
+        const id = so.features.province.find((n) => n >= 0)!;
+        const name = so.names[id]!;
+        name.languageId = (name.languageId + 1) % so.languages.length;
+      }),
+    ).toContain("name-language");
+  });
+
+  it("war-shape: a war against itself, and a conquest between the wrong realms", () => {
+    expect(
+      codesAfter((w) => {
+        const war = w.society.history.wars[0]!;
+        war.defender = war.attacker;
+      }),
+    ).toContain("war-shape");
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const war = h.wars[0]!;
+        war.ended = war.started - 1;
+      }),
+    ).toContain("war-shape");
+  });
+
+  it("snapshot-years: a snapshot in the wrong year", () => {
+    expect(
+      codesAfter((w) => {
+        w.society.history.snapshots[1]!.year += 1;
+      }),
+    ).toContain("snapshot-years");
+    expect(
+      codesAfter((w) => {
+        w.society.history.snapshots.pop();
+      }),
+    ).toContain("snapshot-years");
+  });
+});

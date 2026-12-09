@@ -34,6 +34,65 @@ The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> 
 
 The history takes about a third of a standard world's time and a third of a deep one's (after the tuning pass, when most of the continents get settled), far inside the 45 s history budget (90 s end to end; 8 min for deep). The realms and unrest systems added about 15 % to a standard history (a yearly scan of the provinces); the war system adds a yearly scan of the provinces and, per war on, a few levy sums, within the noise of one run (the figures above are one run each; the realm rates were also re-tuned, which changes how many realms there are to scan); the budget leaves ample room for them. A tiny world's whole generation takes about 0.1 s.
 
+## The finished history core (0.2.0)
+
+All twelve core stages and all seven history systems, `npm run gen -- --seed palimpsest --size <size> --time` (one run each; history reports every 10 years and the CLI sums it). Targets, from the plan: a standard world end to end 90 s at most, of which the history 45 s; a deep world 8 min; a tiny world 2 s; `stateAt` 5 ms at standard.
+
+| Stage     | standard (1 500 years) | deep (1 500 years) |
+| --------- | ---------------------- | ------------------ |
+| mesh      | 250 ms                 | 834 ms             |
+| plates    | 92 ms                  | 337 ms             |
+| elevation | 263 ms                 | 1 281 ms           |
+| erosion   | 325 ms                 | 1 954 ms           |
+| climate   | 90 ms                  | 646 ms             |
+| hydrology | 58 ms                  | 451 ms             |
+| biomes    | 3 ms                   | 14 ms              |
+| regions   | 14 ms                  | 53 ms              |
+| land      | 14 ms                  | 52 ms              |
+| provinces | 64 ms                  | 231 ms             |
+| peoples   | 89 ms                  | 169 ms             |
+| history   | 637 ms                 | 2 174 ms           |
+| **total** | **1 899 ms**           | **8 196 ms**       |
+| target    | 90 s (history 45 s)    | 8 min              |
+
+The history is about a third of a standard world and a quarter of a deep one, 70 times under its 45 s budget, so nothing needed profiling. A tiny world (400 years) takes about 0.18 s end to end, `stateAt` about 0.05 ms on a standard world (100 times under 5 ms).
+
+History time against its length (`historyYears`, `palimpsest`, one run each; the first run of a process also pays for compiling the code):
+
+| historyYears | tiny  | standard |
+| ------------ | ----- | -------- |
+| 100          | 5 ms  | 7 ms     |
+| 400          | 17 ms | 35 ms    |
+| 1 500        | 48 ms | 873 ms   |
+| 3 000        | 74 ms | 2 144 ms |
+
+Doubling the length from 1 500 to 3 000 years takes 2.5 times as long on a standard world (the worlds fill up and there is more to scan), still 20 times under the history budget at the longest setting.
+
+### The test suite
+
+`npm test` runs 66 files and about 800 tests. With one worker per thread (20 on the dev machine) the standard-world tests starved each other and three of them timed out under the full suite, though each passes alone in under 12 s: the climate test "gives standard worlds a temperate land climate", the morphology test "keeps vowel runs to 2 and consonant runs to 3" and the 30-seed digest test in `generate.test.ts`. The core project now runs on at most 6 workers (`maxWorkers: 6` in `vitest.config.ts`, with its own `sequence.groupOrder` because vitest wants one per worker limit), and no test is slower than half its 30 s timeout.
+
+| Full `npm test`     | Before                     | After                       |
+| ------------------- | -------------------------- | --------------------------- |
+| Wall time           | 56 s                       | 46 s and 48 s (two runs)    |
+| Tests timed out     | 3                          | 0                           |
+| Slowest single test | 47.6 s (provinces, loaded) | 7.5 s and 15.2 s (two runs) |
+
+The two standard 600-year invariant runs take about 8 s together in the default suite (the limit that would move them to the slow suite is 20 s), so they stay in it. The ten slowest files of one run after the change (a file's time includes waiting for a free worker, so it is more than its own work, and the order changes a little from run to run):
+
+| File                                               | Time   |
+| -------------------------------------------------- | ------ |
+| `packages/core/test/peoples/peoples.test.ts`       | 29.9 s |
+| `packages/core/test/language/sound-change.test.ts` | 28.6 s |
+| `packages/core/test/provinces/provinces.test.ts`   | 28.4 s |
+| `packages/core/test/world/invariants.test.ts`      | 22.8 s |
+| `packages/core/test/language/names.test.ts`        | 15.4 s |
+| `packages/core/test/history/invariants.test.ts`    | 11.6 s |
+| `packages/core/test/world/generate.test.ts`        | 10.5 s |
+| `packages/core/test/climate/climate.test.ts`       | 7.7 s  |
+| `packages/core/test/land/land.test.ts`             | 6.1 s  |
+| `packages/core/test/language/morphology.test.ts`   | 5.0 s  |
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.
