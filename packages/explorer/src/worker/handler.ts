@@ -1,4 +1,5 @@
 import { generateWorld } from "@palimpsest/core";
+import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
 import type { FromWorker, StageProgress, ToWorker } from "./protocol.js";
 import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
@@ -9,7 +10,7 @@ export type Post = (message: FromWorker, transfer: Transferable[]) => void;
 /**
  * The worker's message handler, separate from the worker global so tests can drive it.
  * Progress messages carry no pipeline arrays (they are still in use); only the preview raster, a
- * fresh array, is transferred. The finished world is transferred whole.
+ * fresh array, is transferred. The finished world, its scene and its index are transferred whole.
  */
 export function createHandler(post: Post): (message: ToWorker) => void {
   return (message) => {
@@ -27,6 +28,7 @@ export function createHandler(post: Post): (message: ToWorker) => void {
         if (e.year !== undefined && e.years !== undefined) {
           event.year = e.year;
           event.years = e.years;
+          event.ticker = e.ticker ?? [];
         }
         if (e.preview && lookup) {
           const preview = samplePreview(lookup, e.preview.elevation);
@@ -37,7 +39,8 @@ export function createHandler(post: Post): (message: ToWorker) => void {
       });
       // The last step: the screen shows "Drawing the map" once the core stages are done.
       const scene = buildAtlasScene(world);
-      post({ type: "done", runId, world, scene }, transferablesOf({ world, scene }));
+      const index = buildWorldIndex(world);
+      post({ type: "done", runId, world, scene, index }, transferablesOf({ world, scene, index }));
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       post({ type: "error", runId, message: text }, []);

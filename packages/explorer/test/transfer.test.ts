@@ -1,4 +1,6 @@
+import { generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
+import { buildWorldIndex } from "../src/worker/index-build.js";
 import { newSeed, transferablesOf } from "../src/worker/transfer.js";
 
 describe("transferablesOf", () => {
@@ -17,6 +19,23 @@ describe("transferablesOf", () => {
     const found = transferablesOf(value);
     expect(found).toHaveLength(3);
     expect(new Set(found)).toEqual(new Set([shared.buffer, own.buffer, plain]));
+  });
+
+  it("lists the typed arrays of a world's society and of the index, each buffer once", () => {
+    const world = generateWorld({ seed: "transfer", size: "tiny", historyYears: 100 });
+    const index = buildWorldIndex(world);
+    const expected = new Set<ArrayBuffer>();
+    const walk = (value: unknown): void => {
+      if (typeof value !== "object" || value === null) return;
+      if (ArrayBuffer.isView(value)) expected.add(value.buffer as ArrayBuffer);
+      else for (const v of Object.values(value)) walk(v);
+    };
+    walk(world.society);
+    walk(index);
+    const found = transferablesOf({ world, index });
+    expect(found.length).toBeGreaterThan(40);
+    for (const buffer of expected) expect(found).toContain(buffer);
+    expect(new Set(found).size).toBe(found.length);
   });
 
   it("survives cycles and ignores values that carry no buffer", () => {

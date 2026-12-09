@@ -88,10 +88,15 @@ export interface ProgressEvent {
   mesh?: MeshData;
   /**
    * On the "history" stage's progress events, every 10 years: the year just simulated and the
-   * length of the history. The stage's closing event carries neither.
+   * length of the history. The stage's closing event carries none of the three.
    */
   year?: number;
   years?: number;
+  /**
+   * With `year`: the sentences (`describePlain`) of the notable events logged since the previous
+   * report, at most 3 (the latest ones, oldest first). Empty when there were none.
+   */
+  ticker?: string[];
 }
 
 export interface InvariantViolation {

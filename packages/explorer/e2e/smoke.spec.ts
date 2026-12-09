@@ -105,6 +105,41 @@ test("generates a world and shows the atlas", async ({ page }) => {
     .toBe(true);
 });
 
+test("the generation screen shows the history year and its ticker", async ({ page }) => {
+  // A tiny world's history takes well under a second, so a poll could miss it: watch the page
+  // for every year line and ticker line it shows while the world is made.
+  await page.addInitScript(() => {
+    const seen = { years: new Set<string>(), lines: new Set<string>(), lastShown: 0 };
+    (window as unknown as { __seen: typeof seen }).__seen = seen;
+    const scan = (): void => {
+      const current = document.querySelector(".stages li.current")?.textContent ?? "";
+      const year = /Year (\d+) of (\d+)/.exec(current);
+      if (year) seen.years.add(year[0]);
+      const lines = document.querySelectorAll(".ticker li");
+      lines.forEach((li) => seen.lines.add(li.textContent ?? ""));
+      seen.lastShown = Math.max(seen.lastShown, lines.length);
+    };
+    new MutationObserver(scan).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await generateTiny(page, "e2e-ticker");
+  const seen = await page.evaluate(() => {
+    const s = (
+      window as unknown as { __seen: { years: Set<string>; lines: Set<string>; lastShown: number } }
+    ).__seen;
+    return { years: [...s.years], lines: [...s.lines], lastShown: s.lastShown };
+  });
+  expect(seen.years.length).toBeGreaterThan(0);
+  for (const y of seen.years) expect(y).toMatch(/^Year \d+ of 400$/);
+  expect(seen.lines.length).toBeGreaterThan(0);
+  for (const line of seen.lines) expect(line).toMatch(/^[A-Z].*\.$/);
+  // Never more than the last 5 on show.
+  expect(seen.lastShown).toBeLessThanOrEqual(5);
+});
+
 test("hover shows the cell's figures", async ({ page }) => {
   await generateTiny(page, "e2e-hover");
   const seen = new Set<string>();

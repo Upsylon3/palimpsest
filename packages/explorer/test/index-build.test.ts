@@ -1,0 +1,141 @@
+import { foldName, generateWorld, type World } from "@palimpsest/core";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  INDEX_KINDS,
+  buildWorldIndex,
+  type Csr,
+  type WorldIndex,
+} from "../src/worker/index-build.js";
+
+let world: World;
+let index: WorldIndex;
+
+beforeAll(() => {
+  world = generateWorld({ seed: "index", size: "tiny" });
+  index = buildWorldIndex(world);
+});
+
+const row = (csr: Csr, id: number): number[] =>
+  Array.from(csr.items.subarray(csr.start[id]!, csr.start[id + 1]!));
+
+/** Event ids that involve entity `id`, by brute force over the log. */
+const expected = (
+  pick: (e: World["society"]["history"]["events"][number]) => number[],
+  id: number,
+) => world.society.history.events.filter((e) => pick(e).includes(id)).map((e) => e.id);
+
+describe("buildWorldIndex events", () => {
+  it("has one row per entity and lists each event under every subject it involves", () => {
+    const h = world.society.history;
+    expect(h.events.length).toBeGreaterThan(0);
+    const cases: [string, Csr, number, (e: (typeof h.events)[number]) => number[]][] = [
+      ["realm", index.byRealm, h.realms.length, (e) => e.realms],
+      ["settlement", index.bySettlement, h.settlements.length, (e) => e.settlements],
+      [
+        "province",
+        index.byProvince,
+        world.provinces.provinces.length,
+        (e) => [e.province, ...e.provinces],
+      ],
+      ["people", index.byPeople, world.society.peoples.length, (e) => e.peoples],
+      ["war", index.byWar, h.wars.length, (e) => e.wars],
+    ];
+    for (const [what, csr, count, pick] of cases) {
+      expect(count, what).toBeGreaterThan(0);
+      expect(csr.start.length, what).toBe(count + 1);
+      expect(csr.start[0], what).toBe(0);
+      expect(csr.start[count], what).toBe(csr.items.length);
+      for (let id = 0; id < count; id++) {
+        const found = row(csr, id);
+        expect(found, `${what} ${id}`).toEqual(expected(pick, id));
+      }
+    }
+  });
+
+  it("lists an event once per subject however often the record repeats it", () => {
+    const events = world.society.history.events;
+    const repeats = events.filter(
+      (e) => new Set(e.provinces).size !== e.provinces.length || e.provinces.includes(e.province),
+    );
+    expect(repeats.length).toBeGreaterThan(0);
+    for (let p = 0; p < world.provinces.provinces.length; p++) {
+      const found = row(index.byProvince, p);
+      expect(new Set(found).size).toBe(found.length);
+    }
+  });
+});
+
+describe("buildWorldIndex names", () => {
+  it("has an entry for every name record, in record order", () => {
+    const records = world.society.names;
+    const names = index.names;
+    expect(records.length).toBeGreaterThan(0);
+    expect(names.text).toHaveLength(records.length);
+    expect(names.folded).toHaveLength(records.length);
+    expect(names.kind).toHaveLength(records.length);
+    expect(names.id).toHaveLength(records.length);
+    records.forEach((r, i) => {
+      expect(names.text[i]).toBe(r.text);
+      expect(names.folded[i]).toBe(foldName(r.text));
+      expect(names.folded[i]).toBe(names.folded[i]!.toLowerCase());
+    });
+  });
+
+  it("says which entity each name belongs to", () => {
+    const s = world.society;
+    const h = s.history;
+    const holder = (nameId: number): { kind: string; id: number; nameId: number } => {
+      const k = INDEX_KINDS[index.names.kind[nameId]!]!;
+      return { kind: k, id: index.names.id[nameId]!, nameId };
+    };
+    const nameOf = (kind: string, id: number): number | undefined => {
+      switch (kind) {
+        case "realm":
+          return h.realms[id]?.nameId;
+        case "settlement":
+          return h.settlements[id]?.nameId;
+        case "people":
+          return s.peoples[id]?.nameId;
+        case "language":
+          return s.languages[id]?.nameId;
+        case "province":
+          return s.features.province[id];
+        case "landmass":
+          return s.features.landmass[id];
+        case "water":
+          return s.features.waterBody[id];
+        case "lake":
+          return s.features.lake[id];
+        case "river":
+          return s.features.river[id];
+        default:
+          return undefined;
+      }
+    };
+    const kinds = new Set<string>();
+    s.names.forEach((_, nameId) => {
+      const { kind, id } = holder(nameId);
+      if (id < 0) return;
+      kinds.add(kind);
+      expect(nameOf(kind, id), `name ${nameId}`).toBe(nameId);
+    });
+    // Every entity that has a name is reachable from it.
+    const named = (ids: ArrayLike<number>): number => Array.from(ids).filter((n) => n >= 0).length;
+    const entries = (kind: string): number =>
+      Array.from(index.names.kind).filter(
+        (k, i) => INDEX_KINDS[k] === kind && index.names.id[i]! >= 0,
+      ).length;
+    expect(entries("realm")).toBe(named(h.realms.map((r) => r.nameId)));
+    expect(entries("settlement")).toBe(named(h.settlements.map((x) => x.nameId)));
+    expect(entries("people")).toBe(named(s.peoples.map((p) => p.nameId)));
+    expect(entries("language")).toBe(named(s.languages.map((l) => l.nameId)));
+    expect(entries("province")).toBe(named(s.features.province));
+    for (const kind of ["realm", "settlement", "people", "province"]) {
+      expect(kinds.has(kind), kind).toBe(true);
+    }
+  });
+
+  it("gives every name a kind that is in the table", () => {
+    for (const k of index.names.kind) expect(INDEX_KINDS[k]).toBeDefined();
+  });
+});

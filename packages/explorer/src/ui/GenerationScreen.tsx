@@ -1,20 +1,24 @@
-import { type World, type WorldSettingsInput } from "@palimpsest/core";
+import { STAGES, type WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
-import type { AtlasScene } from "../map/atlas/scene.js";
-import { GenerationCancelled, startGeneration } from "../worker/client.js";
-import { GENERATION_STEPS } from "./stages.js";
+import { GenerationCancelled, startGeneration, type GenerationResult } from "../worker/client.js";
+import { GENERATION_STEPS, addTicker, historyLine } from "./stages.js";
 import { paintPreview } from "./preview-paint.js";
 
 interface Props {
   input: WorldSettingsInput;
   onCancel: () => void;
-  onDone: (result: { world: World; scene: AtlasScene }) => void;
+  onDone: (result: GenerationResult) => void;
 }
 
 export function GenerationScreen({ input, onCancel, onDone }: Props) {
   // Stages finished so far: the one at this index is running.
   const [finished, setFinished] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
+  // The year the history has reached and the latest lines of its ticker, with a number each so a
+  // line that repeats an earlier one still gets a key of its own.
+  const [year, setYear] = useState<{ year: number; years: number } | null>(null);
+  const [ticker, setTicker] = useState<{ id: number; text: string }[]>([]);
+  const lineId = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const callbacks = useRef({ onDone });
   callbacks.current = { onDone };
@@ -23,6 +27,14 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
     const handle = startGeneration(input, (event, preview) => {
       // A year report from inside the history stage does not finish that stage.
       setFinished(event.year === undefined ? event.stageIndex + 1 : event.stageIndex);
+      if (event.year !== undefined && event.years !== undefined) {
+        setYear({ year: event.year, years: event.years });
+        const added = event.ticker ?? [];
+        if (added.length > 0) {
+          const fresh = added.map((text) => ({ id: lineId.current++, text }));
+          setTicker((shown) => addTicker(shown, fresh));
+        }
+      }
       if (preview && canvas.current) paintPreview(canvas.current, preview);
     });
     handle.done.then(
@@ -36,6 +48,7 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
   }, [input]);
 
   const current = GENERATION_STEPS[finished];
+  const historyStep = STAGES.indexOf("history");
   return (
     <main className="screen generating">
       <h1>Palimpsest</h1>
@@ -65,11 +78,22 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
                 aria-current={state === "current" ? "step" : undefined}
               >
                 {label}
+                {i === historyStep && state === "current" && year !== null
+                  ? `: ${historyLine(year.year, year.years)}`
+                  : ""}
               </li>
             );
           })}
         </ol>
       </div>
+      {/* Not live: a screen reader hears the status line above, not a line every few years. */}
+      {year !== null && (
+        <ul className="ticker" aria-label="Recent events">
+          {ticker.map((line) => (
+            <li key={line.id}>{line.text}</li>
+          ))}
+        </ul>
+      )}
       {failure !== null && (
         <p className="error" role="alert">
           The world could not be generated. {failure}

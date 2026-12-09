@@ -103,3 +103,18 @@ After the last core stage the worker builds the atlas scene (`buildAtlasScene`: 
 | `done` message payload        | about 35 MB       | about 104 MB  |
 
 Measured on the machine above, in Node 26 with a throwaway script that generated the world, ran `buildAtlasScene` once to warm up, then timed three further runs (all within 6% of each other) and summed the byte lengths of the buffers `transferablesOf({ world, scene })` returns, which is what the `done` message transfers (1 MB is 10^6 bytes). The payload moves between threads by transfer, not by copy, so its size costs memory and no time. A deep world's wait is therefore dominated by generation (3.9 s) and the scene build (3.1 s) together; tiles are then drawn on demand on the main thread.
+
+## The `done` message with the history (0.2.0)
+
+The finished world now carries a society and the worker builds a `WorldIndex` (`worker/index-build.ts`) after the scene. Seed `palimpsest`, history of 1 500 years, in Node 26 with a throwaway script (the index is built once to warm up, then timed five times; the times below are the range of those five). Bytes are the buffers `transferablesOf({ world, scene, index })` lists (1 MB is 10^6 bytes).
+
+| `done` payload          | standard      | deep          |
+| ----------------------- | ------------- | ------------- |
+| world and scene         | 34.90 MB      | 102.41 MB     |
+| of which the society    | 0.47 MB       | 0.96 MB       |
+| index                   | 0.09 MB       | 0.16 MB       |
+| **total**               | **34.99 MB**  | **102.57 MB** |
+| Events, names           | 4 773, 2 091  | 8 074, 4 378  |
+| Time to build the index | 1.1 to 2.1 ms | 3.9 to 6.7 ms |
+
+The index adds 0.25% (standard) and 0.16% (deep) to the payload and a few milliseconds to the wait. The ticker costs nothing measurable: standard worlds took 1.3 s and 2.3 s with progress reporting and 1.4 s and 2.6 s without it, deep worlds 8.3 s and 8.1 s with and 8.3 s and 8.1 s without, within the noise of the machine.
