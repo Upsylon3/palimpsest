@@ -109,6 +109,7 @@ export type { GovernmentFacts } from "./history/realms.js";
 export { REVOLT_CHANCE, UNREST, createUnrestSystem } from "./history/unrest.js";
 export {
   DECLARE_CHANCE,
+  YOUNG_REALM_YEARS,
   MOTIVES,
   TERRAIN,
   WAR_RULES,

@@ -10,6 +10,7 @@ import { createUnrestSystem } from "../../src/history/unrest";
 import {
   DECLARE_CHANCE,
   TERRAIN,
+  YOUNG_REALM_YEARS,
   battleOdds,
   createWarSystem,
   terrainFactor,
@@ -18,7 +19,7 @@ import type { HistoryEvent, War } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import type { World } from "../../src/world/types";
-import { contextFor } from "./helpers";
+import { contextFor, sixProvinces } from "./helpers";
 import { generateWorld } from "../../src/world/generate";
 
 const SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"];
@@ -602,5 +603,51 @@ describe("a realm that dies mid-war", () => {
       }
     }
     expect(tried).toBeGreaterThan(0);
+  });
+});
+
+describe("young realms", () => {
+  /** Realm 0 (founded year 0) and realm 1 (founded `youngFounded`) own the two bordering provinces 0 and 1. */
+  function twoRealms(youngFounded: number) {
+    const { ctx } = sixProvinces(bases[0]!, 0.5);
+    const s = ctx.state;
+    for (const [id, founded] of [
+      [0, 0],
+      [1, youngFounded],
+    ] as const) {
+      ctx.society.history.realms.push({
+        id,
+        nameId: -1,
+        founded,
+        ended: -1,
+        people: 0,
+        foundingEvent: -1,
+      });
+      s.realmAlive.push(1);
+      s.realmCapital.push(-1);
+      s.realmGovernment.push(0);
+      s.provinceOwner[id] = id;
+      s.provincePeople[id] = 0;
+      s.provincePopulation[id] = 30_000;
+    }
+    return ctx;
+  }
+
+  it("has the 30-year rule", () => {
+    expect(YOUNG_REALM_YEARS).toBe(30);
+  });
+
+  it("is never declared on before it is 30 years old, then may be", () => {
+    // A chance far above 1 makes every allowed declaration certain.
+    const target = (year: number, founded: number): number[] => {
+      const ctx = twoRealms(founded);
+      createWarSystem({ declareChance: 1000 }).step(ctx, year);
+      return ctx.society.history.wars.map((w) => w.defender);
+    };
+    expect(target(100, 100 - YOUNG_REALM_YEARS + 1)).not.toContain(1);
+    expect(target(100, 100)).not.toContain(1);
+    expect(target(100, 100 - YOUNG_REALM_YEARS)).toContain(1);
+    // The young realm itself may declare on the old one.
+    expect(target(100, 90)).toEqual([0]);
   });
 });

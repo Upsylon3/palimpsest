@@ -28,9 +28,9 @@ The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> 
 
 | Stage                                 | standard (perf-1) | deep (perf-1) |
 | ------------------------------------- | ----------------- | ------------- |
-| peoples                               | 133 ms            | 344 ms        |
-| history                               | 616 ms            | 3 081 ms      |
-| **end to end, with the stages above** | **1 900 ms**      | **8 871 ms**  |
+| peoples                               | 147 ms            | 352 ms        |
+| history                               | 713 ms            | 3 038 ms      |
+| **end to end, with the stages above** | **2 031 ms**      | **9 063 ms**  |
 
 The history takes about a third of a standard world's time and a third of a deep one's (after the tuning pass, when most of the continents get settled), far inside the 45 s history budget (90 s end to end; 8 min for deep). The realms and unrest systems added about 15 % to a standard history (a yearly scan of the provinces); the war system adds a yearly scan of the provinces and, per war on, a few levy sums, within the noise of one run (the figures above are one run each; the realm rates were also re-tuned, which changes how many realms there are to scan); the budget leaves ample room for them. A tiny world's whole generation takes about 0.1 s.
 

@@ -35,7 +35,7 @@ describe("constants and governmentFor", () => {
     const unrest = createUnrestSystem();
     expect([realms.name, realms.every]).toEqual(["realms", 1]);
     expect([unrest.name, unrest.every]).toEqual(["unrest", 1]);
-    expect(JOIN_CHANCE).toBe(0.06);
+    expect(JOIN_CHANCE).toBe(0.03);
     expect(REVOLT_CHANCE).toBe(0.1);
     expect(LEVY_SHARE).toBe(0.02);
     expect(GOVERNMENT).toEqual({ chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 });

@@ -134,11 +134,11 @@ The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/s
 
 | Constant                | Value                                                                                                                                                                                   |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Founding                | an unowned settled province with P >= 40 000 and a town or bigger as its largest settlement, 0.005 x (1 + turbulence) a year (was 0.01)                                                 |
-| Joining                 | an unowned settled land neighbour of the same people as the bordering province, 0.06 a year (was 0.03)                                                                                  |
+| Founding                | an unowned settled province with P >= 40 000 and a town or bigger as its largest settlement, 0.01 x (1 + turbulence) a year (unchanged)                                                 |
+| Joining                 | an unowned settled land neighbour of the same people as the bordering province, 0.03 a year (unchanged)                                                                                 |
 | Levy (`strengthOf`)     | 2 % of the people in the provinces owned                                                                                                                                                |
 | Government              | kingdom at 4 provinces or 300 000 people; empire at 25 provinces and 2 peoples, back to kingdom below 15; city-state: at most 2 provinces, a coastal city as capital, mercantile >= 0.6 |
-| Unrest rises (per year) | 0.01 foreign people (was 0.02), 0.005 more than 8 province steps from the capital (was 0.01), 0.011 x turbulence (plan 0.01)                                                            |
+| Unrest rises (per year) | 0.01 foreign people (was 0.02), 0.01 more than 8 province steps from the capital, 0.011 x turbulence (plan 0.01)                                                                        |
 | Unrest falls            | 0.01 a year, never below 0 (was 0.005)                                                                                                                                                  |
 | Revolt                  | from unrest 1, 10 % a year (unchanged); the province and its same-people neighbours in the realm found a new realm                                                                      |
 
@@ -146,12 +146,12 @@ The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/s
 
 Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The table shows the realm targets after wars were added and the second tuning pass below (the first pass, before wars, is further down). The median lifespan counts the realms still standing up to the present (censored at 1 500 years).
 
-| Target                       | Wanted     | `palimpsest` | `a`             |
-| ---------------------------- | ---------- | ------------ | --------------- |
-| Realms ever, standard        | 10 to 150  | 22           | 82              |
-| Realms alive at the present  | at least 3 | 10           | 18              |
-| Median realm lifespan, years | 80 to 500  | 89           | **59 (misses)** |
-| First realm founded (year)   | by 300     | 111          | 72              |
+| Target                       | Wanted     | `palimpsest` | `a` |
+| ---------------------------- | ---------- | ------------ | --- |
+| Realms ever, standard        | 10 to 150  | 40           | 77  |
+| Realms alive at the present  | at least 3 | 20           | 15  |
+| Median realm lifespan, years | 80 to 500  | 85           | 82  |
+| First realm founded (year)   | by 300     | 111          | 62  |
 
 ### Tuning pass before wars
 
@@ -161,20 +161,24 @@ A rule not in the plan keeps the runaway out: a revolt never takes all of a real
 
 Other standard seeds, for reference (not targets), realms ever / median lifespan: `det-0` (turbulence 0.65) 95 / 461, `perf-1` (0.34) 29 / 748, `x1` (0.79) 247 / 558, `b` (0.49) 27 / 756, `hello` (0.76) 191 / 521, `seed-1` (0.21) 38 / 947. The count and the lifespans depend on the world's turbulence: below about 0.5 almost no realm ever ends or splits before war exists, above 0.75 revolts split realms into many. Task 10's wars are expected to end realms in the quiet worlds.
 
-### Tuning pass after wars (R54)
+### Tuning passes after wars (R54, R56)
 
-With wars (the plan's declaration chance 0.02 and Task 9's rates) the realm targets broke: conquest ended most realms (all 64 deaths on `palimpsest`, 203 of 205 on `a`), and the provinces conquered from another people revolted into small realms that the next war took again. `palimpsest` had 85 realms ever and a median lifespan of 32 years, `a` 225 realms and 27 years. One pass, every constant within x0.5 to x2 of the plan's value (and at that edge): the declaration chance 0.02 to **0.01**, the founding chance 0.01 to **0.005**, the joining chance 0.03 to **0.06**, the unrest rises for a foreign people 0.02 to **0.01** and far from the capital 0.01 to **0.005**, and the fall 0.005 to **0.01**. Fewer revolts (11 on `palimpsest`, 68 on `a`) mean fewer tiny realms to conquer. Single changes helped little (the declaration chance alone gave medians of 44 and 38; the unrest rates alone 52 and 38) and the result is noisy, since the realms of one seed all hang on a few wars: neighbouring settings moved `palimpsest`'s median between 46 and 89. **`a` still misses the median-lifespan target (59 against 80 to 500)**; its realms ever (82) and alive (18) are in range. The other seeds follow in the spread table. No further pass was made.
+With wars (the plan's declaration chance 0.02 and Task 9's rates) the realm targets broke: conquest ended most realms (all 64 deaths on `palimpsest`, 203 of 205 on `a`), and the provinces conquered from another people revolted into small realms that the next war took again. `palimpsest` had 85 realms ever and a median lifespan of 32 years, `a` 225 realms and 27 years.
+
+First pass, every constant at the edge of x0.5 to x2: the declaration chance 0.02 to 0.01, founding 0.01 to 0.005, joining 0.03 to 0.06, the unrest rises for a foreign people 0.02 to 0.01 and far from the capital 0.01 to 0.005, the fall 0.005 to 0.01. `palimpsest` reached a median of 89, but `a` still missed (59 against 80 to 500).
+
+Second pass (R56): a realm founded less than 30 years ago (`YOUNG_REALM_YEARS`, any founding, revolts included) cannot be the target of a declaration, the same kind of rule as the 20-year wait after a peace. With it, and the constants moved back from the edges where the targets still held, both seeds meet every realm and war target. Tried alongside it (palimpsest / a: realms ever, median lifespan): the first-pass constants unchanged, 21 / 59 realms and 64 / 71; plan values for founding, joining and the unrest rates, with the declaration chance 0.02, 54-76 realms and medians of 57 to 76; founding and joining at the plan with the first-pass unrest rates, 40 / 72 realms and 85 / 93; the unrest rise for a foreign people 0.015 to 0.02 with the fall 0.0075 to 0.01, 58 to 63 / 123 to 132 realms and 97 / 70 to 76; the far rise left at 0.01 with the foreign rise 0.01 and the fall 0.01, 40 / 77 and 85 / 82 (kept). Kept: the declaration chance **0.01** (plan 0.02), the foreign rise **0.01** (plan 0.02) and the fall **0.01** (plan 0.005); founding 0.01, joining 0.03 and the far rise 0.01 are back at the plan's values. The median lifespan on `a` is close to its bound (82 against 80): it moved between 57 and 93 over these settings, so the margin is thin. The lifespan bound in the slow suite stays at 80.
 
 ## History: wars
 
-The rules of `packages/core/src/history/war.ts`. Every value is the plan's except the declaration chance, tuned above.
+The rules of `packages/core/src/history/war.ts`. Every value is the plan's except the declaration chance, tuned above, and the young-realm rule below.
 
 | Constant           | Value                                                                                                                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Declaration chance | 0.01 (plan 0.02) x (0.5 + turbulence) x (0.5 + martial) x sum of the motive weights / 3, per neighbour and year                                                                                     |
 | Motive weights     | claim-on-kin 3, grievance 2, strength-advantage 2 (levy ratio at least 1.5), border-dispute 1                                                                                                       |
 | Neighbours         | a land border, or a sea link when the attacker's people has seafaring of at least 0.4                                                                                                               |
-| Waits              | no war on a realm at peace with it for under 20 years; grievance counts a defeat of the last 100 years                                                                                              |
+| Waits              | no war on a realm at peace with it for under 20 years, and none on a realm founded less than 30 years ago (R56); grievance counts a defeat of the last 100 years                                    |
 | Goal               | the claimed provinces (the target holds a province of the attacker's people), else up to 3 of the target's provinces next to the attacker                                                           |
 | Battles a year     | 1, or 2 when both levies exceed 50 000                                                                                                                                                              |
 | Odds               | a^1.2 / (a^1.2 + d^1.2 x t) with the levies a and d; t is 1.5 above 1 500 m or in the Alpine biome, else 1.2 above 800 m, else 1.1 in forest, and times 1.2 where a river of at least 100 m³/s runs |
@@ -190,8 +194,8 @@ Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/tes
 
 | Target                        | Wanted        | `palimpsest` | `a`   |
 | ----------------------------- | ------------- | ------------ | ----- |
-| Wars per realm per century    | 0.3 to 4      | 0.67         | 1.88  |
-| Median war length, years      | 1 to 8        | 3            | 3     |
+| Wars per realm per century    | 0.3 to 4      | 0.91         | 1.61  |
+| Median war length, years      | 1 to 8        | 4            | 3     |
 | Wars with at least one battle | at least 90 % | 100 %        | 100 % |
 
 ### Spread over standard seeds
@@ -200,13 +204,13 @@ One run each at 1 500 years (`npm run gen -- --seed <seed> --stats`). Realms end
 
 | Seed         | Realms ever | Alive | Ended | Median lifespan | Wars | Median war length |
 | ------------ | ----------- | ----- | ----- | --------------- | ---- | ----------------- |
-| `palimpsest` | 22          | 10    | 12    | 89              | 36   | 3                 |
-| `a`          | 82          | 18    | 64    | 59              | 286  | 3                 |
-| `b`          | 27          | 11    | 16    | 46              | 56   | 3                 |
-| `x1`         | 88          | 16    | 72    | 32              | 242  | 3                 |
-| `perf-1`     | 19          | 9     | 10    | 54              | 36   | 3                 |
-| `seed-1`     | 39          | 12    | 27    | 95              | 116  | 3                 |
-| `det-0`      | 26          | 6     | 20    | 59              | 82   | 4                 |
-| `hello`      | 71          | 15    | 56    | 42              | 241  | 4                 |
+| `palimpsest` | 40          | 20    | 20    | 85              | 84   | 4                 |
+| `a`          | 77          | 15    | 62    | 82              | 262  | 3                 |
+| `b`          | 32          | 8     | 24    | 108             | 69   | 4                 |
+| `x1`         | 116         | 21    | 95    | 63              | 309  | 4                 |
+| `perf-1`     | 35          | 8     | 27    | 77              | 83   | 4                 |
+| `seed-1`     | 54          | 10    | 44    | 121             | 158  | 3                 |
+| `det-0`      | 42          | 8     | 34    | 75              | 112  | 4                 |
+| `hello`      | 70          | 15    | 55    | 70              | 231  | 4                 |
 
-The war targets hold on every seed (0.58 to 2.26 wars per realm per century, medians of 3 to 4 years). The median realm lifespan is 80 or more only on `palimpsest` and `seed-1`: wars keep realms short-lived on the turbulent worlds (`x1`, `hello`, `a`), where conquered peoples revolt into new, small realms.
+The war targets hold on every seed (0.69 to 2.01 wars per realm per century, medians of 3 to 4 years). The median realm lifespan is 80 or more on `palimpsest`, `a`, `b` and `seed-1`; it is 63 to 77 on `x1`, `hello`, `det-0` and `perf-1`, which are not the slow-suite seeds, so no target is missed. Realms ended is realms ever minus alive.

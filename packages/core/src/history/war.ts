@@ -17,6 +17,9 @@ import {
 import type { HistorySystem, SimContext } from "./simulate";
 import type { Cause, War } from "./types";
 
+/** A realm founded less than this many years ago (by any founding, a revolt included) cannot be the target of a war. */
+export const YOUNG_REALM_YEARS = 30;
+
 /** The yearly base chance of declaring war on one neighbour. Calibrated: docs/CALIBRATION.md. */
 export const DECLARE_CHANCE = 0.01;
 
@@ -155,7 +158,8 @@ function distance2(ctx: SimContext, a: number, b: number): number {
  * `peace`), `strength-advantage` (2: levy ratio at least 1.5) and `border-dispute` (1: a land
  * border). The chance is `0.02 x (0.5 + turbulence) x (0.5 + martial) x sum / 3`. The goal is the
  * claimed provinces, else up to 3 of the target's provinces next to the attacker. A realm is in
- * at most one war at a time.
+ * at most one war at a time. A realm founded less than 30 years ago (`YOUNG_REALM_YEARS`) is
+ * never a target.
  *
  * Fighting. Each year of a war has one battle (two when both levies exceed 50 000) in a goal
  * province the defender still holds or an attacker province the defender occupies, at the cell
@@ -520,6 +524,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
 
         for (const target of [...contacts.keys()].sort((x, y) => x - y)) {
           if (warOf.has(target)) continue;
+          if (year - history.realms[target]!.founded < YOUNG_REALM_YEARS) continue;
           const peace = lastPeace.get(pairKey(attacker, target));
           if (peace !== undefined && year - peace < WAR_RULES.peaceYears) continue;
           const contact = contacts.get(target)!;

@@ -6,9 +6,9 @@ import type { Cause, GovernmentForm, Realm } from "./types";
 /** A settled, unowned province founds a realm only from this many people (and a town as its largest settlement). */
 export const REALM_MIN_POPULATION = 40_000;
 /** Yearly chance, before the turbulence factor `1 + turbulence`, that such a province founds a realm. Calibrated: docs/CALIBRATION.md. */
-export const REALM_FOUNDING_CHANCE = 0.005;
+export const REALM_FOUNDING_CHANCE = 0.01;
 /** Yearly chance that an unowned settled neighbour of the same people joins a realm. Calibrated: docs/CALIBRATION.md. */
-export const JOIN_CHANCE = 0.06;
+export const JOIN_CHANCE = 0.03;
 /** The levy: the share of the population of its provinces a realm can raise. */
 export const LEVY_SHARE = 0.02;
 
