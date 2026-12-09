@@ -74,7 +74,7 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
             return (
               <li
                 key={label}
-                className={state}
+                className={i === historyStep ? `${state} history` : state}
                 aria-current={state === "current" ? "step" : undefined}
               >
                 {label}
@@ -91,7 +91,9 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
           is reserved and Cancel does not move down when the history begins. */}
       <ul className="ticker" aria-label="Recent events" aria-hidden={year === null || undefined}>
         {ticker.map((line) => (
-          <li key={line.id}>{line.text}</li>
+          <li key={line.id} title={line.text}>
+            {line.text}
+          </li>
         ))}
       </ul>
       {failure !== null && (

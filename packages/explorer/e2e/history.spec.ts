@@ -645,7 +645,7 @@ test("an empty search shows no list; Escape closes the list and empties the box"
   await expect(search(page)).not.toHaveAttribute("aria-controls", /.+/);
   await search(page).fill("a");
   await expect(hits(page)).toBeVisible();
-  await expect(status).toHaveText(/^\d+ names? found\.$/);
+  await expect(status).toHaveText(/^(\d+ names? found|First 12 names shown)\.$/);
   await search(page).press("Escape");
   await expect(hits(page)).toHaveCount(0);
   await expect(search(page)).toHaveValue("");

@@ -158,7 +158,14 @@ input[aria-invalid="true"] {
 .stages li {
   padding: 0.3rem 0 0.3rem 1.4rem;
   color: var(--ink-soft);
+  line-height: 1.3;
   position: relative;
+}
+
+/* The history step grows a second line when its year shows ("... centuries: Year 812 of 1500"):
+   its room is reserved from the start, so nothing below it, Cancel included, moves. */
+.stages li.history {
+  min-height: calc(2 * 1.3em + 0.6rem);
 }
 
 .stages li::before {
@@ -547,8 +554,10 @@ input[aria-invalid="true"] {
   max-width: 40rem;
   margin: 1rem auto;
   padding: 0;
-  /* Room for 5 lines, so Cancel stays where it is while the ticker fills. */
-  min-height: 7.5rem;
+  /* Room for exactly 5 lines (each one line long, see below), so Cancel stays where it is while
+     the ticker fills. */
+  height: 7.5rem;
+  overflow: hidden;
   list-style: none;
   color: var(--ink-soft);
   font-size: 0.9rem;
@@ -557,6 +566,10 @@ input[aria-invalid="true"] {
 
 .ticker li {
   padding: 0.15rem 0;
+  /* One line each: a sentence that is longer is cut with an ellipsis (its full text is the title). */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* The page panel: the page of whatever was clicked or linked. Its box is fixed (never as tall as
