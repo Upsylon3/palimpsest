@@ -1,6 +1,8 @@
 import {
+  FORM_NOUNS,
   displayName,
   foldName,
+  governmentAt,
   stateAt,
   type EntityRef,
   type World,
@@ -59,43 +61,41 @@ interface Candidate {
   /** Population for a settlement, to order by; 0 otherwise. */
   population: number;
   text: string;
+  /** The year it is founded (not yet founded) or ended (ended); -1 otherwise. */
+  from: number;
+  until: number;
 }
 
-/**
- * The form of government a realm's display name says: "Kingdom of X", "X Empire", "City of X" (a
- * city-state) and "Chiefdom of X". Reading the form from the very text the hit and the page title
- * show means the label always agrees with them, also for a realm not founded yet.
- */
-function formOfRealmName(text: string): string {
-  if (text.startsWith("Kingdom of ")) return "kingdom";
-  if (text.endsWith(" Empire")) return "empire";
-  if (text.startsWith("City of ")) return "city-state";
-  return "chiefdom";
-}
-
-/** The kind of an entity as it stands in `state`'s year; `text` is its display name that year. */
-function kindLabelOf(
-  world: World,
-  ref: EntityRef,
-  state: YearState,
-  standing: boolean,
-  text: string,
-): string {
+/** The kind of an entity in the year of `state`, with its years when it is not standing then. */
+function kindLabelOf(world: World, c: Candidate, state: YearState): string {
   const g = world.geography;
+  const ref = c.ref;
+  let kind: string;
   switch (ref.kind) {
     case "realm":
-      return formOfRealmName(text);
+      kind = FORM_NOUNS[governmentAt(world.society.history, ref.id, state.year)] ?? "realm";
+      break;
     case "settlement":
-      return standing && state.settlementAlive[ref.id] === 1
-        ? (ROLE_LABELS[state.settlementRole[ref.id]!] ?? "village")
-        : "settlement";
+      kind =
+        c.phase === 1
+          ? "ruin"
+          : c.phase === 2
+            ? (ROLE_LABELS[stateAt(world.society.history, c.from).settlementRole[ref.id]!] ??
+              "village")
+            : (ROLE_LABELS[state.settlementRole[ref.id]!] ?? "village");
+      break;
     case "landmass":
-      return g.landmasses[ref.id]?.kind === "continent" ? "continent" : "island";
+      kind = g.landmasses[ref.id]?.kind === "continent" ? "continent" : "island";
+      break;
     case "water":
-      return "sea";
+      kind = "sea";
+      break;
     default:
-      return ref.kind;
+      kind = ref.kind;
   }
+  if (c.phase === 2) return `${kind}, from Year ${c.from}`;
+  if (c.phase === 1) return `${kind}, until Year ${c.until}`;
+  return kind;
 }
 
 /** Orders candidates: prefix first, then what exists, then by group, population, name and id. */
@@ -115,9 +115,9 @@ function byRank(a: Candidate, b: Candidate): number {
  * and diacritics and looks for the query anywhere in a name's own text (the name record, so
  * "Velmar" is found by "elm" though the realm is shown as "Kingdom of Velmar"); a name that starts
  * with the query ranks before one that only holds it. Within each of those classes what exists in
- * the viewed year comes first, then what has ended by then (its page says so), then what is not
- * founded yet (ditto), and in each of these realms, settlements (the most populous first), peoples and the rest, then by name and id. Text
- * and kind are those of the viewed year, and a province or a feature is offered only once its
+ * the viewed year comes first, then what has ended by then (its page says so, and its kind says "until Year N"), then what is not
+ * founded yet (ditto), and in each of these realms, settlements (the most populous first),
+ * peoples and the rest, then by name and id. Text and kind are those of the viewed year, and a province or a feature is offered only once its
  * name is coined. Blank queries find nothing. It reads the index's name list, never the world's
  * entities, apart from the few hits it names.
  */
@@ -148,14 +148,14 @@ export function search(
       if (named === null) continue;
       text = named;
     } else {
-      // A feature is named when a people names it: not before its record's year.
-      if (kind === "landmass" || kind === "water" || kind === "lake" || kind === "river") {
-        const coined = world.society.names[i]?.coinedYear ?? 0;
-        if (coined > year) continue;
+      // A feature is named when a people names it: not before the record's `coinedYear`.
+      if (kind !== "people" && kind !== "language" && kind !== "settlement" && kind !== "realm") {
+        if (names.coined[i]! > year) continue;
       }
       text = displayName(world, ref, year);
     }
-    const phase = lifeOf(world, ref, year).phase;
+    const life = lifeOf(world, ref, year);
+    const phase = life.phase;
     candidates.push({
       ref,
       match: at === 0 ? 0 : 1,
@@ -166,12 +166,14 @@ export function search(
           ? (stateNow().settlementPopulation[holder] ?? 0)
           : 0,
       text,
+      from: life.phase === "unborn" ? life.from : -1,
+      until: life.phase === "ended" ? life.at : -1,
     });
   }
   candidates.sort(byRank);
   return candidates.slice(0, limit).map((c) => ({
     ref: c.ref,
     text: c.text,
-    kindLabel: kindLabelOf(world, c.ref, stateNow(), c.phase === 0, c.text),
+    kindLabel: kindLabelOf(world, c, stateNow()),
   }));
 }

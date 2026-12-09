@@ -74,9 +74,11 @@ describe("buildWorldIndex names", () => {
     expect(names.folded).toHaveLength(records.length);
     expect(names.kind).toHaveLength(records.length);
     expect(names.id).toHaveLength(records.length);
+    expect(names.coined).toHaveLength(records.length);
     records.forEach((r, i) => {
       expect(names.text[i]).toBe(r.text);
       expect(names.folded[i]).toBe(foldName(r.text));
+      expect(names.coined[i]).toBe(r.coinedYear);
       expect(names.folded[i]).toBe(names.folded[i]!.toLowerCase());
     });
   });

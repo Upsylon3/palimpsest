@@ -1,7 +1,9 @@
 import {
+  FORM_NOUNS,
   displayName,
   foldName,
   generateWorld,
+  governmentAt,
   stateAt,
   type EntityKind,
   type World,
@@ -13,12 +15,19 @@ import { INDEX_KINDS, buildWorldIndex, type WorldIndex } from "../src/worker/ind
 let world: World;
 let index: WorldIndex;
 let present: number;
+let worlds: World[];
 
 beforeAll(() => {
   world = generateWorld({ seed: "index", size: "tiny" });
   index = buildWorldIndex(world);
   present = world.society.history.years;
-});
+  worlds = [
+    world,
+    generateWorld({ seed: "a", size: "tiny" }),
+    generateWorld({ seed: "c", size: "tiny" }),
+    generateWorld({ seed: "palimpsest", size: "standard" }),
+  ];
+}, 60_000);
 
 type Entry = [folded: string, kind: EntityKind, id: number];
 
@@ -31,6 +40,17 @@ function fixture(entries: Entry[]): WorldIndex {
       folded: entries.map(([folded]) => foldName(folded)),
       kind: Uint8Array.from(entries.map(([, kind]) => INDEX_KINDS.indexOf(kind))),
       id: Int32Array.from(entries.map(([, , id]) => id)),
+      // Each made-up record is coined when the entity's real record was.
+      coined: Int32Array.from(
+        entries.map(([, kind, id]) => {
+          const k = INDEX_KINDS.indexOf(kind);
+          for (let j = 0; j < index.names.id.length; j++) {
+            if (index.names.kind[j] === k && index.names.id[j] === id)
+              return index.names.coined[j]!;
+          }
+          return 0;
+        }),
+      ),
     },
   };
 }
@@ -136,7 +156,9 @@ describe("search", () => {
     ]);
     const hits = search(made, world, "mar", year);
     expect(hits.map((x) => x.ref.id)).toEqual([early.id, late.id]);
-    expect(hits[1]!.kindLabel).toBe("settlement");
+    expect(hits[1]!.kindLabel).toMatch(
+      new RegExp(`^(village|town|city), from Year ${late.founded}$`),
+    );
     // The not-yet-born settlement is still found, under its own name.
     expect(hits[1]!.text).toBe(displayName(world, { kind: "settlement", id: late.id }, year));
   });
@@ -154,8 +176,14 @@ describe("search", () => {
     const hits = search(made, world, "ora", present);
     expect(hits.map((x) => x.ref.id)).toEqual([standing!.id, fallen!.id]);
     // Before either exists, both are not founded yet and the order falls to name and id.
-    const early = search(made, world, "ora", Math.min(fallen!.founded, standing!.founded) - 1);
-    expect(early).toHaveLength(2);
+    const before = Math.min(fallen!.founded, standing!.founded) - 1;
+    const early = search(made, world, "ora", before);
+    const byText = [fallen!.id, standing!.id].sort((a, b) => {
+      const ta = displayName(world, { kind: "realm", id: a }, before);
+      const tb = displayName(world, { kind: "realm", id: b }, before);
+      return ta < tb ? -1 : ta > tb ? 1 : a - b;
+    });
+    expect(early.map((x) => x.ref.id)).toEqual(byText);
   });
 
   it("does not offer a province under a name that is not coined yet", () => {
@@ -177,11 +205,9 @@ describe("search", () => {
   it("labels each hit with its kind at the viewed year", () => {
     const h = world.society.history;
     const state = stateAt(h, present);
-    const realm = h.realms.find((r) => state.realmAlive[r.id] === 1)!;
     const city = h.settlements.find((s) => state.settlementAlive[s.id] === 1)!;
     const role = ["village", "town", "city"][state.settlementRole[city.id]!];
     const made = fixture([
-      ["Zed", "realm", realm.id],
       ["Zed", "settlement", city.id],
       ["Zed", "people", 0],
       ["Zed", "language", 0],
@@ -192,14 +218,103 @@ describe("search", () => {
     ]);
     const label = (kind: EntityKind): string =>
       search(made, world, "zed", present, 20).find((x) => x.ref.kind === kind)!.kindLabel;
-    expect(["chiefdom", "kingdom", "empire", "city-state"]).toContain(label("realm"));
     expect(label("settlement")).toBe(role);
     expect(label("people")).toBe("people");
     expect(label("language")).toBe("language");
-    expect(["continent", "island", "islet"]).toContain(label("landmass"));
+    expect(label("landmass")).toBe(
+      world.geography.landmasses[0]!.kind === "continent" ? "continent" : "island",
+    );
     expect(label("water")).toBe("sea");
     expect(label("lake")).toBe("lake");
     expect(label("river")).toBe("river");
+  });
+
+  it("labels a realm by its government at the viewed year, for every form that occurs", () => {
+    const found = new Set<string>();
+    for (const w of worlds) {
+      const idx = buildWorldIndex(w);
+      const h = w.society.history;
+      for (const year of [Math.floor(h.years / 2), h.years]) {
+        for (const r of h.realms) {
+          if (r.founded > year || (r.ended >= 0 && r.ended <= year)) continue;
+          const bare = w.society.names[r.nameId]!.text;
+          const hit = search(idx, w, bare, year, 50).find(
+            (x) => x.ref.kind === "realm" && x.ref.id === r.id,
+          );
+          expect(hit, `${bare} at ${year}`).toBeDefined();
+          const expected = FORM_NOUNS[governmentAt(h, r.id, year)]!;
+          expect(hit!.kindLabel).toBe(expected);
+          found.add(expected);
+        }
+      }
+    }
+    expect([...found].sort()).toEqual(["chiefdom", "city-state", "empire", "kingdom"]);
+  });
+
+  it("says when an entity that has ended or is not founded yet lives, in its kind", () => {
+    const h = world.society.history;
+    const fallen = h.realms.find((r) => r.ended >= 0 && r.ended < present)!;
+    const early = h.realms.find((r) => r.founded > 0)!;
+    const made = fixture([
+      ["Oran", "realm", fallen.id],
+      ["Oran", "realm", early.id],
+    ]);
+    const kindAt = (year: number, id: number): string =>
+      search(made, world, "ora", year, 5).find((x) => x.ref.id === id)!.kindLabel;
+    expect(kindAt(present, fallen.id)).toMatch(new RegExp(`^[\\w-]+, until Year ${fallen.ended}$`));
+    expect(kindAt(early.founded - 1, early.id)).toMatch(
+      new RegExp(`^[\\w-]+, from Year ${early.founded}$`),
+    );
+    expect(kindAt(early.founded, early.id)).toMatch(/^[\w-]+$/);
+    // A settlement, in a world that has an abandoned one: "ruin, until Year N" after, and
+    // "village, from Year N" (its role then) before.
+    const w = worlds.find((x) => x.society.history.settlements.some((y) => y.abandoned >= 0))!;
+    const idx = buildWorldIndex(w);
+    const abandoned = w.society.history.settlements.find((x) => x.abandoned >= 0)!;
+    const born = w.society.history.settlements.find((x) => x.founded > 0)!;
+    const base = idx.names;
+    const rows = [abandoned.id, born.id].map((id) =>
+      base.id.findIndex((v, j) => v === id && base.kind[j] === 2),
+    );
+    const sm: WorldIndex = {
+      ...idx,
+      names: {
+        text: rows.map(() => "Mar"),
+        folded: rows.map(() => "mar"),
+        kind: Uint8Array.from(rows.map((j) => base.kind[j]!)),
+        id: Int32Array.from(rows.map((j) => base.id[j]!)),
+        coined: Int32Array.from(rows.map((j) => base.coined[j]!)),
+      },
+    };
+    const at = (year: number, id: number): string =>
+      search(sm, w, "mar", year, 5).find((x) => x.ref.id === id)!.kindLabel;
+    expect(at(w.society.history.years, abandoned.id)).toBe(
+      `ruin, until Year ${abandoned.abandoned}`,
+    );
+    expect(at(born.founded - 1, born.id)).toMatch(
+      new RegExp(`^(village|town|city), from Year ${born.founded}$`),
+    );
+  });
+
+  it("does not offer a landmass, sea, lake or river before its name is coined", () => {
+    const features = (["landmass", "water", "lake", "river"] as const).flatMap((kind) =>
+      INDEX_KINDS.indexOf(kind) < 0
+        ? []
+        : Array.from(index.names.id, (id, j) => ({
+            j,
+            id,
+            kind: INDEX_KINDS[index.names.kind[j]!]!,
+          })).filter((x) => x.kind === kind && x.id >= 0 && index.names.coined[x.j]! > 0),
+    );
+    expect(features.length, "a feature coined after year 0").toBeGreaterThan(0);
+    const f = features[0]!;
+    const coined = index.names.coined[f.j]!;
+    const full = index.names.folded[f.j]!;
+    const has = (year: number): boolean =>
+      search(index, world, full, year, 50).some((x) => x.ref.kind === f.kind && x.ref.id === f.id);
+    expect(coined).toBeGreaterThan(0);
+    expect(has(coined - 1)).toBe(false);
+    expect(has(coined)).toBe(true);
   });
 
   it("finds every living realm by the first letters of its own name", () => {

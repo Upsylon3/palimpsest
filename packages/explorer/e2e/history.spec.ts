@@ -201,7 +201,9 @@ test("the buttons step by 10 and 1 and go to the present; each has an accessible
   await expect.poll(year).toBe(400);
   await expect(yearText(page)).toHaveText("Year 400");
   // The year text is not announced on every change; a status region says it after a button press.
-  await expect(page.getByRole("status")).toHaveText("Year 400");
+  await expect(page.getByRole("group", { name: "Timeline" }).getByRole("status")).toHaveText(
+    "Year 400",
+  );
   await expect(yearText(page)).not.toHaveAttribute("aria-live", /.+/);
 });
 
@@ -403,27 +405,23 @@ test("an event's page tells why: a cause that is an earlier event is a link that
   page,
 }) => {
   await generateTiny(page, "e2e-why");
-  // Event 33 of this world (Year 154) is a founding whose cause is the earlier event 32.
-  await openEventPage(page, 33);
-  await expect(pageTitle(page)).toHaveText(/^The founding of a settlement in Year 154$/);
-  await expect(fact(page, "Year")).toHaveText("Year 154");
+  // Event 108 of this world (Year 281) is a battle whose one cause is the earlier event 105 (Year
+  // 280, the war it belongs to).
+  await openEventPage(page, 108);
+  await expect(pageTitle(page)).toHaveText(/^The .+ in Year 281$/);
+  await expect(fact(page, "Year")).toHaveText("Year 281");
   const cause = fact(page, "Because").getByRole("link");
   await expect(cause, "the cause is a link").toHaveCount(1);
   const target = Number((await cause.getAttribute("href"))!.replace("#event-", ""));
-  expect(target).toBe(32);
-  // The cause reads "the founding of a settlement in Year 120" and its page's title reads "The ...".
+  expect(target).toBe(105);
+  // The cause reads "the ... in Year 280" and its page's title reads "The ... in Year 280".
   const causeText = (await cause.innerText()).trim();
-  // The cause names its own year ("... in Year 120"); the effect's page shows its own.
   const causeYear = Number(/ in Year (\d+)$/.exec(causeText)?.[1]);
   const effectYear = Number((await fact(page, "Year").innerText()).replace("Year ", ""));
-  expect(causeYear, "the cause names its year").not.toBeNaN();
-  // A cause is an earlier event, and may fall in the same year as its effect.
-  expect(target, "the cause is an earlier event").toBeLessThan(33);
-  expect(causeYear, "the cause is not after its effect").toBeLessThanOrEqual(effectYear);
+  expect(causeYear, "the cause is strictly before its effect").toBeLessThan(effectYear);
   await cause.click();
-  await expect.poll(() => opened(page)).toEqual({ kind: "event", id: 32 });
+  await expect.poll(() => opened(page)).toEqual({ kind: "event", id: 105 });
   await expect(pageTitle(page)).toHaveText(causeText.charAt(0).toUpperCase() + causeText.slice(1));
-  await expect(pageTitle(page)).toHaveText(/^The .+ in Year \d+$/);
   await expect(fact(page, "Year")).toHaveText(`Year ${causeYear}`);
 });
 
@@ -626,7 +624,7 @@ test("search offers the names of the year shown: before a realm exists its page 
   // The realm itself is among the hits, marked as not yet founded, and its page says so.
   const later = hits(page)
     .getByRole("option")
-    .filter({ hasText: /not yet founded/ });
+    .filter({ hasText: /, from Year \d+/ });
   await expect(later.first()).toBeVisible();
   await later.first().click();
   await expect(panel(page)).toContainText(/Not yet founded — founded in Year \d+/);
@@ -640,8 +638,14 @@ test("an empty search shows no list; Escape closes the list and empties the box"
   await expect(hits(page)).toHaveCount(0);
   await search(page).fill("   ");
   await expect(hits(page)).toHaveCount(0);
+  const status = page.locator(".map-search [role=status]");
+  await search(page).fill("zzzqx");
+  await expect(hits(page)).toHaveCount(0);
+  await expect(status).toHaveText("No name matches.");
+  await expect(search(page)).not.toHaveAttribute("aria-controls", /.+/);
   await search(page).fill("a");
   await expect(hits(page)).toBeVisible();
+  await expect(status).toHaveText(/^\d+ names? found\.$/);
   await search(page).press("Escape");
   await expect(hits(page)).toHaveCount(0);
   await expect(search(page)).toHaveValue("");

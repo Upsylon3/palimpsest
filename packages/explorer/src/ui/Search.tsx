@@ -81,7 +81,7 @@ export function Search({ world, index, year, onOpen }: Props) {
         aria-label="Search the world"
         aria-autocomplete="list"
         aria-expanded={shown}
-        aria-controls={`${id}-list`}
+        aria-controls={shown ? `${id}-list` : undefined}
         aria-activedescendant={shown ? optionId(current) : undefined}
         placeholder="Search names"
         autoComplete="off"
@@ -107,12 +107,6 @@ export function Search({ world, index, year, onOpen }: Props) {
           {hits.map((hit, i) => {
             const phase = lifeOf(world, hit.ref, year).phase;
             const later = phase === "unborn" || phase === "ended";
-            const note =
-              phase === "unborn"
-                ? "not yet founded"
-                : hit.ref.kind === "settlement"
-                  ? "abandoned"
-                  : "ended";
             return (
               <li
                 key={`${hit.ref.kind}:${hit.ref.id}`}
@@ -124,19 +118,24 @@ export function Search({ world, index, year, onOpen }: Props) {
                 onMouseMove={() => i !== current && setActive(i)}
               >
                 <span className="search-text">{hit.text}</span>
-                <span className="search-kind">
-                  {later ? `${hit.kindLabel}, ${note}` : hit.kindLabel}
-                </span>
+                <span className="search-kind">{hit.kindLabel}</span>
               </li>
             );
           })}
         </ul>
       )}
       {listed && query.trim() !== "" && hits.length === 0 && (
-        <p className="search-empty" role="status">
+        <p className="search-empty" aria-hidden="true">
           No name matches.
         </p>
       )}
+      <span className="visually-hidden" role="status">
+        {!listed || query.trim() === ""
+          ? ""
+          : hits.length === 0
+            ? "No name matches."
+            : `${hits.length} ${hits.length === 1 ? "name" : "names"} found.`}
+      </span>
     </div>
   );
 }

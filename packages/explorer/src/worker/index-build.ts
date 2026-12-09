@@ -42,7 +42,14 @@ export interface WorldIndex {
    * the text in lower case without diacritics, for search. `kind` indexes `INDEX_KINDS` and `id`
    * is the id of the entity of that kind the record names, -1 when no entity holds it.
    */
-  names: { text: string[]; folded: string[]; kind: Uint8Array; id: Int32Array };
+  names: {
+    text: string[];
+    folded: string[];
+    kind: Uint8Array;
+    id: Int32Array;
+    /** The year each name was coined (`coinedYear` of the record). */
+    coined: Int32Array;
+  };
 }
 
 /** Event ids per subject, in two passes over the log: count the rows, then fill them. */
@@ -142,6 +149,7 @@ export function buildWorldIndex(world: World): WorldIndex {
       folded: s.names.map((r) => foldName(r.text)),
       kind,
       id,
+      coined: Int32Array.from(s.names, (r) => r.coinedYear),
     },
   };
 }
