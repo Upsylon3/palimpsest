@@ -187,18 +187,38 @@ describe("the hover panel's history rows", () => {
     );
   });
 
-  it("keeps a sea cell beside a settlement inside the reserved rows", () => {
+  it("keeps a sea or lake cell beside a settlement inside the reserved rows", () => {
     const h = world.society.history;
     const present = stateAt(h, h.years);
-    const alive = h.settlements.find((s) => present.settlementAlive[s.id] === 1)!;
-    const sea = world.provinces.provinceOf.findIndex(
-      (p, cell) => p < 0 && cellFigures(world.geography, cell)?.title === "Sea",
-    );
-    expect(sea).toBeGreaterThanOrEqual(0);
-    const rows = rowsOf(hoverRows(world, present, sea, alive.id));
+    const level = 4;
+    const scale = 0.25; // 10 CSS px is 40 km
+    const provinceOf = world.provinces.provinceOf;
+    const mesh = world.geography.mesh;
+    // A water cell whose centre lies within 10 CSS px of a settlement drawn at that level.
+    let water = -1;
+    let found = -1;
+    for (let cell = 0; cell < provinceOf.length && water < 0; cell++) {
+      if (provinceOf[cell]! >= 0 || cellFigures(world.geography, cell) === null) continue;
+      const id = settlementNear(
+        world,
+        overlay,
+        present,
+        level,
+        scale,
+        mesh.x[cell]!,
+        mesh.y[cell]!,
+      );
+      if (id >= 0) {
+        water = cell;
+        found = id;
+      }
+    }
+    expect(water, "a water cell with a drawn settlement within reach").toBeGreaterThanOrEqual(0);
+    expect(present.settlementAlive[found]).toBe(1);
+    const rows = rowsOf(hoverRows(world, present, water, found));
     expect(Object.keys(rows)).toEqual(["Settlement", "Role", "Population"]);
     expect(
-      cellFigures(world.geography, sea)!.rows.length + Object.keys(rows).length,
+      cellFigures(world.geography, water)!.rows.length + Object.keys(rows).length,
     ).toBeLessThanOrEqual(HOVER_ROWS_MAX);
   });
 
@@ -263,6 +283,7 @@ describe("ruins on a standard world", () => {
     expect(rows["Role"]).toBeUndefined();
     expect(rows["Population"]).toBeUndefined();
     // Before it was abandoned it stands.
+    expect(ruin!.abandoned).toBeGreaterThan(0);
     const before = stateAt(h, ruin!.abandoned - 1);
     expect(before.settlementAlive[ruin!.id]).toBe(1);
     const standing = Object.fromEntries(hoverRows(world, before, ruin!.cell, ruin!.id));

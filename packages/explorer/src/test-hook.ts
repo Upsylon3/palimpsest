@@ -35,10 +35,15 @@ export interface TestHook {
    */
   drawnSettlements(): { name: string; role: string; x: number; y: number }[];
   /**
-   * How many pixels of ink the overlay's own tile has within 6 CSS px of a point of the map (CSS px
-   * from its top-left corner), drawn afresh: a symbol drawn there leaves some, open ground none.
+   * How many pixels within 6 CSS px of a point of the map (CSS px from its top-left corner) are ink
+   * in the overlay's tile drawn with the settlement symbols and not in the same tile drawn without
+   * them: a symbol there leaves some, open ground (and any border, coast or river) none.
    */
   symbolInkAt(x: number, y: number): number;
+  /** How many times the timeline has handed a year to the map since the last reset. */
+  yearApplications(): number;
+  /** Sets that count to 0. */
+  resetYearApplications(): void;
   /** How the year-state memo has done so far: lookups it answered, years it built and years held. */
   yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */

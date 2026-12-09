@@ -10,8 +10,12 @@ interface Hook {
   drawnSettlements(): { name: string; role: string; x: number; y: number }[];
   yearStateStats(): { hits: number; misses: number; size: number };
   symbolInkAt(x: number, y: number): number;
+  yearApplications(): number;
+  resetYearApplications(): void;
 }
-const hook = <K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats">(
+const hook = <
+  K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats" | "yearApplications",
+>(
   page: Page,
   name: K,
 ): Promise<ReturnType<Hook[K]>> =>
@@ -220,13 +224,23 @@ test("the hover panel names the settlement under the pointer, the province, the 
   expect(text).toContain(`Role ${town!.role}`);
   expect(text).toMatch(/Population [\d,]+/);
 
-  // The overlay tile under the symbol really has its ink there (the panel and the symbol list
-  // share `symbolsFor`, so the picture is the independent witness).
-  const ink = await page.evaluate(
-    ([x, y]) => (window as unknown as { __palimpsest: Hook }).__palimpsest.symbolInkAt(x!, y!),
-    [town!.x, town!.y] as const,
-  );
-  expect(ink).toBeGreaterThan(5);
+  // The overlay tile drawn with and without the symbols differs under this symbol (borders,
+  // coasts and rivers are in both and cancel), and not on open ground far from every symbol.
+  const probe = (x: number, y: number): Promise<number> =>
+    page.evaluate(
+      ([px, py]) =>
+        (window as unknown as { __palimpsest: Hook }).__palimpsest.symbolInkAt(px!, py!),
+      [x, y] as const,
+    );
+  expect(await probe(town!.x, town!.y)).toBeGreaterThan(5);
+  const open = [];
+  for (let gx = 160; gx < box.width - 300; gx += 40) {
+    for (let gy = 70; gy < box.height - 200; gy += 40) {
+      if (drawn.every((s) => Math.hypot(s.x - gx, s.y - gy) > 60)) open.push([gx, gy] as const);
+    }
+  }
+  expect(open.length, "points far from every drawn symbol").toBeGreaterThan(3);
+  for (const [gx, gy] of open) expect(await probe(gx, gy)).toBe(0);
 
   // 11 px away from a symbol with no other drawn within 40 px the settlement is gone.
   const alone = clear.find((a) =>
@@ -244,7 +258,9 @@ test("a fast burst of range input events within one frame applies the latest yea
 }) => {
   await generateTiny(page, "e2e-throttle");
   await nextFrames(page);
-  const before = await hook(page, "yearStateStats");
+  await page.evaluate(() =>
+    (window as unknown as { __palimpsest: Hook }).__palimpsest.resetYearApplications(),
+  );
   // Fifty input events inside one animation frame, from 399 down to 350.
   await page.evaluate(
     () =>
@@ -262,9 +278,8 @@ test("a fast burst of range input events within one frame applies the latest yea
   );
   await expect.poll(() => hook(page, "year")).toBe(350);
   await nextFrames(page);
-  const after = await hook(page, "yearStateStats");
-  // One state built for the one year applied, not fifty.
-  expect(after.misses - before.misses).toBe(1);
+  // The timeline handed the map one year (the latest), not fifty.
+  expect(await hook(page, "yearApplications")).toBe(1);
   await expect(yearText(page)).toHaveText("Year 350");
 });
 

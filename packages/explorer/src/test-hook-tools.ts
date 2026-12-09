@@ -100,12 +100,19 @@ export function drawnSettlementsOf(
   return shown;
 }
 
+const isInk = (d: Uint8ClampedArray, i: number): boolean =>
+  d[i + 3]! > 150 && d[i]! < 110 && d[i + 1]! < 100;
+
 /**
- * The ink in the overlay's own tile within 6 CSS px of a point of the window: the tile that holds
- * the point is drawn afresh and the dark opaque pixels round the point's place in it are counted.
+ * How many pixels near a point of the window (within 6 CSS px; CSS px from its top-left corner)
+ * are ink with the settlement symbols drawn and not without them: the overlay's own tile that
+ * holds the point is drawn twice, once as it is (`draw`) and once with no settlement (`drawBare`),
+ * and the pixels whose ink differs are counted. Borders, coasts and rivers are in both pictures
+ * and cancel out, so only a symbol leaves a count: 0 on open ground, a few pixels under a symbol.
  */
 export function symbolInkAt(
   draw: Draw,
+  drawBare: Draw,
   camera: Camera | null,
   size: Size,
   x: number,
@@ -124,8 +131,9 @@ export function symbolInkAt(
   const cy = (km.y - key.ty * tileKm) * pxPerKm;
   // Tile px per CSS px is the level's px per km over the camera's CSS px per km.
   const reach = (6 * pxPerKm) / camera.scale;
-  const data = scratch(draw, key);
-  let ink = 0;
+  const withSymbols = scratch(draw, key);
+  const without = scratch(drawBare, key);
+  let differing = 0;
   for (
     let py = Math.max(0, Math.floor(cy - reach));
     py <= Math.min(TILE_SIZE - 1, cy + reach);
@@ -137,8 +145,8 @@ export function symbolInkAt(
       px++
     ) {
       const i = 4 * (py * TILE_SIZE + px);
-      if (data[i + 3]! > 150 && data[i]! < 110 && data[i + 1]! < 100) ink++;
+      if (isInk(withSymbols, i) !== isInk(without, i)) differing++;
     }
   }
-  return ink;
+  return differing;
 }

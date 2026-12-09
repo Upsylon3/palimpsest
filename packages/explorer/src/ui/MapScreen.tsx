@@ -4,6 +4,7 @@ import {
   meshFromData,
   stateAt,
   type World,
+  type YearState,
 } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPaperPattern } from "../map/atlas/paper.js";
@@ -139,6 +140,8 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // How many years the timeline has handed over (for the throttle test through the hook).
+  const applications = useRef(0);
   const scaleNow = useRef<number | null>(null);
   const cameraNow = useRef<Camera | null>(null);
   const latest = useRef({ year, drawOverlay, labels, state });
@@ -190,8 +193,21 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         },
         drawnSettlements: () =>
           drawnSettlementsOf(cameraNow.current, size, world, overlay, latest.current.state),
-        symbolInkAt: (x, y) =>
-          symbolInkAt(latest.current.drawOverlay, cameraNow.current, size, x, y),
+        symbolInkAt: (x, y) => {
+          // The same year with no settlement alive and none yet founded, so no symbol is drawn.
+          const bare: YearState = {
+            ...latest.current.state,
+            year: -1,
+            settlementAlive: new Uint8Array(latest.current.state.settlementAlive.length),
+          };
+          const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
+            renderOverlayTile(ctx, overlay, world, bare, key);
+          return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
+        },
+        yearApplications: () => applications.current,
+        resetYearApplications: () => {
+          applications.current = 0;
+        },
       }),
     [years, world, overlay, size, measure, yearStates],
   );
@@ -286,7 +302,10 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         <Timeline
           years={years}
           year={year}
-          onYear={(y) => setYear(Math.min(years, Math.max(0, y)))}
+          onYear={(y) => {
+            applications.current++;
+            setYear(Math.min(years, Math.max(0, y)));
+          }}
         />
         <p className="seed-chip">
           Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
