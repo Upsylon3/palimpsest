@@ -1,3 +1,5 @@
+import type { EntityKind } from "@palimpsest/core";
+
 /**
  * A hook for the tests and the look check, never part of the user's interface: `window.__palimpsest`
  * lets a script move the map to another year, find the drawn settlements and time an overlay tile. It exists only on the
@@ -40,6 +42,10 @@ export interface TestHook {
    * them: a symbol there leaves some, open ground (and any border, coast or river) none.
    */
   symbolInkAt(x: number, y: number): number;
+  /** Opens the page of an entity in the page panel, as a click on it would. */
+  openPage(ref: { kind: EntityKind; id: number }): void;
+  /** The entity whose page is open, or null. */
+  openedPage(): { kind: EntityKind; id: number } | null;
   /** How many times the timeline has handed a year to the map since the last reset. */
   yearApplications(): number;
   /** Sets that count to 0. */

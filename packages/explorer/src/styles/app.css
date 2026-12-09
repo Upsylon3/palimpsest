@@ -448,3 +448,204 @@ input[aria-invalid="true"] {
 .ticker li {
   padding: 0.15rem 0;
 }
+
+/* The page panel: the page of whatever was clicked or linked. Its box is fixed (never as tall as
+   its content), so the names the map draws keep clear of it by its rectangle alone. From 900 px
+   it is 380 px wide on the right edge and the controls move aside for it; below that it is a
+   sheet over the lower part of the map, above the timeline, so New world, the zoom buttons and
+   the timeline stay reachable. */
+.page-panel {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.97);
+  border: 1px solid var(--ink-soft);
+}
+
+@media (min-width: 900px) {
+  .page-panel {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 380px;
+    border-width: 0 0 0 1px;
+  }
+
+  .page-open .hover-panel,
+  .page-open .compass {
+    right: calc(380px + 0.75rem);
+  }
+
+  .page-open .bottom-bar {
+    left: 10rem;
+    right: calc(380px + 7.5rem);
+    width: auto;
+    max-width: 36rem;
+    margin: 0 auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .page-panel {
+    left: 0;
+    right: 0;
+    bottom: 7.75rem;
+    height: min(50vh, 24rem);
+    border-width: 1px 0;
+  }
+}
+
+.page-bar {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--ink-soft);
+}
+
+.page-button {
+  padding: 0.1rem 0.7rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  background: var(--land);
+  border: 1px solid var(--ink-soft);
+}
+
+.page-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-close {
+  margin-left: auto;
+  min-width: 2rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.1rem;
+  line-height: 1.2;
+}
+
+.page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.6rem 0.9rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: normal;
+  font-style: italic;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.page-name-line {
+  margin: 0.15rem 0 0.5rem;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.page-status {
+  margin: 0.6rem 0;
+  padding: 0.35rem 0.6rem;
+  font-style: italic;
+  background: var(--land);
+  border-left: 3px solid var(--ink-soft);
+}
+
+.page-facts {
+  margin: 0.6rem 0 0;
+}
+
+.page-facts > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+.page-facts dt {
+  color: var(--ink-soft);
+}
+
+.page-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.page-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-soft);
+  text-underline-offset: 2px;
+}
+
+.page-link:hover {
+  background: var(--land);
+}
+
+.page-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.page-hint {
+  margin: 0.6rem 0 0;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.page-events h3 {
+  margin: 1.1rem 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.event-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-list li {
+  padding: 0.3rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+.event-year {
+  font-style: italic;
+  white-space: nowrap;
+}
+
+/* What lies after the viewed year is shown fainter. */
+.event-list.later {
+  opacity: 0.55;
+}
+
+.quiet-link {
+  padding: 0.1rem 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--ink-soft);
+  background: none;
+  border: none;
+  text-decoration: underline;
+}
+
+.quiet-link:hover {
+  background: none;
+  color: var(--ink);
+}

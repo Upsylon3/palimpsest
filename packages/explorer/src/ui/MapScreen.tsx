@@ -3,6 +3,7 @@ import {
   displayName,
   meshFromData,
   stateAt,
+  type EntityRef,
   type World,
   type YearState,
 } from "@palimpsest/core";
@@ -27,7 +28,19 @@ import {
   symbolInkAt,
   timeTile,
 } from "../test-hook-tools.js";
+import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
+import { PagePanel } from "./PagePanel.js";
+import { placeOf } from "./pages/facts.js";
+import {
+  NO_PAGES,
+  back,
+  close,
+  forward,
+  openPage,
+  visit,
+  type PageHistory,
+} from "./pages/page-history.js";
 import { Timeline } from "./Timeline.js";
 import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
 
@@ -49,7 +62,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > button, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer";
+    ":scope > button, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer, .page-panel";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -69,11 +82,15 @@ interface Props {
   world: World;
   scene: AtlasScene;
   overlay: OverlayScene;
+  index: WorldIndex;
   onNewWorld: () => void;
 }
 
-/** The finished world: the atlas map with a scale bar, a compass, a hover panel and New world. */
-export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
+/**
+ * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
+ * world and, once something is clicked, the page panel.
+ */
+export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const drawTile = useMemo(() => {
@@ -146,6 +163,63 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
   const cameraNow = useRef<Camera | null>(null);
   const latest = useRef({ year, drawOverlay, labels, state });
   latest.current = { year, drawOverlay, labels, state };
+
+  // The pages: what a click or a link opened, as a history. A link to a place also pans the map.
+  const [pages, setPages] = useState<PageHistory>(NO_PAGES);
+  const pagesNow = useRef(pages);
+  pagesNow.current = pages;
+  const [flight, setFlight] = useState<{ x: number; y: number; key: number } | null>(null);
+  const flyTo = useCallback(
+    (ref: EntityRef | null) => {
+      const at = ref === null ? null : placeOf(world, ref, latest.current.state);
+      if (at !== null) setFlight((was) => ({ ...at, key: (was?.key ?? 0) + 1 }));
+    },
+    [world],
+  );
+  const go = useCallback(
+    (next: PageHistory, pan: boolean) => {
+      setPages(next);
+      if (pan) flyTo(openPage(next));
+    },
+    [flyTo],
+  );
+  // A click opens the nearest drawn settlement within reach, else the province, else the lake or
+  // the water under it: the same settlement the hover panel names.
+  const onPick = useCallback(
+    (x: number, y: number) => {
+      const at = scaleNow.current;
+      if (at === null) return;
+      const level = tileLevel(at, window.devicePixelRatio || 1, size);
+      const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y);
+      const cell = mesh.cellAt(x, y);
+      let ref: EntityRef | null = null;
+      if (settlement >= 0) ref = { kind: "settlement", id: settlement };
+      else if (cell >= 0) {
+        const province = world.provinces.provinceOf[cell] ?? -1;
+        const lake = world.geography.hydrology.lakeOf[cell] ?? -1;
+        const water = world.geography.waterBodyOf[cell] ?? -1;
+        if (province >= 0) ref = { kind: "province", id: province };
+        else if (lake >= 0) ref = { kind: "lake", id: lake };
+        else if (water >= 0) ref = { kind: "water", id: water };
+      }
+      if (ref !== null) go(visit(pagesNow.current, ref), false);
+    },
+    [mesh, world, overlay, size, go],
+  );
+  // How much of the map the panel covers, CSS px: the right side, or the bottom for the sheet.
+  const inset = useCallback(() => {
+    const canvas = screen.current?.querySelector(".map-canvas");
+    const panel = screen.current?.querySelector(".page-panel");
+    const none = { left: 0, top: 0, right: 0, bottom: 0 };
+    if (!canvas || !panel) return none;
+    const c = canvas.getBoundingClientRect();
+    const p = panel.getBoundingClientRect();
+    return p.width >= c.width - 1
+      ? { ...none, bottom: Math.max(0, c.bottom - p.top) }
+      : { ...none, right: Math.max(0, c.right - p.left) };
+  }, []);
+  const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
+  const pageOpen = openPage(pages) !== null;
   useEffect(
     () =>
       installTestHook({
@@ -204,12 +278,14 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
             renderOverlayTile(ctx, overlay, world, bare, key);
           return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
         },
+        openPage: (ref) => go(visit(pagesNow.current, ref), false),
+        openedPage: () => openPage(pagesNow.current),
         yearApplications: () => applications.current,
         resetYearApplications: () => {
           applications.current = 0;
         },
       }),
-    [years, world, overlay, size, measure, yearStates],
+    [years, world, overlay, size, measure, yearStates, go],
   );
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
@@ -256,14 +332,17 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
       : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement)];
 
   return (
-    <main className="map-screen" ref={screen}>
+    <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
       <MapView
         world={size}
         drawTile={drawTile}
         drawOverlay={drawOverlay}
         labels={labels}
         labelExclusions={labelExclusions}
+        labelRedrawKey={pageOpen}
         onHover={onHover}
+        onPick={onPick}
+        flyTo={mapFlight}
         onCameraChange={onCameraChange}
       />
       <button type="button" className="quiet" onClick={onNewWorld}>
@@ -312,6 +391,16 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         </p>
       </div>
       <Compass />
+      <PagePanel
+        world={world}
+        index={index}
+        state={state}
+        history={pages}
+        onOpen={(ref) => go(visit(pages, ref), true)}
+        onBack={() => go(back(pages), true)}
+        onForward={() => go(forward(pages), true)}
+        onClose={() => go(close(), false)}
+      />
     </main>
   );
 }

@@ -55,6 +55,19 @@ export interface MapViewProps {
   labelRedrawKey?: unknown;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
+  /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
+  onPick?: (x: number, y: number) => void;
+  /**
+   * Asks the camera to pan to a point (km) without changing the zoom. A new `key` is a new
+   * request. `inset` is read when the pan starts and gives the CSS px of the map a panel covers,
+   * so the point comes to the middle of what is left in view.
+   */
+  flyTo?: {
+    x: number;
+    y: number;
+    key: number;
+    inset?: () => { left: number; top: number; right: number; bottom: number };
+  } | null;
   onCameraChange?: (c: Camera) => void;
 }
 
@@ -68,6 +81,12 @@ const ZOOM_STEP = 1.5;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
+/** A press that moves farther than this, CSS px, is a drag and not a click. */
+const CLICK_SLOP_PX = 5;
+/** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
+const FLY_MS = 320;
+
+type Inset = { left: number; top: number; right: number; bottom: number };
 
 function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -81,6 +100,8 @@ export function MapView({
   labelExclusions,
   labelRedrawKey,
   onHover,
+  onPick,
+  flyTo,
   onCameraChange,
 }: MapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -91,11 +112,24 @@ export function MapView({
     labels,
     labelExclusions,
     onHover,
+    onPick,
+    flyTo,
     onCameraChange,
   });
-  props.current = { drawTile, drawOverlay, labels, labelExclusions, onHover, onCameraChange };
+  props.current = {
+    drawTile,
+    drawOverlay,
+    labels,
+    labelExclusions,
+    onHover,
+    onPick,
+    flyTo,
+    onCameraChange,
+  };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
+  // Set by the effect: pans the camera to a point, with an animation unless motion is reduced.
+  const panTo = useRef<(x: number, y: number, inset?: Inset) => void>(() => {});
   // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
   const requestFrame = useRef<() => void>(() => {});
 
@@ -329,15 +363,22 @@ export function MapView({
 
     // Pointers: one drags to pan, two pinch (zoom and pan about their midpoint). Positions are
     // in CSS px inside the canvas. Lifting one of two fingers goes on as a one-pointer pan.
+    let stopFlight = (): void => {};
     const pointers = new Map<number, Point>();
+    // Where the primary pointer went down, and whether it has moved or a second one has joined
+    // since: only a press that stayed put is a click.
+    let press: { x: number; y: number; still: boolean } | null = null;
     const local = (e: { clientX: number; clientY: number }): Point => {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onPointerDown = (e: PointerEvent): void => {
       if (e.button !== 0) return;
+      stopFlight();
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
+      const at = local(e);
+      press = pointers.size === 1 ? { x: at.x, y: at.y, still: true } : null;
       canvas.style.cursor = "grabbing";
     };
     const onPointerMove = (e: PointerEvent): void => {
@@ -351,6 +392,8 @@ export function MapView({
       }
       pointer = here;
       pointers.set(e.pointerId, here);
+      if (press && Math.hypot(here.x - press.x, here.y - press.y) > CLICK_SLOP_PX)
+        press.still = false;
       if (pointers.size === 1) {
         setCamera(panBy(camera, here.x - previous.x, here.y - previous.y, world));
       } else if (pointers.size === 2) {
@@ -366,6 +409,16 @@ export function MapView({
     const endDrag = (e: PointerEvent): void => {
       if (!pointers.delete(e.pointerId)) return;
       if (pointers.size === 0) canvas.style.cursor = "";
+      if (pointers.size > 0 && press) press.still = false;
+    };
+    // A click that was not a drag and not the second of a double click picks the point it is on.
+    const onClick = (e: MouseEvent): void => {
+      const was = press;
+      press = null;
+      if (!camera || !was?.still || e.detail > 1) return;
+      const p = local(e);
+      const w = screenToWorld(camera, vp, p.x, p.y);
+      props.current.onPick?.(w.x, w.y);
     };
     const onPointerLeave = (): void => {
       pointer = null;
@@ -379,6 +432,7 @@ export function MapView({
     };
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
+      stopFlight();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.heightCss : 1;
       const p = local(e);
       zoomBy(p.x, p.y, 1.0015 ** -(e.deltaY * unit));
@@ -388,8 +442,51 @@ export function MapView({
       zoomBy(p.x, p.y, 2);
     };
     zoomCentre.current = (factor) => zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+
+    // Panning to a point: the camera moves to where the point lands in the middle of the part of
+    // the map that nothing covers, at the same zoom. A touch of the map or a key cancels it.
+    let flight = 0;
+    stopFlight = (): void => {
+      if (flight) cancelAnimationFrame(flight);
+      flight = 0;
+    };
+    panTo.current = (x, y, inset) => {
+      if (!camera) return;
+      stopFlight();
+      const from = camera;
+      const room = inset ?? { left: 0, top: 0, right: 0, bottom: 0 };
+      const sx = (room.left + vp.widthCss - room.right) / 2;
+      const sy = (room.top + vp.heightCss - room.bottom) / 2;
+      const goal = panBy(
+        {
+          ...from,
+          centerX: x - (sx - vp.widthCss / 2) / from.scale,
+          centerY: y - (sy - vp.heightCss / 2) / from.scale,
+        },
+        0,
+        0,
+        world,
+      );
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setCamera(goal);
+        return;
+      }
+      const t0 = performance.now();
+      const step = (now: number): void => {
+        const t = Math.min(1, (now - t0) / FLY_MS);
+        const k = 1 - (1 - t) ** 3;
+        setCamera({
+          ...from,
+          centerX: from.centerX + (goal.centerX - from.centerX) * k,
+          centerY: from.centerY + (goal.centerY - from.centerY) * k,
+        });
+        flight = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      flight = requestAnimationFrame(step);
+    };
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!camera || e.ctrlKey || e.metaKey || e.altKey) return;
+      stopFlight();
       const step = 0.1;
       switch (e.key) {
         case "+":
@@ -422,6 +519,7 @@ export function MapView({
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("click", onClick);
     canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("dblclick", onDoubleClick);
@@ -433,12 +531,15 @@ export function MapView({
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);
+      stopFlight();
       zoomCentre.current = () => {};
+      panTo.current = () => {};
       requestFrame.current = () => {};
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", endDrag);
       canvas.removeEventListener("pointercancel", endDrag);
+      canvas.removeEventListener("click", onClick);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDoubleClick);
@@ -446,6 +547,13 @@ export function MapView({
       resetTiles();
     };
   }, [world]);
+
+  // A new request to pan the camera.
+  const flyKey = flyTo?.key;
+  useEffect(() => {
+    const target = props.current.flyTo;
+    if (target) panTo.current(target.x, target.y, target.inset?.());
+  }, [flyKey]);
 
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
   useEffect(

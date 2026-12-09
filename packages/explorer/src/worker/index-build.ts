@@ -31,6 +31,13 @@ export interface WorldIndex {
   byPeople: Csr;
   byWar: Csr;
   /**
+   * Event ids (ascending) per language: row `i` lists the people-founded and people-split events
+   * that involve a people speaking language `i`.
+   */
+  byLanguage: Csr;
+  /** The ids of the notable events, ascending: the world's own page lists them. */
+  notable: Int32Array;
+  /**
    * One entry per name record, in record order (entry `i` is `society.names[i]`). `folded` is
    * the text in lower case without diacritics, for search. `kind` indexes `INDEX_KINDS` and `id`
    * is the id of the entity of that kind the record names, -1 when no entity holds it.
@@ -81,6 +88,12 @@ export function buildWorldIndex(world: World): WorldIndex {
   ]);
   const byPeople = eventsBy(h.events, s.peoples.length, (e) => e.peoples);
   const byWar = eventsBy(h.events, h.wars.length, (e) => e.wars);
+  const byLanguage = eventsBy(h.events, s.languages.length, (e) =>
+    e.type === "people-founded" || e.type === "people-split"
+      ? e.peoples.map((p) => s.peoples[p]?.languageId ?? -1)
+      : [],
+  );
+  const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
   // theirs. A record held twice (not made by the generator) stays with its first holder.
@@ -122,6 +135,8 @@ export function buildWorldIndex(world: World): WorldIndex {
     byProvince,
     byPeople,
     byWar,
+    byLanguage,
+    notable,
     names: {
       text: s.names.map((r) => r.text),
       folded: s.names.map((r) => foldName(r.text)),

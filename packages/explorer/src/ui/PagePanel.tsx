@@ -1,0 +1,101 @@
+import type { EntityRef } from "@palimpsest/core";
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { EventPage } from "./pages/EventPage.js";
+import { FeaturePage } from "./pages/FeaturePage.js";
+import { LanguagePage } from "./pages/LanguagePage.js";
+import type { PageProps } from "./pages/PageFrame.js";
+import { PeoplePage } from "./pages/PeoplePage.js";
+import { ProvincePage } from "./pages/ProvincePage.js";
+import { RealmPage } from "./pages/RealmPage.js";
+import { SettlementPage } from "./pages/SettlementPage.js";
+import { WarPage } from "./pages/WarPage.js";
+import { WorldPage } from "./pages/WorldPage.js";
+import { canGoBack, canGoForward, openPage, type PageHistory } from "./pages/page-history.js";
+
+interface Props extends Omit<PageProps, "entity"> {
+  history: PageHistory;
+  onBack: () => void;
+  onForward: () => void;
+  onClose: () => void;
+}
+
+/** The page for an entity: one component for each kind. */
+function Page(props: PageProps) {
+  switch (props.entity.kind) {
+    case "world":
+      return <WorldPage {...props} />;
+    case "realm":
+      return <RealmPage {...props} />;
+    case "province":
+      return <ProvincePage {...props} />;
+    case "settlement":
+      return <SettlementPage {...props} />;
+    case "people":
+      return <PeoplePage {...props} />;
+    case "language":
+      return <LanguagePage {...props} />;
+    case "war":
+      return <WarPage {...props} />;
+    case "event":
+      return <EventPage {...props} />;
+    default:
+      return <FeaturePage {...props} />;
+  }
+}
+
+/**
+ * The page panel: the page of whatever was clicked or linked, at the viewed year, with Back and
+ * Forward through the pages opened so far and a button that closes it. It is 380 px wide on the
+ * right of a window of 900 px or more and a sheet over the lower part of the map below that
+ * (`.page-panel` in the stylesheet); its box never changes with its content, so the names the
+ * map draws can keep clear of it. Escape closes it from inside.
+ */
+export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Props) {
+  const entity = openPage(history);
+  const body = useRef<HTMLDivElement>(null);
+  const key = entity === null ? "" : `${entity.kind}:${entity.id}`;
+  // Each page starts at its top.
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [key]);
+  if (entity === null) return null;
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onClose();
+    }
+  };
+  return (
+    <aside className="page-panel" aria-label="Page" onKeyDown={onKeyDown}>
+      <header className="page-bar">
+        <button
+          type="button"
+          className="page-button"
+          disabled={!canGoBack(history)}
+          onClick={onBack}
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          className="page-button"
+          disabled={!canGoForward(history)}
+          onClick={onForward}
+        >
+          Forward
+        </button>
+        <button
+          type="button"
+          className="page-button page-close"
+          aria-label="Close page"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </header>
+      <div className="page-body" ref={body}>
+        <Page key={key} {...rest} entity={entity as EntityRef} />
+      </div>
+    </aside>
+  );
+}

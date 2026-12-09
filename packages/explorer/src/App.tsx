@@ -34,6 +34,7 @@ export function App() {
         world={screen.world}
         scene={screen.scene}
         overlay={screen.overlay}
+        index={screen.index}
         onNewWorld={toStart}
       />
     );

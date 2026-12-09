@@ -12,6 +12,8 @@ interface Hook {
   symbolInkAt(x: number, y: number): number;
   yearApplications(): number;
   resetYearApplications(): void;
+  openPage(ref: { kind: string; id: number }): void;
+  openedPage(): { kind: string; id: number } | null;
 }
 const hook = <
   K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats" | "yearApplications",
@@ -317,4 +319,158 @@ test("the corner of the info panel is clear of names from the start: the first h
   expect(shown.x).toBeCloseTo(panel.x, 0);
   expect(shown.width).toBeCloseTo(panel.width, 0);
   expect(shown.height).toBeLessThanOrEqual(panel.height + 0.5);
+});
+
+const openWorldPage = (page: Page): Promise<void> =>
+  page.evaluate(() =>
+    (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({ kind: "world", id: 0 }),
+  );
+const panel = (page: Page) => page.getByRole("complementary", { name: "Page" });
+const pageTitle = (page: Page) => panel(page).getByRole("heading", { level: 2 });
+/** The value cell of a key fact on the open page. */
+const fact = (page: Page, label: string) =>
+  panel(page)
+    .locator("dl > div")
+    .filter({ has: page.locator("dt", { hasText: new RegExp(`^${label}$`) }) })
+    .locator("dd");
+
+test("clicking a city opens its page; its realm link opens the realm; Back returns; year 0 says not yet founded", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-pages");
+  const drawn = await hook(page, "drawnSettlements");
+  const box = (await map(page).boundingBox())!;
+  // Symbols clear of the controls and of the panel, which will take the right 380 px.
+  const clear = drawn.filter(
+    (s) =>
+      s.role !== "Ruins" &&
+      s.x > 150 &&
+      s.x < box.width - 420 &&
+      s.y > 60 &&
+      s.y < box.height - 200,
+  );
+  expect(
+    clear.length,
+    `drawn settlements clear of the controls among ${drawn.length}`,
+  ).toBeGreaterThan(0);
+
+  // The first whose page names a realm (a village on no one's land has none).
+  let city: (typeof clear)[number] | undefined;
+  for (const s of clear) {
+    await page.mouse.click(box.x + s.x, box.y + s.y);
+    await expect(pageTitle(page)).toHaveText(s.name);
+    if ((await fact(page, "Realm").getByRole("link").count()) > 0) {
+      city = s;
+      break;
+    }
+  }
+  expect(city, "a clicked settlement ruled by a realm").toBeDefined();
+  await expect(panel(page)).toBeVisible();
+  await expect(fact(page, "Population")).toContainText(/\d/);
+
+  const realmLink = fact(page, "Realm").getByRole("link");
+  const realmName = (await realmLink.innerText()).trim();
+  await realmLink.click();
+  await expect(pageTitle(page)).toHaveText(realmName);
+  await expect(fact(page, "Capital")).toBeVisible();
+
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(pageTitle(page)).toHaveText(city!.name);
+  await panel(page).getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(pageTitle(page)).toHaveText(realmName);
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+
+  await slider(page).fill("0");
+  await expect.poll(() => hook(page, "year")).toBe(0);
+  await expect(pageTitle(page)).toHaveText(city!.name);
+  await expect(panel(page)).toContainText(/Not yet founded — founded in Year \d+/);
+  await expect(fact(page, "Population")).toHaveCount(0);
+
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("an event's page tells why: each cause is a link", async ({ page }) => {
+  await generateTiny(page, "e2e-why");
+  await openWorldPage(page);
+  await expect(pageTitle(page)).toHaveText("The known world");
+  // The first event row names its year, and the year opens the event.
+  const first = panel(page).locator(".event-list a.event-year").first();
+  await first.click();
+  await expect(pageTitle(page)).toHaveText(/^the .+ in Year \d+$/);
+  await expect(fact(page, "Year")).toHaveText(/^Year \d+$/);
+  await expect(fact(page, "Because").first()).toBeVisible();
+  // Following a cause that is an earlier event opens that event.
+  const cause = fact(page, "Because").locator("a").first();
+  if ((await cause.count()) > 0) {
+    await cause.click();
+    await expect(panel(page)).toBeVisible();
+  }
+});
+
+test("while a page is open no name is drawn under the panel", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  // The ink of the names inside a rectangle of the window (CSS px).
+  const nameInk = (r: { x: number; y: number; width: number; height: number }): Promise<number> =>
+    page.locator(".label-canvas").evaluate((c: HTMLCanvasElement, box) => {
+      const k = c.width / c.clientWidth;
+      const { data } = c
+        .getContext("2d")!
+        .getImageData(box.x * k, box.y * k, box.width * k, box.height * k);
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) n++;
+      return n;
+    }, r);
+  // Without a page, names are drawn where the panel will be (else this test proves nothing).
+  const view = (await page.locator(".label-canvas").boundingBox())!;
+  const strip = { x: view.width - 380, y: 0, width: 380, height: view.height };
+  await expect.poll(() => nameInk(strip)).toBeGreaterThan(200);
+  await openWorldPage(page);
+  await expect(panel(page)).toBeVisible();
+  await nextFrames(page);
+  const rect = (await panel(page).boundingBox())!;
+  expect(rect.width).toBeCloseTo(380, 0);
+  await expect
+    .poll(() =>
+      nameInk({ x: rect.x - view.x, y: rect.y - view.y, width: rect.width, height: rect.height }),
+    )
+    .toBe(0);
+  // Closing it gives the names back.
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect.poll(() => nameInk(strip)).toBeGreaterThan(200);
+});
+
+test("at 800x600 the page is a sheet that leaves the controls reachable and the close button visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await generateTiny(page, "e2e-sheet");
+  await openWorldPage(page);
+  await expect(panel(page)).toBeVisible();
+  await nextFrames(page);
+  const close = panel(page).getByRole("button", { name: "Close page" });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  // Each control is what a click at its centre hits.
+  const reachable = async (name: RegExp | string, role: "button" | "slider"): Promise<boolean> => {
+    const target = page.getByRole(role, { name }).first();
+    await target.scrollIntoViewIfNeeded();
+    const b = (await target.boundingBox())!;
+    return target.evaluate(
+      (el, p) => {
+        const hit = document.elementFromPoint(p.x, p.y);
+        return hit === el || el.contains(hit);
+      },
+      { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+    );
+  };
+  expect(await reachable("New world", "button")).toBe(true);
+  expect(await reachable("Zoom in", "button")).toBe(true);
+  expect(await reachable("Zoom out", "button")).toBe(true);
+  expect(await reachable("Year", "slider")).toBe(true);
+  expect(await reachable("Present", "button")).toBe(true);
+  // The sheet stays inside the window.
+  const sheet = (await panel(page).boundingBox())!;
+  expect(sheet.x).toBeGreaterThanOrEqual(0);
+  expect(sheet.x + sheet.width).toBeLessThanOrEqual(800);
+  expect(sheet.y + sheet.height).toBeLessThanOrEqual(600);
 });

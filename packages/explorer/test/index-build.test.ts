@@ -139,3 +139,27 @@ describe("buildWorldIndex names", () => {
     for (const k of index.names.kind) expect(INDEX_KINDS[k]).toBeDefined();
   });
 });
+
+describe("buildWorldIndex for pages", () => {
+  it("lists the notable events, ascending", () => {
+    const expectedIds = world.society.history.events.filter((e) => e.notable).map((e) => e.id);
+    expect(expectedIds.length).toBeGreaterThan(0);
+    expect(Array.from(index.notable)).toEqual(expectedIds);
+  });
+
+  it("lists under a language the founding and splitting of the peoples that speak it", () => {
+    const s = world.society;
+    expect(index.byLanguage.start.length).toBe(s.languages.length + 1);
+    for (const l of s.languages) {
+      const speakers = new Set(s.peoples.filter((p) => p.languageId === l.id).map((p) => p.id));
+      const expectedIds = s.history.events
+        .filter(
+          (e) =>
+            (e.type === "people-founded" || e.type === "people-split") &&
+            e.peoples.some((p) => speakers.has(p)),
+        )
+        .map((e) => e.id);
+      expect(row(index.byLanguage, l.id), `language ${l.id}`).toEqual(expectedIds);
+    }
+  });
+});
