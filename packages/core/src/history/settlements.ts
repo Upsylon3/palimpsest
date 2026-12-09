@@ -160,7 +160,10 @@ function bestFreeSite(
   return pick(0, (cell) => !isOccupied(ctx, index, cell));
 }
 
-/** Colour and quality adjectives; "new" is kept for a site whose every head the people has used. */
+/**
+ * The colour and quality adjectives a settlement may take besides its site's own. "new" is not
+ * among them: it is chosen on its own, and only where the people has already used the head.
+ */
 const SETTLEMENT_MODIFIERS = conceptsOf("adjective", ["colour", "quality"])
   .map((c) => c.id)
   .filter((id) => id !== "new");
