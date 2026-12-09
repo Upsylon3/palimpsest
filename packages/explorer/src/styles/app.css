@@ -755,9 +755,14 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-/* What lies after the viewed year is shown fainter. */
-.event-list.later {
-  opacity: 0.55;
+/*
+ * What lies after the viewed year is shown fainter, in a solid lighter ink and not through
+ * opacity, which dropped the text under 3:1. rgb(120, 102, 78) on the parchment (#f3ecd8) has a
+ * contrast ratio of 4.67:1, above the 4.5:1 that text needs (WCAG AA).
+ */
+.event-list.later,
+.event-list.later * {
+  color: rgb(120, 102, 78);
 }
 
 .quiet-link {
