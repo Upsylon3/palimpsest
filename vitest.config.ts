@@ -10,6 +10,11 @@ export default defineConfig({
           environment: "node",
           // Standard-world tests take several seconds; CI runners are slower than a desktop.
           testTimeout: 30_000,
+          // Many standard worlds at once starve each other of memory bandwidth on a many-core
+          // machine and tests time out; a few workers finish the whole suite sooner (docs/PERFORMANCE.md).
+          maxWorkers: 6,
+          // Projects with different worker limits must run in different groups.
+          sequence: { groupOrder: 1 },
           include: ["packages/core/test/**/*.test.ts"],
         },
       },
