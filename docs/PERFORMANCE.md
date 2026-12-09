@@ -175,3 +175,28 @@ Seed `palimpsest`, standard (1 500 years, 4 489 events, 31 snapshots), on the ma
 **The memo during a drag.** `createYearStates` keeps the 8 latest years. In the browser (Chromium, 1280 x 800, a mouse drag of the slider from the present to year 0 and back in 302 pointer moves, read from the memo's `stats` through the test hook): 294 lookups, 7 hits and 294 states built, one per applied year, and never more than 8 held. A monotone drag never asks for the same year twice, so the memo does not help it (it is not why a drag is cheap: `stateAt` is); it pays for the stepping and scrubbing that does come back to a year, such as the -1 and +1 buttons or a slow wobble of the slider (in the unit test, a full descent a year at a time and the 8 years back up are 8 hits for 8 lookups), and it gives the overlay's symbol cache and the labels' realm-site cache the same `YearState` object to key by. Year changes reach the map at most once per animation frame, so a drag makes at most one state, one set of overlay tiles and one label placement per frame. Neither cache floods: the label placements are capped at 48 (the oldest dropped first) and the overlay keeps only the previous year's tiles as stand-ins until the new year's are drawn.
 
 **The page.** In the same drag the map stayed drawn (the e2e test checks every frame of a tiny world's drag for paper, sea and ink pixels); the slowest frame was 89 ms and 12 of 853 frames took over 50 ms, with another browser rendering screenshots on the same machine at the time, so these are an upper bound.
+
+## Search (0.2.0)
+
+Seed `palimpsest`, standard (1 500 years, 2 091 name records), on the machine above, in Node 26: `search` (`ui/search-index.ts`) for each of 25 runs of a query at the present, at year 500 and at year 0. The target is a fraction of a frame, since it runs on every keystroke.
+
+| Query                          | Hits | Median       | Slowest of 25 |
+| ------------------------------ | ---- | ------------ | ------------- |
+| "a" (most names hold it)       | 12   | 0.5-0.8 ms   | 0.7-2.9 ms    |
+| "ab"                           | 12   | 0.1 ms       | 0.1-0.3 ms    |
+| "sh"                           | 12   | 0.2 ms       | 0.2-0.4 ms    |
+| "ahi", "zz", "xyzq" (no match) | 0    | 0.03-0.05 ms | 0.04-0.08 ms  |
+
+The cost is one pass over the folded names, one `lifeOf` and one `displayName` per match, a sort of the matches and the labels of the twelve hits; the `YearState` it needs for populations and roles comes from one `stateAt` (about 0.01 ms, see above) built once per search that has a hit. The slowest runs are the first of each query (cold code). The listbox renders at most twelve rows.
+
+## The determinism check with history (0.2.0)
+
+`e2e/determinism.spec.ts` compares the digest of a tiny world (`e2e-det`, 400 years) and of a standard world with 600 years of history (`det-0`), each generated in a worker of Chromium, Firefox and WebKit, with Node's (`worldDigest` covers the whole society and history). Playwright's time per test on the machine above, the three engines alone and then in the full parallel run (10 workers, so the second is an upper bound):
+
+| Engine   | tiny alone | standard alone | tiny, full run | standard, full run |
+| -------- | ---------- | -------------- | -------------- | ------------------ |
+| Chromium | 0.4 s      | 1.6 s          | 7.5 s          | 4.1 s              |
+| Firefox  | 3.0 s      | 4.1 s          | 4.6 s          | 7.1 s              |
+| WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
+
+The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own.

@@ -14,6 +14,7 @@ interface Hook {
   resetYearApplications(): void;
   openPage(ref: { kind: string; id: number }): void;
   openedPage(): { kind: string; id: number } | null;
+  realmNames(): string[];
 }
 const hook = <
   K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats" | "yearApplications",
@@ -410,11 +411,20 @@ test("an event's page tells why: a cause that is an earlier event is a link that
   await expect(cause, "the cause is a link").toHaveCount(1);
   const target = Number((await cause.getAttribute("href"))!.replace("#event-", ""));
   expect(target).toBe(32);
+  // The cause reads "the founding of a settlement in Year 120" and its page's title reads "The ...".
+  const causeText = (await cause.innerText()).trim();
+  // The cause names its own year ("... in Year 120"); the effect's page shows its own.
+  const causeYear = Number(/ in Year (\d+)$/.exec(causeText)?.[1]);
+  const effectYear = Number((await fact(page, "Year").innerText()).replace("Year ", ""));
+  expect(causeYear, "the cause names its year").not.toBeNaN();
+  // A cause is an earlier event, and may fall in the same year as its effect.
+  expect(target, "the cause is an earlier event").toBeLessThan(33);
+  expect(causeYear, "the cause is not after its effect").toBeLessThanOrEqual(effectYear);
   await cause.click();
   await expect.poll(() => opened(page)).toEqual({ kind: "event", id: 32 });
+  await expect(pageTitle(page)).toHaveText(causeText.charAt(0).toUpperCase() + causeText.slice(1));
   await expect(pageTitle(page)).toHaveText(/^The .+ in Year \d+$/);
-  const year = Number((await fact(page, "Year").innerText()).replace("Year ", ""));
-  expect(year).toBeLessThanOrEqual(154);
+  await expect(fact(page, "Year")).toHaveText(`Year ${causeYear}`);
 });
 
 test("the keyboard follows a link, the focus is on the new title, and Escape closes and gives the focus back", async ({
@@ -542,4 +552,110 @@ test("at 800x600 the page is a sheet that leaves the controls reachable and the 
   expect(sheet.x).toBeGreaterThanOrEqual(0);
   expect(sheet.x + sheet.width).toBeLessThanOrEqual(800);
   expect(sheet.y + sheet.height).toBeLessThanOrEqual(600);
+});
+
+const search = (page: Page) => page.getByRole("combobox", { name: "Search the world" });
+const hits = (page: Page) => page.getByRole("listbox", { name: "Search results" });
+
+/** A living realm's own name (without "Kingdom of", "Empire" and the like) at the year shown. */
+async function aRealmName(page: Page): Promise<string> {
+  const names = await page.evaluate(() =>
+    (window as unknown as { __palimpsest: Hook }).__palimpsest.realmNames(),
+  );
+  expect(names.length).toBeGreaterThan(0);
+  const bare = names[0]!.replace(/^(Kingdom|Chiefdom|City) of /, "").replace(/ Empire$/, "");
+  expect(bare.length).toBeGreaterThan(3);
+  return bare;
+}
+
+test("the first three letters of a realm and Enter open that realm's page; closing gives the focus back to the search", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  const prefix = (await aRealmName(page)).slice(0, 3);
+  await search(page).fill(prefix);
+  await expect(hits(page)).toBeVisible();
+  await expect(search(page)).toHaveAttribute("aria-expanded", "true");
+  await search(page).press("Enter");
+  await expect(panel(page)).toBeVisible();
+  await expect.poll(() => opened(page).then((o) => o?.kind)).toBe("realm");
+  await expect(pageTitle(page)).toHaveText(new RegExp(`(^|\\s)${prefix}`, "i"));
+  await expect(pageTitle(page)).toBeFocused();
+  await expect(hits(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(search(page)).toBeFocused();
+});
+
+test("arrow keys move through the hits and Enter opens the one chosen; a click on a hit opens it too", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  // One letter that most names hold gives several hits.
+  await search(page).fill("a");
+  const options = hits(page).getByRole("option");
+  await expect(options.first()).toBeVisible();
+  expect(await options.count()).toBeGreaterThan(2);
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await search(page).press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(search(page)).toHaveAttribute(
+    "aria-activedescendant",
+    (await options.nth(1).getAttribute("id"))!,
+  );
+  const second = (await options.nth(1).locator(".search-text").innerText()).trim();
+  await search(page).press("Enter");
+  await expect(pageTitle(page)).toHaveText(second);
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+
+  await search(page).fill("a");
+  const third = (await options.nth(2).locator(".search-text").innerText()).trim();
+  await options.nth(2).click();
+  await expect(pageTitle(page)).toHaveText(third);
+  await expect(pageTitle(page)).toBeFocused();
+});
+
+test("search offers the names of the year shown: before a realm exists its page says so", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  const prefix = (await aRealmName(page)).slice(0, 3);
+  await slider(page).fill("0");
+  await expect.poll(() => hook(page, "year")).toBe(0);
+  await search(page).fill(prefix);
+  // The realm itself is among the hits, marked as not yet founded, and its page says so.
+  const later = hits(page)
+    .getByRole("option")
+    .filter({ hasText: /not yet founded/ });
+  await expect(later.first()).toBeVisible();
+  await later.first().click();
+  await expect(panel(page)).toContainText(/Not yet founded — founded in Year \d+/);
+});
+
+test("an empty search shows no list; Escape closes the list and empties the box", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  await search(page).focus();
+  await expect(hits(page)).toHaveCount(0);
+  await search(page).fill("   ");
+  await expect(hits(page)).toHaveCount(0);
+  await search(page).fill("a");
+  await expect(hits(page)).toBeVisible();
+  await search(page).press("Escape");
+  await expect(hits(page)).toHaveCount(0);
+  await expect(search(page)).toHaveValue("");
+  await expect(search(page)).toBeFocused();
+});
+
+test("a page opened with nothing focused hands the focus to the map when it closes", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-pages");
+  await expect(map(page)).not.toBeFocused();
+  await openWorldPage(page);
+  await expect(pageTitle(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(map(page)).toBeFocused();
 });

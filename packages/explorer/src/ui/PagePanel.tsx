@@ -60,8 +60,10 @@ export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Prop
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {
-      opener.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // The body is not an opener (it has the focus when nothing does): closing falls back to
+      // the map canvas then, as it does for an opener that has since gone.
+      const at = document.activeElement;
+      opener.current = at instanceof HTMLElement && at !== document.body ? at : null;
     } else if (!open && wasOpen.current) {
       const back = opener.current;
       opener.current = null;

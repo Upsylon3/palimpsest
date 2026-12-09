@@ -225,6 +225,116 @@ input[aria-invalid="true"] {
   border-color: var(--ink-soft);
 }
 
+/* The top-left group: New world and the search box side by side. The group lets the pointer through
+   between its parts; the list of hits drops below the box. */
+.map-top {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.map-top > * {
+  pointer-events: auto;
+}
+
+.map-screen .map-top button.quiet {
+  position: static;
+}
+
+.map-search {
+  position: relative;
+}
+
+.search-input {
+  box-sizing: border-box;
+  width: 13rem;
+  padding: 0.25rem 0.6rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+.search-input::placeholder {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.search-input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.search-list,
+.search-empty {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: calc(100vw - 1.5rem);
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.3;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.98);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+.search-list {
+  max-height: min(20rem, calc(100vh - 6rem));
+  padding: 0.2rem 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.search-empty {
+  padding: 0.4rem 0.75rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.search-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+}
+
+.search-option[aria-selected="true"] {
+  background: rgba(107, 90, 68, 0.2);
+}
+
+.search-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-kind {
+  flex: none;
+  max-width: 45%;
+  font-size: 0.8rem;
+  font-style: italic;
+  text-align: right;
+  color: var(--ink-soft);
+}
+
+.search-later .search-text {
+  color: var(--ink-soft);
+}
+
 .hover-panel,
 .scale-bar,
 .seed-chip {

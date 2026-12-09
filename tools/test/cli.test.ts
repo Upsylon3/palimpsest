@@ -24,6 +24,16 @@ describe("gen CLI", () => {
     expect(a.stdout.trim()).toBe(worldDigest(generateWorld({ seed: "cli-1", size: "tiny" })));
   }, 60_000);
 
+  it("simulates the years --history-years asks for and rejects a bad number", () => {
+    const r = run(["--seed", "cli-1", "--size", "tiny", "--history-years", "120", "--digest"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe(
+      worldDigest(generateWorld({ seed: "cli-1", size: "tiny", historyYears: 120 })),
+    );
+    expect(run(["--seed", "cli-1", "--history-years", "many"]).status).toBe(2);
+    expect(run(["--seed", "cli-1", "--history-years", "50"]).status).toBe(2);
+  }, 60_000);
+
   it("prints stats and timings", () => {
     const r = run(["--seed", "cli-1", "--size", "tiny", "--stats", "--time"]);
     expect(r.status).toBe(0);

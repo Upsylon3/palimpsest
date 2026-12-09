@@ -31,6 +31,7 @@ import {
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
 import { PagePanel } from "./PagePanel.js";
+import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
 import {
   NO_PAGES,
@@ -50,7 +51,7 @@ const PLACEMENTS_KEPT = 48;
 const CONTROL_AIR = 6;
 
 /**
- * Where the controls are, in CSS px of the map canvas: the buttons, the timeline (with the seed
+ * Where the controls are, in CSS px of the map canvas: the top-left group (New world and the search box), the timeline (with the seed
  * chip), the compass and the scale bar, each measured from the DOM. The info panel comes and goes
  * with the hover, so its corner is reserved from the start through `.hover-sizer`, a hidden panel
  * of the same width and as many rows as the panel can have, which never changes size with the
@@ -62,7 +63,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > button, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer, .page-panel";
+    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer, .page-panel";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -345,9 +346,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         flyTo={mapFlight}
         onCameraChange={onCameraChange}
       />
-      <button type="button" className="quiet" onClick={onNewWorld}>
-        New world
-      </button>
+      <div className="map-top">
+        <button type="button" className="quiet" onClick={onNewWorld}>
+          New world
+        </button>
+        <Search
+          world={world}
+          index={index}
+          year={year}
+          onOpen={(ref) => go(visit(pagesNow.current, ref), true)}
+        />
+      </div>
       <div className="hover-panel hover-sizer" aria-hidden="true">
         <p className="hover-title">&nbsp;</p>
         <dl>
