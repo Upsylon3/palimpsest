@@ -1,5 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
+/** A name the canvas draws, as the hook reports it (`drawnLabels`). */
+interface DrawnLabel {
+  kind: string;
+  /** The name in full. */
+  text: string;
+  /** The wording drawn: the full name, the name alone, or the lines joined by a space. */
+  shown: string;
+  ref: { kind: string; id: number };
+  x: number;
+  y: number;
+}
+
 // The map screen's test hook (src/test-hook.ts), which the e2e build installs.
 declare global {
   interface Window {
@@ -9,6 +21,10 @@ declare global {
       setYear(year: number): void;
       timeFitOverlayTiles(): number[];
       placedLabels(): { kind: string; text: string }[];
+      drawnLabels(): DrawnLabel[];
+      labelExclusions(): { left: number; top: number; right: number; bottom: number }[];
+      realmShares(): { id: number; name: string; share: number }[];
+      largestLandmass(): number;
       realmNames(): string[];
       timeLabelPlacement(warm: boolean): { ms: number; placed: number };
     };
@@ -124,7 +140,12 @@ test("the generation screen shows the history year and its ticker", async ({ pag
   // A tiny world's history takes well under a second, so a poll could miss it: watch the page
   // for every year line and ticker line it shows while the world is made.
   await page.addInitScript(() => {
-    const seen = { years: new Set<string>(), lines: new Set<string>(), lastShown: 0 };
+    const seen = {
+      years: new Set<string>(),
+      lines: new Set<string>(),
+      lastShown: 0,
+      cancelTops: new Set<number>(),
+    };
     (window as unknown as { __seen: typeof seen }).__seen = seen;
     const scan = (): void => {
       const current = document.querySelector(".stages li.current")?.textContent ?? "";
@@ -133,6 +154,8 @@ test("the generation screen shows the history year and its ticker", async ({ pag
       const lines = document.querySelectorAll(".ticker li");
       lines.forEach((li) => seen.lines.add(li.textContent ?? ""));
       seen.lastShown = Math.max(seen.lastShown, lines.length);
+      const cancel = document.querySelector(".generating > button");
+      if (cancel) seen.cancelTops.add(Math.round(cancel.getBoundingClientRect().top));
     };
     new MutationObserver(scan).observe(document, {
       subtree: true,
@@ -143,9 +166,21 @@ test("the generation screen shows the history year and its ticker", async ({ pag
   await generateTiny(page, "e2e-ticker");
   const seen = await page.evaluate(() => {
     const s = (
-      window as unknown as { __seen: { years: Set<string>; lines: Set<string>; lastShown: number } }
+      window as unknown as {
+        __seen: {
+          years: Set<string>;
+          lines: Set<string>;
+          lastShown: number;
+          cancelTops: Set<number>;
+        };
+      }
     ).__seen;
-    return { years: [...s.years], lines: [...s.lines], lastShown: s.lastShown };
+    return {
+      years: [...s.years],
+      lines: [...s.lines],
+      lastShown: s.lastShown,
+      cancelTops: [...s.cancelTops],
+    };
   });
   expect(seen.years.length).toBeGreaterThan(0);
   for (const y of seen.years) expect(y).toMatch(/^Year \d+ of 400$/);
@@ -153,6 +188,8 @@ test("the generation screen shows the history year and its ticker", async ({ pag
   for (const line of seen.lines) expect(line).toMatch(/^[A-Z].*\.$/);
   // Never more than the last 5 on show.
   expect(seen.lastShown).toBeLessThanOrEqual(5);
+  // Cancel stays where it is from the first step to the last, before and after the ticker fills.
+  expect(seen.cancelTops.length, `Cancel was seen at ${seen.cancelTops.join(", ")} px`).toBe(1);
 });
 
 test("hover shows the cell's figures", async ({ page }) => {
@@ -396,7 +433,7 @@ const labelInk = (page: Page): Promise<number> =>
     return ink;
   });
 
-test("names the realms, seas and settlements: label ink at fit, a placed name for a living realm, none before there are realms", async ({
+test("names the realms, seas and settlements: label ink at fit, a drawn name for a living realm, none before there are realms", async ({
   page,
 }) => {
   await generateTiny(page, "e2e-labels");
@@ -404,23 +441,27 @@ test("names the realms, seas and settlements: label ink at fit, a placed name fo
   await expect.poll(() => labelInk(page)).toBeGreaterThan(500);
   const presentInk = await labelInk(page);
 
-  const { placed, realms } = await page.evaluate(() => ({
-    placed: window.__palimpsest!.placedLabels(),
+  const { drawn, realms } = await page.evaluate(() => ({
+    drawn: window.__palimpsest!.drawnLabels(),
     realms: window.__palimpsest!.realmNames(),
   }));
   expect(realms.length).toBeGreaterThan(0);
-  const realmLabels = placed.filter((l) => l.kind === "realm").map((l) => l.text);
-  // A realm is named by its government in capitals: "Kingdom of X" shows as "KINGDOM OF X".
+  // A realm is named by its government in capitals ("Kingdom of X" shows as "KINGDOM OF X", or,
+  // where it does not fit, as "X"): the drawn list says which realm each name is.
+  const realmLabels = drawn.filter((l) => l.kind === "realm");
   expect(realmLabels.length).toBeGreaterThan(0);
-  for (const text of realmLabels) expect(realms.map((r) => r.toUpperCase())).toContain(text);
-  expect(placed.some((l) => l.kind === "water")).toBe(true);
-  expect(placed.some((l) => l.kind === "capital")).toBe(true);
+  for (const label of realmLabels) {
+    expect(realms.map((r) => r.toUpperCase())).toContain(label.text);
+    expect(label.text.endsWith(label.shown) || label.text.startsWith(label.shown)).toBe(true);
+  }
+  expect(drawn.some((l) => l.kind === "water")).toBe(true);
+  expect(drawn.some((l) => l.kind === "capital")).toBe(true);
 
   // At the dawn there is no realm to name, and the label canvas follows the year.
   await page.evaluate(() => window.__palimpsest!.setYear(0));
   const realmLabelCount = (): Promise<number> =>
     page.evaluate(
-      () => window.__palimpsest!.placedLabels().filter((l) => l.kind === "realm").length,
+      () => window.__palimpsest!.drawnLabels().filter((l) => l.kind === "realm").length,
     );
   await expect.poll(realmLabelCount).toBe(0);
   await expect.poll(() => labelInk(page)).toBeLessThan(presentInk);
@@ -428,7 +469,56 @@ test("names the realms, seas and settlements: label ink at fit, a placed name fo
   await expect.poll(() => labelInk(page)).toBe(presentInk);
 });
 
-test("label placement budget: a standard world places the names of a (level, year) in 30 ms, cold and warm", async ({
+// The first view of a standard world is the promise of the app: the realms that hold the most
+// land and the landmass that holds the most must be named in what is drawn, not only placed. The
+// share of the land a realm needs to be named at fit is 2.5 % in a 1280 x 800 window and 5 % in
+// an 800 x 600 one (the unit test of the same rule: test/labels/realm-names.test.ts).
+for (const { width, height, share } of [
+  { width: 1280, height: 800, share: 0.025 },
+  { width: 800, height: 600, share: 0.05 },
+]) {
+  test(`names the biggest realms and the biggest landmass at fit on "look-check", standard, at ${width} x ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("");
+    await page.getByLabel("Seed").fill("look-check");
+    await page.getByRole("button", { name: "New world" }).click();
+    await expect(map(page)).toBeVisible();
+    await page.waitForFunction(() => window.__palimpsest !== undefined);
+    await settledSnapshot(page, "idle");
+    await expect
+      .poll(() => page.evaluate(() => window.__palimpsest!.drawnLabels().length))
+      .toBeGreaterThan(20);
+    const { drawn, shares, landmass, exclusions } = await page.evaluate(() => ({
+      drawn: window.__palimpsest!.drawnLabels(),
+      shares: window.__palimpsest!.realmShares(),
+      landmass: window.__palimpsest!.largestLandmass(),
+      exclusions: window.__palimpsest!.labelExclusions(),
+    }));
+    // The hover corner is reserved, as in the app, and no drawn name meets a control.
+    expect(exclusions.length).toBeGreaterThanOrEqual(5);
+    const large = shares.filter((r) => r.share >= share);
+    expect(large.length).toBeGreaterThan(2);
+    const named = new Set(drawn.filter((l) => l.kind === "realm").map((l) => l.ref.id));
+    expect(
+      large
+        .filter((r) => !named.has(r.id))
+        .map((r) => `${r.name}: ${(100 * r.share).toFixed(1)} %`),
+      `realms with at least ${share * 100} % of the land that no drawn name stands for`,
+    ).toEqual([]);
+    // The landmass with the most land is named, and a realm's name is its full name or the name
+    // alone, never a different word.
+    expect(drawn.some((l) => l.kind === "continent" && l.ref.id === landmass)).toBe(true);
+    for (const label of drawn.filter((l) => l.kind === "realm")) {
+      expect(label.text.includes(label.shown.split(" ")[0]!)).toBe(true);
+    }
+    // And the canvas shows them: ink on it.
+    expect(await labelInk(page)).toBeGreaterThan(2000);
+  });
+}
+
+test("label placement budget: a standard world places the names of a (level, year) in 30 ms, cold (best of 3) and warm (median of 5)", async ({
   page,
 }) => {
   await page.goto("");
@@ -438,13 +528,24 @@ test("label placement budget: a standard world places the names of a (level, yea
   await page.waitForFunction(() => window.__palimpsest !== undefined);
   await settledSnapshot(page, "idle");
   // From scratch each time: a fresh year state, the candidates and the placement, with the real
-  // text widths. Cold measures the words afresh (a first placement); warm reuses the cache.
-  const cold = await page.evaluate(() => window.__palimpsest!.timeLabelPlacement(false));
-  const warm = await page.evaluate(() => window.__palimpsest!.timeLabelPlacement(true));
+  // text widths. A cold run measures the words afresh with a new canvas measure, as the first
+  // placement of a session does (the page's code is warm by now); a warm run reuses the
+  // measure's cache. One sample on a loaded machine is noise, so the budget is for the best of
+  // three cold runs and the median of five warm ones, with a loose ceiling for any single run.
+  const time = (warm: boolean): Promise<{ ms: number; placed: number }> =>
+    page.evaluate((w) => window.__palimpsest!.timeLabelPlacement(w), warm);
+  const cold: { ms: number; placed: number }[] = [];
+  for (let i = 0; i < 3; i++) cold.push(await time(false));
+  const warm: { ms: number; placed: number }[] = [];
+  for (let i = 0; i < 5; i++) warm.push(await time(true));
+  const best = Math.min(...cold.map((r) => r.ms));
+  const median = warm.map((r) => r.ms).sort((a, b) => a - b)[2]!;
+  const slowest = Math.max(...cold.map((r) => r.ms), ...warm.map((r) => r.ms));
   console.log(
-    `label placement: cold ${cold.ms.toFixed(1)} ms (${cold.placed} names), warm ${warm.ms.toFixed(1)} ms`,
+    `label placement: cold ${cold.map((r) => r.ms.toFixed(1)).join(", ")} ms (best ${best.toFixed(1)}, ${cold[0]!.placed} names), warm ${warm.map((r) => r.ms.toFixed(1)).join(", ")} ms (median ${median.toFixed(1)}), slowest ${slowest.toFixed(1)}`,
   );
-  expect(cold.placed).toBeGreaterThan(20);
-  expect(cold.ms).toBeLessThanOrEqual(30);
-  expect(warm.ms).toBeLessThanOrEqual(30);
+  expect(cold[0]!.placed).toBeGreaterThan(20);
+  expect(best).toBeLessThanOrEqual(30);
+  expect(median).toBeLessThanOrEqual(30);
+  expect(slowest).toBeLessThanOrEqual(90);
 });

@@ -86,14 +86,14 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
           })}
         </ol>
       </div>
-      {/* Not live: a screen reader hears the status line above, not a line every few years. */}
-      {year !== null && (
-        <ul className="ticker" aria-label="Recent events">
-          {ticker.map((line) => (
-            <li key={line.id}>{line.text}</li>
-          ))}
-        </ul>
-      )}
+      {/* Not live: a screen reader hears the status line above, not a line every few years. The
+          list is there from the start, empty and hidden from screen readers, so the room it takes
+          is reserved and Cancel does not move down when the history begins. */}
+      <ul className="ticker" aria-label="Recent events" aria-hidden={year === null || undefined}>
+        {ticker.map((line) => (
+          <li key={line.id}>{line.text}</li>
+        ))}
+      </ul>
       {failure !== null && (
         <p className="error" role="alert">
           The world could not be generated. {failure}
