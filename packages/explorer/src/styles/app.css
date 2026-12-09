@@ -555,7 +555,8 @@ input[aria-invalid="true"] {
   margin: 1rem auto;
   padding: 0;
   /* Room for exactly 5 lines (each one line long, see below), so Cancel stays where it is while
-     the ticker fills. */
+     the ticker fills: a row is 1.2rem of line plus 2 x 0.15rem of padding = 1.5rem, and
+     5 x 1.5rem = 7.5rem. (The body's 1.5 line height would make a row 1.65rem and cut the fifth.) */
   height: 7.5rem;
   overflow: hidden;
   list-style: none;
@@ -566,6 +567,7 @@ input[aria-invalid="true"] {
 
 .ticker li {
   padding: 0.15rem 0;
+  line-height: 1.2rem;
   /* One line each: a sentence that is longer is cut with an ellipsis (its full text is the title). */
   overflow: hidden;
   white-space: nowrap;
