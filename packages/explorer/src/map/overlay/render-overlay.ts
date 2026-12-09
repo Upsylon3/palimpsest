@@ -110,14 +110,14 @@ function addLine(ctx: CanvasRenderingContext2D, pts: readonly number[]): void {
 }
 
 /** A stretch with, per vertex, the offset toward the realm's side for a one-px-wide band (mitred, capped at 2). */
-interface Strip {
+export interface Strip {
   pts: number[];
   off: number[];
   /** +1 when the realm is on the left of the chain, -1 on the right. */
   side: number;
 }
 
-function stripOf(pts: number[], side: number): Strip | null {
+export function stripOf(pts: number[], side: number): Strip | null {
   const m = pts.length / 2;
   if (m < 2) return null;
   // Left unit normal of each segment.
@@ -154,15 +154,32 @@ function stripOf(pts: number[], side: number): Strip | null {
   return { pts, off, side };
 }
 
-/** The strip between the chain and the chain moved `d` px toward the realm, as one closed subpath. */
-function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
+/**
+ * The strip between the chain and the chain moved `d` px toward the realm, as one closed polygon
+ * (x,y pairs). Every strip has the same winding whichever side the realm is on, so strips that
+ * overlap (at a realm's corners) add up under the nonzero fill instead of cancelling.
+ */
+export function stripPolygon(s: Strip, d: number): number[] {
   const m = s.pts.length / 2;
-  ctx.moveTo(s.pts[0]!, s.pts[1]!);
-  for (let i = 1; i < m; i++) ctx.lineTo(s.pts[2 * i]!, s.pts[2 * i + 1]!);
   const k = s.side * d;
+  const along: number[] = [];
+  const back: number[] = [];
+  for (let i = 0; i < m; i++) along.push(s.pts[2 * i]!, s.pts[2 * i + 1]!);
   for (let i = m - 1; i >= 0; i--) {
-    ctx.lineTo(s.pts[2 * i]! + k * s.off[2 * i]!, s.pts[2 * i + 1]! + k * s.off[2 * i + 1]!);
+    back.push(s.pts[2 * i]! + k * s.off[2 * i]!, s.pts[2 * i + 1]! + k * s.off[2 * i + 1]!);
   }
+  const poly = [...along, ...back];
+  if (s.side >= 0) return poly;
+  // The same polygon walked the other way round.
+  const rev: number[] = [];
+  for (let i = poly.length / 2 - 1; i >= 0; i--) rev.push(poly[2 * i]!, poly[2 * i + 1]!);
+  return rev;
+}
+
+function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
+  const poly = stripPolygon(s, d);
+  ctx.moveTo(poly[0]!, poly[1]!);
+  for (let i = 2; i < poly.length; i += 2) ctx.lineTo(poly[i]!, poly[i + 1]!);
   ctx.closePath();
 }
 
@@ -195,7 +212,8 @@ function strokeDotted(
   scene: OverlayScene,
   ids: readonly number[],
   f: Frame,
-): void {
+): boolean {
+  let any = false;
   for (const id of ids) {
     const points = scene.chains[id]!.points;
     for (const run of runsOf(points, f, OVERLAY_MARGIN)) {
@@ -205,8 +223,10 @@ function strokeDotted(
       addLine(ctx, pts);
       ctx.lineDashOffset = run.arc;
       ctx.stroke();
+      any = true;
     }
   }
+  return any;
 }
 
 /**
@@ -215,7 +235,9 @@ function strokeDotted(
  * only), the inked dotted borders where realms meet each other or unowned land, faint dotted
  * province borders inside realms from level 3, and the settlement symbols (villages from level 4,
  * towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
- * thinned to one per 24 px. Lengths are in tile px, like the atlas's.
+ * thinned to one per 24 px. Lengths are in tile px, like the atlas's. Returns false when the
+ * tile came out empty (open sea, a stretch of unowned land with no symbol), so the caller can
+ * share one blank tile instead of keeping a canvas.
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -223,7 +245,8 @@ export function renderOverlayTile(
   world: World,
   state: YearState,
   key: TileKey,
-): void {
+): boolean {
+  let drew = false;
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
@@ -286,6 +309,7 @@ export function renderOverlayTile(
       }
     }
     if (strips.length === 0) continue;
+    drew = true;
     ctx.fillStyle = TINTS[scene.realmTint[realm]! % TINTS.length]!;
     ctx.globalAlpha = BAND_ALPHA;
     for (const d of BAND_STEPS) {
@@ -301,13 +325,13 @@ export function renderOverlayTile(
     ctx.globalAlpha = PROVINCE_BORDER_ALPHA;
     ctx.lineWidth = PROVINCE_BORDER_WIDTH;
     ctx.setLineDash([...PROVINCE_BORDER_DASH]);
-    strokeDotted(ctx, scene, provinceBorders, f);
+    drew = strokeDotted(ctx, scene, provinceBorders, f) || drew;
   }
   if (realmBorders.length > 0) {
     ctx.globalAlpha = REALM_BORDER_ALPHA;
     ctx.lineWidth = REALM_BORDER_WIDTH;
     ctx.setLineDash([...REALM_BORDER_DASH]);
-    strokeDotted(ctx, scene, realmBorders, f);
+    drew = strokeDotted(ctx, scene, realmBorders, f) || drew;
   }
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
@@ -321,6 +345,8 @@ export function renderOverlayTile(
     const y = (s.y - f.top) * f.scale;
     if (x < lo || x > hi || y < lo || y > hi) continue;
     drawSymbol(ctx, s, x, y);
+    drew = true;
   }
   ctx.restore();
+  return drew;
 }

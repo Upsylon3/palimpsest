@@ -13,6 +13,8 @@ export interface TestHook {
   setYear(year: number): void;
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
+  /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */
+  timeFitOverlayTiles(): number[];
 }
 
 declare global {

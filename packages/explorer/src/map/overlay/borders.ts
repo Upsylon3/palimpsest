@@ -79,6 +79,9 @@ function boundaryEdges(world: World): Edges {
       const nb = mesh.neighborList[k]!;
       const pn = provinceOf[nb]!;
       if (pn === pc || (pn >= 0 && pn < pc)) continue;
+      // `provinceOf` is -1 only on water, so a -1 neighbour is sea or a lake; a land cell without
+      // a province (none is expected) would make no chain rather than a false coast.
+      if (pn < 0 && g.isLand[nb] === 1) continue;
       const b0 = mesh.polygonStart[nb]!;
       const b1 = mesh.polygonStart[nb + 1]!;
       const hasVertex = (x: number, y: number): boolean => {

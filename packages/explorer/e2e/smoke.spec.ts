@@ -3,7 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 // The map screen's test hook (src/test-hook.ts), which the e2e build installs.
 declare global {
   interface Window {
-    __palimpsest?: { years: number; year(): number; setYear(year: number): void };
+    __palimpsest?: {
+      years: number;
+      year(): number;
+      setYear(year: number): void;
+      timeFitOverlayTiles(): number[];
+    };
   }
 }
 
@@ -351,4 +356,30 @@ test("the political layer follows the year: bare at year 0, drawn at the present
   expect(await page.evaluate(() => window.__palimpsest!.year())).toBe(years);
   await settledSnapshot(page, "again");
   expect(await pixelsDiffering(page, "present", "again")).toBe(0);
+});
+
+test("overlay tile budget: a standard world draws every fit-level overlay tile in 16 ms (median)", async ({
+  page,
+}) => {
+  await page.goto("");
+  await page.getByLabel("Seed").fill("palimpsest");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  // Let the base map's own tiles finish, so the draws are not competing with them.
+  await settledSnapshot(page, "idle");
+  // Every tile of the level the whole map fits at, drawn into a scratch canvas and read back, so
+  // the browser has really rasterised it. The first draw of each is timed.
+  const times = await page.evaluate(() => window.__palimpsest!.timeFitOverlayTiles());
+  expect(times.length).toBeGreaterThan(10);
+  const sorted = [...times].sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1]!;
+  const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+  const max = sorted[sorted.length - 1]!;
+  console.log(
+    `overlay tiles ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
+  );
+  // The budget is the median; the maximum is generous, since CI runners are slower.
+  expect(median).toBeLessThanOrEqual(16);
+  expect(max).toBeLessThanOrEqual(48);
 });

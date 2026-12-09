@@ -1,7 +1,12 @@
 import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
-import { TINTS, renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
+import {
+  TINTS,
+  renderOverlayTile,
+  stripOf,
+  stripPolygon,
+} from "../../src/map/overlay/render-overlay.js";
 import {
   RUIN_LEVEL,
   THIN_PX,
@@ -78,6 +83,48 @@ const isTintFill = (o: Op): boolean => o.name === "fill" && TINTS.includes(o.fil
 /** The inked dotted realm borders: a stroke 1.2 px wide at 0.85 strength (a symbol's is at full strength). */
 const isRealmBorder = (o: Op): boolean =>
   o.name === "stroke" && o.lineWidth === 1.2 && o.globalAlpha === 0.85;
+
+/** Shoelace area of an x,y polygon: positive one way round, negative the other. */
+function signedArea(poly: number[]): number {
+  let a = 0;
+  const n = poly.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    a += poly[2 * i]! * poly[2 * j + 1]! - poly[2 * j]! * poly[2 * i + 1]!;
+  }
+  return a / 2;
+}
+
+/** The same x,y points in the opposite order. */
+function reversePoints(p: number[]): number[] {
+  const out: number[] = [];
+  for (let i = p.length / 2 - 1; i >= 0; i--) out.push(p[2 * i]!, p[2 * i + 1]!);
+  return out;
+}
+
+describe("tint strips", () => {
+  it("wind the same way on either side of a chain, so overlapping strips add up", () => {
+    // A corner: the realm is on the left of one chain and on the right of the next.
+    const chain = [0, 0, 40, 0, 80, 10];
+    const onLeft = stripOf(chain, 1)!;
+    const onRight = stripOf(reversePoints(chain), -1)!;
+    for (const d of [1.5, 3, 4.5, 6]) {
+      const a = signedArea(stripPolygon(onLeft, d));
+      const b = signedArea(stripPolygon(onRight, d));
+      expect(Math.sign(a)).not.toBe(0);
+      expect(Math.sign(a)).toBe(Math.sign(b));
+    }
+    // A chain walked the other way with the realm on the other side is the same band of land.
+    const long = [0, 0, 30, 5, 60, 0, 90, -10];
+    const a = signedArea(stripPolygon(stripOf(long, 1)!, 6));
+    const b = signedArea(stripPolygon(stripOf(reversePoints(long), -1)!, 6));
+    expect(Math.sign(a)).toBe(Math.sign(b));
+    expect(Math.abs(a)).toBeCloseTo(Math.abs(b), 3);
+    // An opposite-side strip of the same chain is on the other side but still winds the same way.
+    const c = signedArea(stripPolygon(stripOf(long, -1)!, 6));
+    expect(Math.sign(c)).toBe(Math.sign(a));
+  });
+});
 
 describe("renderOverlayTile", () => {
   let world: World;
@@ -231,8 +278,8 @@ describe("chooseSymbols", () => {
     expect(kinds(VILLAGE_LEVEL).has("village")).toBe(true);
     for (let z = 0; z <= 5; z++) {
       for (const s of choose(h.years, z)) {
-        if (s.kind === "town") expect(z).toBeGreaterThanOrEqual(TOWN_LEVEL);
-        if (s.kind === "village") expect(z).toBeGreaterThanOrEqual(VILLAGE_LEVEL);
+        if (s.kind === "town" && !s.capital) expect(z).toBeGreaterThanOrEqual(TOWN_LEVEL);
+        if (s.kind === "village" && !s.capital) expect(z).toBeGreaterThanOrEqual(VILLAGE_LEVEL);
       }
     }
   });
@@ -247,7 +294,10 @@ describe("chooseSymbols", () => {
         for (let j = i + 1; j < out.length; j++) {
           const dx = Math.abs(out[i]!.x - out[j]!.x) * scale;
           const dy = Math.abs(out[i]!.y - out[j]!.y) * scale;
-          expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(THIN_PX);
+          // Seats are never thinned.
+          if (!out[i]!.capital && !out[j]!.capital) {
+            expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(THIN_PX);
+          }
         }
       }
       // A living settlement of an allowed kind that was dropped has a chosen neighbour within
@@ -263,11 +313,39 @@ describe("chooseSymbols", () => {
         const winner = out.find(
           (o) =>
             Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) * scale < THIN_PX &&
-            (o.kind === "ruin" ? 0 : state.settlementPopulation[o.id]!) >=
-              state.settlementPopulation[id]!,
+            (o.capital ||
+              (o.kind === "ruin" ? 0 : state.settlementPopulation[o.id]!) >=
+                state.settlementPopulation[id]!),
         );
         expect(winner, `settlement ${id} at level ${z}`).toBeDefined();
       });
+    }
+  });
+
+  it("always shows a realm's seat, at any level and however near another symbol", () => {
+    const made = [0, 1, 2].map((id) => ({
+      id,
+      nameId: id,
+      province: 0,
+      cell: 0,
+      people: 0,
+      founded: 1,
+      abandoned: -1,
+    }));
+    // 0 and 1 are seats 3 km apart (a few px at level 0), 2 is a bigger city beside them.
+    const xy = Float32Array.from([100, 100, 103, 100, 101, 102]);
+    const state = {
+      year: 10,
+      settlementAlive: Uint8Array.from([1, 1, 1]),
+      settlementRole: Uint8Array.from([0, 0, 2]),
+      settlementPopulation: Float32Array.from([50, 40, 5000]),
+      realmAlive: Uint8Array.from([1, 1]),
+      realmCapital: Int32Array.from([0, 1]),
+    } as unknown as YearState;
+    for (const level of [0, 3, 11]) {
+      const ids = chooseSymbols(made, xy, state, level, 0.05 * 2 ** level).map((s) => s.id);
+      expect(ids).toContain(0);
+      expect(ids).toContain(1);
     }
   });
 
@@ -283,8 +361,10 @@ describe("chooseSymbols", () => {
   });
 });
 
-describe("the overlay tile budget on a standard world", () => {
-  it("renders every tile at the fit zoom of a 1280 x 800 window in at most 16 ms", () => {
+// The real budget (16 ms an overlay tile, rasterised) is checked in the browser, in the e2e
+// "overlay tile budget" test; this one only guards the geometry work against a slow regression.
+describe("the overlay tile geometry on a standard world", () => {
+  it("builds the paths of every fit-zoom tile of a 1280 x 800 window quickly, first draw", () => {
     const world = generateWorld({ seed: "palimpsest", size: "standard" });
     const scene = buildOverlayScene(world);
     const state = stateAt(world.society.history, world.society.history.years);
@@ -294,17 +374,13 @@ describe("the overlay tile budget on a standard world", () => {
     expect(tiles.length).toBeGreaterThan(3);
     let worst = 0;
     for (const key of tiles) {
-      // Best of three, so a busy machine does not fail a tile that is fast.
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const { ctx } = recorder();
-        const t0 = performance.now();
-        renderOverlayTile(ctx, scene, world, state, key);
-        best = Math.min(best, performance.now() - t0);
-      }
-      worst = Math.max(worst, best);
+      const { ctx } = recorder();
+      const t0 = performance.now();
+      renderOverlayTile(ctx, scene, world, state, key);
+      worst = Math.max(worst, performance.now() - t0);
     }
     expect(TILE_SIZE).toBe(256);
+    // A recording context does no raster work, so this is far under the browser's budget.
     expect(worst).toBeLessThanOrEqual(16);
   }, 120_000);
 });

@@ -25,7 +25,8 @@ export const THIN_PX = 24;
  * The symbols to draw at tile level `level` (`scale` device px per km) in the world as `state`
  * has it. A settlement that stands shows as a village, town or city by its role in `state`; one
  * abandoned in or before `state.year` shows as a ruin; one not yet founded shows nothing. The
- * seats of living realms are marked as capitals. Then the symbols are thinned: taken by
+ * seats of living realms are marked as capitals and always shown, whatever their size and
+ * however close to another symbol. Then the others are thinned: taken by
  * population, largest first (a ruin counts as 0, ties to the lower id), each is kept unless a
  * kept one lies within `THIN_PX` of it in both x and y. The result is the same for every tile,
  * so a symbol on a tile border is drawn identically on both sides.
@@ -55,8 +56,10 @@ export function chooseSymbols(
     if (state.settlementAlive[id] === 1) {
       const role = state.settlementRole[id]!;
       kind = role >= 2 ? "city" : role === 1 ? "town" : "village";
-      if (kind === "town" && level < TOWN_LEVEL) continue;
-      if (kind === "village" && level < VILLAGE_LEVEL) continue;
+      const seat = capitals.has(id);
+      // A realm's seat shows at every level, whatever its size.
+      if (!seat && kind === "town" && level < TOWN_LEVEL) continue;
+      if (!seat && kind === "village" && level < VILLAGE_LEVEL) continue;
       population = state.settlementPopulation[id]!;
     } else if (rec.abandoned >= 0 && rec.abandoned <= state.year && rec.founded <= state.year) {
       if (level < RUIN_LEVEL) continue;
@@ -73,7 +76,11 @@ export function chooseSymbols(
       population,
     });
   }
-  candidates.sort((p, q) => q.population - p.population || p.s.id - q.s.id);
+  // Seats first (they are never thinned), then by population.
+  candidates.sort(
+    (p, q) =>
+      Number(q.s.capital) - Number(p.s.capital) || q.population - p.population || p.s.id - q.s.id,
+  );
 
   const cell = THIN_PX / scale; // km
   const grid = new Map<string, PlacedSymbol[]>();
@@ -92,7 +99,7 @@ export function chooseSymbols(
         }
       }
     }
-    if (!clear) continue;
+    if (!clear && !s.capital) continue;
     kept.push(s);
     const key = `${gx},${gy}`;
     const list = grid.get(key);

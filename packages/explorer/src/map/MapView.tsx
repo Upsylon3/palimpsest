@@ -18,10 +18,15 @@ import {
   cacheCapacityFor,
   keyOf,
   pinnedTiles,
+  allSettled,
+  nearestFirst,
+  pickTile,
   renderTiles,
+  retireTiles,
   tileSizeKm,
   visibleTiles,
   type TileKey,
+  type TilePick,
   type TileRenderer,
 } from "./tiles.js";
 
@@ -32,9 +37,10 @@ export interface MapViewProps {
   /**
    * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
    * function means a new state of that layer, such as another year: its tiles are drawn again
-   * while the previous ones stay on screen until the new ones are ready.
+   * while the previous ones stay on screen until the new ones are ready. Returning false says the
+   * tile came out empty, and it is then kept as one shared blank.
    */
-  drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
+  drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void | boolean;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   onCameraChange?: (c: Camera) => void;
@@ -130,39 +136,39 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
       report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
     };
 
+    // Empty overlay tiles (open sea, unowned land with nothing on it) all share this one canvas.
+    const blank = document.createElement("canvas");
+    blank.width = TILE_SIZE;
+    blank.height = TILE_SIZE;
     const overlayRenderer: TileRenderer<HTMLCanvasElement> = {
       ...tileRenderer,
       draw: (tctx, key) => props.current.drawOverlay?.(tctx, key),
+      blank,
       report: (key, error) =>
         console.error(`Palimpsest: overlay tile ${keyOf(key)} failed to draw`, error),
     };
 
-    /** Draws a tile's area from the nearest cached coarser tile of the given caches, if there is one. */
-    const drawFromAncestor = (
-      caches: ReadonlyArray<TileCache<HTMLCanvasElement>>,
+    /** Draws a picked tile (or the part of a coarser one that covers the key's area) into a rectangle. */
+    const drawPicked = (
+      pick: TilePick<HTMLCanvasElement> | null,
       key: TileKey,
       x: number,
       y: number,
       w: number,
       h: number,
     ): void => {
-      for (let k = 1; k <= key.z; k++) {
-        const at = { z: key.z - k, tx: key.tx >> k, ty: key.ty >> k };
-        for (const c of caches) {
-          const parent = c.get(at);
-          if (!parent) continue;
-          const part = TILE_SIZE / 2 ** k;
-          const sx = (key.tx & (2 ** k - 1)) * part;
-          const sy = (key.ty & (2 ** k - 1)) * part;
-          ctx.drawImage(parent, sx, sy, part, part, x, y, w, h);
-          return;
-        }
-      }
+      if (!pick || pick.tile === blank) return;
+      const k = pick.up;
+      const part = TILE_SIZE / 2 ** k;
+      const sx = (key.tx & (2 ** k - 1)) * part;
+      const sy = (key.ty & (2 ** k - 1)) * part;
+      ctx!.drawImage(pick.tile, sx, sy, part, part, x, y, w, h);
     };
 
     function frame(): void {
       raf = 0;
       if (disposed || !camera) return;
+      const frameStart = performance.now();
       if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
         resetTiles();
@@ -170,8 +176,7 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
       if (props.current.drawOverlay !== lastOverlay) {
         lastOverlay = props.current.drawOverlay;
         // The tiles drawn so far stand in for the new ones; older stand-ins give way to them.
-        for (const [k, tile] of overlayCache.entries()) previousOverlay.set(k, tile);
-        overlayCache.clear();
+        retireTiles(overlayCache, previousOverlay);
         overlayFailed.clear();
       }
       const { dpr } = vp;
@@ -185,32 +190,24 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
       // Render missing tiles, those nearest the centre of the view first, within the budget.
       const isMissing = (t: TileKey): boolean =>
         !failed.has(keyOf(t)) && cache.get(t) === undefined;
-      const missing = tiles.filter(isMissing);
-      if (missing.length > 0) {
-        const size = tileSizeKm(missing[0]!.z, world);
-        const dist = (t: TileKey): number =>
-          Math.hypot((t.tx + 0.5) * size - c.centerX, (t.ty + 0.5) * size - c.centerY);
-        missing.sort((a, b) => dist(a) - dist(b));
-      }
+      const missing = nearestFirst(tiles.filter(isMissing), world, c.centerX, c.centerY);
       // The pinned coarse levels come after the visible tiles, once, within the same budget.
       const coarse = pinnedTiles();
       renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
-      // The overlay is drawn after the base, with a budget of its own.
+      // The overlay is drawn after the base, with what is left of the frame's budget (at least
+      // one tile, so it always moves on).
       const hasOverlay = props.current.drawOverlay !== undefined;
       const overlayMissing = (t: TileKey): boolean =>
         hasOverlay && !overlayFailed.has(keyOf(t)) && overlayCache.get(t) === undefined;
       if (hasOverlay) {
         overlayCache.setCapacity(cacheCapacityFor(tiles.length));
         previousOverlay.setCapacity(cacheCapacityFor(tiles.length));
-        const wanted = tiles.filter(overlayMissing);
-        if (wanted.length > 0) {
-          const size = tileSizeKm(wanted[0]!.z, world);
-          const dist = (t: TileKey): number =>
-            Math.hypot((t.tx + 0.5) * size - c.centerX, (t.ty + 0.5) * size - c.centerY);
-          wanted.sort((a, b) => dist(a) - dist(b));
-        }
-        renderTiles([...wanted, ...coarse], overlayCache, overlayFailed, overlayRenderer);
+        const wanted = nearestFirst(tiles.filter(overlayMissing), world, c.centerX, c.centerY);
+        renderTiles([...wanted, ...coarse], overlayCache, overlayFailed, {
+          ...overlayRenderer,
+          budgetMs: Math.max(0, FRAME_BUDGET_MS - (performance.now() - frameStart)),
+        });
       }
 
       let pending = coarse.some(isMissing) || (hasOverlay && coarse.some(overlayMissing));
@@ -223,26 +220,16 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
         const y0 = Math.floor(a.sy * dpr);
         const x1 = Math.ceil(b.sx * dpr);
         const y1 = Math.ceil(b.sy * dpr);
-        const tile = cache.get(key);
-        if (tile) ctx!.drawImage(tile, x0, y0, x1 - x0, y1 - y0);
-        else {
-          // A tile that failed is not waited for: the coarser tile stands in for it.
-          if (!failed.has(keyOf(key))) pending = true;
-          drawFromAncestor([cache], key, x0, y0, x1 - x0, y1 - y0);
-        }
+        // A tile that failed is not waited for: the coarser tile stands in for it.
+        if (cache.get(key) === undefined && !failed.has(keyOf(key))) pending = true;
+        drawPicked(pickTile(key, [cache]), key, x0, y0, x1 - x0, y1 - y0);
         if (!hasOverlay) continue;
-        const over = overlayCache.get(key);
-        if (over) ctx!.drawImage(over, x0, y0, x1 - x0, y1 - y0);
-        else {
-          if (!overlayFailed.has(keyOf(key))) pending = true;
-          // The previous year's tile of the same place, else the nearest coarser one of either year.
-          const stale = previousOverlay.get(key);
-          if (stale) ctx!.drawImage(stale, x0, y0, x1 - x0, y1 - y0);
-          else drawFromAncestor([overlayCache, previousOverlay], key, x0, y0, x1 - x0, y1 - y0);
-        }
+        if (overlayMissing(key)) pending = true;
+        // The overlay tile, else the previous state's, else the nearest coarser one of either.
+        drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
       }
-      // Once every visible overlay tile of the new year is there, the old year's are not needed.
-      if (hasOverlay && !tiles.some(overlayMissing) && !coarse.some(overlayMissing)) {
+      // Once every visible overlay tile of the new state is there, the old state's are not needed.
+      if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {
         previousOverlay.clear();
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.

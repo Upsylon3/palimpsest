@@ -157,7 +157,10 @@ export function cacheCapacityFor(visibleCount: number): number {
 export interface TileRenderer<T> {
   /** A fresh tile and its context; the context is null when the browser gives none. */
   create(): { tile: T; ctx: CanvasRenderingContext2D | null };
-  draw(ctx: CanvasRenderingContext2D, key: TileKey): void;
+  /** Paints the tile; a layer that can come out empty returns false to say so (see `blank`). */
+  draw(ctx: CanvasRenderingContext2D, key: TileKey): void | boolean;
+  /** When `draw` returns false this shared tile is cached instead of the fresh one, which is dropped. */
+  blank?: T;
   now(): number;
   budgetMs: number;
   /** Called once for each tile key that failed. */
@@ -183,12 +186,69 @@ export function renderTiles<T>(
     const { tile, ctx } = renderer.create();
     try {
       if (!ctx) throw new Error("no 2D context for the tile");
-      renderer.draw(ctx, key);
-      cache.set(key, tile);
+      const drew = renderer.draw(ctx, key);
+      cache.set(key, drew === false && renderer.blank !== undefined ? renderer.blank : tile);
     } catch (error) {
       failed.add(id);
       renderer.report(key, error);
     }
     if (renderer.now() - start >= renderer.budgetMs) break;
   }
+}
+
+/** The tiles ordered by distance of their centre from (x, y), km: those nearest the view's centre first. */
+export function nearestFirst(
+  tiles: readonly TileKey[],
+  world: WorldSize,
+  x: number,
+  y: number,
+): TileKey[] {
+  if (tiles.length === 0) return [];
+  const size = tileSizeKm(tiles[0]!.z, world);
+  const dist = (t: TileKey): number => Math.hypot((t.tx + 0.5) * size - x, (t.ty + 0.5) * size - y);
+  return [...tiles].sort((a, b) => dist(a) - dist(b));
+}
+
+/** What to draw in the place of a tile: a cached tile and how many levels up it is (0 = the tile itself). */
+export interface TilePick<T> {
+  tile: T;
+  up: number;
+}
+
+/**
+ * Chooses the tile to draw for `key` from caches listed best first (for the overlay: the current
+ * state's, then the previous state's). The tile itself wins, from the first cache that has it; if
+ * none does, the nearest coarser tile (its part scaled up) from the first cache that has one.
+ * Null when there is nothing to draw.
+ */
+export function pickTile<T>(
+  key: TileKey,
+  caches: ReadonlyArray<{ get(k: TileKey): T | undefined }>,
+): TilePick<T> | null {
+  for (let up = 0; up <= key.z; up++) {
+    const at = { z: key.z - up, tx: key.tx >> up, ty: key.ty >> up };
+    for (const c of caches) {
+      const tile = c.get(at);
+      if (tile !== undefined) return { tile, up };
+    }
+  }
+  return null;
+}
+
+/**
+ * A layer's state changed: every tile of `current` moves to `previous` (newer over older), so the
+ * old picture stands in until the new tiles are drawn, even across several changes in a row.
+ */
+export function retireTiles<T>(current: TileCache<T>, previous: TileCache<T>): void {
+  for (const [k, tile] of current.entries()) previous.set(k, tile);
+  current.clear();
+}
+
+/** True when every key is cached or has failed: nothing is waited for, so the previous state can go. */
+export function allSettled<T>(
+  keys: readonly TileKey[],
+  cache: TileCache<T>,
+  failed: ReadonlySet<string>,
+): boolean {
+  return keys.every((k) => failed.has(keyOf(k)) || cache.get(k) !== undefined);
 }

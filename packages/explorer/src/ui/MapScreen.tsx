@@ -7,10 +7,23 @@ import type { Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
-import type { TileKey } from "../map/tiles.js";
+import { tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
 import { installTestHook } from "../test-hook.js";
 import { Compass } from "./Compass.js";
 import { cellFigures, scaleBar } from "./map-info.js";
+
+/** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
+function timeTile(draw: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean, key: TileKey) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  const t0 = performance.now();
+  draw(ctx, key);
+  // Reading a pixel back makes the browser finish the drawing, so the time is the real one.
+  ctx.getImageData(0, 0, 1, 1);
+  return performance.now() - t0;
+}
 
 interface Props {
   world: World;
@@ -35,7 +48,7 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
   const state = useMemo(() => stateAt(world.society.history, year), [world, year]);
   const drawOverlay = useMemo(
     () =>
-      (ctx: CanvasRenderingContext2D, key: TileKey): void =>
+      (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
         renderOverlayTile(ctx, overlay, world, state, key),
     [overlay, world, state],
   );
@@ -47,16 +60,21 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         years,
         year: () => latest.current.year,
         setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
-        timeOverlayTile: (z, tx, ty) => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 256;
-          canvas.height = 256;
-          const ctx = canvas.getContext("2d")!;
-          const t0 = performance.now();
-          latest.current.drawOverlay(ctx, { z, tx, ty });
-          // Reading a pixel back makes the browser finish the drawing, so the time is the real one.
-          ctx.getImageData(0, 0, 1, 1);
-          return performance.now() - t0;
+        timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
+        timeFitOverlayTiles: () => {
+          const box = document.querySelector(".map-canvas")!;
+          const dpr = window.devicePixelRatio || 1;
+          const fit = Math.min(box.clientWidth / size.width, box.clientHeight / size.height);
+          const z = tileLevel(fit, dpr, size);
+          const n = 2 ** z;
+          const km = tileSizeKm(z, size);
+          const times: number[] = [];
+          for (let ty = 0; ty < Math.min(n, Math.ceil(size.height / km)); ty++) {
+            for (let tx = 0; tx < Math.min(n, Math.ceil(size.width / km)); tx++) {
+              times.push(timeTile(latest.current.drawOverlay, { z, tx, ty }));
+            }
+          }
+          return times;
         },
       }),
     [years],
