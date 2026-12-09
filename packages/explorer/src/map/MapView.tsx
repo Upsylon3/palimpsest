@@ -29,6 +29,12 @@ export interface MapViewProps {
   world: { width: number; height: number };
   /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas. */
   drawTile: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
+  /**
+   * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
+   * function means a new state of that layer, such as another year: its tiles are drawn again
+   * while the previous ones stay on screen until the new ones are ready.
+   */
+  drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   onCameraChange?: (c: Camera) => void;
@@ -49,12 +55,14 @@ function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewProps) {
+export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange }: MapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ drawTile, onHover, onCameraChange });
-  props.current = { drawTile, onHover, onCameraChange };
+  const props = useRef({ drawTile, drawOverlay, onHover, onCameraChange });
+  props.current = { drawTile, drawOverlay, onHover, onCameraChange };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
+  // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
+  const requestFrame = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -65,6 +73,13 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
     // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
     const failed = new Set<string>();
+    // The overlay's own tiles, keyed like the base's. When its drawing function changes the tiles
+    // move to `previous` and are drawn in place of the new ones until those are ready, so a change
+    // of year never shows a blank map. `previous` is emptied once the new tiles are all there.
+    const overlayCache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    const previousOverlay = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    const overlayFailed = new Set<string>();
+    let lastOverlay = props.current.drawOverlay;
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
     let raf = 0;
@@ -77,6 +92,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (raf || disposed) return;
       raf = requestAnimationFrame(frame);
     };
+    requestFrame.current = schedule;
 
     // The pointer's last position in the canvas, so the hover follows a camera that moves under it.
     let pointer: { x: number; y: number } | null = null;
@@ -96,6 +112,9 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
     const resetTiles = (): void => {
       cache.clear();
       failed.clear();
+      overlayCache.clear();
+      previousOverlay.clear();
+      overlayFailed.clear();
     };
 
     const tileRenderer: TileRenderer<HTMLCanvasElement> = {
@@ -111,16 +130,33 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
     };
 
-    /** Draws a tile's area from the nearest cached coarser tile, if there is one. */
-    const drawFromAncestor = (key: TileKey, x: number, y: number, w: number, h: number): void => {
+    const overlayRenderer: TileRenderer<HTMLCanvasElement> = {
+      ...tileRenderer,
+      draw: (tctx, key) => props.current.drawOverlay?.(tctx, key),
+      report: (key, error) =>
+        console.error(`Palimpsest: overlay tile ${keyOf(key)} failed to draw`, error),
+    };
+
+    /** Draws a tile's area from the nearest cached coarser tile of the given caches, if there is one. */
+    const drawFromAncestor = (
+      caches: ReadonlyArray<TileCache<HTMLCanvasElement>>,
+      key: TileKey,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ): void => {
       for (let k = 1; k <= key.z; k++) {
-        const parent = cache.get({ z: key.z - k, tx: key.tx >> k, ty: key.ty >> k });
-        if (!parent) continue;
-        const part = TILE_SIZE / 2 ** k;
-        const sx = (key.tx & (2 ** k - 1)) * part;
-        const sy = (key.ty & (2 ** k - 1)) * part;
-        ctx.drawImage(parent, sx, sy, part, part, x, y, w, h);
-        return;
+        const at = { z: key.z - k, tx: key.tx >> k, ty: key.ty >> k };
+        for (const c of caches) {
+          const parent = c.get(at);
+          if (!parent) continue;
+          const part = TILE_SIZE / 2 ** k;
+          const sx = (key.tx & (2 ** k - 1)) * part;
+          const sy = (key.ty & (2 ** k - 1)) * part;
+          ctx.drawImage(parent, sx, sy, part, part, x, y, w, h);
+          return;
+        }
       }
     };
 
@@ -130,6 +166,13 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
         resetTiles();
+      }
+      if (props.current.drawOverlay !== lastOverlay) {
+        lastOverlay = props.current.drawOverlay;
+        // The tiles drawn so far stand in for the new ones; older stand-ins give way to them.
+        for (const [k, tile] of overlayCache.entries()) previousOverlay.set(k, tile);
+        overlayCache.clear();
+        overlayFailed.clear();
       }
       const { dpr } = vp;
       const c = camera;
@@ -153,7 +196,24 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       const coarse = pinnedTiles();
       renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
-      let pending = coarse.some(isMissing);
+      // The overlay is drawn after the base, with a budget of its own.
+      const hasOverlay = props.current.drawOverlay !== undefined;
+      const overlayMissing = (t: TileKey): boolean =>
+        hasOverlay && !overlayFailed.has(keyOf(t)) && overlayCache.get(t) === undefined;
+      if (hasOverlay) {
+        overlayCache.setCapacity(cacheCapacityFor(tiles.length));
+        previousOverlay.setCapacity(cacheCapacityFor(tiles.length));
+        const wanted = tiles.filter(overlayMissing);
+        if (wanted.length > 0) {
+          const size = tileSizeKm(wanted[0]!.z, world);
+          const dist = (t: TileKey): number =>
+            Math.hypot((t.tx + 0.5) * size - c.centerX, (t.ty + 0.5) * size - c.centerY);
+          wanted.sort((a, b) => dist(a) - dist(b));
+        }
+        renderTiles([...wanted, ...coarse], overlayCache, overlayFailed, overlayRenderer);
+      }
+
+      let pending = coarse.some(isMissing) || (hasOverlay && coarse.some(overlayMissing));
       for (const key of tiles) {
         const size = tileSizeKm(key.z, world);
         const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
@@ -168,8 +228,22 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
         else {
           // A tile that failed is not waited for: the coarser tile stands in for it.
           if (!failed.has(keyOf(key))) pending = true;
-          drawFromAncestor(key, x0, y0, x1 - x0, y1 - y0);
+          drawFromAncestor([cache], key, x0, y0, x1 - x0, y1 - y0);
         }
+        if (!hasOverlay) continue;
+        const over = overlayCache.get(key);
+        if (over) ctx!.drawImage(over, x0, y0, x1 - x0, y1 - y0);
+        else {
+          if (!overlayFailed.has(keyOf(key))) pending = true;
+          // The previous year's tile of the same place, else the nearest coarser one of either year.
+          const stale = previousOverlay.get(key);
+          if (stale) ctx!.drawImage(stale, x0, y0, x1 - x0, y1 - y0);
+          else drawFromAncestor([overlayCache, previousOverlay], key, x0, y0, x1 - x0, y1 - y0);
+        }
+      }
+      // Once every visible overlay tile of the new year is there, the old year's are not needed.
+      if (hasOverlay && !tiles.some(overlayMissing) && !coarse.some(overlayMissing)) {
+        previousOverlay.clear();
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
@@ -322,6 +396,7 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);
       zoomCentre.current = () => {};
+      requestFrame.current = () => {};
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", endDrag);
@@ -333,6 +408,9 @@ export function MapView({ world, drawTile, onHover, onCameraChange }: MapViewPro
       resetTiles();
     };
   }, [world]);
+
+  // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
+  useEffect(() => requestFrame.current(), [drawTile, drawOverlay]);
 
   return (
     <>

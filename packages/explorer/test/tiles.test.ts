@@ -125,6 +125,21 @@ describe("TileCache", () => {
     expect(cache.get(k(3))).toBe("3");
     expect(cache.get(k(0))).toBe("0");
   });
+
+  it("lists every tile with its key, least recently used first, without counting as a use", () => {
+    const cache = new TileCache<string>(3);
+    cache.set({ z: 2, tx: 3, ty: 1 }, "a");
+    cache.set({ z: 0, tx: 0, ty: 0 }, "b");
+    cache.set({ z: 5, tx: 17, ty: 30 }, "c");
+    expect([...cache.entries()]).toEqual([
+      [{ z: 2, tx: 3, ty: 1 }, "a"],
+      [{ z: 0, tx: 0, ty: 0 }, "b"],
+      [{ z: 5, tx: 17, ty: 30 }, "c"],
+    ]);
+    // Listing did not refresh "a": it is still the first to go.
+    cache.set({ z: 1, tx: 1, ty: 1 }, "d");
+    expect(cache.get({ z: 2, tx: 3, ty: 1 })).toBeUndefined();
+  });
 });
 
 describe("cache capacity rule", () => {

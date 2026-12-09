@@ -1,5 +1,6 @@
 import type { WorldSettingsInput, World } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { WorldIndex } from "./index-build.js";
 import type { FromWorker, PreviewRaster, StageProgress, ToWorker } from "./protocol.js";
 
@@ -13,6 +14,7 @@ export class GenerationCancelled extends Error {
 export interface GenerationResult {
   world: World;
   scene: AtlasScene;
+  overlay: OverlayScene;
   index: WorldIndex;
 }
 
@@ -69,7 +71,14 @@ export function startGeneration(
         if (message.preview) onProgress(message.event, message.preview);
         else onProgress(message.event);
       } else if (message.type === "done") {
-        finish(() => resolve({ world: message.world, scene: message.scene, index: message.index }));
+        finish(() =>
+          resolve({
+            world: message.world,
+            scene: message.scene,
+            overlay: message.overlay,
+            index: message.index,
+          }),
+        );
       } else {
         finish(() => reject(new Error(message.message)));
       }

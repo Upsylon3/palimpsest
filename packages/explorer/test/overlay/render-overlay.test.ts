@@ -1,0 +1,310 @@
+import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { beforeAll, describe, expect, it } from "vitest";
+import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { TINTS, renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
+import {
+  RUIN_LEVEL,
+  THIN_PX,
+  TOWN_LEVEL,
+  VILLAGE_LEVEL,
+  chooseSymbols,
+} from "../../src/map/overlay/symbols.js";
+import { TILE_SIZE, baseScale, tileSizeKm, type TileKey } from "../../src/map/tiles.js";
+import { fitCamera } from "../../src/map/camera.js";
+import { visibleTiles } from "../../src/map/tiles.js";
+
+interface Op {
+  name: string;
+  args: unknown[];
+  fillStyle: unknown;
+  strokeStyle: unknown;
+  globalAlpha: unknown;
+  lineWidth: unknown;
+}
+
+/** A 2D context that only records what is called on it, with the style in force at the time. */
+function recorder(): { ctx: CanvasRenderingContext2D; ops: Op[] } {
+  const ops: Op[] = [];
+  const props: Record<string, unknown> = {
+    fillStyle: "#000",
+    strokeStyle: "#000",
+    globalAlpha: 1,
+    lineWidth: 1,
+  };
+  const ctx = new Proxy(
+    {},
+    {
+      get(_t, name: string) {
+        if (name in props) return props[name];
+        return (...args: unknown[]) => {
+          ops.push({
+            name,
+            args,
+            fillStyle: props.fillStyle,
+            strokeStyle: props.strokeStyle,
+            globalAlpha: props.globalAlpha,
+            lineWidth: props.lineWidth,
+          });
+        };
+      },
+      set(_t, name: string, value: unknown) {
+        props[name] = value;
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+  return { ctx, ops };
+}
+
+function allTiles(world: World, z: number): TileKey[] {
+  const n = 2 ** z;
+  const keys: TileKey[] = [];
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) keys.push({ z, tx, ty });
+  void world;
+  return keys;
+}
+
+function sweep(world: World, scene: OverlayScene, state: YearState, z: number): Op[] {
+  const all: Op[] = [];
+  for (const key of allTiles(world, z)) {
+    const { ctx, ops } = recorder();
+    renderOverlayTile(ctx, scene, world, state, key);
+    all.push(...ops);
+  }
+  return all;
+}
+
+const isTintFill = (o: Op): boolean => o.name === "fill" && TINTS.includes(o.fillStyle as string);
+/** The inked dotted realm borders: a stroke 1.2 px wide at 0.85 strength (a symbol's is at full strength). */
+const isRealmBorder = (o: Op): boolean =>
+  o.name === "stroke" && o.lineWidth === 1.2 && o.globalAlpha === 0.85;
+
+describe("renderOverlayTile", () => {
+  let world: World;
+  let scene: OverlayScene;
+  let present: YearState;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "tiny" });
+    scene = buildOverlayScene(world);
+    present = stateAt(world.society.history, world.society.history.years);
+  });
+
+  it("draws no realm before there is one (year 0)", () => {
+    const ops = sweep(world, scene, stateAt(world.society.history, 0), 3);
+    expect(ops.filter(isTintFill)).toHaveLength(0);
+    expect(ops.filter(isRealmBorder)).toHaveLength(0);
+  });
+
+  it("draws tint bands and ink borders for the realms alive at the present, in their tints only", () => {
+    const ops = sweep(world, scene, present, 3);
+    const tints = new Set(ops.filter(isTintFill).map((o) => o.fillStyle));
+    expect(tints.size).toBeGreaterThan(0);
+    const alive = new Set<string>();
+    present.realmAlive.forEach((a, r) => {
+      if (a === 1) alive.add(TINTS[scene.realmTint[r]!]!);
+    });
+    for (const t of tints) expect(alive.has(t as string)).toBe(true);
+    expect(ops.filter(isRealmBorder).length).toBeGreaterThan(0);
+  });
+
+  it("draws only the realm that is alive: one realm, one tint; a dead owner, nothing", () => {
+    const owners = new Map<number, number>();
+    present.provinceOwner.forEach((r) => {
+      if (r >= 0) owners.set(r, (owners.get(r) ?? 0) + 1);
+    });
+    const [realm] = [...owners.entries()].sort((a, b) => b[1] - a[1])[0]!;
+    const only: YearState = {
+      ...present,
+      provinceOwner: present.provinceOwner.map((r) => (r === realm ? r : -1)),
+      realmAlive: present.realmAlive.map((_, r) => (r === realm ? 1 : 0)),
+    };
+    const ops = sweep(world, scene, only, 3);
+    const tints = new Set(ops.filter(isTintFill).map((o) => o.fillStyle));
+    expect(tints).toEqual(new Set([TINTS[scene.realmTint[realm]!]]));
+    expect(ops.filter(isRealmBorder).length).toBeGreaterThan(0);
+
+    const dead: YearState = { ...only, realmAlive: only.realmAlive.map(() => 0) };
+    const none = sweep(world, scene, dead, 3);
+    expect(none.filter(isTintFill)).toHaveLength(0);
+    expect(none.filter(isRealmBorder)).toHaveLength(0);
+  });
+
+  it("draws exactly the chosen symbols of each tile, at their places", () => {
+    const z = 3;
+    const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
+    const scale = baseScale(dims) * 2 ** z;
+    const km = tileSizeKm(z, dims);
+    const wanted = chooseSymbols(
+      world.society.history.settlements,
+      scene.settlementXY,
+      present,
+      z,
+      scale,
+    );
+    expect(wanted.length).toBeGreaterThan(0);
+    const drawn = new Set<number>();
+    for (const key of allTiles(world, z)) {
+      const { ctx, ops } = recorder();
+      renderOverlayTile(ctx, scene, world, present, key);
+      for (const o of ops) {
+        if (o.name !== "translate") continue;
+        const x = (o.args[0] as number) / scale + key.tx * km;
+        const y = (o.args[1] as number) / scale + key.ty * km;
+        const hit = wanted.find((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.y - y) < 0.01);
+        expect(hit, `a symbol at ${x},${y} that was not chosen`).toBeDefined();
+        drawn.add(hit!.id);
+      }
+    }
+    expect(drawn).toEqual(new Set(wanted.map((s) => s.id)));
+  });
+});
+
+describe("chooseSymbols", () => {
+  let world: World;
+  let scene: OverlayScene;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "tiny" });
+    scene = buildOverlayScene(world);
+  });
+  const scaleOf = (z: number): number =>
+    baseScale({ width: world.geography.mesh.width, height: world.geography.mesh.height }) * 2 ** z;
+  const choose = (year: number, z: number) =>
+    chooseSymbols(
+      world.society.history.settlements,
+      scene.settlementXY,
+      stateAt(world.society.history, year),
+      z,
+      scaleOf(z),
+    );
+
+  it("shows only settlements that stand, and ruins only after they were abandoned", () => {
+    const h = world.society.history;
+    const state = stateAt(h, h.years);
+    for (const s of choose(h.years, 11)) {
+      expect(state.settlementAlive[s.id]).toBe(1);
+      expect(s.kind).not.toBe("ruin");
+    }
+    // None of a tiny world's settlements is abandoned in 400 years, so the ruins are tried on a
+    // few made-up ones: founded in 10, 20 and 30, the first two abandoned in 50 and 60.
+    const made = [
+      { founded: 10, abandoned: 50 },
+      { founded: 20, abandoned: 60 },
+      { founded: 30, abandoned: -1 },
+    ].map((r, id) => ({ id, nameId: id, province: 0, cell: 0, people: 0, ...r }));
+    const xy = Float32Array.from([100, 100, 300, 100, 500, 100]);
+    const at = (year: number) => {
+      const alive = Uint8Array.from(
+        made.map((m) => (m.founded <= year && (m.abandoned < 0 || m.abandoned > year) ? 1 : 0)),
+      );
+      return {
+        year,
+        settlementAlive: alive,
+        settlementRole: Uint8Array.from([1, 0, 2]),
+        settlementPopulation: Float32Array.from([300, 100, 2000]),
+        realmAlive: new Uint8Array(0),
+        realmCapital: new Int32Array(0),
+      } as unknown as YearState;
+    };
+    const kinds = (year: number, z: number): Record<number, string> =>
+      Object.fromEntries(chooseSymbols(made, xy, at(year), z, 50).map((s) => [s.id, s.kind]));
+    expect(kinds(9, 11)).toEqual({});
+    expect(kinds(10, 11)).toEqual({ 0: "town" });
+    expect(kinds(49, 11)).toEqual({ 0: "town", 1: "village", 2: "city" });
+    expect(kinds(50, 11)).toEqual({ 0: "ruin", 1: "village", 2: "city" });
+    expect(kinds(60, 11)).toEqual({ 0: "ruin", 1: "ruin", 2: "city" });
+    expect(kinds(400, 11)).toEqual({ 0: "ruin", 1: "ruin", 2: "city" });
+    // Ruins appear from level 3, not before.
+    expect(kinds(60, RUIN_LEVEL - 1)).toEqual({ 2: "city" });
+    expect(kinds(60, RUIN_LEVEL)).toEqual({ 0: "ruin", 1: "ruin", 2: "city" });
+  });
+
+  it("shows cities always, towns from level 2 and villages from level 4", () => {
+    const h = world.society.history;
+    const kinds = (z: number): Set<string> => new Set(choose(h.years, z).map((s) => s.kind));
+    expect(kinds(0).has("town")).toBe(false);
+    expect(kinds(0).has("village")).toBe(false);
+    expect(TOWN_LEVEL).toBe(2);
+    expect(RUIN_LEVEL).toBe(3);
+    expect(VILLAGE_LEVEL).toBe(4);
+    expect(kinds(TOWN_LEVEL).has("village")).toBe(false);
+    expect(kinds(TOWN_LEVEL).has("town")).toBe(true);
+    expect(kinds(VILLAGE_LEVEL).has("village")).toBe(true);
+    for (let z = 0; z <= 5; z++) {
+      for (const s of choose(h.years, z)) {
+        if (s.kind === "town") expect(z).toBeGreaterThanOrEqual(TOWN_LEVEL);
+        if (s.kind === "village") expect(z).toBeGreaterThanOrEqual(VILLAGE_LEVEL);
+      }
+    }
+  });
+
+  it("keeps one symbol per 24 x 24 px, the more populous winning, at every level", () => {
+    const h = world.society.history;
+    const state = stateAt(h, h.years);
+    for (let z = 0; z <= 6; z++) {
+      const scale = scaleOf(z);
+      const out = choose(h.years, z);
+      for (let i = 0; i < out.length; i++) {
+        for (let j = i + 1; j < out.length; j++) {
+          const dx = Math.abs(out[i]!.x - out[j]!.x) * scale;
+          const dy = Math.abs(out[i]!.y - out[j]!.y) * scale;
+          expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(THIN_PX);
+        }
+      }
+      // A living settlement of an allowed kind that was dropped has a chosen neighbour within
+      // 24 px that is at least as populous.
+      const chosen = new Map(out.map((s) => [s.id, s]));
+      h.settlements.forEach((_s, id) => {
+        if (state.settlementAlive[id] !== 1 || chosen.has(id)) return;
+        const role = state.settlementRole[id]!;
+        if (role === 0 && z < VILLAGE_LEVEL) return;
+        if (role === 1 && z < TOWN_LEVEL) return;
+        const x = scene.settlementXY[2 * id]!;
+        const y = scene.settlementXY[2 * id + 1]!;
+        const winner = out.find(
+          (o) =>
+            Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) * scale < THIN_PX &&
+            (o.kind === "ruin" ? 0 : state.settlementPopulation[o.id]!) >=
+              state.settlementPopulation[id]!,
+        );
+        expect(winner, `settlement ${id} at level ${z}`).toBeDefined();
+      });
+    }
+  });
+
+  it("marks the capital of every living realm that is shown", () => {
+    const h = world.society.history;
+    const state = stateAt(h, h.years);
+    const out = choose(h.years, 11);
+    const capitals = new Set(out.filter((s) => s.capital).map((s) => s.id));
+    state.realmAlive.forEach((alive, r) => {
+      if (alive === 1) expect(capitals.has(state.realmCapital[r]!), `realm ${r}`).toBe(true);
+    });
+    for (const id of capitals) expect(state.settlementAlive[id]).toBe(1);
+  });
+});
+
+describe("the overlay tile budget on a standard world", () => {
+  it("renders every tile at the fit zoom of a 1280 x 800 window in at most 16 ms", () => {
+    const world = generateWorld({ seed: "palimpsest", size: "standard" });
+    const scene = buildOverlayScene(world);
+    const state = stateAt(world.society.history, world.society.history.years);
+    const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
+    const vp = { widthCss: 1280, heightCss: 800, dpr: 1 };
+    const tiles = visibleTiles(fitCamera(dims, vp), vp, dims);
+    expect(tiles.length).toBeGreaterThan(3);
+    let worst = 0;
+    for (const key of tiles) {
+      // Best of three, so a busy machine does not fail a tile that is fast.
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const { ctx } = recorder();
+        const t0 = performance.now();
+        renderOverlayTile(ctx, scene, world, state, key);
+        best = Math.min(best, performance.now() - t0);
+      }
+      worst = Math.max(worst, best);
+    }
+    expect(TILE_SIZE).toBe(256);
+    expect(worst).toBeLessThanOrEqual(16);
+  }, 120_000);
+});

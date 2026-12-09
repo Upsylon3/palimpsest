@@ -1,5 +1,6 @@
 import type { ProgressEvent, World, WorldSettingsInput } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { WorldIndex } from "./index-build.js";
 
 /**
@@ -19,5 +20,12 @@ export type ToWorker = { type: "generate"; runId: number; input: WorldSettingsIn
 
 export type FromWorker =
   | { type: "progress"; runId: number; event: StageProgress; preview?: PreviewRaster }
-  | { type: "done"; runId: number; world: World; scene: AtlasScene; index: WorldIndex }
+  | {
+      type: "done";
+      runId: number;
+      world: World;
+      scene: AtlasScene;
+      overlay: OverlayScene;
+      index: WorldIndex;
+    }
   | { type: "error"; runId: number; message: string };

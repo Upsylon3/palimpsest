@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// The map screen's test hook (src/test-hook.ts), which the e2e build installs.
+declare global {
+  interface Window {
+    __palimpsest?: { years: number; year(): number; setYear(year: number): void };
+  }
+}
+
 const LAND = [239, 228, 198];
 const SEA = [224, 212, 182];
 const TOLERANCE = 12;
@@ -280,4 +287,68 @@ test("cancel returns to the start screen and a second run then completes", async
     await expect(map(page)).toHaveCount(1);
     await expect(page.getByRole("list", { name: "Stages" })).toHaveCount(0);
   }
+});
+
+/**
+ * Stores a copy of the map canvas under `name` once it has stopped changing (the same pixels for
+ * eight frames running), so the test never races the tile renderer.
+ */
+async function settledSnapshot(page: Page, name: string): Promise<void> {
+  await map(page).evaluate(async (canvas: HTMLCanvasElement, key: string) => {
+    const ctx = canvas.getContext("2d")!;
+    const read = (): Uint8ClampedArray =>
+      ctx.getImageData(0, 0, canvas.width, canvas.height).data.slice();
+    const same = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => {
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    };
+    const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
+    let last = read();
+    for (let stable = 0; stable < 8;) {
+      await frame();
+      const now = read();
+      stable = same(last, now) ? stable + 1 : 0;
+      last = now;
+    }
+    const w = window as unknown as { __snaps?: Record<string, Uint8ClampedArray> };
+    (w.__snaps ??= {})[key] = last;
+  }, name);
+}
+
+/** How many pixels differ between two stored snapshots. */
+function pixelsDiffering(page: Page, a: string, b: string): Promise<number> {
+  return page.evaluate(
+    ([x, y]) => {
+      const s = (window as unknown as { __snaps: Record<string, Uint8ClampedArray> }).__snaps;
+      let n = 0;
+      for (let i = 0; i < s[x!]!.length; i += 4) {
+        if (s[x!]![i] !== s[y!]![i] || s[x!]![i + 1] !== s[y!]![i + 1]) n++;
+      }
+      return n;
+    },
+    [a, b] as const,
+  );
+}
+
+test("the political layer follows the year: bare at year 0, drawn at the present", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-overlay");
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  const years = await page.evaluate(() => window.__palimpsest!.years);
+  expect(years).toBe(400);
+  expect(await page.evaluate(() => window.__palimpsest!.year())).toBe(years);
+
+  await settledSnapshot(page, "present");
+  await page.evaluate(() => window.__palimpsest!.setYear(0));
+  expect(await page.evaluate(() => window.__palimpsest!.year())).toBe(0);
+  await settledSnapshot(page, "dawn");
+  // Realm borders, tints and the settlements of 400 years change plenty of pixels.
+  expect(await pixelsDiffering(page, "present", "dawn")).toBeGreaterThan(300);
+
+  // Back to the present: the same picture as before, nothing left over from year 0.
+  await page.evaluate(() => window.__palimpsest!.setYear(9999));
+  expect(await page.evaluate(() => window.__palimpsest!.year())).toBe(years);
+  await settledSnapshot(page, "again");
+  expect(await pixelsDiffering(page, "present", "again")).toBe(0);
 });

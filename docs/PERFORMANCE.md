@@ -118,3 +118,19 @@ The finished world now carries a society and the worker builds a `WorldIndex` (`
 | Time to build the index | 1.1 to 2.1 ms | 3.9 to 6.7 ms |
 
 The index adds 0.25% (standard) and 0.16% (deep) to the payload and a few milliseconds to the wait. The ticker costs nothing measurable: standard worlds took 1.3 s and 2.3 s with progress reporting and 1.4 s and 2.6 s without it, deep worlds 8.3 s and 8.1 s with and 8.3 s and 8.1 s without, within the noise of the machine.
+
+## The political overlay (0.2.0)
+
+Seed `palimpsest`, standard, the present (year 1 500: 20 realms, 1 447 settlements alive, 7 ever abandoned). The target is an overlay tile in 16 ms at standard fit.
+
+**Overlay tile time.** Measured in Chromium (Playwright's, headless) on the machine above with the test hook's `timeOverlayTile(z, tx, ty)`, which draws one tile into a scratch canvas and then reads a pixel back, so the browser has finished rasterising. It draws every tile of the map's fit level (all of them, including the empty ones), three runs per window; the first draw of each tile is listed, then the best of five draws of each.
+
+| Window (fit level)          | Tiles per run | First draw, median / p95 / max | Best of five, max |
+| --------------------------- | ------------- | ------------------------------ | ----------------- |
+| 1280 x 800, dpr 1 (level 3) | 48            | 0.3 / 5.6 / 8.0 ms             | 7.0 ms            |
+| 1280 x 800, dpr 2 (level 4) | 176           | 0.2 / 3.3 / 25.3 ms            | 4.6 ms            |
+| 800 x 600, dpr 1 (level 2)  | 12            | 1.4 / 11.8 / 11.9 ms           | 11.8 ms           |
+
+The busiest tile is a coast crowded with borders and settlements: 8 to 12 ms at dpr 1, up to 6 ms at dpr 2 (its tiles are smaller). All are inside 16 ms. The 25 ms at dpr 2 was one tile in one of eight runs and did not come back in four more (a garbage collection or a raster warm-up); no tile was slow twice. The cost is the lines and symbols inside the tile (a tile takes the border stretches within 20 px of it, with vertices closer than 0.6 px dropped, and the symbols thinned per level and cached per year), so it does not grow with the world's size. `renderOverlayTile` against a recording context (the geometry and path building without the raster) takes under 1 ms per tile (best of three, 48 tiles at 1280 x 800), and the test suite asserts the 16 ms budget on it.
+
+**Scene.** `buildOverlayScene` takes 42 ms (`palimpsest`), 76 ms (`a`) and 57 to 80 ms (`perf-1`, `b`, `c`) on a standard world, 5 ms on a tiny one, and adds 0.8 to 1.1 MB (about 1 150 to 1 580 buffers, one per chain) to the `done` payload, under 3 % of its 35 MB. The tint colouring found no conflict on any of those seeds.

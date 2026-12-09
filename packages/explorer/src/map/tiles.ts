@@ -132,6 +132,14 @@ export class TileCache<T> {
     }
   }
 
+  /** Every cached tile with its key, least recently used first; reading them does not count as a use. */
+  *entries(): IterableIterator<[TileKey, T]> {
+    for (const [id, v] of this.map) {
+      const [z, tx, ty] = id.split("/").map(Number) as [number, number, number];
+      yield [{ z, tx, ty }, v];
+    }
+  }
+
   clear(): void {
     this.map.clear();
     this.pinned = 0;

@@ -1,0 +1,326 @@
+import type { World, YearState } from "@palimpsest/core";
+import { INK } from "../atlas/palette.js";
+import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
+import type { OverlayScene } from "./overlay-scene.js";
+import {
+  BAND_ALPHA,
+  BAND_STEPS,
+  OVERLAY_MARGIN,
+  PROVINCE_BORDER_ALPHA,
+  PROVINCE_BORDER_DASH,
+  PROVINCE_BORDER_LEVEL,
+  PROVINCE_BORDER_WIDTH,
+  REALM_BORDER_ALPHA,
+  REALM_BORDER_DASH,
+  REALM_BORDER_WIDTH,
+  TINTS,
+} from "./palette.js";
+import { chooseSymbols, drawSymbol, type PlacedSymbol } from "./symbols.js";
+
+export { TINTS };
+
+interface Frame {
+  left: number;
+  top: number;
+  scale: number; // device px per km
+  size: number; // tile px
+}
+
+/** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
+function ownerOf(state: YearState, province: number): number {
+  const r = state.provinceOwner[province]!;
+  return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
+}
+
+/** A stretch of a chain near the tile: vertices `from..to` inclusive, `arc` px along the chain at `from`. */
+interface Run {
+  from: number;
+  to: number;
+  arc: number;
+}
+
+/** The runs of consecutive segments that come within `margin` px of the tile. */
+function runsOf(points: Float32Array, f: Frame, margin: number): Run[] {
+  const n = points.length / 2;
+  const runs: Run[] = [];
+  const lo = -margin;
+  const hi = f.size + margin;
+  let open = -1;
+  let openArc = 0;
+  let arc = 0;
+  let x0 = (points[0]! - f.left) * f.scale;
+  let y0 = (points[1]! - f.top) * f.scale;
+  for (let i = 0; i < n - 1; i++) {
+    const x1 = (points[2 * i + 2]! - f.left) * f.scale;
+    const y1 = (points[2 * i + 3]! - f.top) * f.scale;
+    const inside = !(
+      (x0 < lo && x1 < lo) ||
+      (x0 > hi && x1 > hi) ||
+      (y0 < lo && y1 < lo) ||
+      (y0 > hi && y1 > hi)
+    );
+    if (inside) {
+      if (open < 0) {
+        open = i;
+        openArc = arc;
+      }
+    } else if (open >= 0) {
+      runs.push({ from: open, to: i, arc: openArc });
+      open = -1;
+    }
+    arc += Math.hypot(x1 - x0, y1 - y0);
+    x0 = x1;
+    y0 = y1;
+  }
+  if (open >= 0) runs.push({ from: open, to: n - 1, arc: openArc });
+  return runs;
+}
+
+/** The run's vertices in tile px, dropping those closer than `minStep` to the last kept; the last always stays. */
+function runPixels(points: Float32Array, run: Run, f: Frame, minStep: number): number[] {
+  const out: number[] = [];
+  const m2 = minStep * minStep;
+  for (let i = run.from; i <= run.to; i++) {
+    const x = (points[2 * i]! - f.left) * f.scale;
+    const y = (points[2 * i + 1]! - f.top) * f.scale;
+    const last = i === run.to;
+    if (out.length === 0) {
+      out.push(x, y);
+    } else if (last || (x - out[out.length - 2]!) ** 2 + (y - out[out.length - 1]!) ** 2 >= m2) {
+      if (last && out.length > 2) {
+        const dx = x - out[out.length - 2]!;
+        const dy = y - out[out.length - 1]!;
+        // A last vertex on top of the previous one replaces it instead of doubling it.
+        if (dx * dx + dy * dy < 1e-6) {
+          out[out.length - 2] = x;
+          out[out.length - 1] = y;
+          continue;
+        }
+      }
+      out.push(x, y);
+    }
+  }
+  return out;
+}
+
+/** The line of a stretch as a subpath. */
+function addLine(ctx: CanvasRenderingContext2D, pts: readonly number[]): void {
+  ctx.moveTo(pts[0]!, pts[1]!);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
+}
+
+/** A stretch with, per vertex, the offset toward the realm's side for a one-px-wide band (mitred, capped at 2). */
+interface Strip {
+  pts: number[];
+  off: number[];
+  /** +1 when the realm is on the left of the chain, -1 on the right. */
+  side: number;
+}
+
+function stripOf(pts: number[], side: number): Strip | null {
+  const m = pts.length / 2;
+  if (m < 2) return null;
+  // Left unit normal of each segment.
+  const nx = new Array<number>(m - 1);
+  const ny = new Array<number>(m - 1);
+  for (let i = 0; i < m - 1; i++) {
+    const dx = pts[2 * i + 2]! - pts[2 * i]!;
+    const dy = pts[2 * i + 3]! - pts[2 * i + 1]!;
+    const len = Math.hypot(dx, dy) || 1;
+    nx[i] = -dy / len;
+    ny[i] = dx / len;
+  }
+  const off = new Array<number>(2 * m);
+  for (let i = 0; i < m; i++) {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(m - 2, i);
+    let ox = nx[a]! + nx[b]!;
+    let oy = ny[a]! + ny[b]!;
+    const len = Math.hypot(ox, oy);
+    if (len < 1e-6) {
+      ox = nx[b]!;
+      oy = ny[b]!;
+    } else {
+      ox /= len;
+      oy /= len;
+      // Scale so the offset keeps its width along both segments, but never more than twice.
+      const mitre = 1 / Math.max(0.5, ox * nx[b]! + oy * ny[b]!);
+      ox *= mitre;
+      oy *= mitre;
+    }
+    off[2 * i] = ox;
+    off[2 * i + 1] = oy;
+  }
+  return { pts, off, side };
+}
+
+/** The strip between the chain and the chain moved `d` px toward the realm, as one closed subpath. */
+function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
+  const m = s.pts.length / 2;
+  ctx.moveTo(s.pts[0]!, s.pts[1]!);
+  for (let i = 1; i < m; i++) ctx.lineTo(s.pts[2 * i]!, s.pts[2 * i + 1]!);
+  const k = s.side * d;
+  for (let i = m - 1; i >= 0; i--) {
+    ctx.lineTo(s.pts[2 * i]! + k * s.off[2 * i]!, s.pts[2 * i + 1]! + k * s.off[2 * i + 1]!);
+  }
+  ctx.closePath();
+}
+
+/** Symbols per state and level: the same for every tile, so a tile never recomputes them. */
+const symbolCache = new WeakMap<YearState, Map<number, PlacedSymbol[]>>();
+
+function symbolsFor(
+  scene: OverlayScene,
+  world: World,
+  state: YearState,
+  z: number,
+  scale: number,
+): PlacedSymbol[] {
+  let byLevel = symbolCache.get(state);
+  if (!byLevel) {
+    byLevel = new Map();
+    symbolCache.set(state, byLevel);
+  }
+  let list = byLevel.get(z);
+  if (!list) {
+    list = chooseSymbols(world.society.history.settlements, scene.settlementXY, state, z, scale);
+    byLevel.set(z, list);
+  }
+  return list;
+}
+
+/** Strokes dotted lines along the given chains; each stretch carries its distance along the chain, so dots join across tiles. */
+function strokeDotted(
+  ctx: CanvasRenderingContext2D,
+  scene: OverlayScene,
+  ids: readonly number[],
+  f: Frame,
+): void {
+  for (const id of ids) {
+    const points = scene.chains[id]!.points;
+    for (const run of runsOf(points, f, OVERLAY_MARGIN)) {
+      const pts = runPixels(points, run, f, 0.6);
+      if (pts.length < 4) continue;
+      ctx.beginPath();
+      addLine(ctx, pts);
+      ctx.lineDashOffset = run.arc;
+      ctx.stroke();
+    }
+  }
+}
+
+/**
+ * Paints the political layer of one tile into a transparent TILE_SIZE canvas, for the world as
+ * `state` has it: for each living realm a watercolour tint band along its edge (inside the realm
+ * only), the inked dotted borders where realms meet each other or unowned land, faint dotted
+ * province borders inside realms from level 3, and the settlement symbols (villages from level 4,
+ * towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
+ * thinned to one per 24 px. Lengths are in tile px, like the atlas's.
+ */
+export function renderOverlayTile(
+  ctx: CanvasRenderingContext2D,
+  scene: OverlayScene,
+  world: World,
+  state: YearState,
+  key: TileKey,
+): void {
+  const mesh = world.geography.mesh;
+  const dims = { width: mesh.width, height: mesh.height };
+  const km = tileSizeKm(key.z, dims);
+  const f: Frame = {
+    left: key.tx * km,
+    top: key.ty * km,
+    scale: baseScale(dims) * 2 ** key.z,
+    size: TILE_SIZE,
+  };
+  const marginKm = OVERLAY_MARGIN / f.scale;
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+  ctx.globalAlpha = 1;
+  ctx.lineJoin = "round";
+
+  // Sort the chains that reach the tile by what they are in this year.
+  const bands = new Map<number, Array<{ id: number; side: number }>>();
+  const realmBorders: number[] = [];
+  const provinceBorders: number[] = [];
+  const b = scene.chainBounds;
+  for (let id = 0; id < scene.chains.length; id++) {
+    if (
+      (b[4 * id + 2]! - f.left) * f.scale < -OVERLAY_MARGIN ||
+      b[4 * id]! > f.left + km + marginKm ||
+      (b[4 * id + 3]! - f.top) * f.scale < -OVERLAY_MARGIN ||
+      b[4 * id + 1]! > f.top + km + marginKm
+    )
+      continue;
+    const chain = scene.chains[id]!;
+    const ra = ownerOf(state, chain.a);
+    const addBand = (realm: number, side: number): void => {
+      let list = bands.get(realm);
+      if (!list) bands.set(realm, (list = []));
+      list.push({ id, side });
+    };
+    if (chain.b < 0) {
+      if (ra >= 0) addBand(ra, 1);
+      continue;
+    }
+    const rb = ownerOf(state, chain.b);
+    if (ra === rb) {
+      if (ra >= 0 && key.z >= PROVINCE_BORDER_LEVEL) provinceBorders.push(id);
+      continue;
+    }
+    realmBorders.push(id);
+    if (ra >= 0) addBand(ra, 1);
+    if (rb >= 0) addBand(rb, -1);
+  }
+
+  // Tint bands: per realm, nested strips along its edges, strongest at the edge.
+  for (const [realm, items] of bands) {
+    const strips: Strip[] = [];
+    for (const { id, side } of items) {
+      const points = scene.chains[id]!.points;
+      for (const run of runsOf(points, f, OVERLAY_MARGIN)) {
+        const s = stripOf(runPixels(points, run, f, 1), side);
+        if (s) strips.push(s);
+      }
+    }
+    if (strips.length === 0) continue;
+    ctx.fillStyle = TINTS[scene.realmTint[realm]! % TINTS.length]!;
+    ctx.globalAlpha = BAND_ALPHA;
+    for (const d of BAND_STEPS) {
+      ctx.beginPath();
+      for (const s of strips) addStrip(ctx, s, d);
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = INK;
+  ctx.lineCap = "round";
+  if (provinceBorders.length > 0) {
+    ctx.globalAlpha = PROVINCE_BORDER_ALPHA;
+    ctx.lineWidth = PROVINCE_BORDER_WIDTH;
+    ctx.setLineDash([...PROVINCE_BORDER_DASH]);
+    strokeDotted(ctx, scene, provinceBorders, f);
+  }
+  if (realmBorders.length > 0) {
+    ctx.globalAlpha = REALM_BORDER_ALPHA;
+    ctx.lineWidth = REALM_BORDER_WIDTH;
+    ctx.setLineDash([...REALM_BORDER_DASH]);
+    strokeDotted(ctx, scene, realmBorders, f);
+  }
+  ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
+  ctx.globalAlpha = 1;
+
+  // Settlement symbols.
+  const lo = -OVERLAY_MARGIN;
+  const hi = TILE_SIZE + OVERLAY_MARGIN;
+  for (const s of symbolsFor(scene, world, state, key.z, f.scale)) {
+    const x = (s.x - f.left) * f.scale;
+    const y = (s.y - f.top) * f.scale;
+    if (x < lo || x > hi || y < lo || y > hi) continue;
+    drawSymbol(ctx, s, x, y);
+  }
+  ctx.restore();
+}

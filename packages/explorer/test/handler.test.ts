@@ -81,7 +81,7 @@ describe("worker message handler", () => {
     const posts = run({ seed: "handler", size: "tiny" });
     const done = posts[posts.length - 1]!;
     if (done.message.type !== "done") throw new Error("unreachable");
-    const { world, index } = done.message;
+    const { world, index, overlay } = done.message;
     const arrays: ArrayBufferView[] = [];
     const walk = (value: unknown): void => {
       if (typeof value !== "object" || value === null) return;
@@ -90,8 +90,10 @@ describe("worker message handler", () => {
     };
     walk(world.society);
     walk(index);
-    // The snapshots alone hold 11 arrays each; the index holds two per kind of event row.
-    expect(arrays.length).toBeGreaterThan(40);
+    walk(overlay);
+    // The snapshots alone hold 11 arrays each; the index holds two per kind of event row, and the
+    // overlay one array per border chain and four more.
+    expect(arrays.length).toBeGreaterThan(40 + overlay.chains.length);
     for (const a of arrays) expect(done.transfer).toContain(a.buffer);
     expect(new Set(done.transfer).size).toBe(done.transfer.length);
     expect(index.names.text).toHaveLength(world.society.names.length);

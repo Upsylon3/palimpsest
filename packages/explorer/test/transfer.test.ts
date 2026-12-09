@@ -1,5 +1,6 @@
 import { generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
+import { buildOverlayScene } from "../src/map/overlay/overlay-scene.js";
 import { buildWorldIndex } from "../src/worker/index-build.js";
 import { newSeed, transferablesOf } from "../src/worker/transfer.js";
 
@@ -21,9 +22,10 @@ describe("transferablesOf", () => {
     expect(new Set(found)).toEqual(new Set([shared.buffer, own.buffer, plain]));
   });
 
-  it("lists the typed arrays of a world's society and of the index, each buffer once", () => {
+  it("lists the typed arrays of a world's society, of the index and of the overlay, each buffer once", () => {
     const world = generateWorld({ seed: "transfer", size: "tiny", historyYears: 100 });
     const index = buildWorldIndex(world);
+    const overlay = buildOverlayScene(world);
     const expected = new Set<ArrayBuffer>();
     const walk = (value: unknown): void => {
       if (typeof value !== "object" || value === null) return;
@@ -32,8 +34,12 @@ describe("transferablesOf", () => {
     };
     walk(world.society);
     walk(index);
-    const found = transferablesOf({ world, index });
-    expect(found.length).toBeGreaterThan(40);
+    walk(overlay);
+    const found = transferablesOf({ world, index, overlay });
+    expect(found.length).toBeGreaterThan(40 + overlay.chains.length);
+    // The overlay alone: a buffer for every chain, plus the bounds, the two Csr rows, the
+    // settlements and the tints, each listed once.
+    expect(transferablesOf(overlay)).toHaveLength(overlay.chains.length + 5);
     for (const buffer of expected) expect(found).toContain(buffer);
     expect(new Set(found).size).toBe(found.length);
   });
