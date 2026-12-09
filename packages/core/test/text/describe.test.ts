@@ -437,7 +437,7 @@ describe("displayName", () => {
     const a = displayName(world, { kind: "realm", id: 0 }, 205);
     const b = displayName(world, { kind: "realm", id: 1 }, 205);
     expect(displayName(world, { kind: "war", id: 0 }, 205)).toBe(
-      `the war between ${a} and ${b} (200-205)`,
+      `the war between the ${a} and the ${b} (200-205)`,
     );
     expect(displayName(world, { kind: "war", id: 0 }, 202)).toContain("(from 200)");
   });
@@ -526,6 +526,29 @@ describe("describeEvent", () => {
       }
     }
     expect(links).toBeGreaterThan(100);
+  });
+
+  it("puts the article before every realm title in a sentence", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const all = [
+      ...Object.values(byType).map((e) => ({ world, e })),
+      ...worlds[0]!.society.history.events.map((e) => ({ world: worlds[0]!, e })),
+    ];
+    let checked = 0;
+    for (const { world: w, e } of all) {
+      const variants = [e, ...[1, 2, 3].map((id) => ({ ...e, id: e.id + id * 1000 }))];
+      for (const v of variants) {
+        const text = describePlain(w, v);
+        for (const realm of w.society.history.realms) {
+          const title = displayName(w, { kind: "realm", id: realm.id }, v.year);
+          for (let at = text.indexOf(title); at >= 0; at = text.indexOf(title, at + 1)) {
+            expect(text.slice(Math.max(0, at - 4), at).toLowerCase(), text).toBe("the ");
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
   });
 
   it("names every participant in the plain sentence", () => {

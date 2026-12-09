@@ -146,13 +146,13 @@ function warName(world: World, id: number, year: number): string {
   const b = realmName(world, war.defender, year);
   const span =
     war.ended >= 0 && war.ended <= year ? `${war.started}-${war.ended}` : `from ${war.started}`;
-  return `the war between ${a} and ${b} (${span})`;
+  return `the war between the ${a} and the ${b} (${span})`;
 }
 
 /**
  * The words that name an entity as it was called in `year`. Realms follow their government at
  * that year ("Kingdom of X", "X Empire", "Chiefdom of X", "City of X"); a language is "Old X"
- * once a daughter language's people exists; a war is "the war between A and B (812-815)" (with
+ * once a daughter language's people exists; a war is "the war between the A and the B (812-815)" (with
  * "from 812" until it has ended). Every name comes from the world's name records.
  */
 export function displayName(world: World, ref: EntityRef, year: number): string {

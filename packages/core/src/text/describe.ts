@@ -48,7 +48,9 @@ class Linker {
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
   link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {
     if (id === undefined || id < 0) return [fallback];
-    return [{ ref: { kind, id }, text: displayName(this.world, { kind, id }, this.year) }];
+    const link = { ref: { kind, id }, text: displayName(this.world, { kind, id }, this.year) };
+    // In running text a realm always takes the article, outside the link: "the Kingdom of X".
+    return kind === "realm" ? ["the ", link] : [link];
   }
 }
 
@@ -350,45 +352,37 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
   "war-declared": [
     (w) => [
       w.realm(0),
-      ", a realm of ",
-      w.people(0),
-      ", declared war on ",
+      " went to war with ",
       w.realm(1),
-      ", a realm of ",
-      w.people(1),
-      ", claiming ",
+      " over ",
+      w.provinces(),
+      ", a quarrel of ",
+      w.peopleList(),
+      " that became ",
+      w.war(0),
+    ],
+    (w) => [
+      w.realm(0),
+      " declared war on ",
+      w.realm(1),
+      " over ",
       w.provinces(),
       ", and so began ",
       w.war(0),
+      ", a quarrel of ",
+      w.peopleList(),
     ],
     (w) => [
-      "Fighting began in ",
-      w.war(0),
-      " as ",
-      w.realm(0),
-      " of ",
-      w.people(0),
-      " turned on ",
-      w.realm(1),
-      " of ",
-      w.people(1),
-      ", with ",
+      "Over ",
       w.provinces(),
-      " at stake",
-    ],
-    (w) => [
-      "Under ",
-      w.realm(0),
       ", ",
-      w.people(0),
-      " went to war with ",
+      w.realm(0),
+      " and ",
       w.realm(1),
-      " of ",
-      w.people(1),
-      " for ",
-      w.provinces(),
-      ", in ",
+      " went to war in ",
       w.war(0),
+      ", a quarrel of ",
+      w.peopleList(),
     ],
   ],
   battle: [
