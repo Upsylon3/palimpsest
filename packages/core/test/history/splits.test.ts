@@ -1,17 +1,29 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createDemographySystem, createExpansionSystem } from "../../src/history/demography";
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
 import { SPLIT_KM, createSplitsSystem } from "../../src/history/splits";
 import { stateAt } from "../../src/history/state";
 import type { HistoryEvent } from "../../src/history/types";
-import { lexiconDistance } from "../../src/language/sound-change";
+import { NoSoundChangeError, lexiconDistance } from "../../src/language/sound-change";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { contextFor, sixProvinces } from "./helpers";
+
+const derive = vi.hoisted(() => ({ failure: undefined as Error | undefined }));
+vi.mock("../../src/language/sound-change", async (original) => {
+  const actual = await original<typeof import("../../src/language/sound-change")>();
+  return {
+    ...actual,
+    deriveLanguage: (...args: Parameters<typeof actual.deriveLanguage>) => {
+      if (derive.failure !== undefined) throw derive.failure;
+      return actual.deriveLanguage(...args);
+    },
+  };
+});
 
 const SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"];
 const YEARS = 900;
@@ -287,6 +299,40 @@ function hold(ctx: SimContext, p: number, year: number): number {
     notable: false,
   });
 }
+
+describe("a failing language derivation", () => {
+  function cutOff() {
+    const { ctx, island } = cliqueOfSix(1, 500);
+    const pm = ctx.world.provinces as { adjacencyStart: Int32Array; adjacency: Int32Array };
+    pm.adjacencyStart = new Int32Array(7);
+    pm.adjacency = new Int32Array(0);
+    nameParent(ctx);
+    hold(ctx, island, 10);
+    return { ctx, system: createSplitsSystem({ splitKm: 1e9 }) };
+  }
+
+  it("defers the split when no sound change applies", () => {
+    const { ctx, system } = cutOff();
+    derive.failure = new NoSoundChangeError();
+    try {
+      for (const year of [25, 50, 75, 100, 125]) system.step(ctx, year);
+    } finally {
+      derive.failure = undefined;
+    }
+    expect(ctx.log.events.filter((e) => e.type === "people-split")).toHaveLength(0);
+  });
+
+  it("lets any other error out", () => {
+    const { ctx, system } = cutOff();
+    for (const year of [25, 50, 75, 100]) system.step(ctx, year);
+    derive.failure = new TypeError("boom");
+    try {
+      expect(() => system.step(ctx, 125)).toThrow("boom");
+    } finally {
+      derive.failure = undefined;
+    }
+  });
+});
 
 describe("the rules on a constructed graph", () => {
   it("splits a group cut off for 100 years, and not before", () => {

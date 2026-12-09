@@ -3,14 +3,16 @@ import {
   GOVERNMENT,
   JOIN_CHANCE,
   LEVY_SHARE,
-  REVOLT_CHANCE,
   createRealmsSystem,
-  createUnrestSystem,
+  endRealm,
+  foundRealm,
   governmentFor,
+  governmentGrew,
   strengthOf,
 } from "../../src/history/realms";
+import { REVOLT_CHANCE, createUnrestSystem } from "../../src/history/unrest";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import type { Cause, HistoryEvent, Snapshot } from "../../src/history/types";
+import type { Cause, GovernmentForm, HistoryEvent, Snapshot } from "../../src/history/types";
 import { worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -70,7 +72,97 @@ describe("constants and governmentFor", () => {
   });
 });
 
+describe("governmentGrew", () => {
+  const table: [GovernmentForm, GovernmentForm, boolean][] = [
+    [0, 1, true],
+    [0, 3, true],
+    [1, 2, true],
+    [3, 1, true],
+    [3, 2, true],
+    [2, 1, false],
+    [3, 0, false],
+    [1, 3, false],
+    [2, 3, false],
+  ];
+  it.each(table)("calls form %i to %i growth: %s", (before, after, grew) => {
+    expect(governmentGrew(before, after)).toBe(grew);
+  });
+});
+
 describe("realms on five tiny seeds", () => {
+  it("has capital moves and government changes to check", () => {
+    expect(worlds.flatMap((w) => eventsOf(w, "capital-moved")).length).toBeGreaterThan(0);
+    expect(worlds.flatMap((w) => eventsOf(w, "government-changed")).length).toBeGreaterThan(0);
+  });
+
+  it("labels each government change by its transition, or cites the revolt behind it", () => {
+    for (const w of worlds) {
+      const form = new Map<number, GovernmentForm>();
+      for (const e of w.society.history.events) {
+        for (const f of e.effects) {
+          if (f.kind !== "government") continue;
+          const before = form.get(f.realm);
+          form.set(f.realm, f.form);
+          if (e.type !== "government-changed") continue;
+          const cause = e.causes[0]!;
+          if (cause.kind === "event") {
+            expect(["revolt", "province-conquered"]).toContain(
+              w.society.history.events[cause.event]!.type,
+            );
+          } else {
+            expect(cause.code).toBe(governmentGrew(before!, f.form) ? "growth" : "decline");
+          }
+        }
+      }
+    }
+  });
+
+  it("cites only an event that removed the capital for a capital move", () => {
+    for (const w of worlds) {
+      const { events } = w.society.history;
+      for (const e of eventsOf(w, "capital-moved")) {
+        for (const c of e.causes) {
+          if (c.kind !== "event") continue;
+          const cause = events[c.event]!;
+          expect(["revolt", "province-conquered", "settlement-abandoned"]).toContain(cause.type);
+          if (cause.type !== "settlement-abandoned") expect(cause.realms).toContain(e.realms[0]);
+        }
+      }
+    }
+  });
+
+  it("gives a realm founded over a fallen realm's capital a new id and name", () => {
+    const w = generateWorld({ seed: "palimpsest-golden", size: "tiny", historyYears: 100 });
+    const ctx = readContext(w);
+    const last = w.society.history.snapshots.at(-1)!;
+    const s = ctx.state;
+    s.provincePeople.set(last.provincePeople);
+    s.provincePopulation.set(last.provincePopulation);
+    s.settlementAlive = Array.from(last.settlementAlive);
+    s.settlementRole = Array.from(last.settlementRole);
+    s.settlementPopulation = Array.from(last.settlementPopulation);
+    const cap = w.society.history.settlements.find((x) => last.settlementAlive[x.id] === 1)!;
+    const people = last.provincePeople[cap.province]!;
+    const cause: Cause = {
+      kind: "condition",
+      code: "growth",
+      province: cap.province,
+      realm: -1,
+      people,
+      value: 1,
+    };
+    const first = foundRealm(ctx, 200, [cap.province], cap.id, people, [cause]);
+    endRealm(ctx, first, 250, -1);
+    s.provinceOwner[cap.province] = -1;
+    const second = foundRealm(ctx, 300, [cap.province], cap.id, people, [cause]);
+    const realms = ctx.society.history.realms;
+    expect(second).not.toBe(first);
+    const text = (id: number): string => ctx.book.records[realms[id]!.nameId]!.text.toLowerCase();
+    expect(text(second)).not.toBe(text(first));
+    expect(s.realmAlive[first]).toBe(0);
+    expect(s.realmAlive[second]).toBe(1);
+  });
+
   it("form on every seed with a populous province", () => {
     const withRealms = worlds.filter((w) => w.society.history.realms.length > 0);
     expect(withRealms.length).toBeGreaterThanOrEqual(3);
@@ -176,7 +268,7 @@ describe("realms on five tiny seeds", () => {
     expect(founded).toBeGreaterThan(0);
   });
 
-  it("never brings a fallen realm back, and gives a later realm in the same capital a new id and name", () => {
+  it("never brings a fallen realm back, and gives every realm its own name", () => {
     for (const w of worlds) {
       const { realms, snapshots } = w.society.history;
       for (const r of realms) {
@@ -199,12 +291,6 @@ describe("realms on five tiny seeds", () => {
       expect(new Set(realms.map((r) => w.society.names[r.nameId]!.text.toLowerCase())).size).toBe(
         realms.length,
       );
-      const byCapital = new Map<number, number[]>();
-      for (const e of eventsOf(w, "realm-founded")) {
-        const cap = e.settlements[0]!;
-        byCapital.set(cap, [...(byCapital.get(cap) ?? []), e.realms[0]!]);
-      }
-      for (const ids of byCapital.values()) expect(new Set(ids).size).toBe(ids.length);
     }
   });
 

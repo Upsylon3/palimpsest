@@ -95,16 +95,18 @@ export {
   LEVY_SHARE,
   REALM_FOUNDING_CHANCE,
   REALM_MIN_POPULATION,
-  REVOLT_CHANCE,
-  UNREST,
   createRealmsSystem,
-  createUnrestSystem,
+  endRealm,
   foundRealm,
   governmentFor,
+  governmentGrew,
   ownedProvinces,
+  repairCapital,
+  reviewGovernment,
   strengthOf,
 } from "./history/realms.js";
 export type { GovernmentFacts } from "./history/realms.js";
+export { REVOLT_CHANCE, UNREST, createUnrestSystem } from "./history/unrest.js";
 export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
 export type { SplitsOptions } from "./history/splits.js";
 export { historyStats } from "./history/stats.js";

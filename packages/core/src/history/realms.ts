@@ -11,8 +11,6 @@ export const REALM_FOUNDING_CHANCE = 0.01;
 export const JOIN_CHANCE = 0.03;
 /** The levy: the share of the population of its provinces a realm can raise. */
 export const LEVY_SHARE = 0.02;
-/** Yearly chance that a province at full unrest revolts. */
-export const REVOLT_CHANCE = 0.1;
 
 /** The government forms by name (the numbers of `GovernmentForm`). */
 export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 } as const;
@@ -27,22 +25,6 @@ export const GOVERNMENT_RULES = {
   empireFloor: 15,
   cityStateProvinces: 2,
   cityStateMercantile: 0.6,
-};
-
-/**
- * Unrest: the yearly rises and fall of a province's unrest, and the level at which it can revolt.
- * The turbulence rise was tuned from 0.01 to 0.011 (docs/CALIBRATION.md).
- */
-export const UNREST = {
-  /** The province's people is not the realm's. */
-  foreign: 0.02,
-  /** The province is more than `farSteps` province steps from the capital. */
-  far: 0.01,
-  farSteps: 8,
-  /** Times the world's turbulence. */
-  turbulence: 0.011,
-  fall: 0.005,
-  revolt: 1,
 };
 
 const ROLE_CITY = 2;
@@ -64,7 +46,7 @@ export function createRealmWork(): RealmWork {
   return { settlementsScanned: 0, byProvince: [], eventsScanned: 0, foundedBy: new Int32Array(0) };
 }
 
-function refreshWork(ctx: SimContext, work: RealmWork): void {
+export function refreshWork(ctx: SimContext, work: RealmWork): void {
   const n = ctx.world.provinces.provinces.length;
   if (work.byProvince.length !== n) {
     work.byProvince = Array.from({ length: n }, () => []);
@@ -87,7 +69,11 @@ function refreshWork(ctx: SimContext, work: RealmWork): void {
 }
 
 /** The living settlement of `provinces` with the most people (ties: the lower id), -1 for none. */
-function largestLiving(ctx: SimContext, work: RealmWork, provinces: readonly number[]): number {
+export function largestLiving(
+  ctx: SimContext,
+  work: RealmWork,
+  provinces: readonly number[],
+): number {
   const { state } = ctx;
   let best = -1;
   for (const p of provinces) {
@@ -173,6 +159,24 @@ export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): 
   }
 }
 
+/**
+ * Whether a change of form is growth (else decline): chiefdom to kingdom or city-state, kingdom
+ * to empire and city-state to kingdom or empire are growth; empire to kingdom, city-state to
+ * chiefdom and kingdom or empire to city-state are decline.
+ */
+export function governmentGrew(before: GovernmentForm, after: GovernmentForm): boolean {
+  switch (before) {
+    case GOVERNMENT.chiefdom:
+      return true;
+    case GOVERNMENT.kingdom:
+      return after === GOVERNMENT.empire;
+    case GOVERNMENT.cityState:
+      return after !== GOVERNMENT.chiefdom;
+    default:
+      return false;
+  }
+}
+
 /** The city-state conditions for a realm of `people` with `provinces` provinces and `capital`. */
 function cityStateHolds(
   ctx: SimContext,
@@ -185,17 +189,6 @@ function cityStateHolds(
   const culture = ctx.society.peoples[people]!.culture;
   if (culture.mercantile < GOVERNMENT_RULES.cityStateMercantile) return false;
   return coastalCell(ctx, ctx.society.history.settlements[capital]!.cell);
-}
-
-/** The latest event of `types` that concerns `realm`, within the current and the previous year; -1 for none. */
-function recentEvent(ctx: SimContext, realm: number, year: number, types: string[]): number {
-  const events = ctx.log.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!;
-    if (e.year < year - 1) break;
-    if (types.includes(e.type) && e.realms.includes(realm)) return e.id;
-  }
-  return -1;
 }
 
 /**
@@ -305,12 +298,36 @@ export function endRealm(ctx: SimContext, realm: number, year: number, causeEven
   });
 }
 
+/** The latest event that ended settlement `capital` or took its province from `realm`, -1 for none. */
+function endedCapitalEvent(ctx: SimContext, realm: number, capital: number): number {
+  const province = ctx.society.history.settlements[capital]!.province;
+  const events = ctx.log.events;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.type === "settlement-abandoned" && e.settlements.includes(capital)) return e.id;
+    if (
+      e.type === "province-conquered" &&
+      e.provinces.includes(province) &&
+      e.realms.includes(realm)
+    )
+      return e.id;
+  }
+  return -1;
+}
+
 /**
  * Gives `realm` a capital if its own is gone, dead or outside its provinces: the largest living
- * settlement in the provinces it owns, in one `capital-moved` event (causes `lost-capital` and
- * `causeEvent`, the conquest or revolt that took the old one, when there is one). When the realm
- * has no living settlement the capital stays as it was, which is only ever transient: callers
- * avoid taking a realm's last settled province, and the realms system tries again each year.
+ * settlement in the provinces it owns, in one `capital-moved` event with the cause `lost-capital`
+ * and the event that removed the old capital.
+ *
+ * Contract: whoever removes a capital (a revolt now, a conquest in the war system) calls this
+ * right away and passes that event as `causeEvent`. With `causeEvent` -1 (the realms system's
+ * yearly check, for a capital lost some other way) the event is looked up: the latest
+ * `settlement-abandoned` of the old capital or `province-conquered` of its province that concerns
+ * the realm; if there is none the only cause is the `lost-capital` condition, never a guess.
+ * When the realm has no living settlement the capital stays as it was, which is only ever
+ * transient: callers avoid taking a realm's last settled province, and the realms system tries
+ * again each year.
  */
 export function repairCapital(
   ctx: SimContext,
@@ -331,6 +348,7 @@ export function repairCapital(
     return;
   const best = largestLiving(ctx, work, owned);
   if (best < 0) return;
+  if (causeEvent < 0 && old >= 0) causeEvent = endedCapitalEvent(ctx, realm, old);
   const seat = settlements[best]!;
   const people = society.history.realms[realm]!.people;
   const causes: Cause[] = [
@@ -391,9 +409,7 @@ export function reviewGovernment(
   });
   if (after === before) return;
 
-  const grew =
-    (before === GOVERNMENT.chiefdom && after !== GOVERNMENT.chiefdom) ||
-    (before === GOVERNMENT.kingdom && after === GOVERNMENT.empire);
+  const grew = governmentGrew(before, after);
   const seat = society.history.settlements[capital];
   const cause: Cause =
     causeEvent >= 0
@@ -525,160 +541,8 @@ export function createRealmsSystem(): HistorySystem {
       for (let realm = 0; realm < owned.length; realm++) {
         if (state.realmAlive[realm] !== 1) continue;
         const mine = owned[realm]!.sort((a, b) => a - b);
-        repairCapital(ctx, work, realm, mine, year, recentEvent(ctx, realm, year, ["revolt"]));
+        repairCapital(ctx, work, realm, mine, year, -1);
         reviewGovernment(ctx, realm, mine, year, -1);
-      }
-    },
-  };
-}
-
-/** Province steps (land borders and sea links) from `from` to every province, 255 for none. */
-function stepsFrom(ctx: SimContext, from: number): Uint8Array {
-  const pm = ctx.world.provinces;
-  const dist = new Uint8Array(pm.provinces.length).fill(255);
-  const queue = [from];
-  dist[from] = 0;
-  for (let head = 0; head < queue.length; head++) {
-    const p = queue[head]!;
-    const d = dist[p]! + 1;
-    const visit = (q: number): void => {
-      if (dist[q] !== 255) return;
-      dist[q] = Math.min(254, d);
-      queue.push(q);
-    };
-    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) visit(pm.adjacency[i]!);
-    for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) visit(pm.seaLinks[i]!);
-  }
-  return dist;
-}
-
-/**
- * The unrest system, every year. In each owned province unrest rises by 0.02 where the people
- * living there is not the realm's, by 0.01 more than 8 province steps (land borders and sea links)
- * from the capital, and by 0.01 x turbulence, and falls by 0.005, never below 0. A province at
- * unrest 1 or more revolts with a chance of 0.1 a year: a `revolt` event (causes `foreign-rule`
- * and/or `overextension`, else `grievance`), and the province with its same-people neighbours of
- * the same realm becomes a new realm (`realm-founded`, caused by the revolt, over a seat that has
- * a living settlement), their unrest reset. The old realm gets a capital if it lost its own, a
- * government review and, with no province left, a `realm-fell`. A revolt that would leave the
- * old realm without a living settlement (when its capital goes) is put off. Unrest and revolts
- * draw from `ctx.rng("unrest")`; the new realm's name from `ctx.rng("realms")`. Build one per run.
- */
-export function createUnrestSystem(): HistorySystem {
-  const work = createRealmWork();
-  const distances = new Map<number, Uint8Array>();
-
-  return {
-    name: "unrest",
-    every: 1,
-    step(ctx, year) {
-      refreshWork(ctx, work);
-      const rng = ctx.rng("unrest");
-      const { state, society, world } = ctx;
-      const pm = world.provinces;
-      const settlements = society.history.settlements;
-      const count = state.provinceOwner.length;
-      const turbulence = world.settings.turbulence;
-
-      /** Steps from the realm's capital to `p`. */
-      const stepsToCapital = (realm: number, p: number): number => {
-        const capital = state.realmCapital[realm]!;
-        const from = settlements[capital]?.province ?? -1;
-        if (from < 0) return 255;
-        let dist = distances.get(from);
-        if (dist === undefined) distances.set(from, (dist = stepsFrom(ctx, from)));
-        return dist[p]!;
-      };
-
-      for (let p = 0; p < count; p++) {
-        const realm = state.provinceOwner[p]!;
-        if (realm < 0) continue;
-        let u = state.provinceUnrest[p]!;
-        if (state.provincePeople[p] !== society.history.realms[realm]!.people) u += UNREST.foreign;
-        if (stepsToCapital(realm, p) > UNREST.farSteps) u += UNREST.far;
-        u += UNREST.turbulence * turbulence;
-        u -= UNREST.fall;
-        state.provinceUnrest[p] = u < 0 ? 0 : u;
-      }
-
-      for (let p = 0; p < count; p++) {
-        const realm = state.provinceOwner[p]!;
-        if (realm < 0 || state.provinceUnrest[p]! < UNREST.revolt) continue;
-        if (!rng.chance(REVOLT_CHANCE)) continue;
-
-        const people = state.provincePeople[p]!;
-        const group = [p];
-        for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
-          const q = pm.adjacency[i]!;
-          if (state.provinceOwner[q] === realm && state.provincePeople[q] === people) group.push(q);
-        }
-        group.sort((a, b) => a - b);
-        const capital = largestLiving(ctx, work, group);
-        if (capital < 0) continue;
-
-        const owned = ownedProvinces(ctx, realm);
-        const rest = owned.filter((q) => !group.includes(q));
-        const oldCapital = state.realmCapital[realm]!;
-        const losesCapital =
-          oldCapital >= 0 && group.includes(settlements[oldCapital]?.province ?? -1);
-        if (rest.length > 0 && losesCapital && largestLiving(ctx, work, rest) < 0) continue;
-        // A realm of the province's own people has nothing left to break away from if it is all there is.
-        if (rest.length === 0 && people === society.history.realms[realm]!.people) continue;
-
-        const ruling = society.history.realms[realm]!;
-        const causes: Cause[] = [];
-        if (people !== ruling.people) {
-          causes.push({
-            kind: "condition",
-            code: "foreign-rule",
-            province: p,
-            realm,
-            people,
-            value: state.provinceUnrest[p]!,
-          });
-        }
-        const steps = stepsToCapital(realm, p);
-        if (steps > UNREST.farSteps) {
-          causes.push({
-            kind: "condition",
-            code: "overextension",
-            province: p,
-            realm,
-            people,
-            value: steps,
-          });
-        }
-        if (causes.length === 0) {
-          causes.push({
-            kind: "condition",
-            code: "grievance",
-            province: p,
-            realm,
-            people,
-            value: state.provinceUnrest[p]!,
-          });
-        }
-        const revolt = ctx.log.add({
-          year,
-          type: "revolt",
-          province: p,
-          cell: pm.provinces[p]!.seat,
-          realms: [realm],
-          peoples: [people],
-          settlements: [],
-          wars: [],
-          provinces: group.slice(),
-          causes,
-          effects: [],
-          notable: true,
-        });
-
-        foundRealm(ctx, year, group, capital, people, [{ kind: "event", event: revolt }]);
-        if (rest.length === 0) endRealm(ctx, realm, year, revolt);
-        else {
-          repairCapital(ctx, work, realm, rest, year, revolt);
-          reviewGovernment(ctx, realm, rest, year, revolt);
-        }
       }
     },
   };
