@@ -29,9 +29,13 @@ class Writer extends Linker {
     const people = this.realmPeopleId(i);
     return people < 0 ? [fallback] : parts("the ", this.link("people", people, "people"));
   }
-  /** `lead` and `realmPeople(i)`, or nothing when the realm's people is not a participant. */
-  ofPeople(i: number, lead: string): SentencePart[] {
-    return this.realmPeopleId(i) < 0 ? [] : parts(lead, this.realmPeople(i));
+  /**
+   * The appositive of the `i`th realm, as one unit with both its commas: ", a realm of the Y,"
+   * (`closing` false drops the last comma, for a sentence that ends on it). Nothing at all when
+   * the realm's people is not a participant, so a pattern carries no comma of its own around it.
+   */
+  ofPeople(i: number, lead: string, closing = true): SentencePart[] {
+    return this.realmPeopleId(i) < 0 ? [] : parts(lead, this.realmPeople(i), closing ? "," : "");
   }
   private realmPeopleId(i: number): number {
     const realm = this.world.society.history.realms[this.e.realms[i] ?? -1];
@@ -46,6 +50,13 @@ class Writer extends Linker {
   }
   war(i: number): SentencePart[] {
     return this.link("war", this.e.wars[i], "the war");
+  }
+  /** A link to the war worded "the war", for where both its realms were just named. */
+  warShort(i: number): SentencePart[] {
+    const id = this.e.wars[i];
+    return id === undefined || id < 0
+      ? ["the war"]
+      : [{ ref: { kind: "war", id }, text: "the war" }];
   }
   /** The place of the event: its own province. */
   place(): SentencePart[] {
@@ -299,7 +310,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       return [
         w.realm(0),
         w.ofPeople(0, ", the realm of "),
-        ", ",
+        " ",
         taken,
         was,
         ", ruled from ",
@@ -325,7 +336,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [
       w.realm(0),
       w.ofPeople(0, ", the realm of "),
-      ", moved its capital to ",
+      " moved its capital to ",
       w.settlement(0),
       " in ",
       w.place(),
@@ -334,7 +345,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       "The seat of ",
       w.realm(0),
       w.ofPeople(0, ", the realm of "),
-      ", passed to ",
+      " passed to ",
       w.settlement(0),
       " in ",
       w.place(),
@@ -370,9 +381,9 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(0),
       " moved against ",
       w.realm(1),
-      ", the opening of ",
-      w.war(0),
-      " and a quarrel of ",
+      ", and ",
+      w.warShort(0),
+      " began, a quarrel of ",
       w.peopleList(),
     ],
   ],
@@ -380,10 +391,10 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [
       w.realm(0),
       w.ofPeople(0, ", a realm of "),
-      ", defeated ",
+      " defeated ",
       w.realm(1),
       w.ofPeople(1, ", a realm of "),
-      ", in battle at ",
+      " in battle at ",
       w.place(),
       ", in ",
       w.war(0),
@@ -395,20 +406,20 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.war(0),
       ", and ",
       w.realm(0),
-      w.ofPeople(0, " of "),
+      w.ofPeople(0, ", a realm of "),
       " held the field against ",
       w.realm(1),
-      w.ofPeople(1, " of "),
+      w.ofPeople(1, ", a realm of ", false),
     ],
     (w) => [
       w.realm(0),
       w.ofPeople(0, ", the realm of "),
-      ", won at ",
+      " won at ",
       w.place(),
       " against ",
       w.realm(1),
       w.ofPeople(1, ", the realm of "),
-      ", in ",
+      " in ",
       w.war(0),
     ],
   ],
@@ -422,10 +433,10 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
             w.place(),
             ", with ",
             outcomeOf(w),
-            ": ",
+            ": the other side had fallen, and ",
             w.realm(0),
             w.ofPeople(0, ", a realm of "),
-            ", had no rival left",
+            " had no rival left",
           ]
         : [
             "Peace ended ",
@@ -443,15 +454,15 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) =>
       w.e.realms.length === 1
         ? [
+            "With the other side gone, ",
             w.realm(0),
             w.ofPeople(0, ", a realm of "),
-            ", left alone, made peace over ",
+            " made peace over ",
             w.place(),
             " after ",
             w.war(0),
             ", which ended in ",
             outcomeOf(w),
-            " because the other side was gone",
           ]
         : [
             w.realmList(),
@@ -529,7 +540,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [
       w.realm(0),
       w.ofPeople(0, ", the realm of "),
-      ", came to an end; its last capital was ",
+      " came to an end; its last capital was ",
       w.settlement(0),
       " in ",
       w.place(),

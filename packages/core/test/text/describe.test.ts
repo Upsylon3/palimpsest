@@ -535,7 +535,10 @@ describe("describeEvent", () => {
           ok.has(`${part.ref.kind}:${part.ref.id}`),
           `${e.type} links ${part.ref.kind}:${part.ref.id}`,
         ).toBe(true);
-        expect(part.text).toBe(displayName(w, part.ref, e.year));
+        // A war may be worded "the war" where both its realms were just named.
+        if (!(part.ref.kind === "war" && part.text === "the war")) {
+          expect(part.text).toBe(displayName(w, part.ref, e.year));
+        }
         links++;
       }
     }
@@ -571,7 +574,8 @@ describe("describeEvent", () => {
     for (let id = 0; id < 12; id++) {
       const lone = describePlain(world, { ...lonePeace, id });
       expect(lone).not.toMatch(/realms of|laid down their arms/);
-      expect(lone).toMatch(/had no rival left|left alone/);
+      expect(lone).toMatch(/other side (had fallen|gone)/);
+      expect(lone).toMatch(/no rival left|made peace/);
       expect(lone).toContain(`the ${rival}`);
       expect(lone).not.toContain("(also named");
       const pair = describePlain(world, { ...byType.peace, id });
@@ -612,6 +616,48 @@ describe("describeEvent", () => {
     expect(phrases).toBeGreaterThan(50);
   });
 
+  it("keeps the appositive's commas with it, with the realm's people named or not", () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    const verbs =
+      /^(took|moved|defeated|won|came|had|made|passed|left|fell|declared|went|held|changed)\b/;
+    const render = (e: HistoryEvent, withPeople: boolean): void => {
+      // Without the people, the realms' own peoples are not among the participants.
+      const own = new Set(world.society.history.realms.map((r) => r.people));
+      const v = withPeople ? e : { ...e, peoples: e.peoples.filter((p) => !own.has(p)) };
+      for (let id = 0; id < 12; id++) {
+        const sentence = describeEvent(world, { ...v, id });
+        const text = textOf(sentence);
+        const note = `${e.type} ${withPeople ? "with" : "without"} people: ${text}`;
+        expect(text, note).not.toMatch(/, ,|,,| ,| {2}|,\.|,;/);
+        sentence.forEach((part, i) => {
+          if (typeof part === "string" || part.ref.kind !== "realm") return;
+          const next = sentence[i + 1];
+          if (typeof next !== "string" || !next.startsWith(", ")) return;
+          // A comma right after the realm opens an appositive, never a bare verb.
+          expect(next.slice(2), note).not.toMatch(verbs);
+        });
+        if (!withPeople) expect(text, note).not.toMatch(/a realm of|the realm of/);
+      }
+    };
+    for (const e of [...Object.values(byType), lonePeace]) {
+      render(e, true);
+      render(e, false);
+    }
+    // A few exact sentences: the people clause comes with both its commas, or not at all.
+    const k = displayName(world, { kind: "realm", id: 0 }, 150);
+    const people = world.society.names[world.society.peoples[0]!.nameId]!.text;
+    const moved = [0, 1, 2, 3, 4, 5].map((id) =>
+      describePlain(world, { ...byType["capital-moved"], id }),
+    );
+    expect(
+      moved.some((t) => t.startsWith(`The ${k}, the realm of the ${people}, moved its capital`)),
+    ).toBe(true);
+    const bare = { ...byType["capital-moved"], peoples: [] };
+    const movedBare = [0, 1, 2, 3, 4, 5].map((id) => describePlain(world, { ...bare, id }));
+    expect(movedBare.some((t) => t.startsWith(`The ${k} moved its capital`))).toBe(true);
+    expect(movedBare.some((t) => t.startsWith(`The seat of the ${k} passed to`))).toBe(true);
+  });
+
   it("never needs the '(also named' safeguard on a real world or the fixture", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     for (const e of [...Object.values(byType), lonePeace]) {
@@ -632,7 +678,12 @@ describe("describeEvent", () => {
     const all = [...Object.values(byType).map((e) => ({ world, e })), ...real];
     for (const { world: w, e } of all) {
       const plain = describePlain(w, e);
+      const links = linksOf(describeEvent(w, e));
       for (const ref of participants(e)) {
+        if (ref.kind === "war") {
+          expect(links.some((l) => l.ref.kind === "war" && l.ref.id === ref.id)).toBe(true);
+          continue;
+        }
         expect(plain, `${e.type}: ${ref.kind} ${ref.id}`).toContain(displayName(w, ref, e.year));
       }
     }
