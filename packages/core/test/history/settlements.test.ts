@@ -4,8 +4,10 @@ import {
   ROLE_THRESHOLDS,
   createSettlementIndex,
   createSettlementsSystem,
+  siteTraits,
 } from "../../src/history/settlements";
-import { simulateHistory } from "../../src/history/simulate";
+import { simulateHistory, type SimContext } from "../../src/history/simulate";
+import { RIVER_MIN_DISCHARGE } from "../../src/hydrology/rivers";
 import { foldName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -274,5 +276,41 @@ describe("determinism", () => {
   it("gives the same settlements for the same input", () => {
     const again = generateWorld({ seed: HISTORY_SEEDS[1], size: "tiny", historyYears: 400 });
     expect(again.society.history.settlements).toEqual(worlds[1]!.society.history.settlements);
+  });
+});
+
+describe("a river's falls", () => {
+  /** Two land-and-sea cells: cell 0 is a river cell `rise` m above the water it drains into (cell 1). */
+  function mouth(rise: number, downhillElevation: number): SimContext {
+    const elevation = Float64Array.of(rise, downhillElevation);
+    const world = {
+      geography: {
+        mesh: { neighborStart: Int32Array.of(0, 1, 2), neighborList: Int32Array.of(1, 0) },
+        isLand: Uint8Array.of(1, downhillElevation >= 0 ? 1 : 0),
+        elevation,
+        biome: Uint8Array.of(0, 0),
+        hydrology: {
+          lakeOf: Int32Array.of(-1, -1),
+          discharge: Float64Array.of(RIVER_MIN_DISCHARGE * 10, 0),
+          downhill: Int32Array.of(1, -1),
+        },
+      },
+      land: { fertility: Float64Array.of(0, 0) },
+    };
+    return { world } as unknown as SimContext;
+  }
+
+  it("is not where a river meets the sea, however deep the sea is", () => {
+    // A mouth 60 m above sea level draining into water 400 m deep drops 460 m from the cell, but
+    // only 60 m of it is a fall: the rest is the sea floor.
+    const traits = siteTraits(mouth(60, -400), 0);
+    expect(traits.river).toBe(true);
+    expect(traits.falls).toBe(false);
+  });
+
+  it("is where a river drops 300 m or more to land", () => {
+    expect(siteTraits(mouth(500, 100), 0).falls).toBe(true);
+    expect(siteTraits(mouth(300, 0), 0).falls).toBe(true);
+    expect(siteTraits(mouth(299, 0), 0).falls).toBe(false);
   });
 });

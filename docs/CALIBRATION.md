@@ -83,12 +83,12 @@ Standard worlds at 1 500 years (the opt-in suite, `HISTORY_SLOW=1 npx vitest run
 
 | Target                                     | Wanted            | `palimpsest`                          | `a`             |
 | ------------------------------------------ | ----------------- | ------------------------------------- | --------------- |
-| Present-day settlements, standard          | 700 to 2 500      | 1 446                                 | 1 266           |
-| Largest settlement, standard               | 30 000 to 400 000 | 65 122                                | 62 836          |
+| Present-day settlements, standard          | 700 to 2 500      | 1 450                                 | 1 261           |
+| Largest settlement, standard               | 30 000 to 400 000 | 99 296                                | 62 845          |
 | Continent provinces settled, standard      | at least 80 %     | 81 % (365/451)                        | 100 % (354/355) |
 | Present-day settlements, deep `palimpsest` | no assertion      | 3 277 (largest 141 695, 93 % settled) |                 |
 
-Other standard seeds at their default length: `perf-1` 1 610 settlements, 81 % settled; `det-0` 1 582, 72 % (three founding peoples on a large continent; the target is checked on the two slow seeds only).
+Other standard seeds at their default length: `perf-1` 1 628 settlements, 82 % settled; `det-0` 1 603, 73 % (five founding peoples; the target is checked on the two slow seeds only). The figures of this table were re-measured after the river-mouth fix below, which moved some random draws.
 
 Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world at 1 044 settlements, and the front moved about one province per 300 years (29 % and 76 % settled). Steps tried: growth 0.012 with the old thresholds gave 49 % and 94 %; growth 0.016 with the threshold at 0.5 K gave 72 % and 99 %; 0.016 with 0.4 K gave 82 % and 100 % and was kept (the colonist share stayed at 15 %). The margin on `palimpsest` is thin (81 %).
 
@@ -106,6 +106,25 @@ The head of a settlement name is the concept it ends with in English order ("gre
 | Mean share of that first syllable, weighted by settlements             |         | 18.0 %              | 8.8 %      | 17.3 %         | 10.2 %     |
 
 The head target holds on both seeds and the first syllable repeats about half as often. With "new" at 0.25 the share stayed at 10.7 % and 14.4 %: least-used picking uses up every head of a site within the first few dozen names of a people, so 40 to 70 % of later sites qualify, and 0.25 of those still gave "new". At 0.1 it falls to 5.7 % and 7.1 %, so the target was set to 8 % (a ruling, not the 6 % of the first brief). On the 11 tiny seeds checked, "new" is 0.9 % of the names (at most 3.8 % for one world); the default-suite guard is 5 %. The variety test (names found in more than one world) is unchanged and passes. The settlement count moved by a few names because names draw from the settlements stream; the generator stays 0.2.0 (unreleased) and its golden digest was re-pinned.
+
+### River mouths and site adjectives
+
+Two rules of the naming need their numbers on record. A site's own adjective (`SITE_ADJECTIVE_CHANCE`, 0.2: "high" on a hill, "green" on fertile land) is the first modifier a fifth of the time, and a colour or quality adjective otherwise. It was chosen at 0.2 because 0.5 made "green" 15 to 22 % of the names; at 0.2 the first word "green" rose from 103 to 143 names on `palimpsest` and from 135 to 155 on `a` (and 158 and 160 names after the river-mouth fix below, the most common first word on both).
+
+A settlement at a river's mouth was called "falls" when the sea floor beside it lay 300 m or more below the cell, although the river only drops to the water's edge there. The drop is now measured to `max(elevation, 0)` of the cell the river drains into, so a mouth is no longer "falls" and the head is a ford, a harbour or another head of the site. The change moves the random draws of the settlements stream, so every standard world differs from before and the golden digest of tiny `palimpsest-golden` at 0.2.0 was re-pinned (the generator stays 0.2.0, unreleased; the 0.1.0 and geography digests are unchanged). Measured afterwards on standard worlds of 1 500 years (the same figures as the table above, over each people's own settlement names):
+
+| Figure                                                                 | Wanted  | `palimpsest` | `a`         |
+| ---------------------------------------------------------------------- | ------- | ------------ | ----------- |
+| Settlement names                                                       |         | 1 453        | 1 264       |
+| Peoples with at least 20 settlements                                   |         | 7            | 7           |
+| Largest share of one head in a people's names (those peoples)          | <= 30 % | 9.1 %        | 6.6 %       |
+| Names with "new" as the modifier                                       | <= 8 %  | 6.2 % (90)   | 7.9 % (100) |
+| Largest share of one first syllable in a people's names (same peoples) |         | 19.7 %       | 13.0 %      |
+| Mean share of that first syllable, weighted by settlements             |         | 8.6 %        | 9.6 %       |
+| Names whose head is "falls"                                            |         | 18           | 26          |
+| First word "green"                                                     |         | 158          | 160         |
+
+"New" on `a` (7.9 %) is 0.1 point under the 8 % target, so the margin there is thin. The realms of these worlds also changed: see the table under "the whole at 0.2.0", where the median realm lifespan on both slow-suite seeds now falls under the target of 80.
 
 ## History: people splits
 
@@ -240,16 +259,16 @@ One run each (`npm run gen -- --seed <seed> --stats`; the figures changed a litt
 
 | Seed         | Realms ever | Alive | Median lifespan | Wars | Wars per realm per century | Median war length | Settlements | Largest city | Settled | Peoples (alive / in all) |
 | ------------ | ----------- | ----- | --------------- | ---- | -------------------------- | ----------------- | ----------- | ------------ | ------- | ------------------------ |
-| `palimpsest` | 40          | 20    | 85              | 84   | 0.91                       | 4                 | 1 447       | 66 208       | 81.4 %  | 11 / 11                  |
-| `a`          | 72          | 15    | 81              | 257  | 1.61                       | 3                 | 1 266       | 62 842       | 99.7 %  | 9 / 9                    |
-| `b`          | 33          | 7     | 116             | 86   | 0.86                       | 3                 | 2 164       | 91 738       | 99.8 %  | 7 / 7                    |
-| `x1`         | 104         | 14    | 66              | 311  | 2.02                       | 4                 | 2 445       | 93 251       | 93.2 %  | 11 / 11                  |
-| `perf-1`     | 34          | 10    | 105             | 82   | 0.92                       | 4                 | 1 601       | 63 942       | 79.8 %  | 8 / 8                    |
-| `seed-1`     | 58          | 8     | 116             | 176  | 1.05                       | 3                 | 1 749       | 71 820       | 100.0 % | 7 / 7                    |
-| `det-0`      | 51          | 10    | 71              | 134  | 1.54                       | 4                 | 1 596       | 59 619       | 71.8 %  | 5 / 5                    |
-| `hello`      | 66          | 12    | 70              | 227  | 1.90                       | 4                 | 1 586       | 91 663       | 99.4 %  | 9 / 9                    |
+| `palimpsest` | 34          | 20    | 73              | 43   | 0.62                       | 4                 | 1 450       | 99 296       | 80.9 %  | 11 / 11                  |
+| `a`          | 90          | 15    | 76              | 314  | 1.79                       | 3                 | 1 261       | 62 845       | 99.7 %  | 10 / 10                  |
+| `b`          | 51          | 9     | 77              | 110  | 1.01                       | 3                 | 2 179       | 78 801       | 100.0 % | 7 / 7                    |
+| `x1`         | 108         | 21    | 57              | 269  | 1.98                       | 3                 | 2 442       | 93 278       | 93.2 %  | 10 / 10                  |
+| `perf-1`     | 30          | 10    | 64              | 55   | 0.73                       | 4                 | 1 628       | 63 984       | 81.9 %  | 8 / 8                    |
+| `seed-1`     | 39          | 10    | 126             | 146  | 0.93                       | 4                 | 1 742       | 71 818       | 100.0 % | 7 / 7                    |
+| `det-0`      | 39          | 13    | 57              | 84   | 1.11                       | 4                 | 1 603       | 52 558       | 72.7 %  | 5 / 5                    |
+| `hello`      | 63          | 16    | 71              | 244  | 2.13                       | 4                 | 1 610       | 70 962       | 99.4 %  | 7 / 7                    |
 
-Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). On the others the wars per realm per century (0.86 to 2.02) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 266 to 2 445) and the largest cities (59 600 to 93 300); the median lifespan is 66 to 71 on `x1`, `det-0` and `hello`, under the slow suite's 80, which is not asserted for them. Of the continents' provinces, 71.8 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (7 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
+Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`), except the median realm lifespan: it is 73 and 76, under the target of 80 (on `palimpsest` it was 94 before the river-mouth fix of "Settlement names", which moved the draws; nothing in the realm rules changed, so the figure is the seed-to-seed spread of a rule that was tuned on these two seeds). Two slow-suite assertions fail because of it ("has a median realm lifespan of 80 to 500 years", on both seeds); the other 42 pass. On the other seeds the wars per realm per century (0.62 to 2.13) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 261 to 2 442) and the largest cities (52 558 to 99 296); the median lifespan is 57 to 77 on seven of the eight seeds, which is not asserted outside the slow suite. Of the continents' provinces, 72.7 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (3 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
 
 ### Variety across tiny worlds
 

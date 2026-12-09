@@ -160,14 +160,14 @@ function bestFreeSite(
   return pick(0, (cell) => !isOccupied(ctx, index, cell));
 }
 
-/** Colour and quality adjectives; "new" is kept for a second settlement of the same kind. */
+/** Colour and quality adjectives; "new" is kept for a site whose every head the people has used. */
 const SETTLEMENT_MODIFIERS = conceptsOf("adjective", ["colour", "quality"])
   .map((c) => c.id)
   .filter((id) => id !== "new");
 /** What a settlement with nothing notable about its site is named for. */
 const GENERIC_HEADS = ["stead", "hold", "home", "village"];
 
-interface SiteTraits {
+export interface SiteTraits {
   river: boolean;
   falls: boolean;
   coast: boolean;
@@ -178,7 +178,7 @@ interface SiteTraits {
   fertile: boolean;
 }
 
-function siteTraits(ctx: SimContext, cell: number): SiteTraits {
+export function siteTraits(ctx: SimContext, cell: number): SiteTraits {
   const g = ctx.world.geography;
   const mesh = g.mesh;
   let coast = false;
@@ -197,7 +197,11 @@ function siteTraits(ctx: SimContext, cell: number): SiteTraits {
   const downhill = g.hydrology.downhill[cell]!;
   return {
     river,
-    falls: river && downhill >= 0 && g.elevation[cell]! - g.elevation[downhill]! >= FALLS_DROP,
+    // The drop into the sea is not a fall: below sea level the fall is measured to the water's edge.
+    falls:
+      river &&
+      downhill >= 0 &&
+      g.elevation[cell]! - Math.max(g.elevation[downhill]!, 0) >= FALLS_DROP,
     coast,
     wet: g.biome[cell] === Biome.Wetland,
     lake,
