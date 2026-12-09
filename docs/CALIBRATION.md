@@ -130,7 +130,7 @@ Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cros
 
 ## History: realms and unrest
 
-The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/src/history/unrest.ts` (unrest and revolts). The values are the plan's, except the one tuned below.
+The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/src/history/unrest.ts` (unrest and revolts). The values are the plan's, except three: the unrest rise for a foreign people (0.01, plan 0.02), the unrest fall (0.01, plan 0.005) and the turbulence term of unrest (0.011, plan 0.01), tuned below. The founding, joining and far-from-capital rises are at the plan's values.
 
 | Constant                | Value                                                                                                                                                                                   |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,7 +159,7 @@ One pass, within the plan's x0.5 to x2 range: only the turbulence term of unrest
 
 A rule not in the plan keeps the runaway out: a revolt never takes all of a realm whose people is the revolting province's own. Without it a one-province realm in a turbulent world revolted from itself, fell, and was replaced by a same-land realm with a new name every 100 years or so (1 341 realms ever on `a` at x2). With it, a realm ends only when its ruling people is foreign in all its provinces.
 
-Other standard seeds, for reference (not targets), realms ever / median lifespan: `det-0` (turbulence 0.65) 95 / 461, `perf-1` (0.34) 29 / 748, `x1` (0.79) 247 / 558, `b` (0.49) 27 / 756, `hello` (0.76) 191 / 521, `seed-1` (0.21) 38 / 947. The count and the lifespans depend on the world's turbulence: below about 0.5 almost no realm ever ends or splits before war exists, above 0.75 revolts split realms into many. Task 10's wars are expected to end realms in the quiet worlds.
+Other standard seeds before wars existed, for reference only (not targets), realms ever / median lifespan: `det-0` (turbulence 0.65) 95 / 461, `perf-1` (0.34) 29 / 748, `x1` (0.79) 247 / 558, `b` (0.49) 27 / 756, `hello` (0.76) 191 / 521, `seed-1` (0.21) 38 / 947. Without wars the count and the lifespans depended on the world's turbulence: below about 0.5 almost no realm ever ended or split, above 0.75 revolts split realms into many. These numbers are out of date: wars end realms in the quiet worlds too, and the retuned constants give the spread of the table under "History: wars" (`det-0` 42 realms and a median of 75 years, `perf-1` 35 and 77, `x1` 116 and 63, `b` 32 and 108, `hello` 70 and 70, `seed-1` 54 and 121).
 
 ### Tuning passes after wars (R54, R56)
 

@@ -368,36 +368,6 @@ describe("wars on five tiny seeds with a raised chance", () => {
     }
   });
 
-  it("ends the wars of a realm that dies mid-war with a white peace caused by its fall", () => {
-    let seen = 0;
-    for (const ctx of runs) {
-      const { events } = ctx.society.history;
-      const fellAt = new Map<number, HistoryEvent>();
-      for (const e of events) if (e.type === "realm-fell") fellAt.set(e.realms[0]!, e);
-      for (const war of wars(ctx)) {
-        const d = declared(ctx, war)[0]!;
-        const peace = peaces(ctx, war)[0];
-        for (const r of [war.attacker, war.defender]) {
-          const fell = fellAt.get(r);
-          if (fell === undefined || fell.id < d.id) continue;
-          // The realm fell during the war, or in the very peace's year after it.
-          if (peace === undefined) {
-            throw new Error(`war ${war.id} is still on although realm ${r} fell`);
-          }
-          if (fell.id < peace.id) {
-            seen++;
-            expect(war.outcome).toBe("white-peace");
-            expect(peace.year).toBe(fell.year);
-            expect(peace.causes).toEqual([{ kind: "event", event: fell.id }]);
-            expect(peace.realms).not.toContain(r);
-          }
-        }
-      }
-    }
-    // A revolt seldom takes a realm's last province: the forced case below covers it.
-    expect(seen).toBeGreaterThanOrEqual(0);
-  });
-
   it("transfers provinces only in province-conquered events that cite the peace and the battles", () => {
     for (const ctx of runs) {
       const { events } = ctx.society.history;

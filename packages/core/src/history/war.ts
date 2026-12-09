@@ -156,7 +156,8 @@ function distance2(ctx: SimContext, a: number, b: number): number {
  * The motives are `claim-on-kin` (weight 3: the target holds a province of the attacker's
  * people), `grievance` (2: the attacker lost to the target within 100 years, citing that
  * `peace`), `strength-advantage` (2: levy ratio at least 1.5) and `border-dispute` (1: a land
- * border). The chance is `0.02 x (0.5 + turbulence) x (0.5 + martial) x sum / 3`. The goal is the
+ * border). The chance is `DECLARE_CHANCE x (0.5 + turbulence) x (0.5 + martial) x sum / 3`, with `DECLARE_CHANCE`
+ * 0.01 (the plan said 0.02; see CALIBRATION.md). The goal is the
  * claimed provinces, else up to 3 of the target's provinces next to the attacker. A realm is in
  * at most one war at a time. A realm founded less than 30 years ago (`YOUNG_REALM_YEARS`) is
  * never a target.
@@ -460,7 +461,14 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       for (const w of [...active]) {
         const dead = [w.war.attacker, w.war.defender].filter((r) => state.realmAlive[r] !== 1);
         if (dead.length === 0) continue;
-        const fall = Math.max(...dead.map((r) => fallOf(ctx, r)));
+        const falls = dead.map((r) => fallOf(ctx, r));
+        const unfallen = dead.find((_, i) => falls[i]! < 0);
+        if (unfallen !== undefined) {
+          throw new Error(
+            `war: realm ${unfallen} is dead but has no realm-fell event, so war ${w.war.id} cannot end on its fall`,
+          );
+        }
+        const fall = Math.max(...falls);
         endWar(ctx, w, year, "white-peace", [{ kind: "event", event: fall }]);
       }
 
