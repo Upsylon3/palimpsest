@@ -240,7 +240,7 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
     ).toContain("name-language");
   });
 
-  it("war-shape: a war against itself, and a conquest between the wrong realms", () => {
+  it("war-shape: a war against itself and a war that ends before it begins", () => {
     expect(
       codesAfter((w) => {
         const war = w.society.history.wars[0]!;
@@ -254,6 +254,57 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         war.ended = war.started - 1;
       }),
     ).toContain("war-shape");
+  });
+
+  it("war-shape: a conquest whose realms are not [winner, loser] of its war", () => {
+    expect(
+      codesAfter((w) => {
+        const e = w.society.history.events.find((x) => x.type === "province-conquered")!;
+        e.realms = [e.realms[1]!, e.realms[0]!];
+      }),
+    ).toContain("war-shape");
+  });
+
+  it("cause-missing: a condition that names a province that does not exist", () => {
+    expect(
+      codesAfter((w) => {
+        const e = w.society.history.events.find((x) =>
+          x.causes.some((c) => c.kind === "condition"),
+        )!;
+        const c = e.causes.find((x) => x.kind === "condition")!;
+        if (c.kind === "condition") c.province = 1_000_000;
+      }),
+    ).toContain("cause-missing");
+  });
+
+  it("actor-out-of-life: a settlement, a war and a people in an event before they began", () => {
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const late = h.settlements.reduce((m, s) => (s.founded > m.founded ? s : m));
+        h.events[0]!.settlements = [late.id];
+      }),
+    ).toContain("actor-out-of-life");
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        h.events[0]!.wars = [h.wars[h.wars.length - 1]!.id];
+      }),
+    ).toContain("actor-out-of-life");
+    expect(
+      codesAfter((w) => {
+        const e = w.society.history.events[0]!;
+        w.society.peoples[e.peoples[0]!]!.founded = 5;
+      }),
+    ).toContain("actor-out-of-life");
+    // A war that has ended is out of life after its last year, too.
+    expect(
+      codesAfter((w) => {
+        const h = w.society.history;
+        const war = h.wars.find((x) => x.ended >= 0 && x.ended < h.years)!;
+        h.events[h.events.length - 1]!.wars = [war.id];
+      }),
+    ).toContain("actor-out-of-life");
   });
 
   it("snapshot-years: a snapshot in the wrong year", () => {

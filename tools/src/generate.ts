@@ -172,13 +172,13 @@ function main(): void {
   } catch (e) {
     fail((e as Error).message);
   }
-  const chronicle = values.chronicle === undefined ? undefined : Number(values.chronicle);
-  if (chronicle !== undefined && !(Number.isInteger(chronicle) && chronicle >= 0)) {
-    fail("--chronicle takes a whole number of events");
-  }
   if (values.help) {
     console.log(USAGE);
     return;
+  }
+  const chronicle = values.chronicle === undefined ? undefined : Number(values.chronicle);
+  if (chronicle !== undefined && !(Number.isInteger(chronicle) && chronicle >= 0)) {
+    fail("--chronicle takes a whole number of events");
   }
   if (values.seed === undefined) fail("missing --seed");
 

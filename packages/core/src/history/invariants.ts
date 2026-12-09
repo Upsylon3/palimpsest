@@ -194,6 +194,8 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   }
 
   if (shapeOk) {
+    // `effectiveCapacity` reads only `ctx.world.provinces`, `ctx.world` and `ctx.society.peoples`, which
+    // a finished world has; the rest of a `SimContext` (log, state, streams) is never touched.
     const ctx = { world, society } as unknown as SimContext;
     for (const s of snapshots) checkSnapshot(world, ctx, s, add);
     replay(world, add);

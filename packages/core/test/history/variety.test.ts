@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { foldName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -12,9 +12,12 @@ function cv(values: number[]): number {
 }
 
 describe("history variety across 20 tiny worlds", () => {
-  const worlds: World[] = Array.from({ length: 20 }, (_, i) =>
-    generateWorld({ seed: `variety-${i}`, size: "tiny" }),
-  );
+  let worlds: World[];
+  beforeAll(() => {
+    worlds = Array.from({ length: 20 }, (_, i) =>
+      generateWorld({ seed: `variety-${i}`, size: "tiny" }),
+    );
+  }, 120_000);
 
   it.each([
     ["realms", (w: World) => w.society.history.realms.length],
@@ -23,7 +26,8 @@ describe("history variety across 20 tiny worlds", () => {
   ] as const)("varies the %s count (coefficient of variation >= 0.2)", (name, count) => {
     const counts = worlds.map(count);
     console.log(`${name}: ${counts.join(" ")}, cv ${cv(counts).toFixed(3)}`);
-    expect(cv(counts)).toBeGreaterThanOrEqual(0.2);
+    // The peoples count sits exactly on 0.2 (ten worlds of 2, ten of 3), so allow rounding error.
+    expect(cv(counts)).toBeGreaterThanOrEqual(0.2 - 1e-9);
   });
 
   it("repeats at most 2 % of the settlement names in more than one world", () => {

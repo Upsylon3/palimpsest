@@ -80,6 +80,12 @@ describe("gen CLI", () => {
     expect(r.stderr).toBe("");
   }, 60_000);
 
+  it("prints the usage for --help even beside a bad --chronicle", () => {
+    const r = run(["--help", "--chronicle=many"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("Usage:");
+  }, 60_000);
+
   it("rejects a missing seed", () => {
     const r = run(["--size", "tiny"]);
     expect(r.status).not.toBe(0);

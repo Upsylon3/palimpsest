@@ -70,7 +70,7 @@ Doubling the length from 1 500 to 3 000 years takes 2.5 times as long on a stand
 
 ### The test suite
 
-`npm test` runs 66 files and about 800 tests. With one worker per thread (20 on the dev machine) the standard-world tests starved each other and three of them timed out under the full suite, though each passes alone in under 12 s: the climate test "gives standard worlds a temperate land climate", the morphology test "keeps vowel runs to 2 and consonant runs to 3" and the 30-seed digest test in `generate.test.ts`. The core project now runs on at most 6 workers (`maxWorkers: 6` in `vitest.config.ts`, with its own `sequence.groupOrder` because vitest wants one per worker limit), and no test is slower than half its 30 s timeout.
+`npm test` runs 66 files and about 800 tests. With one worker per thread (20 on the dev machine) the standard-world tests starved each other and three of them timed out under the full suite, though each passes alone in under 12 s: the climate test "gives standard worlds a temperate land climate", the morphology test "keeps vowel runs to 2 and consonant runs to 3" and the 30-seed digest test in `generate.test.ts`. The core project now runs on at most 6 workers (`maxWorkers: 6` in `vitest.config.ts`, with its own `sequence.groupOrder` because vitest wants one per worker limit). The bound limits the contention but does not remove it: several standard-world tests of 5 to 11 s each remain, and over the runs measured the slowest single test took between 7.5 s and 15.2 s (the province structure test) against its 30 s timeout, so the margin is about 2 times at worst.
 
 | Full `npm test`     | Before                     | After                       |
 | ------------------- | -------------------------- | --------------------------- |

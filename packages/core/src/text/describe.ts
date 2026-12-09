@@ -57,8 +57,8 @@ class Writer extends Linker {
    */
   warShort(i: number, years = false): SentencePart[] {
     const id = this.e.wars[i];
-    const war = id === undefined ? undefined : this.world.society.history.wars[id];
     if (id === undefined || id < 0) return ["the war"];
+    const war = this.world.society.history.wars[id];
     const span =
       years && war !== undefined && war.ended >= 0 ? ` (${war.started}-${war.ended})` : "";
     return [{ ref: { kind: "war", id }, text: `the war${span}` }];
@@ -400,14 +400,14 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [
       "Battle was joined at ",
       w.place(),
-      " in ",
-      w.warShort(0),
       ", and ",
       w.realm(0),
       w.ofPeople(0, ", a realm of "),
       " held the field against ",
       w.realm(1),
-      w.ofPeople(1, ", a realm of ", false),
+      w.ofPeople(1, ", a realm of "),
+      " in ",
+      w.warShort(0),
     ],
     (w) => [
       w.realm(0),
@@ -425,29 +425,26 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) =>
       w.e.realms.length === 1
         ? [
-            "Peace ended ",
-            w.warShort(0, true),
-            " over ",
-            w.place(),
-            ", with ",
-            outcomeOf(w),
-            ": the other side had fallen, and ",
             w.realm(0),
             w.ofPeople(0, ", a realm of "),
-            " had no rival left",
-          ]
-        : [
-            "Peace ended ",
+            " had no rival left when peace ended ",
             w.warShort(0, true),
             " over ",
             w.place(),
             ", with ",
             outcomeOf(w),
-            "; ",
+            ": the other side had fallen",
+          ]
+        : [
             w.realmList(),
             ", realms of ",
             w.peopleList(),
-            ", laid down their arms",
+            ", laid down their arms and ended ",
+            w.warShort(0, true),
+            " over ",
+            w.place(),
+            ", with ",
+            outcomeOf(w),
           ],
     (w) =>
       w.e.realms.length === 1
@@ -499,14 +496,13 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.warShort(0),
     ],
     (w) => [
-      "In ",
-      w.warShort(0),
-      ", ",
       w.realm(0),
       " conquered ",
       w.place(),
       " from ",
       w.realm(1),
+      " in ",
+      w.warShort(0),
       "; ",
       w.peopleList(),
       " there gained new rulers",

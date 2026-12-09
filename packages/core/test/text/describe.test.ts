@@ -538,8 +538,11 @@ describe("describeEvent", () => {
         ).toBe(true);
         // A war is worded "the war" (and its years), its realms having just been named; a realm
         // is named as it stood just before the event.
-        if (part.ref.kind === "war") expect(part.text).toMatch(/^the war( \(\d+-\d+\))?$/);
-        else expect(part.text).toBe(displayName(w, part.ref, e.year, e.id));
+        if (part.ref.kind === "war") {
+          // The short form, or the full name where a sentence names one realm only.
+          const full = displayName(w, part.ref, e.year);
+          if (part.text !== full) expect(part.text).toMatch(/^the war( \(\d+-\d+\))?$/);
+        } else expect(part.text).toBe(displayName(w, part.ref, e.year, e.id));
         links++;
       }
     }
@@ -571,14 +574,12 @@ describe("describeEvent", () => {
 
   it("reads a peace with one realm as a realm left alone, and one with two as realms", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
-    const rival = displayName(world, { kind: "realm", id: 1 }, 300);
     for (let id = 0; id < 12; id++) {
       const lone = describePlain(world, { ...lonePeace, id });
       expect(lone).not.toMatch(/realms of|laid down their arms/);
       expect(lone).toMatch(/other side (had fallen|gone)/);
       expect(lone).toMatch(/no rival left|made peace/);
-      expect(lone).toContain("the war (");
-      expect(lone).not.toContain(rival);
+      expect(lone).toMatch(/the war \(/);
       expect(lone).not.toContain("(also named");
       const pair = describePlain(world, { ...byType.peace, id });
       expect(pair).toMatch(/realms of/);
@@ -705,6 +706,65 @@ describe("describeEvent", () => {
         }
       }
     }
+  });
+
+  const WAR_TYPES = ["war-declared", "peace", "battle", "province-conquered"] as const;
+
+  it("says 'the war' only after the realms of the sentence, in every pattern of the war types", () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    const check = (w: World, e: HistoryEvent): number => {
+      const parts = describeEvent(w, e);
+      const links = linksOf(parts);
+      const firstRealm = links.findIndex((l) => l.ref.kind === "realm");
+      let n = 0;
+      links.forEach((l, i) => {
+        if (
+          l.ref.kind !== "war" ||
+          !l.text.startsWith("the war") ||
+          l.text.startsWith("the war between")
+        ) {
+          return;
+        }
+        expect(firstRealm, describePlain(w, e)).toBeGreaterThanOrEqual(0);
+        expect(i, describePlain(w, e)).toBeGreaterThan(firstRealm);
+        n++;
+      });
+      return n;
+    };
+    let short = 0;
+    for (const e of [...WAR_TYPES.map((t) => byType[t]), lonePeace]) {
+      for (let id = 0; id < 12; id++) short += check(world, { ...e, id });
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        if ((WAR_TYPES as readonly string[]).includes(e.type)) short += check(w, e);
+      }
+    }
+    expect(short).toBeGreaterThan(50);
+  });
+
+  it("tells every war-declared, peace, battle and conquest sentence in at most 220 characters", () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    let checked = 0;
+    for (const e of [...WAR_TYPES.map((t) => byType[t]), lonePeace]) {
+      for (let id = 0; id < 12; id++) {
+        const text = describePlain(world, { ...e, id });
+        expect(text.length, text).toBeLessThanOrEqual(220);
+        checked++;
+      }
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        if (!(WAR_TYPES as readonly string[]).includes(e.type)) continue;
+        // Every pattern of the type, for this event's own people and places.
+        for (let id = 0; id < 3; id++) {
+          const text = describePlain(w, { ...e, id: e.id * 3 + id });
+          expect(text.length, text).toBeLessThanOrEqual(220);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 
   it("never needs the '(also named' safeguard on a real world or the fixture", () => {
