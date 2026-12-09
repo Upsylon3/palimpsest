@@ -5,18 +5,18 @@ import {
   stateAt,
   type World,
 } from "@palimpsest/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPaperPattern } from "../map/atlas/paper.js";
-import { labelCandidates } from "../map/labels/candidates.js";
+import { labelStep, placeAt } from "../map/labels/at.js";
 import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
-import { placeLabels, type PlacedLabel } from "../map/labels/place.js";
+import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import type { Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
-import { baseScale, tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
+import { tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
 import { installTestHook } from "../test-hook.js";
 import { Compass } from "./Compass.js";
 import { cellFigures, scaleBar } from "./map-info.js";
@@ -39,17 +39,27 @@ const PLACEMENTS_KEPT = 48;
 /** Air kept round a control, CSS px. */
 const CONTROL_AIR = 6;
 
+/** The info panel's largest size seen, and where it sits (CSS px from the map's top and right). */
+interface PanelMemory {
+  width: number;
+  height: number;
+  right: number;
+  top: number;
+}
+
 /**
  * Where the controls are, in CSS px of the map canvas: the buttons, the info panel, the compass,
- * the scale bar and the seed chip. The info panel comes and goes with the hover, so the place it
- * has when shown (a box of its minimum width and about eight lines) is kept free too and no name
- * flickers in and out as the pointer moves.
+ * the scale bar and the seed chip, each measured from the DOM. The info panel comes and goes with
+ * the hover, so once it has been seen its largest size is kept free (in the same corner), and no
+ * name flickers in and out as the pointer moves.
  */
-function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
+function controlRects(
+  screen: HTMLElement,
+  memory: { current: PanelMemory | null },
+): DOMRectReadOnly[] {
   const canvas = screen.querySelector(".map-canvas");
   if (!canvas) return [];
   const origin = canvas.getBoundingClientRect();
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const rects: DOMRectReadOnly[] = [];
   const add = (left: number, top: number, right: number, bottom: number): void => {
     rects.push(
@@ -61,31 +71,24 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
       ),
     );
   };
-  const panel = screen.querySelector(".hover-panel");
-  const reserved = {
-    right: origin.width - 0.75 * rem,
-    top: 0.75 * rem,
-    left: origin.width - 0.75 * rem - 13 * rem,
-    bottom: 0.75 * rem + 8.5 * rem,
-  };
-  const selectors =
-    ":scope > button, .zoom-controls, .hover-panel, .scale-bar, .seed-chip, .compass";
+  const selectors = ":scope > button, .zoom-controls, .scale-bar, .seed-chip, .compass";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
-    const box = {
-      left: r.left - origin.left,
-      top: r.top - origin.top,
-      right: r.right - origin.left,
-      bottom: r.bottom - origin.top,
-    };
-    if (el === panel) {
-      box.left = Math.min(box.left, reserved.left);
-      box.bottom = Math.max(box.bottom, reserved.bottom);
-    }
-    add(box.left, box.top, box.right, box.bottom);
+    add(r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top);
   }
-  if (!panel) add(reserved.left, reserved.top, reserved.right, reserved.bottom);
+  const panel = screen.querySelector(".hover-panel")?.getBoundingClientRect();
+  if (panel && panel.width > 0) {
+    const seen = memory.current;
+    memory.current = {
+      width: Math.max(seen?.width ?? 0, panel.width),
+      height: Math.max(seen?.height ?? 0, panel.height),
+      right: origin.right - panel.right,
+      top: panel.top - origin.top,
+    };
+  }
+  const m = memory.current;
+  if (m) add(origin.width - m.right - m.width, m.top, origin.width - m.right, m.top + m.height);
   return rects;
 }
 
@@ -126,12 +129,12 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
   useEffect(() => placements.current.clear(), [world, overlay]);
   const labels = useMemo(
     () =>
-      (level: number, dpr: number): PlacedLabel[] => {
-        const key = `${state.year}/${level}/${dpr}`;
+      (level: number, dpr: number, scale: number): PlacedLabel[] => {
+        const { step } = labelStep(scale);
+        const key = `${state.year}/${level}/${dpr}/${step}`;
         const kept = placements.current.get(key);
         if (kept !== undefined) return kept;
-        const candidates = labelCandidates(world, overlay, state, level);
-        const placed = placeLabels(candidates, level, baseScale(size) / dpr, measure);
+        const placed = placeAt(world, overlay, state, level, dpr, scale, measure);
         placements.current.set(key, placed);
         if (placements.current.size > PLACEMENTS_KEPT) {
           placements.current.delete(placements.current.keys().next().value!);
@@ -140,11 +143,29 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
       },
     [world, overlay, state, size, measure],
   );
+  // The controls' rectangles are measured once and kept until the layout may have changed: after
+  // a render (a panel appears, the scale bar changes) and when the screen is resized.
   const screen = useRef<HTMLElement>(null);
-  const labelExclusions = useCallback(
-    () => (screen.current ? controlRects(screen.current) : []),
-    [],
-  );
+  const controls = useRef<DOMRectReadOnly[] | null>(null);
+  const panelMemory = useRef<PanelMemory | null>(null);
+  const labelExclusions = useCallback(() => {
+    if (controls.current === null && screen.current) {
+      controls.current = controlRects(screen.current, panelMemory);
+    }
+    return controls.current ?? [];
+  }, []);
+  useLayoutEffect(() => {
+    controls.current = null;
+  });
+  useEffect(() => {
+    const el = screen.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      controls.current = null;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const scaleNow = useRef<number | null>(null);
   const latest = useRef({ year, drawOverlay, labels, state });
   latest.current = { year, drawOverlay, labels, state };
@@ -157,7 +178,25 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         placedLabels: () => {
           const dpr = window.devicePixelRatio || 1;
           const level = tileLevel(scaleNow.current ?? 0, dpr, size);
-          return latest.current.labels(level, dpr).map((p) => ({ kind: p.kind, text: p.text }));
+          const names = latest.current.labels(level, dpr, scaleNow.current ?? 1);
+          return names.map((p) => ({ kind: p.kind, text: p.text }));
+        },
+        timeLabelPlacement: (warm) => {
+          const dpr = window.devicePixelRatio || 1;
+          const at = scaleNow.current ?? 1;
+          const level = tileLevel(at, dpr, size);
+          // Everything the placement of a (year, level) needs: a fresh year's state, the
+          // candidates and the placement, with the real text widths (a cold cache unless `warm`).
+          const text = warm
+            ? measure
+            : canvasMeasure(
+                getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() ||
+                  LABEL_FONT_FAMILY,
+              );
+          const t0 = performance.now();
+          const fresh = stateAt(world.society.history, latest.current.year);
+          const placed = placeAt(world, overlay, fresh, level, dpr, at, text);
+          return { ms: performance.now() - t0, placed: placed.length };
         },
         realmNames: () => {
           const { state: now } = latest.current;
@@ -184,7 +223,7 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
           return times;
         },
       }),
-    [years, world, size],
+    [years, world, overlay, size, measure],
   );
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
@@ -210,7 +249,7 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         drawOverlay={drawOverlay}
         labels={labels}
         labelExclusions={labelExclusions}
-        labelRedrawKey={figures?.rows.length ?? 0}
+        labelRedrawKey={`${figures?.title}/${figures?.rows.length}`}
         onHover={onHover}
         onCameraChange={onCameraChange}
       />

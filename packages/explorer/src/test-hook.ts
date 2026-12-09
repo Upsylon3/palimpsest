@@ -15,6 +15,12 @@ export interface TestHook {
   placedLabels(): { kind: string; text: string }[];
   /** The display names of the realms alive in the year shown, as `displayName` gives them. */
   realmNames(): string[];
+  /**
+   * Places the names for the current year at the current zoom from scratch (a fresh `YearState`,
+   * candidates and placement, no cache) and returns how long it took, ms, and how many it placed.
+   * With `warm` false the text widths are measured afresh, as the first placement of a session.
+   */
+  timeLabelPlacement(warm: boolean): { ms: number; placed: number };
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */

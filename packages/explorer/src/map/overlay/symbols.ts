@@ -111,6 +111,19 @@ export function chooseSymbols(
 
 const SYMBOL_LINE = 1.2;
 
+/** The radius of each symbol's body (tile px), and with its stroke, which the labels keep clear of. */
+const BODY = { village: 2.3, town: 3.8, city: 5.6 } as const;
+export const SYMBOL_RADIUS = {
+  village: BODY.village,
+  town: BODY.town + SYMBOL_LINE / 2,
+  city: BODY.city + 0.75,
+  /** The cross of a ruin. */
+  ruin: 4,
+} as const;
+/** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (tile px). */
+export const STAR_RADIUS = 6.5;
+export const STAR_UP = { village: 9.5, town: 11, city: 13 } as const;
+
 /** A five-pointed star of outer radius `r` centred at (cx, cy). */
 function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
   ctx.beginPath();
@@ -145,12 +158,12 @@ export function drawSymbol(
   switch (s.kind) {
     case "village":
       ctx.beginPath();
-      ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+      ctx.arc(0, 0, BODY.village, 0, Math.PI * 2);
       ctx.fill();
       break;
     case "town":
       ctx.beginPath();
-      ctx.arc(0, 0, 3.8, 0, Math.PI * 2);
+      ctx.arc(0, 0, BODY.town, 0, Math.PI * 2);
       ctx.fillStyle = LAND;
       ctx.fill();
       ctx.stroke();
@@ -161,7 +174,7 @@ export function drawSymbol(
       break;
     case "city":
       ctx.beginPath();
-      ctx.arc(0, 0, 5.6, 0, Math.PI * 2);
+      ctx.arc(0, 0, BODY.city, 0, Math.PI * 2);
       ctx.fillStyle = LAND;
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -186,9 +199,9 @@ export function drawSymbol(
       break;
   }
   if (s.capital) {
-    const r = 6.5;
-    const up = s.kind === "city" ? 13 : s.kind === "town" ? 11 : 9.5;
-    star(ctx, 0, -up, r);
+    const up =
+      s.kind === "city" ? STAR_UP.city : s.kind === "town" ? STAR_UP.town : STAR_UP.village;
+    star(ctx, 0, -up, STAR_RADIUS);
     ctx.fillStyle = INK;
     ctx.fill();
   }

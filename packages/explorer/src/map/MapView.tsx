@@ -48,7 +48,7 @@ export interface MapViewProps {
    * The names to draw at a tile level (and device pixel ratio), over everything, on a canvas of
    * their own sized in CSS px. A new function means another year: the labels are drawn again.
    */
-  labels?: (level: number, dpr: number) => readonly PlacedLabel[];
+  labels?: (level: number, dpr: number, scale: number) => readonly PlacedLabel[];
   /** The controls on the map, in CSS px of the map: a label that meets one is not drawn. */
   labelExclusions?: () => readonly DOMRectReadOnly[];
   /** Changes when the exclusions do (a panel appears, say), so the labels are drawn again. */
@@ -272,7 +272,7 @@ export function MapView({
         const names = props.current.labels;
         if (names) {
           labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const placed = names(tileLevel(c.scale, dpr, world), dpr);
+          const placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
           const exclusions = props.current.labelExclusions?.() ?? [];
           drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily);
         }

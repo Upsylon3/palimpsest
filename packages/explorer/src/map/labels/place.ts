@@ -20,9 +20,6 @@ const LINE = 1.15;
 const AIR = 2;
 /** The gap between a symbol and its label, CSS px. */
 const GAP = 1.5;
-/** The star above a capital reaches this far above its centre, CSS px. */
-const STAR_REACH = 19.5;
-const STAR_HALF = 6.5;
 
 const isSettlement = (kind: LabelKind): boolean =>
   kind === "capital" || kind === "city" || kind === "town" || kind === "village";
@@ -31,21 +28,26 @@ const isSettlement = (kind: LabelKind): boolean =>
 const isBig = (kind: LabelKind): boolean =>
   kind === "realm" || kind === "continent" || kind === "water";
 
-/** The CSS px per km a level's boxes are measured at. */
-function referenceScale(level: number, baseScale: number): number {
-  return baseScale * 2 ** level * LABEL_SLACK;
+/** The CSS px per km boxes are measured at: `scale` when given, else a share of the level's. */
+export function referenceScale(level: number, baseScale: number, scale?: number): number {
+  return scale ?? baseScale * 2 ** level * LABEL_SLACK;
 }
 
 /**
  * The box, in km, of the symbol drawn at a settlement candidate (and, for a realm's seat, its
  * star), with a little air: what the labels of other places keep clear of.
  */
-export function symbolBox(c: LabelCandidate, level: number, baseScale: number): LabelBox {
-  const k = 1 / referenceScale(level, baseScale);
+export function symbolBox(
+  c: LabelCandidate,
+  level: number,
+  baseScale: number,
+  scale?: number,
+): LabelBox {
+  const k = 1 / referenceScale(level, baseScale, scale);
   const r = c.anchorRadius * k;
-  if (c.kind !== "capital") return [c.x - r, c.y - r, c.x + r, c.y + r];
-  const half = Math.max(c.anchorRadius, STAR_HALF) * k;
-  return [c.x - half, c.y - (STAR_REACH + AIR) * k, c.x + half, c.y + r];
+  if (c.star === undefined) return [c.x - r, c.y - r, c.x + r, c.y + r];
+  const half = Math.max(c.anchorRadius, c.star.half) * k;
+  return [c.x - half, c.y - Math.max(c.anchorRadius, c.star.reach) * k, c.x + half, c.y + r];
 }
 
 interface Sized {
@@ -75,9 +77,10 @@ export function labelBoxes(
   level: number,
   baseScale: number,
   measure: TextMeasure = modelMeasure,
+  scale?: number,
 ): LabelBox[] {
   if (c.text === "") return [];
-  const ref = referenceScale(level, baseScale);
+  const ref = referenceScale(level, baseScale, scale);
   const z = sizeOf(c, measure);
   if (c.extent !== undefined && z.width / ref > c.extent) return [];
   const k = 1 / ref;
@@ -88,7 +91,7 @@ export function labelBoxes(
     cy + z.hh * k,
   ];
   if (isSettlement(c.kind)) {
-    const s = symbolBox(c, level, baseScale);
+    const s = symbolBox(c, level, baseScale, scale);
     const gap = GAP * k;
     const midY = c.y;
     return [
@@ -163,13 +166,15 @@ export function placeLabels(
   level: number,
   baseScale: number,
   measure: TextMeasure = modelMeasure,
+  scale?: number,
 ): PlacedLabel[] {
-  const ref = referenceScale(level, baseScale);
+  const ref = referenceScale(level, baseScale, scale);
   const cellKm = 64 / ref;
   const symbols = new BoxGrid(cellKm);
   const taken = new BoxGrid(cellKm);
   for (const c of cands) {
-    if (isSettlement(c.kind) && c.anchorRadius > 0) symbols.add(symbolBox(c, level, baseScale));
+    if (isSettlement(c.kind) && c.anchorRadius > 0)
+      symbols.add(symbolBox(c, level, baseScale, scale));
   }
   const order = cands
     .map((c, i) => ({ c, i }))
@@ -177,7 +182,7 @@ export function placeLabels(
     .sort((p, q) => q.c.priority - p.c.priority || p.i - q.i);
   const placed: PlacedLabel[] = [];
   for (const { c } of order) {
-    const boxes = labelBoxes(c, level, baseScale, measure);
+    const boxes = labelBoxes(c, level, baseScale, measure, scale);
     let at = boxes.find((b) => !taken.hits(b) && !symbols.hits(b));
     // The big names go over a symbol rather than go missing.
     if (at === undefined && isBig(c.kind)) at = boxes.find((b) => !taken.hits(b));

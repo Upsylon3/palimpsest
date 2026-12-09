@@ -3,6 +3,7 @@ import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
 import { buildBorderChains, type BorderChain } from "./borders.js";
+import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 
 export interface OverlayScene {
@@ -19,6 +20,8 @@ export interface OverlayScene {
    * label never names a river that is not on the map yet. All zeros when built without the atlas.
    */
   riverLevel: Uint8Array;
+  /** Where labels go that do not depend on the year (landmasses, provinces, lakes, seas). */
+  labelSites: LabelSites;
   /** Palette index per realm; realms that touch while both live differ. */
   realmTint: Uint8Array;
   /** Pairs of touching realms that could not be given different tints (0 unless the graph needs more than 8). */
@@ -141,6 +144,7 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
       atlas === undefined
         ? new Uint8Array(world.geography.hydrology.rivers.length)
         : riverFirstLevels(atlas.rivers, { width: mesh.width, height: mesh.height }),
+    labelSites: buildLabelSites(world),
     realmTint: tint,
     tintConflicts: conflicts,
   };

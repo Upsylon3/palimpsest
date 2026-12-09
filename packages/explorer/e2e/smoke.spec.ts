@@ -10,6 +10,7 @@ declare global {
       timeFitOverlayTiles(): number[];
       placedLabels(): { kind: string; text: string }[];
       realmNames(): string[];
+      timeLabelPlacement(warm: boolean): { ms: number; placed: number };
     };
   }
 }
@@ -425,4 +426,25 @@ test("names the realms, seas and settlements: label ink at fit, a placed name fo
   await expect.poll(() => labelInk(page)).toBeLessThan(presentInk);
   await page.evaluate(() => window.__palimpsest!.setYear(9999));
   await expect.poll(() => labelInk(page)).toBe(presentInk);
+});
+
+test("label placement budget: a standard world places the names of a (level, year) in 30 ms, cold and warm", async ({
+  page,
+}) => {
+  await page.goto("");
+  await page.getByLabel("Seed").fill("palimpsest");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  await settledSnapshot(page, "idle");
+  // From scratch each time: a fresh year state, the candidates and the placement, with the real
+  // text widths. Cold measures the words afresh (a first placement); warm reuses the cache.
+  const cold = await page.evaluate(() => window.__palimpsest!.timeLabelPlacement(false));
+  const warm = await page.evaluate(() => window.__palimpsest!.timeLabelPlacement(true));
+  console.log(
+    `label placement: cold ${cold.ms.toFixed(1)} ms (${cold.placed} names), warm ${warm.ms.toFixed(1)} ms`,
+  );
+  expect(cold.placed).toBeGreaterThan(20);
+  expect(cold.ms).toBeLessThanOrEqual(30);
+  expect(warm.ms).toBeLessThanOrEqual(30);
 });

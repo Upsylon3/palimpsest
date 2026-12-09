@@ -23,7 +23,10 @@ import {
 } from "../../src/map/labels/place.js";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
-import { baseScale } from "../../src/map/tiles.js";
+import { labelStep, placeAt } from "../../src/map/labels/at.js";
+import { SYMBOL_RADIUS } from "../../src/map/overlay/symbols.js";
+import { SYMBOL_AIR } from "../../src/map/labels/candidates.js";
+import { baseScale, tileLevel } from "../../src/map/tiles.js";
 
 type Box = readonly [number, number, number, number];
 const overlaps = (a: Box, b: Box): boolean =>
@@ -241,6 +244,89 @@ describe("labels on a standard world", () => {
   });
 });
 
+describe("the first placement on a fresh world and year", () => {
+  it("takes at most 30 ms, with the year's state built inside the timer", () => {
+    // Run before the other tests in this file warm the label code; the world's own places are
+    // built with the overlay scene (in the worker), so they are not in the timer.
+    const fresh = generateWorld({ seed: "label-cold", size: "standard" });
+    const freshScene = buildOverlayScene(fresh, buildAtlasScene(fresh));
+    const d = { width: fresh.geography.mesh.width, height: fresh.geography.mesh.height };
+    const fit = Math.min(1280 / d.width, 800 / d.height);
+    const level = tileLevel(fit, 1, d);
+    const t0 = performance.now();
+    const state = stateAt(fresh.society.history, fresh.society.history.years);
+    const placed = placeAt(fresh, freshScene, state, level, 1, fit);
+    const ms = performance.now() - t0;
+    expect(placed.length).toBeGreaterThan(10);
+    expect(ms, `first placement ${ms.toFixed(1)} ms`).toBeLessThanOrEqual(30);
+  }, 120_000);
+});
+
+describe("labels at other pixel ratios", () => {
+  const fitOf = (w: number, h: number): number => Math.min(w / dims.width, h / dims.height);
+  const realmsPlaced = (w: number, h: number, dpr: number): string[] => {
+    const s = fitOf(w, h);
+    const level = tileLevel(s, dpr, dims);
+    const state = stateOf(present());
+    return placeAt(world, scene, state, level, dpr, s)
+      .filter((p) => p.kind === "realm")
+      .map((p) => p.text)
+      .sort();
+  };
+
+  it("names the same realms at fit on a dpr 2 screen as on a dpr 1 screen of the same CSS size", () => {
+    const one = realmsPlaced(1280, 800, 1);
+    expect(one.length).toBeGreaterThan(0);
+    expect(realmsPlaced(1280, 800, 2)).toEqual(one);
+    expect(realmsPlaced(1280, 800, 1.5)).toEqual(one);
+    expect(realmsPlaced(800, 600, 2)).toEqual(realmsPlaced(800, 600, 1));
+  });
+
+  it("keeps clear of a symbol as large as it is drawn, in CSS px, at dpr 1, 1.5 and 2", () => {
+    const state = stateOf(present());
+    for (const s of [fitOf(1280, 800), 0.6, 2.2]) {
+      for (const dpr of [1, 1.5, 2]) {
+        const level = tileLevel(s, dpr, dims);
+        const at = labelStep(s).scale;
+        const cands = labelCandidates(world, scene, state, level, dpr, at).filter(
+          (c) => c.kind === "city" || c.kind === "capital",
+        );
+        expect(cands.length).toBeGreaterThan(0);
+        // A city is drawn with its tile px scaled by (camera scale x dpr / the level's scale), then
+        // by 1 / dpr: its radius on screen in CSS px.
+        const drawn = (SYMBOL_RADIUS.city * s) / (baseScale(dims) * 2 ** level);
+        const city = cands.find((c) => c.kind === "city");
+        if (city !== undefined) {
+          expect(city.anchorRadius - SYMBOL_AIR).toBeGreaterThanOrEqual(drawn - 1e-9);
+          expect(city.anchorRadius - SYMBOL_AIR).toBeLessThanOrEqual(drawn * 1.2);
+        }
+      }
+    }
+  });
+
+  it("halves the symbols' clearance at dpr 2 against dpr 1 for the same CSS scale", () => {
+    const state = stateOf(present());
+    const s = 0.6;
+    const radius = (dpr: number): number => {
+      const level = tileLevel(s, dpr, dims);
+      const at = labelStep(s).scale;
+      const c = labelCandidates(world, scene, state, level, dpr, at).find(
+        (x) => x.kind === "city",
+      )!;
+      return c.anchorRadius - SYMBOL_AIR;
+    };
+    expect(radius(2) / radius(1)).toBeCloseTo(0.5, 5);
+  });
+
+  it("names the continent and the big realms at 800 x 600 fit", () => {
+    const s = fitOf(800, 600);
+    const level = tileLevel(s, 1, dims);
+    const placed = placeAt(world, scene, stateOf(present()), level, 1, s);
+    expect(placed.some((p) => p.kind === "continent")).toBe(true);
+    expect(placed.filter((p) => p.kind === "realm").length).toBeGreaterThan(0);
+  });
+});
+
 describe("placeLabels", () => {
   const base = 0.1;
 
@@ -384,10 +470,10 @@ describe("drawLabels", () => {
     expect(texts(calls)).toEqual(["ALPHA"]);
   });
 
-  it("does not draw a label the window's edge would cut", () => {
+  it("draws a label the window's edge cuts, and leaves it to the canvas to clip", () => {
     const { ctx, calls } = recorder();
     drawLabels(ctx, [placed], { ...camera, centerX: 100 - 190 + 10 }, [], vp);
-    expect(texts(calls)).toEqual([]);
+    expect(texts(calls)).toEqual(["ALPHA"]);
   });
 
   it("does not draw a label that is off the screen", () => {

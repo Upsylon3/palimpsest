@@ -44,8 +44,9 @@ export function canvasMeasure(family: string = LABEL_FONT_FAMILY): TextMeasure {
  * the device pixel ratio), so a label's `size` is its true size in CSS px. A label sits where its
  * km position falls under `camera`, in a paper halo; below the scale its box was measured at it is
  * drawn smaller (never under 0.8 x, which the level scheme guarantees), so it never grows out of
- * its box. A label that is not wholly inside the viewport, or whose drawn extent meets an exclusion rectangle (the
- * controls on the map, in CSS px of the viewport), is skipped.
+ * its box. A label wholly outside the viewport is skipped, and one the window's edge cuts is
+ * clipped there by the canvas. A label whose drawn extent meets an exclusion rectangle (the
+ * controls on the map, in CSS px of the viewport) is skipped.
  */
 export function drawLabels(
   ctx: CanvasRenderingContext2D,
@@ -73,8 +74,8 @@ export function drawLabels(
     const right = sx + hw;
     const top = sy - hh;
     const bottom = sy + hh;
-    // A name the window's edge would cut is left out until it is wholly in view.
-    if (left < 0 || top < 0 || right > vp.widthCss || bottom > vp.heightCss) continue;
+    // A name the window's edge cuts is clipped there, as an atlas's page edge does.
+    if (right < 0 || bottom < 0 || left > vp.widthCss || top > vp.heightCss) continue;
     if (
       exclusions.some((r) => left < r.right && r.left < right && top < r.bottom && r.top < bottom)
     ) {
