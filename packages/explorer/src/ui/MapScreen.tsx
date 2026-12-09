@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPaperPattern } from "../map/atlas/paper.js";
 import { createYearStates } from "../state/year-state.js";
 import { labelStep, placeAt } from "../map/labels/at.js";
-import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
+import { canvasMeasure, LABEL_FONT_FAMILY, visibleLabels } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
@@ -20,11 +20,13 @@ import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
-import { installTestHook } from "../test-hook.js";
+import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import {
   countTintPixels,
   drawnSettlementsOf,
   fitTiles,
+  largestLandmass,
+  realmLandShares,
   symbolInkAt,
   timeTile,
 } from "../test-hook-tools.js";
@@ -221,73 +223,98 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   }, []);
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   const pageOpen = openPage(pages) !== null;
-  useEffect(
-    () =>
-      installTestHook({
-        years,
-        year: () => latest.current.year,
-        setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
-        placedLabels: () => {
-          const dpr = window.devicePixelRatio || 1;
-          const level = tileLevel(scaleNow.current ?? 0, dpr, size);
-          const names = latest.current.labels(level, dpr, scaleNow.current ?? 1);
-          return names.map((p) => ({ kind: p.kind, text: p.text }));
-        },
-        timeLabelPlacement: (warm) => {
-          const dpr = window.devicePixelRatio || 1;
-          const at = scaleNow.current ?? 1;
-          const level = tileLevel(at, dpr, size);
-          // Everything the placement of a (year, level) needs: a fresh year's state, the
-          // candidates and the placement, with the real text widths (a cold cache unless `warm`).
-          const text = warm
-            ? measure
-            : canvasMeasure(
-                getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() ||
-                  LABEL_FONT_FAMILY,
-              );
-          const t0 = performance.now();
-          const fresh = stateAt(world.society.history, latest.current.year);
-          const placed = placeAt(world, overlay, fresh, level, dpr, at, text);
-          return { ms: performance.now() - t0, placed: placed.length };
-        },
-        realmNames: () => {
-          const { state: now } = latest.current;
-          const names: string[] = [];
-          now.realmAlive.forEach((alive, id) => {
-            if (alive === 1) names.push(displayName(world, { kind: "realm", id }, now.year));
-          });
-          return names;
-        },
-        timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
-        timeFitOverlayTiles: () =>
-          fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
-        yearStateStats: () => ({ ...yearStates.stats }),
-        tintPixels: () => {
-          const draw = latest.current.drawOverlay;
-          return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
-        },
-        drawnSettlements: () =>
-          drawnSettlementsOf(cameraNow.current, size, world, overlay, latest.current.state),
-        symbolInkAt: (x, y) => {
-          // The same year with no settlement alive and none yet founded, so no symbol is drawn.
-          const bare: YearState = {
-            ...latest.current.state,
-            year: -1,
-            settlementAlive: new Uint8Array(latest.current.state.settlementAlive.length),
-          };
-          const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-            renderOverlayTile(ctx, overlay, world, bare, key);
-          return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
-        },
-        openPage: (ref) => go(visit(pagesNow.current, ref), false),
-        openedPage: () => openPage(pagesNow.current),
-        yearApplications: () => applications.current,
-        resetYearApplications: () => {
-          applications.current = 0;
-        },
-      }),
-    [years, world, overlay, size, measure, yearStates, go],
-  );
+  useEffect(() => {
+    // The whole hook, and what it needs, is behind the constant, so production builds drop it.
+    if (!TEST_HOOK) return;
+    return installTestHook({
+      years,
+      year: () => latest.current.year,
+      setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+      placedLabels: () => {
+        const dpr = window.devicePixelRatio || 1;
+        const level = tileLevel(scaleNow.current ?? 0, dpr, size);
+        const names = latest.current.labels(level, dpr, scaleNow.current ?? 1);
+        return names.map((p) => ({ kind: p.kind, text: p.text }));
+      },
+      timeLabelPlacement: (warm) => {
+        const dpr = window.devicePixelRatio || 1;
+        const at = scaleNow.current ?? 1;
+        const level = tileLevel(at, dpr, size);
+        // Everything the placement of a (year, level) needs: a fresh year's state, the
+        // candidates and the placement, with the real text widths (a cold cache unless `warm`).
+        const text = warm
+          ? measure
+          : canvasMeasure(
+              getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() ||
+                LABEL_FONT_FAMILY,
+            );
+        const t0 = performance.now();
+        const fresh = stateAt(world.society.history, latest.current.year);
+        const placed = placeAt(world, overlay, fresh, level, dpr, at, text);
+        return { ms: performance.now() - t0, placed: placed.length };
+      },
+      realmNames: () => {
+        const { state: now } = latest.current;
+        const names: string[] = [];
+        now.realmAlive.forEach((alive, id) => {
+          if (alive === 1) names.push(displayName(world, { kind: "realm", id }, now.year));
+        });
+        return names;
+      },
+      realmShares: () => realmLandShares(world, latest.current.state),
+      largestLandmass: () => largestLandmass(world),
+      timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
+      timeFitOverlayTiles: () =>
+        fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
+      yearStateStats: () => ({ ...yearStates.stats }),
+      tintPixels: () => {
+        const draw = latest.current.drawOverlay;
+        return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
+      },
+      drawnSettlements: () =>
+        drawnSettlementsOf(cameraNow.current, size, world, overlay, latest.current.state),
+      symbolInkAt: (x, y) => {
+        // The same year with no settlement alive and none yet founded, so no symbol is drawn.
+        const bare: YearState = {
+          ...latest.current.state,
+          year: -1,
+          settlementAlive: new Uint8Array(latest.current.state.settlementAlive.length),
+        };
+        const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
+          renderOverlayTile(ctx, overlay, world, bare, key);
+        return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
+      },
+      openPage: (ref) => go(visit(pagesNow.current, ref), false),
+      openedPage: () => openPage(pagesNow.current),
+      yearApplications: () => applications.current,
+      resetYearApplications: () => {
+        applications.current = 0;
+      },
+      drawnLabels: () => {
+        const camera = cameraNow.current;
+        const box = document.querySelector(".map-canvas");
+        if (!camera || !box) return [];
+        const dpr = window.devicePixelRatio || 1;
+        const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
+        const placed = latest.current.labels(tileLevel(camera.scale, dpr, size), dpr, camera.scale);
+        return visibleLabels(placed, camera, labelExclusions(), vp).map((d) => ({
+          kind: d.label.kind,
+          text: d.label.text,
+          shown: d.label.lines.join(" "),
+          ref: d.label.ref,
+          x: d.sx,
+          y: d.sy,
+        }));
+      },
+      labelExclusions: () =>
+        labelExclusions().map((r) => ({
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+        })),
+    });
+  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions]);
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -391,7 +418,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           years={years}
           year={year}
           onYear={(y) => {
-            applications.current++;
+            if (TEST_HOOK) applications.current++;
             setYear(Math.min(years, Math.max(0, y)));
           }}
         />

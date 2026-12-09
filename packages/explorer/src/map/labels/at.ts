@@ -31,6 +31,11 @@ export function placeAt(
 ): PlacedLabel[] {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
   const at = labelStep(scale).scale;
-  const candidates = labelCandidates(world, overlay, state, level, dpr, at);
-  return placeLabels(candidates, level, baseScale(dims) / dpr, measure, at);
+  const candidates = labelCandidates(world, overlay, state, level, dpr, at, measure);
+  return placeLabels(candidates, level, baseScale(dims) / dpr, measure, at, [
+    0,
+    0,
+    dims.width,
+    dims.height,
+  ]);
 }

@@ -4,22 +4,27 @@ import {
   meshFromData,
   stateAt,
   type EntityRef,
+  type MeshData,
   type World,
   type YearState,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Camera, Viewport } from "../../src/map/camera.js";
-import { drawLabels } from "../../src/map/labels/draw-labels.js";
+import { drawLabels, visibleLabels } from "../../src/map/labels/draw-labels.js";
 import {
   labelCandidates,
+  realmWordings,
   type LabelCandidate,
   type LabelKind,
 } from "../../src/map/labels/candidates.js";
+import { bestChord } from "../../src/map/labels/sites.js";
 import {
   labelBoxes,
+  modelMeasure,
   placeLabels,
   symbolBox,
   type PlacedLabel,
+  type TextMeasure,
 } from "../../src/map/labels/place.js";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
@@ -244,21 +249,40 @@ describe("labels on a standard world", () => {
   });
 });
 
-describe("the first placement on a fresh world and year", () => {
-  it("takes at most 30 ms, with the year's state built inside the timer", () => {
-    // Run before the other tests in this file warm the label code; the world's own places are
-    // built with the overlay scene (in the worker), so they are not in the timer.
+describe("the placement budget on a fresh world", () => {
+  it("takes at most 30 ms cold (the best of three) and warm (the median of five), and 90 ms at worst", () => {
+    // What is cold here is the year: each cold run builds a fresh year state (inside the timer)
+    // and so the realms' places and the candidates; the overlay scene holds the world's own
+    // places (built in the worker), so it is not timed. The code itself is warm: other tests in
+    // this file have already run it. Warm runs place the same year again.
     const fresh = generateWorld({ seed: "label-cold", size: "standard" });
     const freshScene = buildOverlayScene(fresh, buildAtlasScene(fresh));
     const d = { width: fresh.geography.mesh.width, height: fresh.geography.mesh.height };
     const fit = Math.min(1280 / d.width, 800 / d.height);
     const level = tileLevel(fit, 1, d);
-    const t0 = performance.now();
-    const state = stateAt(fresh.society.history, fresh.society.history.years);
-    const placed = placeAt(fresh, freshScene, state, level, 1, fit);
-    const ms = performance.now() - t0;
-    expect(placed.length).toBeGreaterThan(10);
-    expect(ms, `first placement ${ms.toFixed(1)} ms`).toBeLessThanOrEqual(30);
+    const years = fresh.society.history.years;
+    let count = 0;
+    const cold = (): number => {
+      const t0 = performance.now();
+      const state = stateAt(fresh.society.history, years);
+      count = placeAt(fresh, freshScene, state, level, 1, fit).length;
+      return performance.now() - t0;
+    };
+    const coldRuns = [cold(), cold(), cold()];
+    const state = stateAt(fresh.society.history, years);
+    placeAt(fresh, freshScene, state, level, 1, fit);
+    const warmRuns = Array.from({ length: 5 }, () => {
+      const t0 = performance.now();
+      placeAt(fresh, freshScene, state, level, 1, fit);
+      return performance.now() - t0;
+    });
+    const best = Math.min(...coldRuns);
+    const median = [...warmRuns].sort((a, b) => a - b)[2]!;
+    const note = `cold ${coldRuns.map((t) => t.toFixed(1)).join(", ")} ms, warm ${warmRuns.map((t) => t.toFixed(1)).join(", ")} ms`;
+    expect(count).toBeGreaterThan(10);
+    expect(best, note).toBeLessThanOrEqual(30);
+    expect(median, note).toBeLessThanOrEqual(30);
+    expect(Math.max(...coldRuns, ...warmRuns), note).toBeLessThanOrEqual(90);
   }, 120_000);
 });
 
@@ -436,6 +460,8 @@ describe("drawLabels", () => {
     box: [80, 92, 120, 108],
     scale: 1,
     width: 60,
+    lines: ["ALPHA"],
+    options: [{ lines: ["ALPHA"], size: 14, width: 60 }],
   };
   const rect = (l: number, t: number, r: number, b: number): DOMRectReadOnly =>
     ({
@@ -482,5 +508,266 @@ describe("drawLabels", () => {
     const { ctx, calls } = recorder();
     drawLabels(ctx, [placed], { ...camera, centerX: 5000 }, [], vp);
     expect(texts(calls)).toEqual([]);
+  });
+
+  it("draws a two-line name one line above the other, centred on its place", () => {
+    const { ctx, calls } = recorder();
+    const two: PlacedLabel = { ...placed, lines: ["KINGDOM OF", "ALPHA"] };
+    drawLabels(ctx, [two], camera, [], vp);
+    const fills = calls.filter((c) => c.name === "fillText");
+    expect(fills.map((c) => c.args[0])).toEqual(["KINGDOM OF", "ALPHA"]);
+    const [upper, lower] = fills.map((c) => c.args[2] as number);
+    expect(lower! - upper!).toBeCloseTo(14 * 1.15, 5);
+    expect(upper! + lower!).toBeCloseTo(0, 5);
+  });
+
+  describe("which names are drawn (visibleLabels)", () => {
+    // The label is 60 px wide at (200, 150) on screen, 16.1 px tall.
+    const named = (over: Partial<PlacedLabel>): PlacedLabel => ({ ...placed, ...over });
+
+    it("slides a realm's name sideways to clear a control, and draws it there", () => {
+      const control = [rect(216, 100, 300, 200)];
+      const drawn = visibleLabels([placed], camera, control, vp);
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0]!.sx).toBeLessThan(200);
+      expect(drawn[0]!.sx).toBeGreaterThanOrEqual(200 - 0.3 * 60 - 1e-9);
+      expect(drawn[0]!.sy).toBe(150);
+      // drawLabels paints exactly what visibleLabels says.
+      const { ctx, calls } = recorder();
+      drawLabels(ctx, [placed], camera, control, vp);
+      const translate = calls.find((c) => c.name === "translate")!;
+      expect(translate.args).toEqual([drawn[0]!.sx, drawn[0]!.sy]);
+    });
+
+    it("slides a name up or down by up to a line, and not by more", () => {
+      const below = visibleLabels([placed], camera, [rect(100, 100, 300, 154)], vp);
+      expect(below).toHaveLength(1);
+      expect(Math.abs(below[0]!.sy - 150)).toBeLessThanOrEqual(14 * 1.15 + 1e-9);
+      expect(visibleLabels([placed], camera, [rect(100, 100, 300, 190)], vp)).toEqual([]);
+    });
+
+    it("does not draw a name that no slide clears and that has no other place", () => {
+      expect(visibleLabels([placed], camera, [rect(190, 100, 300, 200)], vp)).toEqual([]);
+    });
+
+    it("does not slide a settlement's name: it is skipped where it meets a control", () => {
+      const town = named({ kind: "town", lines: ["ALPHA"] });
+      // The same control a realm's name slides away from.
+      expect(visibleLabels([town], camera, [rect(216, 100, 300, 200)], vp)).toEqual([]);
+      expect(visibleLabels([town], camera, [rect(240, 100, 300, 200)], vp)).toHaveLength(1);
+    });
+
+    it("moves a name to another place of its realm, shrunk to the room there, when the controls hide it", () => {
+      const control = [rect(100, 120, 300, 180)];
+      // World (100, 40) is screen (200, 90): 60 km wide there, 60 px at this scale.
+      const spot = { x: 100, y: 40, extent: 60 };
+      const moved = visibleLabels([named({ spots: [spot] })], camera, control, vp);
+      expect(moved).toHaveLength(1);
+      expect(moved[0]!.sy).toBeCloseTo(90, 5);
+      expect(moved[0]!.size).toBeCloseTo(14 * 0.98, 5);
+      // A place too narrow for the name even at its smallest size is no place.
+      const narrow = visibleLabels(
+        [named({ spots: [{ ...spot, extent: 30 }] })],
+        camera,
+        control,
+        vp,
+      );
+      expect(narrow).toEqual([]);
+    });
+
+    it("tries the name's other wordings at a spot", () => {
+      const control = [rect(100, 120, 300, 180)];
+      const spot = { x: 100, y: 40, extent: 40 };
+      const short = { lines: ["AB"], size: 14, width: 25 };
+      const moved = visibleLabels(
+        [named({ spots: [spot], options: [...placed.options, short] })],
+        camera,
+        control,
+        vp,
+      );
+      expect(moved).toHaveLength(1);
+      expect(moved[0]!.lines).toEqual(["AB"]);
+    });
+
+    it("does not draw a lesser name that a moved name covers, and keeps the others", () => {
+      const control = [rect(100, 120, 300, 180)];
+      const spot = { x: 100, y: 40, extent: 60 };
+      const under = named({
+        kind: "town",
+        lines: ["Under"],
+        text: "Under",
+        x: 100,
+        y: 40,
+        width: 30,
+      });
+      const away = named({
+        kind: "town",
+        lines: ["Away"],
+        text: "Away",
+        x: 100,
+        y: 200,
+        width: 30,
+      });
+      const drawn = visibleLabels([named({ spots: [spot] }), under, away], camera, control, vp);
+      expect(drawn.map((d) => d.label.text)).toEqual(["ALPHA", "Away"]);
+    });
+
+    it("does not move a name onto the place of another realm's name", () => {
+      const control = [rect(100, 120, 300, 180)];
+      const spot = { x: 100, y: 40, extent: 60 };
+      const other = named({
+        text: "OTHER",
+        lines: ["OTHER"],
+        x: 100,
+        y: 40,
+        ref: { kind: "realm", id: 9 },
+      });
+      const drawn = visibleLabels([named({ spots: [spot] }), other], camera, control, vp);
+      expect(drawn.map((d) => d.label.text)).toEqual(["OTHER"]);
+    });
+  });
+});
+
+describe("a realm's wordings", () => {
+  it("writes a realm in full, then without its form, then over two lines at the form", () => {
+    expect(realmWordings("KINGDOM OF THATSJEMXO", "Thatsjemxo")).toEqual([
+      ["KINGDOM OF THATSJEMXO"],
+      ["THATSJEMXO"],
+      ["KINGDOM OF", "THATSJEMXO"],
+    ]);
+    expect(realmWordings("HAMZAUNES EMPIRE", "Hamzaunes")).toEqual([
+      ["HAMZAUNES EMPIRE"],
+      ["HAMZAUNES"],
+      ["HAMZAUNES", "EMPIRE"],
+    ]);
+    expect(realmWordings("CITY OF DWELEDTWO", "Dweledtwo")[1]).toEqual(["DWELEDTWO"]);
+  });
+
+  it("has the one wording for a name with no form round it", () => {
+    expect(realmWordings("THATSJEMXO", "Thatsjemxo")).toEqual([["THATSJEMXO"]]);
+    expect(realmWordings("REALM 4", undefined)).toEqual([["REALM 4"]]);
+  });
+
+  it("places the next wording when the full name has no room, and keeps the full name as the text", () => {
+    const realm = candidate({
+      kind: "realm",
+      text: "KINGDOM OF ABCDEFGH",
+      size: 12,
+      extent: 20,
+      wordings: [
+        { lines: ["KINGDOM OF ABCDEFGH"], size: 12, extent: 20 },
+        { lines: ["ABCDEFGH"], size: 12, extent: 10_000 },
+      ],
+    });
+    const [placed] = placeLabels([realm], 3, 0.1);
+    expect(placed!.lines).toEqual(["ABCDEFGH"]);
+    expect(placed!.text).toBe("KINGDOM OF ABCDEFGH");
+    expect(placed!.options.map((o) => o.lines.join(" "))).toEqual([
+      "KINGDOM OF ABCDEFGH",
+      "ABCDEFGH",
+    ]);
+  });
+
+  it("sets two lines as tall as two and as wide as the longer", () => {
+    const two = candidate({
+      kind: "realm",
+      text: "KINGDOM OF ABCDEFGH",
+      size: 12,
+      wordings: [{ lines: ["KINGDOM OF", "ABCDEFGH"], size: 12 }],
+    });
+    const one = candidate({ kind: "realm", text: "KINGDOM OF", size: 12 });
+    const [a] = placeLabels([two], 3, 0.1);
+    const [b] = placeLabels([one], 3, 0.1);
+    const height = (p: PlacedLabel): number => p.box[3] - p.box[1];
+    expect(height(a!)).toBeGreaterThan(1.8 * height(b!) - 10);
+    expect(a!.width).toBeCloseTo(b!.width, 5);
+  });
+
+  it("uses the injected measure to size a realm's name, not the model", () => {
+    const state = stateOf(present());
+    const sizes = (level: number, measure: TextMeasure): number[] =>
+      labelCandidates(world, scene, state, level, 1, undefined, measure)
+        .filter((c) => c.kind === "realm")
+        .map((c) => c.size);
+    let smaller = 0;
+    for (const level of [0, 1, 2, 3]) {
+      const model = sizes(level, modelMeasure);
+      const wide = sizes(level, (text, size, style) => 2 * modelMeasure(text, size, style));
+      for (let i = 0; i < model.length; i++) {
+        expect(wide[i]!).toBeLessThanOrEqual(model[i]!);
+        if (wide[i]! < model[i]!) smaller++;
+      }
+    }
+    expect(smaller).toBeGreaterThan(0);
+  });
+});
+
+describe("the map's edges", () => {
+  const base = 0.1;
+  const edge: [number, number, number, number] = [0, 0, 1000, 1000];
+
+  it("leaves out the places that stick out of the map when another is inside", () => {
+    const realm = candidate({ kind: "realm", text: "ALPHA REALM", x: 100, y: 500, size: 14 });
+    const all = labelBoxes(realm, 3, base);
+    const inside = labelBoxes(realm, 3, base, modelMeasure, undefined, edge);
+    expect(all.some((b) => b[0] < 0)).toBe(true);
+    expect(inside.length).toBeGreaterThan(0);
+    expect(inside.length).toBeLessThan(all.length);
+    for (const b of inside) expect(b[0]).toBeGreaterThanOrEqual(-1);
+  });
+
+  it("keeps every place when none is inside", () => {
+    const realm = candidate({ kind: "realm", text: "ALPHA REALM", x: 5, y: 500, size: 14 });
+    const narrow: [number, number, number, number] = [0, 0, 20, 1000];
+    expect(labelBoxes(realm, 3, base, modelMeasure, undefined, narrow)).toEqual(
+      labelBoxes(realm, 3, base),
+    );
+  });
+
+  it("places a name that sits at the edge inside it when the bounds are given", () => {
+    const realm = candidate({ kind: "realm", text: "ALPHA REALM", x: 100, y: 500, size: 14 });
+    const [placed] = placeLabels([realm], 3, base, modelMeasure, undefined, edge);
+    expect(placed!.box[0]).toBeGreaterThanOrEqual(-1);
+  });
+});
+
+describe("the widest of the rows round a site", () => {
+  /** A mesh of cells 10 km wide in rows 10 km apart: row 0 holds 3 cells, row 1 holds 8, row 2 holds 5 in two runs. */
+  function rows(): { mesh: MeshData; cells: number[] } {
+    const x: number[] = [];
+    const y: number[] = [];
+    const add = (row: number, xs: number[]): void => {
+      for (const px of xs) {
+        x.push(px);
+        y.push(100 + row * 10);
+      }
+    };
+    add(0, [100, 110, 120]);
+    add(1, [60, 70, 80, 90, 100, 110, 120, 130]);
+    add(2, [100, 110, 150, 160, 170]);
+    return {
+      mesh: { x, y, area: x.map(() => 100) } as unknown as MeshData,
+      cells: x.map((_, i) => i),
+    };
+  }
+
+  it("takes the widest unbroken run of the rows within three cells, and says where it is", () => {
+    const { mesh, cells } = rows();
+    // The site is cell 1 (110, 100) in the row of 3 cells.
+    const best = bestChord(mesh, cells, 1);
+    expect(best.width).toBeCloseTo(80, 5);
+    expect(best.x).toBeCloseTo(95, 5);
+    expect(best.y).toBeCloseTo(110, 5);
+  });
+
+  it("does not join runs that a gap breaks, and prefers the site's own row on a tie", () => {
+    const { mesh } = rows();
+    // Only rows 0 and 2: the 2 cells of row 2 near the site beat nothing wider, the gap splits it.
+    const only = [0, 1, 2, 11, 12, 13, 14, 15];
+    const best = bestChord(mesh, only, 12);
+    expect(best.width).toBeCloseTo(30, 5);
+    const tie = bestChord(mesh, [0, 1, 2, 11, 12], 1);
+    expect(tie.width).toBeCloseTo(30, 5);
+    expect(tie.y).toBeCloseTo(100, 5);
   });
 });

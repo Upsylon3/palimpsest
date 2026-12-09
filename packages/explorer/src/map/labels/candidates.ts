@@ -2,8 +2,8 @@ import { displayName, type EntityRef, type World, type YearState } from "@palimp
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import { STAR_RADIUS, STAR_UP, SYMBOL_RADIUS, chooseSymbols } from "../overlay/symbols.js";
 import { baseScale } from "../tiles.js";
-import { LABEL_SLACK, modelMeasure } from "./measure.js";
-import { realmSitesOf } from "./sites.js";
+import { LABEL_SLACK, modelMeasure, type TextMeasure } from "./measure.js";
+import { realmSitesOf, type Sites } from "./sites.js";
 
 export type LabelKind =
   | "realm"
@@ -17,9 +17,27 @@ export type LabelKind =
   | "province"
   | "village";
 
+/**
+ * One way of writing a name: its lines (usually one), the size they are set at (CSS px) and the
+ * room the name has set that way.
+ */
+export interface Wording {
+  lines: readonly string[];
+  size: number;
+  /** km: the room the lines have where the name sits. Wider than this at the level, the wording is dropped. */
+  extent?: number;
+}
+
+/** Another place a name may go: its centre and the room it has there, km. */
+export interface Spot {
+  x: number;
+  y: number;
+  extent: number;
+}
+
 export interface LabelCandidate {
   kind: LabelKind;
-  /** The words as drawn (capitals already applied). Empty: not a label, only a symbol to keep clear of. */
+  /** The name in full (capitals already applied). Empty: not a label, only a symbol to keep clear of. */
   text: string;
   /** km: the centre of the text, or for a settlement the place of its symbol. */
   x: number;
@@ -37,6 +55,16 @@ export interface LabelCandidate {
   star?: { reach: number; half: number };
   /** km: the room the name has where it sits. A name wider than this at the level is dropped. */
   extent?: number;
+  /**
+   * The ways to write the name in the order to try them, the first being `text` at `size` with
+   * `extent`. Without it the name has the one wording. A realm has several (see `labelCandidates`).
+   */
+  wordings?: readonly Wording[];
+  /**
+   * Other places in the realm or landmass the name could go, nearest the first, for when the
+   * window's controls hide it where it is placed (`visibleLabels`).
+   */
+  spots?: readonly Spot[];
 }
 
 /** How a kind is lettered. `spacing` is extra space between letters, in em. */
@@ -97,6 +125,12 @@ const REALM_MAX_SIZE = 28;
 /** A continent's name is set between these sizes, within the room it has. */
 const LAND_MIN_SIZE = 12;
 const LAND_MAX_SIZE = 24;
+/** The smallest size (CSS px) a name that moves to another place (`visibleLabels`) is shrunk to. */
+export const NAME_FLOOR: Partial<Record<LabelKind, number>> = {
+  realm: REALM_MIN_SIZE,
+  continent: LAND_MIN_SIZE,
+  water: 12,
+};
 
 /** 0..9.99: grows with `v`, reaching half of it at `half`. */
 function tie(v: number, half: number): number {
@@ -115,6 +149,31 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+/** The spots of group `g` (see `Sites.spotStart`), nearest the name's own place (`x`, `y`) first. */
+function spotsOf(sites: Sites, g: number, x: number, y: number): Spot[] {
+  const out: Spot[] = [];
+  for (let i = sites.spotStart[g]!; i < sites.spotStart[g + 1]!; i++) {
+    out.push({ x: sites.spotX[i]!, y: sites.spotY[i]!, extent: sites.spotChord[i]! });
+  }
+  return out.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y));
+}
+
+/**
+ * The ways to write a realm's name, as lines: the full name, the name without its government
+ * form ("THATSJEMXO" for "KINGDOM OF THATSJEMXO" or "THATSJEMXO EMPIRE"), then the full name
+ * over two lines, split where the form ends ("KINGDOM OF" above "THATSJEMXO"). A name with no
+ * form round it has the one wording.
+ */
+export function realmWordings(full: string, bare: string | undefined): string[][] {
+  const name = bare?.toUpperCase();
+  const at = name === undefined || name === "" ? -1 : full.indexOf(name);
+  if (at < 0 || name === undefined || name === full) return [[full]];
+  const before = full.slice(0, at).trim();
+  const after = full.slice(at + name.length).trim();
+  const split = [before, name, after].filter((line) => line !== "");
+  return split.length === 2 ? [[full], [name], split] : [[full], [name]];
+}
+
 /**
  * The names to put on the map at tile `level` in the world as `state` has it, most of them with
  * a place of their own. Realms are named by their government in the year, at the cell farthest
@@ -130,6 +189,7 @@ export function labelCandidates(
   level: number,
   dpr = 1,
   scale?: number,
+  measure: TextMeasure = modelMeasure,
 ): LabelCandidate[] {
   const society = world.society;
   const mesh = world.geography.mesh;
@@ -148,7 +208,9 @@ export function labelCandidates(
     return record !== undefined && record.coinedYear <= year;
   };
 
-  // Realms: sized by their area, but never wider than the room the realm has at the level.
+  // Realms: sized by their area, but never wider than the room the realm has at the level. A
+  // realm is written in up to three ways, tried in this order: its full name ("KINGDOM OF X"),
+  // the name alone ("X"), and the full name over two lines ("KINGDOM OF" above "X").
   const { sites: realmAt, area: realmArea } = realmSitesOf(world, state);
   for (let r = 0; r < realmAt.cell.length; r++) {
     const cell = realmAt.cell[r]!;
@@ -156,20 +218,33 @@ export function labelCandidates(
     const ref: EntityRef = { kind: "realm", id: r };
     const text = displayName(world, ref, year).toUpperCase();
     const chord = realmAt.chord[r]!;
+    const radius = realmAt.radius[r]!;
     const natural = 10.5 + Math.sqrt(realmArea[r]!) / 45;
-    const fits = (REALM_FILL * chord * pxPerKm) / modelMeasure(text, 1, LABEL_STYLE.realm);
-    const size = Math.round(clamp(Math.min(natural, fits), REALM_MIN_SIZE, REALM_MAX_SIZE) * 2) / 2;
+    const wording = (lines: readonly string[]): Wording => {
+      const widest = Math.max(...lines.map((l) => measure(l, 1, LABEL_STYLE.realm)));
+      const fits = (REALM_FILL * chord * pxPerKm) / widest;
+      const size =
+        Math.round(clamp(Math.min(natural, fits), REALM_MIN_SIZE, REALM_MAX_SIZE) * 2) / 2;
+      return { lines, size, extent: roomFor(chord, radius, size * lines.length, pxPerKm) };
+    };
+    const wordings = realmWordings(
+      text,
+      society.names[world.society.history.realms[r]!.nameId]?.text,
+    ).map(wording);
+    const first = wordings[0]!;
     out.push({
       kind: "realm",
       text,
-      x: mesh.x[cell]!,
-      y: mesh.y[cell]!,
+      x: realmAt.chordX[r]!,
+      y: realmAt.chordY[r]!,
       angle: 0,
-      size,
+      size: first.size,
       priority: TIER.realm + tie(realmArea[r]!, 100_000),
       ref,
       anchorRadius: 0,
-      extent: roomFor(chord, realmAt.radius[r]!, size, pxPerKm),
+      ...(first.extent !== undefined ? { extent: first.extent } : {}),
+      wordings,
+      spots: spotsOf(realmAt, r, realmAt.chordX[r]!, realmAt.chordY[r]!),
     });
   }
 
@@ -182,18 +257,19 @@ export function labelCandidates(
     const text = society.names[nameId]!.text.toUpperCase();
     const natural = clamp(10 + Math.sqrt(l.areaKm2) / 50, LAND_MIN_SIZE, LAND_MAX_SIZE);
     const fits =
-      (REALM_FILL * s.landmass.chord[id]! * pxPerKm) / modelMeasure(text, 1, LABEL_STYLE.continent);
+      (REALM_FILL * s.landmass.chord[id]! * pxPerKm) / measure(text, 1, LABEL_STYLE.continent);
     out.push({
       kind: "continent",
       text,
-      x: mesh.x[cell]!,
-      y: mesh.y[cell]!,
+      x: s.landmass.chordX[id]!,
+      y: s.landmass.chordY[id]!,
       angle: 0,
       size: Math.round(clamp(Math.min(natural, fits), LAND_MIN_SIZE, LAND_MAX_SIZE) * 2) / 2,
       priority: TIER.continent + tie(l.areaKm2, 200_000),
       ref: { kind: "landmass", id },
       anchorRadius: 0,
       extent: s.landmass.chord[id]!,
+      spots: spotsOf(s.landmass, id, s.landmass.chordX[id]!, s.landmass.chordY[id]!),
     });
   });
 
@@ -206,12 +282,11 @@ export function labelCandidates(
     const k = seen.get(id) ?? 0;
     seen.set(id, k + 1);
     if (w.kind === "lake" || !named(nameId)) continue;
-    const cell = s.seaCell[i]!;
     out.push({
       kind: "water",
       text: society.names[nameId]!.text,
-      x: mesh.x[cell]!,
-      y: mesh.y[cell]!,
+      x: s.seaChordX[i]!,
+      y: s.seaChordY[i]!,
       angle: 0,
       size: w.kind === "ocean" ? 19 : Math.round(clamp(12 + Math.sqrt(w.areaKm2) / 120, 12, 18)),
       priority: TIER.water + tie(w.areaKm2, 500_000) - 0.001 * k,
@@ -279,8 +354,8 @@ export function labelCandidates(
       out.push({
         kind: "province",
         text: society.names[nameId]!.text.toUpperCase(),
-        x: mesh.x[cell]!,
-        y: mesh.y[cell]!,
+        x: s.province.chordX[id]!,
+        y: s.province.chordY[id]!,
         angle: 0,
         size: 9.5,
         priority: TIER.province + tie(p.areaKm2, 20_000),

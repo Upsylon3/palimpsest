@@ -39,7 +39,7 @@ export function fitTiles(size: Size): TileKey[] {
   return keys;
 }
 
-const TINT_RGB = TINTS.map((t) => t.match(/\d+/g)!.map(Number));
+const tintRgb = (): number[][] => TINTS.map((t) => t.match(/\d+/g)!.map(Number));
 
 function scratch(draw: Draw, key: TileKey): Uint8ClampedArray {
   const canvas = document.createElement("canvas");
@@ -57,6 +57,7 @@ function scratch(draw: Draw, key: TileKey): Uint8ClampedArray {
  */
 export function countTintPixels(draw: Draw, key: TileKey): number {
   const data = scratch(draw, key);
+  const TINT_RGB = tintRgb();
   let n = 0;
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3]! < 40) continue;
@@ -149,4 +150,43 @@ export function symbolInkAt(
     }
   }
   return differing;
+}
+
+/** A living realm's share of the world's land cells in the year of `state`, with its name. */
+export interface RealmShare {
+  id: number;
+  name: string;
+  /** 0..1 */
+  share: number;
+}
+
+/** Every living realm's share of the world's land cells (cells of its provinces over all land cells), biggest first. */
+export function realmLandShares(world: World, state: YearState): RealmShare[] {
+  const g = world.geography;
+  const cells = new Map<number, number>();
+  let land = 0;
+  for (let c = 0; c < g.mesh.cellCount; c++) {
+    if (g.isLand[c] !== 1) continue;
+    land++;
+    const province = world.provinces.provinceOf[c]!;
+    const realm = province < 0 ? -1 : state.provinceOwner[province]!;
+    if (realm >= 0 && state.realmAlive[realm] === 1) cells.set(realm, (cells.get(realm) ?? 0) + 1);
+  }
+  return [...cells.entries()]
+    .map(([id, n]) => ({
+      id,
+      name: displayName(world, { kind: "realm", id }, state.year),
+      share: n / land,
+    }))
+    .sort((a, b) => b.share - a.share || a.id - b.id);
+}
+
+/** The landmass with the most land cells. */
+export function largestLandmass(world: World): number {
+  const g = world.geography;
+  const cells = new Map<number, number>();
+  for (let c = 0; c < g.mesh.cellCount; c++) {
+    if (g.isLand[c] === 1) cells.set(g.landmassOf[c]!, (cells.get(g.landmassOf[c]!) ?? 0) + 1);
+  }
+  return [...cells.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? -1;
 }
