@@ -14,7 +14,7 @@ export interface WorldSettingsInput {
   latitudeCenter?: number;
   /** Latitude range covered from north to south, degrees, in [5, 60]. */
   latitudeSpan?: number;
-  /** Years of history, an integer in [100, 5000]. Default 400 for tiny, 1500 for standard and deep. */
+  /** Years of history, an integer in [100, 5000]. Default 400 for tiny, 5000 for standard and deep. */
   historyYears?: number;
   /** How many peoples begin the history, an integer in [1, 16]. */
   foundingPeoples?: number;
