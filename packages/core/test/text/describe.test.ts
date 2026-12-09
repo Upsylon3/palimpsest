@@ -5,6 +5,7 @@ import { describeCause, describeEvent, describePlain } from "../../src/text/desc
 import type { SentencePart } from "../../src/text/entity";
 import { displayName, glossLine } from "../../src/text/entity";
 import type { EntityRef } from "../../src/text/entity";
+import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
 import type {
   Cause,
@@ -535,10 +536,10 @@ describe("describeEvent", () => {
           ok.has(`${part.ref.kind}:${part.ref.id}`),
           `${e.type} links ${part.ref.kind}:${part.ref.id}`,
         ).toBe(true);
-        // A war may be worded "the war" where both its realms were just named.
-        if (!(part.ref.kind === "war" && part.text === "the war")) {
-          expect(part.text).toBe(displayName(w, part.ref, e.year));
-        }
+        // A war is worded "the war" (and its years), its realms having just been named; a realm
+        // is named as it stood just before the event.
+        if (part.ref.kind === "war") expect(part.text).toMatch(/^the war( \(\d+-\d+\))?$/);
+        else expect(part.text).toBe(displayName(w, part.ref, e.year, e.id));
         links++;
       }
     }
@@ -557,7 +558,7 @@ describe("describeEvent", () => {
       for (const v of variants) {
         const text = describePlain(w, v);
         for (const realm of w.society.history.realms) {
-          const title = displayName(w, { kind: "realm", id: realm.id }, v.year);
+          const title = displayName(w, { kind: "realm", id: realm.id }, v.year, v.id);
           for (let at = text.indexOf(title); at >= 0; at = text.indexOf(title, at + 1)) {
             expect(text.slice(Math.max(0, at - 4), at).toLowerCase(), text).toBe("the ");
             checked++;
@@ -576,7 +577,8 @@ describe("describeEvent", () => {
       expect(lone).not.toMatch(/realms of|laid down their arms/);
       expect(lone).toMatch(/other side (had fallen|gone)/);
       expect(lone).toMatch(/no rival left|made peace/);
-      expect(lone).toContain(`the ${rival}`);
+      expect(lone).toContain("the war (");
+      expect(lone).not.toContain(rival);
       expect(lone).not.toContain("(also named");
       const pair = describePlain(world, { ...byType.peace, id });
       expect(pair).toMatch(/realms of/);
@@ -644,18 +646,65 @@ describe("describeEvent", () => {
       render(e, false);
     }
     // A few exact sentences: the people clause comes with both its commas, or not at all.
-    const k = displayName(world, { kind: "realm", id: 0 }, 150);
+    const k = (id: number): string => displayName(world, { kind: "realm", id: 0 }, 150, id);
     const people = world.society.names[world.society.peoples[0]!.nameId]!.text;
     const moved = [0, 1, 2, 3, 4, 5].map((id) =>
       describePlain(world, { ...byType["capital-moved"], id }),
     );
     expect(
-      moved.some((t) => t.startsWith(`The ${k}, the realm of the ${people}, moved its capital`)),
+      moved.some((t, id) =>
+        t.startsWith(`The ${k(id)}, the realm of the ${people}, moved its capital`),
+      ),
     ).toBe(true);
     const bare = { ...byType["capital-moved"], peoples: [] };
     const movedBare = [0, 1, 2, 3, 4, 5].map((id) => describePlain(world, { ...bare, id }));
-    expect(movedBare.some((t) => t.startsWith(`The ${k} moved its capital`))).toBe(true);
-    expect(movedBare.some((t) => t.startsWith(`The seat of the ${k} passed to`))).toBe(true);
+    expect(movedBare.some((t, id) => t.startsWith(`The ${k(id)} moved its capital`))).toBe(true);
+    expect(movedBare.some((t, id) => t.startsWith(`The seat of the ${k(id)} passed to`))).toBe(
+      true,
+    );
+  });
+
+  it("names each realm by the government in force just before the event, in every event of a tiny world", () => {
+    const world = worlds[0]!;
+    const history = world.society.history;
+    let checked = 0;
+    for (const e of history.events) {
+      for (const part of linksOf(describeEvent(world, e))) {
+        if (part.ref.kind !== "realm") continue;
+        const form = governmentBefore(history, part.ref.id, e.id);
+        const name = world.society.names[history.realms[part.ref.id]!.nameId]!.text;
+        const title = [
+          `Chiefdom of ${name}`,
+          `Kingdom of ${name}`,
+          `${name} Empire`,
+          `City of ${name}`,
+        ][form];
+        expect(part.text, `${e.type} ${e.id}`).toBe(title);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    // A government change names the realm as it was, and says what it became.
+    const change = history.events.find((e) => e.type === "government-changed")!;
+    const text = describePlain(world, change);
+    const before = governmentBefore(history, change.realms[0]!, change.id);
+    expect(text).toMatch(
+      before === 0 ? /Chiefdom of/ : before === 1 ? /Kingdom of/ : /Empire|City of/,
+    );
+    expect(text).not.toMatch(/took the form|having been/);
+  });
+
+  it("never names the same realm twice in a sentence, in every event of a tiny world", () => {
+    for (const world of worlds) {
+      for (const e of world.society.history.events) {
+        const seen = new Set<string>();
+        for (const part of linksOf(describeEvent(world, e))) {
+          if (part.ref.kind !== "realm") continue;
+          expect(seen.has(String(part.ref.id)), describePlain(world, e)).toBe(false);
+          seen.add(String(part.ref.id));
+        }
+      }
+    }
   });
 
   it("never needs the '(also named' safeguard on a real world or the fixture", () => {
@@ -684,7 +733,9 @@ describe("describeEvent", () => {
           expect(links.some((l) => l.ref.kind === "war" && l.ref.id === ref.id)).toBe(true);
           continue;
         }
-        expect(plain, `${e.type}: ${ref.kind} ${ref.id}`).toContain(displayName(w, ref, e.year));
+        expect(plain, `${e.type}: ${ref.kind} ${ref.id}`).toContain(
+          displayName(w, ref, e.year, e.id),
+        );
       }
     }
   });
@@ -724,7 +775,7 @@ describe("describeEvent", () => {
   it("states only what the record holds: the new form of a government, the outcome of a war", () => {
     const { world, byType } = fixture(worlds[0]!);
     const kingdom = describePlain(world, byType["government-changed"]);
-    expect(kingdom).toMatch(/chiefdom/);
+    expect(kingdom).toMatch(/[Cc]hiefdom/);
     expect(kingdom).toMatch(/kingdom/);
     const grew = describePlain(world, byType["settlement-grew"]);
     expect(grew).toMatch(/town/);

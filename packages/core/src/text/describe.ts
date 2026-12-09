@@ -1,7 +1,7 @@
 import { hashString128 } from "../hash";
 import type { EventType, HistoryEvent } from "../history/types";
 import type { World } from "../world/types";
-import { formPhrase, governmentBefore } from "./entity";
+import { formPhrase } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
 import { Linker, joinList, parts, plural } from "./parts";
 import type { Piece } from "./parts";
@@ -15,7 +15,7 @@ class Writer extends Linker {
     world: World,
     readonly e: HistoryEvent,
   ) {
-    super(world, e.year);
+    super(world, e.year, e.id);
   }
 
   realm(i: number): SentencePart[] {
@@ -51,12 +51,23 @@ class Writer extends Linker {
   war(i: number): SentencePart[] {
     return this.link("war", this.e.wars[i], "the war");
   }
-  /** A link to the war worded "the war", for where both its realms were just named. */
-  warShort(i: number): SentencePart[] {
+  /**
+   * A link to the war worded "the war", for where its realms were just named. With `years` the
+   * text adds the years it ran ("the war (268-271)"), for a sentence that ends it.
+   */
+  warShort(i: number, years = false): SentencePart[] {
     const id = this.e.wars[i];
-    return id === undefined || id < 0
-      ? ["the war"]
-      : [{ ref: { kind: "war", id }, text: "the war" }];
+    const war = id === undefined ? undefined : this.world.society.history.wars[id];
+    if (id === undefined || id < 0) return ["the war"];
+    const span =
+      years && war !== undefined && war.ended >= 0 ? ` (${war.started}-${war.ended})` : "";
+    return [{ ref: { kind: "war", id }, text: `the war${span}` }];
+  }
+  /** Where a war was fought: "among the X" for one people, "between the X and the Y" for two. */
+  amongPeoples(): SentencePart[] {
+    const ids = [...new Set(this.e.peoples.filter((p) => p >= 0))];
+    if (ids.length === 0) return [];
+    return parts(ids.length === 1 ? " among " : " between ", this.peopleList());
   }
   /** The place of the event: its own province. */
   place(): SentencePart[] {
@@ -114,16 +125,10 @@ function roleOf(e: HistoryEvent): string | undefined {
   return undefined;
 }
 
-/** What a `government-changed` event did: the form taken and the phrase "from a X to a Y" if both are known. */
-function governmentChange(w: Writer): { taken: string; was: string; moved: string } {
-  const form = formTaken(w.e);
-  const before = governmentBefore(w.world.society.history, w.e.realms[0] ?? -1, w.e.id);
-  const known = form !== undefined && before !== form;
-  return {
-    taken: form === undefined ? "changed its government" : `took the form of ${formPhrase(form)}`,
-    was: known ? `, having been ${formPhrase(before)}` : "",
-    moved: known ? ` from ${formPhrase(before)} to ${formPhrase(form)}` : "",
-  };
+/** What a `government-changed` event did, after the realm's name: " became a kingdom". */
+function becoming(e: HistoryEvent): string {
+  const form = formTaken(e);
+  return form === undefined ? " changed its government" : ` became ${formPhrase(form)}`;
 }
 
 const OUTCOME: Record<string, string> = {
@@ -140,7 +145,7 @@ const OUTCOME: Record<string, string> = {
 const PATTERNS: Record<EventType, readonly Pattern[]> = {
   "people-founded": [
     (w) => [w.people(0), " first appeared in ", w.place()],
-    (w) => ["In ", w.place(), ", ", w.people(0), " began to keep their own history"],
+    (w) => [w.people(0), " lived in ", w.place(), " from the start"],
     (w) => [w.place(), " became the first home of ", w.people(0)],
   ],
   "province-settled": [
@@ -305,28 +310,22 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [w.people(0), " of ", w.place(), " came under ", w.realm(0)],
   ],
   "government-changed": [
-    (w) => {
-      const { taken, was } = governmentChange(w);
-      return [
-        w.realm(0),
-        w.ofPeople(0, ", the realm of "),
-        " ",
-        taken,
-        was,
-        ", ruled from ",
-        w.settlement(0),
-        " in ",
-        w.place(),
-      ];
-    },
     (w) => [
-      "The government of ",
       w.realm(0),
-      " changed",
-      governmentChange(w).moved,
-      "; ",
+      w.ofPeople(0, ", the realm of "),
+      becoming(w.e),
+      ", ruled from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "Under ",
       w.realmPeople(0),
-      " ruled it from ",
+      ", ",
+      w.realm(0),
+      becoming(w.e),
+      " and ruled from ",
       w.settlement(0),
       " in ",
       w.place(),
@@ -358,10 +357,10 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(1),
       " over ",
       w.provinces(),
-      ", a quarrel of ",
-      w.peopleList(),
-      " that became ",
-      w.war(0),
+      ", and ",
+      w.warShort(0),
+      " began",
+      w.amongPeoples(),
     ],
     (w) => [
       w.realm(0),
@@ -369,10 +368,9 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(1),
       " over ",
       w.provinces(),
-      ", and so began ",
-      w.war(0),
-      ", a quarrel of ",
-      w.peopleList(),
+      ", opening ",
+      w.warShort(0),
+      w.amongPeoples(),
     ],
     (w) => [
       "Over ",
@@ -383,8 +381,8 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(1),
       ", and ",
       w.warShort(0),
-      " began, a quarrel of ",
-      w.peopleList(),
+      " began",
+      w.amongPeoples(),
     ],
   ],
   battle: [
@@ -397,13 +395,13 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " in battle at ",
       w.place(),
       ", in ",
-      w.war(0),
+      w.warShort(0),
     ],
     (w) => [
       "Battle was joined at ",
       w.place(),
       " in ",
-      w.war(0),
+      w.warShort(0),
       ", and ",
       w.realm(0),
       w.ofPeople(0, ", a realm of "),
@@ -420,7 +418,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(1),
       w.ofPeople(1, ", the realm of "),
       " in ",
-      w.war(0),
+      w.warShort(0),
     ],
   ],
   peace: [
@@ -428,7 +426,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.e.realms.length === 1
         ? [
             "Peace ended ",
-            w.war(0),
+            w.warShort(0, true),
             " over ",
             w.place(),
             ", with ",
@@ -440,7 +438,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
           ]
         : [
             "Peace ended ",
-            w.war(0),
+            w.warShort(0, true),
             " over ",
             w.place(),
             ", with ",
@@ -460,7 +458,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
             " made peace over ",
             w.place(),
             " after ",
-            w.war(0),
+            w.warShort(0, true),
             ", which ended in ",
             outcomeOf(w),
           ]
@@ -471,7 +469,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
             ", made peace over ",
             w.place(),
             " after ",
-            w.war(0),
+            w.warShort(0, true),
             ", which ended in ",
             outcomeOf(w),
           ],
@@ -484,7 +482,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " from ",
       w.realm(1),
       " in ",
-      w.war(0),
+      w.warShort(0),
       ", and ",
       w.peopleList(),
       " came under its rule",
@@ -498,11 +496,11 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " to ",
       w.realm(0),
       " in ",
-      w.war(0),
+      w.warShort(0),
     ],
     (w) => [
       "In ",
-      w.war(0),
+      w.warShort(0),
       ", ",
       w.realm(0),
       " conquered ",

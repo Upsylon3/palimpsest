@@ -30,6 +30,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 - Realm rates re-tuned for wars (see `docs/CALIBRATION.md`): the unrest rise for a foreign people is 0.01 (was 0.02) and the fall 0.01 a year (was 0.005). Worlds change.
 - The generator version is 0.2.0: worlds differ from 0.1.0 for the same seed, because the world digest now covers the land, the provinces and the society and the history adds a society to every world; the geography is unchanged (`geographyDigest` keeps its value for every seed). The golden digest of tiny `palimpsest-golden` is pinned for 0.2.0.
+- Sentences name a realm by the government it had just before the event ("The Chiefdom of X became a kingdom"), call a war "the war" once its realms are named, no longer say "a quarrel of ...", and `--chronicle` prints each event's causes. Only a people's first city and a capital's growth are notable, and only the first (or capital-taking) conquest of a peace. The people-founded wording "began to keep their own history" is gone.
 - The test suite runs the core tests on at most 6 workers, so the standard-world tests no longer time out when the whole suite runs on a many-core machine (`docs/PERFORMANCE.md`).
 
 ## [0.1.0] - 2026-12-08

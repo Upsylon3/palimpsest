@@ -58,6 +58,8 @@ describe("gen CLI", () => {
     expect(lines).toHaveLength(6);
     for (const line of lines) expect(line).toMatch(/^Year \d+: [A-Z].*\.$/);
     expect(lines[0]).toMatch(/^Year 0: /);
+    // Each event is followed by its reasons on an indented line.
+    expect(r.stdout.split("\n").filter((l) => /^ {4}because /.test(l))).toHaveLength(6);
     // A bare --chronicle prints a default number of events.
     const bare = run(["--seed", "cli-1", "--size", "tiny", "--chronicle"]);
     expect(bare.status).toBe(0);

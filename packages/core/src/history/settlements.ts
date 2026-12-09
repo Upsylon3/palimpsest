@@ -57,6 +57,8 @@ export interface SettlementIndex {
   living: number[][];
   /** Per people, the head concepts its settlement names already use. */
   heads: Map<number, Set<string>>;
+  /** The peoples that have had a city: the next one is not their first. */
+  cities: Set<number>;
 }
 
 /** An empty index for one run. */
@@ -67,6 +69,7 @@ export function createSettlementIndex(): SettlementIndex {
     ruined: new Int32Array(0),
     living: [],
     heads: new Map(),
+    cities: new Set(),
   };
 }
 
@@ -85,6 +88,7 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
       index.ruined[s.cell] = Math.max(index.ruined[s.cell]!, s.abandoned);
     const concepts = ctx.society.names[s.nameId]!.concepts;
     noteHead(index, s.people, concepts[concepts.length - 1]);
+    if (ctx.state.settlementRole[s.id] === 2) index.cities.add(s.people);
   }
   index.ready = true;
   return index;
@@ -436,6 +440,10 @@ export function refreshPopulations(
     state.settlementRole[id] = role;
     const grew = role > before;
     const s = settlements[id]!;
+    // Of the cities only the first of a people and a realm's capital are worth telling.
+    const firstCity = grew && role === 2 && !index.cities.has(s.people);
+    if (grew && role === 2) index.cities.add(s.people);
+    const capital = grew && role === 2 && capitalSet(state).has(id);
     ctx.log.add({
       year,
       type: grew ? "settlement-grew" : "settlement-declined",
@@ -457,7 +465,7 @@ export function refreshPopulations(
         },
       ],
       effects: [{ kind: "settlement-role", settlement: id, role }],
-      notable: grew && role === 2,
+      notable: firstCity || capital,
     });
   });
 }

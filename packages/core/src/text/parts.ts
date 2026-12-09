@@ -41,12 +41,17 @@ export class Linker {
   constructor(
     readonly world: World,
     readonly year: number,
+    /** When set, realms are named as they stood just before this event. */
+    readonly beforeEvent?: number,
   ) {}
 
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
   link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {
     if (id === undefined || id < 0) return [fallback];
-    const link = { ref: { kind, id }, text: displayName(this.world, { kind, id }, this.year) };
+    const link = {
+      ref: { kind, id },
+      text: displayName(this.world, { kind, id }, this.year, this.beforeEvent),
+    };
     // In running text a realm always takes the article, outside the link: "the Kingdom of X".
     return kind === "realm" ? ["the ", link] : [link];
   }

@@ -324,7 +324,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         provinces: [p],
         causes,
         effects: [{ kind: "owner", province: p, realm: attacker }],
-        notable: true,
+        // Of the provinces one peace passes on, the first and the one with the capital are told.
+        notable: last < 0 || p === capitalProvince,
       });
       if (p === capitalProvince) capitalEvent = last;
     }

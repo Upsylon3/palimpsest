@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { historyStats, type HistoryStats } from "../../src/history/stats";
 import { landmassQualifies, namedLakeIds, namedRiverIds } from "../../src/history/features";
-import { describePlain } from "../../src/text/describe";
+import { describeEvent, describePlain } from "../../src/text/describe";
 import { displayName, glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
 import { generateWorld } from "../../src/world/generate";
@@ -219,6 +219,51 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
         names.add(displayName(world, { kind: "world", id: 0 }, e.year));
       }
       expect(names.size).toBe(1);
+    });
+  },
+);
+
+// The chronicles read plainly: no realm named twice, no long war sentence, few city lines.
+describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a", "det-0"])(
+  "sentences on standard %s (1500 years)",
+  (seed) => {
+    let world: ReturnType<typeof generateWorld>;
+    beforeAll(() => {
+      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
+    }, 300_000);
+
+    it("names no realm twice in one sentence", () => {
+      for (const e of world.society.history.events) {
+        const seen = new Set<number>();
+        for (const part of describeEvent(world, e)) {
+          if (typeof part === "string" || part.ref.kind !== "realm") continue;
+          expect(seen.has(part.ref.id), describePlain(world, e)).toBe(false);
+          seen.add(part.ref.id);
+        }
+      }
+    });
+
+    it("tells wars in at most 220 characters", () => {
+      const types = ["war-declared", "peace", "battle", "province-conquered"];
+      for (const e of world.society.history.events) {
+        if (!types.includes(e.type)) continue;
+        expect(describePlain(world, e).length, describePlain(world, e)).toBeLessThanOrEqual(220);
+      }
+    });
+
+    it("marks few cities and few conquests as notable", () => {
+      const h = world.society.history;
+      const notable = h.events.filter((e) => e.notable);
+      const cities = notable.filter((e) => e.type === "settlement-grew");
+      expect(cities.length).toBeLessThanOrEqual(notable.length * 0.25);
+      // One peace passes on its provinces in one year: at most two of them are notable.
+      const byPeace = new Map<string, number>();
+      for (const e of notable) {
+        if (e.type !== "province-conquered") continue;
+        const key = `${e.year}:${e.wars[0]}`;
+        byPeace.set(key, (byPeace.get(key) ?? 0) + 1);
+      }
+      for (const n of byPeace.values()) expect(n).toBeLessThanOrEqual(2);
     });
   },
 );

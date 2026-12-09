@@ -11,6 +11,7 @@ import {
   generateWorld,
   historyStats,
   knownWorldArea,
+  describeCause,
   describePlain,
   worldDigest,
   type StageId,
@@ -22,8 +23,8 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the languages, the settlements (ever, alive at the present and by role, and the largest city), the event count, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length), the named geographic features (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
-  --chronicle [N]  print the first N notable events (default 20) as plain sentences, one per line
-  --events  print every event as a plain sentence, one per line
+  --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with its causes on an indented line
+  --events  print every event as a plain sentence with its causes
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
@@ -141,6 +142,13 @@ function printEvents(world: World, notableOnly: boolean, limit: number): void {
     if (printed >= limit) break;
     if (notableOnly && !e.notable) continue;
     console.log(`Year ${e.year}: ${describePlain(world, e)}`);
+    // The reasons, as plain text under the event.
+    const because = e.causes.map((c) =>
+      describeCause(world, c, e.year, e.id)
+        .map((p) => (typeof p === "string" ? p : p.text))
+        .join(""),
+    );
+    console.log(`    because ${because.join("; ")}`);
     printed++;
   }
 }

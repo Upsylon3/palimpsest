@@ -10,7 +10,7 @@ import { STAGES, type ProgressEvent } from "../../src/world/types";
  */
 const GOLDEN: Record<string, string> = {
   "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e",
-  "0.2.0": "af0aea4adb866ed04c96151012fb54d4",
+  "0.2.0": "c6f846edf8bd7b2e83434d896ded5efa",
 };
 
 const seeds = (prefix: string, count: number): string[] =>

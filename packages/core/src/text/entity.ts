@@ -48,7 +48,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
 /** The government forms as nouns, indexed by `GovernmentForm`. */
 export const FORM_NOUNS: readonly string[] = ["chiefdom", "kingdom", "empire", "city-state"];
 
-type Timeline = { year: number; form: GovernmentForm }[];
+type Timeline = { year: number; event: number; form: GovernmentForm }[];
 
 /**
  * Per history, the government of each realm over time, read once from the effects of its events.
@@ -64,7 +64,7 @@ function timelines(history: History): Map<number, Timeline> {
       for (const effect of e.effects) {
         if (effect.kind !== "government") continue;
         const line = all.get(effect.realm);
-        const entry = { year: e.year, form: effect.form };
+        const entry = { year: e.year, event: e.id, form: effect.form };
         if (line === undefined) all.set(effect.realm, [entry]);
         else line.push(entry);
       }
@@ -92,15 +92,18 @@ export function governmentAt(history: History, realm: number, year: number): Gov
 
 /**
  * The form of government `realm` had just before event `eventId`: the form set by the latest
- * earlier government effect, and a chiefdom if none came before.
+ * earlier government effect. A realm that has none yet (the event founding it) takes the form
+ * the log first gives it, and a realm the log never gave a form is a chiefdom.
  */
 export function governmentBefore(history: History, realm: number, eventId: number): GovernmentForm {
-  for (let i = Math.min(eventId, history.events.length) - 1; i >= 0; i--) {
-    for (const effect of history.events[i]!.effects) {
-      if (effect.kind === "government" && effect.realm === realm) return effect.form;
-    }
+  const line = timelines(history).get(realm);
+  if (line === undefined) return 0;
+  let form = line[0]!.form;
+  for (const entry of line) {
+    if (entry.event >= eventId) break;
+    form = entry.form;
   }
-  return 0;
+  return form;
 }
 
 /** Indefinite article and noun: "a kingdom", "an empire". */
@@ -113,11 +116,16 @@ function textOf(world: World, nameId: number, fallback: string): string {
   return nameId >= 0 ? (world.society.names[nameId]?.text ?? fallback) : fallback;
 }
 
-function realmName(world: World, id: number, year: number): string {
+function realmName(world: World, id: number, year: number, beforeEvent?: number): string {
   const realm = world.society.history.realms[id];
   if (realm === undefined) return `Realm ${id}`;
   const name = textOf(world, realm.nameId, `Realm ${id}`);
-  switch (governmentAt(world.society.history, id, year)) {
+  const history = world.society.history;
+  const form =
+    beforeEvent === undefined
+      ? governmentAt(history, id, year)
+      : governmentBefore(history, id, beforeEvent);
+  switch (form) {
     case 1:
       return `Kingdom of ${name}`;
     case 2:
@@ -156,9 +164,16 @@ function warName(world: World, id: number, year: number): string {
  * The words that name an entity as it was called in `year`. Realms follow their government at
  * that year ("Kingdom of X", "X Empire", "Chiefdom of X", "City of X"); a language is "Old X"
  * once a daughter language's people exists; a war is "the war between the A and the B (812-815)" (with
- * "from 812" until it has ended). Every name comes from the world's name records.
+ * "from 812" until it has ended). Every name comes from the world's name records. With
+ * `beforeEvent` a realm is named by the government it had just before that event, not by the one
+ * it had at the end of `year`, which is how a sentence about an event names it.
  */
-export function displayName(world: World, ref: EntityRef, year: number): string {
+export function displayName(
+  world: World,
+  ref: EntityRef,
+  year: number,
+  beforeEvent?: number,
+): string {
   const s = world.society;
   const f = s.features;
   const feature = (names: Int32Array, kind: string): string => {
@@ -169,7 +184,7 @@ export function displayName(world: World, ref: EntityRef, year: number): string 
     case "world":
       return "The known world";
     case "realm":
-      return realmName(world, ref.id, year);
+      return realmName(world, ref.id, year, beforeEvent);
     case "province":
       return textOf(world, f.province[ref.id] ?? -1, `Province ${ref.id}`);
     case "settlement":
