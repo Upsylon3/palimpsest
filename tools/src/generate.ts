@@ -19,11 +19,18 @@ import {
   type WorldSize,
 } from "@palimpsest/core";
 
-const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time] [--chronicle [N]] [--events]
+const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
+  [--chronicle [N]] [--events]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the languages, the settlements (ever, alive at the present and by role, and the largest city), the event count, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length), the named geographic features (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
+            capacity, the provinces, the peoples (alive at the present and in all), the languages,
+            the settlements (ever, alive at the present and by role, and the largest city), the
+            event count, the realms (ever, alive at the present, median lifespan), the wars (count,
+            per realm per century, battles, median length), the named geographic features
+            (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
-  --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with its causes on an indented line
+  --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with
+            its causes on an indented line
   --events  print every event as a plain sentence with its causes
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 

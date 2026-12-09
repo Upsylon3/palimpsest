@@ -23,9 +23,8 @@ describe("history variety across 20 tiny worlds", () => {
     ["realms", (w: World) => w.society.history.realms.length],
     ["wars", (w: World) => w.society.history.wars.length],
     ["peoples", (w: World) => w.society.peoples.length],
-  ] as const)("varies the %s count (coefficient of variation >= 0.2)", (name, count) => {
+  ] as const)("varies the %s count (coefficient of variation >= 0.2)", (_name, count) => {
     const counts = worlds.map(count);
-    console.log(`${name}: ${counts.join(" ")}, cv ${cv(counts).toFixed(3)}`);
     // The peoples count sits exactly on 0.2 (ten worlds of 2, ten of 3), so allow rounding error.
     expect(cv(counts)).toBeGreaterThanOrEqual(0.2 - 1e-9);
   });
@@ -49,7 +48,6 @@ describe("history variety across 20 tiny worlds", () => {
         if (worldsWith.get(foldName(w.society.names[s.nameId]!.text))!.size > 1) repeated++;
       }
     }
-    console.log(`settlement names: ${total}, in more than one world: ${repeated}`);
     expect(repeated / total).toBeLessThanOrEqual(0.02);
   });
 });

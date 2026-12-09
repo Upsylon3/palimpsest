@@ -22,7 +22,7 @@ const PINNED_ORDER = [
 ].join(" ").split(" ");
 
 describe("CONCEPTS", () => {
-  it("has at least 80 unique concepts with the ids and tags later tasks rely on", () => {
+  it("has at least 80 unique concepts with the ids and tags the name code relies on", () => {
     expect(CONCEPTS.length).toBeGreaterThanOrEqual(80);
     expect(new Set(CONCEPTS.map((c) => c.id)).size).toBe(CONCEPTS.length);
     const ids = new Set(CONCEPTS.map((c) => c.id));

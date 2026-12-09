@@ -126,7 +126,7 @@ Sweep over the 15 seeds (`palimpsest`, `a`, `det-0`, `perf-1`, `det-2`, `x1`, `b
 
 750 km is kept (13 of 15 split, worst ratio 3.33, with room on both bounds); tiny becomes 300 (312.5 rounded) and deep 900 (875 rounded up). At 750 km, splits and peoples alive at the end, per seed (splits / alive, founders): `palimpsest` 7 / 10 (3), `a` 2 / 9 (7), `det-0` 2 / 5 (3), `perf-1` 2 / 8 (6), `det-2` 1 / 7 (6), `x1` 4 / 10 (6), `b` 2 / 7 (5), `c` 2 / 10 (8), `d` 1 / 8 (7), `e` 0 / 6 (6), `seed-1` 0 / 7 (7), `seed-2` 1 / 6 (5), `atlas` 2 / 6 (4), `world` 3 / 8 (5), `hello` 4 / 8 (4).
 
-Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with a lowered distance of 150 km, four split (one of them by a cut-off group) and `a` does not. The Task 7 targets still hold with splits on (settlement names and sites follow the people of a province, so the numbers move slightly): `palimpsest` 1 447 settlements, largest 66 208, 81 % settled (365/451); `a` 1 262, 61 003, 100 % (354/355). The growth rate was not changed.
+Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with a lowered distance of 150 km, four split (one of them by a cut-off group) and `a` does not. The settlement targets still hold with splits on (settlement names and sites follow the people of a province, so the numbers move slightly): `palimpsest` 1 447 settlements, largest 66 208, 81 % settled (365/451); `a` 1 262, 61 003, 100 % (354/355). The growth rate was not changed.
 
 ## History: realms and unrest
 
@@ -163,7 +163,7 @@ Other standard seeds before wars existed, for reference only (not targets), real
 
 ### Tuning passes after wars (R54, R56)
 
-With wars (the plan's declaration chance 0.02 and Task 9's rates) the realm targets broke: conquest ended most realms (all 64 deaths on `palimpsest`, 203 of 205 on `a`), and the provinces conquered from another people revolted into small realms that the next war took again. `palimpsest` had 85 realms ever and a median lifespan of 32 years, `a` 225 realms and 27 years.
+With wars (the plan's declaration chance 0.02 and the realm rates above) the realm targets broke: conquest ended most realms (all 64 deaths on `palimpsest`, 203 of 205 on `a`), and the provinces conquered from another people revolted into small realms that the next war took again. `palimpsest` had 85 realms ever and a median lifespan of 32 years, `a` 225 realms and 27 years.
 
 First pass, every constant at the edge of x0.5 to x2: the declaration chance 0.02 to 0.01, founding 0.01 to 0.005, joining 0.03 to 0.06, the unrest rises for a foreign people 0.02 to 0.01 and far from the capital 0.01 to 0.005, the fall 0.005 to 0.01. `palimpsest` reached a median of 89, but `a` still missed (59 against 80 to 500).
 

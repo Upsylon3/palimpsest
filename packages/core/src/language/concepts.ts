@@ -1,7 +1,7 @@
 /**
  * The meanings every language has a word for. Names are built from these.
  *
- * Tags, so later tasks can pick concepts by what they describe:
+ * Tags, so the name and text code can pick concepts by what they describe:
  * - `water`: rivers, lakes, seas and other wet places (nouns)
  * - `landform`: shapes of the ground (nouns)
  * - `plant`: trees and other growing things (nouns)
