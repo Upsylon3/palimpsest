@@ -4,6 +4,7 @@ import { generateLanguage } from "../language/lexicon";
 import type { Language } from "../language/lexicon";
 import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
 import { effectiveCapacity } from "../history/demography";
+import { nameFeaturesOnSettling } from "../history/features";
 import type { SimContext } from "../history/simulate";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
@@ -257,7 +258,8 @@ export function nameLanguage(
  * for each, in order: a founding language (from `ctx.streams("language")`), the people's
  * name, the language's name (its adjective, registered through the book) and the cradle
  * province's name in that language (these names from `ctx.streams("naming")`), then the
- * people's culture (from `rng`) and its `people-founded` event. Each cradle province
+ * people's culture (from `rng`), the geographic features around the cradle (`nameFeaturesOnSettling`,
+ * from the "features" stream) and its `people-founded` event. Each cradle province
  * gets min(20 000, its effective capacity) people, its people and its settled year 0; no settlement exists yet. Both name
  * streams are created once per run.
  */
@@ -303,6 +305,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       ended: -1,
       culture,
     });
+    nameFeaturesOnSettling(ctx, province, 0, id);
 
     state.provincePeople[province] = id;
     state.provincePopulation[province] = Math.min(

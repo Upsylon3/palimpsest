@@ -6,6 +6,7 @@ import { homelandBiome, subsistenceSuits } from "../peoples/culture";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import type { ProvinceMap } from "../provinces/provinces";
+import { nameFeaturesOnSettling } from "./features";
 import { foundSettlement, refreshPopulations, type SettlementIndex } from "./settlements";
 import type { Cause, Culture } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -221,7 +222,7 @@ interface Target {
  * at least 1 000). The colonists are `max(500, 15 %)` of the source but at most half the target's
  * capacity; they leave the source and make the target's people. The `province-settled` event
  * (causes `population-pressure`, plus `sea-crossing` by sea; effect `people`) is followed by the
- * `settlement-founded` of the seat, caused by it. The province is named in the settlers' language.
+ * `settlement-founded` of the seat, caused by it. The province, and any landmass, sea, lake or river on it that is still unnamed, is named in the settlers' language (`nameFeaturesOnSettling`).
  * Draws come from `ctx.rng("expansion")`.
  */
 export function createExpansionSystem(index: SettlementIndex): HistorySystem {
@@ -334,6 +335,7 @@ function settle(
     people,
     rng,
   ).id;
+  nameFeaturesOnSettling(ctx, t, year, people);
 
   const event = ctx.log.add({
     year,

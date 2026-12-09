@@ -1,0 +1,172 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  featureCounts,
+  landmassQualifies,
+  namedLakeIds,
+  namedRiverIds,
+  nameFeaturesOnSettling,
+} from "../../src/history/features";
+import { foldName } from "../../src/language/names";
+import { generateWorld } from "../../src/world/generate";
+import type { World } from "../../src/world/types";
+import { contextFor } from "./helpers";
+
+const SEEDS = ["palimpsest-golden", "inv-0", "history-5"] as const;
+
+let worlds: World[];
+beforeAll(() => {
+  worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
+}, 120_000);
+
+/** Provinces a people ever settled, by the log: the cradles and every settling. */
+function settledProvinces(world: World): Set<number> {
+  const out = new Set<number>();
+  for (const e of world.society.history.events) {
+    if (e.type === "people-founded" || e.type === "province-settled") out.add(e.province);
+  }
+  return out;
+}
+
+describe("naming the features on settling", () => {
+  it("names every continent and island of 1 000 km² or more that a people settled", () => {
+    for (const world of worlds) {
+      const g = world.geography;
+      const settled = settledProvinces(world);
+      const reached = new Set([...settled].map((p) => world.provinces.provinces[p]!.landmass));
+      expect(reached.size).toBeGreaterThan(0);
+      for (const id of reached) {
+        const lm = g.landmasses[id]!;
+        if (lm.areaKm2 < 1000) continue;
+        expect(landmassQualifies(lm)).toBe(true);
+        expect(world.society.features.landmass[id]).toBeGreaterThanOrEqual(0);
+      }
+      // A landmass nobody reached stays unnamed.
+      g.landmasses.forEach((_, id) => {
+        if (!reached.has(id)) expect(world.society.features.landmass[id]).toBe(-1);
+      });
+    }
+  });
+
+  it("names every qualifying river and lake beside a settled province", () => {
+    for (const world of worlds) {
+      const g = world.geography;
+      const mesh = g.mesh;
+      const settled = settledProvinces(world);
+      const f = world.society.features;
+
+      let rivers = 0;
+      let lakes = 0;
+      for (const id of namedRiverIds(world)) {
+        const river = g.hydrology.rivers[id]!;
+        expect(river.dischargeAtEnd >= 100 || river.cells.length >= 10).toBe(true);
+        const touches = [...river.cells].some((c) => settled.has(world.provinces.provinceOf[c]!));
+        if (touches) {
+          rivers++;
+          expect(f.river[id], `river ${id}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+      for (const id of namedLakeIds(world)) {
+        const lake = g.hydrology.lakes[id]!;
+        expect(lake.cells.length).toBeGreaterThanOrEqual(2);
+        let beside = false;
+        for (const c of lake.cells) {
+          for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+            if (settled.has(world.provinces.provinceOf[mesh.neighborList[k]!]!)) beside = true;
+          }
+        }
+        if (beside) {
+          lakes++;
+          expect(f.lake[id], `lake ${id}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+      expect(rivers + lakes).toBeGreaterThan(0);
+    }
+  });
+
+  it("never names a river or lake that is too small, nor a lake body twice", () => {
+    for (const world of worlds) {
+      const g = world.geography;
+      const f = world.society.features;
+      g.hydrology.rivers.forEach((r, id) => {
+        if (r.dischargeAtEnd < 100 && r.cells.length < 10) expect(f.river[id]).toBe(-1);
+      });
+      g.hydrology.lakes.forEach((l, id) => {
+        if (l.cells.length < 2) expect(f.lake[id]).toBe(-1);
+      });
+      g.waterBodies.forEach((w, id) => {
+        if (w.kind === "lake") expect(f.waterBody[id]).toBe(-1);
+      });
+    }
+  });
+
+  it("keeps ids as indices and every feature name unique, of the right kind and in the settlers' language", () => {
+    const kinds = {
+      landmass: "landmass",
+      waterBody: "sea",
+      lake: "lake",
+      river: "river",
+    } as const;
+    for (const world of worlds) {
+      world.geography.hydrology.rivers.forEach((r, i) => expect(r.id).toBe(i));
+      world.geography.hydrology.lakes.forEach((l, i) => expect(l.id).toBe(i));
+      const texts = new Set<string>();
+      for (const n of world.society.names) {
+        const folded = foldName(n.text);
+        expect(texts.has(folded), n.text).toBe(false);
+        texts.add(folded);
+      }
+      const used = new Set<number>();
+      for (const [field, kind] of Object.entries(kinds) as [keyof typeof kinds, string][]) {
+        for (const nameId of world.society.features[field]) {
+          if (nameId < 0) continue;
+          expect(used.has(nameId)).toBe(false);
+          used.add(nameId);
+          const record = world.society.names[nameId]!;
+          expect(record.kind).toBe(kind);
+          const people = world.society.peoples[record.coinedBy]!;
+          expect(record.languageId).toBe(people.languageId);
+          expect(record.coinedYear).toBeGreaterThanOrEqual(people.founded);
+        }
+      }
+    }
+  });
+
+  it("names a feature when it is first settled, in that year, and only once", () => {
+    for (const world of worlds) {
+      const f = world.society.features;
+      const named = [f.landmass, f.waterBody, f.lake, f.river].flatMap((a) =>
+        [...a].filter((id) => id >= 0),
+      );
+      expect(named.length).toBeGreaterThan(0);
+      const years = new Set(
+        world.society.history.events
+          .filter((e) => e.type === "people-founded" || e.type === "province-settled")
+          .map((e) => e.year),
+      );
+      for (const id of named) expect(years.has(world.society.names[id]!.coinedYear)).toBe(true);
+    }
+  });
+
+  it("is a no-op for a province whose features already have names", () => {
+    const world = worlds[0]!;
+    const ctx = contextFor(world, 400);
+    const settled = [...settledProvinces(world)];
+    const first = world.society.peoples[0]!;
+    // Re-use the finished world's society so every feature near the province is already named.
+    const before = world.society.names.length;
+    const again = { ...ctx, society: world.society, book: ctx.book };
+    nameFeaturesOnSettling(again, settled[0]!, 400, first.id);
+    expect(world.society.names.length).toBe(before);
+    expect(ctx.book.records.length).toBe(0);
+  });
+
+  it("counts what is named against what qualifies", () => {
+    for (const world of worlds) {
+      const c = featureCounts(world);
+      for (const k of [c.landmasses, c.seas, c.lakes, c.rivers]) {
+        expect(k.named).toBeLessThanOrEqual(k.qualifying);
+      }
+      expect(c.landmasses.named).toBeGreaterThan(0);
+    }
+  });
+});

@@ -6,6 +6,7 @@ import {
   STAGES,
   SettingsError,
   checkGeographyInvariants,
+  featureCounts,
   generateWorld,
   historyStats,
   knownWorldArea,
@@ -17,7 +18,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the present-day settlements, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length) and settled provinces
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the present-day settlements, the realms (ever, alive at the present, median lifespan), the wars (count, per realm per century, battles, median length), the named geographic features (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
 Every run checks the geography invariants and exits with status 1 if one fails.`;
 
@@ -95,6 +96,12 @@ function printStats(world: World): void {
   );
   console.log(
     `wars: ${history.wars} (${history.warsPerRealmCentury.toFixed(2)} per realm per century), ${history.battles} battles, median length ${history.medianWarLength} years`,
+  );
+  const features = featureCounts(world);
+  const named = (c: { named: number; qualifying: number }): string =>
+    `${c.named} of ${c.qualifying}`;
+  console.log(
+    `named features: ${features.landmasses.named + features.seas.named + features.lakes.named + features.rivers.named} (landmasses ${named(features.landmasses)}, seas ${named(features.seas)}, lakes ${named(features.lakes)}, rivers ${named(features.rivers)})`,
   );
   console.log(
     `settled: ${history.settledProvinces} of ${history.cradleProvinces} provinces on the continents (${share(history.settledProvinces, Math.max(1, history.cradleProvinces))})`,

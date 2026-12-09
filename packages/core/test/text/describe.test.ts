@@ -1,0 +1,633 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { describeCause, describeEvent, describePlain } from "../../src/text/describe";
+import type { SentencePart } from "../../src/text/entity";
+import { displayName, glossLine } from "../../src/text/entity";
+import type { EntityRef } from "../../src/text/entity";
+import { stateAt } from "../../src/history/state";
+import type {
+  Cause,
+  ConditionCode,
+  Effect,
+  EventType,
+  HistoryEvent,
+  Realm,
+  Settlement,
+  War,
+} from "../../src/history/types";
+import { generateWorld } from "../../src/world/generate";
+import type { World } from "../../src/world/types";
+
+const BANNED = /gore|slaughter|butcher|rape|torture|mutilat|bloodbath/i;
+const SEEDS = ["palimpsest-golden", "history-5", "det-0"] as const;
+
+let worlds: World[];
+beforeAll(() => {
+  worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
+}, 120_000);
+
+const textOf = (parts: readonly SentencePart[]): string =>
+  parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
+const linksOf = (parts: readonly SentencePart[]): { ref: EntityRef; text: string }[] =>
+  parts.filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string");
+
+const EVENT_TYPES: Record<EventType, true> = {
+  "people-founded": true,
+  "province-settled": true,
+  "settlement-founded": true,
+  "settlement-grew": true,
+  "settlement-declined": true,
+  "settlement-abandoned": true,
+  famine: true,
+  "people-split": true,
+  "realm-founded": true,
+  "province-joined": true,
+  "government-changed": true,
+  "capital-moved": true,
+  "war-declared": true,
+  battle: true,
+  peace: true,
+  "province-conquered": true,
+  revolt: true,
+  "realm-fell": true,
+};
+const CONDITION_CODES: Record<ConditionCode, true> = {
+  "fertile-land": true,
+  "population-pressure": true,
+  "sea-crossing": true,
+  growth: true,
+  decline: true,
+  "bad-harvest": true,
+  "distance-from-kin": true,
+  "separated-by-sea": true,
+  kinship: true,
+  "claim-on-kin": true,
+  "border-dispute": true,
+  "strength-advantage": true,
+  grievance: true,
+  "foreign-rule": true,
+  overextension: true,
+  "lost-capital": true,
+};
+
+/** The refs a sentence about `e` may link: its place, participants and causes. */
+function allowed(e: HistoryEvent): Set<string> {
+  const out = new Set<string>();
+  const add = (kind: string, id: number): void => {
+    if (id >= 0) out.add(`${kind}:${id}`);
+  };
+  add("province", e.province);
+  for (const p of e.provinces) add("province", p);
+  for (const r of e.realms) add("realm", r);
+  for (const p of e.peoples) add("people", p);
+  for (const s of e.settlements) add("settlement", s);
+  for (const w of e.wars) add("war", w);
+  for (const c of e.causes) {
+    if (c.kind === "event") add("event", c.event);
+    else {
+      add("province", c.province);
+      add("realm", c.realm);
+      add("people", c.people);
+    }
+  }
+  return out;
+}
+
+/** What `describePlain` must name: the realms, peoples, settlements, wars and the place. */
+function participants(e: HistoryEvent): EntityRef[] {
+  const out: EntityRef[] = [];
+  if (e.province >= 0) out.push({ kind: "province", id: e.province });
+  for (const r of e.realms) out.push({ kind: "realm", id: r });
+  for (const p of e.peoples) if (p >= 0) out.push({ kind: "people", id: p });
+  for (const s of e.settlements) out.push({ kind: "settlement", id: s });
+  for (const w of e.wars) out.push({ kind: "war", id: w });
+  return out;
+}
+
+/** A tiny world whose history is replaced by one hand-made event of every type (and a few more). */
+function fixture(base: World): { world: World; byType: Record<EventType, HistoryEvent> } {
+  const f = base.society.features.province;
+  const named = [...f].map((n, i) => (n >= 0 ? i : -1)).filter((i) => i >= 0);
+  expect(named.length).toBeGreaterThanOrEqual(2);
+  const [p0, p1] = named as [number, number];
+  const p2 = named[2] ?? p0;
+  const seat = (p: number): number => base.provinces.provinces[p]!.seat;
+  const name = (k: number): number => Math.min(k, base.society.names.length - 1);
+
+  const realms: Realm[] = [
+    { id: 0, nameId: name(3), founded: 120, ended: 300, people: 0, foundingEvent: 8 },
+    { id: 1, nameId: name(4), founded: 160, ended: -1, people: 1, foundingEvent: 12 },
+  ];
+  const settlements: Settlement[] = [0, 1].map((id) => ({
+    id,
+    nameId: name(5 + id),
+    province: p1,
+    cell: seat(p1),
+    founded: 21,
+    abandoned: -1,
+    people: 0,
+  }));
+  const wars: War[] = [
+    { id: 0, attacker: 0, defender: 1, started: 200, ended: 205, goal: [p2], outcome: "attacker" },
+  ];
+
+  const events: HistoryEvent[] = [];
+  const add = (
+    year: number,
+    type: EventType,
+    fields: Partial<HistoryEvent> & { effects?: Effect[]; causes?: Cause[] },
+  ): HistoryEvent => {
+    const id = events.length;
+    const e: HistoryEvent = {
+      id,
+      year,
+      type,
+      province: -1,
+      cell: -1,
+      realms: [],
+      peoples: [],
+      settlements: [],
+      wars: [],
+      provinces: [],
+      causes:
+        id === 0
+          ? [
+              {
+                kind: "condition",
+                code: "fertile-land",
+                province: p0,
+                realm: -1,
+                people: 0,
+                value: 3,
+              },
+            ]
+          : [{ kind: "event", event: id - 1 }],
+      effects: [],
+      notable: false,
+      ...fields,
+    };
+    events.push(e);
+    return e;
+  };
+  const cond = (code: ConditionCode, f: Partial<Extract<Cause, { kind: "condition" }>>): Cause => ({
+    kind: "condition",
+    code,
+    province: -1,
+    realm: -1,
+    people: -1,
+    value: 1,
+    ...f,
+  });
+
+  add(0, "people-founded", { province: p0, peoples: [0], provinces: [p0] });
+  add(20, "province-settled", {
+    province: p1,
+    peoples: [0],
+    provinces: [p1, p0],
+    causes: [
+      cond("population-pressure", { province: p0, people: 0, value: 0.7 }),
+      cond("sea-crossing", { province: p0, people: 0, value: 180 }),
+    ],
+  });
+  add(21, "settlement-founded", { province: p1, peoples: [0], settlements: [0], provinces: [p1] });
+  add(60, "settlement-grew", {
+    province: p1,
+    peoples: [0],
+    settlements: [0],
+    provinces: [p1],
+    causes: [cond("growth", { province: p1, people: 0, value: 4000 })],
+    effects: [{ kind: "settlement-role", settlement: 0, role: 1 }],
+  });
+  add(90, "settlement-declined", {
+    province: p1,
+    peoples: [0],
+    settlements: [0],
+    provinces: [p1],
+    causes: [cond("decline", { province: p1, people: 0, value: 900 })],
+    effects: [{ kind: "settlement-role", settlement: 0, role: 0 }],
+  });
+  add(95, "settlement-abandoned", {
+    province: p1,
+    peoples: [0],
+    settlements: [1],
+    provinces: [p1],
+  });
+  add(100, "famine", {
+    province: p0,
+    peoples: [0, 1],
+    provinces: [p0, p1, p2],
+    causes: [cond("bad-harvest", { province: p0, people: 0, value: 12000 })],
+  });
+  add(110, "people-split", {
+    province: p1,
+    peoples: [0, 1],
+    provinces: [p1],
+    causes: [
+      cond("distance-from-kin", { province: p1, people: 0, value: 700 }),
+      { kind: "event", event: 1 },
+    ],
+    effects: [{ kind: "people-alive", people: 0, alive: false }],
+  });
+  add(120, "realm-founded", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    settlements: [0],
+    provinces: [p0, p1],
+    causes: [
+      cond("growth", { province: p1, realm: 0, people: 0, value: 2 }),
+      { kind: "event", event: 2 },
+    ],
+    effects: [{ kind: "government", realm: 0, form: 0 }],
+  });
+  add(130, "province-joined", {
+    province: p2,
+    realms: [0],
+    peoples: [1],
+    provinces: [p2],
+    causes: [cond("kinship", { province: p2, realm: 0, people: 1, value: 3 })],
+  });
+  add(140, "government-changed", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    settlements: [0],
+    causes: [cond("growth", { province: p1, realm: 0, people: 0, value: 4 })],
+    effects: [{ kind: "government", realm: 0, form: 1 }],
+  });
+  add(150, "capital-moved", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    settlements: [1],
+    provinces: [p1],
+    causes: [
+      cond("lost-capital", { province: p1, realm: 0, people: 0, value: 0 }),
+      { kind: "event", event: 10 },
+    ],
+    effects: [{ kind: "capital", realm: 0, settlement: 1 }],
+  });
+  add(160, "realm-founded", {
+    province: p2,
+    realms: [1],
+    peoples: [1],
+    settlements: [1],
+    provinces: [p2],
+    causes: [cond("growth", { province: p2, realm: 1, people: 1, value: 2 })],
+    effects: [{ kind: "government", realm: 1, form: 1 }],
+  });
+  add(200, "war-declared", {
+    province: p2,
+    realms: [0, 1],
+    peoples: [0, 1],
+    wars: [0],
+    provinces: [p2, p0],
+    causes: [
+      cond("claim-on-kin", { province: p2, realm: 1, people: 0, value: 2 }),
+      cond("grievance", { realm: 1, people: 0, value: 12 }),
+      cond("strength-advantage", { realm: 1, people: 0, value: 1.8 }),
+      cond("border-dispute", { province: p0, realm: 1, people: 0, value: 55 }),
+      { kind: "event", event: 12 },
+    ],
+    effects: [{ kind: "war-active", war: 0, active: true }],
+  });
+  add(201, "battle", {
+    province: p2,
+    realms: [0, 1],
+    peoples: [0, 1],
+    wars: [0],
+    provinces: [p2],
+    causes: [{ kind: "event", event: 13 }],
+  });
+  add(205, "peace", {
+    province: p2,
+    realms: [0, 1],
+    peoples: [0, 1],
+    wars: [0],
+    causes: [{ kind: "event", event: 14 }],
+    effects: [{ kind: "war-active", war: 0, active: false }],
+  });
+  add(205, "province-conquered", {
+    province: p2,
+    realms: [0, 1],
+    peoples: [1],
+    wars: [0],
+    provinces: [p2],
+    causes: [
+      { kind: "event", event: 15 },
+      { kind: "event", event: 14 },
+    ],
+    effects: [{ kind: "owner", province: p2, realm: 0 }],
+  });
+  add(250, "revolt", {
+    province: p2,
+    realms: [0],
+    peoples: [1],
+    provinces: [p2],
+    causes: [
+      cond("foreign-rule", { province: p2, realm: 0, people: 1, value: 0.8 }),
+      cond("overextension", { province: p2, realm: 0, people: 1, value: 5 }),
+      cond("grievance", { province: p2, realm: 0, people: 1, value: 0.9 }),
+    ],
+  });
+  add(260, "government-changed", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    settlements: [1],
+    causes: [cond("growth", { province: p1, realm: 0, people: 0, value: 9 })],
+    effects: [{ kind: "government", realm: 0, form: 2 }],
+  });
+  add(270, "government-changed", {
+    province: p2,
+    realms: [1],
+    peoples: [1],
+    causes: [cond("decline", { province: p2, realm: 1, people: 1, value: 1 })],
+    effects: [{ kind: "government", realm: 1, form: 3 }],
+  });
+  add(300, "realm-fell", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    settlements: [1],
+    causes: [cond("decline", { realm: 0, people: 0, value: 0 })],
+    effects: [{ kind: "realm-alive", realm: 0, alive: false }],
+  });
+
+  const byType = {} as Record<EventType, HistoryEvent>;
+  for (const e of events) byType[e.type] ??= e;
+  const history = { ...base.society.history, events, realms, settlements, wars };
+  return { world: { ...base, society: { ...base.society, history } }, byType };
+}
+
+describe("displayName", () => {
+  it("calls the world the known world", () => {
+    expect(displayName(worlds[0]!, { kind: "world", id: 0 }, 0)).toBe("The known world");
+  });
+
+  it("gives a realm the form of its government at the year", () => {
+    const { world } = fixture(worlds[0]!);
+    const text = world.society.names[world.society.history.realms[0]!.nameId]!.text;
+    const at = (year: number): string => displayName(world, { kind: "realm", id: 0 }, year);
+    expect(at(120)).toBe(`Chiefdom of ${text}`);
+    expect(at(139)).toBe(`Chiefdom of ${text}`);
+    expect(at(140)).toBe(`Kingdom of ${text}`);
+    expect(at(259)).toBe(`Kingdom of ${text}`);
+    expect(at(260)).toBe(`${text} Empire`);
+    expect(at(300)).toBe(`${text} Empire`);
+    const other = world.society.names[world.society.history.realms[1]!.nameId]!.text;
+    expect(displayName(world, { kind: "realm", id: 1 }, 269)).toBe(`Kingdom of ${other}`);
+    expect(displayName(world, { kind: "realm", id: 1 }, 270)).toBe(`City of ${other}`);
+  });
+
+  it("agrees with stateAt on every realm and year of real worlds", () => {
+    const forms = ["Chiefdom of ", "Kingdom of ", "", "City of "];
+    let checked = 0;
+    for (const world of worlds) {
+      const h = world.society.history;
+      for (const realm of h.realms) {
+        const text = world.society.names[realm.nameId]!.text;
+        for (let year = realm.founded; year <= h.years; year += 13) {
+          const form = stateAt(h, year).realmGovernment[realm.id]!;
+          const expected = form === 2 ? `${text} Empire` : `${forms[form]}${text}`;
+          expect(displayName(world, { kind: "realm", id: realm.id }, year)).toBe(expected);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("gives a language an 'Old' only once a daughter people exists", () => {
+    const base = worlds[0]!;
+    const parent = base.society.languages[0]!;
+    const daughter = { ...parent, id: base.society.languages.length, parent: parent.id, born: 100 };
+    const people = {
+      ...base.society.peoples[0]!,
+      id: base.society.peoples.length,
+      languageId: daughter.id,
+      parent: 0,
+      founded: 100,
+    };
+    const world: World = {
+      ...base,
+      society: {
+        ...base.society,
+        languages: [...base.society.languages, daughter],
+        peoples: [...base.society.peoples, people],
+      },
+    };
+    const text = base.society.names[parent.nameId]!.text;
+    const at = (id: number, year: number): string =>
+      displayName(world, { kind: "language", id }, year);
+    expect(at(parent.id, 99)).toBe(text);
+    expect(at(parent.id, 100)).toBe(`Old ${text}`);
+    expect(at(parent.id, 400)).toBe(`Old ${text}`);
+    expect(at(daughter.id, 400)).toBe(text);
+    // A language nobody descends from is never old.
+    const lone = base.society.languages.find(
+      (l) => l.id !== parent.id && !base.society.languages.some((d) => d.parent === l.id),
+    )!;
+    expect(at(lone.id, 400)).toBe(base.society.names[lone.nameId]!.text);
+  });
+
+  it("names a war with its two realms and its years", () => {
+    const { world } = fixture(worlds[0]!);
+    const a = displayName(world, { kind: "realm", id: 0 }, 205);
+    const b = displayName(world, { kind: "realm", id: 1 }, 205);
+    expect(displayName(world, { kind: "war", id: 0 }, 205)).toBe(
+      `the war between ${a} and ${b} (200-205)`,
+    );
+    expect(displayName(world, { kind: "war", id: 0 }, 202)).toContain("(from 200)");
+  });
+
+  it("names settlements, provinces, peoples, features and events from the record", () => {
+    const world = worlds[0]!;
+    const s = world.society;
+    const f = s.features;
+    expect(
+      displayName(world, { kind: "province", id: f.province.findIndex((n) => n >= 0) }, 0),
+    ).toBe(s.names[f.province.find((n) => n >= 0)!]!.text);
+    expect(displayName(world, { kind: "people", id: 0 }, 0)).toBe(
+      s.names[s.peoples[0]!.nameId]!.text,
+    );
+    const lake = f.lake.findIndex((n) => n >= 0);
+    if (lake >= 0)
+      expect(displayName(world, { kind: "lake", id: lake }, 0)).toBe(s.names[f.lake[lake]!]!.text);
+    const river = f.river.findIndex((n) => n >= 0);
+    if (river >= 0)
+      expect(displayName(world, { kind: "river", id: river }, 0)).toBe(
+        s.names[f.river[river]!]!.text,
+      );
+    const land = f.landmass.findIndex((n) => n >= 0);
+    expect(displayName(world, { kind: "landmass", id: land }, 0)).toBe(
+      s.names[f.landmass[land]!]!.text,
+    );
+    const unnamed = f.river.findIndex((n) => n < 0);
+    if (unnamed >= 0)
+      expect(displayName(world, { kind: "river", id: unnamed }, 0)).toBe("an unnamed river");
+  });
+});
+
+describe("glossLine", () => {
+  it("gives the meaning in the language, 'Old' only while a daughter exists", () => {
+    const world = worlds[0]!;
+    const record = world.society.names.find((n) => n.kind === "province")!;
+    const language = displayName(world, { kind: "language", id: record.languageId }, 400);
+    expect(glossLine(world, record.id, 400)).toBe(`'${record.gloss}' in ${language}`);
+    for (const r of world.society.names) {
+      expect(glossLine(world, r.id, 0)).toMatch(/^'.+' in .+$/);
+    }
+  });
+});
+
+describe("describeEvent", () => {
+  it("covers every event type, in a sentence of its own", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    for (const type of Object.keys(EVENT_TYPES) as EventType[]) {
+      const e = byType[type];
+      expect(e, type).toBeDefined();
+      const parts = describeEvent(world, e);
+      const text = describePlain(world, e);
+      expect(text, type).toBe(textOf(parts));
+      expect(text.length, type).toBeGreaterThan(20);
+      expect(text[0], type).toMatch(/[A-Z]/);
+      expect(text, type).toMatch(/\.$/);
+    }
+  });
+
+  it("covers every event type on the real worlds too", () => {
+    const seen = new Set<EventType>();
+    for (const world of worlds) {
+      for (const e of world.society.history.events) {
+        seen.add(e.type);
+        expect(describePlain(world, e)).toMatch(/^[A-Z].*\.$/);
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(10);
+  });
+
+  it("links only the event's own place, participants and causes, with the display name as text", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const fixtures = Object.values(byType);
+    const real = worlds.flatMap((w) => w.society.history.events.map((e) => ({ world: w, e })));
+    const all = [...fixtures.map((e) => ({ world, e })), ...real];
+    let links = 0;
+    for (const { world: w, e } of all) {
+      const ok = allowed(e);
+      for (const part of linksOf(describeEvent(w, e))) {
+        expect(
+          ok.has(`${part.ref.kind}:${part.ref.id}`),
+          `${e.type} links ${part.ref.kind}:${part.ref.id}`,
+        ).toBe(true);
+        expect(part.text).toBe(displayName(w, part.ref, e.year));
+        links++;
+      }
+    }
+    expect(links).toBeGreaterThan(100);
+  });
+
+  it("names every participant in the plain sentence", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const real = worlds.flatMap((w) => w.society.history.events.map((e) => ({ world: w, e })));
+    const all = [...Object.values(byType).map((e) => ({ world, e })), ...real];
+    for (const { world: w, e } of all) {
+      const plain = describePlain(w, e);
+      for (const ref of participants(e)) {
+        expect(plain, `${e.type}: ${ref.kind} ${ref.id}`).toContain(displayName(w, ref, e.year));
+      }
+    }
+  });
+
+  it("has 2 or 3 patterns per type, picked by the event id, and the same words for the same event", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    for (const type of Object.keys(EVENT_TYPES) as EventType[]) {
+      const e = byType[type];
+      const variants = new Set<string>();
+      for (let id = 100; id < 160; id++) variants.add(describePlain(world, { ...e, id }));
+      expect(variants.size, type).toBeGreaterThanOrEqual(2);
+      expect(variants.size, type).toBeLessThanOrEqual(3);
+      expect(describePlain(world, e)).toBe(describePlain(world, e));
+    }
+  });
+
+  it("uses none of the banned words, in the sentences or in the source", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    for (const e of Object.values(byType)) {
+      for (let id = 0; id < 12; id++) {
+        const variant = { ...e, id };
+        expect(describePlain(world, variant)).not.toMatch(BANNED);
+        for (const c of e.causes)
+          expect(textOf(describeCause(world, c, e.year))).not.toMatch(BANNED);
+      }
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) expect(describePlain(w, e)).not.toMatch(BANNED);
+    }
+    const source = readFileSync(
+      fileURLToPath(new URL("../../src/text/describe.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(source).not.toMatch(BANNED);
+  });
+
+  it("states only what the record holds: the new form of a government, the outcome of a war", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const kingdom = describePlain(world, byType["government-changed"]);
+    expect(kingdom).toMatch(/chiefdom/);
+    expect(kingdom).toMatch(/kingdom/);
+    const grew = describePlain(world, byType["settlement-grew"]);
+    expect(grew).toMatch(/town/);
+    const declined = describePlain(world, byType["settlement-declined"]);
+    expect(declined).toMatch(/village/);
+    const peace = describePlain(world, byType.peace);
+    expect(peace).toMatch(/victory for the attacker/);
+  });
+});
+
+describe("describeCause", () => {
+  it("describes every condition code, linking only what the cause names", () => {
+    const { world } = fixture(worlds[0]!);
+    const p = world.society.features.province.findIndex((n) => n >= 0);
+    for (const code of Object.keys(CONDITION_CODES) as ConditionCode[]) {
+      for (const [province, realm, people] of [
+        [p, 0, 0],
+        [-1, -1, -1],
+        [p, -1, 0],
+        [-1, 1, -1],
+      ] as const) {
+        const cause: Cause = { kind: "condition", code, province, realm, people, value: 3.5 };
+        const parts = describeCause(world, cause, 205);
+        const text = textOf(parts);
+        expect(text.length, code).toBeGreaterThan(5);
+        expect(text).not.toMatch(BANNED);
+        expect(text).not.toMatch(/undefined|NaN|-1/);
+        for (const link of linksOf(parts)) {
+          const own = { province, realm, people } as Record<string, number>;
+          expect(link.ref.id, code).toBe(own[link.ref.kind]);
+          expect(link.text).toBe(displayName(world, link.ref, 205));
+        }
+      }
+    }
+  });
+
+  it("describes an earlier event by a link to it", () => {
+    const { world } = fixture(worlds[0]!);
+    const parts = describeCause(world, { kind: "event", event: 14 }, 205);
+    const links = linksOf(parts);
+    expect(links).toHaveLength(1);
+    expect(links[0]!.ref).toEqual({ kind: "event", id: 14 });
+    expect(textOf(parts)).toContain("battle");
+    expect(textOf(parts)).toContain("Year 201");
+  });
+
+  it("describes the causes of every real event", () => {
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        for (const c of e.causes)
+          expect(textOf(describeCause(w, c, e.year)).length).toBeGreaterThan(5);
+      }
+    }
+  });
+});

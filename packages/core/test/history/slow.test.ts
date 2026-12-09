@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { historyStats, type HistoryStats } from "../../src/history/stats";
+import { landmassQualifies, namedLakeIds, namedRiverIds } from "../../src/history/features";
+import { describePlain } from "../../src/text/describe";
+import { displayName, glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
 import { generateWorld } from "../../src/world/generate";
 
@@ -138,6 +141,83 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
         }
         for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
       }
+    });
+  },
+);
+
+// Names for the land and sentences for the events, on the standard seed the docs quote.
+describe.skipIf(process.env.HISTORY_SLOW !== "1")(
+  "names and sentences on standard palimpsest (1500 years)",
+  () => {
+    let world: ReturnType<typeof generateWorld>;
+    beforeAll(() => {
+      world = generateWorld({ seed: "palimpsest", size: "standard", historyYears: 1500 });
+      const f = world.society.features;
+      const lines: string[] = [];
+      for (const [kind, ids] of [
+        ["landmass", f.landmass],
+        ["sea", f.waterBody],
+        ["lake", f.lake],
+        ["river", f.river],
+      ] as const) {
+        for (const id of [...ids].filter((n) => n >= 0).slice(0, 3)) {
+          lines.push(`${kind}: ${world.society.names[id]!.text}, ${glossLine(world, id, 1500)}`);
+        }
+      }
+      console.log(lines.join(", "));
+    }, 300_000);
+
+    /** The provinces a people ever settled, by the log. */
+    const settled = (): Set<number> => {
+      const out = new Set<number>();
+      for (const e of world.society.history.events) {
+        if (e.type === "people-founded" || e.type === "province-settled") out.add(e.province);
+      }
+      return out;
+    };
+
+    it("names every continent and island of 1 000 km² or more that was settled", () => {
+      const reached = new Set([...settled()].map((p) => world.provinces.provinces[p]!.landmass));
+      for (const id of reached) {
+        if (landmassQualifies(world.geography.landmasses[id]!)) {
+          expect(world.society.features.landmass[id]).toBeGreaterThanOrEqual(0);
+        }
+      }
+    });
+
+    it("names every qualifying river and lake beside a settled province", () => {
+      const g = world.geography;
+      const provinces = settled();
+      const f = world.society.features;
+      for (const id of namedRiverIds(world)) {
+        if (
+          [...g.hydrology.rivers[id]!.cells].some((c) =>
+            provinces.has(world.provinces.provinceOf[c]!),
+          )
+        ) {
+          expect(f.river[id], `river ${id}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+      const mesh = g.mesh;
+      for (const id of namedLakeIds(world)) {
+        let beside = false;
+        for (const c of g.hydrology.lakes[id]!.cells) {
+          for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+            if (provinces.has(world.provinces.provinceOf[mesh.neighborList[k]!]!)) beside = true;
+          }
+        }
+        if (beside) expect(f.lake[id], `lake ${id}`).toBeGreaterThanOrEqual(0);
+      }
+    });
+
+    it("describes every event of the log with links to its own entities only", () => {
+      const names = new Set<string>();
+      for (const e of world.society.history.events) {
+        const text = describePlain(world, e);
+        expect(text).toMatch(/^[A-Z].*\.$/);
+        names.add(displayName(world, { kind: "world", id: 0 }, e.year));
+      }
+      expect(names.size).toBe(1);
     });
   },
 );

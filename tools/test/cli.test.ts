@@ -40,6 +40,9 @@ describe("gen CLI", () => {
     expect(r.stdout).toMatch(
       /^wars: \d+ \([\d.]+ per realm per century\), \d+ battles, median length \d+ years$/m,
     );
+    expect(r.stdout).toMatch(
+      /^named features: \d+ \(landmasses \d+ of \d+, seas \d+ of \d+, lakes \d+ of \d+, rivers \d+ of \d+\)$/m,
+    );
     expect(r.stdout).toMatch(/^settled: \d+ of \d+ provinces on the continents \([\d.]+%\)$/m);
     expect(r.stdout).toContain("hydrology");
   }, 60_000);
