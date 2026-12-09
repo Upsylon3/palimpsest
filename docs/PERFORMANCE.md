@@ -24,7 +24,7 @@ Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, whi
 
 ## Peoples and history
 
-The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats --history-years 1500`, one run each, the history reports every 10 years and the CLI sums them). These historical measurements pin history to 1 500 years; standard and deep worlds now default to 5 000 years (tiny remains 400). The history stage runs the year loop with the seven systems so far (demography, expansion, settlements, splits, realms, unrest, war).
+The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the seven systems so far (demography, expansion, settlements, splits, realms, unrest, war) over the default 1 500 years.
 
 | Stage                                 | standard (perf-1) | deep (perf-1) |
 | ------------------------------------- | ----------------- | ------------- |
@@ -36,7 +36,7 @@ The history takes about a third of a standard world's time and a third of a deep
 
 ## The finished history core (0.2.0)
 
-All twelve core stages and all seven history systems, `npm run gen -- --seed palimpsest --size <size> --time --history-years 1500` (one run each; history reports every 10 years and the CLI sums it). Targets, from the plan: a standard world end to end 90 s at most, of which the history 45 s; a deep world 8 min; a tiny world 2 s; `stateAt` 5 ms at standard.
+All twelve core stages and all seven history systems, `npm run gen -- --seed palimpsest --size <size> --time` (one run each; history reports every 10 years and the CLI sums it). Targets, from the plan: a standard world end to end 90 s at most, of which the history 45 s; a deep world 8 min; a tiny world 2 s; `stateAt` 5 ms at standard.
 
 | Stage     | standard (1 500 years) | deep (1 500 years) |
 | --------- | ---------------------- | ------------------ |
@@ -66,7 +66,7 @@ History time against its length (`historyYears`, `palimpsest`, one run each; the
 | 1 500        | 48 ms | 873 ms   |
 | 3 000        | 74 ms | 2 144 ms |
 
-In this benchmark, doubling the length from 1 500 to 3 000 years takes 2.5 times as long on a standard world (the worlds fill up and there is more to scan), still about 20 times under the history budget. The new 5 000-year default has not yet been benchmarked.
+Doubling the length from 1 500 to 3 000 years takes 2.5 times as long on a standard world (the worlds fill up and there is more to scan), still 20 times under the history budget at the longest setting.
 
 ### The test suite
 

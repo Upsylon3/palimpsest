@@ -110,6 +110,19 @@ async function generateTiny(page: Page, seed: string): Promise<void> {
   await expect(map(page)).toBeVisible();
 }
 
+test("history length defaults to 1,500 years and can be set up to 3,000", async ({ page }) => {
+  await page.goto("");
+  const history = page.getByRole("slider", { name: "History length in years" });
+  await expect(history).toHaveAttribute("min", "100");
+  await expect(history).toHaveAttribute("max", "3000");
+  await expect(history).toHaveAttribute("step", "100");
+  await expect(history).toHaveValue("1500");
+  await history.focus();
+  await history.press("End");
+  await expect(history).toHaveValue("3000");
+  await expect(page.getByText("History length: 3,000 years")).toBeVisible();
+});
+
 test("generates a world and shows the atlas", async ({ page }) => {
   await page.goto("?size=tiny");
   await page.getByLabel("Seed").fill("e2e-atlas");

@@ -21,7 +21,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
   [--chronicle [N]] [--events]
-  --history-years N  years of history to simulate (100 to 5000; default by size)
+  --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
             capacity, the provinces, the peoples (alive at the present and in all), the languages,

@@ -10,12 +10,20 @@ function sizeOverride(): "tiny" | null {
 export function StartScreen({ onStart }: { onStart: (input: WorldSettingsInput) => void }) {
   const [size, setSize] = useState<"standard" | "deep">("standard");
   const [seedText, setSeedText] = useState("");
+  const [historyYears, setHistoryYears] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const selectedSize = sizeOverride() ?? size;
+  const defaultHistoryYears = selectedSize === "tiny" ? 400 : 1500;
+  const shownHistoryYears = historyYears ?? defaultHistoryYears;
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const seed = seedText.trim() === "" ? newSeed() : seedText;
-    const input: WorldSettingsInput = { seed, size: sizeOverride() ?? size };
+    const input: WorldSettingsInput = {
+      seed,
+      size: selectedSize,
+      ...(historyYears === null ? {} : { historyYears }),
+    };
     try {
       resolveSettings(input);
     } catch (e) {
@@ -59,6 +67,18 @@ export function StartScreen({ onStart }: { onStart: (input: WorldSettingsInput) 
                 setSeedText(e.target.value);
                 setError(null);
               }}
+            />
+          </label>
+          <label className="history-option">
+            <span>History length: {shownHistoryYears.toLocaleString("en-US")} years</span>
+            <input
+              type="range"
+              aria-label="History length in years"
+              min={100}
+              max={3000}
+              step={100}
+              value={shownHistoryYears}
+              onChange={(e) => setHistoryYears(Number(e.target.value))}
             />
           </label>
         </div>

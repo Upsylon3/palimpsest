@@ -104,6 +104,15 @@ input[type="text"] {
   border-radius: 2px;
 }
 
+.history-option input[type="range"] {
+  width: 100%;
+  min-width: 13rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
 input[aria-invalid="true"] {
   border-color: #7a2a1e;
 }

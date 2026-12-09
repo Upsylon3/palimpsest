@@ -14,7 +14,7 @@ export interface WorldSettingsInput {
   latitudeCenter?: number;
   /** Latitude range covered from north to south, degrees, in [5, 60]. */
   latitudeSpan?: number;
-  /** Years of history, an integer in [100, 5000]. Default 400 for tiny, 5000 for standard and deep. */
+  /** Years of history, an integer in [100, 3000]. Default 400 for tiny, 1500 for standard and deep. */
   historyYears?: number;
   /** How many peoples begin the history, an integer in [1, 16]. */
   foundingPeoples?: number;
@@ -88,8 +88,8 @@ const HISTORY_TABLE: Readonly<
   Record<WorldSize, Readonly<{ years: number; peoples: readonly [number, number] }>>
 > = Object.freeze({
   tiny: Object.freeze({ years: 400, peoples: Object.freeze([2, 3] as const) }),
-  standard: Object.freeze({ years: 5000, peoples: Object.freeze([3, 8] as const) }),
-  deep: Object.freeze({ years: 5000, peoples: Object.freeze([4, 10] as const) }),
+  standard: Object.freeze({ years: 1500, peoples: Object.freeze([3, 8] as const) }),
+  deep: Object.freeze({ years: 1500, peoples: Object.freeze([4, 10] as const) }),
 });
 
 const MAX_SEED_LENGTH = 256;
@@ -129,7 +129,7 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
     checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
   }
   if (input.latitudeSpan !== undefined) checkRange("latitudeSpan", input.latitudeSpan, 5, 60);
-  if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 5000);
+  if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000;
   if (input.foundingPeoples !== undefined) {
     checkInteger("foundingPeoples", input.foundingPeoples, 1, 16);
   }

@@ -108,18 +108,18 @@ describe("resolveSettings", () => {
   describe("history settings", () => {
     it("defaults historyYears by size without drawing it", () => {
       expect(resolveSettings({ seed: "x", size: "tiny" }).historyYears).toBe(400);
-      expect(resolveSettings({ seed: "x", size: "standard" }).historyYears).toBe(5000);
-      expect(resolveSettings({ seed: "x", size: "deep" }).historyYears).toBe(5000);
-      expect(resolveSettings({ seed: "x" })).toMatchObject({ historyYears: 5000 });
+      expect(resolveSettings({ seed: "x", size: "standard" }).historyYears).toBe(1500);
+      expect(resolveSettings({ seed: "x", size: "deep" }).historyYears).toBe(1500);
+      expect(resolveSettings({ seed: "x" })).toMatchObject({ historyYears: 1500 });
     });
 
-    it.each([100, 3000, 5000, 777])("accepts historyYears %i", (historyYears) => {
+    it.each([100, 1500, 3000, 777])("accepts historyYears %i", (historyYears) => {
       expect(resolveSettings({ seed: "x", historyYears }).historyYears).toBe(historyYears);
     });
 
     it.each([
       ["historyYears", { historyYears: 99 }],
-      ["historyYears", { historyYears: 5001 }],
+      ["historyYears", { historyYears: 3001 }],
       ["historyYears", { historyYears: 150.5 }],
       ["foundingPeoples", { foundingPeoples: 0 }],
       ["foundingPeoples", { foundingPeoples: 17 }],

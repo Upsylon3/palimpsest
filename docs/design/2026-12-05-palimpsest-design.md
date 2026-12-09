@@ -6,7 +6,7 @@ _Status: approved by the owner, 2026-12-05._
 
 ## 1. Intent
 
-One button generates a complete pre-modern world: its land, climate, peoples, languages, religions, realms, dynasties, towns and villages, and about 5,000 years of history by default for standard and deep worlds. Someone can then spend 30 to 45 minutes exploring it at every scale, from the whole map down to a single village, and never run into something that feels wrong or arbitrary. When they're done, they press the button again and get a world that feels genuinely different.
+One button generates a complete pre-modern world: its land, climate, peoples, languages, religions, realms, dynasties, towns and villages, and about 1,500 years of history by default, adjustable from 100 to 3,000 years. Someone can then spend 30 to 45 minutes exploring it at every scale, from the whole map down to a single village, and never run into something that feels wrong or arbitrary. When they're done, they press the button again and get a world that feels genuinely different.
 
 **Who it's for, in order:** the owner (Upsylon), who wants a world to get lost in; then other worldbuilding and history enthusiasts; then a portfolio. The owner prefers depth over generation speed and will wait longer for a better world.
 
@@ -174,7 +174,7 @@ The generator is a **pipeline of stages**, then a **year-by-year history simulat
 
 ### 6.7 The history record
 
-History runs **year by year for about 5,000 years by default** (the length remains a setting) and is stored as an **ordered log of events**. Each event has a year, a type, its participants, its place, the **causes** that led to it (links to earlier events and conditions) and its effects on the world's state. **State snapshots are kept at regular intervals** so any year can be shown quickly by replaying from the nearest snapshot. This log is the single source of truth: the map at any year, every page and every story are derived from it.
+History runs **year by year for about 1,500 years by default** (adjustable from 100 to 3,000 years) and is stored as an **ordered log of events**. Each event has a year, a type, its participants, its place, the **causes** that led to it (links to earlier events and conditions) and its effects on the world's state. **State snapshots are kept at regular intervals** so any year can be shown quickly by replaying from the nearest snapshot. This log is the single source of truth: the map at any year, every page and every story are derived from it.
 
 ## 7. Variety and coherence: how they're guaranteed
 
