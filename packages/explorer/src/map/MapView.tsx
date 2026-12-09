@@ -11,6 +11,8 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
+import { drawLabels, LABEL_FONT_FAMILY } from "./labels/draw-labels.js";
+import type { PlacedLabel } from "./labels/place.js";
 import {
   TILE_SIZE,
   PINNED_LEVELS,
@@ -18,6 +20,7 @@ import {
   cacheCapacityFor,
   keyOf,
   pinnedTiles,
+  tileLevel,
   allSettled,
   nearestFirst,
   pickTile,
@@ -41,6 +44,15 @@ export interface MapViewProps {
    * tile came out empty, and it is then kept as one shared blank.
    */
   drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void | boolean;
+  /**
+   * The names to draw at a tile level (and device pixel ratio), over everything, on a canvas of
+   * their own sized in CSS px. A new function means another year: the labels are drawn again.
+   */
+  labels?: (level: number, dpr: number) => readonly PlacedLabel[];
+  /** The controls on the map, in CSS px of the map: a label that meets one is not drawn. */
+  labelExclusions?: () => readonly DOMRectReadOnly[];
+  /** Changes when the exclusions do (a panel appears, say), so the labels are drawn again. */
+  labelRedrawKey?: unknown;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   onCameraChange?: (c: Camera) => void;
@@ -61,10 +73,27 @@ function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange }: MapViewProps) {
+export function MapView({
+  world,
+  drawTile,
+  drawOverlay,
+  labels,
+  labelExclusions,
+  labelRedrawKey,
+  onHover,
+  onCameraChange,
+}: MapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ drawTile, drawOverlay, onHover, onCameraChange });
-  props.current = { drawTile, drawOverlay, onHover, onCameraChange };
+  const labelCanvasRef = useRef<HTMLCanvasElement>(null);
+  const props = useRef({
+    drawTile,
+    drawOverlay,
+    labels,
+    labelExclusions,
+    onHover,
+    onCameraChange,
+  });
+  props.current = { drawTile, drawOverlay, labels, labelExclusions, onHover, onCameraChange };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
   // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
@@ -75,6 +104,9 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const labelCanvas = labelCanvasRef.current;
+    const labelCtx = labelCanvas?.getContext("2d") ?? null;
+    const labelFamily = cssVar("--serif", LABEL_FONT_FAMILY);
 
     const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
     // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
@@ -232,6 +264,19 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
       if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {
         previousOverlay.clear();
       }
+
+      // The names, on their own canvas in CSS px (the context is scaled by the dpr).
+      if (labelCanvas && labelCtx) {
+        labelCtx.setTransform(1, 0, 0, 1, 0, 0);
+        labelCtx.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
+        const names = props.current.labels;
+        if (names) {
+          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const placed = names(tileLevel(c.scale, dpr, world), dpr);
+          const exclusions = props.current.labelExclusions?.() ?? [];
+          drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily);
+        }
+      }
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
     }
@@ -246,6 +291,10 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
       const exact = entry?.devicePixelContentBoxSize?.[0];
       canvas.width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
       canvas.height = exact ? exact.blockSize : Math.round(heightCss * dpr);
+      if (labelCanvas) {
+        labelCanvas.width = canvas.width;
+        labelCanvas.height = canvas.height;
+      }
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };
       if (dprChanged) resetTiles();
@@ -397,7 +446,10 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
   }, [world]);
 
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
-  useEffect(() => requestFrame.current(), [drawTile, drawOverlay]);
+  useEffect(
+    () => requestFrame.current(),
+    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey],
+  );
 
   return (
     <>
@@ -407,6 +459,7 @@ export function MapView({ world, drawTile, drawOverlay, onHover, onCameraChange 
         tabIndex={0}
         aria-label="Map of the world. Drag to pan, scroll or pinch to zoom, or use the arrow keys and plus and minus."
       />
+      <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls" role="group" aria-label="Zoom">
         <button type="button" className="quiet" onClick={() => zoomCentre.current(ZOOM_STEP)}>
           Zoom in

@@ -38,8 +38,8 @@ describe("transferablesOf", () => {
     const found = transferablesOf({ world, index, overlay });
     expect(found.length).toBeGreaterThan(40 + overlay.chains.length);
     // The overlay alone: a buffer for every chain, plus the bounds, the two Csr rows, the
-    // settlements and the tints, each listed once.
-    expect(transferablesOf(overlay)).toHaveLength(overlay.chains.length + 5);
+    // settlements, the river levels and the tints, each listed once.
+    expect(transferablesOf(overlay)).toHaveLength(overlay.chains.length + 6);
     for (const buffer of expected) expect(found).toContain(buffer);
     expect(new Set(found).size).toBe(found.length);
   });

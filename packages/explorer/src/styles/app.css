@@ -200,6 +200,15 @@ input[aria-invalid="true"] {
   touch-action: none;
 }
 
+/* The names sit on a canvas of their own over the map and let every pointer event through. */
+.label-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .map-canvas:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -4px;

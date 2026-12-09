@@ -40,7 +40,7 @@ export function createHandler(post: Post): (message: ToWorker) => void {
       });
       // The last step: the screen shows "Drawing the map" once the core stages are done.
       const scene = buildAtlasScene(world);
-      const overlay = buildOverlayScene(world);
+      const overlay = buildOverlayScene(world, scene);
       const index = buildWorldIndex(world);
       post(
         { type: "done", runId, world, scene, overlay, index },

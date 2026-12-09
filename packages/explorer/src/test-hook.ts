@@ -11,6 +11,10 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
+  /** The names placed at the current zoom and year: their kind and text. */
+  placedLabels(): { kind: string; text: string }[];
+  /** The display names of the realms alive in the year shown, as `displayName` gives them. */
+  realmNames(): string[];
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */

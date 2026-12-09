@@ -136,3 +136,30 @@ The busiest tile is a coast crowded with borders and settlements: 8 to 12 ms at 
 **Scene.** `buildOverlayScene` takes 42 ms (`palimpsest`), 76 ms (`a`) and 57 to 80 ms (`perf-1`, `b`, `c`) on a standard world, 5 ms on a tiny one, and adds 0.8 to 1.1 MB (about 1 150 to 1 580 buffers, one per chain) to the `done` payload, under 3 % of its 35 MB. The tint colouring found no conflict on any of those seeds.
 
 The e2e test "overlay tile budget" runs the same measurement on every PR (standard `palimpsest`, Playwright's default 1280 x 720 window at dpr 1, fit level 3, 48 tiles, the first draw of each, tile read back): it asserts a median of at most 16 ms and a maximum of at most 48 ms (generous for slower CI runners). Three local runs: median 0.2 ms (many tiles are open sea), p95 3.8 to 4.0 ms, max 5.9 to 6.4 ms. The unit test that draws the same tiles against a recording context only guards the path-building work, and says so.
+
+## Labels (0.2.0)
+
+Seed `palimpsest`, standard (5 000 x 3 200 km, 81 918 cells), the present (year 1 500: 20 realms, 1 447 settlements alive) and year 500 (6 realms). The target is label placement in 30 ms per (level, year). Measured in Node on the machine above: `labelCandidates` (which builds the year's own places and picks the symbols) plus `placeLabels` (greedy placement over the grid), each from a freshly built `YearState`, the median of nine runs after a warm-up. A level is placed once per (year, level, dpr) and then kept.
+
+| Year | Level | Candidates | Placed | Candidates, ms | Placement, ms | Total, ms | Worst of nine, ms |
+| ---- | ----- | ---------- | ------ | -------------- | ------------- | --------- | ----------------- |
+| 1500 | 0     | 46         | 5      | 1.8            | 0.1           | 1.9       | 2.2               |
+| 1500 | 1     | 94         | 11     | 1.8            | 0.2           | 2.0       | 2.3               |
+| 1500 | 2     | 207        | 28     | 2.2            | 0.3           | 2.5       | 2.8               |
+| 1500 | 3     | 757        | 87     | 2.5            | 0.8           | 3.3       | 3.8               |
+| 1500 | 4     | 1 234      | 276    | 3.4            | 1.7           | 5.2       | 5.9               |
+| 1500 | 5     | 1 962      | 845    | 4.3            | 3.4           | 7.6       | 8.8               |
+| 1500 | 6     | 1 988      | 1 652  | 4.4            | 3.6           | 8.0       | 9.3               |
+| 1500 | 7     | 2 020      | 1 837  | 4.3            | 3.4           | 7.8       | 8.3               |
+| 1500 | 8     | 2 032      | 1 892  | 4.6            | 3.3           | 7.9       | 8.3               |
+| 1500 | 9     | 2 040      | 1 904  | 4.8            | 3.3           | 8.1       | 10.4              |
+| 1500 | 10    | 2 046      | 1 910  | 5.1            | 3.4           | 8.8       | 9.5               |
+| 500  | 0     | 16         | 3      | 0.9            | 0.0           | 0.9       | 1.0               |
+| 500  | 2     | 39         | 17     | 1.0            | 0.1           | 1.0       | 1.2               |
+| 500  | 4     | 251        | 87     | 1.2            | 0.3           | 1.6       | 2.4               |
+| 500  | 6     | 385        | 328    | 1.3            | 0.6           | 2.0       | 2.3               |
+| 500  | 10    | 394        | 371    | 1.2            | 0.6           | 1.8       | 2.3               |
+
+The busiest levels take 8 to 9 ms, a third of the budget. The first call on a world also builds the places that do not depend on the year (the farthest-from-the-edge cell of every landmass, province, lake and sea, by breadth-first search over the cells): that call took 35 ms with the code still cold (the one placement that goes over 30 ms, once per world, at start-up). A realm's interior point is year-dependent, so it is rebuilt for every year (about 1.5 to 2 ms of the candidates' time). The words' widths are measured once per text in the browser (`canvasMeasure`) and cached. Drawing a frame's labels (about 90 at fit, up to a few hundred in view when zoomed in) costs a few milliseconds of canvas text on top.
+
+The test asserts the median of three runs per (level, year) at most 30 ms, for levels 0 to 4 at the present and at year 500.

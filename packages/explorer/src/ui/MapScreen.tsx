@@ -1,13 +1,22 @@
-import { GENERATOR_VERSION, meshFromData, stateAt, type World } from "@palimpsest/core";
+import {
+  GENERATOR_VERSION,
+  displayName,
+  meshFromData,
+  stateAt,
+  type World,
+} from "@palimpsest/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPaperPattern } from "../map/atlas/paper.js";
+import { labelCandidates } from "../map/labels/candidates.js";
+import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
+import { placeLabels, type PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import type { Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
-import { tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
+import { baseScale, tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
 import { installTestHook } from "../test-hook.js";
 import { Compass } from "./Compass.js";
 import { cellFigures, scaleBar } from "./map-info.js";
@@ -23,6 +32,61 @@ function timeTile(draw: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean
   // Reading a pixel back makes the browser finish the drawing, so the time is the real one.
   ctx.getImageData(0, 0, 1, 1);
   return performance.now() - t0;
+}
+
+/** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
+const PLACEMENTS_KEPT = 48;
+/** Air kept round a control, CSS px. */
+const CONTROL_AIR = 6;
+
+/**
+ * Where the controls are, in CSS px of the map canvas: the buttons, the info panel, the compass,
+ * the scale bar and the seed chip. The info panel comes and goes with the hover, so the place it
+ * has when shown (a box of its minimum width and about eight lines) is kept free too and no name
+ * flickers in and out as the pointer moves.
+ */
+function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
+  const canvas = screen.querySelector(".map-canvas");
+  if (!canvas) return [];
+  const origin = canvas.getBoundingClientRect();
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const rects: DOMRectReadOnly[] = [];
+  const add = (left: number, top: number, right: number, bottom: number): void => {
+    rects.push(
+      new DOMRect(
+        left - CONTROL_AIR,
+        top - CONTROL_AIR,
+        right - left + 2 * CONTROL_AIR,
+        bottom - top + 2 * CONTROL_AIR,
+      ),
+    );
+  };
+  const panel = screen.querySelector(".hover-panel");
+  const reserved = {
+    right: origin.width - 0.75 * rem,
+    top: 0.75 * rem,
+    left: origin.width - 0.75 * rem - 13 * rem,
+    bottom: 0.75 * rem + 8.5 * rem,
+  };
+  const selectors =
+    ":scope > button, .zoom-controls, .hover-panel, .scale-bar, .seed-chip, .compass";
+  for (const el of screen.querySelectorAll(selectors)) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const box = {
+      left: r.left - origin.left,
+      top: r.top - origin.top,
+      right: r.right - origin.left,
+      bottom: r.bottom - origin.top,
+    };
+    if (el === panel) {
+      box.left = Math.min(box.left, reserved.left);
+      box.bottom = Math.max(box.bottom, reserved.bottom);
+    }
+    add(box.left, box.top, box.right, box.bottom);
+  }
+  if (!panel) add(reserved.left, reserved.top, reserved.right, reserved.bottom);
+  return rects;
 }
 
 interface Props {
@@ -52,14 +116,57 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
         renderOverlayTile(ctx, overlay, world, state, key),
     [overlay, world, state],
   );
-  const latest = useRef({ year, drawOverlay });
-  latest.current = { year, drawOverlay };
+
+  // The names: placed per (year, level, dpr) the first time they are wanted, then kept.
+  const measure = useMemo(() => {
+    const family = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim();
+    return canvasMeasure(family || LABEL_FONT_FAMILY);
+  }, []);
+  const placements = useRef(new Map<string, PlacedLabel[]>());
+  useEffect(() => placements.current.clear(), [world, overlay]);
+  const labels = useMemo(
+    () =>
+      (level: number, dpr: number): PlacedLabel[] => {
+        const key = `${state.year}/${level}/${dpr}`;
+        const kept = placements.current.get(key);
+        if (kept !== undefined) return kept;
+        const candidates = labelCandidates(world, overlay, state, level);
+        const placed = placeLabels(candidates, level, baseScale(size) / dpr, measure);
+        placements.current.set(key, placed);
+        if (placements.current.size > PLACEMENTS_KEPT) {
+          placements.current.delete(placements.current.keys().next().value!);
+        }
+        return placed;
+      },
+    [world, overlay, state, size, measure],
+  );
+  const screen = useRef<HTMLElement>(null);
+  const labelExclusions = useCallback(
+    () => (screen.current ? controlRects(screen.current) : []),
+    [],
+  );
+  const scaleNow = useRef<number | null>(null);
+  const latest = useRef({ year, drawOverlay, labels, state });
+  latest.current = { year, drawOverlay, labels, state };
   useEffect(
     () =>
       installTestHook({
         years,
         year: () => latest.current.year,
         setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+        placedLabels: () => {
+          const dpr = window.devicePixelRatio || 1;
+          const level = tileLevel(scaleNow.current ?? 0, dpr, size);
+          return latest.current.labels(level, dpr).map((p) => ({ kind: p.kind, text: p.text }));
+        },
+        realmNames: () => {
+          const { state: now } = latest.current;
+          const names: string[] = [];
+          now.realmAlive.forEach((alive, id) => {
+            if (alive === 1) names.push(displayName(world, { kind: "realm", id }, now.year));
+          });
+          return names;
+        },
         timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
         timeFitOverlayTiles: () => {
           const box = document.querySelector(".map-canvas")!;
@@ -77,13 +184,16 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
           return times;
         },
       }),
-    [years],
+    [years, world, size],
   );
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
   const [cell, setCell] = useState(-1);
-  const onCameraChange = useCallback((c: Camera) => setScale(c.scale), []);
+  const onCameraChange = useCallback((c: Camera) => {
+    scaleNow.current = c.scale;
+    setScale(c.scale);
+  }, []);
   const onHover = useCallback(
     (x: number, y: number) => setCell(Number.isNaN(x) ? -1 : mesh.cellAt(x, y)),
     [mesh],
@@ -93,11 +203,14 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
   const figures = cellFigures(world.geography, cell);
 
   return (
-    <main className="map-screen">
+    <main className="map-screen" ref={screen}>
       <MapView
         world={size}
         drawTile={drawTile}
         drawOverlay={drawOverlay}
+        labels={labels}
+        labelExclusions={labelExclusions}
+        labelRedrawKey={figures?.rows.length ?? 0}
         onHover={onHover}
         onCameraChange={onCameraChange}
       />

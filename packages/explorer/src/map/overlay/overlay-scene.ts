@@ -1,5 +1,7 @@
 import { applyEffects, stateAt, type World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
+import { riverFirstLevels } from "../atlas/level-view.js";
+import type { AtlasScene } from "../atlas/scene.js";
 import { buildBorderChains, type BorderChain } from "./borders.js";
 import { TINTS } from "./palette.js";
 
@@ -12,6 +14,11 @@ export interface OverlayScene {
   chainsOfProvince: Csr;
   /** x, y in km per settlement (indexed by settlement id). */
   settlementXY: Float32Array;
+  /**
+   * The first tile level at which the atlas draws each river (indexed by river id), so that a
+   * label never names a river that is not on the map yet. All zeros when built without the atlas.
+   */
+  riverLevel: Uint8Array;
   /** Palette index per realm; realms that touch while both live differ. */
   realmTint: Uint8Array;
   /** Pairs of touching realms that could not be given different tints (0 unless the graph needs more than 8). */
@@ -111,9 +118,10 @@ export function colourRealms(
 
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
- * (in the worker): the border chains, where each settlement stands, and a tint per realm.
+ * (in the worker): the border chains, where each settlement stands, and a tint per realm. With
+ * the atlas scene it also knows the level each river first appears at, for the labels.
  */
-export function buildOverlayScene(world: World): OverlayScene {
+export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers">): OverlayScene {
   const set = buildBorderChains(world);
   const mesh = world.geography.mesh;
   const settlements = world.society.history.settlements;
@@ -129,6 +137,10 @@ export function buildOverlayScene(world: World): OverlayScene {
     chainBounds: set.bounds,
     chainsOfProvince: set.chainsOfProvince,
     settlementXY,
+    riverLevel:
+      atlas === undefined
+        ? new Uint8Array(world.geography.hydrology.rivers.length)
+        : riverFirstLevels(atlas.rivers, { width: mesh.width, height: mesh.height }),
     realmTint: tint,
     tintConflicts: conflicts,
   };

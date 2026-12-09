@@ -8,6 +8,8 @@ declare global {
       year(): number;
       setYear(year: number): void;
       timeFitOverlayTiles(): number[];
+      placedLabels(): { kind: string; text: string }[];
+      realmNames(): string[];
     };
   }
 }
@@ -382,4 +384,45 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
   // The budget is the median; the maximum is generous, since CI runners are slower.
   expect(median).toBeLessThanOrEqual(16);
   expect(max).toBeLessThanOrEqual(48);
+});
+
+/** The dark pixels on the label canvas, which holds nothing but names in ink and paper halos. */
+const labelInk = (page: Page): Promise<number> =>
+  page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200 && data[i]! < 110) ink++;
+    return ink;
+  });
+
+test("names the realms, seas and settlements: label ink at fit, a placed name for a living realm, none before there are realms", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-labels");
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  await expect.poll(() => labelInk(page)).toBeGreaterThan(500);
+  const presentInk = await labelInk(page);
+
+  const { placed, realms } = await page.evaluate(() => ({
+    placed: window.__palimpsest!.placedLabels(),
+    realms: window.__palimpsest!.realmNames(),
+  }));
+  expect(realms.length).toBeGreaterThan(0);
+  const realmLabels = placed.filter((l) => l.kind === "realm").map((l) => l.text);
+  // A realm is named by its government in capitals: "Kingdom of X" shows as "KINGDOM OF X".
+  expect(realmLabels.length).toBeGreaterThan(0);
+  for (const text of realmLabels) expect(realms.map((r) => r.toUpperCase())).toContain(text);
+  expect(placed.some((l) => l.kind === "water")).toBe(true);
+  expect(placed.some((l) => l.kind === "capital")).toBe(true);
+
+  // At the dawn there is no realm to name, and the label canvas follows the year.
+  await page.evaluate(() => window.__palimpsest!.setYear(0));
+  const realmLabelCount = (): Promise<number> =>
+    page.evaluate(
+      () => window.__palimpsest!.placedLabels().filter((l) => l.kind === "realm").length,
+    );
+  await expect.poll(realmLabelCount).toBe(0);
+  await expect.poll(() => labelInk(page)).toBeLessThan(presentInk);
+  await page.evaluate(() => window.__palimpsest!.setYear(9999));
+  await expect.poll(() => labelInk(page)).toBe(presentInk);
 });
