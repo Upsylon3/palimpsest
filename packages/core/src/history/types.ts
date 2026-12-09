@@ -97,6 +97,10 @@ export interface Settlement {
   founded: number;
   /** Year it was abandoned, -1 while it stands. */
   abandoned: number;
+  /**
+   * The people who founded it, whose language its name was coined in. It never changes: after a
+   * split the people living there now is `provincePeople` of its province (`stateAt`).
+   */
   people: number;
 }
 

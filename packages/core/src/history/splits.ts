@@ -1,4 +1,4 @@
-import { deriveLanguage, lexiconDistance } from "../language/sound-change";
+import { DERIVE_DISTANCE, deriveLanguage, lexiconDistance } from "../language/sound-change";
 import { coinName } from "../language/names";
 import { nameLanguage, peopleTuples, provinceGraph } from "../peoples/peoples";
 import type { ProvinceGraph } from "../peoples/peoples";
@@ -24,9 +24,6 @@ export const FAR_AGE_YEARS = 300;
 export const CULTURE_DRIFT = 0.15;
 /** Daughter languages tried before a split is put off to the next run of the system. */
 const DERIVE_TRIES = 3;
-/** The daughter's distance to its parent must lie in this range. */
-const MIN_DISTANCE = 0.1;
-const MAX_DISTANCE = 0.5;
 
 export interface SplitsOptions {
   /** Overrides `SPLIT_KM` for the world's size: a hook for tests. */
@@ -167,9 +164,15 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
 
     let language;
     for (let tries = 0; tries < DERIVE_TRIES && language === undefined; tries++) {
-      const candidate = deriveLanguage(parentLanguage, languageId, year, rng);
+      let candidate;
+      try {
+        candidate = deriveLanguage(parentLanguage, languageId, year, rng);
+      } catch {
+        // No sound change applies to this language: the split waits, as for a daughter out of range.
+        return false;
+      }
       const d = lexiconDistance(parentLanguage, candidate);
-      if (d >= MIN_DISTANCE && d <= MAX_DISTANCE) language = candidate;
+      if (d >= DERIVE_DISTANCE[0] && d <= DERIVE_DISTANCE[1]) language = candidate;
     }
     if (language === undefined) return false;
 

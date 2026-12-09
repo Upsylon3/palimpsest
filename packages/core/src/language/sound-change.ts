@@ -245,8 +245,9 @@ const isConsonant = (ph: string): boolean => CONSONANT_SET.has(ph);
 
 /** How many daughter languages to try for a mean distance in range before taking the nearest. */
 const DERIVE_ATTEMPTS = 40;
-const MIN_DISTANCE = 0.1;
-const MAX_DISTANCE = 0.5;
+/** The mean root distance a daughter must land in, from its parent. */
+export const DERIVE_DISTANCE: readonly [number, number] = [0.1, 0.5];
+const [MIN_DISTANCE, MAX_DISTANCE] = DERIVE_DISTANCE;
 /** Changes drawn at first: 2 to this many. */
 const MAX_CHANGES = 4;
 /** More changes are added, one at a time, only while the daughter is still too close, up to this many. */

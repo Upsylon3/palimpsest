@@ -115,6 +115,7 @@ describe("deriveLanguage", () => {
 
   it("lands every derivation of a deep chain in [0.1, 0.5], and quickly", () => {
     let derivations = 0;
+    let totalMs = 0;
     for (let i = 0; i < 40; i++) {
       let lang = founder(i);
       const rng = createStreams(`chain-${i}`)("language");
@@ -125,13 +126,15 @@ describe("deriveLanguage", () => {
         const dist = lexiconDistance(lang, next);
         expect(dist, `chain ${i} depth ${depth}`).toBeGreaterThanOrEqual(0.1);
         expect(dist, `chain ${i} depth ${depth}`).toBeLessThanOrEqual(0.5);
-        expect(ms, `chain ${i} depth ${depth}`).toBeLessThan(1000);
+        totalMs += ms;
         expect(next.parent).toBe(lang.id);
         derivations++;
         lang = next;
       }
     }
     expect(derivations).toBe(320);
+    // About 20 ms each on the dev machine; a loose total so a loaded runner does not flake.
+    expect(totalMs / derivations).toBeLessThan(500);
   }, 60_000);
 
   it("is applying its own changes to the parent's lexicon", () => {

@@ -94,7 +94,7 @@ Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world a
 
 ## History: people splits
 
-The rules of `packages/core/src/history/splits.ts`. All thresholds are estimates, taken from the plan and not tuned.
+The rules of `packages/core/src/history/splits.ts`. The thresholds are estimates from the plan; only `SPLIT_KM` was tuned (below).
 
 | Constant                             | Value                                                                                                               |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |

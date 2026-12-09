@@ -316,6 +316,66 @@ describe("the rules on a constructed graph", () => {
     expect(ctx.society.peoples[1]!.originProvince).toBe(island);
   });
 
+  it("leaves the settlements of a moved province with their founding people", () => {
+    const { ctx, island } = cliqueOfSix(1, 500);
+    const pm = ctx.world.provinces as { adjacencyStart: Int32Array; adjacency: Int32Array };
+    pm.adjacencyStart = new Int32Array(7);
+    pm.adjacency = new Int32Array(0);
+    nameParent(ctx);
+    hold(ctx, island, 10);
+    const settlementEvent = ctx.log.add({
+      year: 12,
+      type: "settlement-founded",
+      province: island,
+      cell: ctx.world.provinces.provinces[island]!.seat,
+      realms: [],
+      peoples: [0],
+      settlements: [0],
+      wars: [],
+      provinces: [island],
+      causes: [{ kind: "event", event: 0 }],
+      effects: [{ kind: "settlement-alive", settlement: 0, alive: true }],
+      notable: false,
+    });
+    ctx.society.history.settlements.push({
+      id: 0,
+      nameId: -1,
+      province: island,
+      cell: ctx.world.provinces.provinces[island]!.seat,
+      founded: 12,
+      abandoned: -1,
+      people: 0,
+    });
+    ctx.state.settlementAlive.push(1);
+    expect(settlementEvent).toBeGreaterThan(0);
+    const system = createSplitsSystem({ splitKm: 1e9 });
+    for (const year of [25, 50, 75, 100, 125]) system.step(ctx, year);
+    const split = ctx.log.events.find((e) => e.type === "people-split");
+    expect(split).toBeDefined();
+    ctx.society.history.events = ctx.log.events;
+    ctx.society.history.years = 125;
+    ctx.society.history.snapshots = [
+      {
+        year: 0,
+        provincePopulation: new Float32Array(6),
+        provincePeople: new Int32Array(6).fill(-1),
+        provinceOwner: new Int32Array(6).fill(-1),
+        settlementPopulation: new Float32Array(1),
+        settlementAlive: new Uint8Array(1),
+        settlementRole: new Uint8Array(1),
+        realmAlive: new Uint8Array(0),
+        realmCapital: new Int32Array(0),
+        realmGovernment: new Uint8Array(0),
+        warActive: new Uint8Array(0),
+        peopleAlive: new Uint8Array(2),
+      },
+    ];
+    const settlement = ctx.society.history.settlements[0]!;
+    expect(settlement.people).toBe(0);
+    expect(stateAt(ctx.society.history, 125).provincePeople[island]).toBe(1);
+    expect(stateAt(ctx.society.history, 100).provincePeople[island]).toBe(0);
+  });
+
   it("keeps a group joined by a short sea link", () => {
     const { ctx, island } = cliqueOfSix(1, 300);
     const pm = ctx.world.provinces as { adjacencyStart: Int32Array; adjacency: Int32Array };
