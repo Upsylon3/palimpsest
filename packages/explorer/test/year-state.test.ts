@@ -198,7 +198,7 @@ describe("the hover panel's history rows", () => {
     let water = -1;
     let found = -1;
     for (let cell = 0; cell < provinceOf.length && water < 0; cell++) {
-      if (provinceOf[cell]! >= 0 || cellFigures(world.geography, cell) === null) continue;
+      if (provinceOf[cell]! >= 0) continue;
       const id = settlementNear(
         world,
         overlay,
@@ -214,6 +214,8 @@ describe("the hover panel's history rows", () => {
       }
     }
     expect(water, "a water cell with a drawn settlement within reach").toBeGreaterThanOrEqual(0);
+    // It is water: the panel's title for the cell is Sea or Lake.
+    expect(["Sea", "Lake"]).toContain(cellFigures(world.geography, water)!.title);
     expect(present.settlementAlive[found]).toBe(1);
     const rows = rowsOf(hoverRows(world, present, water, found));
     expect(Object.keys(rows)).toEqual(["Settlement", "Role", "Population"]);

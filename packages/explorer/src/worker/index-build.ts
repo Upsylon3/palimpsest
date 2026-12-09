@@ -1,4 +1,10 @@
-import { foldName, type EntityKind, type HistoryEvent, type World } from "@palimpsest/core";
+import {
+  foldName,
+  type EntityKind,
+  type HistoryEvent,
+  type NameKind,
+  type World,
+} from "@palimpsest/core";
 
 /** Rows of ids in compressed form: row `i` is `items[start[i] .. start[i + 1])`. */
 export interface Csr {
@@ -21,6 +27,17 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "lake",
   "river",
 ];
+
+/**
+ * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
+ * says "water"; every other word is the same. A kind the table lacks is a bug, so it throws.
+ */
+function slotOf(kind: NameKind | EntityKind): number {
+  const entity: EntityKind = kind === "sea" ? "water" : kind;
+  const slot = INDEX_KINDS.indexOf(entity);
+  if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);
+  return slot;
+}
 
 /** Lookups the explorer builds once, in the worker, so pages and search never scan the log. */
 export interface WorldIndex {
@@ -107,34 +124,23 @@ export function buildWorldIndex(world: World): WorldIndex {
   const count = s.names.length;
   const kind = new Uint8Array(count);
   const id = new Int32Array(count).fill(-1);
-  const kindOf: Record<string, number> = {
-    people: 0,
-    language: 1,
-    settlement: 2,
-    province: 3,
-    realm: 4,
-    landmass: 5,
-    sea: 6,
-    lake: 7,
-    river: 8,
-  };
   s.names.forEach((r, i) => {
-    kind[i] = kindOf[r.kind] ?? 0;
+    kind[i] = slotOf(r.kind);
   });
   const claim = (nameId: number, k: number, holder: number): void => {
     if (nameId < 0 || nameId >= count || id[nameId]! >= 0) return;
     kind[nameId] = k;
     id[nameId] = holder;
   };
-  s.peoples.forEach((p) => claim(p.nameId, 0, p.id));
-  s.languages.forEach((l) => claim(l.nameId, 1, l.id));
-  h.settlements.forEach((x) => claim(x.nameId, 2, x.id));
-  s.features.province.forEach((n, p) => claim(n, 3, p));
-  h.realms.forEach((r) => claim(r.nameId, 4, r.id));
-  s.features.landmass.forEach((n, l) => claim(n, 5, l));
-  s.features.waterBody.forEach((n, w) => claim(n, 6, w));
-  s.features.lake.forEach((n, l) => claim(n, 7, l));
-  s.features.river.forEach((n, r) => claim(n, 8, r));
+  s.peoples.forEach((p) => claim(p.nameId, slotOf("people"), p.id));
+  s.languages.forEach((l) => claim(l.nameId, slotOf("language"), l.id));
+  h.settlements.forEach((x) => claim(x.nameId, slotOf("settlement"), x.id));
+  s.features.province.forEach((n, p) => claim(n, slotOf("province"), p));
+  h.realms.forEach((r) => claim(r.nameId, slotOf("realm"), r.id));
+  s.features.landmass.forEach((n, l) => claim(n, slotOf("landmass"), l));
+  s.features.waterBody.forEach((n, w) => claim(n, slotOf("water"), w));
+  s.features.lake.forEach((n, l) => claim(n, slotOf("lake"), l));
+  s.features.river.forEach((n, r) => claim(n, slotOf("river"), r));
 
   return {
     byRealm,

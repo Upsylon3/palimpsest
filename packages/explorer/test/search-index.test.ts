@@ -9,7 +9,7 @@ import {
   type World,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
-import { search } from "../src/ui/search-index.js";
+import { SEARCH_LIMIT, search, searchAnnouncement } from "../src/ui/search-index.js";
 import { INDEX_KINDS, buildWorldIndex, type WorldIndex } from "../src/worker/index-build.js";
 
 let world: World;
@@ -332,5 +332,29 @@ describe("search", () => {
       tried++;
     }
     expect(tried).toBeGreaterThan(0);
+  });
+});
+
+describe("searchAnnouncement", () => {
+  it("counts the names found, and says that only the first are shown when the list was cut", () => {
+    expect(searchAnnouncement(0)).toBe("No name matches.");
+    expect(searchAnnouncement(1)).toBe("1 name found.");
+    expect(searchAnnouncement(7)).toBe("7 names found.");
+    // Exactly as many as the list holds is a whole list, not a cut one.
+    expect(searchAnnouncement(SEARCH_LIMIT)).toBe(`${SEARCH_LIMIT} names found.`);
+    expect(searchAnnouncement(SEARCH_LIMIT + 1)).toBe(`First ${SEARCH_LIMIT} names shown.`);
+    expect(SEARCH_LIMIT).toBe(12);
+    expect(searchAnnouncement(13)).toBe("First 12 names shown.");
+  });
+
+  it("is said for a real search that finds more names than the list holds", () => {
+    const standard = worlds[3]!;
+    const made = buildWorldIndex(standard);
+    const years = standard.society.history.years;
+    const found = search(made, standard, "a", years, SEARCH_LIMIT + 1);
+    expect(found).toHaveLength(SEARCH_LIMIT + 1);
+    expect(searchAnnouncement(found.length)).toBe("First 12 names shown.");
+    const few = search(made, standard, "zzzq", years, SEARCH_LIMIT + 1);
+    expect(searchAnnouncement(few.length)).toBe("No name matches.");
   });
 });

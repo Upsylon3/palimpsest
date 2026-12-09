@@ -140,6 +140,15 @@ describe("buildWorldIndex names", () => {
   it("gives every name a kind that is in the table", () => {
     for (const k of index.names.kind) expect(INDEX_KINDS[k]).toBeDefined();
   });
+
+  it("takes a name record's kind from the table: a sea is a water, and any other kind throws", () => {
+    const sea = world.society.names.findIndex((r) => r.kind === "sea");
+    expect(sea).toBeGreaterThanOrEqual(0);
+    expect(INDEX_KINDS[index.names.kind[sea]!]).toBe("water");
+    const names = world.society.names.map((r, i) => (i === 0 ? { ...r, kind: "bogus" } : r));
+    const broken = { ...world, society: { ...world.society, names } } as unknown as World;
+    expect(() => buildWorldIndex(broken)).toThrow(/bogus/);
+  });
 });
 
 describe("buildWorldIndex for pages", () => {

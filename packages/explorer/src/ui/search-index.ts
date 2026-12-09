@@ -98,6 +98,17 @@ function kindLabelOf(world: World, c: Candidate, state: YearState): string {
   return kind;
 }
 
+/**
+ * What the search box says aloud about its list: how many names were found, or that only the
+ * first `limit` are shown when there were more. `found` is the length of a search made with room
+ * for one name beyond `limit`, so it says whether the list was cut.
+ */
+export function searchAnnouncement(found: number, limit: number = SEARCH_LIMIT): string {
+  if (found === 0) return "No name matches.";
+  if (found > limit) return `First ${limit} names shown.`;
+  return `${found} ${found === 1 ? "name" : "names"} found.`;
+}
+
 /** Orders candidates: prefix first, then what exists, then by group, population, name and id. */
 function byRank(a: Candidate, b: Candidate): number {
   return (

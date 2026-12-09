@@ -2,7 +2,7 @@ import type { EntityRef, World } from "@palimpsest/core";
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { WorldIndex } from "../worker/index-build.js";
 import { lifeOf } from "./pages/facts.js";
-import { search } from "./search-index.js";
+import { SEARCH_LIMIT, search, searchAnnouncement } from "./search-index.js";
 
 interface Props {
   world: World;
@@ -25,7 +25,12 @@ export function Search({ world, index, year, onOpen }: Props) {
   const [active, setActive] = useState(0);
   const [listed, setListed] = useState(true);
   const id = useId();
-  const hits = useMemo(() => search(index, world, query, year), [index, world, query, year]);
+  // One name more than the list holds is asked for, to know whether the list was cut.
+  const found = useMemo(
+    () => search(index, world, query, year, SEARCH_LIMIT + 1),
+    [index, world, query, year],
+  );
+  const hits = useMemo(() => found.slice(0, SEARCH_LIMIT), [found]);
   const shown = listed && hits.length > 0;
   const current = Math.min(active, Math.max(0, hits.length - 1));
   const optionId = (i: number): string => `${id}-option-${i}`;
@@ -130,11 +135,7 @@ export function Search({ world, index, year, onOpen }: Props) {
         </p>
       )}
       <span className="visually-hidden" role="status">
-        {!listed || query.trim() === ""
-          ? ""
-          : hits.length === 0
-            ? "No name matches."
-            : `${hits.length} ${hits.length === 1 ? "name" : "names"} found.`}
+        {!listed || query.trim() === "" ? "" : searchAnnouncement(found.length)}
       </span>
     </div>
   );
