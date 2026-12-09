@@ -24,15 +24,15 @@ Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, whi
 
 ## Peoples and history
 
-The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the three systems of Task 7 (demography, expansion, settlements) over the default 1 500 years.
+The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the six systems so far (demography, expansion, settlements, splits, realms, unrest) over the default 1 500 years.
 
 | Stage                                 | standard (perf-1) | deep (perf-1) |
 | ------------------------------------- | ----------------- | ------------- |
-| peoples                               | 115 ms            | 281 ms        |
-| history                               | 512 ms            | 2 701 ms      |
-| **end to end, with the stages above** | **1 636 ms**      | **7 647 ms**  |
+| peoples                               | 136 ms            | 327 ms        |
+| history                               | 653 ms            | 2 920 ms      |
+| **end to end, with the stages above** | **1 934 ms**      | **8 562 ms**  |
 
-The history takes about a third of a standard world's time and a third of a deep one's (after the tuning pass, when most of the continents get settled), far inside the 45 s history budget (90 s end to end; 8 min for deep). Later systems (realms, wars) add to it; the budget leaves ample room for them. A tiny world's whole generation takes about 0.1 s.
+The history takes about a third of a standard world's time and a third of a deep one's (after the tuning pass, when most of the continents get settled), far inside the 45 s history budget (90 s end to end; 8 min for deep). The realms and unrest systems added about 15 % to a standard history (a yearly scan of the provinces); later systems (wars) add to it; the budget leaves ample room for them. A tiny world's whole generation takes about 0.1 s.
 
 ## Drawing the map
 

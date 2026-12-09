@@ -127,3 +127,36 @@ Sweep over the 15 seeds (`palimpsest`, `a`, `det-0`, `perf-1`, `det-2`, `x1`, `b
 750 km is kept (13 of 15 split, worst ratio 3.33, with room on both bounds); tiny becomes 300 (312.5 rounded) and deep 900 (875 rounded up). At 750 km, splits and peoples alive at the end, per seed (splits / alive, founders): `palimpsest` 7 / 10 (3), `a` 2 / 9 (7), `det-0` 2 / 5 (3), `perf-1` 2 / 8 (6), `det-2` 1 / 7 (6), `x1` 4 / 10 (6), `b` 2 / 7 (5), `c` 2 / 10 (8), `d` 1 / 8 (7), `e` 0 / 6 (6), `seed-1` 0 / 7 (7), `seed-2` 1 / 6 (5), `atlas` 2 / 6 (4), `world` 3 / 8 (5), `hello` 4 / 8 (4).
 
 Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with a lowered distance of 150 km, four split (one of them by a cut-off group) and `a` does not. The Task 7 targets still hold with splits on (settlement names and sites follow the people of a province, so the numbers move slightly): `palimpsest` 1 447 settlements, largest 66 208, 81 % settled (365/451); `a` 1 262, 61 003, 100 % (354/355). The growth rate was not changed.
+
+## History: realms and unrest
+
+The rules of `packages/core/src/history/realms.ts`. The values are the plan's, except the one tuned below.
+
+| Constant                | Value                                                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Founding                | an unowned settled province with P >= 40 000 and a town or bigger as its largest settlement, 0.01 x (1 + turbulence) a year (unchanged)                                                 |
+| Joining                 | an unowned settled land neighbour of the same people as the bordering province, 0.03 a year (unchanged)                                                                                 |
+| Levy (`strengthOf`)     | 2 % of the people in the provinces owned                                                                                                                                                |
+| Government              | kingdom at 4 provinces or 300 000 people; empire at 25 provinces and 2 peoples, back to kingdom below 15; city-state: at most 2 provinces, a coastal city as capital, mercantile >= 0.6 |
+| Unrest rises (per year) | 0.02 foreign people, 0.01 more than 8 province steps from the capital, 0.01 to 0.011 x turbulence                                                                                       |
+| Unrest falls            | 0.005 a year, never below 0 (unchanged)                                                                                                                                                 |
+| Revolt                  | from unrest 1, 10 % a year (unchanged); the province and its same-people neighbours in the realm found a new realm                                                                      |
+
+### Targets and what the runs reach
+
+Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). Realms end only by revolt for now (war arrives with Task 10), and the median lifespan counts the realms still standing up to the present (censored at 1 500 years).
+
+| Target                       | Wanted     | `palimpsest` | `a` |
+| ---------------------------- | ---------- | ------------ | --- |
+| Realms ever, standard        | 10 to 150  | 44           | 108 |
+| Realms alive at the present  | at least 3 | 43           | 108 |
+| Median realm lifespan, years | 80 to 500  | 238          | 322 |
+| First realm founded (year)   | by 300     | 111          | 62  |
+
+### Tuning pass
+
+One pass, within the plan's x0.5 to x2 range: only the turbulence term of unrest was changed, **0.01 to 0.011** (x1.1). With the plan's 0.01, `palimpsest` (turbulence 0.24) had 39 realms and a median of 243, and `a` (turbulence 0.56) 35 realms, none ended, a median of 1 036: with `0.01 x 0.56 - 0.005` the net rise is about zero, so nothing revolts. Rises of x1.5 and x2 on all three terms, with the fall at 0.005, 0.0035 or 0.0025, sent `a` to 190 to 1 341 realms ever. The result is steep in the turbulence term (`a`: 0.011 gives 108 realms and median 322, 0.012 gives 147 and 458, 0.013 gives 177 and 543, 0.014 gives 179 and 623). Founding x0.5 and x2, joining x0.5 and the foreign and far rises x2 were tried alone and left `a` at a median of 944 to 1 037.
+
+A rule not in the plan keeps the runaway out: a revolt never takes all of a realm whose people is the revolting province's own. Without it a one-province realm in a turbulent world revolted from itself, fell, and was replaced by a same-land realm with a new name every 100 years or so (1 341 realms ever on `a` at x2). With it, a realm ends only when its ruling people is foreign in all its provinces.
+
+Other standard seeds, for reference (not targets), realms ever / median lifespan: `det-0` (turbulence 0.65) 95 / 461, `perf-1` (0.34) 29 / 748, `x1` (0.79) 247 / 558, `b` (0.49) 27 / 756, `hello` (0.76) 191 / 521, `seed-1` (0.21) 38 / 947. The count and the lifespans depend on the world's turbulence: below about 0.5 almost no realm ever ends or splits before war exists, above 0.75 revolts split realms into many. Task 10's wars are expected to end realms in the quiet worlds.

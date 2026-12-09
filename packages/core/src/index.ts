@@ -88,6 +88,23 @@ export {
   createSettlementsSystem,
   foundSettlement,
 } from "./history/settlements.js";
+export {
+  GOVERNMENT,
+  GOVERNMENT_RULES,
+  JOIN_CHANCE,
+  LEVY_SHARE,
+  REALM_FOUNDING_CHANCE,
+  REALM_MIN_POPULATION,
+  REVOLT_CHANCE,
+  UNREST,
+  createRealmsSystem,
+  createUnrestSystem,
+  foundRealm,
+  governmentFor,
+  ownedProvinces,
+  strengthOf,
+} from "./history/realms.js";
+export type { GovernmentFacts } from "./history/realms.js";
 export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
 export type { SplitsOptions } from "./history/splits.js";
 export { historyStats } from "./history/stats.js";

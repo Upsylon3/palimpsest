@@ -17,7 +17,7 @@ import {
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), and the present-day settlements and settled provinces
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity, the provinces, the peoples (alive at the present and in all), the present-day settlements, the realms (ever, alive at the present, median lifespan) and settled provinces
   --time    print the time of each stage in milliseconds
 Every run checks the geography invariants and exits with status 1 if one fails.`;
 
@@ -89,6 +89,9 @@ function printStats(world: World): void {
   );
   console.log(
     `settlements: ${history.settlements} at the present, largest ${Math.round(history.largestSettlement)} people`,
+  );
+  console.log(
+    `realms: ${history.realmsEver} ever, ${history.realmsAlive} alive at the present, median lifespan ${history.medianRealmLifespan} years`,
   );
   console.log(
     `settled: ${history.settledProvinces} of ${history.cradleProvinces} provinces on the continents (${share(history.settledProvinces, Math.max(1, history.cradleProvinces))})`,

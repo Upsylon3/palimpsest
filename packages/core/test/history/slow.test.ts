@@ -29,6 +29,50 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
   },
 );
 
+// Realms: formation, growth and revolt (the constants are calibrated in CALIBRATION.md).
+describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
+  "realms on standard %s (1500 years)",
+  (seed) => {
+    let world: ReturnType<typeof generateWorld>;
+    let stats: HistoryStats;
+    beforeAll(() => {
+      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
+      stats = historyStats(world);
+      console.log(
+        `${seed}: ${stats.realmsEver} realms ever, ${stats.realmsAlive} alive, median lifespan ${stats.medianRealmLifespan}`,
+      );
+    }, 300_000);
+
+    it("has realms by year 300", () => {
+      const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
+      expect(first).toBeLessThanOrEqual(300);
+    });
+    it("has 10 to 150 realms ever", () => {
+      expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
+      expect(stats.realmsEver).toBeLessThanOrEqual(150);
+    });
+    it("has at least 3 realms alive at the present", () => {
+      expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
+    });
+    it("has a median realm lifespan of 80 to 500 years", () => {
+      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(80);
+      expect(stats.medianRealmLifespan).toBeLessThanOrEqual(500);
+    });
+    it("keeps every alive realm's capital a living settlement inside a province it owns", () => {
+      const { snapshots, settlements } = world.society.history;
+      for (const s of snapshots) {
+        for (let r = 0; r < s.realmAlive.length; r++) {
+          if (s.realmAlive[r] !== 1) continue;
+          const cap = s.realmCapital[r]!;
+          expect(s.settlementAlive[cap]).toBe(1);
+          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
+        }
+        for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
+      }
+    });
+  },
+);
+
 // Splits are an ordinary part of a standard world (SPLIT_KM is calibrated in CALIBRATION.md).
 describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
   "people splits on standard %s (1500 years)",
