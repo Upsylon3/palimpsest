@@ -186,7 +186,7 @@ function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
 /** Symbols per state and level: the same for every tile, so a tile never recomputes them. */
 const symbolCache = new WeakMap<YearState, Map<number, PlacedSymbol[]>>();
 
-function symbolsFor(
+export function symbolsFor(
   scene: OverlayScene,
   world: World,
   state: YearState,

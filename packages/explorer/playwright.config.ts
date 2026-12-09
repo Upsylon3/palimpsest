@@ -46,5 +46,10 @@ export default defineConfig({
       testMatch: "smoke.spec.ts",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "history-chromium",
+      testMatch: "history.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });

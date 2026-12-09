@@ -1,6 +1,6 @@
 /**
  * A hook for the tests and the look check, never part of the user's interface: `window.__palimpsest`
- * lets a script move the map to another year and time an overlay tile. It exists only on the
+ * lets a script move the map to another year, find the drawn settlements and time an overlay tile. It exists only on the
  * development server and in the end-to-end build (`vite build --mode e2e`); in the production
  * build the condition is a constant false and the code is dropped.
  */
@@ -23,6 +23,19 @@ export interface TestHook {
   timeLabelPlacement(warm: boolean): { ms: number; placed: number };
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
+  /**
+   * How many pixels of the overlay's tiles at the fit level are a realm's tint (soft ink edges and
+   * the paper of a town's ring are not), for the year shown: 0 when no realm is alive.
+   */
+  tintPixels(): number;
+  /**
+   * The symbols drawn at the current zoom and year that lie in the window: the name the hover
+   * panel gives ("Ruins of X" for a ruin), the role ("Village", "Town", "City" or "Ruins") and the
+   * place in CSS px from the map's top-left corner.
+   */
+  drawnSettlements(): { name: string; role: string; x: number; y: number }[];
+  /** How the year-state memo has done so far: lookups it answered, years it built and years held. */
+  yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */
   timeFitOverlayTiles(): number[];
 }

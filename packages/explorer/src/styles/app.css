@@ -252,26 +252,104 @@ input[aria-invalid="true"] {
   position: static;
 }
 
-/* Centred at the bottom between the scale bar (left) and the compass (right), and narrower than
-   the free space, so a long seed is cut short on screen but stays whole for copying and reading. */
-.seed-chip {
+/* The bottom bar sits between the scale bar (left) and the compass (right), narrower than the free
+   space: the timeline, and under it the seed chip, which a long seed cuts short on screen but
+   keeps whole for copying and reading. The bar lets the pointer through; its parts do not. */
+.bottom-bar {
+  position: absolute;
   left: 50%;
   bottom: 0.75rem;
-  max-width: calc(100% - 22rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: min(36rem, calc(100% - 22rem));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  background: rgba(243, 236, 216, 0.9);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.timeline-track {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.timeline-track label {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.timeline-track input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.timeline-year {
+  min-width: 5.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-buttons {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.map-screen .timeline-buttons button.quiet {
+  position: static;
+  min-width: 2.4rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.map-screen .timeline-buttons button.quiet:last-child {
+  margin-left: 0.5rem;
+}
+
+.seed-chip {
+  position: static;
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
   overflow: hidden;
+  font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateX(-50%);
   pointer-events: auto;
   user-select: text;
   cursor: text;
 }
 
+/* A fixed width, so the corner the names keep clear of never changes: a long value is cut short
+   with its full text in the title. */
 .hover-panel {
   top: 0.75rem;
   right: 0.75rem;
-  min-width: 11rem;
+  width: 17rem;
+  max-width: calc(100% - 1.5rem);
+}
+
+/* The same panel with the most rows it can have, unseen: the labels keep its corner free. */
+.hover-sizer {
+  visibility: hidden;
 }
 
 .hover-title {
@@ -291,12 +369,18 @@ input[aria-invalid="true"] {
 }
 
 .hover-panel dt {
+  flex: none;
   color: var(--ink-soft);
 }
 
 .hover-panel dd {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .scale-bar {

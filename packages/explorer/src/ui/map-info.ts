@@ -1,4 +1,7 @@
-import { Biome, type Geography } from "@palimpsest/core";
+import { Biome, displayName, type Geography, type World, type YearState } from "@palimpsest/core";
+import { symbolsFor } from "../map/overlay/render-overlay.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import { baseScale } from "../map/tiles.js";
 
 /** The scale bar is at most this wide, CSS px. */
 export const SCALE_BAR_MAX_PX = 120;
@@ -86,4 +89,87 @@ export function cellFigures(g: FigureSource, cell: number): CellFigures | null {
   const discharge = g.hydrology.discharge[cell]!;
   if (discharge >= RIVER_DISCHARGE) rows.push(["River", `${grouped.format(discharge)} m³/s`]);
   return { title: biomeName(g.biome[cell]!), rows };
+}
+
+/** A settlement counts as under the pointer when its symbol is at most this far off, CSS px. */
+export const SETTLEMENT_REACH_PX = 10;
+
+/** The most rows the hover panel can show: a river's cell with a province, a ruler, a people and a settlement. */
+export const HOVER_ROWS_MAX = 10;
+
+const ROLE_NAMES = ["Village", "Town", "City"] as const;
+
+/**
+ * The settlement whose symbol is drawn at tile level `level` in `state` and lies within
+ * `SETTLEMENT_REACH_PX` CSS px of the point (`x`, `y`) km at the camera scale `scale` (CSS px per
+ * km); the nearest if several, ties to the lower id. -1 when there is none. Only what the overlay
+ * draws counts (the same `chooseSymbols` list): a settlement that is thinned away, not founded yet
+ * or hidden at a coarse level is never found, and a ruin is found only as the cross it is drawn as.
+ */
+export function settlementNear(
+  world: World,
+  overlay: OverlayScene,
+  state: YearState,
+  level: number,
+  scale: number,
+  x: number,
+  y: number,
+): number {
+  const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
+  const symbols = symbolsFor(overlay, world, state, level, baseScale(dims) * 2 ** level);
+  const reachKm = SETTLEMENT_REACH_PX / scale;
+  let best = -1;
+  let bestKm = Infinity;
+  for (const s of symbols) {
+    const dx = s.x - x;
+    if (dx > reachKm || dx < -reachKm) continue;
+    const d = Math.hypot(dx, s.y - y);
+    if (d <= reachKm && (d < bestKm || (d === bestKm && s.id < best))) {
+      best = s.id;
+      bestKm = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * What the hover panel adds about a cell in the year of `state`: its province, who rules it ("No
+ * realm" before a realm takes it, "Uninhabited" where no people lives), the people living there,
+ * and the settlement under the pointer (`settlement`, an id or -1): its name, role and population,
+ * or "Ruins of" its name when it was abandoned by then. Names are those `displayName` gives for
+ * that year. A cell outside the provinces (sea, lake) has none of the first rows.
+ */
+export function hoverRows(
+  world: World,
+  state: YearState,
+  cell: number,
+  settlement: number,
+): Array<[label: string, value: string]> {
+  const rows: Array<[string, string]> = [];
+  const province = cell >= 0 ? (world.provinces.provinceOf[cell] ?? -1) : -1;
+  if (province >= 0) {
+    rows.push(["Province", displayName(world, { kind: "province", id: province }, state.year)]);
+    const people = state.provincePeople[province]!;
+    const owner = state.provinceOwner[province]!;
+    if (owner >= 0 && state.realmAlive[owner] === 1) {
+      rows.push(["Ruled by", displayName(world, { kind: "realm", id: owner }, state.year)]);
+    } else {
+      rows.push(["Ruled by", people >= 0 ? "No realm" : "Uninhabited"]);
+    }
+    if (people >= 0) {
+      rows.push(["People", displayName(world, { kind: "people", id: people }, state.year)]);
+    }
+  }
+  const record = settlement >= 0 ? world.society.history.settlements[settlement] : undefined;
+  if (record !== undefined && record.founded <= state.year) {
+    const name = displayName(world, { kind: "settlement", id: record.id }, state.year);
+    if (state.settlementAlive[record.id] === 1) {
+      rows.push(["Settlement", name]);
+      rows.push(["Role", ROLE_NAMES[state.settlementRole[record.id]!] ?? "Village"]);
+      rows.push(["Population", grouped.format(state.settlementPopulation[record.id]!)]);
+    } else if (record.abandoned >= 0 && record.abandoned <= state.year) {
+      rows.push(["Settlement", `Ruins of ${name}`]);
+    }
+  }
+  return rows;
 }

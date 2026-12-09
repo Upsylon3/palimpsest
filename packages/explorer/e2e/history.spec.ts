@@ -1,0 +1,265 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The map screen's test hook (src/test-hook.ts), which the e2e build installs. Typed here with a
+// cast, so this file does not redeclare the global of smoke.spec.ts.
+interface Hook {
+  years: number;
+  year(): number;
+  setYear(year: number): void;
+  tintPixels(): number;
+  drawnSettlements(): { name: string; role: string; x: number; y: number }[];
+}
+const hook = <K extends "year" | "tintPixels" | "drawnSettlements">(
+  page: Page,
+  name: K,
+): Promise<ReturnType<Hook[K]>> =>
+  page.evaluate(
+    (n) =>
+      (window as unknown as { __palimpsest: Record<string, () => unknown> }).__palimpsest[n]!(),
+    name,
+  ) as Promise<ReturnType<Hook[K]>>;
+
+const map = (page: Page) => page.getByLabel(/^Map of the world/);
+const details = (page: Page) => page.getByRole("group", { name: "Cell details" });
+const slider = (page: Page) => page.getByRole("slider", { name: "Year" });
+const yearText = (page: Page) => page.locator(".timeline-year");
+
+const nextFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+
+async function generateTiny(page: Page, seed: string): Promise<void> {
+  await page.goto("?size=tiny");
+  await page.getByLabel("Seed").fill(seed);
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+}
+
+/** The hover panel's text with the pointer at a fraction of the map, or null off the cells. */
+async function hoverText(page: Page, fx: number, fy: number): Promise<string | null> {
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await nextFrames(page);
+  if (!(await details(page).isVisible())) return null;
+  return (await details(page).innerText()).replace(/\s+/g, " ");
+}
+
+test("year 0 has no realm tint and names the people with No realm; the present has tint", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-history");
+  await expect(slider(page)).toHaveValue("400");
+  await expect(yearText(page)).toHaveText("Year 400");
+  await expect.poll(() => hook(page, "tintPixels")).toBeGreaterThan(100);
+
+  await slider(page).fill("0");
+  await expect(yearText(page)).toHaveText("Year 0");
+  expect(await hook(page, "year")).toBe(0);
+  expect(await hook(page, "tintPixels")).toBe(0);
+
+  // Over a cradle the panel names the people and says No realm; where nobody lives, Uninhabited.
+  let cradle: string | null = null;
+  let empty: string | null = null;
+  for (let j = 1; j <= 14 && cradle === null; j++) {
+    for (let i = 1; i <= 14 && cradle === null; i++) {
+      const text = await hoverText(page, i / 15, j / 15);
+      if (text === null || !/mm\/yr/.test(text)) continue;
+      expect(text).not.toMatch(/Ruled by (Kingdom|Chiefdom|City|[\w' ]+ Empire)/);
+      if (/Ruled by No realm/.test(text)) cradle = text;
+      else if (/Ruled by Uninhabited/.test(text)) empty ??= text;
+    }
+  }
+  expect(cradle, "no cradle found on the grid").not.toBeNull();
+  expect(cradle).toMatch(/Province \S+/);
+  expect(cradle).toMatch(/People \S+/);
+  if (empty !== null) expect(empty).not.toMatch(/People /);
+
+  await page.getByRole("button", { name: "Present" }).click();
+  await expect(yearText(page)).toHaveText("Year 400");
+  await expect.poll(() => hook(page, "tintPixels")).toBeGreaterThan(100);
+});
+
+test("dragging the slider to the middle and back never leaves the map blank", async ({ page }) => {
+  await generateTiny(page, "e2e-drag");
+  // Watch every animation frame: the map canvas must always hold paper (land), sea and ink.
+  await page.evaluate(() => {
+    const seen = { frames: 0, worst: { land: 1e9, sea: 1e9, ink: 1e9 } };
+    (window as unknown as { __watch: { seen: typeof seen; stop(): void } }).__watch = {
+      seen,
+      stop: () => (stopped = true),
+    };
+    let stopped = false;
+    const canvas = document.querySelector<HTMLCanvasElement>(".map-canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= 12;
+    const tick = (): void => {
+      if (stopped) return;
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let land = 0;
+      let sea = 0;
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        const r = data[i]!;
+        const g = data[i + 1]!;
+        const b = data[i + 2]!;
+        if (near(r, 239) && near(g, 228) && near(b, 198)) land++;
+        else if (near(r, 224) && near(g, 212) && near(b, 182)) sea++;
+        else if (r + g + b < 330) ink++;
+      }
+      seen.frames++;
+      seen.worst.land = Math.min(seen.worst.land, land);
+      seen.worst.sea = Math.min(seen.worst.sea, sea);
+      seen.worst.ink = Math.min(seen.worst.ink, ink);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  // Let the first full frame settle, so the watch starts from a drawn map.
+  await expect.poll(() => hook(page, "tintPixels")).toBeGreaterThan(100);
+  await nextFrames(page);
+
+  const box = (await slider(page).boundingBox())!;
+  const at = (fraction: number): number => box.x + 8 + (box.width - 16) * fraction;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(at(1), y);
+  await page.mouse.down();
+  // A fast drag: to the middle in a few big jumps, then straight back.
+  for (const f of [0.9, 0.7, 0.55, 0.5, 0.52, 0.8, 1]) await page.mouse.move(at(f), y);
+  await page.mouse.up();
+  await expect.poll(() => hook(page, "year")).toBe(400);
+  await expect(slider(page)).toHaveValue("400");
+  await nextFrames(page);
+
+  const seen = await page.evaluate(() => {
+    const w = (window as unknown as { __watch: { seen: unknown; stop(): void } }).__watch;
+    w.stop();
+    return w.seen as { frames: number; worst: { land: number; sea: number; ink: number } };
+  });
+  expect(seen.frames).toBeGreaterThan(5);
+  expect(seen.worst.land).toBeGreaterThan(200);
+  expect(seen.worst.sea).toBeGreaterThan(200);
+  expect(seen.worst.ink).toBeGreaterThan(20);
+});
+
+test("the keyboard steps the year: arrows by 1, Page Up and Page Down by 10, Home and End", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-keys");
+  const year = (): Promise<number> => hook(page, "year");
+  await slider(page).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(year).toBe(399);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(year).toBe(398);
+  await page.keyboard.press("PageDown");
+  await expect.poll(year).toBe(388);
+  await page.keyboard.press("PageUp");
+  await expect.poll(year).toBe(398);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(year).toBe(399);
+  await page.keyboard.press("Home");
+  await expect.poll(year).toBe(0);
+  await page.keyboard.press("PageDown"); // never below the dawn
+  await nextFrames(page);
+  expect(await year()).toBe(0);
+  await page.keyboard.press("End");
+  await expect.poll(year).toBe(400);
+  await expect(yearText(page)).toHaveText("Year 400");
+});
+
+test("the buttons step by 10 and 1 and go to the present; each has an accessible name", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-buttons-year");
+  const year = (): Promise<number> => hook(page, "year");
+  await page.getByRole("button", { name: "Back 10 years" }).click();
+  await expect.poll(year).toBe(390);
+  await page.getByRole("button", { name: "Back 1 year" }).click();
+  await expect.poll(year).toBe(389);
+  await page.getByRole("button", { name: "Forward 1 year" }).click();
+  await expect.poll(year).toBe(390);
+  await page.getByRole("button", { name: "Forward 10 years" }).click();
+  await expect.poll(year).toBe(400);
+  // At the present a forward step stays there.
+  await page.getByRole("button", { name: "Forward 10 years" }).click();
+  await nextFrames(page);
+  expect(await year()).toBe(400);
+  await page.getByRole("button", { name: "Back 10 years" }).click();
+  await page.getByRole("button", { name: "Present" }).click();
+  await expect.poll(year).toBe(400);
+  await expect(yearText(page)).toHaveText("Year 400");
+  // The year text is not announced on every change; a status region says it after a button press.
+  await expect(page.getByRole("status")).toHaveText("Year 400");
+  await expect(yearText(page)).not.toHaveAttribute("aria-live", /.+/);
+});
+
+test("the hover panel names the settlement under the pointer, the province, the realm and the people", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-hover-names");
+  const drawn = await hook(page, "drawnSettlements");
+  expect(drawn.length).toBeGreaterThan(0);
+  const box = (await map(page).boundingBox())!;
+  const town = drawn.find((s) => s.role !== "Ruins") ?? drawn[0]!;
+  await page.mouse.move(box.x + town.x, box.y + town.y);
+  await nextFrames(page);
+  const text = (await details(page).innerText()).replace(/\s+/g, " ");
+  expect(text).toContain(`Settlement ${town.name}`);
+  expect(text).toMatch(/Province \S+/);
+  expect(text).toMatch(/Ruled by \S+/);
+  expect(text).toMatch(/People \S+/);
+  if (town.role !== "Ruins") {
+    expect(text).toContain(`Role ${town.role}`);
+    expect(text).toMatch(/Population [\d,]+/);
+  }
+  // 11 px away from a symbol with no other near it the settlement is gone from the panel.
+  const alone = drawn.filter((a) =>
+    drawn.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 40),
+  )[0];
+  if (alone !== undefined) {
+    await page.mouse.move(box.x + alone.x + 11, box.y + alone.y);
+    await nextFrames(page);
+    if (await details(page).isVisible()) {
+      expect(await details(page).innerText()).not.toContain(alone.name);
+    }
+  }
+});
+
+test("the corner of the info panel is clear of names from the start: the first hover loses none", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-corner");
+  const ink = (): Promise<number> =>
+    page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200 && data[i]! < 110) n++;
+      return n;
+    });
+  await expect.poll(ink).toBeGreaterThan(500);
+  await nextFrames(page);
+  const before = await ink();
+  // None of it is in the corner the panel will take.
+  const panel = (await page.locator(".hover-sizer").boundingBox())!;
+  const inCorner = await page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement, r) => {
+    const k = canvas.width / canvas.clientWidth;
+    const { data } = canvas
+      .getContext("2d")!
+      .getImageData(r.x * k, r.y * k, r.width * k, r.height * k);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 0) n++;
+    return n;
+  }, panel);
+  expect(inCorner).toBe(0);
+  // The hover shows the panel at its tallest, and the names stay as they were.
+  expect(await hoverText(page, 0.5, 0.5)).not.toBeNull();
+  await nextFrames(page);
+  expect(await ink()).toBe(before);
+  const shown = (await details(page).boundingBox())!;
+  expect(shown.x).toBeCloseTo(panel.x, 0);
+  expect(shown.width).toBeCloseTo(panel.width, 0);
+  expect(shown.height).toBeLessThanOrEqual(panel.height + 0.5);
+});
