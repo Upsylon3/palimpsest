@@ -1,0 +1,439 @@
+import { foldName } from "../language/names";
+import type { InvariantViolation, World } from "../world/types";
+import { effectiveCapacity } from "./demography";
+import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
+import { applyEffects, stateAt, type YearState } from "./state";
+import type { HistoryEvent, Snapshot } from "./types";
+
+/** Most violations listed per code, so a broken world does not produce thousands. */
+const MAX_PER_CODE = 20;
+/** A province may hold this many times what it feeds before it counts as overfed. */
+const OVERFED_FACTOR = 1.05;
+
+/**
+ * Checks the properties every simulated history must have, on top of the geography's. An empty
+ * result means the history is consistent. The codes:
+ *
+ * - `event-order`: event ids are dense and ascend with the index, years never go back and stay
+ *   within [0, years].
+ * - `cause-forward`: a cause on an event that is not an earlier one.
+ * - `cause-missing`: an event with no cause, or a condition naming a province, realm or people
+ *   that does not exist.
+ * - `capital-outside`: at a snapshot, a living realm whose capital is not a living settlement in
+ *   a province the realm owns (a capital may be -1 only inside a year, never at a snapshot).
+ * - `owner-dead-realm`: at a snapshot, a province owned by a realm that is not alive; or an event
+ *   that involves a realm after the event that ended it.
+ * - `actor-out-of-life`: an event that names a realm, settlement or war outside its lifetime
+ *   (inclusive of its first and last year), or a people before it was founded.
+ * - `province-overfed`: at a snapshot, a province holding more than 1.05 times what it feeds.
+ * - `settlement-outside`: a settlement whose cell is not a land cell of its province.
+ * - `replay-mismatch`: a snapshot that replaying the effects from the year-0 snapshot does not
+ *   reproduce (or snapshot arrays of the wrong length).
+ * - `name-unique`: two names with the same text (case and diacritics folded), or name ids that
+ *   are not dense.
+ * - `name-language`: a settlement or province name whose language does not belong to the people
+ *   holding the province when it was coined (`Settlement.people` is the founding people; the
+ *   people of a province now is `provincePeople`), or any feature name whose language is not its
+ *   coining people's.
+ * - `war-shape`: a war that does not match its log (one declaration, one peace, battles and
+ *   conquests between its two realms, years in order).
+ * - `snapshot-years`: snapshots not at 0, every 50 years and at `historyYears`.
+ *
+ * The state checks run at every snapshot, so the last one is the final state.
+ */
+export function checkHistoryInvariants(world: World): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  const counts = new Map<string, number>();
+  const add = (code: string, message: string): void => {
+    const seen = counts.get(code) ?? 0;
+    counts.set(code, seen + 1);
+    if (seen >= MAX_PER_CODE) return;
+    out.push({ code, message });
+  };
+
+  const society = world.society;
+  const h = society.history;
+  const { events, snapshots, settlements, realms, wars } = h;
+  const peoples = society.peoples;
+  const provinces = world.provinces.provinces;
+  const P = provinces.length;
+  const R = realms.length;
+  const S = settlements.length;
+  const W = wars.length;
+  const N = peoples.length;
+
+  // snapshot-years
+  const wanted: number[] = [];
+  for (let y = 0; y < h.years; y += SNAPSHOT_INTERVAL) wanted.push(y);
+  wanted.push(h.years);
+  const have = snapshots.map((s) => s.year);
+  if (have.length !== wanted.length || have.some((y, i) => y !== wanted[i])) {
+    add(
+      "snapshot-years",
+      `snapshots are at years ${have.join(", ")}, wanted every ${SNAPSHOT_INTERVAL} from 0 and ${h.years}`,
+    );
+  }
+
+  // event-order and the causes
+  events.forEach((e, i) => {
+    if (e.id !== i) add("event-order", `event at index ${i} has id ${e.id}`);
+    if (!Number.isInteger(e.year) || e.year < 0 || e.year > h.years) {
+      add("event-order", `event ${i} is in year ${e.year}, outside 0 to ${h.years}`);
+    }
+    if (i > 0 && e.year < events[i - 1]!.year) {
+      add("event-order", `event ${i} (year ${e.year}) comes before event ${i - 1}`);
+    }
+    if (e.causes.length === 0) add("cause-missing", `${e.type} event ${i} has no cause`);
+    for (const c of e.causes) {
+      if (c.kind === "event") {
+        if (!(Number.isInteger(c.event) && c.event >= 0 && c.event < i)) {
+          add("cause-forward", `${e.type} event ${i} has a cause on event ${c.event}`);
+        }
+      } else if (
+        !(c.province >= -1 && c.province < P) ||
+        !(c.realm >= -1 && c.realm < R) ||
+        !(c.people >= -1 && c.people < N)
+      ) {
+        add("cause-missing", `${e.type} event ${i}: condition ${c.code} names a missing entity`);
+      }
+    }
+  });
+
+  // Who may take part, and when.
+  const fell = new Map<number, number>();
+  for (const e of events) {
+    if (e.type === "realm-fell" && e.realms[0] !== undefined && !fell.has(e.realms[0])) {
+      fell.set(e.realms[0], e.id);
+    }
+  }
+  const outOfLife = (e: HistoryEvent, what: string, id: number, why: string): void =>
+    add("actor-out-of-life", `${e.type} event ${e.id} (year ${e.year}) names ${what} ${id} ${why}`);
+  for (const e of events) {
+    for (const r of e.realms) {
+      const realm = realms[r];
+      if (realm === undefined) outOfLife(e, "realm", r, "which does not exist");
+      else if (e.year < realm.founded) outOfLife(e, "realm", r, `before it was founded`);
+      else if (realm.ended >= 0 && e.year > realm.ended) outOfLife(e, "realm", r, "after it fell");
+      const end = fell.get(r);
+      if (end !== undefined && e.id > end) {
+        add(
+          "owner-dead-realm",
+          `${e.type} event ${e.id} involves realm ${r}, which fell in event ${end}`,
+        );
+      }
+    }
+    for (const f of e.effects) {
+      if (f.kind === "owner" && f.realm >= 0) {
+        const end = fell.get(f.realm);
+        if (end !== undefined && e.id > end) {
+          add(
+            "owner-dead-realm",
+            `${e.type} event ${e.id} gives a province to dead realm ${f.realm}`,
+          );
+        }
+      }
+    }
+    for (const id of e.settlements) {
+      const s = settlements[id];
+      if (s === undefined) outOfLife(e, "settlement", id, "which does not exist");
+      else if (e.year < s.founded) outOfLife(e, "settlement", id, "before it was founded");
+      else if (s.abandoned >= 0 && e.year > s.abandoned) {
+        outOfLife(e, "settlement", id, "after it was abandoned");
+      }
+    }
+    for (const id of e.wars) {
+      const w = wars[id];
+      if (w === undefined) outOfLife(e, "war", id, "which does not exist");
+      else if (e.year < w.started) outOfLife(e, "war", id, "before it began");
+      else if (w.ended >= 0 && e.year > w.ended) outOfLife(e, "war", id, "after it ended");
+    }
+    for (const id of e.peoples) {
+      const p = peoples[id];
+      if (p === undefined) outOfLife(e, "people", id, "which does not exist");
+      else if (e.year < p.founded) outOfLife(e, "people", id, "before it was founded");
+    }
+  }
+
+  // settlement-outside
+  const provinceOf = world.provinces.provinceOf;
+  const isLand = world.geography.isLand;
+  settlements.forEach((s, i) => {
+    if (s.id !== i) add("settlement-outside", `settlement at index ${i} has id ${s.id}`);
+    if (!(s.province >= 0 && s.province < P)) {
+      add(
+        "settlement-outside",
+        `settlement ${i} is in province ${s.province}, which does not exist`,
+      );
+    } else if (!(s.cell >= 0 && s.cell < provinceOf.length) || provinceOf[s.cell] !== s.province) {
+      add(
+        "settlement-outside",
+        `settlement ${i} stands on cell ${s.cell}, outside province ${s.province}`,
+      );
+    } else if (isLand[s.cell] !== 1) {
+      add("settlement-outside", `settlement ${i} stands on cell ${s.cell}, which is not dry land`);
+    }
+    if (s.abandoned >= 0 && s.abandoned < s.founded) {
+      add("settlement-outside", `settlement ${i} was abandoned before it was founded`);
+    }
+  });
+
+  // name-unique
+  const seen = new Map<string, number>();
+  society.names.forEach((n, i) => {
+    if (n.id !== i) add("name-unique", `name at index ${i} has id ${n.id}`);
+    const key = foldName(n.text);
+    const first = seen.get(key);
+    if (first !== undefined) add("name-unique", `names ${first} and ${i} are both "${n.text}"`);
+    else seen.set(key, i);
+  });
+
+  // The snapshots must have the shape the replay needs before it can be compared.
+  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N));
+  if (!shapeOk) {
+    add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
+  }
+
+  if (shapeOk) {
+    // `effectiveCapacity` reads only `ctx.world.provinces`, `ctx.world` and `ctx.society.peoples`, which
+    // a finished world has; the rest of a `SimContext` (log, state, streams) is never touched.
+    const ctx = { world, society } as unknown as SimContext;
+    for (const s of snapshots) checkSnapshot(world, ctx, s, add);
+    replay(world, add);
+  }
+
+  checkWars(world, add);
+  return out;
+}
+
+/** Whether every array of the snapshot has the length the world's entity counts call for. */
+function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: number): boolean {
+  return (
+    s.provincePopulation.length === P &&
+    s.provincePeople.length === P &&
+    s.provinceOwner.length === P &&
+    s.settlementPopulation.length === S &&
+    s.settlementAlive.length === S &&
+    s.settlementRole.length === S &&
+    s.realmAlive.length === R &&
+    s.realmCapital.length === R &&
+    s.realmGovernment.length === R &&
+    s.warActive.length === W &&
+    s.peopleAlive.length === N
+  );
+}
+
+type Add = (code: string, message: string) => void;
+
+/** The state checks of one snapshot: owners, capitals and populations. */
+function checkSnapshot(world: World, ctx: SimContext, s: Snapshot, add: Add): void {
+  const { settlements } = world.society.history;
+  const R = s.realmAlive.length;
+  for (let p = 0; p < s.provinceOwner.length; p++) {
+    const owner = s.provinceOwner[p]!;
+    if (owner < 0) continue;
+    if (owner >= R || s.realmAlive[owner] !== 1) {
+      add(
+        "owner-dead-realm",
+        `year ${s.year}: province ${p} belongs to realm ${owner}, which is not alive`,
+      );
+    }
+  }
+  for (let r = 0; r < R; r++) {
+    if (s.realmAlive[r] !== 1) continue;
+    const cap = s.realmCapital[r]!;
+    const settlement = cap >= 0 ? settlements[cap] : undefined;
+    if (settlement === undefined) {
+      add("capital-outside", `year ${s.year}: realm ${r} has no capital (${cap})`);
+    } else if (s.settlementAlive[cap] !== 1) {
+      add("capital-outside", `year ${s.year}: the capital ${cap} of realm ${r} is not standing`);
+    } else if (s.provinceOwner[settlement.province] !== r) {
+      add(
+        "capital-outside",
+        `year ${s.year}: the capital ${cap} of realm ${r} is in province ${settlement.province}, owned by realm ${s.provinceOwner[settlement.province]}`,
+      );
+    }
+  }
+  for (let p = 0; p < s.provincePeople.length; p++) {
+    const people = s.provincePeople[p]!;
+    if (people < 0) continue;
+    const capacity = effectiveCapacity(p, people, ctx);
+    if (s.provincePopulation[p]! > OVERFED_FACTOR * capacity + 1e-3) {
+      add(
+        "province-overfed",
+        `year ${s.year}: province ${p} holds ${Math.round(s.provincePopulation[p]!)} people but feeds ${Math.round(capacity)}`,
+      );
+    }
+  }
+}
+
+const DISCRETE = [
+  "provincePeople",
+  "provinceOwner",
+  "settlementAlive",
+  "settlementRole",
+  "realmAlive",
+  "realmCapital",
+  "realmGovernment",
+  "warActive",
+  "peopleAlive",
+] as const;
+
+/**
+ * Replays the effects from the year-0 snapshot (what `stateAt` does) and compares the discrete
+ * fields with every later snapshot. The same pass checks that the name of each settlement and
+ * province was coined in the language of the people holding the province at that moment.
+ */
+function replay(world: World, add: Add): void {
+  const society = world.society;
+  const h = society.history;
+  const { events, snapshots, settlements } = h;
+  const peoples = society.peoples;
+  const names = society.names;
+  const state: YearState = stateAt(h, 0);
+
+  const languageOf = (people: number): number => peoples[people]?.languageId ?? -2;
+  const checkName = (what: string, nameId: number, holder: number, year: number): void => {
+    const name = names[nameId];
+    if (name === undefined) {
+      add("name-language", `${what}: name ${nameId} does not exist`);
+    } else if (holder < 0) {
+      add("name-language", `${what} was named in year ${year} with nobody holding its province`);
+    } else if (name.languageId !== languageOf(holder)) {
+      add(
+        "name-language",
+        `${what}: "${name.text}" is in language ${name.languageId}, but the people holding the province in year ${year} (${holder}) speak ${languageOf(holder)}`,
+      );
+    }
+  };
+
+  // The name a province carries at the end is the one coined at its last settling.
+  const lastSettling = new Map<number, { holder: number; year: number }>();
+  const note = (e: HistoryEvent): void => {
+    if (e.type === "settlement-founded") {
+      const s = settlements[e.settlements[0] ?? -1];
+      if (s !== undefined) {
+        checkName(`settlement ${s.id}`, s.nameId, state.provincePeople[s.province] ?? -1, e.year);
+      }
+    } else if (e.type === "people-founded" || e.type === "province-settled") {
+      lastSettling.set(e.province, {
+        holder: state.provincePeople[e.province] ?? -1,
+        year: e.year,
+      });
+    }
+  };
+
+  let next = 0;
+  // Year 0 is already in the first snapshot: its events are checked against it, not re-applied.
+  while (next < events.length && events[next]!.year <= snapshots[0]!.year) note(events[next++]!);
+  for (let k = 1; k < snapshots.length; k++) {
+    const snap = snapshots[k]!;
+    while (next < events.length && events[next]!.year <= snap.year) {
+      const e = events[next++]!;
+      applyEffects(state, e.effects);
+      note(e);
+    }
+    for (const field of DISCRETE) {
+      const a = snap[field];
+      const b = state[field];
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) {
+          add(
+            "replay-mismatch",
+            `year ${snap.year}: ${field}[${i}] is ${a[i]} in the snapshot but ${b[i]} after replaying the events`,
+          );
+          break;
+        }
+      }
+    }
+  }
+
+  const features = society.features.province;
+  for (let p = 0; p < features.length; p++) {
+    const id = features[p]!;
+    if (id < 0) continue;
+    const s = lastSettling.get(p);
+    if (s === undefined) add("name-language", `province ${p} has a name but was never settled`);
+    else checkName(`province ${p}`, id, s.holder, s.year);
+  }
+  for (const n of names) {
+    if (n.coinedBy < 0 || n.kind === "people" || n.kind === "language" || n.kind === "realm")
+      continue;
+    if (n.languageId !== languageOf(n.coinedBy)) {
+      add(
+        "name-language",
+        `name ${n.id} "${n.text}" is in language ${n.languageId}, not that of its coiner ${n.coinedBy}`,
+      );
+    }
+  }
+}
+
+/** Every war against the log: one declaration, one peace, and only its two realms fighting. */
+function checkWars(world: World, add: Add): void {
+  const h = world.society.history;
+  const { events, wars, realms } = h;
+  const P = world.provinces.provinces.length;
+  const declared = new Map<number, HistoryEvent[]>();
+  const peaces = new Map<number, HistoryEvent[]>();
+  const push = (m: Map<number, HistoryEvent[]>, id: number, e: HistoryEvent): void => {
+    const list = m.get(id);
+    if (list === undefined) m.set(id, [e]);
+    else list.push(e);
+  };
+  for (const e of events) {
+    const w = wars[e.wars[0] ?? -1];
+    if (e.type === "war-declared") for (const id of e.wars) push(declared, id, e);
+    else if (e.type === "peace") for (const id of e.wars) push(peaces, id, e);
+    else if (e.type === "battle" || e.type === "province-conquered") {
+      if (e.wars.length !== 1 || w === undefined) {
+        add("war-shape", `${e.type} event ${e.id} belongs to ${e.wars.length} wars`);
+      } else if (e.type === "province-conquered") {
+        if (e.realms.length !== 2 || e.realms[0] !== w.attacker || e.realms[1] !== w.defender) {
+          add(
+            "war-shape",
+            `conquest event ${e.id} has realms [${e.realms.join(", ")}], not [attacker ${w.attacker}, defender ${w.defender}] of war ${w.id}`,
+          );
+        }
+      } else if (
+        e.realms.length !== 2 ||
+        !e.realms.every((r) => r === w.attacker || r === w.defender) ||
+        e.realms[0] === e.realms[1]
+      ) {
+        add("war-shape", `battle event ${e.id} is not between the two realms of war ${w.id}`);
+      }
+    }
+  }
+
+  wars.forEach((w, i) => {
+    const bad = (why: string): void => add("war-shape", `war ${i}: ${why}`);
+    if (w.id !== i) bad(`has id ${w.id}`);
+    if (!(
+      w.attacker >= 0 &&
+      w.attacker < realms.length &&
+      w.defender >= 0 &&
+      w.defender < realms.length
+    )) {
+      bad("has a realm that does not exist");
+    }
+    if (w.attacker === w.defender) bad("has the same realm on both sides");
+    if (w.goal.length === 0 || w.goal.some((p) => !(p >= 0 && p < P)))
+      bad("has no goal or a goal province that does not exist");
+    if (w.started < 0 || w.started > h.years) bad(`started in year ${w.started}`);
+    if (w.ended < 0 ? w.outcome !== "ongoing" : w.outcome === "ongoing" || w.ended < w.started) {
+      bad(`ended in year ${w.ended} with outcome ${w.outcome}`);
+    }
+    const d = declared.get(i) ?? [];
+    if (d.length !== 1) bad(`was declared ${d.length} times`);
+    else if (
+      d[0]!.year !== w.started ||
+      d[0]!.realms.length !== 2 ||
+      d[0]!.realms[0] !== w.attacker ||
+      d[0]!.realms[1] !== w.defender
+    ) {
+      bad("its declaration does not match the war");
+    }
+    const p = peaces.get(i) ?? [];
+    if (w.ended < 0 ? p.length !== 0 : p.length !== 1 || p[0]!.year !== w.ended) {
+      bad(`has ${p.length} peace events for an end in year ${w.ended}`);
+    }
+  });
+}

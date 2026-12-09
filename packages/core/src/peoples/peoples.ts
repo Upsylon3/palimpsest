@@ -1,0 +1,344 @@
+import { conceptsOf } from "../language/concepts";
+import type { Concept } from "../language/concepts";
+import { generateLanguage } from "../language/lexicon";
+import type { Language } from "../language/lexicon";
+import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
+import { effectiveCapacity } from "../history/demography";
+import { nameFeaturesOnSettling } from "../history/features";
+import type { SimContext } from "../history/simulate";
+import type { Prng } from "../rng/prng";
+import { travelCost } from "../provinces/provinces";
+import { MinHeap } from "../util/min-heap";
+import { cultureFor, provinceDensity } from "./culture";
+import type { FoundingWorld } from "./culture";
+
+/** People in a cradle province at year 0, at most: a cradle that feeds fewer starts with its capacity. */
+export const FOUNDING_POPULATION = 20_000;
+/** Cradle provinces are at or above this percentile of the land provinces' capacity density. */
+export const CRADLE_PERCENTILE = 0.6;
+/** A landmass of at least this area (km²), or half the largest landmass, may have a cradle. */
+export const CRADLE_LANDMASS_KM2 = 500_000;
+/** A province below this capacity (people) is never added to a widened cradle pool. */
+export const MIN_WIDENED_CAPACITY = 1_000;
+
+/** The landmasses that can have a cradle: an area of at least min(500 000 km², half the largest). */
+export function cradleLandmassIds(world: Pick<FoundingWorld, "geography">): Set<number> {
+  const masses = world.geography.landmasses;
+  let largest = 0;
+  for (const m of masses) if (m.areaKm2 > largest) largest = m.areaKm2;
+  const minArea = Math.min(CRADLE_LANDMASS_KM2, largest / 2);
+  return new Set(masses.filter((m) => m.areaKm2 >= minArea).map((m) => m.id));
+}
+
+export interface CradleSites {
+  /** The density (people per km²) a cradle province must reach. */
+  threshold: number;
+  /** Cradle landmasses that have at least one candidate, by id. */
+  landmasses: number[];
+  /** Candidate provinces on those landmasses, ascending. */
+  candidates: number[];
+  /**
+   * Provinces on cradle landmasses below the threshold with a capacity of at least
+   * `MIN_WIDENED_CAPACITY`, densest first (ties: lower id): the pool widens with them when the
+   * candidates run short.
+   */
+  reserve: number[];
+}
+
+/**
+ * The 60th percentile (nearest rank) of the capacity density of the land provinces, the
+ * cradle landmasses (area at least min(500 000 km², half the largest landmass)) and the
+ * provinces on them at or above the threshold. A cradle landmass with no candidate is left out.
+ */
+export function cradleSites(world: FoundingWorld): CradleSites {
+  const provinces = world.provinces.provinces;
+  if (provinces.length === 0) return { threshold: 0, landmasses: [], candidates: [], reserve: [] };
+  const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
+  const threshold = densities[Math.ceil(CRADLE_PERCENTILE * densities.length) - 1]!;
+
+  const cradleMass = cradleLandmassIds(world);
+
+  const candidates: number[] = [];
+  const reserve: number[] = [];
+  const withCandidate = new Set<number>();
+  for (const p of provinces) {
+    if (!cradleMass.has(p.landmass)) continue;
+    if (provinceDensity(p.id, world) < threshold) {
+      if (p.capacity >= MIN_WIDENED_CAPACITY) reserve.push(p.id);
+      continue;
+    }
+    candidates.push(p.id);
+    withCandidate.add(p.landmass);
+  }
+  reserve.sort((a, b) => provinceDensity(b, world) - provinceDensity(a, world) || a - b);
+  return { threshold, landmasses: [...withCandidate].sort((a, b) => a - b), candidates, reserve };
+}
+
+/** The number of founding peoples: `foundingPeoples`, or one per cradle landmass if that is more. */
+export function cradleCount(world: FoundingWorld, foundingPeoples: number): number {
+  return Math.max(foundingPeoples, cradleSites(world).landmasses.length);
+}
+
+/** The province graph in CSR form: edge `i` of province `p` (from `start[p]` to `start[p + 1]`) goes to `to[i]` at `cost[i]` km. */
+export interface ProvinceGraph {
+  start: Int32Array;
+  to: number[];
+  cost: number[];
+}
+
+/** Province graph in CSR form: land borders and sea links, each edge with its travel cost. */
+export function provinceGraph(world: FoundingWorld): ProvinceGraph {
+  const pm = world.provinces;
+  const g = world.geography;
+  const m = g.mesh;
+  const n = pm.provinces.length;
+  const start = new Int32Array(n + 1);
+  const to: number[] = [];
+  const cost: number[] = [];
+  for (let p = 0; p < n; p++) {
+    const a = pm.provinces[p]!.seat;
+    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
+      const q = pm.adjacency[i]!;
+      const b = pm.provinces[q]!.seat;
+      const dx = m.x[a]! - m.x[b]!;
+      const dy = m.y[a]! - m.y[b]!;
+      const km = Math.sqrt(dx * dx + dy * dy);
+      to.push(q);
+      cost.push(travelCost(g, a, b, km));
+    }
+    for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
+      to.push(pm.seaLinks[i]!);
+      cost.push(pm.seaKm[i]!);
+    }
+    start[p + 1] = to.length;
+  }
+  return { start, to, cost };
+}
+
+/**
+ * Chooses up to `count` cradle provinces (ids). Every cradle landmass that has a candidate
+ * gets one first, at the candidate of the highest capacity (ties: lower id), best landmass
+ * first. The rest go by farthest-point sampling over the travel cost between province seats
+ * across land and sea links, among the candidates only, so islands never get a cradle. When
+ * the candidates number fewer than `count`, the pool first widens with the next-densest
+ * provinces of the cradle landmasses (capacity at least 1 000), until the count is met or none
+ * is left; coverage still goes to the qualifying candidates. Exact
+ * ties (and unreachable provinces, all at infinity) are drawn from `rng`. Fewer than `count`
+ * come back only when the candidates run out.
+ */
+export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): number[] {
+  const sites = cradleSites(world);
+  const { landmasses } = sites;
+  // Short of candidates, the pool widens with the next-densest provinces of the cradle landmasses.
+  const candidates = [
+    ...sites.candidates,
+    ...sites.reserve.slice(0, Math.max(0, count - sites.candidates.length)),
+  ];
+  const provinces = world.provinces.provinces;
+  const chosen: number[] = [];
+
+  const best: number[] = landmasses.map((lm) => {
+    let top = -1;
+    for (const p of sites.candidates) {
+      if (provinces[p]!.landmass !== lm) continue;
+      if (top < 0 || provinces[p]!.capacity > provinces[top]!.capacity) top = p;
+    }
+    return top;
+  });
+  best.sort((a, b) => provinces[b]!.capacity - provinces[a]!.capacity || a - b);
+  for (const p of best) if (chosen.length < count) chosen.push(p);
+  if (chosen.length >= count || chosen.length >= candidates.length) return chosen;
+
+  const graph = provinceGraph(world);
+  const dist = new Float64Array(provinces.length).fill(Infinity);
+  const heap = new MinHeap(graph.to.length + provinces.length + 1);
+  const addSource = (s: number): void => {
+    dist[s] = 0;
+    heap.clear();
+    heap.push(0, s);
+    while (heap.size > 0) {
+      const k = heap.peekKey();
+      const u = heap.peekValue();
+      heap.pop();
+      if (k > dist[u]!) continue;
+      for (let i = graph.start[u]!; i < graph.start[u + 1]!; i++) {
+        const v = graph.to[i]!;
+        const nd = k + graph.cost[i]!;
+        if (nd < dist[v]!) {
+          dist[v] = nd;
+          heap.push(nd, v);
+        }
+      }
+    }
+  };
+  for (const p of chosen) addSource(p);
+
+  while (chosen.length < count && chosen.length < candidates.length) {
+    let far = -1;
+    let ties: number[] = [];
+    for (const p of candidates) {
+      if (chosen.includes(p)) continue;
+      if (dist[p]! > far) {
+        far = dist[p]!;
+        ties = [p];
+      } else if (dist[p] === far) ties.push(p);
+    }
+    const pick = ties.length === 1 ? ties[0]! : rng.pick(ties);
+    chosen.push(pick);
+    addSource(pick);
+  }
+  return chosen;
+}
+
+const PEOPLE_HEADS = conceptsOf("noun", ["people", "place"]);
+const PEOPLE_MODIFIERS = [
+  ...conceptsOf("adjective", ["colour", "quality", "direction"]),
+  ...conceptsOf("noun", ["animal", "plant", "water", "landform"]),
+];
+const PROVINCE_HEADS = conceptsOf("noun", ["landform", "water"]);
+const PROVINCE_MODIFIERS = [
+  ...conceptsOf("adjective", ["colour", "quality", "direction"]),
+  ...conceptsOf("noun", ["animal", "plant"]),
+];
+
+/** Three alternative `[modifier, head]` tuples sharing one head, for `coinName` to try in order. */
+function tuplesFrom(heads: readonly Concept[], mods: readonly Concept[], rng: Prng): string[][] {
+  const head = rng.pick(heads);
+  const out: string[][] = [];
+  const used = new Set<string>();
+  while (out.length < 3) {
+    const mod = rng.pick(mods);
+    if (mod.id === head.id || used.has(mod.id)) continue;
+    used.add(mod.id);
+    out.push([mod.id, head.id]);
+  }
+  return out;
+}
+
+/** The first adjective form of `peopleName` that is free to register as a language name. */
+function languageNameText(book: SimContext["book"], peopleName: string): string {
+  for (let variant = 0; variant < 6; variant++) {
+    const text = languageAdjective(peopleName, variant);
+    if (isNameFree(book, text)) return text;
+  }
+  throw new Error(`foundPeoples: no free language name for the ${peopleName}`);
+}
+
+/** Three alternative tuples for the name of a new people: a modifier and a head, tagged people or place. */
+export function peopleTuples(rng: Prng): string[][] {
+  return tuplesFrom(PEOPLE_HEADS, PEOPLE_MODIFIERS, rng);
+}
+
+/**
+ * Names `language` after the people called `peopleName`: the people name's adjective (the first
+ * free variant), registered in the book as a language name, and set as `language.nameId`.
+ */
+export function nameLanguage(
+  book: SimContext["book"],
+  language: Language,
+  peopleName: string,
+  gloss: string,
+  year: number,
+  peopleId: number,
+): void {
+  const record = registerName(book, {
+    text: languageNameText(book, peopleName),
+    gloss: `language of ${gloss}`,
+    languageId: language.id,
+    concepts: [],
+    kind: "language",
+    coinedYear: year,
+    coinedBy: peopleId,
+  });
+  language.nameId = record.id;
+}
+
+/**
+ * Year 0. Chooses the cradles (`cradleCount` of them) with `rng`, the "peoples" stream, then
+ * for each, in order: a founding language (from `ctx.streams("language")`), the people's
+ * name, the language's name (its adjective, registered through the book) and the cradle
+ * province's name in that language (these names from `ctx.streams("naming")`), then the
+ * people's culture (from `rng`), the geographic features around the cradle (`nameFeaturesOnSettling`,
+ * from the "features" stream) and its `people-founded` event. Each cradle province
+ * gets min(20 000, its effective capacity) people, its people and its settled year 0; no settlement exists yet. Both name
+ * streams are created once per run.
+ */
+export function foundPeoples(ctx: SimContext, rng: Prng): void {
+  const { world, society, book, log, state } = ctx;
+  const cradles = chooseCradles(world, cradleCount(world, world.settings.foundingPeoples), rng);
+  const languageRng = ctx.streams("language");
+  const namingRng = ctx.streams("naming");
+  const mesh = world.provinces;
+
+  cradles.forEach((province, id) => {
+    const language = generateLanguage(id, 0, languageRng);
+    society.languages.push(language);
+
+    const peopleName = coinName(
+      book,
+      language,
+      "people",
+      tuplesFrom(PEOPLE_HEADS, PEOPLE_MODIFIERS, namingRng),
+      0,
+      id,
+      namingRng,
+    );
+    nameLanguage(book, language, peopleName.text, peopleName.gloss, 0, id);
+    society.features.province[province] = coinName(
+      book,
+      language,
+      "province",
+      tuplesFrom(PROVINCE_HEADS, PROVINCE_MODIFIERS, namingRng),
+      0,
+      id,
+      namingRng,
+    ).id;
+
+    const culture = cultureFor(province, world, rng);
+    society.peoples.push({
+      id,
+      nameId: peopleName.id,
+      languageId: id,
+      parent: -1,
+      originProvince: province,
+      founded: 0,
+      ended: -1,
+      culture,
+    });
+    nameFeaturesOnSettling(ctx, province, 0, id);
+
+    state.provincePeople[province] = id;
+    state.provincePopulation[province] = Math.min(
+      FOUNDING_POPULATION,
+      effectiveCapacity(province, id, ctx),
+    );
+    state.provinceSettled[province] = 0;
+    state.peopleAlive.push(1);
+    log.add({
+      year: 0,
+      type: "people-founded",
+      province,
+      cell: mesh.provinces[province]!.seat,
+      realms: [],
+      peoples: [id],
+      settlements: [],
+      wars: [],
+      provinces: [province],
+      causes: [
+        {
+          kind: "condition",
+          code: "fertile-land",
+          province,
+          realm: -1,
+          people: id,
+          value: provinceDensity(province, world),
+        },
+      ],
+      effects: [
+        { kind: "people", province, people: id },
+        { kind: "people-alive", people: id, alive: true },
+      ],
+      notable: true,
+    });
+  });
+}

@@ -30,7 +30,7 @@ const factoryOf = (workers: FakeWorker[]) => () => {
   workers.push(w);
   return w as unknown as Worker;
 };
-const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 10 });
+const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 12 });
 const fakeWorld = { generatorVersion: "x" } as unknown as World;
 const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
 

@@ -65,3 +65,114 @@ export {
   registerName,
 } from "./language/names.js";
 export type { NameBook, NameKind, NameRecord } from "./language/names.js";
+export { EventLog } from "./history/log.js";
+export {
+  SNAPSHOT_INTERVAL,
+  createSimContext,
+  createSimState,
+  createSociety,
+  simulateHistory,
+} from "./history/simulate.js";
+export type { HistorySystem, SimContext, SimState } from "./history/simulate.js";
+export {
+  GROWTH_RATE,
+  createDemographySystem,
+  createExpansionSystem,
+  effectiveCapacity,
+} from "./history/demography.js";
+export {
+  PEOPLE_PER_SETTLEMENT,
+  ROLE_THRESHOLDS,
+  abandonSettlement,
+  createSettlementIndex,
+  createSettlementsSystem,
+  foundSettlement,
+} from "./history/settlements.js";
+export {
+  GOVERNMENT,
+  GOVERNMENT_RULES,
+  JOIN_CHANCE,
+  LEVY_SHARE,
+  REALM_FOUNDING_CHANCE,
+  REALM_MIN_POPULATION,
+  createRealmsSystem,
+  endRealm,
+  foundRealm,
+  governmentFor,
+  governmentGrew,
+  ownedProvinces,
+  repairCapital,
+  reviewGovernment,
+  strengthOf,
+} from "./history/realms.js";
+export type { GovernmentFacts } from "./history/realms.js";
+export { REVOLT_CHANCE, UNREST, createUnrestSystem } from "./history/unrest.js";
+export {
+  DECLARE_CHANCE,
+  YOUNG_REALM_YEARS,
+  MOTIVES,
+  TERRAIN,
+  WAR_RULES,
+  battleOdds,
+  createWarSystem,
+  terrainFactor,
+} from "./history/war.js";
+export type { WarOptions } from "./history/war.js";
+export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
+export type { SplitsOptions } from "./history/splits.js";
+export {
+  LAKE_NAME_MIN_CELLS,
+  LANDMASS_NAME_MIN_KM2,
+  RIVER_NAME_MIN_CELLS,
+  RIVER_NAME_MIN_DISCHARGE,
+  featureCounts,
+  landmassQualifies,
+  nameFeaturesOnSettling,
+  namedLakeIds,
+  namedRiverIds,
+  seaIds,
+} from "./history/features.js";
+export type { FeatureCount } from "./history/features.js";
+export { EVENT_LABELS, displayName, glossLine } from "./text/entity.js";
+export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
+export { describeCause, describeEvent, describePlain } from "./text/describe.js";
+export { checkHistoryInvariants } from "./history/invariants.js";
+export { historyStats } from "./history/stats.js";
+export type { HistoryStats } from "./history/stats.js";
+export { applyEffects, stateAt } from "./history/state.js";
+export type { YearState } from "./history/state.js";
+export type {
+  Cause,
+  ConditionCode,
+  Culture,
+  Effect,
+  EventType,
+  FeatureNames,
+  GovernmentForm,
+  History,
+  HistoryEvent,
+  People,
+  Realm,
+  SettlementRole,
+  Settlement,
+  Snapshot,
+  Society,
+  War,
+} from "./history/types.js";
+export {
+  CRADLE_PERCENTILE,
+  FOUNDING_POPULATION,
+  chooseCradles,
+  cradleCount,
+  cradleLandmassIds,
+  cradleSites,
+  foundPeoples,
+} from "./peoples/peoples.js";
+export type { CradleSites } from "./peoples/peoples.js";
+export {
+  FARMING_DENSITY,
+  cultureFor,
+  homelandBiome,
+  provinceDensity,
+  subsistenceSuits,
+} from "./peoples/culture.js";

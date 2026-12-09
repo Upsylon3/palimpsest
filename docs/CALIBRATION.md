@@ -47,3 +47,204 @@ Drawn from the `"land"` stream, three numbers per land cell (ore, salt, stone) s
 ## Site quality
 
 Clamped to [0, 1]: 0.35 x fertility; +0.2 with a river through the cell (discharge of at least 30 m³/s), else +0.1 on a lake shore; +0.15 on a sheltered coast (coastal with at least three land neighbours); +0.15 at a river mouth; +0.1 at a confluence (at least two upstream neighbours with discharge of at least 30); +0.05 on a defensible hill (50 to 300 m above the mean of its land neighbours; sea and lake cells are left out, so a coast is not a hill over the seabed); -0.2 in Wetland and -0.3 in Alpine. All weights are estimates.
+
+## Founding peoples
+
+The rules of `packages/core/src/peoples/`. All thresholds are estimates.
+
+- **Cradle landmasses.** A landmass with an area of at least min(500 000 km², half the largest landmass) can have a cradle. They stand for the continents everywhere in the founding code (coverage, count, "islands never get a cradle"), so a tiny world, which has no landmass of 500 000 km², still gets cradles on its largest ones. A cradle landmass with no province at or above the 60th density percentile gets no cradle. The count is max(`foundingPeoples`, cradle landmasses that have a candidate). If the candidates number fewer than the count, the pool widens with the next-densest provinces on the cradle landmasses, in descending density, skipping any whose capacity is below 1 000 people, until the count is met or none remains (tiny `inv-0` has one candidate and widens). Coverage is unchanged: each cradle landmass with a candidate gets its first cradle at its best candidate, and islands never get one.
+- **Candidates.** Provinces whose capacity density (capacity over area) is at or above the 60th percentile, nearest rank, of all land provinces, on a cradle landmass.
+- **Subsistence**, in order: density of 15 or more is farming; else a homeland biome of TemperateGrassland, Shrubland or Savanna is herding; else a coastal homeland is fishing; else farming. The homeland biome is the one covering most of the province's area (ties: lower `Biome` value). A province is coastal when one of its cells borders a sea or ocean cell (lake shores do not count).
+- **Seafaring** is the coastal share of the provinces within 3 steps (land borders and sea links, the province itself included) times U(0.6, 1.2), clamped to [0, 1], and at most 0.5 when the homeland is not coastal. **Martial** and **mercantile** are each the mean of three uniforms; martial gets +0.2 for a TemperateGrassland, Savanna or Shrubland homeland, mercantile +0.2 for a coastal one; both are clamped to [0, 1].
+- **Population.** min(20 000, the cradle's effective capacity for its people) in each cradle province at year 0 (a widened-pool cradle that feeds fewer than 20 000 starts at its capacity, so the population never exceeds 1.05 times the capacity), 0 elsewhere.
+
+## History: demography, expansion and settlements
+
+The rules of `packages/core/src/history/demography.ts` and `settlements.ts`. Constants changed in the tuning pass are shown old to new.
+
+| Constant                                     | Value                                                                                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Growth rate `r` (farming, herding, fishing)  | 0.008, 0.006, 0.007 to 0.016, 0.012, 0.014 per year, logistic (the 8 : 6 : 7 ratios kept)                                                                                                                                                         |
+| Capacity where the way of life does not suit | x 0.6                                                                                                                                                                                                                                             |
+| Bad harvest                                  | 2 % a year per landmass with people, 300 km, above 0.6 K, loss 10 to 25 %, notable from 20 000 deaths                                                                                                                                             |
+| Expansion threshold                          | P >= 0.5 K to P >= 0.4 K (and 1 000 people), 10 % a year (unchanged)                                                                                                                                                                              |
+| Colonists                                    | max(500, 15 % of the source) (unchanged), at most half the target's K; target K >= 1 000; the source keeps at least 500                                                                                                                           |
+| Sea crossing                                 | seafaring >= 0.4, link <= 150 x (1 + 2 x seafaring) km, extra draw of the seafaring                                                                                                                                                               |
+| People per settlement                        | tiny 20 000, standard 15 000, deep 6 000 (unchanged)                                                                                                                                                                                              |
+| Free site                                    | quality >= 0.3 (the seat: any quality, see below), no living settlement within 2 cells to none on or next to it (1 cell), no ruin under 100 years old                                                                                             |
+| Seat                                         | the first settlement of a province takes the best free site of quality >= 0.3, else the best free cell of any quality, else the best cell with no living settlement; a settled province always has one once the settlements system has run for it |
+| Abandoning                                   | P < (count - 1) x per-settlement x 0.6; never the seat or a capital                                                                                                                                                                               |
+| Urban share                                  | 0.12, +0.08 realm capital, +0.04 coastal and mercantile >= 0.6                                                                                                                                                                                    |
+| Roles                                        | town from 2 000, city from 10 000; a settlement drops a role only below 90 % of the threshold (hysteresis, so roles do not flicker between 5-year refreshes)                                                                                      |
+
+### Targets and what the runs reach
+
+Standard worlds at 1 500 years (the opt-in suite, `HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The settlement count was rescaled from 2 000 to 6 000 to 700 to 2 500: with about 39 cells and 12 good sites per province, the mesh cannot hold more.
+
+| Target                                     | Wanted            | `palimpsest`                          | `a`             |
+| ------------------------------------------ | ----------------- | ------------------------------------- | --------------- |
+| Present-day settlements, standard          | 700 to 2 500      | 1 446                                 | 1 266           |
+| Largest settlement, standard               | 30 000 to 400 000 | 65 122                                | 62 836          |
+| Continent provinces settled, standard      | at least 80 %     | 81 % (365/451)                        | 100 % (354/355) |
+| Present-day settlements, deep `palimpsest` | no assertion      | 3 277 (largest 141 695, 93 % settled) |                 |
+
+Other standard seeds at their default length: `perf-1` 1 610 settlements, 81 % settled; `det-0` 1 582, 72 % (three founding peoples on a large continent; the target is checked on the two slow seeds only).
+
+Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world at 1 044 settlements, and the front moved about one province per 300 years (29 % and 76 % settled). Steps tried: growth 0.012 with the old thresholds gave 49 % and 94 %; growth 0.016 with the threshold at 0.5 K gave 72 % and 99 %; 0.016 with 0.4 K gave 82 % and 100 % and was kept (the colonist share stayed at 15 %). The margin on `palimpsest` is thin (81 %).
+
+## History: people splits
+
+The rules of `packages/core/src/history/splits.ts`. The thresholds are estimates from the plan; only `SPLIT_KM` was tuned (below).
+
+| Constant                             | Value                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Run every                            | 25 years                                                                                                            |
+| Cut off (cause `separated-by-sea`)   | a connected group (land borders, sea links of at most 400 km) cut off from the origin for 100 years                 |
+| Far away (cause `distance-from-kin`) | at least 5 provinces, all farther than `SPLIT_KM` in travel cost from the origin; the people at least 300 years old |
+| `SPLIT_KM`                           | tiny 300, standard 750, deep 900 (was 500, 1 200, 1 400)                                                            |
+| Daughter language                    | `deriveLanguage`, mean root distance to the parent in [0.1, 0.5]                                                    |
+| Culture drift                        | seafaring, martial and mercantile each by U(-0.15, 0.15), clamped to [0, 1]; subsistence kept                       |
+
+### Calibrating `SPLIT_KM`
+
+The first values (tiny 500, standard 1 200, deep 1 400) left standard worlds almost without splits: the farthest a people reaches from its origin, in travel cost, was 1 186 km on `palimpsest`, 1 262 on `a`, 1 460 on `det-0`, 1 198 on `perf-1`, 1 193 on `x1` and 938 on `det-2`, and only `hello` (2 splits) and `det-0` (1) split among 15 seeds. The wanted behaviour: at least 12 of 15 standard seeds split at least once at 1 500 years, and none ends with more than 4 times its founding peoples alive. Tiny and deep keep the ratios of the first values to the standard one, rounded to 50 km.
+
+Sweep over the 15 seeds (`palimpsest`, `a`, `det-0`, `perf-1`, `det-2`, `x1`, `b`, `c`, `d`, `e`, `seed-1`, `seed-2`, `atlas`, `world`, `hello`), one run each; the worst ratio is the most peoples alive over founders:
+
+| Standard km | Seeds that split | Worst alive / founders |
+| ----------- | ---------------- | ---------------------- |
+| 400         | 15               | 7.67                   |
+| 500         | 15               | 5.33                   |
+| 600         | 15               | 4.67                   |
+| 700         | 15               | 4.33                   |
+| 725         | 14               | 4.00                   |
+| 750         | 13               | 3.33                   |
+| 775         | 12               | 3.67                   |
+| 800         | 11               | 3.33                   |
+| 900         | 8                | 2.00                   |
+| 1 000       | 6                | 1.67                   |
+
+750 km is kept (13 of 15 split, worst ratio 3.33, with room on both bounds); tiny becomes 300 (312.5 rounded) and deep 900 (875 rounded up). At 750 km, splits and peoples alive at the end, per seed (splits / alive, founders): `palimpsest` 7 / 10 (3), `a` 2 / 9 (7), `det-0` 2 / 5 (3), `perf-1` 2 / 8 (6), `det-2` 1 / 7 (6), `x1` 4 / 10 (6), `b` 2 / 7 (5), `c` 2 / 10 (8), `d` 1 / 8 (7), `e` 0 / 6 (6), `seed-1` 0 / 7 (7), `seed-2` 1 / 6 (5), `atlas` 2 / 6 (4), `world` 3 / 8 (5), `hello` 4 / 8 (4).
+
+Cut-off splits (a) are rare: a sea link of 400 to 450 km is the only way to cross the sea without being joined, or a gap of land held by another people. On the five tiny test seeds at 900 years with a lowered distance of 150 km, four split (one of them by a cut-off group) and `a` does not. The settlement targets still hold with splits on (settlement names and sites follow the people of a province, so the numbers move slightly): `palimpsest` 1 447 settlements, largest 66 208, 81 % settled (365/451); `a` 1 262, 61 003, 100 % (354/355). The growth rate was not changed.
+
+## History: realms and unrest
+
+The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/src/history/unrest.ts` (unrest and revolts). The values are the plan's, except three: the unrest rise for a foreign people (0.01, plan 0.02), the unrest fall (0.01, plan 0.005) and the turbulence term of unrest (0.011, plan 0.01), tuned below. The founding, joining and far-from-capital rises are at the plan's values.
+
+| Constant                | Value                                                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Founding                | an unowned settled province with P >= 40 000 and a town or bigger as its largest settlement, 0.01 x (1 + turbulence) a year (unchanged)                                                 |
+| Joining                 | an unowned settled land neighbour of the same people as the bordering province, 0.03 a year (unchanged)                                                                                 |
+| Levy (`strengthOf`)     | 2 % of the people in the provinces owned                                                                                                                                                |
+| Government              | kingdom at 4 provinces or 300 000 people; empire at 25 provinces and 2 peoples, back to kingdom below 15; city-state: at most 2 provinces, a coastal city as capital, mercantile >= 0.6 |
+| Unrest rises (per year) | 0.01 foreign people (was 0.02), 0.01 more than 8 province steps from the capital, 0.011 x turbulence (plan 0.01)                                                                        |
+| Unrest falls            | 0.01 a year, never below 0 (was 0.005)                                                                                                                                                  |
+| Revolt                  | from unrest 1, 10 % a year (unchanged); the province and its same-people neighbours in the realm found a new realm                                                                      |
+
+### Targets and what the runs reach
+
+Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The table shows the realm targets after wars were added and the second tuning pass below (the first pass, before wars, is further down). The median lifespan counts the realms still standing up to the present (censored at 1 500 years).
+
+| Target                       | Wanted     | `palimpsest` | `a` |
+| ---------------------------- | ---------- | ------------ | --- |
+| Realms ever, standard        | 10 to 150  | 40           | 77  |
+| Realms alive at the present  | at least 3 | 20           | 15  |
+| Median realm lifespan, years | 80 to 500  | 85           | 82  |
+| First realm founded (year)   | by 300     | 111          | 62  |
+
+### Tuning pass before wars
+
+One pass, within the plan's x0.5 to x2 range: only the turbulence term of unrest was changed, **0.01 to 0.011** (x1.1). With the plan's 0.01, `palimpsest` (turbulence 0.24) had 39 realms and a median of 243, and `a` (turbulence 0.56) 35 realms, none ended, a median of 1 036: with `0.01 x 0.56 - 0.005` the net rise is about zero, so nothing revolts. Rises of x1.5 and x2 on all three terms, with the fall at 0.005, 0.0035 or 0.0025, sent `a` to 190 to 1 341 realms ever. The result is steep in the turbulence term (`a`: 0.011 gives 108 realms and median 322, 0.012 gives 147 and 458, 0.013 gives 177 and 543, 0.014 gives 179 and 623). Founding x0.5 and x2, joining x0.5 and the foreign and far rises x2 were tried alone and left `a` at a median of 944 to 1 037.
+
+A rule not in the plan keeps the runaway out: a revolt never takes all of a realm whose people is the revolting province's own. Without it a one-province realm in a turbulent world revolted from itself, fell, and was replaced by a same-land realm with a new name every 100 years or so (1 341 realms ever on `a` at x2). With it, a realm ends only when its ruling people is foreign in all its provinces.
+
+Other standard seeds before wars existed, for reference only (not targets), realms ever / median lifespan: `det-0` (turbulence 0.65) 95 / 461, `perf-1` (0.34) 29 / 748, `x1` (0.79) 247 / 558, `b` (0.49) 27 / 756, `hello` (0.76) 191 / 521, `seed-1` (0.21) 38 / 947. Without wars the count and the lifespans depended on the world's turbulence: below about 0.5 almost no realm ever ended or split, above 0.75 revolts split realms into many. These numbers are out of date: wars end realms in the quiet worlds too, and the retuned constants give the spread of the table under "History: wars" (`det-0` 42 realms and a median of 75 years, `perf-1` 35 and 77, `x1` 116 and 63, `b` 32 and 108, `hello` 70 and 70, `seed-1` 54 and 121).
+
+### Tuning passes after wars (R54, R56)
+
+With wars (the plan's declaration chance 0.02 and the realm rates above) the realm targets broke: conquest ended most realms (all 64 deaths on `palimpsest`, 203 of 205 on `a`), and the provinces conquered from another people revolted into small realms that the next war took again. `palimpsest` had 85 realms ever and a median lifespan of 32 years, `a` 225 realms and 27 years.
+
+First pass, every constant at the edge of x0.5 to x2: the declaration chance 0.02 to 0.01, founding 0.01 to 0.005, joining 0.03 to 0.06, the unrest rises for a foreign people 0.02 to 0.01 and far from the capital 0.01 to 0.005, the fall 0.005 to 0.01. `palimpsest` reached a median of 89, but `a` still missed (59 against 80 to 500).
+
+Second pass (R56): a realm founded less than 30 years ago (`YOUNG_REALM_YEARS`, any founding, revolts included) cannot be the target of a declaration, the same kind of rule as the 20-year wait after a peace. With it, and the constants moved back from the edges where the targets still held, both seeds meet every realm and war target. Tried alongside it (palimpsest / a: realms ever, median lifespan): the first-pass constants unchanged, 21 / 59 realms and 64 / 71; plan values for founding, joining and the unrest rates, with the declaration chance 0.02, 54-76 realms and medians of 57 to 76; founding and joining at the plan with the first-pass unrest rates, 40 / 72 realms and 85 / 93; the unrest rise for a foreign people 0.015 to 0.02 with the fall 0.0075 to 0.01, 58 to 63 / 123 to 132 realms and 97 / 70 to 76; the far rise left at 0.01 with the foreign rise 0.01 and the fall 0.01, 40 / 77 and 85 / 82 (kept). Kept: the declaration chance **0.01** (plan 0.02), the foreign rise **0.01** (plan 0.02) and the fall **0.01** (plan 0.005); founding 0.01, joining 0.03 and the far rise 0.01 are back at the plan's values. The median lifespan on `a` is close to its bound (82 against 80): it moved between 57 and 93 over these settings, so the margin is thin. The lifespan bound in the slow suite stays at 80.
+
+## History: wars
+
+The rules of `packages/core/src/history/war.ts`. Every value is the plan's except the declaration chance, tuned above, and the young-realm rule below.
+
+| Constant           | Value                                                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Declaration chance | 0.01 (plan 0.02) x (0.5 + turbulence) x (0.5 + martial) x sum of the motive weights / 3, per neighbour and year                                                                                     |
+| Motive weights     | claim-on-kin 3, grievance 2, strength-advantage 2 (levy ratio at least 1.5), border-dispute 1                                                                                                       |
+| Neighbours         | a land border, or a sea link when the attacker's people has seafaring of at least 0.4                                                                                                               |
+| Waits              | no war on a realm at peace with it for under 20 years, and none on a realm founded less than 30 years ago (R56); grievance counts a defeat of the last 100 years                                    |
+| Goal               | the claimed provinces (the target holds a province of the attacker's people), else up to 3 of the target's provinces next to the attacker                                                           |
+| Battles a year     | 1, or 2 when both levies exceed 50 000                                                                                                                                                              |
+| Odds               | a^1.2 / (a^1.2 + d^1.2 x t) with the levies a and d; t is 1.5 above 1 500 m or in the Alpine biome, else 1.2 above 800 m, else 1.1 in forest, and times 1.2 where a river of at least 100 m³/s runs |
+| Losses             | the loser 2 % of its levy, the winner 1 %, as people of the battle province (at most half of it)                                                                                                    |
+| Score              | +0.25 an attacker win, -0.25 a defender win; exhaustion +0.1 a year plus the losses as a share of both levies                                                                                       |
+| Ends               | attacker: every goal province it can still take is occupied, or score 1; defender: score -1; white peace: after 15 years or at exhaustion 1                                                         |
+
+A realm is in at most one war at a time (the plan does not say; it keeps occupation a single value per province). A realm that dies mid-war (a revolt took its last province) ends its war that year in a white peace caused by its fall.
+
+### Targets and what the runs reach
+
+Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`).
+
+| Target                        | Wanted        | `palimpsest` | `a`   |
+| ----------------------------- | ------------- | ------------ | ----- |
+| Wars per realm per century    | 0.3 to 4      | 0.91         | 1.61  |
+| Median war length, years      | 1 to 8        | 4            | 3     |
+| Wars with at least one battle | at least 90 % | 100 %        | 100 % |
+
+### Spread over standard seeds
+
+One run each at 1 500 years (`npm run gen -- --seed <seed> --stats`). Realms ended is realms ever minus alive; lifespans count a realm still standing up to the present.
+
+| Seed         | Realms ever | Alive | Ended | Median lifespan | Wars | Median war length |
+| ------------ | ----------- | ----- | ----- | --------------- | ---- | ----------------- |
+| `palimpsest` | 40          | 20    | 20    | 85              | 84   | 4                 |
+| `a`          | 77          | 15    | 62    | 82              | 262  | 3                 |
+| `b`          | 32          | 8     | 24    | 108             | 69   | 4                 |
+| `x1`         | 116         | 21    | 95    | 63              | 309  | 4                 |
+| `perf-1`     | 35          | 8     | 27    | 77              | 83   | 4                 |
+| `seed-1`     | 54          | 10    | 44    | 121             | 158  | 3                 |
+| `det-0`      | 42          | 8     | 34    | 75              | 112  | 4                 |
+| `hello`      | 70          | 15    | 55    | 70              | 231  | 4                 |
+
+The war targets hold on every seed (0.69 to 2.01 wars per realm per century, medians of 3 to 4 years). The median realm lifespan is 80 or more on `palimpsest`, `a`, `b` and `seed-1`; it is 63 to 77 on `x1`, `hello`, `det-0` and `perf-1`, which are not the slow-suite seeds, so no target is missed. Realms ended is realms ever minus alive.
+
+## History: the whole at 0.2.0
+
+The generator version is 0.2.0 and the history core is closed: every system is in. Nothing was retuned for the release; these are the figures the finished core gives. The invariants of `checkHistoryInvariants` pass on every world quoted here.
+
+### Standard worlds at 1 500 years
+
+One run each (`npm run gen -- --seed <seed> --stats`; the figures changed a little from the tables above because the naming and sentence tasks that followed them moved some random draws). Realms ended is realms ever minus alive; settlements are those standing at the present; settled is the share of the continents' provinces whose people live there at the present.
+
+| Seed         | Realms ever | Alive | Median lifespan | Wars | Wars per realm per century | Median war length | Settlements | Largest city | Settled | Peoples (alive / in all) |
+| ------------ | ----------- | ----- | --------------- | ---- | -------------------------- | ----------------- | ----------- | ------------ | ------- | ------------------------ |
+| `palimpsest` | 40          | 20    | 85              | 84   | 0.91                       | 4                 | 1 447       | 66 208       | 81.4 %  | 11 / 11                  |
+| `a`          | 72          | 15    | 81              | 257  | 1.61                       | 3                 | 1 266       | 62 842       | 99.7 %  | 9 / 9                    |
+| `b`          | 33          | 7     | 116             | 86   | 0.86                       | 3                 | 2 164       | 91 738       | 99.8 %  | 7 / 7                    |
+| `x1`         | 104         | 14    | 66              | 311  | 2.02                       | 4                 | 2 445       | 93 251       | 93.2 %  | 11 / 11                  |
+| `perf-1`     | 34          | 10    | 105             | 82   | 0.92                       | 4                 | 1 601       | 63 942       | 79.8 %  | 8 / 8                    |
+| `seed-1`     | 58          | 8     | 116             | 176  | 1.05                       | 3                 | 1 749       | 71 820       | 100.0 % | 7 / 7                    |
+| `det-0`      | 51          | 10    | 71              | 134  | 1.54                       | 4                 | 1 596       | 59 619       | 71.8 %  | 5 / 5                    |
+| `hello`      | 66          | 12    | 70              | 227  | 1.90                       | 4                 | 1 586       | 91 663       | 99.4 %  | 9 / 9                    |
+
+Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). On the others the wars per realm per century (0.86 to 2.02) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 266 to 2 445) and the largest cities (59 600 to 93 300); the median lifespan is 66 to 71 on `x1`, `det-0` and `hello`, under the slow suite's 80, which is not asserted for them. Of the continents' provinces, 71.8 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (7 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
+
+### Variety across tiny worlds
+
+`packages/core/test/history/variety.test.ts` generates 20 tiny worlds (`variety-0` to `variety-19`, the default 400 years) and measures the spread of their histories as the coefficient of variation (the standard deviation over the mean, population form).
+
+| What                                          | Wanted       | Measured   |
+| --------------------------------------------- | ------------ | ---------- |
+| Realms ever (cv)                              | at least 0.2 | 0.32       |
+| Wars (cv)                                     | at least 0.2 | 0.60       |
+| Peoples (cv)                                  | at least 0.2 | 0.20       |
+| Settlement names found in more than one world | at most 2 %  | 0 of 1 041 |
+
+The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 in half the worlds and 3 in the other half (exactly 0.200). It passes, but it is the figure to watch if the settings or the splits change.

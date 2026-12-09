@@ -21,7 +21,8 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
 
   useEffect(() => {
     const handle = startGeneration(input, (event, preview) => {
-      setFinished(event.stageIndex + 1);
+      // A year report from inside the history stage does not finish that stage.
+      setFinished(event.year === undefined ? event.stageIndex + 1 : event.stageIndex);
       if (preview && canvas.current) paintPreview(canvas.current, preview);
     });
     handle.done.then(

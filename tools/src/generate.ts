@@ -6,8 +6,13 @@ import {
   STAGES,
   SettingsError,
   checkGeographyInvariants,
+  checkHistoryInvariants,
+  featureCounts,
   generateWorld,
+  historyStats,
   knownWorldArea,
+  describeCause,
+  describePlain,
   worldDigest,
   type StageId,
   type World,
@@ -15,10 +20,19 @@ import {
 } from "@palimpsest/core";
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time]
+  [--chronicle [N]] [--events]
   --digest  print only the world digest
-  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's capacity and the provinces
+  --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
+            capacity, the provinces, the peoples (alive at the present and in all), the languages,
+            the settlements (ever, alive at the present and by role, and the largest city), the
+            event count, the realms (ever, alive at the present, median lifespan), the wars (count,
+            per realm per century, battles, median length), the named geographic features
+            (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
-Every run checks the geography invariants and exits with status 1 if one fails.`;
+  --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with
+            its causes on an indented line
+  --events  print every event as a plain sentence with its causes
+Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
   console.error(`${message}\n\n${USAGE}`);
@@ -82,18 +96,83 @@ function printStats(world: World): void {
   const areas = world.provinces.provinces.map((p) => p.areaKm2).sort((a, b) => a - b);
   const median = areas.length === 0 ? 0 : areas[areas.length >> 1]!;
   console.log(`provinces: ${areas.length} (median area ${Math.round(median)} km²)`);
+  const history = historyStats(world);
+  console.log(
+    `peoples: ${history.peoplesAlive} alive at the present, ${history.peoplesTotal} in all`,
+  );
+  console.log(`languages: ${world.society.languages.length}`);
+  const hist = world.society.history;
+  const last = hist.snapshots.at(-1)!;
+  const roles = [0, 0, 0];
+  for (let i = 0; i < last.settlementAlive.length; i++) {
+    if (last.settlementAlive[i] === 1) roles[last.settlementRole[i]!]!++;
+  }
+  console.log(
+    `settlements: ${hist.settlements.length} ever, ${history.settlements} alive at the present (${roles[0]} villages, ${roles[1]} towns, ${roles[2]} cities), largest city ${Math.round(history.largestSettlement)} people`,
+  );
+  console.log(
+    `events: ${hist.events.length} (${hist.events.filter((e) => e.notable).length} notable)`,
+  );
+  console.log(
+    `realms: ${history.realmsEver} ever, ${history.realmsAlive} alive at the present, median lifespan ${history.medianRealmLifespan} years`,
+  );
+  console.log(
+    `wars: ${history.wars} (${history.warsPerRealmCentury.toFixed(2)} per realm per century), ${history.battles} battles, median length ${history.medianWarLength} years`,
+  );
+  const features = featureCounts(world);
+  const named = (c: { named: number; qualifying: number }): string =>
+    `${c.named} of ${c.qualifying}`;
+  console.log(
+    `named features: ${features.landmasses.named + features.seas.named + features.lakes.named + features.rivers.named} (landmasses ${named(features.landmasses)}, seas ${named(features.seas)}, lakes ${named(features.lakes)}, rivers ${named(features.rivers)})`,
+  );
+  console.log(
+    `settled: ${history.settledProvinces} of ${history.cradleProvinces} provinces on the continents (${share(history.settledProvinces, Math.max(1, history.cradleProvinces))})`,
+  );
+}
+
+/** The number of events `--chronicle` prints when it is given without a number. */
+const DEFAULT_CHRONICLE = 20;
+
+/** Gives a `--chronicle` without a number its default, so `parseArgs` can read it as `--chronicle=20`. */
+function bareChronicle(args: string[]): string[] {
+  return args.map((a, i) =>
+    a === "--chronicle" && !/^\d+$/.test(args[i + 1] ?? "")
+      ? `--chronicle=${DEFAULT_CHRONICLE}`
+      : a,
+  );
+}
+
+/** Prints events as "Year N: sentence", one per line. */
+function printEvents(world: World, notableOnly: boolean, limit: number): void {
+  let printed = 0;
+  for (const e of world.society.history.events) {
+    if (printed >= limit) break;
+    if (notableOnly && !e.notable) continue;
+    console.log(`Year ${e.year}: ${describePlain(world, e)}`);
+    // The reasons, as plain text under the event.
+    const because = e.causes.map((c) =>
+      describeCause(world, c, e.year, e.id)
+        .map((p) => (typeof p === "string" ? p : p.text))
+        .join(""),
+    );
+    console.log(`    because ${because.join("; ")}`);
+    printed++;
+  }
 }
 
 function main(): void {
   let values;
   try {
     values = parseArgs({
+      args: bareChronicle(process.argv.slice(2)),
       options: {
         seed: { type: "string" },
         size: { type: "string", default: "standard" },
         digest: { type: "boolean", default: false },
         stats: { type: "boolean", default: false },
         time: { type: "boolean", default: false },
+        chronicle: { type: "string" },
+        events: { type: "boolean", default: false },
         help: { type: "boolean", default: false },
       },
     }).values;
@@ -103,6 +182,10 @@ function main(): void {
   if (values.help) {
     console.log(USAGE);
     return;
+  }
+  const chronicle = values.chronicle === undefined ? undefined : Number(values.chronicle);
+  if (chronicle !== undefined && !(Number.isInteger(chronicle) && chronicle >= 0)) {
+    fail("--chronicle takes a whole number of events");
   }
   if (values.seed === undefined) fail("missing --seed");
 
@@ -130,15 +213,18 @@ function main(): void {
     console.log(`generator ${world.generatorVersion}, digest ${digest}`);
   }
   if (values.stats) printStats(world);
+  if (chronicle !== undefined) printEvents(world, true, chronicle);
+  if (values.events) printEvents(world, false, Infinity);
   if (values.time) {
     for (const stage of STAGES) {
-      const t = timings.find((x) => x.stage === stage);
-      console.log(`${stage.padEnd(10)} ${(t?.ms ?? 0).toFixed(0).padStart(7)} ms`);
+      // A stage may report several times (the history reports every 10 years): sum them.
+      const ms = timings.filter((x) => x.stage === stage).reduce((a, x) => a + x.ms, 0);
+      console.log(`${stage.padEnd(10)} ${ms.toFixed(0).padStart(7)} ms`);
     }
     console.log(`${"total".padEnd(10)} ${total.toFixed(0).padStart(7)} ms`);
   }
 
-  const violations = checkGeographyInvariants(world);
+  const violations = [...checkGeographyInvariants(world), ...checkHistoryInvariants(world)];
   if (violations.length > 0) {
     for (const v of violations) {
       console.error(`invariant ${v.code}: ${v.message}`);

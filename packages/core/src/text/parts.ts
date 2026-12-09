@@ -1,0 +1,58 @@
+import type { World } from "../world/types";
+import { displayName } from "./entity";
+import type { EntityKind, SentencePart } from "./entity";
+
+export type Piece = SentencePart | readonly Piece[];
+
+/** Flattens pieces into parts, joining neighbouring strings. */
+export function parts(...pieces: Piece[]): SentencePart[] {
+  const out: SentencePart[] = [];
+  const push = (piece: Piece): void => {
+    if (Array.isArray(piece)) {
+      for (const p of piece as readonly Piece[]) push(p);
+      return;
+    }
+    const p = piece as SentencePart;
+    const last = out[out.length - 1];
+    if (typeof p === "string" && typeof last === "string") out[out.length - 1] = last + p;
+    else if (p !== "") out.push(p);
+  };
+  for (const piece of pieces) push(piece);
+  return out;
+}
+
+export const group = (n: number): string =>
+  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const plural = (n: number, one: string, many: string): string =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** "A", "A and B", "A, B and C" over lists of parts. */
+export function joinList(items: readonly SentencePart[][]): SentencePart[] {
+  const out: Piece[] = [];
+  items.forEach((item, i) => {
+    if (i > 0) out.push(i === items.length - 1 ? " and " : ", ");
+    out.push(item);
+  });
+  return parts(...out);
+}
+
+/** Makes links to entities, with the names they have in `year`. */
+export class Linker {
+  constructor(
+    readonly world: World,
+    readonly year: number,
+    /** When set, realms are named as they stood just before this event. */
+    readonly beforeEvent?: number,
+  ) {}
+
+  /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
+  link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {
+    if (id === undefined || id < 0) return [fallback];
+    const link = {
+      ref: { kind, id },
+      text: displayName(this.world, { kind, id }, this.year, this.beforeEvent),
+    };
+    // In running text a realm always takes the article, outside the link: "the Kingdom of X".
+    return kind === "realm" ? ["the ", link] : [link];
+  }
+}

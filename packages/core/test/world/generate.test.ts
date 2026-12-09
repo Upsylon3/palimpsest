@@ -8,7 +8,10 @@ import { STAGES, type ProgressEvent } from "../../src/world/types";
  * The digest of tiny seed 'palimpsest-golden', per GENERATOR_VERSION. Add an entry when the
  * version is bumped; never edit an existing one (CONTRIBUTING.md).
  */
-const GOLDEN: Record<string, string> = { "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e" };
+const GOLDEN: Record<string, string> = {
+  "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e",
+  "0.2.0": "c6f846edf8bd7b2e83434d896ded5efa",
+};
 
 const seeds = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${i}`);
@@ -23,9 +26,7 @@ describe("generateWorld", () => {
     expect(digests.size).toBe(30);
   });
 
-  // While the version ends in "-dev" the world is still changing, so there is nothing to pin.
-  const pinned = GENERATOR_VERSION.endsWith("-dev") ? it.todo : it;
-  pinned("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {
+  it("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {
     const golden = GOLDEN[GENERATOR_VERSION];
     if (golden === undefined) {
       throw new Error(
@@ -72,8 +73,10 @@ describe("generateWorld", () => {
   });
 
   it("reports each stage once, in order, with elevation previews after elevation and erosion", () => {
-    const events: ProgressEvent[] = [];
-    generateWorld({ seed: "progress", size: "tiny" }, (e) => events.push(e));
+    const all: ProgressEvent[] = [];
+    generateWorld({ seed: "progress", size: "tiny" }, (e) => all.push(e));
+    // The history stage also reports every 10 years; those events carry a year.
+    const events = all.filter((e) => e.year === undefined);
     expect(events.map((e) => e.stage)).toEqual([...STAGES]);
     events.forEach((e, i) => {
       expect(e.stageIndex).toBe(i);
@@ -84,6 +87,20 @@ describe("generateWorld", () => {
     for (const e of events) {
       if (e.preview) expect(e.preview.elevation.length).toBeGreaterThan(0);
     }
+  });
+
+  it("reports the history stage's progress every 10 years with the year and the length", () => {
+    const all: ProgressEvent[] = [];
+    generateWorld({ seed: "progress", size: "tiny", historyYears: 125 }, (e) => all.push(e));
+    const yearly = all.filter((e) => e.year !== undefined);
+    expect(yearly.map((e) => e.year)).toEqual(Array.from({ length: 12 }, (_, i) => (i + 1) * 10));
+    for (const e of yearly) {
+      expect(e.stage).toBe("history");
+      expect(e.years).toBe(125);
+      expect(e.stageIndex).toBe(STAGES.indexOf("history"));
+    }
+    expect(all[all.length - 1]!.year).toBeUndefined();
+    expect(all[all.length - 1]!.stage).toBe("history");
   });
 
   it("carries the mesh on the mesh event only, the same object the world keeps", () => {

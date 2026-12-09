@@ -1,0 +1,608 @@
+import { hashString128 } from "../hash";
+import type { EventType, HistoryEvent } from "../history/types";
+import type { World } from "../world/types";
+import { formPhrase } from "./entity";
+import type { EntityKind, EntityRef, SentencePart } from "./entity";
+import { Linker, joinList, parts, plural } from "./parts";
+import type { Piece } from "./parts";
+
+export type { EntityKind, EntityRef, SentencePart } from "./entity";
+export { describeCause } from "./causes";
+
+/** Everything a pattern needs to write about one event: links to its own place and participants. */
+class Writer extends Linker {
+  constructor(
+    world: World,
+    readonly e: HistoryEvent,
+  ) {
+    super(world, e.year, e.id);
+  }
+
+  realm(i: number): SentencePart[] {
+    return this.link("realm", this.e.realms[i], "a realm");
+  }
+  /**
+   * The people of the `i`th realm as the record has it (`Realm.people`), "the Y", when that people
+   * is among the event's participants; otherwise `fallback`. Never taken from the peoples' order.
+   */
+  realmPeople(i: number, fallback = "its people"): SentencePart[] {
+    const people = this.realmPeopleId(i);
+    return people < 0 ? [fallback] : parts("the ", this.link("people", people, "people"));
+  }
+  /**
+   * The appositive of the `i`th realm, as one unit with both its commas: ", a realm of the Y,"
+   * (`closing` false drops the last comma, for a sentence that ends on it). Nothing at all when
+   * the realm's people is not a participant, so a pattern carries no comma of its own around it.
+   */
+  ofPeople(i: number, lead: string, closing = true): SentencePart[] {
+    return this.realmPeopleId(i) < 0 ? [] : parts(lead, this.realmPeople(i), closing ? "," : "");
+  }
+  private realmPeopleId(i: number): number {
+    const realm = this.world.society.history.realms[this.e.realms[i] ?? -1];
+    return realm !== undefined && this.e.peoples.includes(realm.people) ? realm.people : -1;
+  }
+  /** "the" and the people's name (a sentence start capitalises it). */
+  people(i: number): SentencePart[] {
+    return parts("the ", this.link("people", this.e.peoples[i], "people"));
+  }
+  settlement(i: number): SentencePart[] {
+    return this.link("settlement", this.e.settlements[i], "a settlement");
+  }
+  war(i: number): SentencePart[] {
+    return this.link("war", this.e.wars[i], "the war");
+  }
+  /**
+   * A link to the war worded "the war", for where its realms were just named. With `years` the
+   * text adds the years it ran ("the war (268-271)"), for a sentence that ends it.
+   */
+  warShort(i: number, years = false): SentencePart[] {
+    const id = this.e.wars[i];
+    if (id === undefined || id < 0) return ["the war"];
+    const war = this.world.society.history.wars[id];
+    const span =
+      years && war !== undefined && war.ended >= 0 ? ` (${war.started}-${war.ended})` : "";
+    return [{ ref: { kind: "war", id }, text: `the war${span}` }];
+  }
+  /** Where a war was fought: "among the X" for one people, "between the X and the Y" for two. */
+  amongPeoples(): SentencePart[] {
+    const ids = [...new Set(this.e.peoples.filter((p) => p >= 0))];
+    if (ids.length === 0) return [];
+    return parts(ids.length === 1 ? " among " : " between ", this.peopleList());
+  }
+  /** The place of the event: its own province. */
+  place(): SentencePart[] {
+    return this.link("province", this.e.province, "the lands around");
+  }
+  /** The `i`th of the event's provinces. */
+  province(i: number): SentencePart[] {
+    return this.link("province", this.e.provinces[i], "a province");
+  }
+  /** The event's provinces, its place first and then the first few others by name. */
+  provinces(cap = 3): SentencePart[] {
+    const ids = [...new Set(this.e.provinces.filter((p) => p >= 0))];
+    if (ids.length === 0) return this.place();
+    if (ids.includes(this.e.province)) ids.unshift(...ids.splice(ids.indexOf(this.e.province), 1));
+    return this.namedList(ids, cap);
+  }
+  /** `lead` and the event's provinces other than its place, or nothing when it has none: ", and held A and B". */
+  others(lead: string): SentencePart[] {
+    const ids = [...new Set(this.e.provinces.filter((p) => p >= 0 && p !== this.e.province))];
+    return ids.length === 0 ? [] : parts(lead, this.namedList(ids, 3));
+  }
+  /** "A, B and C", or "A, B, C and 2 other provinces" past `cap`. */
+  private namedList(ids: readonly number[], cap: number): SentencePart[] {
+    const shown = ids.slice(0, cap).map((id) => this.link("province", id, "a province"));
+    if (ids.length <= cap) return joinList(shown);
+    const lead: Piece[] = [];
+    shown.forEach((p, i) => lead.push(i > 0 ? [", ", p] : p));
+    return parts(lead, ` and ${plural(ids.length - cap, "other province", "other provinces")}`);
+  }
+  /** Every people of the event, "the A and the B". */
+  peopleList(): SentencePart[] {
+    const ids = [...new Set(this.e.peoples.filter((p) => p >= 0))];
+    if (ids.length === 0) return ["the people"];
+    return joinList(ids.map((id) => parts("the ", this.link("people", id, "people"))));
+  }
+  realmList(): SentencePart[] {
+    if (this.e.realms.length === 0) return ["the realms"];
+    return joinList(this.e.realms.map((id) => this.link("realm", id, "a realm")));
+  }
+}
+
+type Pattern = (w: Writer) => Piece[];
+
+/** The government effect of an event: the form its realm took. */
+function formTaken(e: HistoryEvent): number | undefined {
+  for (const effect of e.effects) if (effect.kind === "government") return effect.form;
+  return undefined;
+}
+
+/** The role an event set on its settlement. */
+function roleOf(e: HistoryEvent): string | undefined {
+  for (const effect of e.effects) {
+    if (effect.kind === "settlement-role") return ["village", "town", "city"][effect.role];
+  }
+  return undefined;
+}
+
+/** What a `government-changed` event did, after the realm's name: " became a kingdom". */
+function becoming(e: HistoryEvent): string {
+  const form = formTaken(e);
+  return form === undefined ? " changed its government" : ` became ${formPhrase(form)}`;
+}
+
+const OUTCOME: Record<string, string> = {
+  attacker: "a victory for the attacker",
+  defender: "a victory for the defender",
+  "white-peace": "a white peace",
+};
+
+/**
+ * Two or three authored patterns per event type. A pattern writes the sentence without its final
+ * full stop, linking only the event's own place and participants (never anything else), and
+ * stating only what the record holds.
+ */
+const PATTERNS: Record<EventType, readonly Pattern[]> = {
+  "people-founded": [
+    (w) => [w.people(0), " first appeared in ", w.place()],
+    (w) => [w.people(0), " lived in ", w.place(), " from the start"],
+    (w) => [w.place(), " became the first home of ", w.people(0)],
+  ],
+  "province-settled": [
+    (w) => ["Settlers of ", w.people(0), " left ", w.province(1), " and settled ", w.place()],
+    (w) => [w.place(), " was settled by ", w.people(0), ", who came from ", w.province(1)],
+    (w) => [
+      "Colonists from ",
+      w.province(1),
+      " made a new home for ",
+      w.people(0),
+      " in ",
+      w.place(),
+    ],
+  ],
+  "settlement-founded": [
+    (w) => [w.people(0), " founded ", w.settlement(0), " in ", w.place()],
+    (w) => [w.settlement(0), " was founded in ", w.place(), " by ", w.people(0)],
+    (w) => ["In ", w.place(), ", ", w.people(0), " built the settlement of ", w.settlement(0)],
+  ],
+  "settlement-grew": [
+    (w) => [
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", a settlement of ",
+      w.people(0),
+      ", grew into a ",
+      roleOf(w.e) ?? "larger place",
+    ],
+    (w) => [
+      "Growing in numbers, ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      " became a ",
+      roleOf(w.e) ?? "larger place",
+      " of ",
+      w.people(0),
+    ],
+  ],
+  "settlement-declined": [
+    (w) => [
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", a settlement of ",
+      w.people(0),
+      ", shrank to a ",
+      roleOf(w.e) ?? "smaller place",
+    ],
+    (w) => [
+      "Fewer people lived in ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", and it fell back to a ",
+      roleOf(w.e) ?? "smaller place",
+      " of ",
+      w.people(0),
+    ],
+  ],
+  "settlement-abandoned": [
+    (w) => [
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", a settlement of ",
+      w.people(0),
+      ", was abandoned",
+    ],
+    (w) => [
+      "The people left ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", a settlement of ",
+      w.people(0),
+      ", and it stood empty",
+    ],
+  ],
+  famine: [
+    (w) => [
+      "Famine struck ",
+      w.place(),
+      w.others(" and "),
+      ", and ",
+      w.peopleList(),
+      " lost people to hunger",
+    ],
+    (w) => [
+      "The harvest failed around ",
+      w.place(),
+      w.others(" and in "),
+      ", where ",
+      w.peopleList(),
+      " lived",
+    ],
+  ],
+  "people-split": [
+    (w) => [
+      "In ",
+      w.provinces(),
+      ", ",
+      w.people(1),
+      " broke away from ",
+      w.people(0),
+      " and became a people of their own",
+      w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
+        ? ", and nobody was left to call themselves by the old name"
+        : "",
+    ],
+    (w) => [
+      w.people(1),
+      " of ",
+      w.provinces(),
+      " parted from ",
+      w.people(0),
+      " and took a speech of their own",
+      w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
+        ? ". The older people was heard of no more"
+        : "",
+    ],
+    (w) => [w.people(0), " divided: ", w.provinces(), " went with ", w.people(1)],
+  ],
+  "realm-founded": [
+    (w) => [
+      w.realm(0),
+      " was founded by ",
+      w.people(0),
+      ", with its capital at ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      w.others(", and held "),
+    ],
+    (w) => [
+      w.people(0),
+      " formed ",
+      w.realm(0),
+      " over ",
+      w.provinces(),
+      ", ruling from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "At ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", ",
+      w.people(0),
+      " proclaimed ",
+      w.realm(0),
+      w.others(", which began with "),
+    ],
+  ],
+  "province-joined": [
+    (w) => [w.place(), ", home of ", w.people(0), ", joined ", w.realm(0)],
+    (w) => [w.realm(0), " took in ", w.place(), ", where ", w.people(0), " lived"],
+    (w) => [w.people(0), " of ", w.place(), " came under ", w.realm(0)],
+  ],
+  "government-changed": [
+    (w) => [
+      w.realm(0),
+      w.ofPeople(0, ", the realm of "),
+      becoming(w.e),
+      ", ruled from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "Under ",
+      w.realmPeople(0),
+      ", ",
+      w.realm(0),
+      becoming(w.e),
+      " and ruled from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+  ],
+  "capital-moved": [
+    (w) => [
+      w.realm(0),
+      w.ofPeople(0, ", the realm of "),
+      " moved its capital to ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "The seat of ",
+      w.realm(0),
+      w.ofPeople(0, ", the realm of "),
+      " passed to ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+  ],
+  "war-declared": [
+    (w) => [
+      w.realm(0),
+      " went to war with ",
+      w.realm(1),
+      " over ",
+      w.provinces(),
+      ", and ",
+      w.warShort(0),
+      " began",
+      w.amongPeoples(),
+    ],
+    (w) => [
+      w.realm(0),
+      " declared war on ",
+      w.realm(1),
+      " over ",
+      w.provinces(),
+      ", opening ",
+      w.warShort(0),
+      w.amongPeoples(),
+    ],
+    (w) => [
+      "Over ",
+      w.provinces(),
+      ", ",
+      w.realm(0),
+      " moved against ",
+      w.realm(1),
+      ", and ",
+      w.warShort(0),
+      " began",
+      w.amongPeoples(),
+    ],
+  ],
+  battle: [
+    (w) => [
+      w.realm(0),
+      w.ofPeople(0, ", a realm of "),
+      " defeated ",
+      w.realm(1),
+      w.ofPeople(1, ", a realm of "),
+      " in battle at ",
+      w.place(),
+      ", in ",
+      w.warShort(0),
+    ],
+    (w) => [
+      "Battle was joined at ",
+      w.place(),
+      ", and ",
+      w.realm(0),
+      w.ofPeople(0, ", a realm of "),
+      " held the field against ",
+      w.realm(1),
+      w.ofPeople(1, ", a realm of "),
+      " in ",
+      w.warShort(0),
+    ],
+    (w) => [
+      w.realm(0),
+      w.ofPeople(0, ", the realm of "),
+      " won at ",
+      w.place(),
+      " against ",
+      w.realm(1),
+      w.ofPeople(1, ", the realm of "),
+      " in ",
+      w.warShort(0),
+    ],
+  ],
+  peace: [
+    (w) =>
+      w.e.realms.length === 1
+        ? [
+            w.realm(0),
+            w.ofPeople(0, ", a realm of "),
+            " had no rival left when peace ended ",
+            w.warShort(0, true),
+            " over ",
+            w.place(),
+            ", with ",
+            outcomeOf(w),
+            ": the other side had fallen",
+          ]
+        : [
+            w.realmList(),
+            ", realms of ",
+            w.peopleList(),
+            ", laid down their arms and ended ",
+            w.warShort(0, true),
+            " over ",
+            w.place(),
+            ", with ",
+            outcomeOf(w),
+          ],
+    (w) =>
+      w.e.realms.length === 1
+        ? [
+            "With the other side gone, ",
+            w.realm(0),
+            w.ofPeople(0, ", a realm of "),
+            " made peace over ",
+            w.place(),
+            " after ",
+            w.warShort(0, true),
+            ", which ended in ",
+            outcomeOf(w),
+          ]
+        : [
+            w.realmList(),
+            ", realms of ",
+            w.peopleList(),
+            ", made peace over ",
+            w.place(),
+            " after ",
+            w.warShort(0, true),
+            ", which ended in ",
+            outcomeOf(w),
+          ],
+  ],
+  "province-conquered": [
+    (w) => [
+      w.realm(0),
+      " took ",
+      w.place(),
+      " from ",
+      w.realm(1),
+      " in ",
+      w.warShort(0),
+      ", and ",
+      w.peopleList(),
+      " came under its rule",
+    ],
+    (w) => [
+      w.place(),
+      ", where ",
+      w.peopleList(),
+      " lived, passed from ",
+      w.realm(1),
+      " to ",
+      w.realm(0),
+      " in ",
+      w.warShort(0),
+    ],
+    (w) => [
+      w.realm(0),
+      " conquered ",
+      w.place(),
+      " from ",
+      w.realm(1),
+      " in ",
+      w.warShort(0),
+      "; ",
+      w.peopleList(),
+      " there gained new rulers",
+    ],
+  ],
+  revolt: [
+    (w) => [
+      w.peopleList(),
+      " of ",
+      w.provinces(),
+      " rose against ",
+      w.realm(0),
+      ", starting from ",
+      w.place(),
+    ],
+    (w) => [
+      "Revolt broke out in ",
+      w.place(),
+      " against ",
+      w.realm(0),
+      ", and ",
+      w.peopleList(),
+      " of ",
+      w.provinces(),
+      " refused its rule",
+    ],
+  ],
+  "realm-fell": [
+    (w) => [
+      w.realm(0),
+      w.ofPeople(0, ", the realm of "),
+      " came to an end; its last capital was ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      w.realmPeople(0),
+      " lost ",
+      w.realm(0),
+      ", whose capital had been ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      w.realm(0),
+      " fell, and ",
+      w.realmPeople(0),
+      " no longer ruled from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+  ],
+};
+
+/** The outcome of the war of a peace event, as the war's record gives it. */
+function outcomeOf(w: Writer): string {
+  const war = w.world.society.history.wars[w.e.wars[0] ?? -1];
+  return (war === undefined ? undefined : OUTCOME[war.outcome]) ?? "an agreed peace";
+}
+
+/**
+ * The sentence for an event, built only from the record. The pattern is one of the event type's
+ * two or three, picked by the hash of the event id. Every link refers to the event's own place,
+ * participants or causes; any participant a pattern leaves out is added at the end, so the
+ * sentence always names them all.
+ */
+export function describeEvent(world: World, event: HistoryEvent): SentencePart[] {
+  const choices = PATTERNS[event.type];
+  const w = new Writer(world, event);
+  const pattern = choices[hashString128(String(event.id))[0] % choices.length]!;
+  let sentence = parts(...pattern(w));
+  const first = sentence[0];
+  if (typeof first === "string") sentence[0] = first.charAt(0).toUpperCase() + first.slice(1);
+
+  const linked = new Set(
+    sentence
+      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string")
+      .map((p) => `${p.ref.kind}:${p.ref.id}`),
+  );
+  const missing: SentencePart[][] = [];
+  const need = (kind: EntityKind, id: number): void => {
+    if (id < 0 || linked.has(`${kind}:${id}`)) return;
+    linked.add(`${kind}:${id}`);
+    missing.push(w.link(kind, id, ""));
+  };
+  need("province", event.province);
+  event.realms.forEach((id) => need("realm", id));
+  event.peoples.forEach((id) => need("people", id));
+  event.settlements.forEach((id) => need("settlement", id));
+  event.wars.forEach((id) => need("war", id));
+  if (missing.length > 0) sentence = parts(sentence, " (also named: ", joinList(missing), ")");
+  return parts(sentence, ".");
+}
+
+/** The sentence of `describeEvent` as plain text. */
+export function describePlain(world: World, event: HistoryEvent): string {
+  return describeEvent(world, event)
+    .map((p) => (typeof p === "string" ? p : p.text))
+    .join("");
+}

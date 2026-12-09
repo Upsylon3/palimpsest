@@ -1,7 +1,7 @@
 /**
  * The meanings every language has a word for. Names are built from these.
  *
- * Tags, so later tasks can pick concepts by what they describe:
+ * Tags, so the name and text code can pick concepts by what they describe:
  * - `water`: rivers, lakes, seas and other wet places (nouns)
  * - `landform`: shapes of the ground (nouns)
  * - `plant`: trees and other growing things (nouns)
@@ -56,4 +56,9 @@ export function conceptById(id: string): Concept {
   const c = BY_ID.get(id);
   if (c === undefined) throw new Error(`unknown concept "${id}"`);
   return c;
+}
+
+/** The concepts of one kind that carry at least one of the tags. */
+export function conceptsOf(kind: Concept["kind"], tags: readonly string[]): Concept[] {
+  return CONCEPTS.filter((c) => c.kind === kind && c.tags.some((t) => tags.includes(t)));
 }
