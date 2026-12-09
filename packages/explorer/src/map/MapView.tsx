@@ -304,6 +304,8 @@ export function MapView({
         camera = { ...camera, scale: Math.min(lim.max, Math.max(lim.min, camera.scale)) };
       }
       props.current.onCameraChange?.(camera);
+      // The window changed under a still pointer: what it points at has too.
+      reportHover();
       watchDpr();
       schedule();
     };

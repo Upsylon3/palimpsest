@@ -8,8 +8,10 @@ interface Hook {
   setYear(year: number): void;
   tintPixels(): number;
   drawnSettlements(): { name: string; role: string; x: number; y: number }[];
+  yearStateStats(): { hits: number; misses: number; size: number };
+  symbolInkAt(x: number, y: number): number;
 }
-const hook = <K extends "year" | "tintPixels" | "drawnSettlements">(
+const hook = <K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats">(
   page: Page,
   name: K,
 ): Promise<ReturnType<Hook[K]>> =>
@@ -57,8 +59,8 @@ test("year 0 has no realm tint and names the people with No realm; the present h
 
   await slider(page).fill("0");
   await expect(yearText(page)).toHaveText("Year 0");
-  expect(await hook(page, "year")).toBe(0);
-  expect(await hook(page, "tintPixels")).toBe(0);
+  await expect.poll(() => hook(page, "year")).toBe(0);
+  await expect.poll(() => hook(page, "tintPixels")).toBe(0);
 
   // Over a cradle the panel names the people and says No realm; where nobody lives, Uninhabited.
   let cradle: string | null = null;
@@ -201,31 +203,69 @@ test("the hover panel names the settlement under the pointer, the province, the 
 }) => {
   await generateTiny(page, "e2e-hover-names");
   const drawn = await hook(page, "drawnSettlements");
-  expect(drawn.length).toBeGreaterThan(0);
   const box = (await map(page).boundingBox())!;
-  const town = drawn.find((s) => s.role !== "Ruins") ?? drawn[0]!;
-  await page.mouse.move(box.x + town.x, box.y + town.y);
+  // Symbols well clear of the controls (the buttons, the timeline bar, the panel's corner).
+  const clear = drawn.filter(
+    (s) => s.x > 150 && s.x < box.width - 300 && s.y > 60 && s.y < box.height - 200,
+  );
+  const town = clear.find((s) => s.role !== "Ruins");
+  expect(town, `a drawn settlement clear of the controls among ${drawn.length}`).toBeDefined();
+  await page.mouse.move(box.x + town!.x, box.y + town!.y);
   await nextFrames(page);
   const text = (await details(page).innerText()).replace(/\s+/g, " ");
-  expect(text).toContain(`Settlement ${town.name}`);
-  expect(text).toMatch(/Province \S+/);
+  expect(text).toContain(`Settlement ${town!.name}`);
+  expect(text).toMatch(/Province (?!Unnamed)\S+/);
   expect(text).toMatch(/Ruled by \S+/);
   expect(text).toMatch(/People \S+/);
-  if (town.role !== "Ruins") {
-    expect(text).toContain(`Role ${town.role}`);
-    expect(text).toMatch(/Population [\d,]+/);
-  }
-  // 11 px away from a symbol with no other near it the settlement is gone from the panel.
-  const alone = drawn.filter((a) =>
+  expect(text).toContain(`Role ${town!.role}`);
+  expect(text).toMatch(/Population [\d,]+/);
+
+  // The overlay tile under the symbol really has its ink there (the panel and the symbol list
+  // share `symbolsFor`, so the picture is the independent witness).
+  const ink = await page.evaluate(
+    ([x, y]) => (window as unknown as { __palimpsest: Hook }).__palimpsest.symbolInkAt(x!, y!),
+    [town!.x, town!.y] as const,
+  );
+  expect(ink).toBeGreaterThan(5);
+
+  // 11 px away from a symbol with no other drawn within 40 px the settlement is gone.
+  const alone = clear.find((a) =>
     drawn.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 40),
-  )[0];
-  if (alone !== undefined) {
-    await page.mouse.move(box.x + alone.x + 11, box.y + alone.y);
-    await nextFrames(page);
-    if (await details(page).isVisible()) {
-      expect(await details(page).innerText()).not.toContain(alone.name);
-    }
-  }
+  );
+  expect(alone, "a drawn settlement with none near it").toBeDefined();
+  await page.mouse.move(box.x + alone!.x + 11, box.y + alone!.y);
+  await nextFrames(page);
+  await expect(details(page)).toBeVisible();
+  expect(await details(page).innerText()).not.toContain(alone!.name);
+});
+
+test("a fast burst of range input events within one frame applies the latest year once", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-throttle");
+  await nextFrames(page);
+  const before = await hook(page, "yearStateStats");
+  // Fifty input events inside one animation frame, from 399 down to 350.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>("#timeline-range")!;
+          const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+          for (let v = 399; v >= 350; v--) {
+            set.call(input, String(v));
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          done();
+        }),
+      ),
+  );
+  await expect.poll(() => hook(page, "year")).toBe(350);
+  await nextFrames(page);
+  const after = await hook(page, "yearStateStats");
+  // One state built for the one year applied, not fifty.
+  expect(after.misses - before.misses).toBe(1);
+  await expect(yearText(page)).toHaveText("Year 350");
 });
 
 test("the corner of the info panel is clear of names from the start: the first hover loses none", async ({

@@ -13,76 +13,22 @@ import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { worldToScreen, type Camera } from "../map/camera.js";
+import type { Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
-import { TINTS, renderOverlayTile, symbolsFor } from "../map/overlay/render-overlay.js";
+import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
-import { baseScale, tileLevel, tileSizeKm, type TileKey } from "../map/tiles.js";
+import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook } from "../test-hook.js";
+import {
+  countTintPixels,
+  drawnSettlementsOf,
+  fitTiles,
+  symbolInkAt,
+  timeTile,
+} from "../test-hook-tools.js";
 import { Compass } from "./Compass.js";
 import { Timeline } from "./Timeline.js";
 import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
-
-/** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
-function timeTile(draw: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean, key: TileKey) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  const t0 = performance.now();
-  draw(ctx, key);
-  // Reading a pixel back makes the browser finish the drawing, so the time is the real one.
-  ctx.getImageData(0, 0, 1, 1);
-  return performance.now() - t0;
-}
-
-/** The keys of every tile of the level the whole map fits at in this window. */
-function fitTiles(size: { width: number; height: number }): TileKey[] {
-  const box = document.querySelector(".map-canvas")!;
-  const dpr = window.devicePixelRatio || 1;
-  const fit = Math.min(box.clientWidth / size.width, box.clientHeight / size.height);
-  const z = tileLevel(fit, dpr, size);
-  const n = 2 ** z;
-  const km = tileSizeKm(z, size);
-  const keys: TileKey[] = [];
-  for (let ty = 0; ty < Math.min(n, Math.ceil(size.height / km)); ty++) {
-    for (let tx = 0; tx < Math.min(n, Math.ceil(size.width / km)); tx++) keys.push({ z, tx, ty });
-  }
-  return keys;
-}
-
-const TINT_RGB = TINTS.map((t) => t.match(/\d+/g)!.map(Number));
-
-/**
- * How many pixels of one overlay tile are a realm's tint: not transparent enough to be an ink
- * line's soft edge, and the colour of one of the palette's tints (ink, and the paper inside a
- * town's ring, are not).
- */
-function countTintPixels(
-  draw: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean,
-  key: TileKey,
-) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  draw(ctx, key);
-  const { data } = ctx.getImageData(0, 0, 256, 256);
-  let n = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3]! < 40) continue;
-    if (
-      TINT_RGB.some(
-        (c) =>
-          Math.abs(c[0]! - data[i]!) < 14 &&
-          Math.abs(c[1]! - data[i + 1]!) < 14 &&
-          Math.abs(c[2]! - data[i + 2]!) < 14,
-      )
-    )
-      n++;
-  }
-  return n;
-}
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -242,29 +188,10 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
           const draw = latest.current.drawOverlay;
           return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
         },
-        drawnSettlements: () => {
-          const camera = cameraNow.current;
-          const box = document.querySelector(".map-canvas");
-          if (!camera || !box) return [];
-          const dpr = window.devicePixelRatio || 1;
-          const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
-          const level = tileLevel(camera.scale, dpr, size);
-          const { state: now } = latest.current;
-          const symbols = symbolsFor(overlay, world, now, level, baseScale(size) * 2 ** level);
-          const shown: { name: string; role: string; x: number; y: number }[] = [];
-          for (const sym of symbols) {
-            const { sx, sy } = worldToScreen(camera, vp, sym.x, sym.y);
-            if (sx < 0 || sy < 0 || sx > vp.widthCss || sy > vp.heightCss) continue;
-            const name = displayName(world, { kind: "settlement", id: sym.id }, now.year);
-            shown.push({
-              name: sym.kind === "ruin" ? `Ruins of ${name}` : name,
-              role: sym.kind === "ruin" ? "Ruins" : sym.kind[0]!.toUpperCase() + sym.kind.slice(1),
-              x: sx,
-              y: sy,
-            });
-          }
-          return shown;
-        },
+        drawnSettlements: () =>
+          drawnSettlementsOf(cameraNow.current, size, world, overlay, latest.current.state),
+        symbolInkAt: (x, y) =>
+          symbolInkAt(latest.current.drawOverlay, cameraNow.current, size, x, y),
       }),
     [years, world, overlay, size, measure, yearStates],
   );
@@ -302,7 +229,8 @@ export function MapScreen({ world, scene, overlay, onNewWorld }: Props) {
     },
     [readHover],
   );
-  useEffect(readHover, [state, readHover]);
+  // In a layout effect, so a year change never shows a settlement that year has thinned away.
+  useLayoutEffect(readHover, [state, readHover]);
 
   const bar = scale === null ? null : scaleBar(scale);
   const figures = cellFigures(world.geography, hover.cell);

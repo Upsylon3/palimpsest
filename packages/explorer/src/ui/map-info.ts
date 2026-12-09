@@ -133,6 +133,18 @@ export function settlementNear(
 }
 
 /**
+ * The name of a province as it stood in `year`: its name once the record's `coinedYear` has come
+ * (a province is named when a people settles it), else null, so nothing shows a name before it
+ * exists. A province the world never named gives null too.
+ */
+export function provinceNameAt(world: World, province: number, year: number): string | null {
+  const nameId = world.society.features.province[province] ?? -1;
+  const record = nameId >= 0 ? world.society.names[nameId] : undefined;
+  if (record === undefined || record.coinedYear > year) return null;
+  return displayName(world, { kind: "province", id: province }, year);
+}
+
+/**
  * What the hover panel adds about a cell in the year of `state`: its province, who rules it ("No
  * realm" before a realm takes it, "Uninhabited" where no people lives), the people living there,
  * and the settlement under the pointer (`settlement`, an id or -1): its name, role and population,
@@ -148,7 +160,7 @@ export function hoverRows(
   const rows: Array<[string, string]> = [];
   const province = cell >= 0 ? (world.provinces.provinceOf[cell] ?? -1) : -1;
   if (province >= 0) {
-    rows.push(["Province", displayName(world, { kind: "province", id: province }, state.year)]);
+    rows.push(["Province", provinceNameAt(world, province, state.year) ?? "Unnamed"]);
     const people = state.provincePeople[province]!;
     const owner = state.provinceOwner[province]!;
     if (owner >= 0 && state.realmAlive[owner] === 1) {

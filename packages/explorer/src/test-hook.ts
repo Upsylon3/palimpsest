@@ -34,6 +34,11 @@ export interface TestHook {
    * place in CSS px from the map's top-left corner.
    */
   drawnSettlements(): { name: string; role: string; x: number; y: number }[];
+  /**
+   * How many pixels of ink the overlay's own tile has within 6 CSS px of a point of the map (CSS px
+   * from its top-left corner), drawn afresh: a symbol drawn there leaves some, open ground none.
+   */
+  symbolInkAt(x: number, y: number): number;
   /** How the year-state memo has done so far: lookups it answered, years it built and years held. */
   yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */

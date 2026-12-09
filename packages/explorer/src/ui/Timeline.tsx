@@ -54,6 +54,7 @@ export function Timeline({ years, year, onYear }: TimelineProps) {
   useEffect(
     () => () => {
       if (frame.current !== 0) cancelAnimationFrame(frame.current);
+      frame.current = 0;
     },
     [],
   );

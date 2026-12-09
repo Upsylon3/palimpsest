@@ -1,0 +1,144 @@
+/**
+ * The measuring and probing behind the test hook (`test-hook.ts`): none of it is part of any
+ * screen, and it is reached only through the hook, which the production build drops.
+ */
+import { displayName, type World, type YearState } from "@palimpsest/core";
+import { screenToWorld, worldToScreen, type Camera } from "./map/camera.js";
+import type { OverlayScene } from "./map/overlay/overlay-scene.js";
+import { TINTS, symbolsFor } from "./map/overlay/render-overlay.js";
+import { baseScale, tileLevel, tileSizeKm, TILE_SIZE, type TileKey } from "./map/tiles.js";
+
+type Draw = (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
+type Size = { width: number; height: number };
+
+/** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
+export function timeTile(draw: Draw, key: TileKey): number {
+  const canvas = document.createElement("canvas");
+  canvas.width = TILE_SIZE;
+  canvas.height = TILE_SIZE;
+  const ctx = canvas.getContext("2d")!;
+  const t0 = performance.now();
+  draw(ctx, key);
+  // Reading a pixel back makes the browser finish the drawing, so the time is the real one.
+  ctx.getImageData(0, 0, 1, 1);
+  return performance.now() - t0;
+}
+
+/** The keys of every tile of the level the whole map fits at in this window. */
+export function fitTiles(size: Size): TileKey[] {
+  const box = document.querySelector(".map-canvas")!;
+  const dpr = window.devicePixelRatio || 1;
+  const fit = Math.min(box.clientWidth / size.width, box.clientHeight / size.height);
+  const z = tileLevel(fit, dpr, size);
+  const n = 2 ** z;
+  const km = tileSizeKm(z, size);
+  const keys: TileKey[] = [];
+  for (let ty = 0; ty < Math.min(n, Math.ceil(size.height / km)); ty++) {
+    for (let tx = 0; tx < Math.min(n, Math.ceil(size.width / km)); tx++) keys.push({ z, tx, ty });
+  }
+  return keys;
+}
+
+const TINT_RGB = TINTS.map((t) => t.match(/\d+/g)!.map(Number));
+
+function scratch(draw: Draw, key: TileKey): Uint8ClampedArray {
+  const canvas = document.createElement("canvas");
+  canvas.width = TILE_SIZE;
+  canvas.height = TILE_SIZE;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  draw(ctx, key);
+  return ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
+}
+
+/**
+ * How many pixels of one overlay tile are a realm's tint: not transparent enough to be an ink
+ * line's soft edge, and the colour of one of the palette's tints (ink, and the paper inside a
+ * town's ring, are not).
+ */
+export function countTintPixels(draw: Draw, key: TileKey): number {
+  const data = scratch(draw, key);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3]! < 40) continue;
+    const near = TINT_RGB.some(
+      (c) =>
+        Math.abs(c[0]! - data[i]!) < 14 &&
+        Math.abs(c[1]! - data[i + 1]!) < 14 &&
+        Math.abs(c[2]! - data[i + 2]!) < 14,
+    );
+    if (near) n++;
+  }
+  return n;
+}
+
+/** The symbols drawn at the camera's zoom and year that lie in the window, as the hook reports them. */
+export function drawnSettlementsOf(
+  camera: Camera | null,
+  size: Size,
+  world: World,
+  overlay: OverlayScene,
+  state: YearState,
+): { name: string; role: string; x: number; y: number }[] {
+  const box = document.querySelector(".map-canvas");
+  if (!camera || !box) return [];
+  const dpr = window.devicePixelRatio || 1;
+  const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
+  const level = tileLevel(camera.scale, dpr, size);
+  const symbols = symbolsFor(overlay, world, state, level, baseScale(size) * 2 ** level);
+  const shown: { name: string; role: string; x: number; y: number }[] = [];
+  for (const sym of symbols) {
+    const { sx, sy } = worldToScreen(camera, vp, sym.x, sym.y);
+    if (sx < 0 || sy < 0 || sx > vp.widthCss || sy > vp.heightCss) continue;
+    const name = displayName(world, { kind: "settlement", id: sym.id }, state.year);
+    shown.push({
+      name: sym.kind === "ruin" ? `Ruins of ${name}` : name,
+      role: sym.kind === "ruin" ? "Ruins" : sym.kind[0]!.toUpperCase() + sym.kind.slice(1),
+      x: sx,
+      y: sy,
+    });
+  }
+  return shown;
+}
+
+/**
+ * The ink in the overlay's own tile within 6 CSS px of a point of the window: the tile that holds
+ * the point is drawn afresh and the dark opaque pixels round the point's place in it are counted.
+ */
+export function symbolInkAt(
+  draw: Draw,
+  camera: Camera | null,
+  size: Size,
+  x: number,
+  y: number,
+): number {
+  const box = document.querySelector(".map-canvas");
+  if (!camera || !box) return 0;
+  const dpr = window.devicePixelRatio || 1;
+  const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
+  const km = screenToWorld(camera, vp, x, y);
+  const z = tileLevel(camera.scale, dpr, size);
+  const tileKm = tileSizeKm(z, size);
+  const key = { z, tx: Math.floor(km.x / tileKm), ty: Math.floor(km.y / tileKm) };
+  const pxPerKm = baseScale(size) * 2 ** z;
+  const cx = (km.x - key.tx * tileKm) * pxPerKm;
+  const cy = (km.y - key.ty * tileKm) * pxPerKm;
+  // Tile px per CSS px is the level's px per km over the camera's CSS px per km.
+  const reach = (6 * pxPerKm) / camera.scale;
+  const data = scratch(draw, key);
+  let ink = 0;
+  for (
+    let py = Math.max(0, Math.floor(cy - reach));
+    py <= Math.min(TILE_SIZE - 1, cy + reach);
+    py++
+  ) {
+    for (
+      let px = Math.max(0, Math.floor(cx - reach));
+      px <= Math.min(TILE_SIZE - 1, cx + reach);
+      px++
+    ) {
+      const i = 4 * (py * TILE_SIZE + px);
+      if (data[i + 3]! > 150 && data[i]! < 110 && data[i + 1]! < 100) ink++;
+    }
+  }
+  return ink;
+}

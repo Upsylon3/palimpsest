@@ -1,7 +1,13 @@
 import { generateWorld, stateAt, type World } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createYearStates } from "../src/state/year-state.js";
-import { HOVER_ROWS_MAX, cellFigures, hoverRows, settlementNear } from "../src/ui/map-info.js";
+import {
+  HOVER_ROWS_MAX,
+  cellFigures,
+  hoverRows,
+  provinceNameAt,
+  settlementNear,
+} from "../src/ui/map-info.js";
 import { baseScale } from "../src/map/tiles.js";
 import { chooseSymbols } from "../src/map/overlay/symbols.js";
 import { buildOverlayScene, type OverlayScene } from "../src/map/overlay/overlay-scene.js";
@@ -74,7 +80,7 @@ describe("the hover panel's history rows", () => {
       const p = provinceOf[cell]!;
       if (p < 0) continue;
       const rows = rowsOf(hoverRows(world, dawn, cell, -1));
-      expect(rows["Province"]).toBeTruthy();
+      expect(rows["Province"]).toBe(provinceNameAt(world, p, 0) ?? "Unnamed");
       if (dawn.provincePeople[p]! >= 0) {
         seenPeople = true;
         expect(rows["Ruled by"]).toBe("No realm");
@@ -111,15 +117,6 @@ describe("the hover panel's history rows", () => {
     expect(rows["Role"]).toMatch(/^(Village|Town|City)$/);
     expect(rows["Population"]).toMatch(/^[\d,]+$/);
 
-    const ruin = h.settlements.find((s) => s.abandoned >= 0);
-    if (ruin !== undefined) {
-      const after = stateAt(h, h.years);
-      const r = rowsOf(hoverRows(world, after, ruin.cell, ruin.id));
-      if (after.settlementAlive[ruin.id] !== 1) {
-        expect(r["Settlement"]).toBe(`Ruins of ${world.society.names[ruin.nameId]!.text}`);
-        expect(r["Role"]).toBeUndefined();
-      }
-    }
     // Before it was founded nothing is said of it.
     const young = h.settlements.find((s) => s.founded > 0)!;
     const before = stateAt(h, young.founded - 1);
@@ -148,11 +145,10 @@ describe("the hover panel's history rows", () => {
     const village = alive.find(
       (s) => present.settlementRole[s.id] === 0 && !present.realmCapital.includes(s.id),
     );
-    if (village !== undefined) {
-      const vx = overlay.settlementXY[2 * village.id]!;
-      const vy = overlay.settlementXY[2 * village.id + 1]!;
-      expect(settlementNear(world, overlay, present, 0, 0.1, vx, vy)).not.toBe(village.id);
-    }
+    expect(village, "this world has a village that is not a seat").toBeDefined();
+    const vx = overlay.settlementXY[2 * village!.id]!;
+    const vy = overlay.settlementXY[2 * village!.id + 1]!;
+    expect(settlementNear(world, overlay, present, 0, 0.1, vx, vy)).not.toBe(village!.id);
     // At a deep level, standing on a drawn symbol finds it; 11 px away finds nothing there.
     expect(settlementNear(world, overlay, present, level, scale, x, y)).toBe(target.id);
     // Nothing else is drawn within 24 tile px of it, so 9.9 CSS px off still finds it, 10.5 does not.
@@ -162,6 +158,48 @@ describe("the hover panel's history rows", () => {
     expect(settlementNear(world, overlay, present, level, scale, x + 10.5 / scale, y)).not.toBe(
       target.id,
     );
+  });
+
+  it("names a province only once its name is coined: Unnamed before, its name after", () => {
+    const h = world.society.history;
+    const dawn = stateAt(h, 0);
+    const names = world.society.names;
+    const features = world.society.features.province;
+    const late = world.provinces.provinces.find(
+      (p) => dawn.provincePeople[p.id]! < 0 && names[features[p.id]!]!.coinedYear > 0,
+    );
+    expect(late, "a province nobody lives in at the dawn and named later").toBeDefined();
+    const finalName = names[features[late!.id]!]!.text;
+    expect(provinceNameAt(world, late!.id, 0)).toBeNull();
+    const rows = rowsOf(hoverRows(world, dawn, late!.cells[0]!, -1));
+    expect(rows["Province"]).toBe("Unnamed");
+    expect(Object.values(rows)).not.toContain(finalName);
+    // The year it is coined and after, the name shows.
+    const coined = names[features[late!.id]!]!.coinedYear;
+    expect(provinceNameAt(world, late!.id, coined - 1)).toBeNull();
+    expect(provinceNameAt(world, late!.id, coined)).toBe(finalName);
+    // A cradle is settled and named at the dawn.
+    const cradle = world.provinces.provinces.find((p) => dawn.provincePeople[p.id]! >= 0);
+    expect(cradle, "a cradle at the dawn").toBeDefined();
+    expect(names[features[cradle!.id]!]!.coinedYear).toBe(0);
+    expect(rowsOf(hoverRows(world, dawn, cradle!.cells[0]!, -1))["Province"]).toBe(
+      names[features[cradle!.id]!]!.text,
+    );
+  });
+
+  it("keeps a sea cell beside a settlement inside the reserved rows", () => {
+    const h = world.society.history;
+    const present = stateAt(h, h.years);
+    const alive = h.settlements.find((s) => present.settlementAlive[s.id] === 1)!;
+    const sea = world.provinces.provinceOf.findIndex(
+      (p, cell) => p < 0 && cellFigures(world.geography, cell)?.title === "Sea",
+    );
+    expect(sea).toBeGreaterThanOrEqual(0);
+    const rows = rowsOf(hoverRows(world, present, sea, alive.id));
+    expect(Object.keys(rows)).toEqual(["Settlement", "Role", "Population"]);
+    expect(
+      cellFigures(world.geography, sea)!.rows.length + Object.keys(rows).length,
+    ).toBeLessThanOrEqual(HOVER_ROWS_MAX);
   });
 
   it("never has more rows than the panel's reserved corner holds", () => {
@@ -208,5 +246,26 @@ describe("stateAt on a standard world", () => {
     expect(at.stats.misses).toBe(h.years + 1);
     expect(at.stats.size).toBe(8);
     expect(at.stats.hits).toBe(8);
+  });
+});
+
+describe("ruins on a standard world", () => {
+  it('shows only "Ruins of X" for a settlement abandoned by the viewed year', () => {
+    const world = generateWorld({ seed: "palimpsest", size: "standard" });
+    const h = world.society.history;
+    const present = stateAt(h, h.years);
+    const ruin = h.settlements.find(
+      (s) => s.abandoned >= 0 && s.abandoned <= h.years && present.settlementAlive[s.id] !== 1,
+    );
+    expect(ruin, "a settlement abandoned by the present").toBeDefined();
+    const rows = Object.fromEntries(hoverRows(world, present, ruin!.cell, ruin!.id));
+    expect(rows["Settlement"]).toBe(`Ruins of ${world.society.names[ruin!.nameId]!.text}`);
+    expect(rows["Role"]).toBeUndefined();
+    expect(rows["Population"]).toBeUndefined();
+    // Before it was abandoned it stands.
+    const before = stateAt(h, ruin!.abandoned - 1);
+    expect(before.settlementAlive[ruin!.id]).toBe(1);
+    const standing = Object.fromEntries(hoverRows(world, before, ruin!.cell, ruin!.id));
+    expect(standing["Role"]).toMatch(/^(Village|Town|City)$/);
   });
 });
