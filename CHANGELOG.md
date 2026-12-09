@@ -30,6 +30,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Changed
 
+- Settlement names repeat their first syllable far less: a site now allows the heads of every feature it has (a river also stream, brook and falls; a coast also shore and tide; wetland marsh and fen; a lake or its shore spring and pool), a people takes the head it has used least, and "new" is used only once every head is used, with a chance of 0.25. On the standard `palimpsest` and `a` worlds no head is more than 10 % of a people's names (it was 35 and 45 %) and the most common first syllable of a people fell from 47 and 32 % to 18 and 19 %; "new" is still about 11 and 14 % of the names (target 6 %, see `docs/CALIBRATION.md`). Worlds change for the same seed, within the unreleased 0.2.0, and its golden digest was re-pinned.
 - The generator version is 0.2.0: worlds differ from 0.1.0 for the same seed, because the world digest now covers the land, the provinces and the society and the history adds a society to every world; the geography is unchanged (`geographyDigest` keeps its value for every seed). The golden digest of tiny `palimpsest-golden` is pinned for 0.2.0.
 - The test suite runs the core tests on at most 6 workers, so the standard-world tests no longer time out when the whole suite runs on a many-core machine (`docs/PERFORMANCE.md`).
 

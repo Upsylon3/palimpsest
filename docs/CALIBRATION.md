@@ -92,6 +92,21 @@ Other standard seeds at their default length: `perf-1` 1 610 settlements, 81 % s
 
 Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world at 1 044 settlements, and the front moved about one province per 300 years (29 % and 76 % settled). Steps tried: growth 0.012 with the old thresholds gave 49 % and 94 %; growth 0.016 with the threshold at 0.5 K gave 72 % and 99 %; 0.016 with 0.4 K gave 82 % and 100 % and was kept (the colonist share stayed at 15 %). The margin on `palimpsest` is thin (81 %).
 
+### Settlement names
+
+The head of a settlement name is the concept it ends with in English order ("green _river_"). Language word order often puts the head first, so a head used too often showed on the map as a row of names with the same first syllable. Before, each kind of site offered two or three heads (river: ford, bridge, river; coast: harbour, bay) and the head was drawn at random from the features of the site. Now the site allows the heads of every feature, a people takes the one it has used least, and "new" needs every head used and a 0.25 chance (see ARCHITECTURE.md). Measured on standard worlds at 1 500 years, over each people's own settlement names (`packages/core/test/history/slow.test.ts`, `HISTORY_SLOW=1`), with the share of a people's names starting with the same first three letters as the symptom:
+
+| Figure                                                                 | Wanted  | `palimpsest` before | after        | `a` before     | after        |
+| ---------------------------------------------------------------------- | ------- | ------------------- | ------------ | -------------- | ------------ |
+| Settlement names                                                       |         | 1 454               | 1 461        | 1 266          | 1 263        |
+| Peoples with at least 20 settlements                                   |         | 7                   | 7            | 8              | 7            |
+| Largest share of one head in a people's names (those peoples)          | <= 30 % | 35.0 % (field)      | 9.5 %        | 44.7 % (field) | 6.5 %        |
+| Names with "new" as the modifier                                       | <= 6 %  | 11.1 % (162)        | 10.7 % (156) | 14.8 % (187)   | 14.4 % (182) |
+| Largest share of one first syllable in a people's names (same peoples) |         | 46.7 %              | 17.6 %       | 31.6 %         | 19.4 %       |
+| Mean share of that first syllable, weighted by settlements             |         | 18.0 %              | 8.3 %        | 17.3 %         | 12.9 %       |
+
+The head target holds on both seeds and the first syllable repeats about half as often. The "new" target of 6 % is missed on both: with a people that uses the least-used head, every head of a site is used after the first few dozen names, so the rule "new when every head is used, with probability 0.25" lets "new" through for 40 to 60 % of the sites. Probability 0.1 would give 5.7 % and 7.1 % (measured, not adopted: the brief fixes 0.25). The variety test (names found in more than one world) is unchanged and passes. The settlement count moved by a few names (1 454 to 1 461, 1 266 to 1 263) because names draw from the settlements stream; the generator stays 0.2.0 (unreleased) and its golden digest was re-pinned.
+
 ## History: people splits
 
 The rules of `packages/core/src/history/splits.ts`. The thresholds are estimates from the plan; only `SPLIT_KM` was tuned (below).

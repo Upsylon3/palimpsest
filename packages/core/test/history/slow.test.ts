@@ -5,6 +5,7 @@ import { describeEvent, describePlain } from "../../src/text/describe";
 import { displayName, glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
 import { generateWorld } from "../../src/world/generate";
+import { nameStats } from "./name-stats";
 
 // Opt in with HISTORY_SLOW=1: each seed generates a standard world with 1500 years of history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
@@ -264,6 +265,28 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a", "det-
         byPeace.set(key, (byPeace.get(key) ?? 0) + 1);
       }
       for (const n of byPeace.values()) expect(n).toBeLessThanOrEqual(2);
+    });
+  },
+);
+
+// Settlement names (R68): the heads and the "new" modifier are spread, measured on each people's own names.
+describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
+  "settlement names on standard %s",
+  (seed) => {
+    let stats: ReturnType<typeof nameStats>;
+    beforeAll(() => {
+      stats = nameStats(generateWorld({ seed, size: "standard" }));
+    }, 300_000);
+
+    it("keeps any head concept at 30 % or less of a people's names, for peoples with 20 settlements", () => {
+      const big = stats.peoples.filter((p) => p.settlements >= 20);
+      expect(big.length).toBeGreaterThan(0);
+      for (const p of big) {
+        expect(p.topHeadShare, `people ${p.people}: ${p.topHead}`).toBeLessThanOrEqual(0.3);
+      }
+    });
+    it('uses "new" as the modifier of at most 6 % of the names', () => {
+      expect(stats.newCount / stats.names).toBeLessThanOrEqual(0.06);
     });
   },
 );

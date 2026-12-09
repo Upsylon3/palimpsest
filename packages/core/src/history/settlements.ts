@@ -1,3 +1,4 @@
+import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -37,6 +38,12 @@ export const HARBOUR_MERCANTILE = 0.6;
 export const FERTILE_NAME = 0.6;
 /** A cell this far (m) above the mean of its land neighbours is a hill. */
 const HILL_RISE = 50;
+/** A river cell falling this far (m) to the cell it drains into has falls (about the steepest tenth). */
+const FALLS_DROP = 300;
+/** Chance of "new" as the modifier when every head the site allows is already used by the people. */
+export const NEW_CHANCE = 0.25;
+/** Chance of the site's own adjective (high on a hill, green on fertile land) as the first modifier. */
+const SITE_ADJECTIVE_CHANCE = 0.2;
 
 /**
  * Where the living settlements and the ruins are, one object per simulation run: `generateWorld`
@@ -55,8 +62,8 @@ export interface SettlementIndex {
   ruined: Int32Array;
   /** Per province, its living settlements, ascending by id (oldest first). */
   living: number[][];
-  /** Per people, the head concepts its settlement names already use. */
-  heads: Map<number, Set<string>>;
+  /** Per people, how many of its settlement names use each head concept. */
+  heads: Map<number, Map<string, number>>;
   /** The peoples that have had a city: the next one is not their first. */
   cities: Set<number>;
 }
@@ -103,8 +110,8 @@ function isOccupied(ctx: SimContext, index: SettlementIndex, cell: number): bool
 function noteHead(index: SettlementIndex, people: number, head: string | undefined): void {
   if (head === undefined) return;
   let heads = index.heads.get(people);
-  if (heads === undefined) index.heads.set(people, (heads = new Set()));
-  heads.add(head);
+  if (heads === undefined) index.heads.set(people, (heads = new Map()));
+  heads.set(head, (heads.get(head) ?? 0) + 1);
 }
 
 /** True when a living settlement stands on `cell` or on a cell next to it (`EXCLUSION_STEPS` = 1). */
@@ -162,7 +169,10 @@ const GENERIC_HEADS = ["stead", "hold", "home", "village"];
 
 interface SiteTraits {
   river: boolean;
+  falls: boolean;
   coast: boolean;
+  wet: boolean;
+  lake: boolean;
   hill: boolean;
   forest: boolean;
   fertile: boolean;
@@ -172,6 +182,7 @@ function siteTraits(ctx: SimContext, cell: number): SiteTraits {
   const g = ctx.world.geography;
   const mesh = g.mesh;
   let coast = false;
+  let lake = false;
   let landNeighbours = 0;
   let landElevation = 0;
   for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
@@ -180,26 +191,33 @@ function siteTraits(ctx: SimContext, cell: number): SiteTraits {
       landNeighbours++;
       landElevation += g.elevation[nb]!;
     } else if (g.elevation[nb]! < 0) coast = true;
+    if (g.hydrology.lakeOf[nb]! >= 0) lake = true;
   }
+  const river = g.hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE;
+  const downhill = g.hydrology.downhill[cell]!;
   return {
-    river: g.hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE,
+    river,
+    falls: river && downhill >= 0 && g.elevation[cell]! - g.elevation[downhill]! >= FALLS_DROP,
     coast,
+    wet: g.biome[cell] === Biome.Wetland,
+    lake,
     hill: landNeighbours > 0 && g.elevation[cell]! - landElevation / landNeighbours >= HILL_RISE,
     forest: isForest(g.biome[cell]!),
     fertile: ctx.world.land.fertility[cell]! >= FERTILE_NAME,
   };
 }
 
-const isNoun = (id: string): boolean => id !== "high" && id !== "green";
-
 /**
  * Three alternative `[modifier, head]` tuples for a settlement at `cell`, for `coinName` to try
- * in order. The site picks the concepts: a river gives ford, bridge or river; a coast harbour or
- * bay; a hill hill or high; a forest wood or oak; fertile land field or green. One feature is
- * drawn from those the site has, then one of its concepts; an adjective there (high, green)
- * takes a noun from the other features, or from a generic list, as its head. The modifier is
- * "new" when the people already has a settlement name with the same head, else a colour or
- * quality adjective; the other two tuples use other adjectives.
+ * in order. The site allows the heads of every feature it has: a river ford, bridge, river,
+ * stream or brook (and falls where it drops steeply); a coast harbour, bay, shore or tide;
+ * wetland marsh or fen; a lake or its shore spring or pool; a hill hill; a forest wood or oak;
+ * fertile land field; a site with none of these stead, hold, home or village, which also join
+ * the pool of a site whose own heads are all used more than one of them. The head is the one the
+ * people has used least, ties broken by the stream. The modifier is "new" only when that head is
+ * already used (so every head the site allows is) and then with probability 0.25; otherwise
+ * it is the site's own adjective (high on a hill, green on fertile land) a fifth of the time, or a
+ * colour or quality adjective; the other two tuples use other adjectives.
  */
 function settlementTuples(
   ctx: SimContext,
@@ -209,23 +227,32 @@ function settlementTuples(
   rng: Prng,
 ): string[][] {
   const t = siteTraits(ctx, cell);
-  const groups: string[][] = [];
-  if (t.river) groups.push(["ford", "bridge", "river"]);
-  if (t.coast) groups.push(["harbour", "bay"]);
-  if (t.hill) groups.push(["hill", "high"]);
-  if (t.forest) groups.push(["wood", "oak"]);
-  if (t.fertile) groups.push(["field", "green"]);
-  const group = groups.length === 0 ? GENERIC_HEADS : rng.pick(groups);
-  const pick = rng.pick(group);
+  const siteHeads: string[] = [];
+  if (t.river) siteHeads.push("ford", "bridge", "river", "stream", "brook");
+  if (t.falls) siteHeads.push("falls");
+  if (t.coast) siteHeads.push("harbour", "bay", "shore", "tide");
+  if (t.wet) siteHeads.push("marsh", "fen");
+  if (t.lake) siteHeads.push("spring", "pool");
+  if (t.hill) siteHeads.push("hill");
+  if (t.forest) siteHeads.push("wood", "oak");
+  if (t.fertile) siteHeads.push("field");
+  const siteAdjectives: string[] = [];
+  if (t.hill) siteAdjectives.push("high");
+  if (t.fertile) siteAdjectives.push("green");
 
-  let head = pick;
+  const used = index.heads.get(people);
+  const count = (head: string): number => used?.get(head) ?? 0;
+  const least = (heads: readonly string[]): number => Math.min(...heads.map(count));
+  let pool = siteHeads;
+  if (pool.length === 0) pool = GENERIC_HEADS;
+  else if (least(pool) > least(GENERIC_HEADS)) pool = [...pool, ...GENERIC_HEADS];
+  const lowest = least(pool);
+  const head = rng.pick(pool.filter((h) => count(h) === lowest));
+
   let modifier: string | undefined;
-  if (!isNoun(pick)) {
-    modifier = pick;
-    const nouns = groups.flat().filter(isNoun);
-    head = rng.pick(nouns.length > 0 ? nouns : GENERIC_HEADS);
-  }
-  if (modifier === undefined && index.heads.get(people)?.has(head)) modifier = "new";
+  if (lowest > 0 && rng.chance(NEW_CHANCE)) modifier = "new";
+  else if (siteAdjectives.length > 0 && rng.chance(SITE_ADJECTIVE_CHANCE))
+    modifier = rng.pick(siteAdjectives);
 
   const mods: string[] = modifier === undefined ? [] : [modifier];
   while (mods.length < 3) {
