@@ -147,6 +147,32 @@ describe("naming the features on settling", () => {
     }
   });
 
+  it("names a sea beside a settled province, and only a sea", () => {
+    let named = 0;
+    for (const world of worlds) {
+      const g = world.geography;
+      const mesh = g.mesh;
+      const settled = settledProvinces(world);
+      for (const body of g.waterBodies) {
+        if (body.kind === "lake") continue;
+        let beside = false;
+        for (let c = 0; c < mesh.cellCount && !beside; c++) {
+          if (g.waterBodyOf[c] !== body.id) continue;
+          for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+            if (settled.has(world.provinces.provinceOf[mesh.neighborList[k]!]!)) beside = true;
+          }
+        }
+        const id = world.society.features.waterBody[body.id]!;
+        if (beside) {
+          expect(id, `water body ${body.id}`).toBeGreaterThanOrEqual(0);
+          expect(world.society.names[id]!.kind).toBe("sea");
+          named++;
+        } else expect(id).toBe(-1);
+      }
+    }
+    expect(named).toBeGreaterThan(0);
+  });
+
   it("is a no-op for a province whose features already have names", () => {
     const world = worlds[0]!;
     const ctx = contextFor(world, 400);

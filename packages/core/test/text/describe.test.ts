@@ -106,7 +106,12 @@ function participants(e: HistoryEvent): EntityRef[] {
 }
 
 /** A tiny world whose history is replaced by one hand-made event of every type (and a few more). */
-function fixture(base: World): { world: World; byType: Record<EventType, HistoryEvent> } {
+function fixture(base: World): {
+  world: World;
+  byType: Record<EventType, HistoryEvent>;
+  /** A peace whose other realm was already gone: one realm only. */
+  lonePeace: HistoryEvent;
+} {
   const f = base.society.features.province;
   const named = [...f].map((n, i) => (n >= 0 ? i : -1)).filter((i) => i >= 0);
   expect(named.length).toBeGreaterThanOrEqual(2);
@@ -355,10 +360,19 @@ function fixture(base: World): { world: World; byType: Record<EventType, History
     effects: [{ kind: "realm-alive", realm: 0, alive: false }],
   });
 
+  const lonePeace = add(300, "peace", {
+    province: p2,
+    realms: [1],
+    peoples: [1],
+    wars: [0],
+    causes: [{ kind: "event", event: events.length - 1 }],
+    effects: [{ kind: "war-active", war: 0, active: false }],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
   const history = { ...base.society.history, events, realms, settlements, wars };
-  return { world: { ...base, society: { ...base.society, history } }, byType };
+  return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
 
 describe("displayName", () => {
@@ -549,6 +563,67 @@ describe("describeEvent", () => {
       }
     }
     expect(checked).toBeGreaterThan(50);
+  });
+
+  it("reads a peace with one realm as a realm left alone, and one with two as realms", () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    const rival = displayName(world, { kind: "realm", id: 1 }, 300);
+    for (let id = 0; id < 12; id++) {
+      const lone = describePlain(world, { ...lonePeace, id });
+      expect(lone).not.toMatch(/realms of|laid down their arms/);
+      expect(lone).toMatch(/had no rival left|left alone/);
+      expect(lone).toContain(`the ${rival}`);
+      expect(lone).not.toContain("(also named");
+      const pair = describePlain(world, { ...byType.peace, id });
+      expect(pair).toMatch(/realms of/);
+    }
+    // The cause is the fall that ended the war.
+    expect(textOf(describeCause(world, lonePeace.causes[0]!, 300))).toContain("fall of a realm");
+  });
+
+  it("takes a realm's people from the record, never from the order of the event's peoples", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const swapped = { ...byType.battle, peoples: [1, 0] };
+    const checkEvent = (w: World, e: HistoryEvent): number => {
+      let n = 0;
+      for (let id = 0; id < 4; id++) {
+        const sentence = describeEvent(w, { ...e, id: e.id + id * 1000 });
+        sentence.forEach((part, i) => {
+          if (typeof part === "string" || part.ref.kind !== "realm") return;
+          const next = sentence[i + 1];
+          if (
+            typeof next !== "string" ||
+            !/^(, a realm of the |, the realm of the | of the )$/.test(next)
+          )
+            return;
+          const people = sentence[i + 2];
+          expect(typeof people === "string" ? null : people!.ref.kind).toBe("people");
+          const linked = typeof people === "string" ? -1 : people!.ref.id;
+          expect(linked, describePlain(w, e)).toBe(w.society.history.realms[part.ref.id]!.people);
+          n++;
+        });
+      }
+      return n;
+    };
+    expect(checkEvent(world, swapped)).toBeGreaterThan(0);
+    let phrases = 0;
+    for (const w of worlds) for (const e of w.society.history.events) phrases += checkEvent(w, e);
+    for (const e of Object.values(byType)) phrases += checkEvent(world, e);
+    expect(phrases).toBeGreaterThan(50);
+  });
+
+  it("never needs the '(also named' safeguard on a real world or the fixture", () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    for (const e of [...Object.values(byType), lonePeace]) {
+      for (let id = 0; id < 12; id++) {
+        expect(describePlain(world, { ...e, id })).not.toContain("(also named");
+      }
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        expect(describePlain(w, e), e.type).not.toContain("(also named");
+      }
+    }
   });
 
   it("names every participant in the plain sentence", () => {

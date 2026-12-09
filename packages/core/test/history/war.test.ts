@@ -488,7 +488,10 @@ describe("wars on five tiny seeds with a raised chance", () => {
 
 describe("a realm that dies mid-war", () => {
   /** Runs a world in which, in the first year after `from` with a war on, the defender is wiped out. */
-  function runWithDeath(base: World): { ctx: SimContext; killed: { war: number; year: number } } {
+  function runWithDeath(
+    base: World,
+    skipFall = false,
+  ): { ctx: SimContext; killed: { war: number; year: number } } {
     const killed = { war: -1, year: -1 };
     const assassin: HistorySystem = {
       name: "assassin",
@@ -523,7 +526,9 @@ describe("a realm that dies mid-war", () => {
           effects: taken.map((province) => ({ kind: "owner" as const, province, realm: -1 })),
           notable: true,
         });
-        endRealm(ctx, gone, year, event);
+        // `skipFall` kills the realm without its realm-fell event, which the war system must refuse.
+        if (skipFall) ctx.state.realmAlive[gone] = 0;
+        else endRealm(ctx, gone, year, event);
         killed.war = war.id;
         killed.year = year;
       },
@@ -573,6 +578,19 @@ describe("a realm that dies mid-war", () => {
       }
     }
     expect(tried).toBeGreaterThan(0);
+  });
+
+  it("makes the war system throw a clear error instead of citing a bad cause", () => {
+    let thrown = 0;
+    for (const base of bases) {
+      try {
+        runWithDeath(base, true);
+      } catch (e) {
+        expect((e as Error).message).toMatch(/is dead but has no realm-fell event/);
+        thrown++;
+      }
+    }
+    expect(thrown).toBeGreaterThan(0);
   });
 });
 

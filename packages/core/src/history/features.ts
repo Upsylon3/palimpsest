@@ -58,6 +58,8 @@ interface Touching {
 interface Index {
   /** River ids (qualifying ones only) per cell. */
   riverAt: Map<number, number[]>;
+  /** Ids of the lakes that are named. */
+  namedLakes: Set<number>;
   /** The result per province, filled in on first use. */
   byProvince: (Touching | undefined)[];
 }
@@ -79,6 +81,7 @@ function indexOf(world: SimContext["world"]): Index {
     }
     index = {
       riverAt,
+      namedLakes: new Set(namedLakeIds(world)),
       byProvince: new Array<Touching | undefined>(world.provinces.provinces.length),
     };
     indexes.set(world.provinces, index);
@@ -98,14 +101,13 @@ function touching(world: SimContext["world"], province: number): Touching {
   const seas = new Set<number>();
   const lakes = new Set<number>();
   const rivers = new Set<number>();
-  const namedLake = new Set(namedLakeIds(world));
   for (const c of p.cells) {
     for (const r of index.riverAt.get(c) ?? []) rivers.add(r);
     for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
       const nb = mesh.neighborList[k]!;
       const lake = g.hydrology.lakeOf[nb]!;
       if (lake >= 0) {
-        if (namedLake.has(lake)) lakes.add(lake);
+        if (index.namedLakes.has(lake)) lakes.add(lake);
         continue;
       }
       const water = g.waterBodyOf[nb]!;

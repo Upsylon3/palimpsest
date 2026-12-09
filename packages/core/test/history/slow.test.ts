@@ -215,6 +215,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
       for (const e of world.society.history.events) {
         const text = describePlain(world, e);
         expect(text).toMatch(/^[A-Z].*\.$/);
+        expect(text).not.toContain("(also named");
         names.add(displayName(world, { kind: "world", id: 0 }, e.year));
       }
       expect(names.size).toBe(1);

@@ -50,7 +50,10 @@ export const FORM_NOUNS: readonly string[] = ["chiefdom", "kingdom", "empire", "
 
 type Timeline = { year: number; form: GovernmentForm }[];
 
-/** Per history, the government of each realm over time, read once from the effects of its events. */
+/**
+ * Per history, the government of each realm over time, read once from the effects of its events.
+ * It assumes a finished history: `displayName` is never called while the log is still growing.
+ */
 const governments = new WeakMap<History, Map<number, Timeline>>();
 
 function timelines(history: History): Map<number, Timeline> {
