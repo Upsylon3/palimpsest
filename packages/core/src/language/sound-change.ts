@@ -409,6 +409,14 @@ function missOf(d: number): number {
   return d < MIN_DISTANCE ? MIN_DISTANCE - d : d > MAX_DISTANCE ? d - MAX_DISTANCE : 0;
 }
 
+/** Thrown by `deriveLanguage` when none of the sound changes applies to the parent. */
+export class NoSoundChangeError extends Error {
+  constructor() {
+    super("deriveLanguage: no sound change applies to this language");
+    this.name = "NoSoundChangeError";
+  }
+}
+
 /**
  * Derives a daughter language. Draws 2 to 4 changes from SOUND_CHANGE_LIBRARY, each weighted by
  * the square of how many roots it alters, and keeps a change only if it alters at least one root
@@ -477,7 +485,7 @@ export function deriveLanguage(parent: Language, id: number, born: number, rng: 
     }
     if (bestMiss === 0) break;
   }
-  if (best === null) throw new Error("deriveLanguage: no sound change applies to this language");
+  if (best === null) throw new NoSoundChangeError();
   return assemble(parent, id, born, best);
 }
 

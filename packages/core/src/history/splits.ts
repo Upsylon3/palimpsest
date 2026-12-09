@@ -1,4 +1,9 @@
-import { DERIVE_DISTANCE, deriveLanguage, lexiconDistance } from "../language/sound-change";
+import {
+  DERIVE_DISTANCE,
+  NoSoundChangeError,
+  deriveLanguage,
+  lexiconDistance,
+} from "../language/sound-change";
 import { coinName } from "../language/names";
 import { nameLanguage, peopleTuples, provinceGraph } from "../peoples/peoples";
 import type { ProvinceGraph } from "../peoples/peoples";
@@ -167,9 +172,10 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
       let candidate;
       try {
         candidate = deriveLanguage(parentLanguage, languageId, year, rng);
-      } catch {
+      } catch (error) {
         // No sound change applies to this language: the split waits, as for a daughter out of range.
-        return false;
+        if (error instanceof NoSoundChangeError) return false;
+        throw error;
       }
       const d = lexiconDistance(parentLanguage, candidate);
       if (d >= DERIVE_DISTANCE[0] && d <= DERIVE_DISTANCE[1]) language = candidate;
