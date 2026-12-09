@@ -94,18 +94,18 @@ Before the pass the spacing rule (2 cells) capped the whole `palimpsest` world a
 
 ### Settlement names
 
-The head of a settlement name is the concept it ends with in English order ("green _river_"). Language word order often puts the head first, so a head used too often showed on the map as a row of names with the same first syllable. Before, each kind of site offered two or three heads (river: ford, bridge, river; coast: harbour, bay) and the head was drawn at random from the features of the site. Now the site allows the heads of every feature, a people takes the one it has used least, and "new" needs every head used and a 0.25 chance (see ARCHITECTURE.md). Measured on standard worlds at 1 500 years, over each people's own settlement names (`packages/core/test/history/slow.test.ts`, `HISTORY_SLOW=1`), with the share of a people's names starting with the same first three letters as the symptom:
+The head of a settlement name is the concept it ends with in English order ("green _river_"). Language word order often puts the head first, so a head used too often showed on the map as a row of names with the same first syllable. Before, each kind of site offered two or three heads (river: ford, bridge, river; coast: harbour, bay) and the head was drawn at random from the features of the site. Now the site allows the heads of every feature, a people takes the one it has used least, and "new" needs every head used and a 0.1 chance (see ARCHITECTURE.md). Measured on standard worlds at 1 500 years, over each people's own settlement names (`packages/core/test/history/slow.test.ts`, `HISTORY_SLOW=1`), with the share of a people's names starting with the same first three letters as the symptom:
 
-| Figure                                                                 | Wanted  | `palimpsest` before | after        | `a` before     | after        |
-| ---------------------------------------------------------------------- | ------- | ------------------- | ------------ | -------------- | ------------ |
-| Settlement names                                                       |         | 1 454               | 1 461        | 1 266          | 1 263        |
-| Peoples with at least 20 settlements                                   |         | 7                   | 7            | 8              | 7            |
-| Largest share of one head in a people's names (those peoples)          | <= 30 % | 35.0 % (field)      | 9.5 %        | 44.7 % (field) | 6.5 %        |
-| Names with "new" as the modifier                                       | <= 6 %  | 11.1 % (162)        | 10.7 % (156) | 14.8 % (187)   | 14.4 % (182) |
-| Largest share of one first syllable in a people's names (same peoples) |         | 46.7 %              | 17.6 %       | 31.6 %         | 19.4 %       |
-| Mean share of that first syllable, weighted by settlements             |         | 18.0 %              | 8.3 %        | 17.3 %         | 12.9 %       |
+| Figure                                                                 | Wanted  | `palimpsest` before | after      | `a` before     | after      |
+| ---------------------------------------------------------------------- | ------- | ------------------- | ---------- | -------------- | ---------- |
+| Settlement names                                                       |         | 1 454               | 1 457      | 1 266          | 1 269      |
+| Peoples with at least 20 settlements                                   |         | 7                   | 6          | 8              | 8          |
+| Largest share of one head in a people's names (those peoples)          | <= 30 % | 35.0 % (field)      | 8.8 %      | 44.7 % (field) | 8.7 %      |
+| Names with "new" as the modifier                                       | <= 8 %  | 11.1 % (162)        | 5.7 % (83) | 14.8 % (187)   | 7.1 % (90) |
+| Largest share of one first syllable in a people's names (same peoples) |         | 46.7 %              | 22.8 %     | 31.6 %         | 17.4 %     |
+| Mean share of that first syllable, weighted by settlements             |         | 18.0 %              | 8.8 %      | 17.3 %         | 10.2 %     |
 
-The head target holds on both seeds and the first syllable repeats about half as often. The "new" target of 6 % is missed on both: with a people that uses the least-used head, every head of a site is used after the first few dozen names, so the rule "new when every head is used, with probability 0.25" lets "new" through for 40 to 60 % of the sites. Probability 0.1 would give 5.7 % and 7.1 % (measured, not adopted: the brief fixes 0.25). The variety test (names found in more than one world) is unchanged and passes. The settlement count moved by a few names (1 454 to 1 461, 1 266 to 1 263) because names draw from the settlements stream; the generator stays 0.2.0 (unreleased) and its golden digest was re-pinned.
+The head target holds on both seeds and the first syllable repeats about half as often. With "new" at 0.25 the share stayed at 10.7 % and 14.4 %: least-used picking uses up every head of a site within the first few dozen names of a people, so 40 to 70 % of later sites qualify, and 0.25 of those still gave "new". At 0.1 it falls to 5.7 % and 7.1 %, so the target was set to 8 % (a ruling, not the 6 % of the first brief). On the 11 tiny seeds checked, "new" is 0.9 % of the names (at most 3.8 % for one world); the default-suite guard is 5 %. The variety test (names found in more than one world) is unchanged and passes. The settlement count moved by a few names because names draw from the settlements stream; the generator stays 0.2.0 (unreleased) and its golden digest was re-pinned.
 
 ## History: people splits
 

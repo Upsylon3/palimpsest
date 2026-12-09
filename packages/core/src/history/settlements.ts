@@ -41,7 +41,7 @@ const HILL_RISE = 50;
 /** A river cell falling this far (m) to the cell it drains into has falls (about the steepest tenth). */
 const FALLS_DROP = 300;
 /** Chance of "new" as the modifier when every head the site allows is already used by the people. */
-export const NEW_CHANCE = 0.25;
+export const NEW_CHANCE = 0.1;
 /** Chance of the site's own adjective (high on a hill, green on fertile land) as the first modifier. */
 const SITE_ADJECTIVE_CHANCE = 0.2;
 
@@ -215,7 +215,7 @@ function siteTraits(ctx: SimContext, cell: number): SiteTraits {
  * fertile land field; a site with none of these stead, hold, home or village, which also join
  * the pool of a site whose own heads are all used more than one of them. The head is the one the
  * people has used least, ties broken by the stream. The modifier is "new" only when that head is
- * already used (so every head the site allows is) and then with probability 0.25; otherwise
+ * already used (so every head the site allows is) and then with probability 0.1; otherwise
  * it is the site's own adjective (high on a hill, green on fertile land) a fifth of the time, or a
  * colour or quality adjective; the other two tuples use other adjectives.
  */

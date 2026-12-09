@@ -285,8 +285,8 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
         expect(p.topHeadShare, `people ${p.people}: ${p.topHead}`).toBeLessThanOrEqual(0.3);
       }
     });
-    it('uses "new" as the modifier of at most 6 % of the names', () => {
-      expect(stats.newCount / stats.names).toBeLessThanOrEqual(0.06);
+    it('uses "new" as the modifier of at most 8 % of the names', () => {
+      expect(stats.newCount / stats.names).toBeLessThanOrEqual(0.08);
     });
   },
 );

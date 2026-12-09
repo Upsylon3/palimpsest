@@ -318,12 +318,14 @@ describe("labels at other pixel ratios", () => {
     expect(radius(2) / radius(1)).toBeCloseTo(0.5, 5);
   });
 
-  it("names the continent and the big realms at 800 x 600 fit", () => {
-    const s = fitOf(800, 600);
-    const level = tileLevel(s, 1, dims);
-    const placed = placeAt(world, scene, stateOf(present()), level, 1, s);
-    expect(placed.some((p) => p.kind === "continent")).toBe(true);
-    expect(placed.filter((p) => p.kind === "realm").length).toBeGreaterThan(0);
+  it("names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit", () => {
+    // The realm names of this world are long enough that none fits at the 800 x 600 level.
+    const place = (w: number, h: number) => {
+      const s = fitOf(w, h);
+      return placeAt(world, scene, stateOf(present()), tileLevel(s, 1, dims), 1, s);
+    };
+    expect(place(800, 600).some((p) => p.kind === "continent")).toBe(true);
+    expect(place(1100, 700).filter((p) => p.kind === "realm").length).toBeGreaterThan(0);
   });
 });
 

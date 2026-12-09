@@ -47,4 +47,15 @@ describe("settlement names on tiny worlds", () => {
     }
     expect(checked).toBeGreaterThanOrEqual(3);
   });
+
+  it('uses "new" for at most 5 % of the settlement names (0.9 % measured over 11 tiny seeds)', () => {
+    let names = 0;
+    let news = 0;
+    for (const world of worlds) {
+      const s = nameStats(world);
+      names += s.names;
+      news += s.newCount;
+    }
+    expect(news / names).toBeLessThanOrEqual(0.05);
+  });
 });
