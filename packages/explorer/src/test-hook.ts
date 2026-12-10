@@ -20,7 +20,8 @@ export interface TestHook {
   /**
    * The names actually drawn now, by the same rule the canvas uses (`visibleLabels`): the kind,
    * the full name, the wording drawn (its lines joined by a space), the entity it names and the
-   * centre in CSS px from the map's top-left corner, after any slide.
+   * centre in CSS px from the map's top-left corner, after any slide, and the rectangle it
+   * covers (`box`, the same px).
    */
   drawnLabels(): {
     kind: string;
@@ -29,6 +30,7 @@ export interface TestHook {
     ref: { kind: EntityKind; id: number };
     x: number;
     y: number;
+    box: { left: number; top: number; right: number; bottom: number };
   }[];
   /** Every living realm's share (0..1) of the world's land cells in the year shown, biggest first. */
   realmShares(): { id: number; name: string; share: number }[];

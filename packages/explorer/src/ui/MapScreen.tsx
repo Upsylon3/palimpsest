@@ -11,7 +11,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPaperPattern } from "../map/atlas/paper.js";
 import { createYearStates } from "../state/year-state.js";
 import { labelStep, placeAt } from "../map/labels/at.js";
-import { canvasMeasure, LABEL_FONT_FAMILY, visibleLabels } from "../map/labels/draw-labels.js";
+import {
+  canvasMeasure,
+  drawnBox,
+  LABEL_FONT_FAMILY,
+  visibleLabels,
+} from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
@@ -304,6 +309,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           ref: d.label.ref,
           x: d.sx,
           y: d.sy,
+          box: drawnBox(d),
         }));
       },
       labelExclusions: () =>
