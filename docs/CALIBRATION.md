@@ -124,7 +124,7 @@ A settlement at a river's mouth was called "falls" when the sea floor beside it 
 | Names whose head is "falls"                                            |         | 18           | 26          |
 | First word "green"                                                     |         | 158          | 160         |
 
-"New" on `a` (7.9 %) is 0.1 point under the 8 % target, so the margin there is thin. The realms of these worlds also changed: see the table under "the whole at 0.2.0", where the median realm lifespan on both slow-suite seeds now falls under the target of 80.
+"New" on `a` (7.9 %) is 0.1 point under the 8 % target, so the margin there is thin. The realms of these worlds also changed: see the table under "the whole at 0.2.0", where the median realm lifespan on both slow-suite seeds is now 73 and 76, inside the bound of 60 to 500 (the bound was lowered from 80, as explained under "Standard worlds at 1 500 years" there).
 
 ## History: people splits
 
@@ -178,13 +178,13 @@ The rules of `packages/core/src/history/realms.ts` (realms) and `packages/core/s
 
 ### Targets and what the runs reach
 
-Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The table shows the realm targets after wars were added and the second tuning pass below (the first pass, before wars, is further down). The median lifespan counts the realms still standing up to the present (censored at 1 500 years).
+Standard worlds at 1 500 years (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The table shows the realm targets as the finished 0.2.0 history reaches them (`npm run gen -- --seed <seed> --size standard --history-years 1500 --stats`; the first realm's year is read from `--events`), after wars were added and the tuning passes below (the first pass, before wars, is further down). The median lifespan counts the realms still standing up to the present (censored at 1 500 years).
 
 | Target                       | Wanted     | `palimpsest` | `a` |
 | ---------------------------- | ---------- | ------------ | --- |
-| Realms ever, standard        | 10 to 150  | 40           | 77  |
+| Realms ever, standard        | 10 to 150  | 34           | 90  |
 | Realms alive at the present  | at least 3 | 20           | 15  |
-| Median realm lifespan, years | 60 to 500  | 85           | 82  |
+| Median realm lifespan, years | 60 to 500  | 73           | 76  |
 | First realm founded (year)   | by 300     | 111          | 62  |
 
 ### Tuning pass before wars
@@ -247,7 +247,7 @@ One run each at 1 500 years (`npm run gen -- --seed <seed> --stats`). Realms end
 | `det-0`      | 42          | 8     | 34    | 75              | 112  | 4                 |
 | `hello`      | 70          | 15    | 55    | 70              | 231  | 4                 |
 
-The war targets hold on every seed (0.69 to 2.01 wars per realm per century, medians of 3 to 4 years). The median realm lifespan is 80 or more on `palimpsest`, `a`, `b` and `seed-1`; it is 63 to 77 on `x1`, `hello`, `det-0` and `perf-1`, which are not the slow-suite seeds, so no target is missed. Realms ended is realms ever minus alive.
+The war targets hold on every seed (0.69 to 2.01 wars per realm per century, medians of 3 to 4 years). As of this pass the median realm lifespan was 80 or more on `palimpsest`, `a`, `b` and `seed-1` and 63 to 77 on `x1`, `hello`, `det-0` and `perf-1`, which are not the slow-suite seeds; the figures at 0.2.0, below, are lower (73 and 76 on the slow-suite seeds) and the bound is now 60. Realms ended is realms ever minus alive.
 
 ## History: the whole at 0.2.0
 
@@ -268,7 +268,7 @@ One run each (`npm run gen -- --seed <seed> --stats`; the figures changed a litt
 | `det-0`      | 39          | 13    | 57              | 84   | 1.11                       | 4                 | 1 603       | 52 558       | 72.7 %  | 5 / 5                    |
 | `hello`      | 63          | 16    | 71              | 244  | 2.13                       | 4                 | 1 610       | 70 962       | 99.4 %  | 7 / 7                    |
 
-Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The median realm lifespan there is 73 and 76: on `palimpsest` it was 94 before the river-mouth fix of "Settlement names", which moved the draws while nothing in the realm rules changed. Across the eight seeds of this table it runs from 57 to 126, so the plan's lower bound of 80 measured the spread between seeds more than the realm rules, and the bound is now **60** (the upper bound stays 500). A later pass on realm endings, with dynasties, should bring the median back above 80. On the other seeds the wars per realm per century (0.62 to 2.13) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 261 to 2 442) and the largest cities (52 558 to 99 296). Of the continents' provinces, 72.7 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (3 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
+Every target of the sections above holds on `palimpsest` and `a`, the slow-suite seeds (`HISTORY_SLOW=1 npx vitest run packages/core/test/history/slow.test.ts`). The median realm lifespan there is 73 and 76: on `palimpsest` it was 94 before the river-mouth fix of "Settlement names", which moved the draws while nothing in the realm rules changed. Across the eight seeds of this table it runs from 57 to 126, so the plan's lower bound of 80 measured the spread between seeds more than the realm rules, and the bound is now **60** (the upper bound stays 500). A later pass on realm endings, with dynasties, may raise it. On the other seeds the wars per realm per century (0.62 to 2.13) and the median war lengths (3 to 4) are inside their ranges, and so are the settlements (1 261 to 2 442) and the largest cities (52 558 to 99 296). Of the continents' provinces, 72.7 % to 100 % end up settled. No people ever dies out on these seeds or on 40 tiny worlds (peoples alive equals peoples in all), and settlements are abandoned only rarely (3 on `palimpsest`, none on 40 tiny worlds), so a people that ends is covered by the tests on constructed worlds only.
 
 ### Variety across tiny worlds
 
