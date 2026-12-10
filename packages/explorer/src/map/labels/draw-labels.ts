@@ -282,6 +282,11 @@ export function visibleLabels(
 /** Air kept between a slid name and the names round it, CSS px. */
 const SLIDE_AIR = 1;
 
+/** The rectangle a drawn name covers, CSS px of the viewport (turned names: the box that holds them). */
+export function drawnBox(d: DrawnLabel): Rect {
+  return around(boxOf(d.sx, d.sy, d.size, d.width, d.lines.length, d.label.angle), 0, 0, 0);
+}
+
 /**
  * Draws the placed labels into a canvas whose context is scaled to CSS px (the caller applies
  * the device pixel ratio), so a label's `size` is its true size in CSS px. A label sits where its

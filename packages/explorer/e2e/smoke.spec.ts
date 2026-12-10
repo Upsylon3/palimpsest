@@ -10,6 +10,8 @@ interface DrawnLabel {
   ref: { kind: string; id: number };
   x: number;
   y: number;
+  /** The rectangle the name covers, CSS px from the map's top-left corner. */
+  box: { left: number; top: number; right: number; bottom: number };
 }
 
 // The map screen's test hook (src/test-hook.ts), which the e2e build installs.
@@ -509,8 +511,22 @@ for (const { width, height, share } of [
       landmass: window.__palimpsest!.largestLandmass(),
       exclusions: window.__palimpsest!.labelExclusions(),
     }));
-    // The hover corner is reserved, as in the app, and no drawn name meets a control.
+    // The hover corner is reserved, as in the app, and no drawn name meets a control or another name.
     expect(exclusions.length).toBeGreaterThanOrEqual(5);
+    const meets = (a: DrawnLabel["box"], b: DrawnLabel["box"]): boolean =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    expect(
+      drawn.filter((l) => exclusions.some((x) => meets(l.box, x))).map((l) => l.text),
+      "drawn names that meet a control",
+    ).toEqual([]);
+    const crossing: string[] = [];
+    for (let i = 0; i < drawn.length; i++) {
+      for (let j = i + 1; j < drawn.length; j++) {
+        if (meets(drawn[i]!.box, drawn[j]!.box))
+          crossing.push(`${drawn[i]!.text} / ${drawn[j]!.text}`);
+      }
+    }
+    expect(crossing, "drawn names that meet one another").toEqual([]);
     const large = shares.filter((r) => r.share >= share);
     expect(large.length).toBeGreaterThan(2);
     const named = new Set(drawn.filter((l) => l.kind === "realm").map((l) => l.ref.id));
