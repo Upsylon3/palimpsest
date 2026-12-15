@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { simulateHistory } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import type { History, Snapshot } from "../../src/history/types";
+import type { Effect, History, Snapshot } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { contextFor, flipper } from "./helpers";
@@ -21,6 +21,8 @@ const DISCRETE = [
   "realmGovernment",
   "warActive",
   "peopleAlive",
+  "realmRuler",
+  "realmLaw",
 ] as const;
 
 function run(world: World, years: number): History {
@@ -80,6 +82,61 @@ describe("stateAt", () => {
     }
   });
 
+  it("replays ruler and law effects", () => {
+    const snapshot = (year: number, ruler: number, law: number): Snapshot => ({
+      year,
+      provincePopulation: new Float32Array(1),
+      provincePeople: new Int32Array(1).fill(-1),
+      provinceOwner: new Int32Array(1).fill(-1),
+      settlementPopulation: new Float32Array(0),
+      settlementAlive: new Uint8Array(0),
+      settlementRole: new Uint8Array(0),
+      realmAlive: Uint8Array.of(1),
+      realmCapital: Int32Array.of(-1),
+      realmGovernment: new Uint8Array(1),
+      warActive: new Uint8Array(0),
+      peopleAlive: new Uint8Array(0),
+      realmRuler: Int32Array.of(ruler),
+      realmLaw: Uint8Array.of(law),
+    });
+    const effects: Effect[] = [
+      { kind: "ruler", realm: 0, character: 3 },
+      { kind: "law", realm: 0, law: 2 },
+    ];
+    const history: History = {
+      years: 50,
+      events: [
+        {
+          id: 0,
+          year: 10,
+          type: "succession",
+          province: -1,
+          cell: -1,
+          realms: [0],
+          peoples: [],
+          settlements: [],
+          wars: [],
+          provinces: [],
+          characters: [3],
+          dynasties: [],
+          causes: [{ kind: "event", event: 0 }],
+          effects,
+          notable: false,
+        },
+      ],
+      snapshots: [snapshot(0, -1, 0), snapshot(50, 3, 2)],
+      settlements: [],
+      realms: [],
+      wars: [],
+      characters: [],
+      dynasties: [],
+      marriages: [],
+    };
+    expect(stateAt(history, 20).realmRuler[0]).toBe(3);
+    expect(stateAt(history, 20).realmLaw[0]).toBe(2);
+    expect(stateAt(history, 5).realmRuler[0]).toBe(-1);
+  });
+
   it("throws a RangeError outside [0, years]", () => {
     const history = run(tiny, 100);
     expect(() => stateAt(history, -1)).toThrow(RangeError);
@@ -105,6 +162,8 @@ describe("applyEffects", () => {
       realmGovernment: new Uint8Array(1),
       warActive: new Uint8Array(1),
       peopleAlive: new Uint8Array(1),
+      realmRuler: new Int32Array(1).fill(-1),
+      realmLaw: new Uint8Array(1),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },

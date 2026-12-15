@@ -558,6 +558,32 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.place(),
     ],
   ],
+  // Interim wording for the ruler events until characters and dynasties can be named (part 1,
+  // Task 10 of the milestone 3 plan replaces these).
+  "character-born": [
+    (w) => ["A child was born to the ruling house of ", w.realm(0), " in ", w.place()],
+    (w) => ["In ", w.place(), ", a child was born to the ruling house of ", w.realm(0)],
+  ],
+  "character-died": [
+    (w) => ["A person of note in ", w.realm(0), " died in ", w.place()],
+    (w) => ["In ", w.place(), ", a person of note in ", w.realm(0), " died"],
+  ],
+  marriage: [
+    (w) => ["A marriage was made at the court of ", w.realm(0), " in ", w.place()],
+    (w) => ["In ", w.place(), ", at the court of ", w.realm(0), ", a marriage was made"],
+  ],
+  succession: [
+    (w) => [w.realm(0), " passed to a new ruler in ", w.place()],
+    (w) => ["In ", w.place(), ", a new ruler took the throne of ", w.realm(0)],
+  ],
+  usurpation: [
+    (w) => ["The throne of ", w.realm(0), " was seized in ", w.place()],
+    (w) => ["In ", w.place(), ", the ruler of ", w.realm(0), " was overthrown"],
+  ],
+  "dynasty-extinct": [
+    (w) => ["A ruling house of ", w.realm(0), " died out in ", w.place()],
+    (w) => ["In ", w.place(), ", the last of a ruling house of ", w.realm(0), " died"],
+  ],
 };
 
 /** The outcome of the war of a peace event, as the war's record gives it. */

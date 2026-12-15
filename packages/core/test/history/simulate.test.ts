@@ -85,10 +85,13 @@ describe("simulateHistory", () => {
             ended: -1,
             people: -1,
             foundingEvent: -1,
+            arms: null,
           });
           c.state.realmAlive.push(1);
           c.state.realmCapital.push(0);
           c.state.realmGovernment.push(1);
+          c.state.realmRuler.push(-1);
+          c.state.realmLaw.push(0);
         }
       },
     };

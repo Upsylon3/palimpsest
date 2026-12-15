@@ -237,10 +237,13 @@ export function foundRealm(
     ended: -1,
     people,
     foundingEvent: eventId,
+    arms: null,
   });
   state.realmAlive.push(1);
   state.realmCapital.push(capital);
   state.realmGovernment.push(form);
+  state.realmRuler.push(-1);
+  state.realmLaw.push(0);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;

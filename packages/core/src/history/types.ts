@@ -19,7 +19,13 @@ export type EventType =
   | "peace"
   | "province-conquered"
   | "revolt"
-  | "realm-fell";
+  | "realm-fell"
+  | "character-born"
+  | "character-died"
+  | "marriage"
+  | "succession"
+  | "usurpation"
+  | "dynasty-extinct";
 
 export type ConditionCode =
   | "fertile-land"
@@ -37,12 +43,28 @@ export type ConditionCode =
   | "grievance"
   | "foreign-rule"
   | "overextension"
-  | "lost-capital";
+  | "lost-capital"
+  | "old-age"
+  | "illness"
+  | "childhood-illness"
+  | "childbirth"
+  | "match"
+  | "succession-law"
+  | "minor-heir"
+  | "line-ended"
+  | "ruler-ambition"
+  | "inept-rule"
+  | "cruel-rule"
+  | "commander-valour"
+  | "famous-general"
+  | "passed-over";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
  * A condition names the province, realm and people it concerns (-1 when unused) and a number
- * whose meaning depends on the code (a ratio, a distance in km, a count).
+ * whose meaning depends on the code (a ratio, a distance in km, a count). A condition about a
+ * person also names the character; the field is absent (not -1) otherwise, so conditions that
+ * name nobody are stored exactly as before.
  */
 export type Cause =
   | { kind: "event"; event: number }
@@ -53,12 +75,15 @@ export type Cause =
       realm: number;
       people: number;
       value: number;
+      character?: number;
     };
 
 /** Village, town, city. */
 export type SettlementRole = 0 | 1 | 2;
 /** Chiefdom, kingdom, empire, city-state. */
 export type GovernmentForm = 0 | 1 | 2 | 3;
+/** Primogeniture, seniority, elective. */
+export type SuccessionLaw = 0 | 1 | 2;
 
 /** One change to the discrete state of the world; replaying them in order rebuilds `stateAt`. */
 export type Effect =
@@ -70,7 +95,10 @@ export type Effect =
   | { kind: "capital"; realm: number; settlement: number }
   | { kind: "government"; realm: number; form: GovernmentForm }
   | { kind: "war-active"; war: number; active: boolean }
-  | { kind: "people-alive"; people: number; alive: boolean };
+  | { kind: "people-alive"; people: number; alive: boolean }
+  /** The realm's ruler from now on; -1 for none (a fallen realm). */
+  | { kind: "ruler"; realm: number; character: number }
+  | { kind: "law"; realm: number; law: SuccessionLaw };
 
 export interface HistoryEvent {
   id: number;
@@ -84,6 +112,9 @@ export interface HistoryEvent {
   settlements: number[];
   wars: number[];
   provinces: number[];
+  /** The characters it concerns, the subject first. */
+  characters: number[];
+  dynasties: number[];
   causes: Cause[];
   effects: Effect[];
   notable: boolean;
@@ -112,6 +143,8 @@ export interface Realm {
   ended: number;
   people: number;
   foundingEvent: number;
+  /** A city-state's own arms, drawn from its capital's name; null for other forms. */
+  arms: Arms | null;
 }
 
 export interface War {
@@ -124,6 +157,85 @@ export interface War {
   /** The provinces the attacker wants. */
   goal: number[];
   outcome: "attacker" | "defender" | "white-peace" | "ongoing";
+}
+
+/** A character's traits: bits, two pairs set out of four (ambitious/content, capable/inept, brave/craven, just/cruel). */
+export const TRAIT = {
+  ambitious: 1,
+  content: 2,
+  capable: 4,
+  inept: 8,
+  brave: 16,
+  craven: 32,
+  just: 64,
+  cruel: 128,
+} as const;
+
+/** A person the history follows: rulers, their families, leaders and generals. */
+export interface Character {
+  id: number;
+  /** The given name (an index into `Society.names`). */
+  nameId: number;
+  female: boolean;
+  /** Regnal number among the rulers of the realm they rule, 0 for none. */
+  regnal: number;
+  /** Index into EPITHETS (characters.ts), -1 for none; set at death. */
+  epithet: number;
+  dynasty: number;
+  /** Parents, -1 when unknown (a founder, a leader or a spouse from a minor house). */
+  father: number;
+  mother: number;
+  people: number;
+  /** Year of birth; earlier than 0 for those already adult when the history starts. */
+  born: number;
+  /** Year of death, -1 while alive. */
+  died: number;
+  /** The `character-died` event, -1 while alive. */
+  deathEvent: number;
+  /** TRAIT bits, exactly two. */
+  traits: number;
+}
+
+/**
+ * A coat of arms as data. Tinctures, divisions, ordinaries and charges are indices into the
+ * lists in heraldry.ts; -1 for no ordinary or no charge.
+ */
+export interface Arms {
+  division: number;
+  /** The field's tinctures; for a plain field the second equals the first. */
+  tinctures: [number, number];
+  ordinary: number;
+  ordinaryTincture: number;
+  charge: number;
+  chargeCount: 1 | 3;
+  chargeTincture: number;
+  /** A cadet branch's mark of difference. */
+  difference: "none" | "label" | "bordure";
+  differenceTincture: number;
+}
+
+export interface Dynasty {
+  id: number;
+  nameId: number;
+  founder: number;
+  foundingEvent: number;
+  people: number;
+  /** The dynasty a cadet branch split from, -1. */
+  parent: number;
+  arms: Arms;
+  /** Year the last member died, -1 while one lives. */
+  extinct: number;
+}
+
+export interface Marriage {
+  id: number;
+  husband: number;
+  wife: number;
+  year: number;
+  /** Year a spouse died, -1 while both live. */
+  ended: number;
+  /** The `marriage` event. */
+  event: number;
 }
 
 /** How a people lives, each trait from 0 to 1 except the subsistence kind. */
@@ -164,6 +276,10 @@ export interface Snapshot {
   realmGovernment: Uint8Array;
   warActive: Uint8Array;
   peopleAlive: Uint8Array;
+  /** Per realm, the reigning character, -1 for none. */
+  realmRuler: Int32Array;
+  /** Per realm, its SuccessionLaw. */
+  realmLaw: Uint8Array;
 }
 
 export interface History {
@@ -174,6 +290,9 @@ export interface History {
   settlements: Settlement[];
   realms: Realm[];
   wars: War[];
+  characters: Character[];
+  dynasties: Dynasty[];
+  marriages: Marriage[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

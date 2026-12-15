@@ -102,6 +102,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(e.id).update(e.year).update(e.type).update(e.province).update(e.cell);
     h.update(ints(e.realms)).update(ints(e.peoples)).update(ints(e.settlements));
     h.update(ints(e.wars)).update(ints(e.provinces));
+    h.update(ints(e.characters)).update(ints(e.dynasties));
     h.update(canonical(e.causes)).update(canonical(e.effects));
     h.update(e.notable ? 1 : 0);
   }
@@ -111,6 +112,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.settlementPopulation).update(s.settlementAlive).update(s.settlementRole);
     h.update(s.realmAlive).update(s.realmCapital).update(s.realmGovernment);
     h.update(s.warActive).update(s.peopleAlive);
+    h.update(s.realmRuler).update(s.realmLaw);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -120,12 +122,31 @@ function feedSociety(h: Hasher, so: Society): void {
   h.update(hi.realms.length);
   for (const r of hi.realms) {
     h.update(r.id).update(r.nameId).update(r.founded).update(r.ended);
-    h.update(r.people).update(r.foundingEvent);
+    h.update(r.people).update(r.foundingEvent).update(canonical(r.arms));
   }
   h.update(hi.wars.length);
   for (const w of hi.wars) {
     h.update(w.id).update(w.attacker).update(w.defender).update(w.started).update(w.ended);
     h.update(ints(w.goal)).update(w.outcome);
+  }
+  h.update(hi.characters.length);
+  for (const c of hi.characters) {
+    h.update(c.id)
+      .update(c.nameId)
+      .update(c.female ? 1 : 0)
+      .update(c.regnal)
+      .update(c.epithet);
+    h.update(c.dynasty).update(c.father).update(c.mother).update(c.people);
+    h.update(c.born).update(c.died).update(c.deathEvent).update(c.traits);
+  }
+  h.update(hi.dynasties.length);
+  for (const d of hi.dynasties) {
+    h.update(d.id).update(d.nameId).update(d.founder).update(d.foundingEvent).update(d.people);
+    h.update(d.parent).update(canonical(d.arms)).update(d.extinct);
+  }
+  h.update(hi.marriages.length);
+  for (const m of hi.marriages) {
+    h.update(m.id).update(m.husband).update(m.wife).update(m.year).update(m.ended).update(m.event);
   }
 }
 
@@ -170,15 +191,21 @@ export function geographyDigest(world: World): string {
  *       each concept, kind, coinedYear, coinedBy;
  *     - feature names: landmass, waterBody, river, lake, province;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
- *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
- *       the effects each as canonical JSON, notable (0 or 1);
+ *       realms, peoples, settlements, wars, provinces, characters and dynasties lists as Int32
+ *       arrays, the causes and the effects each as canonical JSON, notable (0 or 1);
  *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
- *       realmCapital, realmGovernment, warActive, peopleAlive;
+ *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmLaw;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
- *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent;
+ *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, and the arms
+ *       as canonical JSON (null for none);
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
- *       array, outcome.
+ *       array, outcome;
+ *     - characters: the count, then id, nameId, female (0 or 1), regnal, epithet, dynasty,
+ *       father, mother, people, born, died, deathEvent, traits;
+ *     - dynasties: the count, then id, nameId, founder, foundingEvent, people, parent, the arms
+ *       as canonical JSON, extinct;
+ *     - marriages: the count, then id, husband, wife, year, ended, event.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

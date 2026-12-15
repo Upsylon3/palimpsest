@@ -25,6 +25,10 @@ export interface SimState {
   realmGovernment: number[];
   warActive: number[];
   peopleAlive: number[];
+  /** Per realm, the reigning character, -1 for none. */
+  realmRuler: number[];
+  /** Per realm, its SuccessionLaw. */
+  realmLaw: number[];
   /** Per province, the realm occupying it in a war, -1 for none. */
   occupiedBy: Int32Array;
 }
@@ -66,6 +70,8 @@ export function createSimState(provinceCount: number): SimState {
     realmGovernment: [],
     warActive: [],
     peopleAlive: [],
+    realmRuler: [],
+    realmLaw: [],
     occupiedBy: new Int32Array(provinceCount).fill(-1),
   };
 }
@@ -111,6 +117,8 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     realmGovernment: Uint8Array.from(state.realmGovernment),
     warActive: Uint8Array.from(state.warActive),
     peopleAlive: Uint8Array.from(state.peopleAlive),
+    realmRuler: Int32Array.from(state.realmRuler),
+    realmLaw: Uint8Array.from(state.realmLaw),
   };
 }
 
@@ -131,6 +139,8 @@ function padSnapshot(
     realmGovernment: grow(s.realmGovernment, counts.realms, 0),
     warActive: grow(s.warActive, counts.wars, 0),
     peopleAlive: grow(s.peopleAlive, counts.peoples, 0),
+    realmRuler: grow(s.realmRuler, counts.realms, -1),
+    realmLaw: grow(s.realmLaw, counts.realms, 0),
   };
 }
 
@@ -140,7 +150,7 @@ function padSnapshot(
  * system whose `every` divides the year runs in list order, and a snapshot follows the last
  * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
  * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
- * are padded to the final entity counts (0, or -1 for a capital).
+ * are padded to the final entity counts (0, or -1 for a capital or a ruler).
  */
 export function simulateHistory(
   ctx: SimContext,
@@ -173,6 +183,7 @@ export function simulateHistory(
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
     ["realm", ctx.state.realmAlive.length, counts.realms],
+    ["realm ruler", ctx.state.realmRuler.length, counts.realms],
     ["war", ctx.state.warActive.length, counts.wars],
     ["people", ctx.state.peopleAlive.length, counts.peoples],
   ];
@@ -189,6 +200,9 @@ export function simulateHistory(
     settlements: h.settlements,
     realms: h.realms,
     wars: h.wars,
+    characters: h.characters,
+    dynasties: h.dynasties,
+    marriages: h.marriages,
   };
 }
 
@@ -220,6 +234,9 @@ export function createSociety(
       settlements: [],
       realms: [],
       wars: [],
+      characters: [],
+      dynasties: [],
+      marriages: [],
     },
   };
 }

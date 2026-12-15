@@ -108,6 +108,26 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " had lost its capital",
     c.province >= 0 ? [" in ", w.link("province", c.province, "its province")] : "",
   ],
+  // Interim phrases for the ruler conditions until characters can be named (part 1, Task 10 of
+  // the milestone 3 plan replaces these).
+  "old-age": () => ["old age had come"],
+  illness: () => ["an illness struck"],
+  "childhood-illness": () => ["a childhood illness struck"],
+  childbirth: () => ["a birth had gone badly"],
+  match: () => ["a match was sought"],
+  "succession-law": (w, c) => ["the law of ", w.link("realm", c.realm, "the realm"), " decided"],
+  "minor-heir": () => ["the heir was a child"],
+  "line-ended": () => ["the ruling line had ended"],
+  "ruler-ambition": (w, c) => [
+    "the ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    " was ambitious",
+  ],
+  "inept-rule": (w, c) => ["the ruler of ", w.link("realm", c.realm, "the realm"), " ruled poorly"],
+  "cruel-rule": (w, c) => ["the ruler of ", w.link("realm", c.realm, "the realm"), " was cruel"],
+  "commander-valour": () => ["a commander fought bravely"],
+  "famous-general": () => ["a general had won renown"],
+  "passed-over": () => ["a claimant had been passed over"],
 };
 
 /**

@@ -331,6 +331,8 @@ describe("realms on five tiny seeds", () => {
       realmGovernment: first.realmGovernment.slice(),
       warActive: first.warActive.slice(),
       peopleAlive: first.peopleAlive.slice(),
+      realmRuler: first.realmRuler.slice(),
+      realmLaw: first.realmLaw.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

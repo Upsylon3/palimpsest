@@ -325,6 +325,8 @@ describe("wars on five tiny seeds with a raised chance", () => {
       realmGovernment: first.realmGovernment.slice(),
       warActive: first.warActive.slice(),
       peopleAlive: first.peopleAlive.slice(),
+      realmRuler: first.realmRuler.slice(),
+      realmLaw: first.realmLaw.slice(),
     };
     for (const e of ctx.society.history.events) {
       if (e.year > year) break;
@@ -610,10 +612,13 @@ describe("young realms", () => {
         ended: -1,
         people: 0,
         foundingEvent: -1,
+        arms: null,
       });
       s.realmAlive.push(1);
       s.realmCapital.push(-1);
       s.realmGovernment.push(0);
+      s.realmRuler.push(-1);
+      s.realmLaw.push(0);
       s.provinceOwner[id] = id;
       s.provincePeople[id] = 0;
       s.provincePopulation[id] = 30_000;

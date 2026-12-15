@@ -52,6 +52,12 @@ const EVENT_TYPES: Record<EventType, true> = {
   "province-conquered": true,
   revolt: true,
   "realm-fell": true,
+  "character-born": true,
+  "character-died": true,
+  marriage: true,
+  succession: true,
+  usurpation: true,
+  "dynasty-extinct": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -70,6 +76,20 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "foreign-rule": true,
   overextension: true,
   "lost-capital": true,
+  "old-age": true,
+  illness: true,
+  "childhood-illness": true,
+  childbirth: true,
+  match: true,
+  "succession-law": true,
+  "minor-heir": true,
+  "line-ended": true,
+  "ruler-ambition": true,
+  "inept-rule": true,
+  "cruel-rule": true,
+  "commander-valour": true,
+  "famous-general": true,
+  "passed-over": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -122,8 +142,8 @@ function fixture(base: World): {
   const name = (k: number): number => Math.min(k, base.society.names.length - 1);
 
   const realms: Realm[] = [
-    { id: 0, nameId: name(3), founded: 120, ended: 300, people: 0, foundingEvent: 8 },
-    { id: 1, nameId: name(4), founded: 160, ended: -1, people: 1, foundingEvent: 12 },
+    { id: 0, nameId: name(3), founded: 120, ended: 300, people: 0, foundingEvent: 8, arms: null },
+    { id: 1, nameId: name(4), founded: 160, ended: -1, people: 1, foundingEvent: 12, arms: null },
   ];
   const settlements: Settlement[] = [0, 1].map((id) => ({
     id,
@@ -156,6 +176,8 @@ function fixture(base: World): {
       settlements: [],
       wars: [],
       provinces: [],
+      characters: [],
+      dynasties: [],
       causes:
         id === 0
           ? [
@@ -369,6 +391,16 @@ function fixture(base: World): {
     causes: [{ kind: "event", event: events.length - 1 }],
     effects: [{ kind: "war-active", war: 0, active: false }],
   });
+
+  const rulerTypes: EventType[] = [
+    "character-born",
+    "character-died",
+    "marriage",
+    "succession",
+    "usurpation",
+    "dynasty-extinct",
+  ];
+  rulerTypes.forEach((type, i) => add(301 + i, type, { province: p1, realms: [1] }));
 
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;

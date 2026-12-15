@@ -11,7 +11,10 @@ const fertile: Cause = {
   value: 0.8,
 };
 
-function event(year: number, causes: Cause[] = [fertile]): Omit<HistoryEvent, "id"> {
+function event(
+  year: number,
+  causes: Cause[] = [fertile],
+): Omit<HistoryEvent, "id" | "characters" | "dynasties"> {
   return {
     year,
     type: "people-founded",
@@ -57,6 +60,13 @@ describe("EventLog", () => {
     log.add(event(5));
     expect(() => log.add(event(4))).toThrow(/before year 5/);
     expect(() => log.add(event(5))).not.toThrow();
+  });
+
+  it("defaults characters and dynasties to empty lists", () => {
+    const log = new EventLog();
+    log.add(event(0));
+    expect(log.events[0]!.characters).toEqual([]);
+    expect(log.events[0]!.dynasties).toEqual([]);
   });
 
   it("throws on an event without causes, even a founding", () => {
