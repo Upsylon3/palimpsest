@@ -61,6 +61,8 @@ test("main thread stays free while panning", async ({ page, browserName }) => {
   await page.getByRole("button", { name: "New world" }).click();
   await expect(map(page)).toBeVisible({ timeout: 60_000 });
   await hook(page);
+  // Chromium draws tiles in the worker: the test is about that path.
+  expect(await tileMode(page)).toBe("worker");
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
   await page.waitForTimeout(1500);
 

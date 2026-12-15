@@ -15,8 +15,12 @@ export type ToTileWorker =
   | { type: "want"; epoch: number; keys: TileKey[] }
   | { type: "one"; id: number; key: TileKey };
 
-/** From the tile worker: a tile drawn, or the error its drawing threw. */
+/**
+ * From the tile worker: that it is running (sent once, first, before it has the scene), a tile
+ * drawn, or the error its drawing threw.
+ */
 export type FromTileWorker =
+  | { type: "ready" }
   | { type: "tile"; epoch: number; key: TileKey; bitmap?: ImageBitmap; error?: string }
   | { type: "one"; id: number; bitmap?: ImageBitmap; error?: string };
 

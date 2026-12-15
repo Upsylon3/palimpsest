@@ -120,8 +120,7 @@ function kindQuery(q: string): { kinds: readonly SearchKind[]; text: string } | 
   const words = q.split(/\s+/);
   const first = KIND_WORD_MAP.get(words[0]!);
   if (first !== undefined) {
-    if (words[1] !== "of" || words.length < 3)
-      return { kinds: first, text: words.slice(1).join(" ") };
+    if (words[1] !== "of") return { kinds: first, text: words.slice(1).join(" ") };
     const kinds: readonly SearchKind[] = words[0] === "city" ? ["city", "city-state"] : first;
     return { kinds, text: words.slice(2).join(" ") };
   }

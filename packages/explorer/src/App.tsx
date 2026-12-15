@@ -67,16 +67,21 @@ export function App() {
           // Started here, once per world (an event, not a render): the scene's buffers move to
           // the worker, so it must never be handed over twice.
           const mesh = world.geography.mesh;
-          const tiles = startTileWorker(scene, { width: mesh.width, height: mesh.height });
-          setScreen({
+          const ready: Screen = {
             name: "ready",
             world,
             scene,
             overlay,
             index,
-            tiles,
+            tiles: null,
             ...(shared ? { shared } : {}),
-          });
+          };
+          // A worker that cannot run never got the scene: this map then draws its own tiles.
+          const onFail = (): void => {
+            if (current.current === ready) setScreen({ ...ready, tiles: null });
+          };
+          ready.tiles = startTileWorker(scene, { width: mesh.width, height: mesh.height }, onFail);
+          setScreen(ready);
         }}
       />
     );

@@ -70,6 +70,19 @@ const coreDeterminism = {
       selector: "CallExpression[callee.object.name='Reflect'][arguments.0.name='Math']",
       message: "Reading Math through Reflect skips the determinism rules; use dmath.",
     },
+    {
+      selector:
+        "MemberExpression[computed=true][object.name='globalThis'][property.value=/^(Math|Date|performance|crypto)$/]",
+      message: "Clocks, platform randomness and Math are not to be read through globalThis.",
+    },
+    {
+      selector: "VariableDeclarator[id.type='ObjectPattern'][init.name='globalThis']",
+      message: "Destructuring globalThis reaches clocks and Math around the determinism rules.",
+    },
+    {
+      selector: "CallExpression[callee.object.name='Reflect'][arguments.0.name='globalThis']",
+      message: "Reading globals through Reflect skips the determinism rules.",
+    },
   ],
 };
 

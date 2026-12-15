@@ -20,6 +20,8 @@ describe("core determinism lint rules", () => {
     "globalThis.performance.now()",
     "globalThis.crypto.randomUUID()",
     'Reflect.get(Math, "sin")',
+    'globalThis["Date"].now()',
+    'Reflect.get(globalThis, "performance")',
   ])("rejects %s in packages/core", async (expr) => {
     const [result] = await eslint.lintText(`export const x = ${expr};\n`, {
       filePath: "packages/core/src/x.ts",
@@ -31,6 +33,16 @@ describe("core determinism lint rules", () => {
     const [result] = await eslint.lintText("let x = 2;\nx **= 2;\nexport { x };\n", {
       filePath: "packages/core/src/x.ts",
     });
+    expect(result?.messages.some((m) => m.severity === 2)).toBe(true);
+  });
+
+  it("rejects destructuring from globalThis in packages/core", async () => {
+    const [result] = await eslint.lintText(
+      "const { Date: D } = globalThis;\nexport const x = D.now();\n",
+      {
+        filePath: "packages/core/src/x.ts",
+      },
+    );
     expect(result?.messages.some((m) => m.severity === 2)).toBe(true);
   });
 

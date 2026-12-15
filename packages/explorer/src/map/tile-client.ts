@@ -24,11 +24,17 @@ export function workerTilesAvailable(): boolean {
 }
 
 /**
- * Starts the tile worker and hands it the scene. The scene's buffers are transferred, not copied,
- * so the main thread can no longer draw from it: call this only once per scene, and only when
- * the worker will draw every tile. Returns null where tiles cannot be drawn in a worker.
+ * Starts the tile worker and, once it reports that it runs, hands it the scene. The scene's
+ * buffers are transferred, not copied, so the main thread can no longer draw from it: call this
+ * only once per scene. Returns null where tiles cannot be drawn in a worker. A worker that fails
+ * before it runs never gets the scene: `onFail` is called, and the page draws the tiles itself.
+ * One that fails later has the scene, so the tiles it has not drawn stay missing.
  */
-export function startTileWorker(scene: AtlasScene, size: WorldSize): WorkerTiles | null {
+export function startTileWorker(
+  scene: AtlasScene,
+  size: WorldSize,
+  onFail: () => void,
+): WorkerTiles | null {
   if (!workerTilesAvailable()) return null;
   let worker: Worker;
   try {
@@ -37,9 +43,15 @@ export function startTileWorker(scene: AtlasScene, size: WorldSize): WorkerTiles
     console.error("Palimpsest: the tile worker could not start", error);
     return null;
   }
-  const send = (message: ToTileWorker, transfer: Transferable[] = []): void =>
-    worker.postMessage(message, transfer);
-  send({ type: "scene", scene, size }, transferablesOf(scene));
+  // Messages wait until the worker runs; the scene goes first.
+  let running = false;
+  let dead = false;
+  const waiting: [ToTileWorker, Transferable[]][] = [];
+  const send = (message: ToTileWorker, transfer: Transferable[] = []): void => {
+    if (dead) return;
+    if (running) worker.postMessage(message, transfer);
+    else waiting.push([message, transfer]);
+  };
 
   let epoch = 0;
   let nextId = 1;
@@ -60,10 +72,26 @@ export function startTileWorker(scene: AtlasScene, size: WorldSize): WorkerTiles
         asked.set(id, { resolve, reject });
         send({ type: "one", id, key: { ...key } });
       }),
-    terminate: () => worker.terminate(),
+    terminate: () => {
+      dead = true;
+      worker.terminate();
+    },
+  };
+  const failAsked = (): void => {
+    for (const { reject } of asked.values()) reject(new Error("the tile worker failed"));
+    asked.clear();
   };
   worker.onmessage = (e: MessageEvent<FromTileWorker>) => {
     const m = e.data;
+    if (m.type === "ready") {
+      running = true;
+      worker.postMessage(
+        { type: "scene", scene, size } satisfies ToTileWorker,
+        transferablesOf(scene),
+      );
+      for (const [message, transfer] of waiting.splice(0)) worker.postMessage(message, transfer);
+      return;
+    }
     if (m.type === "one") {
       const waiting = asked.get(m.id);
       asked.delete(m.id);
@@ -78,6 +106,13 @@ export function startTileWorker(scene: AtlasScene, size: WorldSize): WorkerTiles
     }
     tiles.onTile(m.key, m.bitmap ?? null, m.error);
   };
-  worker.onerror = (e) => console.error("Palimpsest: the tile worker failed", e.message);
+  worker.onerror = (e) => {
+    console.error("Palimpsest: the tile worker failed", e.message || "(it could not load)");
+    failAsked();
+    if (running) return;
+    dead = true;
+    worker.terminate();
+    onFail();
+  };
   return tiles;
 }

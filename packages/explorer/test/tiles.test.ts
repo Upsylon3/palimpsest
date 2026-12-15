@@ -85,6 +85,16 @@ describe("tile pyramid", () => {
 });
 
 describe("TileCache", () => {
+  it("hands each tile it lets go of to onDrop: evicted, replaced or cleared", () => {
+    const dropped: string[] = [];
+    const cache = new TileCache<string>(1, 0, (t) => dropped.push(t));
+    cache.set({ z: 3, tx: 0, ty: 0 }, "a");
+    cache.set({ z: 3, tx: 1, ty: 0 }, "b");
+    cache.set({ z: 3, tx: 1, ty: 0 }, "c");
+    cache.clear();
+    expect(dropped).toEqual(["a", "b", "c"]);
+  });
+
   const k = (tx: number) => ({ z: 2, tx, ty: 0 });
 
   it("evicts the least recently used tile", () => {
@@ -405,7 +415,11 @@ describe("the tile worker's queue", () => {
   }
   const drawn = (out: FromTileWorker[]) =>
     out.map((m) =>
-      m.type === "tile" ? `${m.epoch}:${keyOf(m.key)}${m.error ? "!" : ""}` : `one${m.id}`,
+      m.type === "tile"
+        ? `${m.epoch}:${keyOf(m.key)}${m.error ? "!" : ""}`
+        : m.type === "one"
+          ? `one${m.id}`
+          : m.type,
     );
 
   it("draws the wanted tiles in order, one per step, and a new list replaces the queue", () => {

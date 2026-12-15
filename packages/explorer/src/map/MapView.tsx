@@ -163,7 +163,10 @@ export function MapView({
     const labelCtx = labelCanvas?.getContext("2d") ?? null;
     const labelFamily = cssVar("--serif", LABEL_FONT_FAMILY);
 
-    const cache = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS);
+    // A bitmap from the worker holds its pixels until closed: the cache closes those it drops.
+    const cache = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS, (tile) => {
+      if (!(tile instanceof HTMLCanvasElement)) tile.close();
+    });
     // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
     const failed = new Set<string>();
     // The overlay's own tiles, keyed like the base's. When its drawing function changes the tiles
