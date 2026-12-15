@@ -1,6 +1,6 @@
 import type { Mesh } from "../geometry/mesh";
 import { MinHeap } from "../util/min-heap";
-import { computeDrainage } from "./drainage";
+import { computeDrainage, type Drainage } from "./drainage";
 
 /** Seconds in a Julian year; converts mm/yr over km² into m³/s together with the 1000 factor. */
 export const SECONDS_PER_YEAR = 31_557_600;
@@ -102,113 +102,14 @@ export function resolveLakes(
   let iterationsBeforeResize = 0;
   let keptWhole = 0;
 
-  /** Grows the water of `sink` from its deepest cell, lowest ground first, until it covers `area` km². */
-  const place = (sink: Sink, area: number): void => {
-    if (area < 0.5 * mesh.area[sink.deepest]!) {
-      sink.dry = true;
-      sink.kept = Int32Array.of(sink.deepest);
-      sink.surface = elevation[sink.deepest]!;
-      outlet[sink.deepest] = 1;
-      return;
-    }
-    for (const c of sink.detect) mark[c] = 1;
-    const heap = new MinHeap(sink.detect.length);
-    const kept: number[] = [];
-    let keptArea = 0;
-    let surface = -Infinity;
-    heap.push(elevation[sink.deepest]!, sink.deepest);
-    mark[sink.deepest] = 2;
-    while (heap.size > 0 && keptArea < area) {
-      const c = heap.peekValue();
-      heap.pop();
-      kept.push(c);
-      keptArea += mesh.area[c]!;
-      surface = Math.max(surface, elevation[c]!);
-      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-        const nb = mesh.neighborList[k]!;
-        if (mark[nb] === 1 && outlet[nb] === 0) {
-          mark[nb] = 2;
-          heap.push(elevation[nb]!, nb);
-        }
-      }
-    }
-    for (const c of sink.detect) mark[c] = 0;
-    for (const c of kept) outlet[c] = 1;
-    sink.dry = false;
-    sink.kept = Int32Array.from(kept).sort();
-    sink.surface = surface;
-  };
-
   for (let iterations = 1; ; iterations++) {
     const drainage = computeDrainage(mesh, elevation, outlet);
-    const { filled, downhill, order } = drainage;
+    const { filled, downhill } = drainage;
 
-    // Open lakes: connected depressions (shore at 0.5 m) with a cell deeper than 5 m, found in
-    // ascending cell order.
-    const lakeIdx = new Int32Array(n).fill(-1);
-    const seen = new Uint8Array(n);
-    const open: OpenLake[] = [];
-    const wet = (c: number): boolean => outlet[c] === 0 && filled[c]! - elevation[c]! > SHORE_DEPTH;
-    for (let seed = 0; seed < n; seed++) {
-      if (seen[seed] === 1 || !wet(seed)) continue;
-      const members: number[] = [seed];
-      seen[seed] = 1;
-      let deep = false;
-      for (let i = 0; i < members.length; i++) {
-        const c = members[i]!;
-        if (filled[c]! - elevation[c]! > MIN_LAKE_DEPTH) deep = true;
-        for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-          const nb = mesh.neighborList[k]!;
-          if (seen[nb] === 0 && wet(nb)) {
-            seen[nb] = 1;
-            members.push(nb);
-          }
-        }
-      }
-      if (!deep) continue;
-      const id = open.length;
-      for (const c of members) lakeIdx[c] = id;
-      const cells = Int32Array.from(members).sort();
-      let exit = -1;
-      let area = 0;
-      let heat = 0;
-      for (const c of cells) {
-        area += mesh.area[c]!;
-        heat += mesh.area[c]! * temperature[c]!;
-        const d = downhill[c]!;
-        if (lakeIdx[d] === id) continue;
-        if (exit < 0 || filled[d]! < filled[exit]! || (filled[d] === filled[exit] && d < exit)) {
-          exit = d;
-        }
-      }
-      const rate = lakeEvaporation(heat / area);
-      open.push({
-        cells,
-        outlet: exit,
-        loss: rate * area * MM_KM2_TO_M3S,
-        rate,
-        inflow: 0,
-        remaining: cells.length,
-      });
-    }
+    const { lakeIdx, open } = detectOpenLakes(mesh, elevation, temperature, outlet, drainage);
 
     // Accumulate upstream first; a lake forwards its surplus once its last cell is done.
-    const acc = new Float64Array(n);
-    for (let c = 0; c < n; c++) acc[c] = isSea[c] === 1 ? 0 : runoff[c]!;
-    for (let k = 0; k < order.length; k++) {
-      const c = order[k]!;
-      const id = lakeIdx[c]!;
-      if (id < 0) {
-        const to = downhill[c]!;
-        acc[to] = acc[to]! + acc[c]!;
-        continue;
-      }
-      const lake = open[id]!;
-      lake.inflow += acc[c]!;
-      if (--lake.remaining === 0 && lake.inflow > lake.loss) {
-        acc[lake.outlet] = acc[lake.outlet]! + lake.inflow - lake.loss;
-      }
-    }
+    const acc = accumulateThroughLakes(isSea, runoff, drainage, lakeIdx, open);
 
     const dry = open.filter((lake) => lake.inflow < lake.loss);
     if (dry.length === 0) {
@@ -234,7 +135,7 @@ export function resolveLakes(
         let total = 0;
         for (const c of sink.detect) total += mesh.area[c]!;
         if (!sink.dry && area >= total) keptWhole++;
-        place(sink, area);
+        placeSink(mesh, elevation, outlet, mark, sink, area);
       });
       continue;
     }
@@ -250,10 +151,150 @@ export function resolveLakes(
         kept: new Int32Array(0),
         surface: 0,
       };
-      place(sink, lake.inflow / (lake.rate * MM_KM2_TO_M3S));
+      placeSink(mesh, elevation, outlet, mark, sink, lake.inflow / (lake.rate * MM_KM2_TO_M3S));
       sinks.push(sink);
     }
   }
+}
+
+/**
+ * Grows the water of `sink` from its deepest cell, lowest ground first, until it covers `area`
+ * km² (resize), within the cells its detection found. Marks the cells it keeps as outlets.
+ * `mark` is a zeroed scratch array of one byte per cell, zeroed again on return.
+ */
+function placeSink(
+  mesh: Mesh,
+  elevation: Float32Array,
+  outlet: Uint8Array,
+  mark: Uint8Array,
+  sink: Sink,
+  area: number,
+): void {
+  if (area < 0.5 * mesh.area[sink.deepest]!) {
+    sink.dry = true;
+    sink.kept = Int32Array.of(sink.deepest);
+    sink.surface = elevation[sink.deepest]!;
+    outlet[sink.deepest] = 1;
+    return;
+  }
+  for (const c of sink.detect) mark[c] = 1;
+  const heap = new MinHeap(sink.detect.length);
+  const kept: number[] = [];
+  let keptArea = 0;
+  let surface = -Infinity;
+  heap.push(elevation[sink.deepest]!, sink.deepest);
+  mark[sink.deepest] = 2;
+  while (heap.size > 0 && keptArea < area) {
+    const c = heap.peekValue();
+    heap.pop();
+    kept.push(c);
+    keptArea += mesh.area[c]!;
+    surface = Math.max(surface, elevation[c]!);
+    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+      const nb = mesh.neighborList[k]!;
+      if (mark[nb] === 1 && outlet[nb] === 0) {
+        mark[nb] = 2;
+        heap.push(elevation[nb]!, nb);
+      }
+    }
+  }
+  for (const c of sink.detect) mark[c] = 0;
+  for (const c of kept) outlet[c] = 1;
+  sink.dry = false;
+  sink.kept = Int32Array.from(kept).sort();
+  sink.surface = surface;
+}
+
+/**
+ * Open lakes (detection): connected depressions (shore at 0.5 m) with a cell deeper than 5 m,
+ * found in ascending cell order, each with its outlet, area-weighted evaporation and loss.
+ * `lakeIdx` gives each cell's lake, or -1.
+ */
+function detectOpenLakes(
+  mesh: Mesh,
+  elevation: Float32Array,
+  temperature: Float32Array,
+  outlet: Uint8Array,
+  drainage: Drainage,
+): { lakeIdx: Int32Array; open: OpenLake[] } {
+  const n = mesh.cellCount;
+  const { filled, downhill } = drainage;
+  const lakeIdx = new Int32Array(n).fill(-1);
+  const seen = new Uint8Array(n);
+  const open: OpenLake[] = [];
+  const wet = (c: number): boolean => outlet[c] === 0 && filled[c]! - elevation[c]! > SHORE_DEPTH;
+  for (let seed = 0; seed < n; seed++) {
+    if (seen[seed] === 1 || !wet(seed)) continue;
+    const members: number[] = [seed];
+    seen[seed] = 1;
+    let deep = false;
+    for (let i = 0; i < members.length; i++) {
+      const c = members[i]!;
+      if (filled[c]! - elevation[c]! > MIN_LAKE_DEPTH) deep = true;
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        const nb = mesh.neighborList[k]!;
+        if (seen[nb] === 0 && wet(nb)) {
+          seen[nb] = 1;
+          members.push(nb);
+        }
+      }
+    }
+    if (!deep) continue;
+    const id = open.length;
+    for (const c of members) lakeIdx[c] = id;
+    const cells = Int32Array.from(members).sort();
+    let exit = -1;
+    let area = 0;
+    let heat = 0;
+    for (const c of cells) {
+      area += mesh.area[c]!;
+      heat += mesh.area[c]! * temperature[c]!;
+      const d = downhill[c]!;
+      if (lakeIdx[d] === id) continue;
+      if (exit < 0 || filled[d]! < filled[exit]! || (filled[d] === filled[exit] && d < exit)) {
+        exit = d;
+      }
+    }
+    const rate = lakeEvaporation(heat / area);
+    open.push({
+      cells,
+      outlet: exit,
+      loss: rate * area * MM_KM2_TO_M3S,
+      rate,
+      inflow: 0,
+      remaining: cells.length,
+    });
+  }
+  return { lakeIdx, open };
+}
+
+/** Flow accumulated upstream first; a lake forwards its surplus once its last cell is done. */
+function accumulateThroughLakes(
+  isSea: Uint8Array,
+  runoff: Float64Array,
+  drainage: Drainage,
+  lakeIdx: Int32Array,
+  open: OpenLake[],
+): Float64Array {
+  const n = isSea.length;
+  const { downhill, order } = drainage;
+  const acc = new Float64Array(n);
+  for (let c = 0; c < n; c++) acc[c] = isSea[c] === 1 ? 0 : runoff[c]!;
+  for (let k = 0; k < order.length; k++) {
+    const c = order[k]!;
+    const id = lakeIdx[c]!;
+    if (id < 0) {
+      const to = downhill[c]!;
+      acc[to] = acc[to]! + acc[c]!;
+      continue;
+    }
+    const lake = open[id]!;
+    lake.inflow += acc[c]!;
+    if (--lake.remaining === 0 && lake.inflow > lake.loss) {
+      acc[lake.outlet] = acc[lake.outlet]! + lake.inflow - lake.loss;
+    }
+  }
+  return acc;
 }
 
 function assemble(

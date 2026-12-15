@@ -50,6 +50,8 @@ These live in `packages/core/src` and are the base every generation step builds 
 
 Sea is every cell below 0 m. `isLand` is dry land: at or above 0 m and not a lake.
 
+The elevation stage is spread over files by step: `terrain/boundary-stress.ts` (boundary types and convergence), `spread.ts` (how far each boundary reaches into its plates), `relief.ts` (the belts, trenches, rifts, ridges and arcs that makes), `blur.ts`, `coastline.ts` (continents, straits, sea level, small seas) and `elevation.ts`, which runs them in order and maps the heights. In hydrology, `resolveLakes` (`hydrology/lakes.ts`) loops over three helpers: detecting open lakes, accumulating flow through them, and resizing a dry sink's water.
+
 **The known world and continents.** The map has an open-ocean frame along its edges. The part inside it is the known world (`terrain/known-world.ts`, drawn from its own `known-world` stream). `landFraction` is a share of the known world's area, not of the whole map. Plates choose their continental crust inside it: the number of continents (1 to 4, weighted towards 2 and 3) is drawn first, and the crust each plate carries is sized so that the land it makes, after elevation has flooded part of it as shelf sea, matches `landFraction`.
 
 **Land.** `computeLand(mesh, geography, rng)` (`land/land.ts`) runs after the regions stage and fills `World.land`: `fertility` (0 to 1, density over 40 people per km²), `capacity` (people the cell feeds, density times area), `resources` (a `Resource` bitmask) and `siteQuality` (`land/site.ts`, 0 to 1). It reads the geography and never changes it; its only random stream is `land`. The density table, modifiers and sources are in [CALIBRATION.md](CALIBRATION.md).
