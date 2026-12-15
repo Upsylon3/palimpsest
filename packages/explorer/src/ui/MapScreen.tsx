@@ -51,6 +51,7 @@ import {
 } from "./pages/page-history.js";
 import { Timeline } from "./Timeline.js";
 import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
+import { encodeView, pageExists, showInAddress, type SharedView } from "./share.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -70,7 +71,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer, .page-panel";
+    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -91,14 +92,29 @@ interface Props {
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
+  /** The view a shared link asked for: its year and page are shown first. */
+  shared?: SharedView;
   onNewWorld: () => void;
+}
+
+/** What a link to this world, year and page shares. */
+function viewOf(world: World, year: number, page: EntityRef | null): SharedView {
+  const s = world.settings;
+  return {
+    seed: s.seed,
+    size: s.size,
+    years: s.historyYears,
+    version: GENERATOR_VERSION,
+    year,
+    ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
+  };
 }
 
 /**
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
  * world and, once something is clicked, the page panel.
  */
-export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
+export function MapScreen({ world, scene, overlay, index, shared, onNewWorld }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const drawTile = useMemo(() => {
@@ -109,7 +125,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
 
   // The year the political layer shows: the present until a timeline (or a test) says otherwise.
   const years = world.society.history.years;
-  const [year, setYear] = useState(years);
+  const [year, setYear] = useState(() => Math.min(years, shared?.year ?? years));
   // A year's state is built once and kept (the 8 latest years), so stepping back and forth, and a
   // drag that revisits a year, cost nothing; the overlay and label caches are keyed by the object.
   const yearStates = useMemo(() => createYearStates(world), [world]);
@@ -185,7 +201,14 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   latest.current = { year, drawOverlay, labels, state };
 
   // The pages: what a click or a link opened, as a history. A link to a place also pans the map.
-  const [pages, setPages] = useState<PageHistory>(NO_PAGES);
+  // A shared link's page opens at once; the map pans to it once it has a camera.
+  const [sharedPage] = useState(() =>
+    shared?.page !== undefined && pageExists(world, shared.page) ? shared.page : null,
+  );
+  const pendingFlight = useRef(sharedPage);
+  const [pages, setPages] = useState<PageHistory>(() =>
+    sharedPage === null ? NO_PAGES : visit(NO_PAGES, sharedPage),
+  );
   const pagesNow = useRef(pages);
   pagesNow.current = pages;
   const [flight, setFlight] = useState<{ x: number; y: number; key: number } | null>(null);
@@ -367,11 +390,56 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
-  const onCameraChange = useCallback((c: Camera) => {
-    scaleNow.current = c.scale;
-    cameraNow.current = c;
-    setScale(c.scale);
-  }, []);
+  const onCameraChange = useCallback(
+    (c: Camera) => {
+      scaleNow.current = c.scale;
+      cameraNow.current = c;
+      setScale(c.scale);
+      const ref = pendingFlight.current;
+      if (ref !== null) {
+        pendingFlight.current = null;
+        flyTo(ref);
+      }
+    },
+    [flyTo],
+  );
+
+  // The address bar shows a link to this world, year and page: at once, then 300 ms after the
+  // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
+  const addressWritten = useRef(false);
+  useEffect(() => {
+    const hash = encodeView(viewOf(world, year, openPage(pages)));
+    if (!addressWritten.current) {
+      addressWritten.current = true;
+      showInAddress(hash);
+      return;
+    }
+    const timer = window.setTimeout(() => showInAddress(hash), 300);
+    return () => window.clearTimeout(timer);
+  }, [world, year, pages]);
+
+  // A link made by another version may not make the same world: say so until dismissed.
+  const [notice, setNotice] = useState(
+    shared !== undefined && shared.version !== GENERATOR_VERSION ? shared.version : null,
+  );
+
+  // Copy link: the address of what is shown now, confirmed (or not) in a live region.
+  const [copyStatus, setCopyStatus] = useState("");
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  const copyLink = useCallback(() => {
+    showInAddress(encodeView(viewOf(world, latest.current.year, openPage(pagesNow.current))));
+    const say = (text: string): void => {
+      setCopyStatus(text);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopyStatus(""), 3000);
+    };
+    const failed = (): void => say("The link could not be copied");
+    // navigator.clipboard is missing outside a secure context.
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    if (clipboard === undefined) failed();
+    else clipboard.writeText(window.location.href).then(() => say("Link copied"), failed);
+  }, [world]);
 
   // What is under the pointer: the cell, and the settlement whose drawn symbol is within reach.
   // Both are re-read when the pointer moves, the camera moves under it or the year changes, and
@@ -474,6 +542,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         </div>
       )}
       <div className="bottom-bar">
+        {notice !== null && (
+          <div className="version-notice" role="status">
+            <p>
+              This link was made with version {notice}. This is version {GENERATOR_VERSION}, so the
+              world may not be the same.
+            </p>
+            <button type="button" className="quiet" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
         <Timeline
           years={years}
           year={year}
@@ -482,9 +561,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
             setYear(Math.min(years, Math.max(0, y)));
           }}
         />
-        <p className="seed-chip">
-          Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
-        </p>
+        <div className="seed-row">
+          <p className="seed-chip">
+            Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+          </p>
+          <button type="button" className="quiet" onClick={copyLink}>
+            Copy link
+          </button>
+          <span className="copy-status" aria-live="polite">
+            {copyStatus}
+          </span>
+        </div>
       </div>
       <Compass />
       <PagePanel

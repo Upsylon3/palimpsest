@@ -10,6 +10,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Added
 
 - Search by kind: type "kingdom", "cities", "rivers", "war" or any other kind of thing (realm, empire, chiefdom, city-state, settlement, town, village, people, language, province, continent, island, sea, ocean, lake) to list those of the year shown, largest first (realms by the land they hold, settlements and peoples by population, rivers by length, wars by how much happened in them, those still going on first). A kind word with a name before or after it ("river ash", "ash river") keeps only that kind, and a title as the map writes it ("Kingdom of Velmar", "Velmar Empire") finds its realm.
+- Share a world by link: the address always describes the world, year and page shown, Copy link beside the seed chip copies it, and opening such a link makes the same world and shows the same year and page. A link made by another version of the generator says so, since its world may differ.
 - Pick places on the map with the keyboard: when the map has the keyboard focus a reticle marks its middle, the info panel describes what lies under it as the arrow keys move the map, and Enter opens its page, as a click there would.
 
 ### Fixed

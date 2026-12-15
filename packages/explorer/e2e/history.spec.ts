@@ -756,3 +756,45 @@ test("the hover panel follows the reticle as the arrow keys pan", async ({ page 
   for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
   await expect.poll(() => details(page).innerText()).not.toBe(before);
 });
+
+test("a shared link opens the same world, year and page", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await generateTiny(page, "e2e-share");
+  await page.evaluate(() => {
+    const h = (window as unknown as { __palimpsest: Hook }).__palimpsest;
+    h.setYear(250);
+    h.openPage({ kind: "realm", id: 0 });
+  });
+  const title = await pageTitle(page).innerText();
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(page.url());
+  expect(link).toMatch(/#seed=e2e-share&size=tiny&years=400&v=[^&]+&year=250&page=realm%3A0$/);
+
+  // A fresh tab skips the start screen and shows the same world, year and page.
+  const other = await context.newPage();
+  await other.goto(link);
+  await expect(map(other)).toBeVisible();
+  await expect(other.getByText(/^Seed "e2e-share" · tiny · /)).toBeVisible();
+  await expect(yearText(other)).toHaveText("Year 250");
+  await expect(pageTitle(other)).toHaveText(title);
+  await expect(other.getByText(/^This link was made with version/)).toHaveCount(0);
+
+  // New world forgets the link.
+  await other.getByRole("button", { name: "New world" }).click();
+  await expect(other.getByLabel("Seed")).toBeVisible();
+  expect(new URL(other.url()).hash).toBe("");
+});
+
+test("an older version shows the notice", async ({ page }) => {
+  await page.goto("#seed=e2e-old&size=tiny&years=400&v=0.0.1&year=100");
+  await expect(map(page)).toBeVisible();
+  await expect(yearText(page)).toHaveText("Year 100");
+  const notice = page.getByText(
+    /^This link was made with version 0\.0\.1\. This is version \d+\.\d+\.\d+\S*, so the world may not be the same\.$/,
+  );
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
+});
