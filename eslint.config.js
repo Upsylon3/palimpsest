@@ -29,6 +29,8 @@ const FORBIDDEN_MATH = [
   "random",
 ];
 
+const BANNED_MATH = `/^(${FORBIDDEN_MATH.join("|")})$/`;
+
 const coreDeterminism = {
   "no-restricted-properties": [
     "error",
@@ -53,6 +55,20 @@ const coreDeterminism = {
     {
       selector: "AssignmentExpression[operator='**=']",
       message: "The **= operator is not bit-identical across engines; use dmath.",
+    },
+    // The same globals reached another way: through globalThis, or Math read by Reflect.
+    {
+      selector: `MemberExpression[object.type='MemberExpression'][object.object.name='globalThis'][object.property.name='Math'][property.name=${BANNED_MATH}]`,
+      message: "globalThis.Math is still Math: use the helpers in math/dmath.ts.",
+    },
+    {
+      selector:
+        "MemberExpression[object.name='globalThis'][property.name=/^(Date|performance|crypto)$/]",
+      message: "Clocks and platform randomness make generation non-deterministic.",
+    },
+    {
+      selector: "CallExpression[callee.object.name='Reflect'][arguments.0.name='Math']",
+      message: "Reading Math through Reflect skips the determinism rules; use dmath.",
     },
   ],
 };

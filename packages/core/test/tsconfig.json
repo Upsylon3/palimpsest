@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "../dist/test-types",
+    "tsBuildInfoFile": "../dist/test-types/tsconfig.tsbuildinfo"
+  },
+  "include": ["."],
+  "references": [{ "path": ".." }]
+}
