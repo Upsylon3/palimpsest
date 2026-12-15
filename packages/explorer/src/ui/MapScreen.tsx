@@ -20,7 +20,7 @@ import {
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import type { Camera } from "../map/camera.js";
+import { screenToWorld, worldToScreen, type Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
@@ -227,6 +227,23 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       : { ...none, right: Math.max(0, c.right - p.left) };
   }, []);
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
+  // Closing the page: the place in the middle of the map the panel left in view comes to the
+  // middle of the whole map, so what the reader was looking at stays in front of them.
+  const closePage = useCallback(() => {
+    const camera = cameraNow.current;
+    const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
+    let at: { x: number; y: number } | null = null;
+    if (camera && canvas) {
+      const room = inset();
+      const vp = { widthCss: canvas.clientWidth, heightCss: canvas.clientHeight, dpr: 1 };
+      const sx = (room.left + vp.widthCss - room.right) / 2;
+      const sy = (room.top + vp.heightCss - room.bottom) / 2;
+      at = screenToWorld(camera, vp, sx, sy);
+    }
+    go(close(), false);
+    // The pan starts once the panel is gone, so its inset is then nothing.
+    if (at !== null) setFlight((was) => ({ ...at, key: (was?.key ?? 0) + 1 }));
+  }, [inset, go]);
   const pageOpen = openPage(pages) !== null;
   useEffect(() => {
     // The whole hook, and what it needs, is behind the constant, so production builds drop it.
@@ -291,6 +308,15 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       },
       openPage: (ref) => go(visit(pagesNow.current, ref), false),
       openedPage: () => openPage(pagesNow.current),
+      placeOnScreen: (ref) => {
+        const camera = cameraNow.current;
+        const box = document.querySelector(".map-canvas");
+        const at = placeOf(world, ref, latest.current.state);
+        if (!camera || !box || at === null) return null;
+        const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr: 1 };
+        const { sx, sy } = worldToScreen(camera, vp, at.x, at.y);
+        return { x: sx, y: sy };
+      },
       yearApplications: () => applications.current,
       resetYearApplications: () => {
         applications.current = 0;
@@ -441,7 +467,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         onOpen={(ref) => go(visit(pages, ref), true)}
         onBack={() => go(back(pages), true)}
         onForward={() => go(forward(pages), true)}
-        onClose={() => go(close(), false)}
+        onClose={closePage}
       />
     </main>
   );

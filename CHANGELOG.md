@@ -7,7 +7,13 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Search by kind: type "kingdom", "cities", "rivers", "war" or any other kind of thing (realm, empire, chiefdom, city-state, settlement, town, village, people, language, province, continent, island, sea, ocean, lake) to list those of the year shown, largest first (realms by the land they hold, settlements and peoples by population, rivers by length, wars by how much happened in them, those still going on first). A kind word with a name before or after it ("river ash", "ash river") keeps only that kind, and a title as the map writes it ("Kingdom of Velmar", "Velmar Empire") finds its realm.
+
 ### Fixed
+
+- Closing a page brings what was in the middle of the map beside the page to the middle of the whole map, instead of leaving the map off-centre.
 
 - The notes on map labels, label timings and realm calibration now match the code: a sea name only slides and has no other wording or place, the label timings are the measured ones, and the realm figures are the current ones.
 

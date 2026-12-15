@@ -69,6 +69,12 @@ export interface TestHook {
   openPage(ref: { kind: EntityKind; id: number }): void;
   /** The entity whose page is open, or null. */
   openedPage(): { kind: EntityKind; id: number } | null;
+  /**
+   * Where the place of an entity (the one a link pans to: a realm's capital, a settlement, the
+   * middle of a feature) is on the map in the year shown, CSS px from its top-left corner, or null
+   * when it has none.
+   */
+  placeOnScreen(ref: { kind: EntityKind; id: number }): { x: number; y: number } | null;
   /** How many times the timeline has handed a year to the map since the last reset. */
   yearApplications(): number;
   /** Sets that count to 0. */

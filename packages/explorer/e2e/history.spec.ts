@@ -585,6 +585,45 @@ test("the first three letters of a realm and Enter open that realm's page; closi
   await expect(search(page)).toBeFocused();
 });
 
+/** Where an entity's place is on the map now, CSS px from its top-left corner. */
+const placeOnScreen = (page: Page, ref: { kind: string; id: number }) =>
+  page.evaluate(
+    (r) =>
+      (
+        window as unknown as {
+          __palimpsest: { placeOnScreen(ref: unknown): { x: number; y: number } | null };
+        }
+      ).__palimpsest.placeOnScreen(r),
+    ref,
+  );
+
+test("closing a page recentres the map on what was in the middle of the part left in view", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  await search(page).fill(await aRealmName(page));
+  await search(page).press("Enter");
+  await expect(panel(page)).toBeVisible();
+  const realm = (await opened(page))!;
+  expect(realm.kind).toBe("realm");
+  const box = (await map(page).boundingBox())!;
+  const side = (await panel(page).boundingBox())!;
+  // The capital comes to the middle of the map left of the panel...
+  const leftMiddle = (side.x - box.x) / 2;
+  await expect
+    .poll(async () => Math.abs((await placeOnScreen(page, realm))!.x - leftMiddle))
+    .toBeLessThan(24);
+  // ...and once the panel closes, to the middle of the whole map.
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const at = (await placeOnScreen(page, realm))!;
+      return Math.hypot(at.x - box.width / 2, at.y - box.height / 2);
+    })
+    .toBeLessThan(24);
+});
+
 test("arrow keys move through the hits and Enter opens the one chosen; a click on a hit opens it too", async ({
   page,
 }) => {
