@@ -246,6 +246,26 @@ export interface Culture {
   mercantile: number;
 } // 0..1
 
+/** How a people rules, inherits and names its children (peoples/customs.ts). */
+export interface Customs {
+  /** The people's own succession law (a chiefdom's). */
+  succession: SuccessionLaw;
+  /** Whether women inherit: never, after every eligible man, or as men do. */
+  women: "never" | "lacking-sons" | "equal";
+  /** Given names of two roots (a quality or colour and an animal or ruler), or of one root. */
+  naming: "compound" | "single";
+  /** Phonemes ("+"-joined) of the ending of women's names, shape V+C or C+V+C. */
+  femaleEnding: string;
+  /** Phonemes of the ending of men's names under the single-root custom, shape V+C or C+V. */
+  maleEnding: string;
+}
+
+/** A people's stock of given names: record ids in `Society.names`. */
+export interface GivenNames {
+  male: number[];
+  female: number[];
+}
+
 export interface People {
   id: number;
   nameId: number;
@@ -257,6 +277,8 @@ export interface People {
   /** Year it died out, -1 while it lives. */
   ended: number;
   culture: Culture;
+  customs: Customs;
+  givenNames: GivenNames;
 }
 
 /**

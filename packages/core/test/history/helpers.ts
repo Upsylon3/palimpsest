@@ -136,6 +136,14 @@ export function sixProvinces(base: World, seafaring: number) {
     founded: 0,
     ended: -1,
     culture: { subsistence: "farming", seafaring, martial: 0.5, mercantile: 0.5 },
+    customs: {
+      succession: 0,
+      women: "lacking-sons",
+      naming: "compound",
+      femaleEnding: "a+n",
+      maleEnding: "o+r",
+    },
+    givenNames: { male: [], female: [] },
   });
   ctx.state.peopleAlive.push(1);
   ctx.state.provincePopulation[0] = 20_000;

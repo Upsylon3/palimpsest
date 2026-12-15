@@ -17,7 +17,9 @@ export type NameKind =
   | "landmass"
   | "sea"
   | "lake"
-  | "river";
+  | "river"
+  | "person"
+  | "dynasty";
 
 export interface NameRecord {
   id: number;
@@ -123,9 +125,9 @@ function glossOf(ordered: readonly Concept[], kind: NameKind): string {
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const letterCount = (s: string): number => s.replace(/[' ]/g, "").length;
 
-/** What a name is joined to: peoples, settlements and provinces take a suffix. */
+/** What a name is joined to: peoples and dynasties, settlements and provinces take a suffix. */
 function suffixesFor(lang: Language, kind: NameKind, start: number): string[] {
-  if (kind === "people") return [lang.morphology.peopleSuffix];
+  if (kind === "people" || kind === "dynasty") return [lang.morphology.peopleSuffix];
   if (kind === "settlement" || kind === "province") {
     const s = lang.morphology.placeSuffixes;
     return s.map((_, i) => s[(start + i) % s.length]!);
@@ -187,6 +189,7 @@ export function coinNameTraced(
   year: number,
   coinedBy: number,
   rng: Prng,
+  suffix?: string,
 ): { record: NameRecord; stage: NameStage } {
   const tuples = concepts.filter((t) => t.length > 0);
   if (tuples.length === 0) {
@@ -196,7 +199,7 @@ export function coinNameTraced(
     kind === "settlement" || kind === "province"
       ? rng.int(0, lang.morphology.placeSuffixes.length - 1)
       : 0;
-  const suffixes = suffixesFor(lang, kind, start);
+  const suffixes = suffix === undefined ? suffixesFor(lang, kind, start) : [suffix];
 
   const accept = (ids: readonly string[], text: string, stage: NameStage) => {
     if (letterCount(text) > MAX_NAME_LETTERS) return null;
@@ -222,10 +225,10 @@ export function coinNameTraced(
   const joiners = [0, 1, ...lang.phonology.vowels.map((_, i) => i + 2)];
   let first = true;
   for (const joiner of joiners) {
-    for (const suffix of suffixes) {
+    for (const ending of suffixes) {
       for (const tuple of tuples) {
-        if (joiner > 0 && (tuple.length < 2 || taken(build(lang, tuple, suffix, 0)))) continue;
-        const found = accept(tuple, build(lang, tuple, suffix, joiner), first ? "first" : "retry");
+        if (joiner > 0 && (tuple.length < 2 || taken(build(lang, tuple, ending, 0)))) continue;
+        const found = accept(tuple, build(lang, tuple, ending, joiner), first ? "first" : "retry");
         first = false;
         if (found !== null) return found;
       }
@@ -287,7 +290,9 @@ export function coinNameTraced(
  * the rng that swap a concept for one sharing a tag, and finally extra syllables are appended
  * (dropping leading roots or the suffix when the name would be too long; the gloss then lists
  * only the concepts whose roots remain, or "a river" and the like). It throws only if 500
- * rounds of appended syllables all fail, which a world never comes near.
+ * rounds of appended syllables all fail, which a world never comes near. `suffix` (phonemes
+ * joined by "+", "" for none) replaces the kind's suffixes: a woman's given name takes her
+ * people's feminine ending this way.
  */
 export function coinName(
   book: NameBook,
@@ -297,8 +302,9 @@ export function coinName(
   year: number,
   coinedBy: number,
   rng: Prng,
+  suffix?: string,
 ): NameRecord {
-  return coinNameTraced(book, lang, kind, concepts, year, coinedBy, rng).record;
+  return coinNameTraced(book, lang, kind, concepts, year, coinedBy, rng, suffix).record;
 }
 
 const ADJECTIVE_SUFFIXES = ["ic", "ian", "ish", "ese", "i", "an"] as const;

@@ -110,6 +110,8 @@ describe("buildWorldIndex names", () => {
           return s.features.lake[id];
         case "river":
           return s.features.river[id];
+        case "dynasty":
+          return h.dynasties[id]?.nameId;
         default:
           return undefined;
       }
@@ -134,6 +136,17 @@ describe("buildWorldIndex names", () => {
     expect(entries("province")).toBe(named(s.features.province));
     for (const kind of ["realm", "settlement", "people", "province"]) {
       expect(kinds.has(kind), kind).toBe(true);
+    }
+  });
+
+  it("files given names under characters, held by nobody", () => {
+    const given = world.society.names
+      .map((r, i) => ({ r, i }))
+      .filter(({ r }) => r.kind === "person");
+    expect(given.length).toBeGreaterThan(0);
+    for (const { i } of given) {
+      expect(INDEX_KINDS[index.names.kind[i]!]).toBe("character");
+      expect(index.names.id[i]).toBe(-1);
     }
   });
 

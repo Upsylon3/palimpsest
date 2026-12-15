@@ -432,6 +432,60 @@ describe("coinName", () => {
     }
   });
 
+  it("adds a suffix override to coinName", () => {
+    const l = language(3);
+    const plainBook = emptyBook();
+    const plain = coinName(
+      plainBook,
+      l,
+      "person",
+      [["bright", "wolf"]],
+      0,
+      0,
+      createStreams("sx")("n"),
+    );
+    expect(plain.kind).toBe("person");
+    expect(plain.gloss).toBe("bright wolf");
+    const split = (x: string): string[] => (x === "" ? [] : x.split("+"));
+    const ordered =
+      l.morphology.order === "head-modifier" ? ["wolf", "bright"] : ["bright", "wolf"];
+    const parts: string[][] = [];
+    ordered.forEach((id, i) => {
+      if (i > 0 && l.morphology.linker !== "") parts.push(split(l.morphology.linker));
+      parts.push(split(l.lexicon[id]!));
+    });
+    const expected = (suffix: string): string => {
+      const all = suffix === "" ? parts : [...parts, split(suffix)];
+      const text = spell(joinPhonemes(all, l.phonology, l.orthography), l.orthography);
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    };
+    expect(plain.text).toBe(expected(""));
+    const suffix = l.phonology.vowels[0]! + "+" + l.phonology.consonants[0]!;
+    const ended = coinName(
+      emptyBook(),
+      l,
+      "person",
+      [["bright", "wolf"]],
+      0,
+      0,
+      createStreams("sx")("n"),
+      suffix,
+    );
+    expect(ended.text).toBe(expected(suffix));
+    expect(ended.text).not.toBe(plain.text);
+    // A dynasty takes the people suffix unless told otherwise.
+    const house = coinName(
+      emptyBook(),
+      l,
+      "dynasty",
+      [["bright", "wolf"]],
+      0,
+      0,
+      createStreams("sx")("n"),
+    );
+    expect(house.text).toBe(expected(l.morphology.peopleSuffix));
+  });
+
   it("throws on a concept the language lacks", () => {
     expect(() =>
       coinName(

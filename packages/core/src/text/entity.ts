@@ -13,7 +13,9 @@ export type EntityKind =
   | "landmass"
   | "water"
   | "lake"
-  | "river";
+  | "river"
+  | "character"
+  | "dynasty";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -213,6 +215,12 @@ export function displayName(
       return feature(f.lake, "lake");
     case "river":
       return feature(f.river, "river");
+    case "character":
+      return textOf(world, s.history.characters[ref.id]?.nameId ?? -1, `Character ${ref.id}`);
+    case "dynasty": {
+      const d = s.history.dynasties[ref.id];
+      return d === undefined ? `Dynasty ${ref.id}` : `House of ${textOf(world, d.nameId, "?")}`;
+    }
   }
 }
 

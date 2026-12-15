@@ -5,13 +5,14 @@ import {
   lexiconDistance,
 } from "../language/sound-change";
 import { coinName } from "../language/names";
+import { coinGivenNames, deriveCustoms } from "../peoples/customs";
 import { nameLanguage, peopleTuples, provinceGraph } from "../peoples/peoples";
 import type { ProvinceGraph } from "../peoples/peoples";
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
 import type { WorldSize } from "../world/settings";
 import type { HistorySystem, SimContext } from "./simulate";
-import type { Cause, Culture, Effect } from "./types";
+import type { Cause, Culture, Effect, People } from "./types";
 
 /** The farthest (km of travel cost from its origin) a group of a people's provinces can lie before it splits off; calibrated in docs/CALIBRATION.md. */
 export const SPLIT_KM: Record<WorldSize, number> = { tiny: 300, standard: 750, deep: 900 };
@@ -203,7 +204,8 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
     const oldest = oldestOf(ctx, provinces);
     const ends = left === provinces.length;
     society.languages.push(language);
-    society.peoples.push({
+    const customsRng = ctx.streams("customs." + peopleId);
+    const daughter: People = {
       id: peopleId,
       nameId: name.id,
       languageId,
@@ -212,7 +214,11 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
       founded: year,
       ended: -1,
       culture,
-    });
+      customs: deriveCustoms(parent.customs, culture, language, customsRng),
+      givenNames: { male: [], female: [] },
+    };
+    society.peoples.push(daughter);
+    daughter.givenNames = coinGivenNames(ctx, daughter, year, customsRng);
     state.peopleAlive.push(1);
     for (const p of provinces) {
       state.provincePeople[p] = peopleId;

@@ -82,6 +82,8 @@ function feedSociety(h: Hasher, so: Society): void {
       .update(p.culture.seafaring)
       .update(p.culture.martial)
       .update(p.culture.mercantile);
+    h.update(canonical(p.customs));
+    h.update(ints(p.givenNames.male)).update(ints(p.givenNames.female));
   }
 
   h.update(so.names.length);
@@ -186,7 +188,8 @@ export function geographyDigest(world: World): string {
  *     - languages: the count, then per language id, parent, born, nameId, and its phonology,
  *       orthography, morphology, lexicon and changes each as canonical JSON (keys sorted);
  *     - peoples: the count, then per people id, nameId, languageId, parent, originProvince,
- *       founded, ended, and the culture's subsistence, seafaring, martial and mercantile;
+ *       founded, ended, the culture's subsistence, seafaring, martial and mercantile, the
+ *       customs as canonical JSON, and the male and female given names as Int32 arrays;
  *     - names: the count, then per record id, text, gloss, languageId, the number of concepts and
  *       each concept, kind, coinedYear, coinedBy;
  *     - feature names: landmass, waterBody, river, lake, province;

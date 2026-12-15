@@ -184,6 +184,10 @@ function recordExists(world: World, ref: EntityRef): boolean {
       return g.hydrology.lakes.some((l) => l.id === ref.id);
     case "river":
       return g.hydrology.rivers.some((r) => r.id === ref.id);
+    case "character":
+      return h.characters[ref.id] !== undefined;
+    case "dynasty":
+      return h.dynasties[ref.id] !== undefined;
   }
 }
 

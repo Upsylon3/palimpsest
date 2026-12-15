@@ -30,6 +30,54 @@ const SUFFIX_SHAPES = ["V+C", "C+V", "V+C+V", "C+V+C"] as const;
 /** Draws of a piece before the language settles for what it has. */
 const PIECE_ATTEMPTS = 60;
 
+/** The consonants a piece may start a syllable with, and those it may end on. */
+function pieceSounds(p: Phonology): { starters: string[]; enders: string[] } {
+  return {
+    starters: p.consonants.filter((c) => c !== "ng" && c !== "kw"),
+    enders: p.codas.filter((c) => c !== "" && !c.includes("+")),
+  };
+}
+
+/** True if a piece reads easily alone: `runsReadable`, and `lettersReadable` when spelled. */
+export function pieceReadable(p: Phonology, piece: string, o?: Orthography): boolean {
+  const cons = new Set(p.consonants);
+  const phonemes = split(piece);
+  return (
+    runsReadable(phonemes, (ph) => cons.has(ph)) &&
+    (o === undefined || lettersReadable(spell(phonemes, o)))
+  );
+}
+
+/** One piece of `shape` ("V+C" and the like): vowels, then a starter or, last, an ender. */
+function buildPiece(p: Phonology, rng: Prng, shape: string): string {
+  const { starters, enders } = pieceSounds(p);
+  const tokens = shape.split("+");
+  const out: string[] = [];
+  tokens.forEach((x, at) => {
+    if (x === "V") out.push(rng.pick(p.vowels));
+    else out.push(rng.pick(at === tokens.length - 1 ? enders : starters));
+  });
+  return out.join("+");
+}
+
+/**
+ * A readable piece (a suffix or an ending) in one of `shapes`, phonemes joined by "+": up to 60
+ * draws, each of a shape then its sounds, keeping the first readable one (or the last drawn).
+ */
+export function drawPiece(
+  p: Phonology,
+  rng: Prng,
+  shapes: readonly string[],
+  o?: Orthography,
+): string {
+  let piece = "";
+  for (let attempt = 0; attempt < PIECE_ATTEMPTS; attempt++) {
+    piece = buildPiece(p, rng, rng.pick(shapes));
+    if (pieceReadable(p, piece, o)) break;
+  }
+  return piece;
+}
+
 /**
  * Draws the head order, a linker and the people and place suffixes. Pieces use only readable
  * sounds: no "kw", no "ng" at the start, a final consonant the language allows as a single coda
@@ -42,41 +90,19 @@ export function generateMorphology(p: Phonology, rng: Prng, o?: Orthography): Mo
   const order = rng.chance(0.65) ? "modifier-head" : "head-modifier";
   const cons = new Set(p.consonants);
   const isConsonant = (ph: string): boolean => cons.has(ph);
-  const starters = p.consonants.filter((c) => c !== "ng" && c !== "kw");
-  const enders = p.codas.filter((c) => c !== "" && !c.includes("+"));
-  const readable = (piece: string): boolean => {
-    const phonemes = split(piece);
-    return (
-      runsReadable(phonemes, isConsonant) &&
-      (o === undefined || lettersReadable(spell(phonemes, o)))
-    );
-  };
-
-  const build = (shape: string): string => {
-    const tokens = shape.split("+");
-    const out: string[] = [];
-    tokens.forEach((x, at) => {
-      if (x === "V") out.push(rng.pick(p.vowels));
-      else out.push(rng.pick(at === tokens.length - 1 ? enders : starters));
-    });
-    return out.join("+");
-  };
+  const { enders } = pieceSounds(p);
 
   const roll = rng.next();
   const linker = roll < 0.4 ? "" : roll < 0.75 ? rng.pick(p.vowels) : rng.pick(enders);
 
-  let peopleSuffix = "";
-  for (let attempt = 0; attempt < PIECE_ATTEMPTS; attempt++) {
-    peopleSuffix = build(rng.pick(["V+C", "C+V", "V+C+V"]));
-    if (readable(peopleSuffix)) break;
-  }
+  const peopleSuffix = drawPiece(p, rng, ["V+C", "C+V", "V+C+V"], o);
   const skeleton = (piece: string): string => consonantSkeleton(split(piece), isConsonant);
   const skeletons = new Set([skeleton(peopleSuffix)]);
   const placeSuffixes: string[] = [];
   const target = rng.int(2, 4);
   for (let attempt = 0; attempt < PIECE_ATTEMPTS && placeSuffixes.length < target; attempt++) {
-    const s = build(rng.pick(SUFFIX_SHAPES));
-    if (!readable(s) || skeletons.has(skeleton(s))) continue;
+    const s = buildPiece(p, rng, rng.pick(SUFFIX_SHAPES));
+    if (!pieceReadable(p, s, o) || skeletons.has(skeleton(s))) continue;
     skeletons.add(skeleton(s));
     placeSuffixes.push(s);
   }

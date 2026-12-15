@@ -6,10 +6,12 @@ import { coinName, isNameFree, languageAdjective, registerName } from "../langua
 import { effectiveCapacity } from "../history/demography";
 import { nameFeaturesOnSettling } from "../history/features";
 import type { SimContext } from "../history/simulate";
+import type { People } from "../history/types";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import { MinHeap } from "../util/min-heap";
 import { cultureFor, provinceDensity } from "./culture";
+import { coinGivenNames, customsFor } from "./customs";
 import type { FoundingWorld } from "./culture";
 
 /** People in a cradle province at year 0, at most: a cradle that feeds fewer starts with its capacity. */
@@ -258,7 +260,8 @@ export function nameLanguage(
  * for each, in order: a founding language (from `ctx.streams("language")`), the people's
  * name, the language's name (its adjective, registered through the book) and the cradle
  * province's name in that language (these names from `ctx.streams("naming")`), then the
- * people's culture (from `rng`), the geographic features around the cradle (`nameFeaturesOnSettling`,
+ * people's culture (from `rng`), its customs and given names (from `ctx.streams("customs." + id)`,
+ * see customs.ts), the geographic features around the cradle (`nameFeaturesOnSettling`,
  * from the "features" stream) and its `people-founded` event. Each cradle province
  * gets min(20 000, its effective capacity) people, its people and its settled year 0; no settlement exists yet. Both name
  * streams are created once per run.
@@ -295,7 +298,8 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
     ).id;
 
     const culture = cultureFor(province, world, rng);
-    society.peoples.push({
+    const customsRng = ctx.streams("customs." + id);
+    const people: People = {
       id,
       nameId: peopleName.id,
       languageId: id,
@@ -304,7 +308,11 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       founded: 0,
       ended: -1,
       culture,
-    });
+      customs: customsFor({ culture }, customsRng, language),
+      givenNames: { male: [], female: [] },
+    };
+    society.peoples.push(people);
+    people.givenNames = coinGivenNames(ctx, people, 0, customsRng);
     nameFeaturesOnSettling(ctx, province, 0, id);
 
     state.provincePeople[province] = id;

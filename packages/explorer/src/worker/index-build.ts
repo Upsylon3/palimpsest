@@ -26,14 +26,17 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "water",
   "lake",
   "river",
+  "character",
+  "dynasty",
 ];
 
 /**
  * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
- * says "water"; every other word is the same. A kind the table lacks is a bug, so it throws.
+ * says "water", and "person" (a given name) where it says "character"; every other word is the
+ * same. A kind the table lacks is a bug, so it throws.
  */
 function slotOf(kind: NameKind | EntityKind): number {
-  const entity: EntityKind = kind === "sea" ? "water" : kind;
+  const entity: EntityKind = kind === "sea" ? "water" : kind === "person" ? "character" : kind;
   const slot = INDEX_KINDS.indexOf(entity);
   if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);
   return slot;
@@ -141,6 +144,8 @@ export function buildWorldIndex(world: World): WorldIndex {
   s.features.waterBody.forEach((n, w) => claim(n, slotOf("water"), w));
   s.features.lake.forEach((n, l) => claim(n, slotOf("lake"), l));
   s.features.river.forEach((n, r) => claim(n, slotOf("river"), r));
+  // A given name is shared by everyone who bears it: it stays held by nobody.
+  h.dynasties.forEach((d) => claim(d.nameId, slotOf("dynasty"), d.id));
 
   return {
     byRealm,
