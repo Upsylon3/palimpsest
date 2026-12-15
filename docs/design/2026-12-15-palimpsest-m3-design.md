@@ -1,7 +1,7 @@
 # Palimpsest: milestone 3, deepening history
 
 _Design for milestone 3 of [the main design](2026-12-05-palimpsest-design.md) (section 10, item 3): dynasties and characters, diplomacy, economy and trade, demography and plague, religion, culture drift, innovations, landmarks._
-_Status: draft for the owner's approval, 2026-12-15. Calls marked **(builder's call)** were made under section 11 of the main design; the owner can overturn any of them._
+_Status: approved by the owner, 2026-12-15. Calls marked **(builder's call)** were made under section 11 of the main design; the owner can overturn any of them._
 
 ## 1. Intent
 
