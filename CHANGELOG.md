@@ -7,6 +7,8 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
 ### Added
 
 - Search by kind: type "kingdom", "cities", "rivers", "war" or any other kind of thing (realm, empire, chiefdom, city-state, settlement, town, village, people, language, province, continent, island, sea, ocean, lake) to list those of the year shown, largest first (realms by the land they hold, settlements and peoples by population, rivers by length, wars by how much happened in them, those still going on first). A kind word with a name before or after it ("river ash", "ash river") keeps only that kind, and a title as the map writes it ("Kingdom of Velmar", "Velmar Empire") finds its realm.
