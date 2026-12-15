@@ -154,6 +154,31 @@ describe("renderOverlayTile", () => {
     expect(ops.filter(isRealmBorder).length).toBeGreaterThan(0);
   });
 
+  it("sizes borders in CSS px: a tile for a dpr-2 screen draws them twice as wide and long", () => {
+    const key = allTiles(world, 3).find((k) => {
+      const { ctx, ops } = recorder();
+      renderOverlayTile(ctx, scene, world, present, k);
+      return ops.some(isRealmBorder);
+    })!;
+    const at = (dpr: number): Op[] => {
+      const { ctx, ops } = recorder();
+      renderOverlayTile(ctx, scene, world, present, key, dpr);
+      return ops;
+    };
+    const one = at(1);
+    const two = at(2);
+    // (A wider margin may take in more chains, so only the widths are compared.)
+    const borderWidths = (ops: Op[]): Set<unknown> =>
+      new Set(
+        ops.filter((o) => o.name === "stroke" && o.globalAlpha === 0.85).map((o) => o.lineWidth),
+      );
+    expect([...borderWidths(one)]).toEqual([1.2]);
+    expect([...borderWidths(two)]).toEqual([2.4]);
+    const dashes = (ops: Op[]): number[][] =>
+      ops.filter((o) => o.name === "setLineDash").map((o) => o.args[0] as number[]);
+    expect(dashes(two)).toEqual(dashes(one).map((d) => d.map((x) => 2 * x)));
+  });
+
   it("draws only the realm that is alive: one realm, one tint; a dead owner, nothing", () => {
     const owners = new Map<number, number>();
     present.provinceOwner.forEach((r) => {

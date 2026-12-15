@@ -114,9 +114,10 @@ export function settlementNear(
   scale: number,
   x: number,
   y: number,
+  dpr = 1,
 ): number {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
-  const symbols = symbolsFor(overlay, world, state, level, baseScale(dims) * 2 ** level);
+  const symbols = symbolsFor(overlay, world, state, level, baseScale(dims) * 2 ** level, dpr);
   const reachKm = SETTLEMENT_REACH_PX / scale;
   let best = -1;
   let bestKm = Infinity;

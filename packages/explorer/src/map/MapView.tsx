@@ -356,8 +356,15 @@ export function MapView({
       const heightCss = canvas.clientHeight;
       if (widthCss === 0 || heightCss === 0) return;
       // The browser's own device-pixel size of the box keeps the canvas pixel-exact at a
-      // fractional dpr; without it the size is the CSS size times the dpr.
-      const exact = entry?.devicePixelContentBoxSize?.[0];
+      // fractional dpr; without it the size is the CSS size times the dpr. A size that is not
+      // within a pixel of that (an emulated dpr can report the CSS size) is not used.
+      const box = entry?.devicePixelContentBoxSize?.[0];
+      const exact =
+        box &&
+        Math.abs(box.inlineSize - widthCss * dpr) <= 1 &&
+        Math.abs(box.blockSize - heightCss * dpr) <= 1
+          ? box
+          : undefined;
       canvas.width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
       canvas.height = exact ? exact.blockSize : Math.round(heightCss * dpr);
       if (labelCanvas) {

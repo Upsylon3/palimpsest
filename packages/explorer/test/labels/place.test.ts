@@ -316,9 +316,9 @@ describe("labels at other pixel ratios", () => {
           (c) => c.kind === "city" || c.kind === "capital",
         );
         expect(cands.length).toBeGreaterThan(0);
-        // A city is drawn with its tile px scaled by (camera scale x dpr / the level's scale), then
-        // by 1 / dpr: its radius on screen in CSS px.
-        const drawn = (SYMBOL_RADIUS.city * s) / (baseScale(dims) * 2 ** level);
+        // A city is drawn dpr times its CSS size into a tile, then scaled by (camera scale x dpr /
+        // the level's scale) and by 1 / dpr: its radius on screen in CSS px.
+        const drawn = (SYMBOL_RADIUS.city * s * dpr) / (baseScale(dims) * 2 ** level);
         const city = cands.find((c) => c.kind === "city");
         if (city !== undefined) {
           expect(city.anchorRadius - SYMBOL_AIR).toBeGreaterThanOrEqual(drawn - 1e-9);
@@ -328,7 +328,7 @@ describe("labels at other pixel ratios", () => {
     }
   });
 
-  it("halves the symbols' clearance at dpr 2 against dpr 1 for the same CSS scale", () => {
+  it("keeps the symbols' clearance at dpr 2 what it is at dpr 1 for the same CSS scale", () => {
     const state = stateOf(present());
     const s = 0.6;
     const radius = (dpr: number): number => {
@@ -339,7 +339,7 @@ describe("labels at other pixel ratios", () => {
       )!;
       return c.anchorRadius - SYMBOL_AIR;
     };
-    expect(radius(2) / radius(1)).toBeCloseTo(0.5, 5);
+    expect(radius(2) / radius(1)).toBeCloseTo(1, 5);
   });
 
   it("names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit", () => {

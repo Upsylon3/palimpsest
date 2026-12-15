@@ -48,6 +48,8 @@ export interface TestHook {
   timeLabelPlacement(warm: boolean): { ms: number; placed: number };
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
+  /** The same for a tile of the base map (land, water, rivers and terrain glyphs). */
+  timeAtlasTile(z: number, tx: number, ty: number): number;
   /**
    * How many pixels of the overlay's tiles at the fit level are a realm's tint (soft ink edges and
    * the paper of a town's ring are not), for the year shown: 0 when no realm is alive.

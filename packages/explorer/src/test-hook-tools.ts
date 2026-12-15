@@ -85,7 +85,7 @@ export function drawnSettlementsOf(
   const dpr = window.devicePixelRatio || 1;
   const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
   const level = tileLevel(camera.scale, dpr, size);
-  const symbols = symbolsFor(overlay, world, state, level, baseScale(size) * 2 ** level);
+  const symbols = symbolsFor(overlay, world, state, level, baseScale(size) * 2 ** level, dpr);
   const shown: { name: string; role: string; x: number; y: number }[] = [];
   for (const sym of symbols) {
     const { sx, sy } = worldToScreen(camera, vp, sym.x, sym.y);

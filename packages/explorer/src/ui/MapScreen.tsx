@@ -117,7 +117,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   const drawOverlay = useMemo(
     () =>
       (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, state, key),
+        renderOverlayTile(ctx, overlay, world, state, key, window.devicePixelRatio || 1),
     [overlay, world, state],
   );
 
@@ -209,8 +209,9 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
     (x: number, y: number) => {
       const at = scaleNow.current;
       if (at === null) return;
-      const level = tileLevel(at, window.devicePixelRatio || 1, size);
-      const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y);
+      const dpr = window.devicePixelRatio || 1;
+      const level = tileLevel(at, dpr, size);
+      const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y, dpr);
       const cell = mesh.cellAt(x, y);
       let ref: EntityRef | null = null;
       if (settlement >= 0) ref = { kind: "settlement", id: settlement };
@@ -298,6 +299,8 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       realmShares: () => realmLandShares(world, latest.current.state),
       largestLandmass: () => largestLandmass(world),
       timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
+      timeAtlasTile: (z, tx, ty) =>
+        timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }),
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
       yearStateStats: () => ({ ...yearStates.stats }),
@@ -315,7 +318,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           settlementAlive: new Uint8Array(latest.current.state.settlementAlive.length),
         };
         const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-          renderOverlayTile(ctx, overlay, world, bare, key);
+          renderOverlayTile(ctx, overlay, world, bare, key, window.devicePixelRatio || 1);
         return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
       },
       openPage: (ref) => go(visit(pagesNow.current, ref), false),
@@ -360,7 +363,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           bottom: r.bottom,
         })),
     });
-  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions]);
+  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions, drawTile]);
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -382,8 +385,18 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
     if (p !== null) {
       next.cell = mesh.cellAt(p.x, p.y);
       if (at !== null) {
-        const level = tileLevel(at, window.devicePixelRatio || 1, size);
-        next.settlement = settlementNear(world, overlay, latest.current.state, level, at, p.x, p.y);
+        const dpr = window.devicePixelRatio || 1;
+        const level = tileLevel(at, dpr, size);
+        next.settlement = settlementNear(
+          world,
+          overlay,
+          latest.current.state,
+          level,
+          at,
+          p.x,
+          p.y,
+          dpr,
+        );
       }
     }
     setHover((was) => (was.cell === next.cell && was.settlement === next.settlement ? was : next));

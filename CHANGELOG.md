@@ -17,7 +17,8 @@ All notable changes to Palimpsest are documented here. The format follows
 - Closing a page brings what was in the middle of the map beside the page to the middle of the whole map, instead of leaving the map off-centre.
 - Two capitals close together no longer draw over each other: only the seat of the realm with more people shows until you zoom in far enough to separate them.
 - A realm's name that moves aside to clear a control no longer slides across a border; it tries its shorter forms first.
-
+- On high-density screens (a device pixel ratio of 2 or more), borders, realm tints and settlement symbols are now the same size as on other screens instead of half as wide.
+- Zoomed in close, woods, hills and marshes are filled with up to three times as many glyphs instead of being thinly dotted.
 - The notes on map labels, label timings and realm calibration now match the code: a sea name only slides and has no other wording or place, the label timings are the measured ones, and the realm figures are the current ones.
 
 ## [0.2.1] - 2026-12-09

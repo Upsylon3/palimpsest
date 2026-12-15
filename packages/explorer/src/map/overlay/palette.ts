@@ -1,4 +1,4 @@
-/** The political layer's look. Lengths are tile px (device px at the tile's own scale), like the atlas's. */
+/** The political layer's look. Lengths are CSS px at the tile's own scale; a tile multiplies them by its dpr. */
 
 /**
  * Eight muted watercolour tints for the edges of realms: brick, slate blue, sage, ochre, mauve,

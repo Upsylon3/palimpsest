@@ -18,9 +18,9 @@ export interface PlacedSymbol {
 export const TOWN_LEVEL = 2;
 export const RUIN_LEVEL = 3;
 export const VILLAGE_LEVEL = 4;
-/** At most one symbol in a square of this many tile px. */
+/** At most one symbol in a square of this many CSS px. */
 export const THIN_PX = 24;
-/** Air kept between two capitals' symbols (with their stars), tile px. */
+/** Air kept between two capitals' symbols (with their stars), CSS px. */
 export const CAPITAL_AIR_PX = 4;
 
 /**
@@ -138,7 +138,7 @@ export function chooseSymbols(
 
 const SYMBOL_LINE = 1.2;
 
-/** The radius of each symbol's body (tile px), and with its stroke, which the labels keep clear of. */
+/** The radius of each symbol's body (CSS px), and with its stroke, which the labels keep clear of. */
 const BODY = { village: 2.3, town: 3.8, city: 5.6 } as const;
 export const SYMBOL_RADIUS = {
   village: BODY.village,
@@ -147,11 +147,11 @@ export const SYMBOL_RADIUS = {
   /** The cross of a ruin. */
   ruin: 4,
 } as const;
-/** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (tile px). */
+/** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (CSS px). */
 export const STAR_RADIUS = 6.5;
 export const STAR_UP = { village: 9.5, town: 11, city: 13 } as const;
 
-/** The box a capital's symbol and star cover, tile px from the symbol's centre. */
+/** The box a capital's symbol and star cover, CSS px from the symbol's centre. */
 function capitalBox(s: Pick<PlacedSymbol, "kind">): {
   left: number;
   right: number;
@@ -181,16 +181,18 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number):
 /**
  * Draws one symbol with its centre at (x, y) tile px, in ink on the parchment: a village is a
  * dot, a town a ring with a dot, a city a double ring, a ruin a small cross; a capital also has
- * a star above it.
+ * a star above it. Its sizes are multiplied by `k` (the tile's dpr).
  */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
   s: Pick<PlacedSymbol, "kind" | "capital">,
   x: number,
   y: number,
+  k = 1,
 ): void {
   ctx.save();
   ctx.translate(x, y);
+  if (k !== 1) ctx.scale(k, k);
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
   ctx.lineWidth = SYMBOL_LINE;
