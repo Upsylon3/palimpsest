@@ -194,9 +194,8 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   }
 
   if (shapeOk) {
-    // `effectiveCapacity` reads only `ctx.world.provinces`, `ctx.world` and `ctx.society.peoples`, which
-    // a finished world has; the rest of a `SimContext` (log, state, streams) is never touched.
-    const ctx = { world, society } as unknown as SimContext;
+    // `effectiveCapacity` needs only the world and its society, which a finished world has.
+    const ctx = { world, society };
     for (const s of snapshots) checkSnapshot(world, ctx, s, add);
     replay(world, add);
   }
@@ -225,7 +224,12 @@ function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: numbe
 type Add = (code: string, message: string) => void;
 
 /** The state checks of one snapshot: owners, capitals and populations. */
-function checkSnapshot(world: World, ctx: SimContext, s: Snapshot, add: Add): void {
+function checkSnapshot(
+  world: World,
+  ctx: Pick<SimContext, "world" | "society">,
+  s: Snapshot,
+  add: Add,
+): void {
   const { settlements } = world.society.history;
   const R = s.realmAlive.length;
   for (let p = 0; p < s.provinceOwner.length; p++) {
