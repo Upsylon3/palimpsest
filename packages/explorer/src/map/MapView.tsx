@@ -87,6 +87,8 @@ const CLICK_SLOP_PX = 5;
 const DOUBLE_CLICK_MS = 250;
 /** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
 const FLY_MS = 320;
+/** The keyboard reticle at the middle of the map: a ring of this diameter, CSS px. */
+const RETICLE_PX = 14;
 
 type Inset = { left: number; top: number; right: number; bottom: number };
 
@@ -161,6 +163,7 @@ export function MapView({
     let lastDraw = props.current.drawTile;
     let mediaQuery: MediaQueryList | null = null;
     const paper = cssVar("--parchment", PAPER);
+    const ink = cssVar("--ink", "rgb(58, 44, 30)");
 
     const schedule = (): void => {
       if (raf || disposed) return;
@@ -170,10 +173,23 @@ export function MapView({
 
     // The pointer's last position in the canvas, so the hover follows a camera that moves under it.
     let pointer: { x: number; y: number } | null = null;
+    // While the map has the keyboard focus a reticle marks its middle: the hover reports what is
+    // under it and Enter picks it. Any use of the pointer hides it.
+    let reticle = false;
     const reportHover = (): void => {
-      if (!camera || !pointer) return;
-      const w = screenToWorld(camera, vp, pointer.x, pointer.y);
+      if (!camera) return;
+      const at = reticle ? { x: vp.widthCss / 2, y: vp.heightCss / 2 } : pointer;
+      if (!at) return;
+      const w = screenToWorld(camera, vp, at.x, at.y);
       props.current.onHover?.(w.x, w.y);
+    };
+    const setReticle = (on: boolean): void => {
+      if (on === reticle) return;
+      reticle = on;
+      canvas.dataset.reticle = on ? "on" : "off";
+      if (on || pointer) reportHover();
+      else props.current.onHover?.(NaN, NaN);
+      schedule();
     };
 
     const setCamera = (next: Camera): void => {
@@ -312,6 +328,18 @@ export function MapView({
           const exclusions = props.current.labelExclusions?.() ?? [];
           drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily);
         }
+        if (reticle) {
+          // An ink ring on a paper halo, so it reads on land, sea and names alike.
+          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          labelCtx.beginPath();
+          labelCtx.arc(vp.widthCss / 2, vp.heightCss / 2, RETICLE_PX / 2, 0, 2 * Math.PI);
+          labelCtx.lineWidth = 4;
+          labelCtx.strokeStyle = paper;
+          labelCtx.stroke();
+          labelCtx.lineWidth = 1.5;
+          labelCtx.strokeStyle = ink;
+          labelCtx.stroke();
+        }
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
@@ -375,6 +403,7 @@ export function MapView({
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onPointerDown = (e: PointerEvent): void => {
+      setReticle(false);
       if (e.button !== 0) return;
       stopFlight();
       canvas.setPointerCapture(e.pointerId);
@@ -386,6 +415,9 @@ export function MapView({
     const onPointerMove = (e: PointerEvent): void => {
       if (!camera) return;
       const here = local(e);
+      // A pointer that really moves (not an event re-sent where it rests) takes over from the keys.
+      if (!pointer || Math.abs(here.x - pointer.x) + Math.abs(here.y - pointer.y) > 2)
+        setReticle(false);
       const previous = pointers.get(e.pointerId);
       if (!previous) {
         pointer = here;
@@ -433,7 +465,8 @@ export function MapView({
     };
     const onPointerLeave = (): void => {
       pointer = null;
-      props.current.onHover?.(NaN, NaN);
+      // The reticle, if shown, still says what is at the middle.
+      if (!reticle) props.current.onHover?.(NaN, NaN);
     };
 
     const zoomBy = (sx: number, sy: number, factor: number): void => {
@@ -443,6 +476,7 @@ export function MapView({
     };
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
+      setReticle(false);
       stopFlight();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.heightCss : 1;
       const p = local(e);
@@ -504,6 +538,13 @@ export function MapView({
       stopFlight();
       const step = 0.1;
       switch (e.key) {
+        case "Enter": {
+          // Picks what is under the reticle, as a click there would.
+          setReticle(true);
+          const w = screenToWorld(camera, vp, vp.widthCss / 2, vp.heightCss / 2);
+          props.current.onPick?.(w.x, w.y);
+          break;
+        }
         case "+":
         case "=":
           zoomBy(vp.widthCss / 2, vp.heightCss / 2, ZOOM_STEP);
@@ -527,8 +568,21 @@ export function MapView({
         default:
           return;
       }
+      setReticle(true);
       e.preventDefault();
     };
+    // Focus from the keyboard (Tab, or given back by a page closed with Escape) shows the reticle;
+    // focus from a click does not.
+    const onFocus = (): void => {
+      let visible = false;
+      try {
+        visible = canvas.matches(":focus-visible");
+      } catch {
+        // An engine without the selector: only a key shows the reticle.
+      }
+      if (visible) setReticle(true);
+    };
+    const onBlur = (): void => setReticle(false);
 
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
@@ -539,6 +593,9 @@ export function MapView({
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("dblclick", onDoubleClick);
     canvas.addEventListener("keydown", onKeyDown);
+    canvas.addEventListener("focus", onFocus);
+    canvas.addEventListener("blur", onBlur);
+    if (document.activeElement === canvas) onFocus();
     measure();
 
     return () => {
@@ -560,6 +617,8 @@ export function MapView({
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("keydown", onKeyDown);
+      canvas.removeEventListener("focus", onFocus);
+      canvas.removeEventListener("blur", onBlur);
       resetTiles();
     };
   }, [world]);
@@ -583,7 +642,8 @@ export function MapView({
         ref={canvasRef}
         className="map-canvas"
         tabIndex={0}
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom, or use the arrow keys and plus and minus."
+        data-reticle="off"
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, and Enter opens what is at the centre."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls" role="group" aria-label="Zoom">

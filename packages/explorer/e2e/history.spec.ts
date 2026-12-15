@@ -702,3 +702,57 @@ test("a page opened with nothing focused hands the focus to the map when it clos
   await expect(panel(page)).toHaveCount(0);
   await expect(map(page)).toBeFocused();
 });
+
+/**
+ * Moves the keyboard focus to the map with Tab: forward from nothing (the map is the first stop),
+ * back from a control.
+ */
+async function tabToMap(page: Page): Promise<void> {
+  const onBody = await page.evaluate(() => document.activeElement === document.body);
+  for (let i = 0; i < 6; i++) {
+    if (await map(page).evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(onBody ? "Tab" : "Shift+Tab");
+  }
+  await expect(map(page)).toBeFocused();
+}
+
+test("keyboard picks a place: the reticle names what is at the middle and Enter opens it", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  // A realm's page brings its capital to the middle; closing it recentres the whole map on it.
+  await search(page).fill(await aRealmName(page));
+  await search(page).press("Enter");
+  const realm = (await opened(page))!;
+  const side = (await panel(page).boundingBox())!;
+  await expect
+    .poll(async () => Math.abs((await placeOnScreen(page, realm))!.x - side.x / 2))
+    .toBeLessThan(4);
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await tabToMap(page);
+  await expect(map(page)).toHaveAttribute("data-reticle", "on");
+  await expect(details(page)).toContainText("Settlement");
+  const row = details(page).locator("div", {
+    has: page.locator("dt", { hasText: /^Settlement$/ }),
+  });
+  const name = (await row.locator("dd").innerText()).trim();
+  await page.keyboard.press("Enter");
+  await expect(pageTitle(page)).toHaveText(name);
+  // The pointer takes over from the keys.
+  await page.keyboard.press("Escape");
+  await expect(map(page)).toBeFocused();
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + 50, box.y + 50);
+  await page.mouse.move(box.x + 80, box.y + 90);
+  await expect(map(page)).toHaveAttribute("data-reticle", "off");
+});
+
+test("the hover panel follows the reticle as the arrow keys pan", async ({ page }) => {
+  await generateTiny(page, "e2e-history");
+  await tabToMap(page);
+  await expect(details(page)).toBeVisible();
+  const before = await details(page).innerText();
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+  await expect.poll(() => details(page).innerText()).not.toBe(before);
+});
