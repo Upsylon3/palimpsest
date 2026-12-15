@@ -412,11 +412,12 @@ export function MapView({
         Math.abs(box.blockSize - heightCss * dpr) <= 1
           ? box
           : undefined;
-      canvas.width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
-      canvas.height = exact ? exact.blockSize : Math.round(heightCss * dpr);
-      if (labelCanvas) {
-        labelCanvas.width = canvas.width;
-        labelCanvas.height = canvas.height;
+      // Setting a canvas's size clears it, even to the same size: only a real change is set.
+      const width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
+      const height = exact ? exact.blockSize : Math.round(heightCss * dpr);
+      for (const c of labelCanvas ? [canvas, labelCanvas] : [canvas]) {
+        if (c.width !== width) c.width = width;
+        if (c.height !== height) c.height = height;
       }
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };

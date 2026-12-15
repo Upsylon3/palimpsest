@@ -60,11 +60,12 @@ const KINDS: GlyphKind[] = ["mountain", "hill", "broadleaf", "conifer", "marsh",
 
 describe("glyph extents", () => {
   for (const kind of KINDS) {
-    it(`${kind}: the declared extent covers everything drawn, for every variant`, () => {
+    it(`${kind}: the declared extent covers everything drawn, over 4096 ranks`, () => {
       const sizes = kind === "mountain" ? [0, 0.25, 0.5, 1] : [0.5];
       let widest = 0;
       for (const size of sizes) {
-        // Ranks across 0..1 reach every variant (side, shift, arc count) including the extremes.
+        // Ranks across 0..1 sample the variants (side, shift, arc count); the extremes between
+        // samples are covered by the extent's analytic margins.
         for (let i = 0; i < 4096; i++) {
           const g: Glyph = { kind, x: 0, y: 0, size, rank: i / 4096, level: 0 };
           const { ctx, box } = recorder();
