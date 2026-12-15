@@ -48,8 +48,15 @@ export interface TestHook {
   timeLabelPlacement(warm: boolean): { ms: number; placed: number };
   /** Draws one overlay tile into a scratch canvas, to the last pixel, and returns how long it took, ms. */
   timeOverlayTile(z: number, tx: number, ty: number): number;
-  /** The same for a tile of the base map (land, water, rivers and terrain glyphs). */
+  /**
+   * The same for a tile of the base map (land, water, rivers and terrain glyphs), drawn on the
+   * main thread: NaN when the tile worker holds the scene (open the app with `?tiles=main`).
+   */
   timeAtlasTile(z: number, tx: number, ty: number): number;
+  /** Where base tiles are drawn: in the tile worker, or on the main thread. */
+  tileMode(): "worker" | "main";
+  /** A digest of one base tile's pixels, drawn where base tiles are drawn. */
+  atlasTileDigest(z: number, tx: number, ty: number): Promise<string>;
   /**
    * How many pixels of the overlay's tiles at the fit level are a realm's tint (soft ink edges and
    * the paper of a town's ring are not), for the year shown: 0 when no realm is alive.

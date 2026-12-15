@@ -34,6 +34,7 @@ import {
   realmLandShares,
   symbolInkAt,
   timeTile,
+  atlasTileDigest,
 } from "../test-hook-tools.js";
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
@@ -52,6 +53,7 @@ import {
 import { Timeline } from "./Timeline.js";
 import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
 import { encodeView, pageExists, showInAddress, type SharedView } from "./share.js";
+import type { WorkerTiles } from "../map/tile-client.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -94,6 +96,8 @@ interface Props {
   index: WorldIndex;
   /** The view a shared link asked for: its year and page are shown first. */
   shared?: SharedView;
+  /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
+  tiles?: WorkerTiles | null;
   onNewWorld: () => void;
 }
 
@@ -114,14 +118,16 @@ function viewOf(world: World, year: number, page: EntityRef | null): SharedView 
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
  * world and, once something is clicked, the page panel.
  */
-export function MapScreen({ world, scene, overlay, index, shared, onNewWorld }: Props) {
+export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWorld }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
+  // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
+    if (tiles) return undefined;
     const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
     return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
-      renderTile(ctx, scene, world, key, paper);
-  }, [scene, world]);
+      renderTile(ctx, scene, size, key, paper);
+  }, [scene, size, tiles]);
 
   // The year the political layer shows: the present until a timeline (or a test) says otherwise.
   const years = world.society.history.years;
@@ -323,7 +329,9 @@ export function MapScreen({ world, scene, overlay, index, shared, onNewWorld }: 
       largestLandmass: () => largestLandmass(world),
       timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
       timeAtlasTile: (z, tx, ty) =>
-        timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }),
+        drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
+      tileMode: () => (tiles ? "worker" : "main"),
+      atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles ?? null, drawTile, { z, tx, ty }),
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
       yearStateStats: () => ({ ...yearStates.stats }),
@@ -386,7 +394,7 @@ export function MapScreen({ world, scene, overlay, index, shared, onNewWorld }: 
           bottom: r.bottom,
         })),
     });
-  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions, drawTile]);
+  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions, drawTile, tiles]);
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -490,7 +498,8 @@ export function MapScreen({ world, scene, overlay, index, shared, onNewWorld }: 
     <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
       <MapView
         world={size}
-        drawTile={drawTile}
+        {...(drawTile ? { drawTile } : {})}
+        tileSource={tiles ?? null}
         drawOverlay={drawOverlay}
         labels={labels}
         labelExclusions={labelExclusions}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitCamera, type Viewport } from "../src/map/camera.js";
+import type { AtlasScene } from "../src/map/atlas/scene.js";
+import { createTileHandler, type FromTileWorker } from "../src/map/tile-worker.js";
 import {
   TILE_SIZE,
   TileCache,
@@ -371,5 +373,59 @@ describe("which overlay tile to draw (never blank)", () => {
   it("orders tiles nearest the view's centre first", () => {
     const ordered = nearestFirst([at(2, 0, 0), at(2, 3, 3), at(2, 2, 1)], world, 1400, 700);
     expect(ordered[0]).toEqual(at(2, 2, 1));
+  });
+});
+
+describe("the tile worker's queue", () => {
+  const scene = {} as AtlasScene;
+  const size = { width: 100, height: 100 };
+  const k = (z: number, tx: number, ty: number): TileKey => ({ z, tx, ty });
+  /** A handler whose steps run only when `run` is called, drawing fake bitmaps (or throwing). */
+  function setUp(fail = new Set<string>()) {
+    const out: FromTileWorker[] = [];
+    let step: (() => void) | null = null;
+    const handle = createTileHandler(
+      (m) => out.push(m),
+      (s) => {
+        step = s;
+      },
+      (_scene, _size, key) => {
+        if (fail.has(keyOf(key))) throw new Error("boom");
+        return { key: keyOf(key) } as unknown as ImageBitmap;
+      },
+    );
+    const run = (n: number): void => {
+      for (let i = 0; i < n && step; i++) {
+        const s = step;
+        step = null;
+        s();
+      }
+    };
+    return { out, handle, run };
+  }
+  const drawn = (out: FromTileWorker[]) =>
+    out.map((m) =>
+      m.type === "tile" ? `${m.epoch}:${keyOf(m.key)}${m.error ? "!" : ""}` : `one${m.id}`,
+    );
+
+  it("draws the wanted tiles in order, one per step, and a new list replaces the queue", () => {
+    const { out, handle, run } = setUp();
+    handle({ type: "scene", scene, size });
+    handle({ type: "want", epoch: 0, keys: [k(1, 0, 0), k(1, 1, 0), k(1, 0, 1)] });
+    run(1);
+    handle({ type: "want", epoch: 0, keys: [k(2, 3, 3), k(2, 3, 3)] });
+    run(5);
+    expect(drawn(out)).toEqual(["0:1/0/0", "0:2/3/3"]);
+  });
+
+  it("tags answers with their list's epoch, puts one-off requests first and reports a failed tile", () => {
+    const { out, handle, run } = setUp(new Set(["1/1/0"]));
+    handle({ type: "scene", scene, size });
+    handle({ type: "want", epoch: 3, keys: [k(1, 0, 0), k(1, 1, 0)] });
+    handle({ type: "one", id: 7, key: k(0, 0, 0) });
+    run(5);
+    expect(drawn(out)).toEqual(["one7", "3:1/0/0", "3:1/1/0!"]);
+    const failed = out[2]!;
+    expect(failed.type === "tile" && failed.bitmap === undefined && failed.error).toBe("boom");
   });
 });

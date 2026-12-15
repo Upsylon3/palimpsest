@@ -31,12 +31,21 @@ import {
   type TileKey,
   type TilePick,
   type TileRenderer,
+  type TileSource,
 } from "./tiles.js";
+
+/** A cached tile: a canvas drawn here, or a bitmap the tile worker drew. */
+type Tile = HTMLCanvasElement | ImageBitmap;
 
 export interface MapViewProps {
   world: { width: number; height: number };
-  /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas. */
-  drawTile: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
+  /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas, on the main thread. */
+  drawTile?: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
+  /**
+   * Draws the base tiles elsewhere (the tile worker) instead of `drawTile`: the view asks it for
+   * the tiles it lacks and draws each as it arrives, so drawing them takes no time here.
+   */
+  tileSource?: TileSource | null;
   /**
    * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
    * function means a new state of that layer, such as another year: its tiles are drawn again
@@ -101,6 +110,7 @@ function cssVar(name: string, fallback: string): string {
 export function MapView({
   world,
   drawTile,
+  tileSource,
   drawOverlay,
   labels,
   labelExclusions,
@@ -115,6 +125,7 @@ export function MapView({
   const labelCanvasRef = useRef<HTMLCanvasElement>(null);
   const props = useRef({
     drawTile,
+    tileSource,
     drawOverlay,
     labels,
     labelExclusions,
@@ -126,6 +137,7 @@ export function MapView({
   });
   props.current = {
     drawTile,
+    tileSource,
     drawOverlay,
     labels,
     labelExclusions,
@@ -151,7 +163,7 @@ export function MapView({
     const labelCtx = labelCanvas?.getContext("2d") ?? null;
     const labelFamily = cssVar("--serif", LABEL_FONT_FAMILY);
 
-    const cache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
+    const cache = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS);
     // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
     const failed = new Set<string>();
     // The overlay's own tiles, keyed like the base's. When its drawing function changes the tiles
@@ -166,6 +178,9 @@ export function MapView({
     let raf = 0;
     let disposed = false;
     let lastDraw = props.current.drawTile;
+    // The tile source in use, and the list last asked of it (sent again only when it changes).
+    let source: TileSource | null = null;
+    let lastWant = "";
     let mediaQuery: MediaQueryList | null = null;
     const paper = cssVar("--parchment", PAPER);
     const ink = cssVar("--ink", "rgb(58, 44, 30)");
@@ -207,6 +222,8 @@ export function MapView({
     const resetTiles = (): void => {
       cache.clear();
       failed.clear();
+      source?.reset();
+      lastWant = "";
       overlayCache.clear();
       previousOverlay.clear();
       overlayFailed.clear();
@@ -219,11 +236,28 @@ export function MapView({
         tile.height = TILE_SIZE;
         return { tile, ctx: tile.getContext("2d") };
       },
-      draw: (tctx, key) => props.current.drawTile(tctx, key),
+      draw: (tctx, key) => props.current.drawTile?.(tctx, key),
       now: () => performance.now(),
       budgetMs: FRAME_BUDGET_MS,
       report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
     };
+
+    // Tiles from the source are cached as they come; a failure is kept like one drawn here.
+    const attachSource = (next: TileSource | null): void => {
+      if (source) source.onTile = null;
+      source = next;
+      resetTiles();
+      if (!source) return;
+      source.onTile = (key, tile, error) => {
+        if (tile) cache.set(key, tile);
+        else if (!failed.has(keyOf(key))) {
+          failed.add(keyOf(key));
+          tileRenderer.report(key, error);
+        }
+        schedule();
+      };
+    };
+    attachSource(props.current.tileSource ?? null);
 
     // Empty overlay tiles (open sea, unowned land with nothing on it) all share this one canvas.
     const blank = document.createElement("canvas");
@@ -239,7 +273,7 @@ export function MapView({
 
     /** Draws a picked tile (or the part of a coarser one that covers the key's area) into a rectangle. */
     const drawPicked = (
-      pick: TilePick<HTMLCanvasElement> | null,
+      pick: TilePick<Tile> | null,
       key: TileKey,
       x: number,
       y: number,
@@ -258,7 +292,10 @@ export function MapView({
       raf = 0;
       if (disposed || !camera) return;
       const frameStart = performance.now();
-      if (props.current.drawTile !== lastDraw) {
+      if ((props.current.tileSource ?? null) !== source) {
+        lastDraw = props.current.drawTile;
+        attachSource(props.current.tileSource ?? null);
+      } else if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
         resetTiles();
       }
@@ -282,7 +319,15 @@ export function MapView({
       const missing = nearestFirst(tiles.filter(isMissing), world, c.centerX, c.centerY);
       // The pinned coarse levels come after the visible tiles, once, within the same budget.
       const coarse = pinnedTiles();
-      renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
+      if (source) {
+        // The worker draws them: ask for what is missing when that changes, and wait for it.
+        const wanted = [...missing, ...coarse.filter(isMissing)];
+        const list = wanted.map(keyOf).join(" ");
+        if (list !== lastWant) {
+          lastWant = list;
+          source.want(wanted);
+        }
+      } else renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
       // The overlay is drawn after the base, with what is left of the frame's budget (at least
       // one tile, so it always moves on).
@@ -299,7 +344,9 @@ export function MapView({
         });
       }
 
-      let pending = coarse.some(isMissing) || (hasOverlay && coarse.some(overlayMissing));
+      // A tile the worker owes is not waited for here: its arrival asks for a frame.
+      let pending =
+        (!source && coarse.some(isMissing)) || (hasOverlay && coarse.some(overlayMissing));
       for (const key of tiles) {
         const size = tileSizeKm(key.z, world);
         const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
@@ -310,7 +357,7 @@ export function MapView({
         const x1 = Math.ceil(b.sx * dpr);
         const y1 = Math.ceil(b.sy * dpr);
         // A tile that failed is not waited for: the coarser tile stands in for it.
-        if (cache.get(key) === undefined && !failed.has(keyOf(key))) pending = true;
+        if (!source && isMissing(key)) pending = true;
         drawPicked(pickTile(key, [cache]), key, x0, y0, x1 - x0, y1 - y0);
         if (!hasOverlay) continue;
         if (overlayMissing(key)) pending = true;
@@ -612,6 +659,7 @@ export function MapView({
 
     return () => {
       disposed = true;
+      if (source) source.onTile = null;
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);

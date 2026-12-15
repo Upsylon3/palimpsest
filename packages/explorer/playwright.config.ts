@@ -42,6 +42,21 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"] },
     },
     {
+      name: "tiles-chromium",
+      testMatch: "tiles.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "tiles-firefox",
+      testMatch: "tiles.spec.ts",
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
+      name: "tiles-webkit",
+      testMatch: "tiles.spec.ts",
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
       name: "smoke-chromium",
       testMatch: "smoke.spec.ts",
       use: { ...devices["Desktop Chrome"] },

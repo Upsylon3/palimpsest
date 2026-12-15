@@ -196,6 +196,19 @@ export function renderTiles<T>(
   }
 }
 
+/**
+ * Base tiles drawn elsewhere (the tile worker) and handed back as they are ready. The map tells it
+ * the tiles it is missing, best first, whenever that list changes; each answer comes to `onTile`.
+ */
+export interface TileSource {
+  /** The tiles wanted now, best first; replaces the list given before. */
+  want(keys: readonly TileKey[]): void;
+  /** Forgets the list and drops the answers still on their way (the map cleared its tiles). */
+  reset(): void;
+  /** Set by the map: a tile, or the error its drawing threw. */
+  onTile: ((key: TileKey, tile: ImageBitmap | null, error?: string) => void) | null;
+}
+
 /** The tiles ordered by distance of their centre from (x, y), km: those nearest the view's centre first. */
 export function nearestFirst(
   tiles: readonly TileKey[],

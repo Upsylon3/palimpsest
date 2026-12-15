@@ -1,7 +1,8 @@
 import type { World, WorldSettingsInput } from "@palimpsest/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AtlasScene } from "./map/atlas/scene.js";
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
+import { startTileWorker, type WorkerTiles } from "./map/tile-client.js";
 import type { WorldIndex } from "./worker/index-build.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
@@ -19,6 +20,8 @@ type Screen =
       overlay: OverlayScene;
       index: WorldIndex;
       shared?: SharedView;
+      /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
+      tiles: WorkerTiles | null;
     };
 
 /** A shared link in the address skips the start screen: its world is made at once. */
@@ -30,7 +33,15 @@ function screenOfAddress(): Screen {
 }
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>(screenOfAddress);
+  const [screen, setScreenState] = useState<Screen>(screenOfAddress);
+  // Leaving the map ends its tile worker.
+  const current = useRef(screen);
+  const setScreen = (next: Screen): void => {
+    const was = current.current;
+    if (was.name === "ready" && was !== next) was.tiles?.terminate();
+    current.current = next;
+    setScreenState(next);
+  };
   const toStart = (): void => {
     showInAddress(null);
     setScreen({ name: "start" });
@@ -52,16 +63,21 @@ export function App() {
       <GenerationScreen
         input={screen.input}
         onCancel={toStart}
-        onDone={({ world, scene, overlay, index }) =>
+        onDone={({ world, scene, overlay, index }) => {
+          // Started here, once per world (an event, not a render): the scene's buffers move to
+          // the worker, so it must never be handed over twice.
+          const mesh = world.geography.mesh;
+          const tiles = startTileWorker(scene, { width: mesh.width, height: mesh.height });
           setScreen({
             name: "ready",
             world,
             scene,
             overlay,
             index,
+            tiles,
             ...(shared ? { shared } : {}),
-          })
-        }
+          });
+        }}
       />
     );
   }
@@ -73,6 +89,7 @@ export function App() {
         overlay={screen.overlay}
         index={screen.index}
         {...(screen.shared ? { shared: screen.shared } : {})}
+        tiles={screen.tiles}
         onNewWorld={toStart}
       />
     );

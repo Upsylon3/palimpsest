@@ -13,6 +13,10 @@ All notable changes to Palimpsest are documented here. The format follows
 - Share a world by link: the address always describes the world, year and page shown, Copy link beside the seed chip copies it, and opening such a link makes the same world and shows the same year and page. A link made by another version of the generator says so, since its world may differ.
 - Pick places on the map with the keyboard: when the map has the keyboard focus a reticle marks its middle, the info panel describes what lies under it as the arrow keys move the map, and Enter opens its page, as a click there would.
 
+### Changed
+
+- The base map's tiles are drawn in a background worker where the browser allows it, so drawing them no longer takes time from the page; add `?tiles=main` to the address to draw them on the page as before.
+
 ### Fixed
 
 - Closing a page brings what was in the middle of the map beside the page to the middle of the whole map, instead of leaving the map off-centre.

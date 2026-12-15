@@ -6,6 +6,7 @@ import { displayName, type World, type YearState } from "@palimpsest/core";
 import { screenToWorld, worldToScreen, type Camera } from "./map/camera.js";
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
 import { TINTS, symbolsFor } from "./map/overlay/render-overlay.js";
+import type { WorkerTiles } from "./map/tile-client.js";
 import { baseScale, tileLevel, tileSizeKm, TILE_SIZE, type TileKey } from "./map/tiles.js";
 
 type Draw = (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
@@ -189,4 +190,29 @@ export function largestLandmass(world: World): number {
     if (g.isLand[c] === 1) cells.set(g.landmassOf[c]!, (cells.get(g.landmassOf[c]!) ?? 0) + 1);
   }
   return [...cells.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? -1;
+}
+
+/**
+ * A digest (FNV-1a over the RGBA bytes) of one base tile, drawn by the tile worker when there is
+ * one and on the main thread otherwise, so two pages can tell whether both ways draw alike.
+ */
+export async function atlasTileDigest(
+  tiles: WorkerTiles | null,
+  draw: ((ctx: CanvasRenderingContext2D, key: TileKey) => void) | undefined,
+  key: TileKey,
+): Promise<string> {
+  const canvas = document.createElement("canvas");
+  canvas.width = TILE_SIZE;
+  canvas.height = TILE_SIZE;
+  const ctx = canvas.getContext("2d")!;
+  if (tiles) {
+    const bitmap = await tiles.drawOne(key);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+  } else if (draw) draw(ctx, key);
+  else throw new Error("no way to draw a base tile");
+  const data = ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i]!, 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
 }
