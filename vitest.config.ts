@@ -29,6 +29,9 @@ export default defineConfig({
         test: {
           name: "explorer",
           environment: "node",
+          // Some tests generate standard worlds too, and under the whole suite's load on a
+          // many-core machine they take longer than the 5 s default.
+          testTimeout: 30_000,
           include: ["packages/explorer/test/**/*.test.{ts,tsx}"],
         },
       },
