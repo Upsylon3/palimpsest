@@ -612,6 +612,22 @@ describe("drawLabels", () => {
       expect(drawn.map((d) => d.label.text)).toEqual(["ALPHA", "Away"]);
     });
 
+    it("slides a realm's name only where its whole box stays in the realm, trying shorter wordings first", () => {
+      // The control pushes the name left; the realm ends 12 px left of the name's left edge
+      // (screen x 158), so the full name cannot slide far enough, but the short one can.
+      const control = [rect(216, 100, 300, 200)];
+      const inRealm = (_realm: number, x: number): boolean => x >= 70 - 12;
+      const short = { lines: ["AB"], size: 14, width: 20 };
+      const p = named({ options: [...placed.options, short] });
+      const drawn = visibleLabels([p], camera, control, vp, inRealm);
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0]!.lines).toEqual(["AB"]);
+      // Without the realm test the full name slides as before.
+      expect(visibleLabels([p], camera, control, vp)[0]!.lines).toEqual(placed.lines);
+      // A realm too small for any wording there drops the name.
+      expect(visibleLabels([p], camera, control, vp, () => false)).toEqual([]);
+    });
+
     it("does not move a name onto the place of another realm's name", () => {
       const control = [rect(100, 120, 300, 180)];
       const spot = { x: 100, y: 40, extent: 60 };

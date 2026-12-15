@@ -144,6 +144,18 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       },
     [world, overlay, state, size, measure],
   );
+  // A realm's name slides only where its whole box stays in the realm in the year shown.
+  const labelInRealm = useMemo(
+    () =>
+      (realm: number, x: number, y: number): boolean => {
+        const cell = mesh.cellAt(x, y);
+        const province = cell < 0 ? -1 : (world.provinces.provinceOf[cell] ?? -1);
+        return province >= 0 && state.provinceOwner[province] === realm;
+      },
+    [mesh, world, state],
+  );
+  const labelInRealmNow = useRef(labelInRealm);
+  labelInRealmNow.current = labelInRealm;
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
   const screen = useRef<HTMLElement>(null);
@@ -328,15 +340,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         const dpr = window.devicePixelRatio || 1;
         const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
         const placed = latest.current.labels(tileLevel(camera.scale, dpr, size), dpr, camera.scale);
-        return visibleLabels(placed, camera, labelExclusions(), vp).map((d) => ({
-          kind: d.label.kind,
-          text: d.label.text,
-          shown: d.label.lines.join(" "),
-          ref: d.label.ref,
-          x: d.sx,
-          y: d.sy,
-          box: drawnBox(d),
-        }));
+        return visibleLabels(placed, camera, labelExclusions(), vp, labelInRealmNow.current).map(
+          (d) => ({
+            kind: d.label.kind,
+            text: d.label.text,
+            shown: d.label.lines.join(" "),
+            ref: d.label.ref,
+            x: d.sx,
+            y: d.sy,
+            box: drawnBox(d),
+          }),
+        );
       },
       labelExclusions: () =>
         labelExclusions().map((r) => ({
@@ -400,6 +414,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         labels={labels}
         labelExclusions={labelExclusions}
         labelRedrawKey={pageOpen}
+        labelInRealm={labelInRealm}
         onHover={onHover}
         onPick={onPick}
         flyTo={mapFlight}

@@ -11,7 +11,7 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
-import { drawLabels, LABEL_FONT_FAMILY } from "./labels/draw-labels.js";
+import { drawLabels, LABEL_FONT_FAMILY, type InRealm } from "./labels/draw-labels.js";
 import type { PlacedLabel } from "./labels/place.js";
 import {
   TILE_SIZE,
@@ -53,6 +53,8 @@ export interface MapViewProps {
   labelExclusions?: () => readonly DOMRectReadOnly[];
   /** Changes when the exclusions do (a panel appears, say), so the labels are drawn again. */
   labelRedrawKey?: unknown;
+  /** Whether a point (km) lies in a realm in the year shown: a realm's name slides only within it. */
+  labelInRealm?: InRealm;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
@@ -103,6 +105,7 @@ export function MapView({
   labels,
   labelExclusions,
   labelRedrawKey,
+  labelInRealm,
   onHover,
   onPick,
   flyTo,
@@ -115,6 +118,7 @@ export function MapView({
     drawOverlay,
     labels,
     labelExclusions,
+    labelInRealm,
     onHover,
     onPick,
     flyTo,
@@ -125,6 +129,7 @@ export function MapView({
     drawOverlay,
     labels,
     labelExclusions,
+    labelInRealm,
     onHover,
     onPick,
     flyTo,
@@ -326,7 +331,7 @@ export function MapView({
           labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
           const exclusions = props.current.labelExclusions?.() ?? [];
-          drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily);
+          drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily, props.current.labelInRealm);
         }
         if (reticle) {
           // An ink ring on a paper halo, so it reads on land, sea and names alike.
@@ -633,7 +638,7 @@ export function MapView({
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
   useEffect(
     () => requestFrame.current(),
-    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey],
+    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey, labelInRealm],
   );
 
   return (
