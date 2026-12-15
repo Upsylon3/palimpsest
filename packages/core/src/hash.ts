@@ -27,7 +27,7 @@ export function hashString128(s: string): [number, number, number, number] {
   return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
 }
 
-const TWO_32 = 4294967296;
+export const TWO_32 = 4294967296;
 
 const TAG_STRING = 1;
 const TAG_NUMBER = 2;
@@ -82,7 +82,9 @@ const scratch = new DataView(new ArrayBuffer(8));
  * `update` feeds a type tag, a length, then the data as little-endian 32-bit
  * words (a final partial word is zero-padded), so update boundaries and value
  * kinds both change the digest. A typed array or DataView is hashed over its own
- * window only, so a subarray hashes like an equal standalone array.
+ * window only, so a subarray hashes like an equal standalone array. Float arrays
+ * are hashed by their raw bytes: NaNs with different payloads hash differently
+ * (a generated world holds no NaN).
  */
 export class Hasher {
   // Lane 1 is (a1, b1), lane 2 is (a2, b2).
@@ -165,6 +167,7 @@ export class Hasher {
   }
 }
 
-function hex32(x: number): string {
+/** `x` as an unsigned 32-bit word, in 8 hex digits. */
+export function hex32(x: number): string {
   return (x >>> 0).toString(16).padStart(8, "0");
 }

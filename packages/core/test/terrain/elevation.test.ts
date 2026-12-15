@@ -288,7 +288,6 @@ describe("elevation", () => {
     it(`keeps land within 0.015 of landFraction of the known world (tiny, seed ${seed})`, () => {
       const b = built(seed);
       const err = Math.abs(landShare(b) - b.s.landFraction);
-      console.info(`land error seed ${seed}: ${err.toFixed(5)}`);
       expect(err).toBeLessThanOrEqual(0.015);
     });
   }
@@ -351,9 +350,6 @@ describe("elevation", () => {
         }
       }
       const target = s.landFraction / CRUST_LAND_SHARE;
-      console.info(
-        `known continental share seed ${seed}: ${(cont / world.area).toFixed(4)} (target ${target.toFixed(4)})`,
-      );
       expect(Math.abs(cont / world.area - target)).toBeLessThanOrEqual(0.25 * target);
     }
   });
@@ -387,7 +383,6 @@ describe("elevation", () => {
       }
     }
     const margin = near / nearN - far / farN;
-    console.info(`mountain margin: ${margin.toFixed(1)} m`);
     expect(margin).toBeGreaterThan(500);
   });
 
@@ -413,9 +408,6 @@ describe("elevation", () => {
     // change in the streams; the mean has 16% headroom. Without the uplift blur (UPLIFT_BLUR_KM 0)
     // it is 855 m, with a quarter of it 688 m.
     const steps = STANDARD_SEEDS.map((seed) => landStepP99(built(seed, "standard")));
-    console.info(
-      `land step p99 (${STANDARD_SEEDS.join(", ")}): ${steps.map((v) => v.toFixed(0)).join(" ")}`,
-    );
     expect(mean(steps)).toBeLessThan(650);
   });
 
@@ -427,7 +419,6 @@ describe("elevation", () => {
       // continental crust: 600 and 750 km; land over the known world in a few continents from bent
       // plates: 600 and 450 km. The bound is 1.3 x the largest of the last two.
       const strip = frameStrip(built(seed, "standard"), 100);
-      console.info(`frame seed ${seed}: strip ${strip.toFixed(0)} km`);
       expect(strip).toBeLessThan(780);
     });
   }
@@ -441,9 +432,6 @@ describe("elevation", () => {
     const worlds = STANDARD_SEEDS.map((seed) => rangeElongations(built(seed, "standard")));
     const medians = worlds.map((e) => median(e));
     const largest = worlds.map((e) => e[e.length - 1]!);
-    console.info(
-      `ranges: medians ${medians.map((v) => v.toFixed(2)).join(" ")}, largest ${largest.map((v) => v.toFixed(2)).join(" ")}`,
-    );
     expect(mean(medians)).toBeGreaterThan(1.9);
     expect(mean(largest)).toBeGreaterThan(2.8);
     expect(Math.min(...largest)).toBeGreaterThan(2.2);
@@ -457,7 +445,6 @@ describe("elevation", () => {
     // separate continents and island arcs between them: 1.24%, 2.57%, 0.63% and 0.14% (mean
     // 1.15%). The bounds are 2% for the mean and 4% for any one world.
     const shares = STANDARD_SEEDS.map((seed) => oceanicLandShare(built(seed, "standard"), 180));
-    console.info(`oceanic land: ${shares.map((v) => (v * 100).toFixed(2)).join("% ")}%`);
     expect(mean(shares)).toBeLessThanOrEqual(0.02);
     expect(Math.max(...shares)).toBeLessThanOrEqual(0.04);
   });
@@ -498,9 +485,6 @@ describe("elevation", () => {
     const worlds = STANDARD_SEEDS.map((seed) => solidities(built(seed, "standard")));
     const largest = worlds.map((sol) => sol[0]!);
     const medians = worlds.map((sol) => median([...sol].sort((p, q) => p - q)));
-    console.info(
-      `solidity: largest ${largest.map((v) => v.toFixed(2)).join(" ")}, medians ${medians.map((v) => v.toFixed(2)).join(" ")}`,
-    );
     expect(mean(largest)).toBeLessThanOrEqual(0.75);
     expect(mean(medians)).toBeLessThanOrEqual(0.8);
   });

@@ -16,6 +16,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Changed
 
 - The base map's tiles are drawn in a background worker where the browser allows it, so drawing them no longer takes time from the page; add `?tiles=main` to the address to draw them on the page as before.
+- Under the hood: the determinism checks also catch platform clocks and random numbers reached through `globalThis` or `Reflect`, the generator's source can no longer use Node-only names, the elevation and lake code is split into smaller files, and a standard-size world's digest is pinned next to the tiny one. No world changes.
 
 ### Fixed
 
@@ -24,6 +25,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - A realm's name that moves aside to clear a control no longer slides across a border; it tries its shorter forms first.
 - On high-density screens (a device pixel ratio of 2 or more), borders, realm tints and settlement symbols are now the same size as on other screens instead of half as wide.
 - Zoomed in close, woods, hills and marshes are filled with up to three times as many glyphs instead of being thinly dotted.
+- When the world generator stops with an error after it has started, the message says it failed instead of saying it could not start.
 - The notes on map labels, label timings and realm calibration now match the code: a sea name only slides and has no other wording or place, the label timings are the measured ones, and the realm figures are the current ones.
 
 ## [0.2.1] - 2026-12-09

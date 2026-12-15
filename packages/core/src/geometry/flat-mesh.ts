@@ -117,6 +117,8 @@ export function createFlatMesh(o: FlatMeshOptions, rng: Prng): Mesh {
     let vx: number[] = [];
     let vy: number[] = [];
     const first = incoming[i]!;
+    if (first === -1)
+      throw new Error(`flat mesh: site ${i} is in no triangle (a duplicate point?)`);
     let e = first;
     do {
       const from = triangles[e]!;

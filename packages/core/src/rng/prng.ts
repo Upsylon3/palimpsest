@@ -1,11 +1,5 @@
-import { hashString128 } from "../hash";
+import { TWO_32, hashString128, hex32 } from "../hash";
 import { TAU, dcos, dlog, dsin } from "../math/dmath";
-
-const TWO_32 = 4294967296;
-
-function hex32(x: number): string {
-  return (x >>> 0).toString(16).padStart(8, "0");
-}
 
 /**
  * Seeded generator: sfc32 with 15 warm-up rounds. Uses 32-bit integer
@@ -43,7 +37,10 @@ export class Prng {
     return this.nextU32() / TWO_32;
   }
 
-  /** Uniform integer in [min, max], both ends included. */
+  /**
+   * Uniform integer in [min, max], both ends included. One 32-bit draw: a span above 2^32 is
+   * accepted but cannot reach every integer in it (no caller comes near).
+   */
   int(min: number, max: number): number {
     if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min > max) {
       throw new RangeError(`Prng.int: invalid range [${min}, ${max}]`);

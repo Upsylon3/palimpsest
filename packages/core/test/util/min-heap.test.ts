@@ -24,4 +24,14 @@ describe("MinHeap", () => {
     heap.clear();
     expect(heap.size).toBe(0);
   });
+
+  it("pop on empty throws", () => {
+    const heap = new MinHeap(2);
+    expect(() => heap.pop()).toThrow(new RangeError("empty heap"));
+    expect(() => heap.peekKey()).toThrow(new RangeError("empty heap"));
+    expect(() => heap.peekValue()).toThrow(new RangeError("empty heap"));
+    heap.push(1, 1);
+    heap.pop();
+    expect(() => heap.pop()).toThrow(RangeError);
+  });
 });

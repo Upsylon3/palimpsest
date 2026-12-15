@@ -7,8 +7,8 @@ import type { ResolvedSettings } from "../world/settings";
 
 // The open-ocean frame along the map edges, in shares of min(width, height). Its inner border lies
 // FRAME_WIDTH from the edge plus FRAME_WANDER times a broad noise of scale FRAME_SCALE, so the known
-// world is no rounded rectangle, and it carries a coast noise (COAST_KM at COAST_SCALE_KM) like any
-// other coast. Where it would come closer than FRAME_MIN it is reflected back (smoothly, over
+// world is no rounded rectangle, and it carries a coast noise (FRAME_COAST_KM at
+// FRAME_COAST_SCALE_KM) like any other coast. Where it would come closer than FRAME_MIN it is reflected back (smoothly, over
 // FRAME_SOFT), so it touches the minimum only at points; it never goes deeper than FRAME_MAX.
 // Corners are rounded with radius FRAME_CORNER. Only open ocean connected to the edge counts: the
 // known world measures its distance to it, so the frame leaves no enclosed pockets.
@@ -20,8 +20,8 @@ const FRAME_MIN = 0.04;
 const FRAME_MAX = 0.26;
 const FRAME_SOFT = 0.005;
 const FRAME_CORNER = 0.4;
-const COAST_KM = 220;
-const COAST_SCALE_KM = 700;
+const FRAME_COAST_KM = 220;
+const FRAME_COAST_SCALE_KM = 700;
 
 /**
  * The known world: the part of the map inside the open-ocean frame along its edges. Plates choose
@@ -83,7 +83,8 @@ export function knownWorld(mesh: Mesh, s: ResolvedSettings): KnownWorld {
     edge[c] = d;
     swell[c] =
       side * frameWidth(FRAME_WIDTH + FRAME_WANDER * fbm(frame, x / frameScale, y / frameScale, 1));
-    coastNoise[c] = COAST_KM * fbm(coast, x / COAST_SCALE_KM, y / COAST_SCALE_KM, 5);
+    coastNoise[c] =
+      FRAME_COAST_KM * fbm(coast, x / FRAME_COAST_SCALE_KM, y / FRAME_COAST_SCALE_KM, 5);
     inside[c] = d - side * frameWidth(FRAME_WIDTH + FRAME_WANDER * wander);
   }
 
