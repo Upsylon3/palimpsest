@@ -20,9 +20,11 @@ import {
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, worldToScreen, type Camera } from "../map/camera.js";
+import { screenToWorld, worldToScreen, type Camera, type Viewport } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { drawHighlights as paintHighlights } from "../map/highlight/draw.js";
+import { highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
@@ -301,6 +303,24 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
     }),
     [go],
   );
+  // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
+  const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
+  const highlightKey = highlighted === null ? "" : `${highlighted.kind}:${highlighted.id}:${year}`;
+  const drawHighlights = useCallback(
+    (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
+      const items =
+        highlighted === null
+          ? []
+          : [
+              {
+                highlight: highlightOf(world, overlay, yearStates, highlighted, year),
+                strength: "hover" as const,
+              },
+            ];
+      highlightDrawn.current = paintHighlights(ctx, items, overlay, camera, vp, inset(), family);
+    },
+    [world, overlay, yearStates, highlighted, year, inset],
+  );
   const closePage = useCallback(() => {
     const camera = cameraNow.current;
     const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
@@ -325,6 +345,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       year: () => latest.current.year,
       setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
       highlighted: () => highlightedNow.current,
+      highlightDrawn: () => highlightDrawn.current,
       placedLabels: () => {
         const dpr = window.devicePixelRatio || 1;
         const level = tileLevel(scaleNow.current ?? 0, dpr, size);
@@ -578,6 +599,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           onPick={onPick}
           flyTo={mapFlight}
           onCameraChange={onCameraChange}
+          drawHighlights={drawHighlights}
+          highlightKey={highlightKey}
         />
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

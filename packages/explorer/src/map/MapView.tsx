@@ -80,6 +80,18 @@ export interface MapViewProps {
     inset?: () => { left: number; top: number; right: number; bottom: number };
   } | null;
   onCameraChange?: (c: Camera) => void;
+  /**
+   * Draws what a name in text lights up, over the labels and under the reticle, on the label
+   * canvas set to CSS px, every frame.
+   */
+  drawHighlights?: (
+    ctx: CanvasRenderingContext2D,
+    camera: Camera,
+    vp: Viewport,
+    family: string,
+  ) => void;
+  /** Changes when what is lit does, so the label canvas is drawn again. */
+  highlightKey?: unknown;
 }
 
 /**
@@ -120,6 +132,8 @@ export function MapView({
   onPick,
   flyTo,
   onCameraChange,
+  drawHighlights,
+  highlightKey,
 }: MapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -134,6 +148,7 @@ export function MapView({
     onPick,
     flyTo,
     onCameraChange,
+    drawHighlights,
   });
   props.current = {
     drawTile,
@@ -146,6 +161,7 @@ export function MapView({
     onPick,
     flyTo,
     onCameraChange,
+    drawHighlights,
   };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
@@ -382,6 +398,10 @@ export function MapView({
           const placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
           const exclusions = props.current.labelExclusions?.() ?? [];
           drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily, props.current.labelInRealm);
+        }
+        if (props.current.drawHighlights) {
+          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          props.current.drawHighlights(labelCtx, c, vp, labelFamily);
         }
         if (reticle) {
           // An ink ring on a paper halo, so it reads on land, sea and names alike.
@@ -697,7 +717,7 @@ export function MapView({
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
   useEffect(
     () => requestFrame.current(),
-    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey, labelInRealm],
+    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey, labelInRealm, highlightKey],
   );
 
   return (

@@ -7,8 +7,11 @@ import type { OverlayScene } from "../overlay/overlay-scene.js";
 /** What lights up on the map for one thing named in text, in one year. Every place is in km. */
 export interface Highlight {
   ref: EntityRef;
-  /** Province outlines, as chain ids. Ink 1 is a war's second side. */
-  outlines: Array<{ chains: Int32Array; ink: 0 | 1; dashed: boolean }>;
+  /**
+   * Province outlines: the chain ids, and the same border joined into closed loops (x,y in km)
+   * that run with the inside on their left, for the wash. Ink 1 is a war's second side.
+   */
+  outlines: Array<{ chains: Int32Array; loops: Float32Array[]; ink: 0 | 1; dashed: boolean }>;
   rings: Array<{ x: number; y: number; dashed: boolean }>;
   /** A war's battle sites. */
   crosses: Array<{ x: number; y: number }>;
@@ -46,6 +49,57 @@ export function outlineChains(scene: Scene, provinces: Iterable<number>): Int32A
     }
   }
   return Int32Array.from(out).sort();
+}
+
+/**
+ * The outline `chains` of `provinces` joined into closed loops, each chain turned so the set is on
+ * its left: filled with the non-zero rule they cover the set, holes and all. Chains meet at
+ * junctions whose point every chain there shares exactly, so their ends match.
+ */
+export function outlineLoops(
+  scene: Pick<OverlayScene, "chains">,
+  chains: Int32Array,
+  provinces: Iterable<number>,
+): Float32Array[] {
+  const inSet = new Set(provinces);
+  const pieces = [...chains].map((c) => {
+    const { a, points } = scene.chains[c]!;
+    if (inSet.has(a)) return points;
+    // The set is on the right: walk the chain backwards.
+    const back = new Float32Array(points.length);
+    for (let i = 0; i < points.length; i += 2) {
+      back[points.length - 2 - i] = points[i]!;
+      back[points.length - 1 - i] = points[i + 1]!;
+    }
+    return back;
+  });
+  const key = (pts: Float32Array, i: number): string => `${pts[i]},${pts[i + 1]}`;
+  const startsAt = new Map<string, number[]>();
+  pieces.forEach((pts, i) => {
+    const k = key(pts, 0);
+    const list = startsAt.get(k);
+    if (list === undefined) startsAt.set(k, [i]);
+    else list.push(i);
+  });
+  const used = new Uint8Array(pieces.length);
+  const loops: Float32Array[] = [];
+  for (let first = 0; first < pieces.length; first++) {
+    if (used[first] === 1) continue;
+    used[first] = 1;
+    const out: number[] = [...pieces[first]!];
+    const start = key(pieces[first]!, 0);
+    let end = key(pieces[first]!, pieces[first]!.length - 2);
+    while (end !== start) {
+      const next = startsAt.get(end)?.find((i) => used[i] === 0);
+      if (next === undefined) break;
+      used[next] = 1;
+      const pts = pieces[next]!;
+      for (let i = 2; i < pts.length; i++) out.push(pts[i]!);
+      end = key(pts, pts.length - 2);
+    }
+    loops.push(Float32Array.from(out));
+  }
+  return loops;
 }
 
 /** The year a thing is drawn as of, and whether it is dashed (it does not exist in `year`). */
@@ -182,7 +236,8 @@ function build(
     bounds: null,
   };
   const outline = (provinces: number[], ink: 0 | 1 = 0): void => {
-    lit.outlines.push({ chains: outlineChains(scene, provinces), ink, dashed });
+    const chains = outlineChains(scene, provinces);
+    lit.outlines.push({ chains, loops: outlineLoops(scene, chains, provinces), ink, dashed });
   };
   const ownedBy = (realms: ReadonlySet<number>): number[] =>
     provincesWhere(state, (p) => realms.has(state.provinceOwner[p]!));

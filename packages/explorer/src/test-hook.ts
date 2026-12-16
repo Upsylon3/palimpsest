@@ -17,6 +17,8 @@ export interface TestHook {
   setYear(year: number): void;
   /** What a name in text has lit up on the map, or null. */
   highlighted(): { kind: EntityKind; id: number } | null;
+  /** The names and the off-screen arrows (CSS px of the map) the last frame drew for it. */
+  highlightDrawn(): { names: string[]; arrows: { text: string; x: number; y: number }[] };
   /** The names placed at the current zoom and year: their kind and text. Not all of them are drawn. */
   placedLabels(): { kind: string; text: string }[];
   /**
