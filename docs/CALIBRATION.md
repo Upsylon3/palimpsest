@@ -327,3 +327,37 @@ M2's settlement-name targets hold and keep their bounds: the largest share of on
 At 50 000 a standard world keeps 12 to 32 routes open, at the low end of the target; 35 000 gives 29 to 50 and the first land routes. Deep worlds take standard's figure times the provinces' target area (6 000 over 8 000 km²), since a market's trade grows with the land it serves. Scaling tiny the same way (x2.5) opened no route at all: a tiny world's 400 years leave few towns, and its largest flows are 27 000 to 74 000 units with the tenth largest under 4 000, so tiny's figure is set on its own.
 
 Realm wealth adds up to 30 % to a realm's strength once it reaches 0.5 per person, which a realm at peace earns in 25 years, so most old realms fight at the full bonus and young ones (after a revolt or a partition) without it. On standard `palimpsest` the richest living realm has 22.7 times the median one's wealth per person.
+
+## History: diplomacy (B5, R103)
+
+**Realm lifespan (C18).** The target is a median realm lifespan of at least 80 years (at most 500) on each of the eight standard seeds; the slow suite checks `palimpsest` and `a` at 1 500 years. The plan allows four knobs: the chance that a beaten defender becomes a vassal instead of losing land (0.3 to 0.7), `DECLARE_CHANCE` (0.006 to 0.012), `REVOLT_CHANCE` (0.06 to 0.12) and the alliance chance (0.02 to 0.1). Each trial is one run of the eight seeds (`palimpsest`, `a`, `b`, `x1`, `perf-1`, `seed-1`, `det-0`, `hello`, 1 500 years), with the alliance chance at 0.05:
+
+| Vassal instead | `DECLARE_CHANCE` | `REVOLT_CHANCE` | Median lifespans, in seed order | Lowest | Realms ever on `a` |
+| -------------- | ---------------- | --------------- | ------------------------------- | ------ | ------------------ |
+| 0.5            | 0.01             | 0.1             | 101 106 115 108 91 122 73 95    | 73     | 184                |
+| 0.6            | 0.01             | 0.1             | 160 132 150 143 137 130 113 113 | 113    | 166                |
+| 0.55           | 0.01             | 0.1             | 122 113 119 110 132 156 99 105  | 99     | 173                |
+| 0.55           | 0.01             | 0.08            | 73 131 128 107 145 135 126 112  | 73     | 147                |
+| 0.55           | 0.008            | 0.08            | 107 127 126 117 132 140 115 129 | 107    | 217                |
+| 0.55           | 0.008            | 0.06            | 114 130 123 109 116 149 136 123 | 109    | 177                |
+
+Kept: the vassal chance **0.55**, the only knob moved; the others stay at 0.01, 0.1 and 0.05. Every change reshuffles the draws, so one seed moves by up to 40 % between trials; 0.6 kept more realms alive longer but left as few as 18 standing at the present on `palimpsest`, and 0.55 is the smallest move that met the target on every seed. After the last fixes of the task (the wait after a peace applied to independence wars, sales from a realm's second year) the kept values give:
+
+| Seed         | Realms ever | Alive | Median lifespan | Wars per realm per century | Alliances | Vassalages | Tributes | Marriages at a peace | Succession wars |
+| ------------ | ----------- | ----- | --------------- | -------------------------- | --------- | ---------- | -------- | -------------------- | --------------- |
+| `palimpsest` | 67          | 27    | 132             | 1.21                       | 12        | 31         | 91       | 14                   | 28 of 165       |
+| `a`          | 160         | 37    | 118             | 1.52                       | 31        | 95         | 207      | 15                   | 63 of 469       |
+| `b`          | 151         | 36    | 102             | 1.64                       | 12        | 78         | 159      | 7                    | 37 of 395       |
+| `x1`         | 155         | 30    | 108             | 1.85                       | 32        | 94         | 253      | 22                   | 81 of 556       |
+| `perf-1`     | 109         | 34    | 127             | 1.50                       | 26        | 56         | 131      | 11                   | 48 of 301       |
+| `seed-1`     | 160         | 34    | 125             | 1.37                       | 50        | 86         | 198      | 9                    | 57 of 453       |
+| `det-0`      | 82          | 17    | 118             | 1.55                       | 12        | 42         | 114      | 6                    | 40 of 232       |
+| `hello`      | 136         | 26    | 123             | 2.06                       | 31        | 85         | 243      | 15                   | 58 of 524       |
+
+**Realms ever.** The slow suite's bound on realms ever goes from 150 to **250** (a ruling). Revolts found most realms (187 of 217 on `a` in one trial) and unions of crowns now end many (74 of the 175 falls in that trial, against 100 conquests): a crown that inherits a foreign realm holds provinces whose people revolt. No setting of the four knobs kept `a` under 150 from one trial to the next (147 to 217), and four of the eight seeds have more than 150. A bound of 250 still catches a runaway like M2's 1 341.
+
+**Succession claims.** A war is a succession war when the attacker's ruler is within 4 steps of the target's through parents and children (`CLAIM_STEPS`: siblings, children and grandchildren, nephews, uncles and first cousins), not the 8 steps the heir search reaches: royal marriages tie most ruling houses together, and at 8 steps 81 of 142 wars on `palimpsest` were succession wars. At 4 they are 12 to 17 % of the wars.
+
+**Allies.** Most realms that join a war are vassals and overlords (130 to 925 joins a world); alliance partners join 2 to 17 wars a world.
+
+**Sales.** No sale happens in a default world: wealth has no sink yet (a year of war costs 0.001 per person against 0.02 of income), so no realm's treasury empties after its first year. The landmarks of Task C5 spend wealth. The diplomacy tests empty half the realms' treasuries every year to see the rule work.

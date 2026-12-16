@@ -1,6 +1,12 @@
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
-import type { RouteMode, Snapshot, SuccessionLaw } from "./types";
+import {
+  WAR_GOAL_KINDS,
+  type RouteMode,
+  type Snapshot,
+  type SuccessionLaw,
+  type WarGoalKind,
+} from "./types";
 
 /** What a finished history comes to at the present, for the CLI and the calibration tests. */
 export interface HistoryStats {
@@ -61,7 +67,21 @@ export interface HistoryStats {
   routesByMode: Record<RouteMode, number>;
   /** At the present, the wealth per person of the richest living realm over the median one's (0 with no realm). */
   wealthSpread: number;
+  /** Treaties ever made of each lasting kind, and the sales and marriages made at a peace. */
+  alliances: number;
+  vassalages: number;
+  tributes: number;
+  sales: number;
+  peaceMarriages: number;
+  /** Living realms with an overlord at the present. */
+  vassalsNow: number;
+  /** Wars that allies or vassals joined, and the wars of each goal kind. */
+  warsWithAllies: number;
+  goalKinds: Record<WarGoalKind, number>;
 }
+
+const noGoals = (): Record<WarGoalKind, number> =>
+  Object.fromEntries(WAR_GOAL_KINDS.map((k) => [k, 0])) as Record<WarGoalKind, number>;
 
 const noLaws = (): Record<SuccessionLaw, number> => ({
   "agnatic-seniority": 0,
@@ -106,6 +126,14 @@ export function historyStats(world: World): HistoryStats {
       routesOpen: 0,
       routesByMode: { land: 0, river: 0, sea: 0 },
       wealthSpread: 0,
+      alliances: 0,
+      vassalages: 0,
+      tributes: 0,
+      sales: 0,
+      peaceMarriages: 0,
+      vassalsNow: 0,
+      warsWithAllies: 0,
+      goalKinds: noGoals(),
     };
   }
   let settlements = 0;
@@ -190,6 +218,16 @@ export function historyStats(world: World): HistoryStats {
       .filter((r) => r.closed < 0)
       .reduce((by, r) => ((by[r.mode] += 1), by), { land: 0, river: 0, sea: 0 }),
     wealthSpread: wealthSpread(last),
+    alliances: history.treaties.filter((t) => t.kind === "alliance").length,
+    vassalages: history.treaties.filter((t) => t.kind === "vassalage").length,
+    tributes: history.treaties.filter((t) => t.kind === "tribute").length,
+    sales: history.treaties.filter((t) => t.kind === "sale").length,
+    peaceMarriages: history.treaties.filter((t) => t.kind === "marriage" && t.war >= 0).length,
+    vassalsNow: [...last.realmOverlord].filter((o, r) => o >= 0 && last.realmAlive[r] === 1).length,
+    warsWithAllies: history.wars.filter(
+      (w) => w.attackerAllies.length + w.defenderAllies.length > 0,
+    ).length,
+    goalKinds: history.wars.reduce((by, w) => ((by[w.goalKind] += 1), by), noGoals()),
   };
 }
 

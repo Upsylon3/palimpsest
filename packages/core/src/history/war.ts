@@ -3,6 +3,11 @@ import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
+import { VETERAN_BATTLES, actorOf, addVeteran, makeGeneral } from "./characters";
+import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
+import { isBloodRelative, kinOf } from "./dynasties";
+import { alive, familyOf } from "./family";
+import { peaceMarriage } from "./marriage";
 import {
   LEVY_SHARE,
   endRealm,
@@ -14,8 +19,17 @@ import {
   strengthOf,
 } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
-import { actorOf } from "./characters";
-import type { Cause, War } from "./types";
+import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
+import {
+  alliesOf,
+  freeVassal,
+  isAbove,
+  logSworn,
+  recordTreaty,
+  swear,
+  vassalsOf,
+} from "./treaties";
+import { ADULT_AGE, ageAt, type Cause, type War, type WarGoalKind } from "./types";
 
 /** A realm founded less than this many years ago (by any founding, a revolt included) cannot be the target of a war. */
 export const YOUNG_REALM_YEARS = 30;
@@ -105,6 +119,16 @@ export interface WarOptions {
   declareChance?: number;
 }
 
+/**
+ * How close a ruler's kinship to another realm's ruler must be for a claim on the throne: steps
+ * through parents and children, so siblings, children and grandchildren, nephews, uncles and
+ * first cousins.
+ */
+export const CLAIM_STEPS = 4;
+
+/** Who leads a side in battle: the ruler when adult and brave, or of a people this martial. */
+export const COMMAND = { martial: 0.5 } as const;
+
 /** What a realm's neighbour is to it. */
 interface Contact {
   /** The neighbour's provinces next to the realm's (by land, or by sea for a seafaring people), ascending. */
@@ -126,6 +150,12 @@ interface WarWork {
   battles: Map<number, number[]>;
   /** The provinces this war has under occupation (`state.occupiedBy`). */
   occupied: Set<number>;
+  /** Each side's realms still in the war, the leader first. */
+  sides: [number[], number[]];
+  /** Each side's commander, -1 before the first battle. */
+  commanders: [number, number];
+  /** Per general, the battles led in this war. */
+  led: Map<number, number>;
 }
 
 /** A strength ratio is recorded at most this (a target with no levy has an infinite one). */
@@ -145,38 +175,117 @@ function distance2(ctx: SimContext, a: number, b: number): number {
   return dx * dx + dy * dy;
 }
 
+/** `traitFactor` of `actor`'s traits for `decision`, 1 for nobody. */
+function factorOf(ctx: SimContext, actor: number, decision: "war" | "peace"): number {
+  const c = ctx.society.history.characters[actor];
+  return c === undefined ? 1 : traitFactor(c.traits, decision);
+}
+
+/** Each trait of `actor` that moves `decision`, as a `ruler-trait` cause about `realm`. */
+function traitCauses(
+  ctx: SimContext,
+  actor: number,
+  realm: number,
+  decision: "war" | "peace",
+): Cause[] {
+  const c = ctx.society.history.characters[actor];
+  if (c === undefined) return [];
+  const people = ctx.society.history.realms[realm]!.people;
+  return c.traits
+    .filter((t) => (TRAIT_EFFECTS[t][decision] ?? 1) !== 1)
+    .map((t) => ({
+      kind: "condition",
+      code: "ruler-trait",
+      province: -1,
+      realm,
+      people,
+      value: TRAITS.indexOf(t),
+    }));
+}
+
 /**
- * The war system, every year. It keeps per-run working state (the wars on, their score and
- * exhaustion, who made peace when, and who lost to whom) and draws only from `ctx.rng("war")`.
- * Build one per run.
+ * The provinces of `list` nearest the provinces `own` (by the squared distance between seats,
+ * ties the lower id), at most `WAR_RULES.goalProvinces`, ascending.
+ */
+function nearest(ctx: SimContext, list: readonly number[], own: readonly number[]): number[] {
+  const pm = ctx.world.provinces;
+  const d = new Map<number, number>();
+  for (const p of list) {
+    let best = Infinity;
+    for (const q of own) {
+      best = Math.min(best, distance2(ctx, pm.provinces[p]!.seat, pm.provinces[q]!.seat));
+    }
+    d.set(p, best);
+  }
+  return [...list]
+    .sort((a, b) => d.get(a)! - d.get(b)! || a - b)
+    .slice(0, WAR_RULES.goalProvinces)
+    .sort((a, b) => a - b);
+}
+
+/** The revolt `target` was founded by, with the realm it broke away from; undefined for none. */
+function revoltOf(ctx: SimContext, target: number): { event: number; from: number } | undefined {
+  const events = ctx.log.events;
+  const founding = events[ctx.society.history.realms[target]!.foundingEvent];
+  for (const c of founding?.causes ?? []) {
+    if (c.kind !== "event") continue;
+    const e = events[c.event];
+    if (e?.type === "revolt") return { event: e.id, from: e.realms[0] ?? -1 };
+  }
+  return undefined;
+}
+
+/**
+ * The war system, every year. It keeps per-run working state (the wars on, their sides, score
+ * and exhaustion, who made peace when, and who lost to whom) and draws only from
+ * `ctx.rng("war")` (the generals it appoints are drawn by the characters stream, like every
+ * character). Build one per run.
  *
  * Declaring. After the year's battles, each alive realm in id order that is not at war considers
  * each neighbouring realm in id order (a land border, or a sea link when its people has
- * seafaring of at least 0.4) that is not at war and made no peace with it in the last 20 years.
- * The motives are `claim-on-kin` (weight 3: the target holds a province of the attacker's
- * people), `grievance` (2: the attacker lost to the target within 100 years, citing that
- * `peace`), `strength-advantage` (2: levy ratio at least 1.5) and `border-dispute` (1: a land
- * border). The chance is `DECLARE_CHANCE x (0.5 + turbulence) x (0.5 + martial) x sum / 3`, with `DECLARE_CHANCE`
- * 0.01 (the plan said 0.02; see CALIBRATION.md). The goal is the
- * claimed provinces, else up to 3 of the target's provinces next to the attacker. A realm is in
- * at most one war at a time. A realm founded less than 30 years ago (`YOUNG_REALM_YEARS`) is
- * never a target.
+ * seafaring of at least 0.4) that is not at war, made no peace with it in the last 20 years, and
+ * is neither its ally nor below it among its vassals. The motives are `claim-on-kin` (weight 3:
+ * the target holds a province of the attacker's people), `grievance` (2: the attacker lost to
+ * the target within 100 years, citing that `peace`), `strength-advantage` (2: levy ratio at
+ * least 1.5) and `border-dispute` (1: a land border). The chance is `DECLARE_CHANCE x (0.5 +
+ * turbulence) x (0.5 + martial) x sum / 3 x traitFactor(actor, "war")`, with `DECLARE_CHANCE`
+ * 0.01 (the plan said 0.02; see CALIBRATION.md); each trait that moved it is a `ruler-trait`
+ * cause. The goal is the claimed provinces nearest the attacker (`claim`), else up to 3 of the
+ * target's provinces next to the attacker (`conquest`), never more than 3. A war on a realm that
+ * broke away from the attacker by revolt is a `revolt` war, and one whose attacker's ruler is a
+ * close blood relative of the target's (`isBloodRelative` within `CLAIM_STEPS`) a `succession` war with that ruler as
+ * claimant (cause `succession-claim`). A vassal declares only on its overlord, for
+ * independence: when the overlord's levy is under twice its own and their score is below 0, with
+ * chance 0.01 x `traitFactor(actor, "war")` (cause `alliance`). A realm founded less than 30
+ * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
  *
- * Fighting. Each year of a war has one battle (two when both levies exceed 50 000) in a goal
- * province the defender still holds or an attacker province the defender occupies, at the cell
- * of the province nearest the other side. The attacker wins with `battleOdds`. The loser loses
- * 2 % of its levy as people of the province, the winner 1 %; the winner occupies the province
- * (`state.occupiedBy`, working state). The score moves 0.25 a battle towards the winner;
- * exhaustion rises by 0.1 a year plus the losses as a share of both levies.
+ * Joining. At the declaration the attacker's vassals and its allies at a score of 4 or more join
+ * its side; the target's vassals, its overlord and its allies at a score of 3 or more (or whose
+ * strength makes the defenders stronger than the attackers) join the other. Never a realm
+ * already at war, nor one allied to a realm of the other side or the vassal or overlord of one.
+ *
+ * Fighting. Each year of a war has one battle (two when both sides' levies exceed 50 000) in a
+ * goal province the defender still holds or an attacker province the defender occupies, at the
+ * cell of the province nearest the other side. The attacker wins with `battleOdds` of the two
+ * sides' summed strengths. Each side's commander (the leader's ruler when adult and brave or of
+ * a people at least 0.5 martial, else a general made for the war) is named in the battle, the
+ * winner's first; a general who leads 3 battles may later seize the throne. The loser loses
+ * 2 % of its side's levy as people of the province, the winner 1 %; the winner occupies the
+ * province (`state.occupiedBy`, working state). The score moves 0.25 a battle towards the winner;
+ * exhaustion rises by 0.1 a year plus the losses as a share of both sides' levies.
  *
  * Ending. At the end of a year's fighting the war ends when the attacker occupies every goal
- * province it still can (attacker outcome), the score reaches 1 (attacker) or -1 (defender), or
- * after 15 years or at exhaustion 1 (white peace). A `peace` event records it and lifts every
- * occupation of the war. On an attacker outcome each occupied goal province passes to the
- * attacker in a `province-conquered` event (causes: the peace and the battles there); a
- * capital taken is repaired, both governments are reviewed citing the conquest and a defender
- * left with nothing falls (`realm-fell` caused by the last conquest). A war whose realm died
- * (a revolt took its last province) ends that year in a white peace caused by the fall.
+ * province it still can (attacker outcome), the score reaches 1 (attacker) or -1 (defender),
+ * after 15 years, or when exhaustion times the attacker's `traitFactor(actor, "peace")` reaches
+ * 1 (white peace, citing the traits). A `peace` event records it (with a `peace` treaty) and lifts
+ * every occupation of the war. On an attacker outcome a war of independence frees the attacker;
+ * else the defender becomes the attacker's vassal with chance 0.5 when it has 3 provinces or
+ * fewer or the attacker is 4 times stronger; else each occupied goal province passes in a
+ * `province-conquered` event (causes: the peace and the battles there). A capital taken is
+ * repaired, both governments are reviewed citing the conquest and a defender left with nothing
+ * falls. A loser that kept more than half the goal provinces pays tribute (`imposeTribute`),
+ * except in a war of independence. Then, with chance 0.2, the two ruling houses marry
+ * (`peaceMarriage`). A war whose leader died ends that year in a white peace caused by the fall.
  */
 export function createWarSystem(options: WarOptions = {}): HistorySystem {
   const declareChance = options.declareChance ?? DECLARE_CHANCE;
@@ -199,7 +308,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     return -1;
   };
 
-  /** Drops occupations that no longer make sense: the owner changed or a party is gone. */
+  /** Drops occupations that no longer make sense, and allies that fell. */
   const sanitize = (ctx: SimContext, w: WarWork): void => {
     const { state } = ctx;
     const { attacker, defender } = w.war;
@@ -214,15 +323,30 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         w.occupied.delete(p);
       }
     }
+    for (const side of w.sides) {
+      for (let i = side.length - 1; i > 0; i--) {
+        if (state.realmAlive[side[i]!] === 1) continue;
+        if (warOf.get(side[i]!) === w) warOf.delete(side[i]!);
+        side.splice(i, 1);
+      }
+    }
   };
 
-  /** Ends war `w`: the peace event, the occupations lifted, the state, and the conquests. */
+  /** The summed strength of a side's living realms. */
+  const strengthOfSide = (ctx: SimContext, side: readonly number[]): number => {
+    let total = 0;
+    for (const r of side) if (ctx.state.realmAlive[r] === 1) total += strengthOf(r, ctx);
+    return total;
+  };
+
+  /** Ends war `w`: the peace event, the occupations lifted, the state, and the terms. */
   const endWar = (
     ctx: SimContext,
     w: WarWork,
     year: number,
     outcome: "attacker" | "defender" | "white-peace",
     causes: Cause[],
+    rng: Prng,
   ): void => {
     const { state, society } = ctx;
     const pm = ctx.world.provinces;
@@ -247,10 +371,13 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     war.outcome = outcome;
     state.warActive[war.id] = 0;
     active = active.filter((x) => x !== w);
-    warOf.delete(war.attacker);
-    warOf.delete(war.defender);
+    for (const r of [war.attacker, war.defender, ...w.sides[0], ...w.sides[1]]) {
+      if (warOf.get(r) === w) warOf.delete(r);
+    }
 
-    const parties = [war.attacker, war.defender].filter((r) => state.realmAlive[r] === 1);
+    const { attacker, defender } = war;
+    const parties = [attacker, defender].filter((r) => state.realmAlive[r] === 1);
+    const treaty = recordTreaty(ctx, "peace", year, [attacker, defender], { war: war.id });
     const first = war.goal[0];
     const peace = ctx.log.add({
       year,
@@ -266,27 +393,50 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       effects: [{ kind: "war-active", war: war.id, active: false }],
       notable: true,
       // The side that gave in decides the peace: the loser, or the attacker in a white peace.
-      actor: actorOf(state, outcome === "attacker" ? war.defender : war.attacker),
+      actor: actorOf(state, outcome === "attacker" ? defender : attacker),
+      subjects: [{ kind: "treaty", id: treaty.id }],
     });
-    lastPeace.set(pairKey(war.attacker, war.defender), year);
+    lastPeace.set(pairKey(attacker, defender), year);
     if (outcome === "attacker") {
-      defeats.set(defeatKey(war.defender, war.attacker), { year, event: peace });
+      defeats.set(defeatKey(defender, attacker), { year, event: peace });
     } else if (outcome === "defender") {
-      defeats.set(defeatKey(war.attacker, war.defender), { year, event: peace });
+      defeats.set(defeatKey(attacker, defender), { year, event: peace });
     }
+    if (parties.length < 2) return;
 
-    if (outcome !== "attacker" || taken.length === 0) return;
-    conquer(ctx, w, year, peace, taken);
+    const cause: Cause[] = [{ kind: "event", event: peace }];
+    if (outcome === "attacker" && war.goalKind === "independence") {
+      if (state.realmOverlord[attacker] === defender) freeVassal(ctx, attacker, year, cause);
+    } else if (outcome === "attacker") {
+      const vassal =
+        (state.realmOverlord[defender] ?? -1) < 0 &&
+        !isAbove(state, defender, attacker) &&
+        (ownedProvinces(ctx, defender).length <= VASSALAGE.fewProvinces ||
+          strengthOf(attacker, ctx) >= VASSALAGE.strengthRatio * strengthOf(defender, ctx));
+      if (vassal && rng.chance(VASSALAGE.instead)) {
+        logSworn(ctx, swear(ctx, defender, attacker, year, war.id), year, cause);
+      } else {
+        treaty.provinces = taken.length > 0 ? conquer(ctx, w, year, peace, taken) : [];
+        if (state.realmAlive[defender] === 1 && treaty.provinces.length * 2 < war.goal.length) {
+          imposeTribute(ctx, defender, attacker, year, war.id, peace);
+        }
+      }
+    } else if (outcome === "defender" && war.goalKind !== "independence") {
+      imposeTribute(ctx, attacker, defender, year, war.id, peace);
+    }
+    if (state.realmAlive[attacker] === 1 && state.realmAlive[defender] === 1) {
+      peaceMarriage(ctx, attacker, defender, year, peace, war.id, rng);
+    }
   };
 
-  /** Passes the occupied goal provinces `taken` from the defender to the attacker. */
+  /** Passes the occupied goal provinces `taken` from the defender to the attacker; returns those passed. */
   const conquer = (
     ctx: SimContext,
     w: WarWork,
     year: number,
     peace: number,
     taken: number[],
-  ): void => {
+  ): number[] => {
     const { state, society } = ctx;
     const pm = ctx.world.provinces;
     const settlements = society.history.settlements;
@@ -330,7 +480,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       });
       if (p === capitalProvince) capitalEvent = last;
     }
-    if (last < 0) return;
+    if (last < 0) return list;
 
     const left = ownedProvinces(ctx, defender);
     if (left.length === 0) endRealm(ctx, defender, year, last);
@@ -339,6 +489,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       reviewGovernment(ctx, defender, left, year, last);
     }
     reviewGovernment(ctx, attacker, ownedProvinces(ctx, attacker), year, last);
+    return list;
   };
 
   /** The province's cell nearest to the other side's provinces. */
@@ -359,15 +510,35 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const cells = pm.provinces[province]!.cells;
     if (target < 0) return seat;
     let cell = cells[0]!;
-    let nearest = Infinity;
+    let closest = Infinity;
     for (const c of cells) {
       const d = distance2(ctx, c, target);
-      if (d < nearest) {
-        nearest = d;
+      if (d < closest) {
+        closest = d;
         cell = c;
       }
     }
     return cell;
+  };
+
+  /** Side `i`'s commander for a battle this year, appointing one when there is none fit. */
+  const commander = (ctx: SimContext, w: WarWork, i: 0 | 1, year: number): number => {
+    const { state, society } = ctx;
+    const chars = society.history.characters;
+    const realm = w.sides[i][0]!;
+    const now = chars[w.commanders[i]];
+    if (now !== undefined && alive(now)) {
+      if (state.realmRuler[realm] === now.id || !now.roles.includes("ruler")) return now.id;
+    }
+    const ruler = chars[state.realmRuler[realm] ?? -1];
+    const martial = society.peoples[society.history.realms[realm]!.people]!.culture.martial;
+    const leads =
+      ruler !== undefined &&
+      alive(ruler) &&
+      ageAt(ruler, year) >= ADULT_AGE &&
+      (ruler.traits.includes("brave") || martial >= COMMAND.martial);
+    w.commanders[i] = leads ? ruler.id : makeGeneral(ctx, realm, year);
+    return w.commanders[i];
   };
 
   /** One battle of war `w`; false when there is nowhere to fight. */
@@ -386,8 +557,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const owner = state.provinceOwner[province]!;
     const cell = battleCell(ctx, province, owner === defender ? attacker : defender);
 
-    const a = strengthOf(attacker, ctx);
-    const d = strengthOf(defender, ctx);
+    const a = strengthOfSide(ctx, w.sides[0]);
+    const d = strengthOfSide(ctx, w.sides[1]);
     const attackerWins = rng.chance(battleOdds(a, d, terrainFactor(ctx.world, cell)));
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
@@ -410,6 +581,18 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       w.occupied.add(province);
     }
 
+    const leaders = [commander(ctx, w, 0, year), commander(ctx, w, 1, year)];
+    const chars = society.history.characters;
+    for (let i = 0; i < 2; i++) {
+      const c = chars[leaders[i]!]!;
+      const realm = w.sides[i]![0]!;
+      if (!c.roles.includes("general") || state.realmRuler[realm] === c.id) continue;
+      const n = (w.led.get(c.id) ?? 0) + 1;
+      w.led.set(c.id, n);
+      if (n === VETERAN_BATTLES) addVeteran(ctx, realm, c.id);
+    }
+    const order = attackerWins ? leaders : [leaders[1]!, leaders[0]!];
+
     const realms = society.history.realms;
     const id = ctx.log.add({
       year,
@@ -424,6 +607,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       causes: [{ kind: "event", event: w.declared }],
       effects: [],
       notable: false,
+      subjects: order.map((c) => ({ kind: "character", id: c })),
     });
     w.lastBattle = id;
     const here = w.battles.get(province);
@@ -432,21 +616,117 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     return true;
   };
 
-  /** The outcome of war `w` after this year's fighting, undefined while it goes on. */
+  /** The outcome of war `w` after this year's fighting, undefined while it goes on; `tired` when a trait hastened a white peace. */
   const verdict = (
     ctx: SimContext,
     w: WarWork,
     year: number,
-  ): "attacker" | "defender" | "white-peace" | undefined => {
+  ): { outcome: "attacker" | "defender" | "white-peace"; tired: boolean } | undefined => {
     const { state } = ctx;
     const { war } = w;
     const goals = war.goal.filter((p) => state.provinceOwner[p] === war.defender);
-    if (goals.length === 0) return "white-peace";
-    if (goals.every((p) => state.occupiedBy[p] === war.attacker)) return "attacker";
-    if (w.score >= 1) return "attacker";
-    if (w.score <= -1) return "defender";
-    if (year - war.started >= WAR_RULES.maxYears || w.exhaustion >= 1) return "white-peace";
+    if (goals.length === 0) return { outcome: "white-peace", tired: false };
+    if (goals.every((p) => state.occupiedBy[p] === war.attacker)) {
+      return { outcome: "attacker", tired: false };
+    }
+    if (w.score >= 1) return { outcome: "attacker", tired: false };
+    if (w.score <= -1) return { outcome: "defender", tired: false };
+    if (year - war.started >= WAR_RULES.maxYears) return { outcome: "white-peace", tired: false };
+    const willing = factorOf(ctx, actorOf(state, war.attacker), "peace");
+    if (w.exhaustion * willing >= 1) return { outcome: "white-peace", tired: willing !== 1 };
     return undefined;
+  };
+
+  /** Adds to `w`'s sides the realms that join it at its declaration, and marks every realm at war. */
+  const join = (ctx: SimContext, w: WarWork, year: number): void => {
+    const { state } = ctx;
+    const y = relationsOf(ctx, year);
+    const [att, def] = w.sides;
+    const sum = (side: readonly number[]): number => side.reduce((t, r) => t + y.strength[r]!, 0);
+    const tied = (r: number, others: readonly number[]): boolean => {
+      const allies = alliesOf(ctx, r);
+      return others.some(
+        (x) => state.realmOverlord[r] === x || state.realmOverlord[x] === r || allies.includes(x),
+      );
+    };
+    const add = (i: 0 | 1, r: number): void => {
+      if (state.realmAlive[r] !== 1 || warOf.has(r) || att.includes(r) || def.includes(r)) return;
+      if (tied(r, w.sides[1 - i]!)) return;
+      w.sides[i].push(r);
+    };
+    for (const v of vassalsOf(state, att[0]!)) add(0, v);
+    for (const a of alliesOf(ctx, att[0]!)) if (y.score(a, att[0]!) >= ALLIANCE.attack) add(0, a);
+    for (const v of vassalsOf(state, def[0]!)) add(1, v);
+    const overlord = state.realmOverlord[def[0]!] ?? -1;
+    if (overlord >= 0) add(1, overlord);
+    for (const a of alliesOf(ctx, def[0]!)) {
+      if (y.score(a, def[0]!) >= ALLIANCE.defend || sum(def) + y.strength[a]! > sum(att)) {
+        add(1, a);
+      }
+    }
+    w.war.attackerAllies = att.slice(1);
+    w.war.defenderAllies = def.slice(1);
+    for (const r of [...att, ...def]) warOf.set(r, w);
+  };
+
+  /** Declares a war of `attacker` on `target` and lets the allies join. */
+  const declare = (
+    ctx: SimContext,
+    year: number,
+    attacker: number,
+    target: number,
+    goal: number[],
+    goalKind: WarGoalKind,
+    claimant: number,
+    causes: Cause[],
+  ): void => {
+    const { state } = ctx;
+    const history = ctx.society.history;
+    const pm = ctx.world.provinces;
+    const war: War = {
+      id: history.wars.length,
+      attacker,
+      defender: target,
+      started: year,
+      ended: -1,
+      goal: goal.slice(),
+      outcome: "ongoing",
+      goalKind,
+      attackerAllies: [],
+      defenderAllies: [],
+      claimant,
+    };
+    history.wars.push(war);
+    state.warActive.push(1);
+    const w: WarWork = {
+      war,
+      declared: -1,
+      score: 0,
+      exhaustion: 0,
+      lastBattle: -1,
+      battles: new Map(),
+      occupied: new Set(),
+      sides: [[attacker], [target]],
+      commanders: [-1, -1],
+      led: new Map(),
+    };
+    join(ctx, w, year);
+    w.declared = ctx.log.add({
+      year,
+      type: "war-declared",
+      province: goal[0]!,
+      cell: pm.provinces[goal[0]!]!.seat,
+      realms: [attacker, target],
+      peoples: [history.realms[attacker]!.people, history.realms[target]!.people],
+      settlements: [],
+      wars: [war.id],
+      provinces: goal.slice(),
+      causes,
+      effects: [{ kind: "war-active", war: war.id, active: true }],
+      notable: true,
+      actor: actorOf(state, attacker),
+    });
+    active.push(w);
   };
 
   return {
@@ -458,7 +738,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       const pm = world.provinces;
       const history = society.history;
 
-      // A war whose realm died ends in a white peace caused by the fall that ended it.
+      // A war whose leader died ends in a white peace caused by the fall that ended it.
       for (const w of [...active]) {
         const dead = [w.war.attacker, w.war.defender].filter((r) => state.realmAlive[r] !== 1);
         if (dead.length === 0) continue;
@@ -470,22 +750,25 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           );
         }
         const fall = Math.max(...falls);
-        endWar(ctx, w, year, "white-peace", [{ kind: "event", event: fall }]);
+        endWar(ctx, w, year, "white-peace", [{ kind: "event", event: fall }], rng);
       }
 
       // The year's fighting.
       for (const w of [...active]) {
         sanitize(ctx, w);
         w.exhaustion += WAR_RULES.exhaustionPerYear;
-        const a = strengthOf(w.war.attacker, ctx);
-        const d = strengthOf(w.war.defender, ctx);
+        const a = strengthOfSide(ctx, w.sides[0]);
+        const d = strengthOfSide(ctx, w.sides[1]);
         const battles = a > WAR_RULES.twoBattles && d > WAR_RULES.twoBattles ? 2 : 1;
         for (let i = 0; i < battles; i++) if (!fight(ctx, w, year, rng)) break;
-        const outcome = verdict(ctx, w, year);
-        if (outcome === undefined) continue;
+        const v = verdict(ctx, w, year);
+        if (v === undefined) continue;
         const causes: Cause[] = [{ kind: "event", event: w.declared }];
         if (w.lastBattle >= 0) causes.push({ kind: "event", event: w.lastBattle });
-        endWar(ctx, w, year, outcome, causes);
+        if (v.tired) {
+          causes.push(...traitCauses(ctx, actorOf(state, w.war.attacker), w.war.attacker, "peace"));
+        }
+        endWar(ctx, w, year, v.outcome, causes, rng);
       }
 
       // Declarations.
@@ -531,11 +814,42 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           }
         }
 
+        const actor = actorOf(state, attacker);
+        const temper = factorOf(ctx, actor, "war");
+
+        // A vassal declares only on its overlord, for independence.
+        const overlord = state.realmOverlord[attacker] ?? -1;
+        if (overlord >= 0) {
+          const contact = contacts.get(overlord);
+          if (contact === undefined || warOf.has(overlord)) continue;
+          const peace = lastPeace.get(pairKey(attacker, overlord));
+          if (peace !== undefined && year - peace < WAR_RULES.peaceYears) continue;
+          if (levy[overlord]! >= VASSALAGE.independenceRatio * levy[attacker]!) continue;
+          const score = relationsOf(ctx, year).score(attacker, overlord);
+          if (score >= 0 || !rng.chance(VASSALAGE.independence * temper)) continue;
+          const causes: Cause[] = [
+            {
+              kind: "condition",
+              code: "alliance",
+              province: -1,
+              realm: overlord,
+              people: history.realms[overlord]!.people,
+              value: Math.round(score * 10),
+            },
+            ...traitCauses(ctx, actor, attacker, "war"),
+          ];
+          const goal = nearest(ctx, [...contact.provinces], owned[attacker]!);
+          declare(ctx, year, attacker, overlord, goal, "independence", -1, causes);
+          continue;
+        }
+        const allies = alliesOf(ctx, attacker);
+
         for (const target of [...contacts.keys()].sort((x, y) => x - y)) {
           if (warOf.has(target)) continue;
           if (year - history.realms[target]!.founded < YOUNG_REALM_YEARS) continue;
           const peace = lastPeace.get(pairKey(attacker, target));
           if (peace !== undefined && year - peace < WAR_RULES.peaceYears) continue;
+          if (allies.includes(target) || isAbove(state, attacker, target)) continue;
           const contact = contacts.get(target)!;
 
           const claimed = owned[target]!.filter((p) => state.provincePeople[p] === people);
@@ -557,7 +871,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             (border ? MOTIVES.borderDispute : 0);
           if (sum === 0) continue;
           const chance =
-            (declareChance * (0.5 + world.settings.turbulence) * (0.5 + culture.martial) * sum) /
+            (declareChance *
+              (0.5 + world.settings.turbulence) *
+              (0.5 + culture.martial) *
+              sum *
+              temper) /
             MOTIVES.scale;
           if (!rng.chance(chance)) continue;
 
@@ -603,9 +921,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: contact.landKm,
             });
           }
+          causes.push(...traitCauses(ctx, actor, attacker, "war"));
 
-          let goal = claimed;
-          if (goal.length === 0) {
+          let goal: number[];
+          if (claimed.length > 0) goal = nearest(ctx, claimed, owned[attacker]!);
+          else {
             const near = [...contact.provinces].sort((x, y) => x - y);
             goal = [];
             while (goal.length < WAR_RULES.goalProvinces && near.length > 0) {
@@ -614,44 +934,32 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             goal.sort((x, y) => x - y);
           }
 
-          const war: War = {
-            id: history.wars.length,
-            attacker,
-            defender: target,
-            started: year,
-            ended: -1,
-            goal: goal.slice(),
-            outcome: "ongoing",
-          };
-          history.wars.push(war);
-          state.warActive.push(1);
-          const declared = ctx.log.add({
-            year,
-            type: "war-declared",
-            province: goal[0]!,
-            cell: pm.provinces[goal[0]!]!.seat,
-            realms: [attacker, target],
-            peoples: [people, history.realms[target]!.people],
-            settlements: [],
-            wars: [war.id],
-            provinces: goal.slice(),
-            causes,
-            effects: [{ kind: "war-active", war: war.id, active: true }],
-            notable: true,
-            actor: actorOf(state, attacker),
-          });
-          const w: WarWork = {
-            war,
-            declared,
-            score: 0,
-            exhaustion: 0,
-            lastBattle: -1,
-            battles: new Map(),
-            occupied: new Set(),
-          };
-          active.push(w);
-          warOf.set(attacker, w);
-          warOf.set(target, w);
+          let goalKind: WarGoalKind = claimed.length > 0 ? "claim" : "conquest";
+          let claimant = -1;
+          const revolt = revoltOf(ctx, target);
+          if (revolt?.from === attacker) {
+            goalKind = "revolt";
+            causes.push({ kind: "event", event: revolt.event });
+          }
+          const mine = state.realmRuler[attacker]!;
+          const theirs = state.realmRuler[target]!;
+          if (
+            mine >= 0 &&
+            theirs >= 0 &&
+            isBloodRelative(kinOf(ctx, familyOf(ctx)), theirs, mine, CLAIM_STEPS)
+          ) {
+            goalKind = "succession";
+            claimant = mine;
+            causes.push({
+              kind: "condition",
+              code: "succession-claim",
+              province: -1,
+              realm: target,
+              people,
+              value: mine,
+            });
+          }
+          declare(ctx, year, attacker, target, goal, goalKind, claimant, causes);
           break;
         }
       }

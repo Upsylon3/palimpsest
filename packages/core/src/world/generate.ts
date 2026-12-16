@@ -14,6 +14,7 @@ import { createRealmsSystem } from "../history/realms";
 import { createUnrestSystem } from "../history/unrest";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
+import { createDiplomacySystem } from "../history/diplomacy";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -56,6 +57,7 @@ export function createHistorySystems(): HistorySystem[] {
     createMarriageSystem(),
     createUnrestSystem(),
     createWarSystem(),
+    createDiplomacySystem(),
     createTradeSystem(),
   ];
 }

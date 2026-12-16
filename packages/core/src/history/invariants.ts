@@ -11,10 +11,12 @@ import {
   SUCCESSION_LAWS,
   ageAt,
   aliveAt,
+  warSides,
   type HistoryEvent,
   type Reign,
   type Snapshot,
 } from "./types";
+import { WAR_RULES } from "./war";
 
 /** Most violations listed per code, so a broken world does not produce thousands. */
 const MAX_PER_CODE = 20;
@@ -33,7 +35,8 @@ const OVERFED_FACTOR = 1.05;
  * - `capital-outside`: at a snapshot, a living realm whose capital is not a living settlement in
  *   a province the realm owns (a capital may be -1 only inside a year, never at a snapshot).
  * - `owner-dead-realm`: at a snapshot, a province owned by a realm that is not alive; or an event
- *   that involves a realm after the event that ended it.
+ *   that involves a realm after the event that ended it (but for the overlord, second, of a
+ *   `vassal-freed` event that its fall caused).
  * - `actor-out-of-life`: an event that names a realm, settlement or war outside its lifetime
  *   (inclusive of its first and last year), or a people before it was founded.
  * - `province-overfed`: at a snapshot, a province holding more than 1.05 times what it feeds.
@@ -73,6 +76,11 @@ const OVERFED_FACTOR = 1.05;
  * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
  * - `route-endpoint-dead`: a route open in a year after one of its markets was abandoned.
  * - `wealth-negative`: a snapshot holding a realm's wealth below 0 (or not a number).
+ * - `goal-too-large`: a war aiming at more than `WAR_RULES.goalProvinces` provinces.
+ * - `overlord-dead`: at the end of a year, a realm with an overlord where either is not alive.
+ * - `vassal-cycle`: at the end of a year, a realm above itself in its chain of overlords.
+ * - `ally-at-war-with-ally`: at the end of a year, two realms allied by a treaty in force on
+ *   opposite sides of a war on.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -97,6 +105,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const W = wars.length;
   const N = peoples.length;
   const T = h.routes.length;
+  const D = h.treaties.length;
 
   // snapshot-years
   const wanted: number[] = [];
@@ -145,19 +154,23 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const outOfLife = (e: HistoryEvent, what: string, id: number, why: string): void =>
     add("actor-out-of-life", `${e.type} event ${e.id} (year ${e.year}) names ${what} ${id} ${why}`);
   for (const e of events) {
-    for (const r of e.realms) {
+    e.realms.forEach((r, i) => {
       const realm = realms[r];
       if (realm === undefined) outOfLife(e, "realm", r, "which does not exist");
       else if (e.year < realm.founded) outOfLife(e, "realm", r, `before it was founded`);
       else if (realm.ended >= 0 && e.year > realm.ended) outOfLife(e, "realm", r, "after it fell");
       const end = fell.get(r);
-      if (end !== undefined && e.id > end) {
+      const freedBy = (event: number): boolean =>
+        e.type === "vassal-freed" &&
+        i === 1 &&
+        e.causes.some((c) => c.kind === "event" && c.event === event);
+      if (end !== undefined && e.id > end && !freedBy(end)) {
         add(
           "owner-dead-realm",
           `${e.type} event ${e.id} involves realm ${r}, which fell in event ${end}`,
         );
       }
-    }
+    });
     for (const f of e.effects) {
       if (f.kind === "owner" && f.realm >= 0) {
         const end = fell.get(f.realm);
@@ -236,7 +249,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T));
+  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -247,6 +260,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     for (const s of snapshots) checkSnapshot(world, ctx, s, add);
     replay(world, add);
     checkRulers(world, add);
+    checkDiplomacy(world, add);
   }
 
   checkWars(world, add);
@@ -266,6 +280,7 @@ function sized(
   W: number,
   N: number,
   T: number,
+  D: number,
 ): boolean {
   return (
     s.provincePopulation.length === P &&
@@ -283,7 +298,9 @@ function sized(
     s.realmRegent.length === R &&
     s.realmLaw.length === R &&
     s.realmWealth.length === R &&
-    s.routeActive.length === T
+    s.routeActive.length === T &&
+    s.realmOverlord.length === R &&
+    s.treatyActive.length === D
   );
 }
 
@@ -350,6 +367,8 @@ const DISCRETE = [
   "realmRegent",
   "realmLaw",
   "routeActive",
+  "realmOverlord",
+  "treatyActive",
 ] as const;
 
 /**
@@ -617,6 +636,82 @@ function checkRoutes(world: World, add: Add): void {
     s.realmWealth.forEach((w, realm) => {
       if (!(w >= 0)) add("wealth-negative", `year ${s.year}: realm ${realm} has wealth ${w}`);
     });
+  }
+}
+
+/**
+ * The goals of the wars, and at the end of each year (replaying from the first snapshot the
+ * effects on overlords, treaties, wars and realms) the overlords and the alliances.
+ */
+function checkDiplomacy(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const w of h.wars) {
+    if (w.goal.length > WAR_RULES.goalProvinces) {
+      add("goal-too-large", `war ${w.id} aims at ${w.goal.length} provinces`);
+    }
+  }
+  const first = h.snapshots[0]!;
+  const overlord = Int32Array.from(first.realmOverlord);
+  const alive = Uint8Array.from(first.realmAlive);
+  const alliances = new Set<number>();
+  const wars = new Set<number>();
+  first.treatyActive.forEach((on, id) => {
+    if (on === 1 && h.treaties[id]?.kind === "alliance") alliances.add(id);
+  });
+  first.warActive.forEach((on, id) => on === 1 && wars.add(id));
+  const reported = new Set<string>();
+  const once = (code: string, key: string, message: string): void => {
+    if (reported.has(`${code}:${key}`)) return;
+    reported.add(`${code}:${key}`);
+    add(code, message);
+  };
+  const check = (year: number): void => {
+    for (let r = 0; r < overlord.length; r++) {
+      const o = overlord[r]!;
+      if (o < 0) continue;
+      if (alive[r] !== 1 || alive[o] !== 1) {
+        once("overlord-dead", `${r}`, `year ${year}: realm ${r} has overlord ${o}, one not alive`);
+      }
+      let up = o;
+      for (let step = 0; up >= 0 && step <= overlord.length; step++, up = overlord[up]!) {
+        if (up === r) {
+          once("vassal-cycle", `${r}`, `year ${year}: realm ${r} is above itself`);
+          break;
+        }
+      }
+    }
+    for (const id of alliances) {
+      const [a, b] = h.treaties[id]!.parties;
+      for (const w of wars) {
+        const [x, y] = warSides(h.wars[w]!);
+        if ((x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a))) {
+          once(
+            "ally-at-war-with-ally",
+            `${id}:${w}`,
+            `year ${year}: allies ${a} and ${b} fight war ${w} on opposite sides`,
+          );
+        }
+      }
+    }
+  };
+  let next = 0;
+  const events = h.events;
+  while (next < events.length && events[next]!.year <= first.year) next++;
+  for (let year = first.year + 1; year <= h.years; year++) {
+    for (; next < events.length && events[next]!.year <= year; next++) {
+      for (const f of events[next]!.effects) {
+        if (f.kind === "overlord") overlord[f.realm] = f.overlord;
+        else if (f.kind === "realm-alive") alive[f.realm] = f.alive ? 1 : 0;
+        else if (f.kind === "war-active") {
+          if (f.active) wars.add(f.war);
+          else wars.delete(f.war);
+        } else if (f.kind === "treaty-active" && h.treaties[f.treaty]?.kind === "alliance") {
+          if (f.active) alliances.add(f.treaty);
+          else alliances.delete(f.treaty);
+        }
+      }
+    }
+    check(year);
   }
 }
 

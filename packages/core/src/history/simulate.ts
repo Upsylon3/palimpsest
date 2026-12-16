@@ -36,6 +36,10 @@ export interface SimState {
   realmWealth: number[];
   /** Per route, 1 while it is open. */
   routeActive: number[];
+  /** Per realm, its overlord, -1 for none. */
+  realmOverlord: number[];
+  /** Per treaty, 1 while it is in force. */
+  treatyActive: number[];
 }
 
 export interface SimContext {
@@ -81,6 +85,8 @@ export function createSimState(provinceCount: number): SimState {
     occupiedBy: new Int32Array(provinceCount).fill(-1),
     realmWealth: [],
     routeActive: [],
+    realmOverlord: [],
+    treatyActive: [],
   };
 }
 
@@ -130,12 +136,21 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     realmLaw: Uint8Array.from(state.realmLaw),
     realmWealth: Float32Array.from(state.realmWealth),
     routeActive: Uint8Array.from(state.routeActive),
+    realmOverlord: Int32Array.from(state.realmOverlord),
+    treatyActive: Uint8Array.from(state.treatyActive),
   };
 }
 
 function padSnapshot(
   s: Snapshot,
-  counts: { settlements: number; realms: number; wars: number; peoples: number; routes: number },
+  counts: {
+    settlements: number;
+    realms: number;
+    wars: number;
+    peoples: number;
+    routes: number;
+    treaties: number;
+  },
 ): Snapshot {
   return {
     year: s.year,
@@ -155,6 +170,8 @@ function padSnapshot(
     realmLaw: grow(s.realmLaw, counts.realms, 0),
     realmWealth: grow(s.realmWealth, counts.realms, 0),
     routeActive: grow(s.routeActive, counts.routes, 0),
+    realmOverlord: grow(s.realmOverlord, counts.realms, -1),
+    treatyActive: grow(s.treatyActive, counts.treaties, 0),
   };
 }
 
@@ -164,7 +181,7 @@ function padSnapshot(
  * system whose `every` divides the year runs in list order, and a snapshot follows the last
  * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
  * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
- * are padded to the final entity counts (0, or -1 for a capital, a ruler or a regent).
+ * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent or an overlord).
  */
 export function simulateHistory(
   ctx: SimContext,
@@ -194,6 +211,7 @@ export function simulateHistory(
     wars: h.wars.length,
     peoples: ctx.society.peoples.length,
     routes: h.routes.length,
+    treaties: h.treaties.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
@@ -203,6 +221,8 @@ export function simulateHistory(
     ["people", ctx.state.peopleAlive.length, counts.peoples],
     ["wealthy realm", ctx.state.realmWealth.length, counts.realms],
     ["route", ctx.state.routeActive.length, counts.routes],
+    ["vassal realm", ctx.state.realmOverlord.length, counts.realms],
+    ["treatie", ctx.state.treatyActive.length, counts.treaties],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -222,6 +242,7 @@ export function simulateHistory(
     dynasties: h.dynasties,
     marriages: h.marriages,
     routes: h.routes,
+    treaties: h.treaties,
   };
 }
 
@@ -258,6 +279,7 @@ export function createSociety(
       dynasties: [],
       marriages: [],
       routes: [],
+      treaties: [],
     },
   };
 }

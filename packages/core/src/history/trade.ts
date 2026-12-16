@@ -13,12 +13,14 @@ import {
   economyYear,
   provinceNeed,
   provinceSupply,
+  realmsAtWar,
   type EconomyYear,
   type Good,
 } from "./economy";
 import { LEVY_SHARE } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
-import type { Cause, History, Route, RouteMode } from "./types";
+import { treatiesInForce } from "./treaties";
+import { warSides, type Cause, type History, type Route, type RouteMode } from "./types";
 
 /** Trade is worked out every this many years; `Route.volume` has one entry per interval. */
 export const TRADE_INTERVAL = 10;
@@ -215,7 +217,8 @@ export function lawsOf(ctx: SimContext): TradeLaws {
   const wars = new Set<number>();
   for (const w of h.wars) {
     if (state.warActive[w.id] !== 1) continue;
-    wars.add(w.attacker * R + w.defender).add(w.defender * R + w.attacker);
+    const [attackers, defenders] = warSides(w);
+    for (const a of attackers) for (const d of defenders) wars.add(a * R + d).add(d * R + a);
   }
   const sails = new Uint8Array(R);
   for (let r = 0; r < R; r++) {
@@ -798,11 +801,11 @@ export function createTradeSystem(): HistorySystem {
           const a = laws.owner[r.provinces[i - 1]!]!;
           const b = laws.owner[r.provinces[i]!]!;
           if (a < 0 || b < 0 || a === b || !laws.atWar(a, b)) continue;
-          const war = h.wars.find(
-            (w) =>
-              state.warActive[w.id] === 1 &&
-              ((w.attacker === a && w.defender === b) || (w.attacker === b && w.defender === a)),
-          )!;
+          const war = h.wars.find((w) => {
+            if (state.warActive[w.id] !== 1) return false;
+            const [x, y] = warSides(w);
+            return (x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a));
+          })!;
           const declared = latestWar(ctx, war.id);
           const p = r.provinces[i]!;
           const causes: Cause[] = declared < 0 ? [] : [{ kind: "event", event: declared }];
@@ -894,7 +897,9 @@ function logRoute(
 
 /**
  * One year of realm wealth: each living realm earns 0.02 per person and 0.1 per unit of the
- * volume of each open route through its provinces, and spends 0.05 per levy when at war.
+ * volume of each open route through its provinces (its income), and spends 0.05 per levy when at
+ * war (as a leader or an ally). A vassal pays 0.1 of its income to its overlord, and a tribute's
+ * payer its share to the receiver.
  */
 function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
   const { state } = ctx;
@@ -919,14 +924,28 @@ function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
       }
     }
   }
-  const atWar = new Uint8Array(R);
-  for (const w of h.wars) {
-    if (state.warActive[w.id] === 1) atWar[w.attacker] = atWar[w.defender] = 1;
-  }
+  const atWar = realmsAtWar(ctx);
+  const income = new Float64Array(R);
+  const net = new Float64Array(R);
   for (let r = 0; r < R; r++) {
     if (state.realmAlive[r] !== 1) continue;
-    let w = state.realmWealth[r]! + WEALTH.perPerson * pop[r]! + WEALTH.perVolume * through[r]!;
-    if (atWar[r] === 1) w -= WEALTH.perLevyAtWar * LEVY_SHARE * pop[r]!;
-    state.realmWealth[r] = Math.max(0, w);
+    income[r] = WEALTH.perPerson * pop[r]! + WEALTH.perVolume * through[r]!;
+    net[r] = income[r]!;
+    if (atWar[r] === 1) net[r]! -= WEALTH.perLevyAtWar * LEVY_SHARE * pop[r]!;
+  }
+  const pay = (from: number, to: number, share: number): void => {
+    if (state.realmAlive[from] !== 1 || state.realmAlive[to] !== 1) return;
+    const amount = share * income[from]!;
+    net[from]! -= amount;
+    net[to]! += amount;
+  };
+  for (let r = 0; r < R; r++) {
+    const o = state.realmOverlord[r] ?? -1;
+    if (o >= 0) pay(r, o, WEALTH.vassalDues);
+  }
+  for (const t of treatiesInForce(ctx, "tribute")) pay(t.parties[0], t.parties[1], t.tribute);
+  for (let r = 0; r < R; r++) {
+    if (state.realmAlive[r] !== 1) continue;
+    state.realmWealth[r] = Math.max(0, state.realmWealth[r]! + net[r]!);
   }
 }

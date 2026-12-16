@@ -46,6 +46,8 @@ describe("constants and governmentFor", () => {
     population: 50_000,
     peoples: 1,
     cityState: false,
+    vassals: 0,
+    withVassals: 1,
     ...over,
   });
 
@@ -336,6 +338,8 @@ describe("realms on five tiny seeds", () => {
       realmLaw: first.realmLaw.slice(),
       realmWealth: first.realmWealth.slice(),
       routeActive: first.routeActive.slice(),
+      realmOverlord: first.realmOverlord.slice(),
+      treatyActive: first.treatyActive.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

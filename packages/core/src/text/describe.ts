@@ -867,18 +867,68 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     ],
   ],
   // Subjects: the bride, then the husband; realms: the receiver, then the giver.
+  // Subjects: the bride and the groom of a dowry, or the treaty of a sale.
   "province-transferred": [
-    (w) => [w.realm(1), " gave ", w.place(), " to ", w.realm(0), " as the dowry of ", w.subject(0)],
+    (w) =>
+      sold(w)
+        ? [w.realm(1), " sold ", w.place(), " to ", w.realm(0)]
+        : [w.realm(1), " gave ", w.place(), " to ", w.realm(0), " as the dowry of ", w.subject(0)],
+    (w) =>
+      sold(w)
+        ? [w.place(), " was sold by ", w.realm(1), " to ", w.realm(0)]
+        : [
+            w.place(),
+            " passed from ",
+            w.realm(1),
+            " to ",
+            w.realm(0),
+            " with ",
+            w.subject(0),
+            ", the bride of ",
+            w.subject(1),
+          ],
+  ],
+  // Realms: the two allies.
+  "alliance-formed": [
+    (w) => [w.realm(0), " and ", w.realm(1), " made an alliance at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " swore an alliance with ", w.realm(1)],
+  ],
+  "alliance-ended": [
+    (w) => [w.realm(0), " and ", w.realm(1), " ended their alliance at ", w.place()],
     (w) => [
+      "At ",
       w.place(),
-      " passed from ",
-      w.realm(1),
-      " to ",
+      ", the alliance of ",
       w.realm(0),
-      " with ",
-      w.subject(0),
-      ", the bride of ",
-      w.subject(1),
+      " and ",
+      w.realm(1),
+      " was dissolved",
+    ],
+  ],
+  // Realms: the vassal, then the overlord.
+  "vassal-sworn": [
+    (w) => [w.realm(0), " swore fealty to ", w.realm(1), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " became a vassal of ", w.realm(1)],
+  ],
+  "vassal-freed": [
+    (w) => [w.realm(0), " was freed of its fealty to ", w.realm(1), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " was no longer a vassal of ", w.realm(1)],
+  ],
+  // Realms: the payer, then the receiver of a tribute.
+  "treaty-signed": [
+    (w) => [w.realm(0), " agreed at ", w.place(), " to pay tribute to ", w.realm(1)],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " bound itself to pay tribute to ", w.realm(1)],
+  ],
+  "treaty-ended": [
+    (w) => [w.realm(0), " paid its last tribute to ", w.realm(1), " at ", w.place()],
+    (w) => [
+      "At ",
+      w.place(),
+      ", the tribute of ",
+      w.realm(0),
+      " to ",
+      w.realm(1),
+      " came to an end",
     ],
   ],
   // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
@@ -1060,6 +1110,9 @@ const nextRegent = (e: HistoryEvent): number => {
   for (const effect of e.effects) if (effect.kind === "regent") return effect.character;
   return -1;
 };
+
+/** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
+const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
 
 /** The outcome of the war of a peace event, as the war's record gives it. */
 function outcomeOf(w: Writer): string {

@@ -10,12 +10,14 @@ import { createUnrestSystem } from "../../src/history/unrest";
 import {
   DECLARE_CHANCE,
   TERRAIN,
+  WAR_RULES,
   YOUNG_REALM_YEARS,
   battleOdds,
   createWarSystem,
   terrainFactor,
 } from "../../src/history/war";
-import type { HistoryEvent, War } from "../../src/history/types";
+import { TRAITS } from "../../src/history/traits";
+import type { HistoryEvent, Trait, War } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import type { World } from "../../src/world/types";
@@ -32,8 +34,16 @@ beforeAll(() => {
   bases = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 100 }));
 }, 120_000);
 
-/** A tiny world's whole history run by hand, with the war chance set to `declareChance`. */
-function run(base: World, years: number, declareChance: number): SimContext {
+/**
+ * A tiny world's whole history run by hand, with the war chance set to `declareChance` (and
+ * `before` run each year just before the wars).
+ */
+function run(
+  base: World,
+  years: number,
+  declareChance: number,
+  before: HistorySystem[] = [],
+): SimContext {
   const ctx = contextFor(base, years);
   foundPeoples(ctx, createStreams(base.settings.seed)("peoples"));
   const index = createSettlementIndex();
@@ -44,6 +54,7 @@ function run(base: World, years: number, declareChance: number): SimContext {
     createSplitsSystem(),
     createRealmsSystem(),
     createUnrestSystem(),
+    ...before,
     createWarSystem({ declareChance }),
   ];
   ctx.society.history = simulateHistory(ctx, systems);
@@ -235,7 +246,15 @@ describe("wars on five tiny seeds with a raised chance", () => {
   });
 
   it("gives each declaration its motives, true when it was made", () => {
-    const codes = ["claim-on-kin", "grievance", "strength-advantage", "border-dispute"];
+    const codes = [
+      "claim-on-kin",
+      "grievance",
+      "strength-advantage",
+      "border-dispute",
+      "ruler-trait",
+      "succession-claim",
+      "alliance",
+    ];
     let checked = 0;
     for (const ctx of runs) {
       const { events, realms } = ctx.society.history;
@@ -257,8 +276,13 @@ describe("wars on five tiny seeds with a raised chance", () => {
         }
         for (const c of e.causes) {
           if (c.kind !== "event") continue;
-          // A grievance cites the peace the attacker lost, within 100 years.
+          // A revolt war cites the revolt its target was born of.
           const peace = events[c.event]!;
+          if (peace.type === "revolt") {
+            expect(war.goalKind).toBe("revolt");
+            continue;
+          }
+          // A grievance cites the peace the attacker lost, within 100 years.
           expect(peace.type).toBe("peace");
           const lost = wars(ctx)[peace.wars[0]!]!;
           expect(e.year - peace.year).toBeLessThanOrEqual(100);
@@ -272,6 +296,17 @@ describe("wars on five tiny seeds with a raised chance", () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it("claim goals list at most three provinces", () => {
+    let claims = 0;
+    for (const ctx of runs) {
+      for (const war of wars(ctx)) {
+        expect(war.goal.length, `war ${war.id}`).toBeLessThanOrEqual(WAR_RULES.goalProvinces);
+        if (war.goalKind === "claim") claims++;
+      }
+    }
+    expect(claims).toBeGreaterThan(0);
   });
 
   it("waits 20 years after a peace with the same realm", () => {
@@ -330,6 +365,8 @@ describe("wars on five tiny seeds with a raised chance", () => {
       realmLaw: first.realmLaw.slice(),
       realmWealth: first.realmWealth.slice(),
       routeActive: first.routeActive.slice(),
+      realmOverlord: first.realmOverlord.slice(),
+      treatyActive: first.treatyActive.slice(),
     };
     for (const e of ctx.society.history.events) {
       if (e.year > year) break;
@@ -367,7 +404,12 @@ describe("wars on five tiny seeds with a raised chance", () => {
         for (const r of e.realms) {
           expect(e.id).toBeGreaterThanOrEqual(realms[r]!.foundingEvent);
           const end = fell.get(r);
-          if (end !== undefined) expect(e.id).toBeLessThanOrEqual(end);
+          // A vassal is freed just after its overlord's fall, which it names second.
+          const freed =
+            e.type === "vassal-freed" &&
+            e.realms[1] === r &&
+            e.causes.some((c) => c.kind === "event" && c.event === end);
+          if (end !== undefined && !freed) expect(e.id).toBeLessThanOrEqual(end);
         }
       }
     }
@@ -643,5 +685,52 @@ describe("young realms", () => {
     expect(target(100, 100 - YOUNG_REALM_YEARS)).toContain(1);
     // The young realm itself may declare on the old one.
     expect(target(100, 90)).toEqual([0]);
+  });
+});
+
+describe("the ruler's temper in war", () => {
+  /** A chance low enough that the declarations do not saturate. */
+  const MILD = 0.02;
+  /** Every year before the wars, gives each ruler and regent the one trait `trait`. */
+  const temper = (trait: Trait): HistorySystem => ({
+    name: "temper",
+    every: 1,
+    step(ctx) {
+      const chars = ctx.society.history.characters;
+      for (const ids of [ctx.state.realmRuler, ctx.state.realmRegent]) {
+        for (const id of ids) if (id >= 0) chars[id]!.traits = [trait];
+      }
+    },
+  });
+  let bold: SimContext[];
+  let meek: SimContext[];
+  beforeAll(() => {
+    bold = bases.map((b) => run(b, YEARS, MILD, [temper("ambitious")]));
+    meek = bases.map((b) => run(b, YEARS, MILD, [temper("content")]));
+  }, 300_000);
+  const declarations = (list: SimContext[]): HistoryEvent[] =>
+    list.flatMap((ctx) => eventsOf(ctx, "war-declared"));
+
+  it("an ambitious ruler declares more often", () => {
+    const [b, m] = [declarations(bold).length, declarations(meek).length];
+    expect(m).toBeGreaterThan(0);
+    expect(b / m).toBeGreaterThan(1.3);
+  });
+
+  it("war-declared cites the ruler's trait", () => {
+    let cited = 0;
+    for (const e of declarations(bold)) {
+      if ((e.actor ?? -1) < 0) continue;
+      expect(e.causes, `event ${e.id}`).toContainEqual(
+        expect.objectContaining({
+          kind: "condition",
+          code: "ruler-trait",
+          realm: e.realms[0],
+          value: TRAITS.indexOf("ambitious"),
+        }),
+      );
+      cited++;
+    }
+    expect(cited).toBeGreaterThan(0);
   });
 });

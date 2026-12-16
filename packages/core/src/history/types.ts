@@ -34,7 +34,13 @@ export type EventType =
   | "realm-partitioned"
   | "province-transferred"
   | "route-opened"
-  | "route-closed";
+  | "route-closed"
+  | "alliance-formed"
+  | "alliance-ended"
+  | "vassal-sworn"
+  | "vassal-freed"
+  | "treaty-signed"
+  | "treaty-ended";
 
 export type ConditionCode =
   | "fertile-land"
@@ -70,7 +76,12 @@ export type ConditionCode =
   | "need"
   | "trade-ties"
   | "war-closed-route"
-  | "trade-fell";
+  | "trade-fell"
+  | "alliance"
+  | "protection"
+  | "tribute"
+  | "debt"
+  | "succession-claim";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -113,7 +124,11 @@ export type Effect =
   /** The realm's law of succession from now on. */
   | { kind: "law"; realm: number; law: SuccessionLaw }
   /** Whether the trade route is open from now on. */
-  | { kind: "route-active"; route: number; active: boolean };
+  | { kind: "route-active"; route: number; active: boolean }
+  /** The realm's overlord from now on, -1 for none. */
+  | { kind: "overlord"; realm: number; overlord: number }
+  /** Whether the treaty is in force from now on. */
+  | { kind: "treaty-active"; treaty: number; active: boolean };
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -218,6 +233,13 @@ export interface War {
   /** The provinces the attacker wants. */
   goal: number[];
   outcome: "attacker" | "defender" | "white-peace" | "ongoing";
+  /** What the war is about. */
+  goalKind: WarGoalKind;
+  /** The realms that joined each side when it was declared, allies and vassals, by id. */
+  attackerAllies: number[];
+  defenderAllies: number[];
+  /** In a war of succession, the character claiming the defender's throne; else -1. */
+  claimant: number;
 }
 
 /** How a people lives, each trait from 0 to 1 except the subsistence kind. */
@@ -288,7 +310,7 @@ export interface Marriage {
   wife: number;
   year: number;
   ended: number;
-  /** The treaty it sealed, -1 for none (treaties come later). */
+  /** The treaty it sealed (a royal marriage), -1 for none. */
   treaty: number;
 }
 
@@ -296,6 +318,73 @@ export interface Marriage {
 export type RouteMode = "land" | "river" | "sea";
 
 /** A trade route between two markets, from its opening to its closing. */
+export const WAR_GOAL_KINDS = [
+  "claim",
+  "conquest",
+  "succession",
+  "holy-war",
+  "independence",
+  "revolt",
+] as const;
+export type WarGoalKind = (typeof WAR_GOAL_KINDS)[number];
+
+/** Each side of war `w`: the leader first, then the realms that joined it. */
+export function warSides(w: War): [number[], number[]] {
+  return [
+    [w.attacker, ...w.attackerAllies],
+    [w.defender, ...w.defenderAllies],
+  ];
+}
+
+export const TREATY_KINDS = [
+  "peace",
+  "alliance",
+  "vassalage",
+  "tribute",
+  "marriage",
+  "sale",
+] as const;
+export type TreatyKind = (typeof TREATY_KINDS)[number];
+
+/**
+ * An agreement between two realms. Alliances, vassalages and tributes are in force from `year`
+ * until `ended` (`treatyActive`, changed by `treaty-active` effects); a peace, a marriage and a
+ * sale are made at once, never in force, with `ended` their year.
+ */
+export interface Treaty {
+  id: number;
+  kind: TreatyKind;
+  year: number;
+  /** Year it ended, -1 while in force. */
+  ended: number;
+  /** For a vassalage the vassal then the overlord; for a tribute the payer then the receiver; for a sale the seller then the buyer. */
+  parties: [number, number];
+  /** The war it ended or came out of, -1 for none. */
+  war: number;
+  /** The provinces it passed on. */
+  provinces: number[];
+  /** The share of the payer's income paid each year, 0 for none. */
+  tribute: number;
+}
+
+export const DRIVER_CODES = [
+  "border",
+  "claim",
+  "religion",
+  "trade",
+  "marriage",
+  "grievance",
+  "personality",
+  "overlord",
+] as const;
+export type DriverCode = (typeof DRIVER_CODES)[number];
+
+/** How two realms stand towards each other: the sum of its drivers, each nonzero one listed. */
+export interface Relation {
+  score: number;
+  drivers: { code: DriverCode; value: number }[];
+}
+
 export interface Route {
   id: number;
   /** The market settlements at its ends, `from` < `to`. */
@@ -370,6 +459,10 @@ export interface Snapshot {
   realmWealth: Float32Array;
   /** Per route, 1 while it is open. */
   routeActive: Uint8Array;
+  /** Per realm, its overlord, -1 for none. */
+  realmOverlord: Int32Array;
+  /** Per treaty, 1 while it is in force. */
+  treatyActive: Uint8Array;
 }
 
 export interface History {
@@ -385,6 +478,7 @@ export interface History {
   dynasties: Dynasty[];
   marriages: Marriage[];
   routes: Route[];
+  treaties: Treaty[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

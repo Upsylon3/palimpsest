@@ -222,6 +222,19 @@ export {
   tradeTies,
 } from "./history/trade.js";
 export type { Flow, Market, RouteBook, TradeGraph, TradeLaws } from "./history/trade.js";
+export {
+  ALLIANCE,
+  RELATION,
+  SALE,
+  TRIBUTE,
+  VASSALAGE,
+  createDiplomacySystem,
+  relationOf,
+  relationScore,
+} from "./history/diplomacy.js";
+export type { PairFacts, RelationState } from "./history/diplomacy.js";
+export { isAbove, vassalsOf } from "./history/treaties.js";
+export { DRIVER_CODES, TREATY_KINDS, WAR_GOAL_KINDS, warSides } from "./history/types.js";
 export type {
   Arms,
   Charge,
@@ -258,6 +271,11 @@ export type {
   SubjectKind,
   Trait,
   War,
+  DriverCode,
+  Relation,
+  Treaty,
+  TreatyKind,
+  WarGoalKind,
 } from "./history/types.js";
 export {
   CRADLE_PERCENTILE,

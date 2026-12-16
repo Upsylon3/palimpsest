@@ -68,6 +68,12 @@ const EVENT_TYPES: Record<EventType, true> = {
   "province-transferred": true,
   "route-opened": true,
   "route-closed": true,
+  "alliance-formed": true,
+  "alliance-ended": true,
+  "vassal-sworn": true,
+  "vassal-freed": true,
+  "treaty-signed": true,
+  "treaty-ended": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -104,6 +110,11 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "trade-ties": true,
   "war-closed-route": true,
   "trade-fell": true,
+  alliance: true,
+  protection: true,
+  tribute: true,
+  debt: true,
+  "succession-claim": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -185,7 +196,19 @@ function fixture(base: World): {
     people: 0,
   }));
   const wars: War[] = [
-    { id: 0, attacker: 0, defender: 1, started: 200, ended: 205, goal: [p2], outcome: "attacker" },
+    {
+      id: 0,
+      attacker: 0,
+      defender: 1,
+      started: 200,
+      ended: 205,
+      goal: [p2],
+      outcome: "attacker",
+      goalKind: "conquest",
+      attackerAllies: [],
+      defenderAllies: [],
+      claimant: -1,
+    },
   ];
 
   const events: HistoryEvent[] = [];
@@ -589,6 +612,51 @@ function fixture(base: World): {
     ],
     effects: [{ kind: "route-active", route: 0, active: false }],
     subjects: [route],
+  });
+
+  const treaty = { kind: "treaty" as const, id: 0 };
+  add(360, "alliance-formed", {
+    province: p1,
+    realms: [0, 1],
+    causes: [
+      cond("alliance", { realm: 1, people: 1, value: 31 }),
+      cond("alliance", { realm: 1, people: 1, value: -24 }),
+    ],
+    subjects: [treaty],
+  });
+  add(370, "alliance-ended", {
+    province: p1,
+    realms: [0, 1],
+    causes: [cond("alliance", { realm: 1, people: 1, value: 3 })],
+    subjects: [treaty],
+  });
+  add(372, "vassal-sworn", {
+    province: p2,
+    realms: [1, 0],
+    causes: [
+      cond("protection", { realm: 0, people: 0, value: 6 }),
+      cond("alliance", { realm: 0, people: 0, value: 22 }),
+    ],
+    effects: [{ kind: "overlord", realm: 1, overlord: 0 }],
+    subjects: [treaty],
+  });
+  add(380, "vassal-freed", {
+    province: p2,
+    realms: [1, 0],
+    effects: [{ kind: "overlord", realm: 1, overlord: -1 }],
+    subjects: [treaty],
+  });
+  add(382, "treaty-signed", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("tribute", { realm: 1, people: 1, value: 20 })],
+    subjects: [treaty],
+  });
+  add(390, "treaty-ended", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("tribute", { realm: 1, people: 1, value: 20 })],
+    subjects: [treaty],
   });
 
   const byType = {} as Record<EventType, HistoryEvent>;

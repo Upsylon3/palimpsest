@@ -39,7 +39,8 @@ describe("marriages", () => {
     const royal = h.events.filter((e) => e.type === "royal-marriage");
     expect(royal.length).toBeGreaterThan(10);
     for (const e of royal) {
-      const [husband, wife, hd, wd] = e.subjects.map((x) => x.id) as [
+      const [husband, wife, hd, wd, treaty] = e.subjects.map((x) => x.id) as [
+        number,
         number,
         number,
         number,
@@ -50,11 +51,14 @@ describe("marriages", () => {
         "character",
         "dynasty",
         "dynasty",
+        "treaty",
       ]);
       expect(hd).not.toBe(wd);
-      expect(
-        h.marriages.some((m) => m.husband === husband && m.wife === wife && m.year === e.year),
-      ).toBe(true);
+      const marriage = h.marriages.find(
+        (m) => m.husband === husband && m.wife === wife && m.year === e.year,
+      );
+      expect(marriage?.treaty).toBe(treaty);
+      expect(h.treaties[treaty]?.kind).toBe("marriage");
       expect(reigning(hd, e.year), `event ${e.id}`).toBe(true);
       expect(reigning(wd, e.year), `event ${e.id}`).toBe(true);
     }

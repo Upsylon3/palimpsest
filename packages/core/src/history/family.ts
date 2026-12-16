@@ -33,6 +33,8 @@ export interface Family {
   members: Map<number, Set<number>>;
   /** The `armsKey` of every dynasty's arms. */
   armsTaken: Set<string>;
+  /** Per realm, the generals who have led its side in 3 battles or more (usurpation candidates). */
+  veterans: Map<number, Set<number>>;
 }
 
 const families = new WeakMap<SimState, Family>();
@@ -54,6 +56,7 @@ export function familyOf(ctx: SimContext): Family {
     exRulers: [],
     members: new Map(),
     armsTaken: new Set(),
+    veterans: new Map(),
   };
   const history = ctx.society.history;
   for (let i = 0; i < history.characters.length; i++) {

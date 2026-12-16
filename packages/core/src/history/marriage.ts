@@ -3,6 +3,8 @@ import { heirUnder, kinOf } from "./dynasties";
 import { addRole, alive, circleOf, familyOf, marry, seatOf, spouseOf, widowed } from "./family";
 import type { Family } from "./family";
 import { ownedProvinces } from "./realms";
+import { recordTreaty } from "./treaties";
+import type { Prng } from "../rng/prng";
 import type { HistorySystem, SimContext } from "./simulate";
 import { ADULT_AGE, ageAt, type Cause } from "./types";
 
@@ -108,7 +110,8 @@ function matchScore(ctx: SimContext, y: Year, a: number, b: number): number {
 /**
  * A royal marriage (both houses rule a realm): a `royal-marriage` event at the husband's
  * realm's capital, notable when either partner rules or is an heir; its subjects are the
- * husband, the wife, then their two houses. A ruler's daughter then
+ * husband, the wife, their two houses, then the `marriage` treaty it records between the two
+ * realms (made at a peace, it cites the peace first and has its war). A ruler's daughter then
  * brings, with chance 0.1, a province of her parent's realm bordering the husband's as her
  * dowry, when that realm keeps at least 6 provinces and the province is not its capital's
  * (`province-transferred`, causes the marriage and `dowry`).
@@ -120,6 +123,8 @@ function royalMarriage(
   husband: number,
   wife: number,
   year: number,
+  marriage: number,
+  peace?: { event: number; war: number },
 ): void {
   const chars = ctx.society.history.characters;
   const rh = y.ruled.get(chars[husband]!.dynasty)!;
@@ -136,6 +141,8 @@ function royalMarriage(
     people: ctx.society.history.realms[rh]!.people,
     value: neighbours ? 1 : 0,
   };
+  const treaty = recordTreaty(ctx, "marriage", year, [rh, rw], { war: peace?.war ?? -1 });
+  ctx.society.history.marriages[marriage]!.treaty = treaty.id;
   const event = ctx.log.add({
     year,
     type: "royal-marriage",
@@ -146,7 +153,7 @@ function royalMarriage(
     settlements: [],
     wars: [],
     provinces: [],
-    causes: [cause],
+    causes: peace === undefined ? [cause] : [{ kind: "event", event: peace.event }, cause],
     effects: [],
     notable,
     subjects: [
@@ -154,6 +161,7 @@ function royalMarriage(
       { kind: "character", id: wife },
       { kind: "dynasty", id: chars[husband]!.dynasty },
       { kind: "dynasty", id: chars[wife]!.dynasty },
+      { kind: "treaty", id: treaty.id },
     ],
   });
 
@@ -267,7 +275,7 @@ export function createMarriageSystem(): HistorySystem {
           }
         }
         wed.add(best);
-        marry(ctx, fam, id, best, year);
+        const marriage = marry(ctx, fam, id, best, year);
         for (const [a, b] of [
           [id, best],
           [best, id],
@@ -276,9 +284,69 @@ export function createMarriageSystem(): HistorySystem {
         }
         const [husband, wife] = c.sex === "male" ? [id, best] : [best, id];
         if (y.ruled.has(chars[husband]!.dynasty) && y.ruled.has(chars[wife]!.dynasty)) {
-          royalMarriage(ctx, fam, y, husband, wife, year);
+          royalMarriage(ctx, fam, y, husband, wife, year, marriage);
         }
       }
     },
   };
+}
+
+/** The chance that a peace between two ruling houses with partners to offer seals it with a marriage. */
+export const PEACE_MARRIAGE_CHANCE = 0.2;
+
+/**
+ * At the peace `event` that ended war `war` between realms `a` and `b` (both alive): with chance
+ * 0.2 (from `rng`, the war's stream), an unmarried adult of each realm's ruling house under 55,
+ * of opposite sexes and at most 15 years apart (the closest in age, then the lowest ids), marry
+ * at once in a royal marriage caused by the peace, whose treaty has the war. Nothing when either
+ * house has no such partner.
+ */
+export function peaceMarriage(
+  ctx: SimContext,
+  a: number,
+  b: number,
+  year: number,
+  event: number,
+  war: number,
+  rng: Prng,
+): void {
+  const chars = ctx.society.history.characters;
+  const fam = familyOf(ctx);
+  const da = chars[ctx.state.realmRuler[a]!]?.dynasty ?? -1;
+  const db = chars[ctx.state.realmRuler[b]!]?.dynasty ?? -1;
+  if (da < 0 || db < 0 || da === db) return;
+  const free = (d: number): number[] =>
+    [...(fam.members.get(d) ?? [])]
+      .filter((id) => {
+        const c = chars[id]!;
+        const age = ageAt(c, year);
+        return alive(c) && age >= ADULT_AGE && age < MARKET.maxAge && spouseOf(ctx, fam, id) < 0;
+      })
+      .sort((x, y) => x - y);
+  const ours = free(da);
+  const theirs = free(db);
+  if (ours.length === 0 || theirs.length === 0 || !rng.chance(PEACE_MARRIAGE_CHANCE)) return;
+  let pair: [number, number] | undefined;
+  let gap = Infinity;
+  for (const x of ours) {
+    for (const z of theirs) {
+      if (chars[x]!.sex === chars[z]!.sex) continue;
+      const d = Math.abs(chars[x]!.born - chars[z]!.born);
+      if (d <= MARKET.ageGap && d < gap) {
+        gap = d;
+        pair = [x, z];
+      }
+    }
+  }
+  if (pair === undefined) return;
+  const [x, z] = pair;
+  const marriage = marry(ctx, fam, x, z, year);
+  for (const [p, q] of [
+    [x, z],
+    [z, x],
+  ] as const) {
+    if (fam.rules.has(p)) addRole(chars[q]!, "consort");
+  }
+  const [husband, wife] = chars[x]!.sex === "male" ? [x, z] : [z, x];
+  royalMarriage(ctx, fam, yearOf(ctx, fam, year), husband, wife, year, marriage, { event, war });
 }

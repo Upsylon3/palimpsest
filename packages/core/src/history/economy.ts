@@ -1,6 +1,7 @@
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
 import type { SimContext } from "./simulate";
+import { warSides } from "./types";
 
 /** The goods of the economy, in a fixed order (the index of a good is its place here). */
 export const GOODS = ["grain", "livestock", "fish", "salt", "ore", "timber", "stone"] as const;
@@ -126,11 +127,7 @@ export function economyYear(ctx: SimContext): EconomyYear {
       urban[h.settlements[s]!.province]! += state.settlementPopulation[s]!;
     }
   }
-  const atWar = new Uint8Array(state.realmAlive.length);
-  for (const w of h.wars) {
-    if (state.warActive[w.id] === 1) atWar[w.attacker] = atWar[w.defender] = 1;
-  }
-  return { urban, atWar };
+  return { urban, atWar: realmsAtWar(ctx) };
 }
 
 /**
@@ -208,11 +205,24 @@ export const WEALTH = {
   perVolume: 0.1,
   /** Spent per levy (`LEVY_SHARE` of the people) in a year of war. */
   perLevyAtWar: 0.05,
+  /** The share of a vassal's income paid to its overlord each year. */
+  vassalDues: 0.1,
   /** Strength grows by up to this share... */
   strength: 0.3,
   /** ...reached at wealth of this many per person. */
   fullPerPerson: 0.5,
 } as const;
+
+/** Per realm, 1 while it fights in a war, as a leader or as an ally. */
+export function realmsAtWar(ctx: Pick<SimContext, "state" | "society">): Uint8Array {
+  const { state } = ctx;
+  const atWar = new Uint8Array(state.realmAlive.length);
+  for (const w of ctx.society.history.wars) {
+    if (state.warActive[w.id] !== 1) continue;
+    for (const side of warSides(w)) for (const r of side) atWar[r] = 1;
+  }
+  return atWar;
+}
 
 /** What wealth adds to a realm's strength: `1 + 0.3 x min(1, wealth / (0.5 x population))`. */
 export function wealthFactor(wealth: number, population: number): number {

@@ -419,6 +419,8 @@ describe("the rules on a constructed graph", () => {
         realmLaw: new Uint8Array(0),
         realmWealth: new Float32Array(0),
         routeActive: new Uint8Array(0),
+        realmOverlord: new Int32Array(0),
+        treatyActive: new Uint8Array(0),
       },
     ];
     const settlement = ctx.society.history.settlements[0]!;

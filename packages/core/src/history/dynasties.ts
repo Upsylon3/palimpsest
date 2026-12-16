@@ -268,6 +268,46 @@ export function nearestRelative(kin: Kin, late: number): number {
   return fallback;
 }
 
+/**
+ * Whether `who` is a blood relative of `of` whom the heir search could reach (`nearestRelative`)
+ * within `steps` steps through parents and children (8, the search's own reach, by default), and
+ * no forebear of theirs.
+ */
+export function isBloodRelative(kin: Kin, of: number, who: number, steps = 8): boolean {
+  const chars = kin.chars;
+  if (who === of || who < 0 || of < 0) return false;
+  const forebears = new Set<number>();
+  for (let up = [of]; up.length > 0;) {
+    const next: number[] = [];
+    for (const id of up) {
+      for (const p of [chars[id]!.father, chars[id]!.mother]) {
+        if (p >= 0 && !forebears.has(p)) {
+          forebears.add(p);
+          next.push(p);
+        }
+      }
+    }
+    up = next;
+  }
+  if (forebears.has(who)) return false;
+  const seen = new Set<number>([of]);
+  let ring = [of];
+  for (let step = 0; step < steps && ring.length > 0; step++) {
+    const next: number[] = [];
+    for (const id of ring) {
+      const c = chars[id]!;
+      for (const k of [c.father, c.mother, ...kin.children(id)]) {
+        if (k < 0 || seen.has(k)) continue;
+        if (k === who) return true;
+        seen.add(k);
+        next.push(k);
+      }
+    }
+    ring = next;
+  }
+  return false;
+}
+
 /** A partible realm divides only with at least this many provinces per adult son. */
 export const PARTITION_PROVINCES_PER_SON = 4;
 

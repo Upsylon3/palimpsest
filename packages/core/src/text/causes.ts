@@ -9,6 +9,23 @@ import type { Piece } from "./parts";
 type Condition = Extract<Cause, { kind: "condition" }>;
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
+  // The value is the relation score in tenths.
+  alliance: (w, c) => [
+    "relations with ",
+    w.link("realm", c.realm, "the realm"),
+    c.value < 0 ? " were hostile" : c.value >= 20 ? " were warm" : " had cooled",
+  ],
+  protection: (w, c) => ["the might of ", w.link("realm", c.realm, "a neighbour"), " loomed"],
+  tribute: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` owed tribute for ${plural(c.value, "year", "years")}`,
+  ],
+  debt: (w, c) => ["the treasury of ", w.link("realm", c.realm, "the realm"), " was empty"],
+  "succession-claim": (w, c) => [
+    w.person(c.value, "its ruler"),
+    " claimed the throne of ",
+    w.link("realm", c.realm, "the realm"),
+  ],
   "ruler-died": (w, c) => [
     w.person(c.value),
     ", ruler of ",

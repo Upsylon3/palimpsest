@@ -99,6 +99,10 @@ The plan's budget for trade is 30 % of the history on a standard world. Measured
 
 The first version searched from every market short of a good, and food is short almost everywhere, so each search ran until it had reached every market still holding food: about 150 provinces a search, 16 000 searches a run, and trade took 36 to 39 % of the history. Computing leg costs once an interval, an indexed heap with no stale entries and searching only for amounts of at least 1 % of `ROUTE_MIN` together brought it down only to 35 %. What brought it under the budget is searching from the scarcer side of each want: when supply is short, each seller's search stops once its surplus is spent, usually at the first market or two it reaches.
 
+## Diplomacy (B5)
+
+The diplomacy system works each year's relations out once from the state, and caches the score of each pair asked. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 086 ms, diplomacy 59 ms (5.4 %) and war 82 ms (7.5 %), against trade 204 ms and settlements 316 ms. In the CLI the history takes 1 272 ms (1 123 ms at B4).
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

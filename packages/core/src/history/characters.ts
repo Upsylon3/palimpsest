@@ -33,6 +33,7 @@ import {
   type Family,
 } from "./family";
 import { endRealm, foundRealm, largestLiving, ownedProvinces, realmWork } from "./realms";
+import { logSworn, swear } from "./treaties";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRAITS, drawTraits } from "./traits";
 import {
@@ -453,6 +454,39 @@ export function crownFounder(
   };
 }
 
+/**
+ * A general to lead `realm`'s side in a war: a new man of 25 to 50 of the realm's people, born in
+ * its capital's province, of no dynasty (from the characters stream, like every character).
+ */
+export function makeGeneral(ctx: SimContext, realm: number, year: number): number {
+  const fam = familyOf(ctx);
+  const age = rngOf(ctx).int(GENERAL_AGE[0], GENERAL_AGE[1]);
+  return addCharacter(ctx, fam, year, {
+    sex: "male",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people: ctx.society.history.realms[realm]!.people,
+    birthProvince: seatOf(ctx, realm).province,
+    roles: ["general"],
+  }).id;
+}
+
+/** A general's age when first given a command. */
+export const GENERAL_AGE = [25, 50] as const;
+
+/** A general who has led this many battles may seize the throne of the realm he served. */
+export const VETERAN_BATTLES = 3;
+
+/** Records that general `id` has led `realm`'s side in `VETERAN_BATTLES` battles. */
+export function addVeteran(ctx: SimContext, realm: number, id: number): void {
+  const fam = familyOf(ctx);
+  const set = fam.veterans.get(realm);
+  if (set === undefined) fam.veterans.set(realm, new Set([id]));
+  else set.add(id);
+}
+
 /** Logs the `dynasty-founded` event of `realm`'s founding ruler, caused by the realm's founding. */
 export function houseOfFounder(ctx: SimContext, realm: number, year: number): void {
   const ruler = ctx.state.realmRuler[realm]!;
@@ -621,7 +655,9 @@ function unite(
  * The partible law divides `realm` on the death of `late`, whose son `heir` keeps the capital:
  * each living adult younger son who rules nothing takes a connected share (`partitionShares`) as
  * a new realm, a `realm-partitioned` event (causes `partible-law` and the succession), and
- * founds a cadet branch there. A share with no living settlement stays with the heir.
+ * founds a cadet branch there. A share with no living settlement stays with the heir. With
+ * chance 0.5 a share is an appanage: its ruler swears to the heir's realm at once
+ * (`vassal-sworn`, caused by the partition).
  */
 function partition(
   ctx: SimContext,
@@ -657,13 +693,21 @@ function partition(
       realmCondition(ctx, realm, "partible-law", sons.length + 1),
       { kind: "event", event: succession },
     ];
-    foundRealm(ctx, year, share, capital, people, causes, {
+    const younger = foundRealm(ctx, year, share, capital, people, causes, {
       type: "realm-partitioned",
       ruler: sons[i]!,
       from: realm,
     });
+    // An appanage: with chance 0.5 the younger son holds his share as the heir's vassal.
+    if (rngOf(ctx).chance(APPANAGE_CHANCE)) {
+      const founded = ctx.society.history.realms[younger]!.foundingEvent;
+      logSworn(ctx, swear(ctx, younger, realm, year), year, [{ kind: "event", event: founded }]);
+    }
   });
 }
+
+/** The chance that a younger son's share of a partition is an appanage, his brother's vassal. */
+export const APPANAGE_CHANCE = 0.5;
 
 /** A regency of `realm` ends when the ruler comes of age, and passes on when the regent dies. */
 function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number): void {
@@ -696,9 +740,10 @@ function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number):
 }
 
 /**
- * Who could seize `realm`'s throne this year: the regent and the adult men of the ruling
- * dynasty in the male line, other than the ruler and the ruler's children, who are ambitious,
- * have never ruled and rule nothing now (`canUsurp`); ascending.
+ * Who could seize `realm`'s throne this year: the regent, the generals who have led its side in
+ * 3 battles or more, and the adult men of the ruling dynasty in the male line, other than the
+ * ruler and the ruler's children, who are ambitious, have never ruled and rule nothing now
+ * (`canUsurp`); ascending.
  */
 function usurpers(ctx: SimContext, fam: Family, realm: number, year: number): number[] {
   const chars = ctx.society.history.characters;
@@ -706,6 +751,7 @@ function usurpers(ctx: SimContext, fam: Family, realm: number, year: number): nu
   const regent = ctx.state.realmRegent[realm]!;
   const out = new Set<number>();
   if (regent >= 0) out.add(regent);
+  for (const g of fam.veterans.get(realm) ?? []) out.add(g);
   const d = ruler.dynasty;
   for (const id of d >= 0 ? (fam.members.get(d) ?? []) : []) {
     const c = chars[id]!;

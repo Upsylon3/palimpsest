@@ -56,6 +56,12 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "province-transferred": "transfer of a province",
   "route-opened": "opening of a trade route",
   "route-closed": "closing of a trade route",
+  "alliance-formed": "forming of an alliance",
+  "alliance-ended": "end of an alliance",
+  "vassal-sworn": "swearing of fealty",
+  "vassal-freed": "freeing of a vassal",
+  "treaty-signed": "signing of a tribute",
+  "treaty-ended": "end of a tribute",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

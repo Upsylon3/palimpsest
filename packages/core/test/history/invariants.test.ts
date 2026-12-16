@@ -484,6 +484,57 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         w.society.history.snapshots.at(-1)!.realmWealth[0] = -1;
       },
     ],
+    [
+      "goal-too-large",
+      (w) => {
+        w.society.history.wars[0]!.goal = [0, 1, 2, 3];
+      },
+    ],
+    [
+      "overlord-dead",
+      (w) => {
+        const h = w.society.history;
+        const fell = h.realms.find((r) => r.ended >= 0)!;
+        const other = h.realms.find((r) => r.id !== fell.id)!;
+        const after = h.events.find((e) => e.year > fell.ended)!;
+        after.effects.push({ kind: "overlord", realm: other.id, overlord: fell.id });
+      },
+    ],
+    [
+      "vassal-cycle",
+      (w) => {
+        const h = w.society.history;
+        h.events
+          .at(-1)!
+          .effects.push(
+            { kind: "overlord", realm: 0, overlord: 1 },
+            { kind: "overlord", realm: 1, overlord: 0 },
+          );
+      },
+    ],
+    [
+      "ally-at-war-with-ally",
+      (w) => {
+        // An alliance between the two sides of the first war, in force from its declaration.
+        const h = w.society.history;
+        const war = h.wars[0]!;
+        const id = h.treaties.length;
+        h.treaties.push({
+          id,
+          kind: "alliance",
+          year: war.started,
+          ended: -1,
+          parties: [war.attacker, war.defender],
+          war: -1,
+          provinces: [],
+          tribute: 0,
+        });
+        for (const snap of h.snapshots)
+          snap.treatyActive = Uint8Array.from([...snap.treatyActive, 0]);
+        const declared = h.events.find((e) => e.type === "war-declared" && e.wars[0] === war.id)!;
+        declared.effects.push({ kind: "treaty-active", treaty: id, active: true });
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

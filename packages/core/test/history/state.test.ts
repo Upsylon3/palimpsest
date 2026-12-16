@@ -112,6 +112,8 @@ describe("applyEffects", () => {
       realmLaw: new Uint8Array(1),
       realmWealth: new Float32Array(1),
       routeActive: new Uint8Array(0),
+      realmOverlord: new Int32Array(1).fill(-1),
+      treatyActive: new Uint8Array(0),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },

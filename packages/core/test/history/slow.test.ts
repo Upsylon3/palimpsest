@@ -53,15 +53,16 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
       const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
       expect(first).toBeLessThanOrEqual(300);
     });
-    it("has 10 to 150 realms ever", () => {
+    // 250, not 150, since unions of crowns (R103): see CALIBRATION.md.
+    it("has 10 to 250 realms ever", () => {
       expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
-      expect(stats.realmsEver).toBeLessThanOrEqual(150);
+      expect(stats.realmsEver).toBeLessThanOrEqual(250);
     });
     it("has at least 3 realms alive at the present", () => {
       expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
     });
-    it("has a median realm lifespan of 60 to 500 years", () => {
-      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(60);
+    it("has a median realm lifespan of 80 to 500 years", () => {
+      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(80);
       expect(stats.medianRealmLifespan).toBeLessThanOrEqual(500);
     });
     it("keeps every alive realm's capital a living settlement inside a province it owns", () => {
