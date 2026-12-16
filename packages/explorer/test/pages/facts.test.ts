@@ -89,21 +89,21 @@ describe("keyFacts", () => {
   });
 
   it("uses the founded wording for a people and a language, and says a war has not begun", () => {
-    // A standard world of 600 years: its people 7 and language 7 begin in Year 525.
-    const late = generateWorld({ seed: "a", size: "standard", historyYears: 600 });
+    // A standard world at its full length: the first people founded by a split, and its language.
+    const late = generateWorld({ seed: "palimpsest", size: "standard" });
     const lateIndex = buildWorldIndex(late);
-    const people = late.society.peoples[7]!;
-    const language = late.society.languages[7]!;
+    const people = late.society.peoples.find((p) => p.founded >= 1)!;
+    const language = late.society.languages[people.languageId]!;
     expect(people.founded).toBeGreaterThanOrEqual(1);
     expect(language.born).toBeGreaterThanOrEqual(1);
     const at = (ref: EntityRef, year: number): string[] =>
       keyFacts(late, lateIndex, ref, stateAt(late.society.history, year)).map((f) =>
         textOf(f.value),
       );
-    expect(at({ kind: "people", id: 7 }, people.founded - 1)).toEqual([
+    expect(at({ kind: "people", id: people.id }, people.founded - 1)).toEqual([
       `Not yet founded — founded in Year ${people.founded}`,
     ]);
-    expect(at({ kind: "language", id: 7 }, language.born - 1)).toEqual([
+    expect(at({ kind: "language", id: language.id }, language.born - 1)).toEqual([
       `Not yet founded — founded in Year ${language.born}`,
     ]);
     const war = world.society.history.wars[0]!;
@@ -142,9 +142,17 @@ describe("keyFacts", () => {
   });
 
   it("says an ended realm ended, then gives its last year's facts", () => {
-    const fallen = world.society.history.realms.find((r) => r.ended >= 0)!;
+    // 400 years of "pages" may leave every realm standing; 1 200 years end some.
+    const long = generateWorld({ seed: "pages", size: "tiny", historyYears: 1200 });
+    const h = long.society.history;
+    const fallen = h.realms.find((r) => r.ended >= 0)!;
     expect(fallen).toBeDefined();
-    const facts = factsAt({ kind: "realm", id: fallen.id }, present);
+    const facts = keyFacts(
+      long,
+      buildWorldIndex(long),
+      { kind: "realm", id: fallen.id },
+      stateAt(h, h.years),
+    );
     expect(textOf(facts[0]!.value)).toBe(`Ended in Year ${fallen.ended}`);
     expect(facts.length).toBeGreaterThan(3);
     expect(facts.find((f) => f.label === "Form")).toBeDefined();

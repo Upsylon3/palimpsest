@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INNOVATION } from "../../src/history/innovations";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { generateWorld } from "../../src/world/generate";
 import type { InvariantViolation, World } from "../../src/world/types";
@@ -29,7 +30,7 @@ describe("checkHistoryInvariants", () => {
   it.each([100, 3000])(
     "passes every invariant on tiny with %i years of history",
     (years) => {
-      for (const seed of ["palimpsest-golden", "inv-1"]) {
+      for (const seed of ["palimpsest", "a", "c"]) {
         const world = generateWorld({ seed, size: "tiny", historyYears: years });
         expect(summary(world), `seed ${seed}, ${years} years`).toBe("");
         expect(world.society.history.snapshots.at(-1)!.year).toBe(years);
@@ -92,12 +93,13 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         peace.length > 0 &&
         Math.min(...peace) < last &&
         w.society.languages.length >= 2 &&
-        h.settlements.length >= 2
+        h.settlements.length >= 2 &&
+        h.events.some((e) => e.type === "province-conquered")
       ) {
         return w;
       }
     }
-    throw new Error("no tiny seed has wars, a fallen realm and two languages");
+    throw new Error("no tiny seed has wars, a conquest, a fallen realm and two languages");
   }
 
   function codesAfter(corrupt: (w: World) => void): string[] {
@@ -533,6 +535,124 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
           snap.treatyActive = Uint8Array.from([...snap.treatyActive, 0]);
         const declared = h.events.find((e) => e.type === "war-declared" && e.wars[0] === war.id)!;
         declared.effects.push({ kind: "treaty-active", treaty: id, active: true });
+      },
+    ],
+    [
+      "religion-ended-held",
+      (w) => {
+        // The first folk faith ends in year 1 while its people's provinces still hold it.
+        w.society.history.religions[0]!.ended = 1;
+      },
+    ],
+    [
+      "prophet-minor",
+      (w) => {
+        const h = w.society.history;
+        const c = h.characters[0]!;
+        h.religions.push({
+          id: h.religions.length,
+          nameId: -1,
+          people: -1,
+          origin: "prophet",
+          parent: 0,
+          founder: c.id,
+          founded: c.born + 5,
+          ended: -1,
+          aspects: ["law"],
+          proselytizing: false,
+          holySites: [],
+        });
+      },
+    ],
+    [
+      "population-negative",
+      (w) => {
+        w.society.history.snapshots.at(-1)!.provincePopulation[0] = -5;
+      },
+    ],
+    [
+      "epidemic-overlap-province",
+      (w) => {
+        // Two lesser epidemics sick in the same province in the same year.
+        const h = w.society.history;
+        const p = h.settlements[0]!.province;
+        for (const id of [h.epidemics.length, h.epidemics.length + 1]) {
+          h.epidemics.push({
+            id,
+            kind: "lesser",
+            origin: 0,
+            began: 50,
+            ended: 52,
+            deaths: 1,
+            population: 1000,
+            realms: [],
+            provinces: [p],
+            infected: [50],
+          });
+        }
+      },
+    ],
+    [
+      "name-history-order",
+      (w) => {
+        // A second name taken the year before the settlement was founded.
+        const s = w.society.history.settlements[0]!;
+        s.names.push({ year: s.founded - 1, nameId: s.nameId });
+      },
+    ],
+    [
+      "assimilated-early",
+      (w) => {
+        // A realm's founding passed off as an assimilation: its province was never held before.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded")!;
+        e.type = "province-assimilated";
+      },
+    ],
+    [
+      "innovation-before-era",
+      (w) => {
+        // The first realm takes up the heavy plough (era 250) at its founding, before year 250.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded" && x.year < 250)!;
+        e.effects.push({
+          kind: "innovation",
+          realm: e.realms[0]!,
+          innovation: INNOVATION["heavy-plough"],
+        });
+      },
+    ],
+    [
+      "innovation-missing-requirement",
+      (w) => {
+        // The first realm takes up the three-field rotation at its founding, with no plough.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded")!;
+        e.effects.push({
+          kind: "innovation",
+          realm: e.realms[0]!,
+          innovation: INNOVATION["three-field"],
+        });
+      },
+    ],
+    [
+      "landmark-transition",
+      (w) => {
+        // The first landmark goes straight from nothing to standing.
+        for (const e of w.society.history.events) {
+          const f = e.effects.find((x) => x.kind === "landmark");
+          if (f?.kind === "landmark") {
+            f.state = 2;
+            return;
+          }
+        }
+      },
+    ],
+    [
+      "landmark-before-builder",
+      (w) => {
+        // The first landmark is credited to a character who never reigned.
+        const h = w.society.history;
+        h.landmarks[0]!.builderCharacter = h.characters.find(
+          (c) => !h.reigns.some((r) => r.ruler === c.id),
+        )!.id;
       },
     ],
   ])("%s: its corruption is caught", (code, corrupt) => {

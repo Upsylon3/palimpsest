@@ -562,15 +562,20 @@ test("at 800x600 the page is a sheet that leaves the controls reachable and the 
 const search = (page: Page) => page.getByRole("combobox", { name: "Search the world" });
 const hits = (page: Page) => page.getByRole("listbox", { name: "Search results" });
 
-/** A living realm's own name (without "Kingdom of", "Empire" and the like) at the year shown. */
+/**
+ * A living realm's own name (without "Kingdom of", "Empire" and the like) at the year shown: the
+ * first of more than 3 letters, so that its first three letters are not the whole name.
+ */
 async function aRealmName(page: Page): Promise<string> {
   const names = await page.evaluate(() =>
     (window as unknown as { __palimpsest: Hook }).__palimpsest.realmNames(),
   );
   expect(names.length).toBeGreaterThan(0);
-  const bare = names[0]!.replace(/^(Kingdom|Chiefdom|City) of /, "").replace(/ Empire$/, "");
-  expect(bare.length).toBeGreaterThan(3);
-  return bare;
+  const bare = names
+    .map((n) => n.replace(/^(Kingdom|Chiefdom|City) of /, "").replace(/ Empire$/, ""))
+    .find((n) => n.length > 3);
+  expect(bare, "a living realm with a name of more than 3 letters").toBeDefined();
+  return bare!;
 }
 
 test("the first three letters of a realm and Enter open that realm's page; closing gives the focus back to the search", async ({

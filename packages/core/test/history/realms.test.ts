@@ -250,11 +250,19 @@ describe("realms on five tiny seeds", () => {
         const realm = realms[id]!;
         expect(realm.foundingEvent).toBe(e.id);
         expect(realm.founded).toBe(e.year);
-        const kinds = e.effects.map((f) => f.kind);
+        // What the realm knows from the land of its capital comes last, after the ruler.
+        const kinds = e.effects.map((f) => f.kind).filter((k) => k !== "innovation");
+        expect(e.effects.slice(kinds.length).every((f) => f.kind === "innovation")).toBe(true);
         expect(kinds[0]).toBe("realm-alive");
-        expect(kinds.slice(1, -4).every((k) => k === "owner")).toBe(true);
-        expect(kinds.length).toBeGreaterThanOrEqual(5);
-        expect(kinds.slice(-4)).toEqual(["capital", "government", "law", "ruler"]);
+        expect(kinds.slice(1, -5).every((k) => k === "owner")).toBe(true);
+        expect(kinds.length).toBeGreaterThanOrEqual(6);
+        expect(kinds.slice(-5)).toEqual([
+          "capital",
+          "government",
+          "law",
+          "realm-religion",
+          "ruler",
+        ]);
         const cause = e.causes[0]!;
         if (cause.kind === "event") expect(events[cause.event]!.type).toBe("revolt");
         else expect(cause.code).toBe("growth");
@@ -340,6 +348,13 @@ describe("realms on five tiny seeds", () => {
       routeActive: first.routeActive.slice(),
       realmOverlord: first.realmOverlord.slice(),
       treatyActive: first.treatyActive.slice(),
+      provinceReligion: first.provinceReligion.slice(),
+      realmReligion: first.realmReligion.slice(),
+      epidemicActive: first.epidemicActive.slice(),
+      peopleCulture: first.peopleCulture.slice(),
+      settlementName: first.settlementName.slice(),
+      realmInnovations: first.realmInnovations.slice(),
+      landmarkState: first.landmarkState.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

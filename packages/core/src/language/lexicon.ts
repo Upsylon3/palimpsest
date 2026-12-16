@@ -1,5 +1,5 @@
 import type { Prng } from "../rng/prng";
-import { CONCEPTS } from "./concepts";
+import { CONCEPTS, LATER_FROM } from "./concepts";
 import { generateMorphology, joinPhonemes } from "./morphology";
 import type { Morphology } from "./morphology";
 import { generateOrthography, spell } from "./orthography";
@@ -68,8 +68,9 @@ const ROOT_ATTEMPTS = 400;
  * or its spelling is taken, or if a single change of SOUND_CHANGE_LIBRARY would turn it and an
  * earlier root into one word (short roots are close together, and a daughter language may not
  * merge two roots). Where the inventory allows, two adjectives or two nouns are also at least
- * two edits apart, so names built from them do not look alike. CONCEPTS is append-only: a
- * concept inserted in the middle would shift every later draw and reshuffle every lexicon.
+ * two edits apart, so names built from them do not look alike. The concepts from `LATER_FROM` on
+ * draw from a side stream forked from `rng` (which it does not advance), so adding one changes no
+ * other root and no later language.
  */
 export function generateLanguage(id: number, born: number, rng: Prng): Language {
   const phonology = generatePhonology(rng);
@@ -88,17 +89,20 @@ export function generateLanguage(id: number, born: number, rng: Prng): Language 
   const merges = (root: readonly string[]): boolean =>
     libraryImages(root, phonology.vowels).some((im, k) => images[k]?.has(im) === true);
 
-  for (const concept of CONCEPTS) {
-    const drawn: readonly [number, number] = rng.chance(phonology.oneSyllableShare)
+  // The later concepts draw from a side stream, so the main stream ends where it always did.
+  let draws = rng;
+  for (const [index, concept] of CONCEPTS.entries()) {
+    if (index === LATER_FROM) draws = rng.fork("later concepts");
+    const drawn: readonly [number, number] = draws.chance(phonology.oneSyllableShare)
       ? [1, 1]
       : [2, 2];
     let root: string[] | null = null;
     for (let attempt = 0; attempt < ROOT_ATTEMPTS && root === null; attempt++) {
       const syllables = attempt < WIDEN_AFTER ? drawn : ([1, 2] as const);
-      let candidate = makeRoot(phonology, rng, syllables);
+      let candidate = makeRoot(phonology, draws, syllables);
       // After many collisions the root grows by one more root's worth of sounds.
       if (attempt >= GROW_AFTER) {
-        candidate = joinPhonemes([candidate, makeRoot(phonology, rng)], phonology, orthography);
+        candidate = joinPhonemes([candidate, makeRoot(phonology, draws)], phonology, orthography);
         if (!wordReadable(candidate, isConsonant)) continue;
       }
       const letters = spell(candidate, orthography);

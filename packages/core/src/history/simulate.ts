@@ -2,8 +2,10 @@ import type { NameBook } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
 import type { World } from "../world/types";
+import { findRanges } from "./features";
+import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
-import type { History, Snapshot, Society } from "./types";
+import { CULTURE_TRAITS, type History, type People, type Snapshot, type Society } from "./types";
 
 /** A snapshot is taken every this many years from year 0, and once more at the last year. */
 export const SNAPSHOT_INTERVAL = 50;
@@ -40,6 +42,20 @@ export interface SimState {
   realmOverlord: number[];
   /** Per treaty, 1 while it is in force. */
   treatyActive: number[];
+  /** Per province, the religion it holds, -1 for none. */
+  provinceReligion: Int32Array;
+  /** Per realm, its religion. */
+  realmReligion: number[];
+  /** Per epidemic, 1 while it rages. */
+  epidemicActive: number[];
+  /** Per people, its seafaring, martial and mercantile now, 3 values each. */
+  peopleCulture: number[];
+  /** Per settlement, the name it goes by now. */
+  settlementName: number[];
+  /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
+  realmInnovations: number[];
+  /** Per landmark, its state (`LANDMARK_STATE`). */
+  landmarkState: number[];
 }
 
 export interface SimContext {
@@ -87,6 +103,13 @@ export function createSimState(provinceCount: number): SimState {
     routeActive: [],
     realmOverlord: [],
     treatyActive: [],
+    provinceReligion: new Int32Array(provinceCount).fill(-1),
+    realmReligion: [],
+    epidemicActive: [],
+    peopleCulture: [],
+    settlementName: [],
+    realmInnovations: [],
+    landmarkState: [],
   };
 }
 
@@ -106,7 +129,7 @@ export function createSimContext(parts: Omit<SimContext, "rng">): SimContext {
   };
 }
 
-type Typed = Float32Array | Uint8Array | Int32Array;
+type Typed = Float32Array | Uint8Array | Int32Array | Uint32Array;
 
 /** `a` grown to `length` entries, the new ones set to `fill`. */
 function grow<T extends Typed>(a: T, length: number, fill: number): T {
@@ -138,6 +161,13 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     routeActive: Uint8Array.from(state.routeActive),
     realmOverlord: Int32Array.from(state.realmOverlord),
     treatyActive: Uint8Array.from(state.treatyActive),
+    provinceReligion: state.provinceReligion.slice(),
+    realmReligion: Int32Array.from(state.realmReligion),
+    epidemicActive: Uint8Array.from(state.epidemicActive),
+    peopleCulture: Float32Array.from(state.peopleCulture),
+    settlementName: Int32Array.from(state.settlementName),
+    realmInnovations: Uint32Array.from(state.realmInnovations),
+    landmarkState: Uint8Array.from(state.landmarkState),
   };
 }
 
@@ -150,8 +180,26 @@ function padSnapshot(
     peoples: number;
     routes: number;
     treaties: number;
+    epidemics: number;
+    landmarks: number;
   },
+  history: Pick<History, "settlements">,
+  peoples: readonly People[],
 ): Snapshot {
+  // A people or a settlement founded after the snapshot has its founding culture and name in it,
+  // so interpolation and replay start from them.
+  const culture = new Float32Array(peoples.length * CULTURE_TRAITS.length);
+  culture.set(s.peopleCulture);
+  for (let p = s.peopleCulture.length / CULTURE_TRAITS.length; p < peoples.length; p++) {
+    CULTURE_TRAITS.forEach(
+      (t, i) => (culture[p * CULTURE_TRAITS.length + i] = peoples[p]!.culture[t]),
+    );
+  }
+  const names = new Int32Array(counts.settlements);
+  names.set(s.settlementName);
+  for (let i = s.settlementName.length; i < counts.settlements; i++) {
+    names[i] = history.settlements[i]!.nameId;
+  }
   return {
     year: s.year,
     provincePopulation: s.provincePopulation,
@@ -172,6 +220,13 @@ function padSnapshot(
     routeActive: grow(s.routeActive, counts.routes, 0),
     realmOverlord: grow(s.realmOverlord, counts.realms, -1),
     treatyActive: grow(s.treatyActive, counts.treaties, 0),
+    provinceReligion: s.provinceReligion,
+    realmReligion: grow(s.realmReligion, counts.realms, -1),
+    epidemicActive: grow(s.epidemicActive, counts.epidemics, 0),
+    peopleCulture: culture,
+    settlementName: names,
+    realmInnovations: grow(s.realmInnovations, counts.realms, 0),
+    landmarkState: grow(s.landmarkState, counts.landmarks, 0),
   };
 }
 
@@ -181,7 +236,8 @@ function padSnapshot(
  * system whose `every` divides the year runs in list order, and a snapshot follows the last
  * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
  * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
- * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent or an overlord).
+ * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent, an overlord or
+ * a religion).
  */
 export function simulateHistory(
   ctx: SimContext,
@@ -212,6 +268,8 @@ export function simulateHistory(
     peoples: ctx.society.peoples.length,
     routes: h.routes.length,
     treaties: h.treaties.length,
+    epidemics: h.epidemics.length,
+    landmarks: h.landmarks.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
@@ -223,6 +281,12 @@ export function simulateHistory(
     ["route", ctx.state.routeActive.length, counts.routes],
     ["vassal realm", ctx.state.realmOverlord.length, counts.realms],
     ["treatie", ctx.state.treatyActive.length, counts.treaties],
+    ["faithful realm", ctx.state.realmReligion.length, counts.realms],
+    ["epidemic", ctx.state.epidemicActive.length, counts.epidemics],
+    ["named settlement", ctx.state.settlementName.length, counts.settlements],
+    ["cultured people", ctx.state.peopleCulture.length / CULTURE_TRAITS.length, counts.peoples],
+    ["learned realm", ctx.state.realmInnovations.length, counts.realms],
+    ["landmark", ctx.state.landmarkState.length, counts.landmarks],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -233,7 +297,7 @@ export function simulateHistory(
   return {
     years,
     events: ctx.log.events,
-    snapshots: raw.map((s) => padSnapshot(s, counts)),
+    snapshots: raw.map((s) => padSnapshot(s, counts, h, ctx.society.peoples)),
     settlements: h.settlements,
     realms: h.realms,
     wars: h.wars,
@@ -243,6 +307,10 @@ export function simulateHistory(
     marriages: h.marriages,
     routes: h.routes,
     treaties: h.treaties,
+    religions: h.religions,
+    epidemics: h.epidemics,
+    innovations: h.innovations,
+    landmarks: h.landmarks,
   };
 }
 
@@ -266,6 +334,7 @@ export function createSociety(
       river: unnamed(g.hydrology.rivers.length),
       lake: unnamed(g.hydrology.lakes.length),
       province: unnamed(world.provinces.provinces.length),
+      range: unnamed(findRanges(world).start.length - 1),
     },
     history: {
       years: world.settings.historyYears,
@@ -280,6 +349,15 @@ export function createSociety(
       marriages: [],
       routes: [],
       treaties: [],
+      religions: [],
+      epidemics: [],
+      innovations: INNOVATIONS.map((_, innovation) => ({
+        innovation,
+        year: -1,
+        realm: -1,
+        province: -1,
+      })),
+      landmarks: [],
     },
   };
 }

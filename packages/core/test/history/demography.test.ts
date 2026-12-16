@@ -160,8 +160,10 @@ describe("expansion", () => {
       for (const e of h.events) {
         if (e.type !== "province-settled") continue;
         settled++;
-        expect(e.effects).toHaveLength(1);
+        // The people move in and keep the faith of the province they came from.
+        expect(e.effects).toHaveLength(2);
         expect(e.effects[0]).toMatchObject({ kind: "people", province: e.province });
+        expect(e.effects[1]).toMatchObject({ kind: "province-religion", province: e.province });
         const codes = e.causes.map((c) => (c.kind === "condition" ? c.code : "event"));
         expect(codes).toContain("population-pressure");
         expect(world.society.features.province[e.province]).toBeGreaterThanOrEqual(0);

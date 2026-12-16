@@ -37,7 +37,9 @@ const digests = (page: Page) =>
     return out;
   });
 
-test("worker and main thread draw identical tiles", async ({ page, context }) => {
+test("worker and main thread draw identical tiles", async ({ page, context, browserName }) => {
+  // WebKit on the Linux CI runner takes 40 s or more for the two worlds and eight tiles.
+  test.slow(browserName === "webkit", "WebKit draws slowly on the CI runner");
   await generateTiny(page, "e2e-tiles");
   // A browser without OffscreenCanvas draws on the main thread, and both pages then do.
   const offscreen = await page.evaluate(

@@ -40,7 +40,24 @@ export type EventType =
   | "vassal-sworn"
   | "vassal-freed"
   | "treaty-signed"
-  | "treaty-ended";
+  | "treaty-ended"
+  | "religion-founded"
+  | "religion-schism"
+  | "realm-converted"
+  | "province-converted"
+  | "epidemic-began"
+  | "epidemic-reached"
+  | "epidemic-ended"
+  | "culture-shifted"
+  | "province-assimilated"
+  | "settlement-renamed"
+  | "innovation-appeared"
+  | "innovation-adopted"
+  | "landmark-begun"
+  | "landmark-built"
+  | "landmark-damaged"
+  | "landmark-rebuilt"
+  | "landmark-ruined";
 
 export type ConditionCode =
   | "fertile-land"
@@ -81,7 +98,30 @@ export type ConditionCode =
   | "protection"
   | "tribute"
   | "debt"
-  | "succession-claim";
+  | "succession-claim"
+  | "plague-years"
+  | "famine-years"
+  | "conquest"
+  | "mission"
+  | "ruler-faith"
+  | "distance-from-holy-site"
+  | "faith-majority"
+  | "trade-route"
+  | "crowding"
+  | "long-rule"
+  | "coast"
+  | "wars-fought"
+  | "contact"
+  | "suitable-land"
+  | "holy-site"
+  | "border-threat"
+  | "prestige"
+  | "river-crossing"
+  | "port-traffic"
+  | "great-reign"
+  | "remote-piety"
+  | "sacked"
+  | "neglect";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -128,7 +168,27 @@ export type Effect =
   /** The realm's overlord from now on, -1 for none. */
   | { kind: "overlord"; realm: number; overlord: number }
   /** Whether the treaty is in force from now on. */
-  | { kind: "treaty-active"; treaty: number; active: boolean };
+  | { kind: "treaty-active"; treaty: number; active: boolean }
+  /** The religion the province holds from now on, -1 for none (an empty province). */
+  | { kind: "province-religion"; province: number; religion: number }
+  /** The realm's religion from now on. */
+  | { kind: "realm-religion"; realm: number; religion: number }
+  /** Whether the epidemic is raging from now on. */
+  | { kind: "epidemic-active"; epidemic: number; active: boolean }
+  /**
+   * A people's trait as the event saw it. Culture drifts a little every 10 years without events,
+   * so `stateAt` interpolates it between snapshots like populations and does not replay this.
+   */
+  | { kind: "culture"; people: number; trait: CultureTrait; value: number }
+  /** The name the settlement goes by from now on. */
+  | { kind: "settlement-name"; settlement: number; name: number }
+  /** The realm knows innovation `innovation` (an index into `INNOVATIONS`) from now on. */
+  | { kind: "innovation"; realm: number; innovation: number }
+  | { kind: "landmark"; landmark: number; state: LandmarkStateCode };
+
+/** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
+export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;
+export type CultureTrait = (typeof CULTURE_TRAITS)[number];
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -209,6 +269,11 @@ export interface Settlement {
    * split the people living there now is `provincePeople` of its province (`stateAt`).
    */
   people: number;
+  /**
+   * Every name it has gone by, from the year each was taken: the first is its founding name
+   * (`nameId`), the later ones calques in the languages of later peoples.
+   */
+  names: { year: number; nameId: number }[];
 }
 
 export interface Realm {
@@ -402,6 +467,75 @@ export interface Route {
   volume: Float32Array;
 }
 
+/** What a religion holds sacred; a folk faith's come from its people's cradle. */
+export const ASPECTS = [
+  "sky",
+  "sun",
+  "moon",
+  "sea",
+  "river",
+  "earth",
+  "harvest",
+  "forest",
+  "mountain",
+  "storm",
+  "ancestors",
+  "fire",
+  "light",
+  "law",
+  "mercy",
+] as const;
+export type Aspect = (typeof ASPECTS)[number];
+
+/**
+ * A faith, from its founding until no province and no realm holds it (`ended`). A folk faith is
+ * its people's (`people`, no name of its own: "the faith of the <people>"); a prophet's or a
+ * schism's has a coined name and `people` -1.
+ */
+export interface Religion {
+  id: number;
+  /** Its coined name, -1 for a folk faith. */
+  nameId: number;
+  /** The people whose folk faith it is, -1 for an organised religion. */
+  people: number;
+  origin: "folk" | "prophet" | "schism";
+  /** The religion it split from (a schism), -1 otherwise. */
+  parent: number;
+  /** Its prophet (a character), -1 for a folk faith or a schism. */
+  founder: number;
+  founded: number;
+  /** Year no province and no realm held it any more, -1 while it lasts. */
+  ended: number;
+  aspects: Aspect[];
+  /** Whether it seeks converts beyond its own realms. */
+  proselytizing: boolean;
+  /** The settlements it holds sacred, the first where it began (landmarks from Task C5). */
+  holySites: number[];
+}
+
+/**
+ * An outbreak, from the year it began until no province was infected any more (`ended`). A great
+ * one is a plague that travels the trade routes; a lesser one a local sickness.
+ */
+export interface Epidemic {
+  id: number;
+  kind: "great" | "lesser";
+  /** The settlement it began at. */
+  origin: number;
+  began: number;
+  /** Year its last province recovered, -1 while it rages. */
+  ended: number;
+  /** The people it killed (each province-year's toll rounded). */
+  deaths: number;
+  /** The people of the known world, rounded, in the year it broke out (before its toll). */
+  population: number;
+  /** The realms it reached, in the order reached. */
+  realms: number[];
+  /** Every province it infected, in the order infected, and the year each fell sick. */
+  provinces: number[];
+  infected: number[];
+}
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -463,6 +597,66 @@ export interface Snapshot {
   realmOverlord: Int32Array;
   /** Per treaty, 1 while it is in force. */
   treatyActive: Uint8Array;
+  /** Per province, the religion it holds, -1 for none (an empty province). */
+  provinceReligion: Int32Array;
+  /** Per realm, its religion, -1 before the realm exists. */
+  realmReligion: Int32Array;
+  /** Per epidemic, 1 while it rages. */
+  epidemicActive: Uint8Array;
+  /** Per people, its seafaring, martial and mercantile (`CULTURE_TRAITS`), 3 values each. */
+  peopleCulture: Float32Array;
+  /** Per settlement, the name it goes by (its founding name until it is renamed). */
+  settlementName: Int32Array;
+  /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
+  realmInnovations: Uint32Array;
+  /** Per landmark, its state (`LANDMARK_STATE`): 0 none yet, 1 building, 2 standing, 3 damaged, 4 ruined. */
+  landmarkState: Uint8Array;
+}
+
+/** What a landmark is. */
+export type LandmarkKind =
+  | "standing-stones"
+  | "shrine"
+  | "temple"
+  | "monastery"
+  | "hillfort"
+  | "castle"
+  | "palace"
+  | "walls"
+  | "bridge"
+  | "lighthouse"
+  | "tomb";
+
+/** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
+export type LandmarkStateCode = 1 | 2 | 3 | 4;
+
+/** Something a realm built: a temple, a castle, a bridge. Years are -1 when not (yet). */
+export interface Landmark {
+  id: number;
+  kind: LandmarkKind;
+  /** Its name (kind `"landmark"`); the text adds the English kind ("the Temple of Ashavel"). */
+  nameId: number;
+  province: number;
+  cell: number;
+  /** The settlement it stands in, -1 for one in open country (a hillfort, a bridge). */
+  settlement: number;
+  /** The realm that built it and its ruler when the work began. */
+  builder: number;
+  builderCharacter: number;
+  /** The faith it serves (shrines, temples, monasteries, standing stones), else -1. */
+  religion: number;
+  begun: number;
+  built: number;
+  ruined: number;
+}
+
+/** Where and when an innovation first appeared; `year` -1 while it never has. */
+export interface InnovationRecord {
+  /** Its index in `INNOVATIONS`. */
+  innovation: number;
+  year: number;
+  realm: number;
+  province: number;
 }
 
 export interface History {
@@ -479,6 +673,11 @@ export interface History {
   marriages: Marriage[];
   routes: Route[];
   treaties: Treaty[];
+  religions: Religion[];
+  epidemics: Epidemic[];
+  /** One record per innovation, in catalogue order. */
+  innovations: InnovationRecord[];
+  landmarks: Landmark[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */
@@ -488,6 +687,8 @@ export interface FeatureNames {
   river: Int32Array;
   lake: Int32Array;
   province: Int32Array;
+  /** Per mountain range (`findRanges`), its name, -1 for none. */
+  range: Int32Array;
 }
 
 export interface Society {

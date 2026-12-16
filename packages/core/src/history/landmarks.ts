@@ -1,0 +1,928 @@
+import { conceptsOf } from "../language/concepts";
+import type { Concept } from "../language/concepts";
+import { coinName } from "../language/names";
+import { isForest } from "../land/land";
+import type { Prng } from "../rng/prng";
+import { actorOf } from "./characters";
+import { nameRemainingRanges } from "./features";
+import { eraYear, knows, landOf, onSea } from "./innovations";
+import { ASPECT_CONCEPT } from "./religion";
+import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { incomeOf } from "./trade";
+import { traitFactor } from "./traits";
+import { GOVERNMENT } from "./types";
+import type {
+  Cause,
+  ConditionCode,
+  EventType,
+  Landmark,
+  LandmarkKind,
+  LandmarkStateCode,
+  Subject,
+} from "./types";
+
+/** A landmark's states, as `landmarkState` holds them. */
+export const LANDMARK_STATE = { none: 0, building: 1, standing: 2, damaged: 3, ruined: 4 } as const;
+
+/** Every kind of landmark, in a fixed order (stats, tests). */
+export const LANDMARK_KINDS: readonly LandmarkKind[] = [
+  "standing-stones",
+  "shrine",
+  "temple",
+  "monastery",
+  "hillfort",
+  "castle",
+  "palace",
+  "walls",
+  "bridge",
+  "lighthouse",
+  "tomb",
+];
+
+/** Per kind, its cost as a multiple of the builder's yearly income, and the years the work takes. */
+export const LANDMARK_COST: Readonly<Record<LandmarkKind, { wealth: number; years: number }>> = {
+  shrine: { wealth: 0.5, years: 2 },
+  "standing-stones": { wealth: 0.5, years: 2 },
+  hillfort: { wealth: 1, years: 3 },
+  bridge: { wealth: 2, years: 5 },
+  monastery: { wealth: 2, years: 8 },
+  lighthouse: { wealth: 2, years: 6 },
+  castle: { wealth: 4, years: 10 },
+  walls: { wealth: 4, years: 12 },
+  temple: { wealth: 5, years: 20 },
+  tomb: { wealth: 3, years: 6 },
+  palace: { wealth: 6, years: 15 },
+};
+
+export const LANDMARK_RULES = {
+  /** The yearly chance that a realm starts a project, times `traitFactor(ruler, "build")`. */
+  start: 0.008,
+  /** Walls and forts answer wars against the realm in the last this many years. */
+  threatYears: 30,
+  /** Walls go up around a city of at least this many people. */
+  wallsCity: 10000,
+  /** A lighthouse goes up at a port among this share of the busiest (by route volume). */
+  portShare: 0.1,
+  /** A tomb honours a ruler who reigned at least this many years... */
+  tombReign: 30,
+  /** ...and is begun within this many years of the death. */
+  tombYears: 20,
+  /** Standing stones are raised only before this era (`eraYear`). */
+  stonesEra: 300,
+  /** The chance a standing landmark is damaged when its province is occupied... */
+  sacked: 0.3,
+  /** ...and for castles and walls. */
+  sackedFort: 0.5,
+  /** The yearly chance a standing landmark whose builder realm has ended is damaged. */
+  neglect: 0.002,
+  /**
+   * The yearly chance the owner rebuilds a damaged landmark it can pay for and cares for (`cares`;
+   * x2 for a temple under a pious ruler).
+   */
+  rebuild: 0.05,
+  /** A landmark damaged this many years is ruined, for good. */
+  ruinYears: 100,
+  /** A province is rugged (monasteries) when at least this share of its area is hills (800 m) or forest. */
+  rugged: 0.5,
+  hillMetres: 800,
+} as const;
+
+/** The chance a standing landmark of `kind` is damaged when its province is taken in battle. */
+export function sackChance(kind: LandmarkKind): number {
+  return kind === "castle" || kind === "walls" ? LANDMARK_RULES.sackedFort : LANDMARK_RULES.sacked;
+}
+
+/** The kinds whose building, and ruin, the chronicle tells as notable: those of 3 incomes or more. */
+function notableKind(kind: LandmarkKind): boolean {
+  return LANDMARK_COST[kind].wealth >= 3;
+}
+
+/** How a landmark of `kind` reads in English: "Temple", "Standing Stones". */
+export const LANDMARK_TITLE: Readonly<Record<LandmarkKind, string>> = {
+  "standing-stones": "Standing Stones",
+  shrine: "Shrine",
+  temple: "Temple",
+  monastery: "Monastery",
+  hillfort: "Hillfort",
+  castle: "Castle",
+  palace: "Palace",
+  walls: "Walls",
+  bridge: "Bridge",
+  lighthouse: "Lighthouse",
+  tomb: "Tomb",
+};
+
+/** Per province, whether its land is rugged (hills or forest), worked out once per world. */
+const ruggedness = new WeakMap<object, Uint8Array>();
+
+function ruggedOf(world: SimContext["world"]): Uint8Array {
+  const known = ruggedness.get(world.provinces);
+  if (known !== undefined) return known;
+  const g = world.geography;
+  const out = new Uint8Array(world.provinces.provinces.length);
+  world.provinces.provinces.forEach((p, id) => {
+    let area = 0;
+    let rough = 0;
+    for (const c of p.cells) {
+      const a = g.mesh.area[c]!;
+      area += a;
+      if (g.elevation[c]! >= LANDMARK_RULES.hillMetres || isForest(g.biome[c]!)) rough += a;
+    }
+    if (area > 0 && rough / area >= LANDMARK_RULES.rugged) out[id] = 1;
+  });
+  ruggedness.set(world.provinces, out);
+  return out;
+}
+
+/** The highest land cell of a province (a hillfort's hill, a monastery's retreat). */
+function highestCell(world: SimContext["world"], province: number): number {
+  const g = world.geography;
+  let best = world.provinces.provinces[province]!.seat;
+  for (const c of world.provinces.provinces[province]!.cells) {
+    if (g.elevation[c]! > g.elevation[best]!) best = c;
+  }
+  return best;
+}
+
+/** The cell of a province where its river runs strongest (a bridge's crossing). */
+function riverCell(world: SimContext["world"], province: number): number {
+  const d = world.geography.hydrology.discharge;
+  let best = world.provinces.provinces[province]!.seat;
+  for (const c of world.provinces.provinces[province]!.cells) if (d[c]! > d[best]!) best = c;
+  return best;
+}
+
+/** Per cell, the river through it with the most water at its end (-1 for none), worked out once per world. */
+const riverCells = new WeakMap<object, Int32Array>();
+
+function riverOfCell(world: SimContext["world"]): Int32Array {
+  const g = world.geography;
+  const known = riverCells.get(g);
+  if (known !== undefined) return known;
+  const out = new Int32Array(g.elevation.length).fill(-1);
+  const rivers = g.hydrology.rivers;
+  for (const r of rivers) {
+    for (const c of r.cells) {
+      const was = out[c]!;
+      if (was < 0 || r.dischargeAtEnd > rivers[was]!.dischargeAtEnd) out[c] = r.id;
+    }
+  }
+  riverCells.set(g, out);
+  return out;
+}
+
+/** The working state of the landmarks system, per run. */
+interface Work {
+  /** Per province, its owner at the end of last year. */
+  ownerOf: Int32Array;
+  /** Per landmark, the year it was last damaged, and the event that did it. */
+  damagedIn: number[];
+  damageEvent: number[];
+  /** Per landmark, the event that began it. */
+  begunEvent: number[];
+  /** The rulers already honoured with a tomb. */
+  entombed: Set<number>;
+}
+
+const works = new WeakMap<SimState, Work>();
+
+function workOf(ctx: SimContext): Work {
+  let w = works.get(ctx.state);
+  if (w === undefined) {
+    w = {
+      ownerOf: Int32Array.from(ctx.state.provinceOwner),
+      damagedIn: [],
+      damageEvent: [],
+      begunEvent: [],
+      entombed: new Set(),
+    };
+    works.set(ctx.state, w);
+  }
+  return w;
+}
+
+/** True while a landmark is there to be used or mended (building, standing or damaged). */
+function present(state: SimState, id: number): boolean {
+  const s = state.landmarkState[id]!;
+  return s >= LANDMARK_STATE.building && s <= LANDMARK_STATE.damaged;
+}
+
+/** A project a realm could begin: what, where, why. */
+interface Project {
+  kind: LandmarkKind;
+  province: number;
+  settlement: number;
+  cell: number;
+  religion: number;
+  code: ConditionCode;
+  /** The condition's realm and value. */
+  realm: number;
+  value: number;
+  causes: Cause[];
+  subjects: Subject[];
+  /** For a tomb, the ruler it honours. */
+  ruler: number;
+}
+
+/** This year's events of `types`, oldest first (the system runs last, so the year is complete). */
+function eventsThisYear(ctx: SimContext, year: number, types: ReadonlySet<EventType>): number[] {
+  const events = ctx.log.events;
+  const out: number[] = [];
+  for (let i = events.length - 1; i >= 0 && events[i]!.year === year; i--) {
+    if (types.has(events[i]!.type)) out.push(i);
+  }
+  return out.reverse();
+}
+
+const ABANDONED: ReadonlySet<EventType> = new Set(["settlement-abandoned"]);
+const BATTLES: ReadonlySet<EventType> = new Set(["battle"]);
+
+/** Sets landmark `id` to `to` and logs it. */
+function change(
+  ctx: SimContext,
+  year: number,
+  id: number,
+  to: LandmarkStateCode,
+  type: EventType,
+  causes: Cause[],
+  realms: number[],
+  notable: boolean,
+): number {
+  const l = ctx.society.history.landmarks[id]!;
+  ctx.state.landmarkState[id] = to;
+  if (to === LANDMARK_STATE.ruined) l.ruined = year;
+  return ctx.log.add({
+    year,
+    type,
+    province: l.province,
+    cell: l.cell,
+    realms: realms.filter((r) => r >= 0 && ctx.state.realmAlive[r] === 1),
+    peoples: [],
+    settlements: l.settlement >= 0 ? [l.settlement] : [],
+    wars: [],
+    provinces: [l.province],
+    causes,
+    effects: [{ kind: "landmark", landmark: id, state: to }],
+    notable,
+    subjects: [{ kind: "landmark", id }],
+  });
+}
+
+/** The ruin and damage of the year: abandonment, occupation, neglect and long disrepair. */
+function decay(ctx: SimContext, rng: Prng, year: number): void {
+  const { state } = ctx;
+  const h = ctx.society.history;
+  const w = workOf(ctx);
+  const R = LANDMARK_RULES;
+  const at = new Map<number, number[]>();
+  const inSettlement = new Map<number, number[]>();
+  h.landmarks.forEach((l, id) => {
+    if (!present(state, id)) return;
+    (at.get(l.province) ?? at.set(l.province, []).get(l.province)!).push(id);
+    if (l.settlement >= 0) {
+      (
+        inSettlement.get(l.settlement) ?? inSettlement.set(l.settlement, []).get(l.settlement)!
+      ).push(id);
+    }
+  });
+
+  // An abandoned settlement leaves its landmarks to ruin.
+  for (const e of eventsThisYear(ctx, year, ABANDONED)) {
+    for (const s of ctx.log.events[e]!.settlements) {
+      for (const id of inSettlement.get(s) ?? []) {
+        if (!present(state, id)) continue;
+        const l = h.landmarks[id]!;
+        change(
+          ctx,
+          year,
+          id,
+          4,
+          "landmark-ruined",
+          [{ kind: "event", event: e }],
+          [],
+          notableKind(l.kind),
+        );
+      }
+    }
+  }
+
+  // A province taken in battle (the winner is not its owner) is sacked.
+  const sacked = new Set<number>();
+  for (const e of eventsThisYear(ctx, year, BATTLES)) {
+    const b = ctx.log.events[e]!;
+    const p = b.province;
+    const winner = b.realms[0]!;
+    if (sacked.has(p) || winner === w.ownerOf[p]) continue;
+    sacked.add(p);
+    for (const id of at.get(p) ?? []) {
+      if (state.landmarkState[id] !== LANDMARK_STATE.standing) continue;
+      const l = h.landmarks[id]!;
+      if (!rng.chance(sackChance(l.kind))) continue;
+      w.damagedIn[id] = year;
+      w.damageEvent[id] = change(
+        ctx,
+        year,
+        id,
+        3,
+        "landmark-damaged",
+        [
+          { kind: "condition", code: "sacked", province: p, realm: winner, people: -1, value: 0 },
+          { kind: "event", event: e },
+        ],
+        [winner],
+        false,
+      );
+    }
+  }
+
+  h.landmarks.forEach((l, id) => {
+    const s = state.landmarkState[id]!;
+    // Standing work of a realm that has ended falls into neglect.
+    if (s === LANDMARK_STATE.standing && state.realmAlive[l.builder] !== 1) {
+      if (!rng.chance(R.neglect)) return;
+      w.damagedIn[id] = year;
+      w.damageEvent[id] = change(
+        ctx,
+        year,
+        id,
+        3,
+        "landmark-damaged",
+        [
+          {
+            kind: "condition",
+            code: "neglect",
+            province: l.province,
+            realm: l.builder,
+            people: -1,
+            value: year - l.built,
+          },
+        ],
+        [],
+        false,
+      );
+      return;
+    }
+    // Damaged a hundred years, it is a ruin for good.
+    if (s === LANDMARK_STATE.damaged && year - w.damagedIn[id]! >= R.ruinYears) {
+      change(
+        ctx,
+        year,
+        id,
+        4,
+        "landmark-ruined",
+        [
+          {
+            kind: "condition",
+            code: "neglect",
+            province: l.province,
+            realm: -1,
+            people: -1,
+            value: year - w.damagedIn[id]!,
+          },
+          { kind: "event", event: w.damageEvent[id]! },
+        ],
+        [],
+        notableKind(l.kind),
+      );
+    }
+  });
+}
+
+/**
+ * Whether realm `owner` would mend landmark `l`: a work of faith only for a realm of that faith,
+ * a palace or a tomb only for the realm that built it, a hillfort only for a realm that does not
+ * build castles, a bridge only while a trade route crosses there (`routed`), anything else
+ * (castles, walls, lighthouses) for whoever holds it.
+ */
+function cares(state: SimState, l: Landmark, owner: number, routed: () => Uint8Array): boolean {
+  if (l.religion >= 0) return state.realmReligion[owner] === l.religion;
+  if (l.kind === "palace" || l.kind === "tomb") return owner === l.builder;
+  if (l.kind === "hillfort") return !knows(state, owner, "stone-castle");
+  if (l.kind === "bridge") return routed()[l.province] === 1;
+  return true;
+}
+
+/** Per province, 1 when an open trade route runs through it. */
+function routedProvinces(ctx: SimContext): Uint8Array {
+  const out = new Uint8Array(ctx.state.provinceOwner.length);
+  for (const r of ctx.society.history.routes) {
+    if (ctx.state.routeActive[r.id] !== 1) continue;
+    for (const p of r.provinces) out[p] = 1;
+  }
+  return out;
+}
+
+/** The cost of a landmark of `kind` to realm `r` now; Infinity for a realm with no income. */
+function costOf(ctx: SimContext, kind: LandmarkKind, r: number): number {
+  const income = incomeOf(ctx.state, r);
+  return income > 0 ? LANDMARK_COST[kind].wealth * income : Infinity;
+}
+
+/** Works finished this year, and damaged landmarks their owners mend. */
+function mend(ctx: SimContext, rng: Prng, year: number): void {
+  const { state } = ctx;
+  const h = ctx.society.history;
+  const w = workOf(ctx);
+  let routes: Uint8Array | undefined;
+  const routed = (): Uint8Array => (routes ??= routedProvinces(ctx));
+  h.landmarks.forEach((l, id) => {
+    const s = state.landmarkState[id]!;
+    if (s === LANDMARK_STATE.building && year - l.begun >= LANDMARK_COST[l.kind].years) {
+      l.built = year;
+      change(
+        ctx,
+        year,
+        id,
+        2,
+        "landmark-built",
+        [{ kind: "event", event: w.begunEvent[id]! }],
+        [l.builder],
+        notableKind(l.kind),
+      );
+      // A shrine, temple or ring of stones makes its town a holy site of its faith.
+      if (l.religion >= 0 && l.settlement >= 0 && l.kind !== "monastery") {
+        const faith = h.religions[l.religion]!;
+        if (!faith.holySites.includes(l.settlement)) faith.holySites.push(l.settlement);
+      }
+      return;
+    }
+    if (s !== LANDMARK_STATE.damaged || w.damagedIn[id] === year) return;
+    const owner = state.provinceOwner[l.province]!;
+    if (owner < 0 || state.realmAlive[owner] !== 1 || !cares(state, l, owner, routed)) return;
+    const cost = costOf(ctx, l.kind, owner);
+    if (!(state.realmWealth[owner]! >= cost)) return;
+    const ruler = state.realmRuler[owner]!;
+    const pious =
+      l.kind === "temple" && ruler >= 0 && h.characters[ruler]!.traits.includes("pious");
+    if (!rng.chance(LANDMARK_RULES.rebuild * (pious ? 2 : 1))) return;
+    state.realmWealth[owner] = state.realmWealth[owner]! - cost;
+    change(
+      ctx,
+      year,
+      id,
+      2,
+      "landmark-rebuilt",
+      [{ kind: "event", event: w.damageEvent[id]! }],
+      [owner],
+      false,
+    );
+  });
+}
+
+/** The provinces of each realm now, ascending. */
+function provincesOf(state: SimState): number[][] {
+  const out: number[][] = state.realmAlive.map(() => []) as unknown as number[][];
+  for (let p = 0; p < state.provinceOwner.length; p++) {
+    const o = state.provinceOwner[p]!;
+    if (o >= 0) out[o]!.push(p);
+  }
+  return out;
+}
+
+/** What each province and settlement already has (landmarks building, standing or damaged), by kind. */
+interface Sites {
+  inProvince: Map<number, Set<LandmarkKind>>;
+  inSettlement: Map<number, Set<LandmarkKind>>;
+}
+
+function sitesOf(ctx: SimContext): Sites {
+  const out: Sites = { inProvince: new Map(), inSettlement: new Map() };
+  ctx.society.history.landmarks.forEach((l, id) => {
+    if (!present(ctx.state, id)) return;
+    (
+      out.inProvince.get(l.province) ?? out.inProvince.set(l.province, new Set()).get(l.province)!
+    ).add(l.kind);
+    if (l.settlement >= 0) {
+      (
+        out.inSettlement.get(l.settlement) ??
+        out.inSettlement.set(l.settlement, new Set()).get(l.settlement)!
+      ).add(l.kind);
+    }
+  });
+  return out;
+}
+
+/** Facts of the world this year that several realms' projects read. */
+interface Year {
+  sites: Sites;
+  owned: number[][];
+  /** Per realm, the wars against it begun in the last `threatYears` years, and the latest foe. */
+  threats: Map<number, { wars: number; foe: number }>;
+  /** Per province, the volume of the open routes through it; and the ports among the busiest. */
+  routeVolume: Float64Array;
+  busyPorts: Set<number>;
+}
+
+function yearOf(ctx: SimContext, year: number): Year {
+  const { state } = ctx;
+  const h = ctx.society.history;
+  const threats = new Map<number, { wars: number; foe: number }>();
+  for (const war of h.wars) {
+    if (year - war.started > LANDMARK_RULES.threatYears) continue;
+    const t = threats.get(war.defender) ?? { wars: 0, foe: -1 };
+    t.wars++;
+    t.foe = war.attacker;
+    threats.set(war.defender, t);
+  }
+  const k = Math.floor(year / 10);
+  const routeVolume = new Float64Array(state.provinceOwner.length);
+  const portVolume = new Map<number, number>();
+  for (const r of h.routes) {
+    if (state.routeActive[r.id] !== 1) continue;
+    const v = r.volume[k] ?? r.volume[k - 1] ?? 0;
+    for (const p of r.provinces) routeVolume[p] = routeVolume[p]! + v;
+    for (const s of [r.from, r.to]) portVolume.set(s, (portVolume.get(s) ?? 0) + v);
+  }
+  const g = ctx.world.geography;
+  const ports = [...portVolume]
+    .filter(([s, v]) => v > 0 && state.settlementAlive[s] === 1 && onSea(g, h.settlements[s]!.cell))
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const top = Math.ceil(ports.length * LANDMARK_RULES.portShare);
+  return {
+    sites: sitesOf(ctx),
+    owned: provincesOf(state),
+    threats,
+    routeVolume,
+    busyPorts: new Set(ports.slice(0, top).map(([s]) => s)),
+  };
+}
+
+/** The standing settlements of realm `r`'s provinces, by people, the most first (ties to the lower id). */
+function settlementsOf(ctx: SimContext, provinces: readonly number[]): number[] {
+  const { state } = ctx;
+  const mine = new Set(provinces);
+  return ctx.society.history.settlements
+    .filter((s) => state.settlementAlive[s.id] === 1 && mine.has(s.province))
+    .map((s) => s.id)
+    .sort((a, b) => state.settlementPopulation[b]! - state.settlementPopulation[a]! || a - b);
+}
+
+/** Every project realm `r` could begin this year, one per kind at most: the best site of each. */
+function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project[] {
+  const { state, world } = ctx;
+  const h = ctx.society.history;
+  const R = LANDMARK_RULES;
+  const out: Project[] = [];
+  const provinces = y.owned[r]!;
+  if (provinces.length === 0) return out;
+  const has = (where: Map<number, Set<LandmarkKind>>, id: number, ...kinds: LandmarkKind[]) =>
+    kinds.some((k) => where.get(id)?.has(k) === true);
+  const cond = (code: ConditionCode, province: number, realm: number, value: number): Cause => ({
+    kind: "condition",
+    code,
+    province,
+    realm,
+    people: -1,
+    value,
+  });
+  const base = (
+    kind: LandmarkKind,
+    province: number,
+    settlement: number,
+    cell: number,
+    code: ConditionCode,
+    realm: number,
+    value: number,
+  ): Project => ({
+    kind,
+    province,
+    settlement,
+    cell,
+    religion: -1,
+    code,
+    realm,
+    value,
+    causes: [cond(code, province, realm, value)],
+    subjects: [],
+    ruler: -1,
+  });
+  const towns = settlementsOf(ctx, provinces);
+  const capital = state.realmCapital[r]!;
+  const faith = state.realmReligion[r]!;
+  const religion = faith >= 0 ? h.religions[faith] : undefined;
+
+  // Holy sites: a temple at a holy site of an organised faith; for a folk faith, standing stones
+  // (before era 300) or a shrine at the capital.
+  if (religion !== undefined) {
+    if (religion.origin !== "folk") {
+      for (const s of religion.holySites) {
+        const site = h.settlements[s]!;
+        if (state.settlementAlive[s] !== 1 || state.provinceOwner[site.province] !== r) continue;
+        if (has(y.sites.inSettlement, s, "temple")) continue;
+        const p = base("temple", site.province, s, site.cell, "holy-site", r, faith);
+        p.religion = faith;
+        out.push(p);
+        break;
+      }
+    } else if (capital >= 0 && state.settlementAlive[capital] === 1) {
+      const site = h.settlements[capital]!;
+      if (!has(y.sites.inSettlement, capital, "shrine", "standing-stones")) {
+        const early = eraYear(year, world.settings.historyYears) < R.stonesEra;
+        const kind: LandmarkKind = early ? "standing-stones" : "shrine";
+        const p = base(kind, site.province, capital, site.cell, "holy-site", r, faith);
+        p.religion = faith;
+        out.push(p);
+      }
+    }
+    // Remote piety: a monastery of an organised faith in rugged country of that faith.
+    if (religion.origin !== "folk") {
+      const rugged = ruggedOf(world);
+      let best = -1;
+      for (const q of provinces) {
+        if (
+          rugged[q] !== 1 ||
+          state.provinceReligion[q] !== faith ||
+          state.provincePeople[q]! < 0
+        ) {
+          continue;
+        }
+        if (has(y.sites.inProvince, q, "monastery")) continue;
+        if (best < 0 || state.provincePopulation[q]! > state.provincePopulation[best]!) best = q;
+      }
+      if (best >= 0) {
+        const p = base("monastery", best, -1, highestCell(world, best), "remote-piety", r, faith);
+        p.religion = faith;
+        out.push(p);
+      }
+    }
+  }
+
+  // Wars against it: a castle (with stone castles) or a hillfort on the border facing the foe,
+  // and walls around its largest city.
+  const threat = y.threats.get(r);
+  if (threat !== undefined) {
+    const fort: LandmarkKind = knows(state, r, "stone-castle") ? "castle" : "hillfort";
+    const pm = world.provinces;
+    let best = -1;
+    let bestFacing = false;
+    for (const q of provinces) {
+      if (has(y.sites.inProvince, q, "castle", "hillfort")) continue;
+      let border = false;
+      let facing = false;
+      for (let k = pm.adjacencyStart[q]!; k < pm.adjacencyStart[q + 1]!; k++) {
+        const o = state.provinceOwner[pm.adjacency[k]!]!;
+        if (o >= 0 && o !== r) border = true;
+        if (o === threat.foe) facing = true;
+      }
+      if (!border) continue;
+      const better =
+        best < 0 ||
+        (facing && !bestFacing) ||
+        (facing === bestFacing && state.provincePopulation[q]! > state.provincePopulation[best]!);
+      if (better) {
+        best = q;
+        bestFacing = facing;
+      }
+    }
+    if (best >= 0) {
+      out.push(
+        base(fort, best, -1, highestCell(world, best), "border-threat", threat.foe, threat.wars),
+      );
+    }
+    const city = towns.find(
+      (s) =>
+        state.settlementPopulation[s]! >= R.wallsCity && !has(y.sites.inSettlement, s, "walls"),
+    );
+    if (city !== undefined) {
+      const site = h.settlements[city]!;
+      out.push(
+        base("walls", site.province, city, site.cell, "border-threat", threat.foe, threat.wars),
+      );
+    }
+  }
+
+  // Prestige: a palace at the capital, by an ambitious ruler (or regent) of a kingdom or an empire.
+  // Prestige is sought by whoever decides (a regent for a child).
+  const ruler = actorOf(state, r);
+  const government = state.realmGovernment[r]!;
+  if (
+    ruler >= 0 &&
+    h.characters[ruler]!.traits.includes("ambitious") &&
+    (government === GOVERNMENT.kingdom || government === GOVERNMENT.empire) &&
+    capital >= 0 &&
+    state.settlementAlive[capital] === 1 &&
+    !has(y.sites.inSettlement, capital, "palace")
+  ) {
+    const site = h.settlements[capital]!;
+    const p = base("palace", site.province, capital, site.cell, "prestige", r, government);
+    p.subjects = [{ kind: "character", id: ruler }];
+    out.push(p);
+  }
+
+  // River crossing: a bridge where an open route crosses a river, the busiest such province.
+  const river = landOf(world).river;
+  let crossing = -1;
+  for (const q of provinces) {
+    if (river[q] !== 1 || !(y.routeVolume[q]! > 0) || has(y.sites.inProvince, q, "bridge"))
+      continue;
+    if (crossing < 0 || y.routeVolume[q]! > y.routeVolume[crossing]!) crossing = q;
+  }
+  if (crossing >= 0) {
+    out.push(
+      base(
+        "bridge",
+        crossing,
+        -1,
+        riverCell(world, crossing),
+        "river-crossing",
+        r,
+        Math.round(y.routeVolume[crossing]!),
+      ),
+    );
+  }
+
+  // Port traffic: a lighthouse at one of the world's busiest ports.
+  const port = towns.find((s) => y.busyPorts.has(s) && !has(y.sites.inSettlement, s, "lighthouse"));
+  if (port !== undefined) {
+    const site = h.settlements[port]!;
+    out.push(base("lighthouse", site.province, port, site.cell, "port-traffic", r, 0));
+  }
+
+  // A great reign: a tomb at the capital for a ruler of 30 years or more, ambitious or pious, who
+  // died in the last 20 years.
+  if (capital >= 0 && state.settlementAlive[capital] === 1) {
+    for (let i = h.reigns.length - 1; i >= 0; i--) {
+      const reign = h.reigns[i]!;
+      if (reign.end < 0 || year - reign.end > R.tombYears) continue;
+      if (reign.realm !== r || reign.end - reign.start < R.tombReign) continue;
+      const dead = h.characters[reign.ruler]!;
+      if (dead.died !== reign.end || workOf(ctx).entombed.has(dead.id)) continue;
+      if (!dead.traits.includes("ambitious") && !dead.traits.includes("pious")) continue;
+      const site = h.settlements[capital]!;
+      const p = base(
+        "tomb",
+        site.province,
+        capital,
+        site.cell,
+        "great-reign",
+        r,
+        reign.end - reign.start,
+      );
+      p.subjects = [{ kind: "character", id: dead.id }];
+      p.ruler = dead.id;
+      out.push(p);
+      break;
+    }
+  }
+  return out;
+}
+
+const STONE: readonly string[] = ["stone"];
+const QUALITIES = conceptsOf("adjective", ["quality"]);
+const COLOURS_AND_QUALITIES = conceptsOf("adjective", ["colour", "quality"]);
+const LANDFORMS = conceptsOf("noun", ["landform"]);
+const FORT_HEADS = ["fort", "hold", "tower"] as const;
+
+/** Up to three `[modifier, head]` tuples over distinct modifiers, for `coinName` to try in order. */
+function tuples(head: string, modifiers: readonly (Concept | string)[], rng: Prng): string[][] {
+  const ids = modifiers.map((m) => (typeof m === "string" ? m : m.id)).filter((m) => m !== head);
+  const out: string[][] = [];
+  while (out.length < Math.min(3, ids.length)) {
+    const m = rng.pick(ids);
+    if (!out.some((t) => t[0] === m)) out.push([m, head]);
+  }
+  return out;
+}
+
+/** The concepts a landmark's name is coined from, by kind (see the plan's naming rules). */
+function conceptsFor(ctx: SimContext, p: Project, rng: Prng): string[][] {
+  const h = ctx.society.history;
+  switch (p.kind) {
+    case "temple":
+    case "shrine": {
+      const aspects = h.religions[p.religion]!.aspects.map((a) => ASPECT_CONCEPT[a]);
+      return tuples(rng.pick(aspects), ["sacred", "bright"], rng);
+    }
+    case "standing-stones":
+      return tuples(STONE[0]!, COLOURS_AND_QUALITIES, rng);
+    case "monastery": {
+      const aspects = h.religions[p.religion]!.aspects.map((a) => ASPECT_CONCEPT[a]);
+      return tuples("hall", aspects, rng);
+    }
+    case "castle":
+    case "hillfort":
+      return tuples(rng.pick(FORT_HEADS), [...LANDFORMS, ...QUALITIES], rng);
+    case "bridge": {
+      const river = riverOfCell(ctx.world)[p.cell]!;
+      const named = river >= 0 ? ctx.society.features.river[river]! : -1;
+      const first = named >= 0 ? ctx.society.names[named]!.concepts[0] : undefined;
+      return first !== undefined
+        ? [[first, "bridge"]]
+        : tuples("bridge", COLOURS_AND_QUALITIES, rng);
+    }
+    case "palace":
+      return tuples("hall", COLOURS_AND_QUALITIES, rng);
+    case "walls":
+      return tuples("gate", QUALITIES, rng);
+    case "lighthouse":
+      return tuples("tower", COLOURS_AND_QUALITIES, rng);
+    case "tomb":
+      return tuples("hill", QUALITIES, rng);
+  }
+}
+
+/** Begins project `p` for realm `r`: the landmark, its name, the cost and the `landmark-begun` event. */
+function begin(
+  ctx: SimContext,
+  rng: Prng,
+  year: number,
+  r: number,
+  p: Project,
+  cost: number,
+): void {
+  const { state, society, book } = ctx;
+  const h = society.history;
+  const people = h.realms[r]!.people;
+  const language = society.languages[society.peoples[people]!.languageId]!;
+  const m = ctx.world.geography.mesh;
+  const name = coinName(book, language, "landmark", conceptsFor(ctx, p, rng), year, people, rng, {
+    x: m.x[p.cell]!,
+    y: m.y[p.cell]!,
+  });
+  const id = h.landmarks.length;
+  const landmark: Landmark = {
+    id,
+    kind: p.kind,
+    nameId: name.id,
+    province: p.province,
+    cell: p.cell,
+    settlement: p.settlement,
+    builder: r,
+    builderCharacter: state.realmRuler[r]!,
+    religion: p.religion,
+    begun: year,
+    built: -1,
+    ruined: -1,
+  };
+  h.landmarks.push(landmark);
+  state.landmarkState.push(LANDMARK_STATE.none);
+  state.realmWealth[r] = state.realmWealth[r]! - cost;
+  if (p.ruler >= 0) workOf(ctx).entombed.add(p.ruler);
+  const w = workOf(ctx);
+  w.damagedIn[id] = -1;
+  w.damageEvent[id] = -1;
+  state.landmarkState[id] = LANDMARK_STATE.building;
+  w.begunEvent[id] = ctx.log.add({
+    year,
+    type: "landmark-begun",
+    province: p.province,
+    cell: p.cell,
+    realms: [r],
+    peoples: [],
+    settlements: p.settlement >= 0 ? [p.settlement] : [],
+    wars: [],
+    provinces: [p.province],
+    causes: p.causes,
+    effects: [{ kind: "landmark", landmark: id, state: LANDMARK_STATE.building }],
+    notable: false,
+    subjects: [{ kind: "landmark", id }, ...p.subjects],
+    actor: actorOf(state, r),
+  });
+}
+
+/** Each realm that can afford it may begin one project a year, its kind drawn among those it has reason for. */
+function build(ctx: SimContext, rng: Prng, year: number): void {
+  const { state } = ctx;
+  const h = ctx.society.history;
+  let y: Year | undefined;
+  for (let r = 0; r < state.realmAlive.length; r++) {
+    if (state.realmAlive[r] !== 1 || !(incomeOf(state, r) > 0)) continue;
+    // Whoever decides for the realm (a regent for a child) decides to build.
+    const actor = actorOf(state, r);
+    const traits = actor >= 0 ? h.characters[actor]!.traits : [];
+    if (!rng.chance(LANDMARK_RULES.start * traitFactor(traits, "build"))) continue;
+    y ??= yearOf(ctx, year);
+    const projects = projectsFor(ctx, r, year, y).filter(
+      (p) => state.realmWealth[r]! >= costOf(ctx, p.kind, r),
+    );
+    if (projects.length === 0) continue;
+    const p = rng.pick(projects);
+    begin(ctx, rng, year, r, p, costOf(ctx, p.kind, r));
+    // The site is taken for the realms after this one.
+    const at = (m: Map<number, Set<LandmarkKind>>, k: number) =>
+      (m.get(k) ?? m.set(k, new Set()).get(k)!).add(p.kind);
+    at(y.sites.inProvince, p.province);
+    if (p.settlement >= 0) at(y.sites.inSettlement, p.settlement);
+  }
+}
+
+/**
+ * The landmarks system (`history.landmarks`, every year, after the innovations): first the year's
+ * ruin and damage (abandoned settlements, occupation in battle, neglect of a fallen realm's works,
+ * a hundred years of disrepair), then works finished and damaged ones mended, then new projects.
+ * In the last year it names the ranges no people settled beside (`nameRemainingRanges`).
+ */
+export function createLandmarkSystem(): HistorySystem {
+  return {
+    name: "landmarks",
+    every: 1,
+    step(ctx, year) {
+      const rng = ctx.rng("landmarks");
+      decay(ctx, rng, year);
+      mend(ctx, rng, year);
+      build(ctx, rng, year);
+      workOf(ctx).ownerOf.set(ctx.state.provinceOwner);
+      if (year === ctx.world.settings.historyYears) nameRemainingRanges(ctx, year);
+    },
+  };
+}

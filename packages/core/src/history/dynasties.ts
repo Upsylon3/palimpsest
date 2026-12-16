@@ -21,14 +21,16 @@ import {
  * The law of succession of a realm of `government` whose people has `culture` and which has
  * `vassalCount` vassals, first match: a city-state elects; an empire elects with 3 vassals or
  * more, else follows agnatic primogeniture; a chiefdom follows agnatic seniority when its people
- * is at least 0.5 martial, else elects; a kingdom of herders at least 0.55 martial divides
- * (partible), one at least 0.55 mercantile or of farmers under 0.35 martial follows
- * male-preference primogeniture, and any other agnatic primogeniture.
+ * is at least 0.5 martial, else elects; a kingdom of a people at least 0.55 martial that herds
+ * or rules from horse country (`horseCountry`, see `horseLand`) divides (partible), one at least
+ * 0.55 mercantile or of farmers under 0.35 martial follows male-preference primogeniture, and
+ * any other agnatic primogeniture.
  */
 export function lawFor(
   culture: Culture,
   government: GovernmentForm,
   vassalCount: number,
+  horseCountry = false,
 ): SuccessionLaw {
   switch (government) {
     case GOVERNMENT.cityState:
@@ -38,7 +40,9 @@ export function lawFor(
     case GOVERNMENT.chiefdom:
       return culture.martial >= 0.5 ? "agnatic-seniority" : "elective";
     default:
-      if (culture.subsistence === "herding" && culture.martial >= 0.55) return "partible";
+      if ((culture.subsistence === "herding" || horseCountry) && culture.martial >= 0.55) {
+        return "partible";
+      }
       if (culture.mercantile >= 0.55) return "male-preference";
       if (culture.subsistence === "farming" && culture.martial < 0.35) return "male-preference";
       return "agnatic-primogeniture";

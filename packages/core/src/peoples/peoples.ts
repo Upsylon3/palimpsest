@@ -12,11 +12,12 @@ import {
 } from "../language/names";
 import { effectiveCapacity } from "../history/demography";
 import { nameFeaturesOnSettling } from "../history/features";
+import { foundFolkFaith } from "../history/religion";
 import type { SimContext } from "../history/simulate";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import { MinHeap } from "../util/min-heap";
-import { cultureFor, provinceDensity } from "./culture";
+import { addCulture, cultureFor, provinceDensity } from "./culture";
 import type { FoundingWorld } from "./culture";
 
 /** People in a cradle province at year 0, at most: a cradle that feeds fewer starts with its capacity. */
@@ -333,6 +334,8 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
     );
     state.provinceSettled[province] = 0;
     state.peopleAlive.push(1);
+    addCulture(state, society.peoples[id]!.culture);
+    const faith = foundFolkFaith(ctx, id, province);
     log.add({
       year: 0,
       type: "people-founded",
@@ -356,6 +359,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       effects: [
         { kind: "people", province, people: id },
         { kind: "people-alive", people: id, alive: true },
+        { kind: "province-religion", province, religion: faith },
       ],
       notable: true,
     });

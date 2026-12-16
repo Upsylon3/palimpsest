@@ -18,7 +18,10 @@ export type NameKind =
   | "lake"
   | "river"
   | "given"
-  | "dynasty";
+  | "dynasty"
+  | "religion"
+  | "landmark"
+  | "range";
 
 export interface NameRecord {
   id: number;
@@ -90,6 +93,9 @@ export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
   river: "local",
   given: "none",
   dynasty: "world",
+  religion: "world",
+  landmark: "local",
+  range: "world",
 };
 
 /** A place name may repeat only where every other place with the same text is this far, km. */
@@ -267,6 +273,26 @@ export function registerName(
     (book.skeletons[nameSkeleton(record.text)] ??= []).push(record.id);
   }
   return record;
+}
+
+/**
+ * Takes back `record`, the last name coined, as if it had never been: a calque that could not keep
+ * every concept of the name it replaces. Throws if it is not the last record.
+ */
+export function withdrawName(book: NameBook, record: NameRecord): void {
+  if (book.records[book.records.length - 1] !== record) {
+    throw new Error(`withdrawName: "${record.text}" is not the last name coined`);
+  }
+  book.records.pop();
+  if (NAME_UNIQUENESS[record.kind] === "none") return;
+  for (const [map, key] of [
+    [book.used, foldName(record.text)],
+    [book.skeletons, nameSkeleton(record.text)],
+  ] as const) {
+    const list = map[key]!;
+    list.pop();
+    if (list.length === 0) delete map[key];
+  }
 }
 
 /** The other names with the same text as `nameId` (places far apart), ascending. */

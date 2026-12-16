@@ -8,7 +8,7 @@ import { generateWorld } from "../../src/world/generate";
 /** A tiny world with seven realms and seven regencies in 300 years. */
 let h: History;
 beforeAll(() => {
-  h = generateWorld({ seed: "chars-2", size: "tiny", historyYears: 300 }).society.history;
+  h = generateWorld({ seed: "chars-3", size: "tiny", historyYears: 300 }).society.history;
 });
 
 describe("rulers", () => {

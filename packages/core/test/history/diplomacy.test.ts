@@ -21,14 +21,14 @@ import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import { contextFor } from "./helpers";
 
 /**
- * One standard history (seed `a`, 1000 years), run once: the default systems, with the sale chance raised and a last
+ * One standard history (seed `hello`, 1000 years, which has two independence wars), run once: the default systems, with the sale chance raised and a last
  * system that empties the treasury of every even-numbered realm each year, so that sales happen
  * (wealth has no other sink yet). Every test below checks a rule on it.
  */
 let ctx: SimContext;
 let h: History;
 beforeAll(() => {
-  const base = generateWorld({ seed: "a", size: "standard", historyYears: 100 });
+  const base = generateWorld({ seed: "hello", size: "standard", historyYears: 100 });
   ctx = contextFor(base, 1000);
   foundPeoples(ctx, ctx.streams("peoples"));
   const drain: HistorySystem = {
@@ -87,6 +87,8 @@ describe("diplomacy", () => {
       sinceLoss: Infinity,
       traits: [[], []],
       overlord: false,
+      faiths: [-1, -1],
+      proselytizing: false,
     };
     const one = (f: Partial<PairFacts>): number => relationScore({ ...none, ...f }, 100);
     expect(one({})).toBe(0);
@@ -102,6 +104,10 @@ describe("diplomacy", () => {
     expect(one({ traits: [["just", "generous"], ["just"]] })).toBe(2 * RELATION.good);
     expect(one({ traits: [["harsh"], []] })).toBe(RELATION.harsh);
     expect(one({ overlord: true })).toBe(RELATION.overlord);
+    expect(one({ faiths: [2, 2] })).toBe(RELATION.sameFaith);
+    expect(one({ faiths: [2, 3] })).toBe(RELATION.otherFaith);
+    expect(one({ faiths: [2, 3], proselytizing: true })).toBe(RELATION.zealousFaith);
+    expect(one({ faiths: [2, -1], proselytizing: true })).toBe(0);
 
     // On the run's world, a relation is the sum of its drivers.
     const state = stateAt(h, 600);

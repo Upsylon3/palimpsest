@@ -1,4 +1,7 @@
+import { createSpatialIndex } from "../geometry/spatial-index";
+import { openSeaKm, shipFactor } from "./innovations";
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest } from "../land/land";
 import { IndexedMinHeap } from "../util/min-heap";
@@ -43,6 +46,13 @@ export const PATH = {
   sea: 0.5,
   seaKm: 400,
   seafaring: 0.3,
+  /**
+   * Open-sea legs: between ports at most `openKm` apart in a straight line over water, each
+   * province keeping its `openLegs` nearest; usable within `openSeaKm` of a sailing owner's
+   * innovations (the compass, the astrolabe).
+   */
+  openKm: 3000,
+  openLegs: 6,
   /** Crossing into another realm's land (or out of it). */
   border: 1.2,
   /** No market trades with one farther than this. */
@@ -143,8 +153,8 @@ const graphCache = new WeakMap<object, TradeGraph>();
 
 /**
  * The trade graph of a world, worked out once: a leg for each land border (a river leg when a
- * river cell of one province drains into a river cell of the other) and one for each sea link at
- * most 400 km long.
+ * river cell of one province drains into a river cell of the other), one for each sea link at
+ * most 400 km long, and the open-sea legs (`openSeaLegs`), longer than 400 km.
  */
 export function tradeGraph(world: Pick<World, "geography" | "provinces">): TradeGraph {
   const cached = graphCache.get(world.provinces);
@@ -195,9 +205,114 @@ export function tradeGraph(world: Pick<World, "geography" | "provinces">): Trade
       }
     }
   }
+  legs.push(...openSeaLegs(world));
   const out = graphOf(n, legs, terrain);
   graphCache.set(world.provinces, out);
   return out;
+}
+
+/**
+ * The open-sea legs of a world. Each coastal province has a port, the cell of it on the sea
+ * nearest its centroid. Two ports more than `seaKm` and at most `openKm` apart are joined when
+ * the straight line between them runs over water (checked one cell spacing at a time, past the
+ * first and last), unless the two provinces share a border or a sea link; each province keeps its
+ * `openLegs` nearest such legs, and a leg kept by either end stays. Its km is the straight line.
+ */
+export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[] {
+  const pm = world.provinces;
+  const g = world.geography;
+  const m = g.mesh;
+  const n = pm.provinces.length;
+  const step = Math.sqrt((m.width * m.height) / Math.max(1, m.cellCount));
+  const index = createSpatialIndex(m.x, m.y, m.width, m.height, step);
+  const port = new Int32Array(n).fill(-1);
+  for (let p = 0; p < n; p++) {
+    const cells = pm.provinces[p]!.cells;
+    if (!pm.provinces[p]!.coastal || cells.length === 0) continue;
+    let cx = 0;
+    let cy = 0;
+    for (const c of cells) {
+      cx += m.x[c]!;
+      cy += m.y[c]!;
+    }
+    cx /= cells.length;
+    cy /= cells.length;
+    let best = Infinity;
+    for (const c of cells) {
+      if (!touchesSea(world, c)) continue;
+      const dx = m.x[c]! - cx;
+      const dy = m.y[c]! - cy;
+      const d = dx * dx + dy * dy;
+      if (d < best) {
+        best = d;
+        port[p] = c;
+      }
+    }
+  }
+  const linked = new Set<number>();
+  for (let p = 0; p < n; p++) {
+    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
+      linked.add(p * n + pm.adjacency[i]!);
+    }
+    for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
+      linked.add(p * n + pm.seaLinks[i]!);
+    }
+  }
+  const ports = [...port.keys()].filter((p) => port[p]! >= 0);
+  const overWater = new Map<number, boolean>();
+  const clear = (a: number, b: number, km: number): boolean => {
+    const key = Math.min(a, b) * n + Math.max(a, b);
+    const known = overWater.get(key);
+    if (known !== undefined) return known;
+    const ax = m.x[port[a]!]!;
+    const ay = m.y[port[a]!]!;
+    const bx = m.x[port[b]!]!;
+    const by = m.y[port[b]!]!;
+    let ok = true;
+    for (let t = step * 1.5; t < km - step * 1.5; t += step) {
+      const c = index.nearest(ax + ((bx - ax) * t) / km, ay + ((by - ay) * t) / km);
+      if (c < 0 || g.isLand[c] === 1) {
+        ok = false;
+        break;
+      }
+    }
+    overWater.set(key, ok);
+    return ok;
+  };
+  const kept = new Map<number, Leg>();
+  for (const a of ports) {
+    const near: { b: number; km: number }[] = [];
+    for (const b of ports) {
+      if (b === a || linked.has(a * n + b)) continue;
+      const dx = m.x[port[b]!]! - m.x[port[a]!]!;
+      const dy = m.y[port[b]!]! - m.y[port[a]!]!;
+      const km = Math.sqrt(dx * dx + dy * dy);
+      if (km > PATH.seaKm && km <= PATH.openKm) near.push({ b, km });
+    }
+    near.sort((x, y) => x.km - y.km || x.b - y.b);
+    let count = 0;
+    for (const { b, km } of near) {
+      if (count >= PATH.openLegs) break;
+      if (!clear(a, b, km)) continue;
+      count++;
+      const key = Math.min(a, b) * n + Math.max(a, b);
+      if (!kept.has(key)) {
+        kept.set(key, { from: Math.min(a, b), to: Math.max(a, b), km, mode: MODE.sea });
+      }
+    }
+  }
+  return [...kept.entries()].sort((x, y) => x[0] - y[0]).map(([, leg]) => leg);
+}
+
+/** True when cell `c` has a sea neighbour (water below sea level). */
+function touchesSea(world: Pick<World, "geography">, c: number): boolean {
+  const g = world.geography;
+  const m = g.mesh;
+  for (let k = m.neighborStart[c]!; k < m.neighborStart[c + 1]!; k++) {
+    const nb = m.neighborList[k]!;
+    if (g.isLand[nb] !== 1 && g.elevation[nb]! < 0) return true;
+  }
+  return false;
 }
 
 /** What a path's cost depends on besides the land: who owns it, who sails, who is at war. */
@@ -207,6 +322,10 @@ export interface TradeLaws {
   /** Whether the people of realm `realm` sails (never for -1). */
   sails(realm: number): boolean;
   atWar(a: number, b: number): boolean;
+  /** The realm's sea cost factor from its ships (`shipFactor`), 1 when not given. */
+  shipFactor?(realm: number): number;
+  /** How far the realm's ships cross the open sea (`openSeaKm`), 0 when not given. */
+  openSeaKm?(realm: number): number;
 }
 
 /** The laws of trade now: owners, the realms whose people has seafaring of 0.3 or more, the wars on. */
@@ -222,19 +341,22 @@ export function lawsOf(ctx: SimContext): TradeLaws {
   }
   const sails = new Uint8Array(R);
   for (let r = 0; r < R; r++) {
-    const people = ctx.society.peoples[h.realms[r]!.people]!;
-    sails[r] = people.culture.seafaring >= PATH.seafaring ? 1 : 0;
+    sails[r] = cultureNow(ctx, h.realms[r]!.people).seafaring >= PATH.seafaring ? 1 : 0;
   }
+  const known = state.realmInnovations;
   return {
     owner: state.provinceOwner,
     sails: (realm) => realm >= 0 && sails[realm] === 1,
     atWar: (a, b) => wars.has(a * R + b),
+    shipFactor: (realm) => shipFactor(known[realm] ?? 0),
+    openSeaKm: (realm) => openSeaKm(known[realm] ?? 0),
   };
 }
 
 /**
  * The cost of leg `leg`: its km times 1.0 x the mean terrain factor of its two provinces over
- * land, 0.4 along a river, 0.5 by sea (only when the owner of either end sails); +20 % when it
+ * land, 0.4 along a river, 0.5 by sea (only when the owner of either end sails, times the better
+ * `shipFactor` of the sailing owners; an open-sea leg only within their `openSeaKm`); +20 % when it
  * crosses a realm's border; impassable (Infinity) between two realms at war, or by sea with no
  * sailors.
  */
@@ -248,8 +370,20 @@ export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const mode = g.mode[leg]!;
   let perKm: number;
   if (mode === MODE.sea) {
-    if (!laws.sails(oa) && !laws.sails(ob)) return Infinity;
-    perKm = PATH.sea;
+    // The ships of a sailing owner of either end: the better of the two.
+    const sa = laws.sails(oa);
+    const sb = laws.sails(ob);
+    if (!sa && !sb) return Infinity;
+    if (g.km[leg]! > PATH.seaKm) {
+      const reach = Math.max(
+        sa ? (laws.openSeaKm?.(oa) ?? 0) : 0,
+        sb ? (laws.openSeaKm?.(ob) ?? 0) : 0,
+      );
+      if (g.km[leg]! > reach) return Infinity;
+    }
+    perKm =
+      PATH.sea *
+      Math.min(sa ? (laws.shipFactor?.(oa) ?? 1) : 1, sb ? (laws.shipFactor?.(ob) ?? 1) : 1);
   } else if (mode === MODE.river) perKm = PATH.river;
   else perKm = (PATH.land * (g.terrain[a]! + g.terrain[b]!)) / 2;
   const cost = perKm * g.km[leg]!;
@@ -895,6 +1029,14 @@ function logRoute(
   });
 }
 
+/** Per run, each realm's income in the last year of wealth (`stepWealth`). */
+const incomes = new WeakMap<object, Float64Array>();
+
+/** Realm `r`'s income in the last year of wealth, 0 before any (or for a realm with none). */
+export function incomeOf(state: object, r: number): number {
+  return incomes.get(state)?.[r] ?? 0;
+}
+
 /**
  * One year of realm wealth: each living realm earns 0.02 per person and 0.1 per unit of the
  * volume of each open route through its provinces (its income), and spends 0.05 per levy when at
@@ -933,6 +1075,7 @@ function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
     net[r] = income[r]!;
     if (atWar[r] === 1) net[r]! -= WEALTH.perLevyAtWar * LEVY_SHARE * pop[r]!;
   }
+  incomes.set(state, income);
   const pay = (from: number, to: number, share: number): void => {
     if (state.realmAlive[from] !== 1 || state.realmAlive[to] !== 1) return;
     const amount = share * income[from]!;

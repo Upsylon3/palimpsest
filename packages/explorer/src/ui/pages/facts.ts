@@ -4,6 +4,7 @@ import {
   describeEvent,
   displayName,
   glossLine,
+  settlementNameAt,
   spell,
   CONCEPTS,
   type EntityKind,
@@ -53,8 +54,11 @@ const NO_NAME_NOUN: Partial<Record<EntityKind, string>> = {
   river: "river",
 };
 
-/** The name record id of an entity of a kind that has one, else -1. */
-function nameIdOf(world: World, ref: EntityRef): number {
+/**
+ * The name record id of an entity of a kind that has one, else -1: for a settlement, the name it
+ * went by in `year` (its founding name without one).
+ */
+function nameIdOf(world: World, ref: EntityRef, year = -1): number {
   const s = world.society;
   const f = s.features;
   switch (ref.kind) {
@@ -71,7 +75,9 @@ function nameIdOf(world: World, ref: EntityRef): number {
     case "realm":
       return s.history.realms[ref.id]?.nameId ?? -1;
     case "settlement":
-      return s.history.settlements[ref.id]?.nameId ?? -1;
+      return year < 0
+        ? (s.history.settlements[ref.id]?.nameId ?? -1)
+        : settlementNameAt(s.history, ref.id, year);
     case "people":
       return s.peoples[ref.id]?.nameId ?? -1;
     case "language":
@@ -82,8 +88,8 @@ function nameIdOf(world: World, ref: EntityRef): number {
 }
 
 /** The year the name of an entity was coined, or null when it has none. */
-function coinedYearOf(world: World, ref: EntityRef): number | null {
-  const id = nameIdOf(world, ref);
+function coinedYearOf(world: World, ref: EntityRef, year = -1): number | null {
+  const id = nameIdOf(world, ref, year);
   const record = id >= 0 ? world.society.names[id] : undefined;
   return record === undefined ? null : record.coinedYear;
 }
@@ -126,9 +132,9 @@ function plainTitle(world: World, ref: EntityRef, year: number): string {
 
 /** The meaning of an entity's name (`'white ford' in Old Tessic`) once it is named, else null. */
 export function nameLine(world: World, ref: EntityRef, year: number): string | null {
-  const coined = coinedYearOf(world, ref);
+  const coined = coinedYearOf(world, ref, year);
   if (coined === null || coined > year) return null;
-  return glossLine(world, nameIdOf(world, ref), year);
+  return glossLine(world, nameIdOf(world, ref, year), year);
 }
 
 /** A link to an entity, named as `titleOf` names it in `year`. */
@@ -394,6 +400,17 @@ function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life)
       label: "Role",
       value: [`Ruins of a ${(ROLE_NAMES[s.settlementRole[ref.id]!] ?? "Village").toLowerCase()}`],
     });
+  }
+  // The names it went by before the one it has in `year`, each until the year it was dropped.
+  const before = x.names.filter((_, i) => i + 1 < x.names.length && x.names[i + 1]!.year <= year);
+  if (before.length > 0) {
+    const text = before
+      .map(
+        (n, i) =>
+          `${world.society.names[n.nameId]?.text ?? "?"} (until Year ${x.names[i + 1]!.year})`,
+      )
+      .join(", ");
+    facts.push({ label: "Formerly", value: [text] });
   }
   facts.push(
     { label: "Province", value: [link(world, "province", x.province, year)] },

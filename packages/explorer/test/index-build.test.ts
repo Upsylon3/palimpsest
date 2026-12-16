@@ -90,12 +90,15 @@ describe("buildWorldIndex names", () => {
       const k = INDEX_KINDS[index.names.kind[nameId]!]!;
       return { kind: k, id: index.names.id[nameId]!, nameId };
     };
-    const nameOf = (kind: string, id: number): number | undefined => {
+    const nameOf = (kind: string, id: number, nameId: number): number | undefined => {
       switch (kind) {
         case "realm":
           return h.realms[id]?.nameId;
         case "settlement":
-          return h.settlements[id]?.nameId;
+          // Any name it went by: a former name finds it too.
+          return h.settlements[id]?.names.some((n) => n.nameId === nameId) === true
+            ? nameId
+            : h.settlements[id]?.nameId;
         case "people":
           return s.peoples[id]?.nameId;
         case "language":
@@ -119,7 +122,7 @@ describe("buildWorldIndex names", () => {
       const { kind, id } = holder(nameId);
       if (id < 0) return;
       kinds.add(kind);
-      expect(nameOf(kind, id), `name ${nameId}`).toBe(nameId);
+      expect(nameOf(kind, id, nameId), `name ${nameId}`).toBe(nameId);
     });
     // Every entity that has a name is reachable from it.
     const named = (ids: ArrayLike<number>): number => Array.from(ids).filter((n) => n >= 0).length;
@@ -128,7 +131,9 @@ describe("buildWorldIndex names", () => {
         (k, i) => INDEX_KINDS[k] === kind && index.names.id[i]! >= 0,
       ).length;
     expect(entries("realm")).toBe(named(h.realms.map((r) => r.nameId)));
-    expect(entries("settlement")).toBe(named(h.settlements.map((x) => x.nameId)));
+    expect(entries("settlement")).toBe(
+      named(h.settlements.flatMap((x) => x.names.map((n) => n.nameId))),
+    );
     expect(entries("people")).toBe(named(s.peoples.map((p) => p.nameId)));
     expect(entries("language")).toBe(named(s.languages.map((l) => l.nameId)));
     expect(entries("province")).toBe(named(s.features.province));
@@ -137,10 +142,11 @@ describe("buildWorldIndex names", () => {
     }
   });
 
-  it("gives every name a kind that is in the table, but a given or dynasty name, which names no entity", () => {
+  it("gives every name a kind that is in the table, but a given, dynasty, religion, landmark or range name, which names no entity yet", () => {
+    const pageless = new Set(["given", "dynasty", "religion", "landmark", "range"]);
     index.names.kind.forEach((k, i) => {
       const kind = world.society.names[i]!.kind;
-      const none = kind === "given" || kind === "dynasty";
+      const none = pageless.has(kind);
       expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(none);
     });
   });

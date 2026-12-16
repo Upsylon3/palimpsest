@@ -16,6 +16,7 @@ import type {
   Effect,
   EventType,
   HistoryEvent,
+  Landmark,
   Realm,
   Settlement,
   War,
@@ -74,6 +75,23 @@ const EVENT_TYPES: Record<EventType, true> = {
   "vassal-freed": true,
   "treaty-signed": true,
   "treaty-ended": true,
+  "religion-founded": true,
+  "religion-schism": true,
+  "realm-converted": true,
+  "province-converted": true,
+  "epidemic-began": true,
+  "epidemic-reached": true,
+  "epidemic-ended": true,
+  "culture-shifted": true,
+  "province-assimilated": true,
+  "settlement-renamed": true,
+  "innovation-appeared": true,
+  "innovation-adopted": true,
+  "landmark-begun": true,
+  "landmark-built": true,
+  "landmark-damaged": true,
+  "landmark-rebuilt": true,
+  "landmark-ruined": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -115,6 +133,29 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   tribute: true,
   debt: true,
   "succession-claim": true,
+  "plague-years": true,
+  "famine-years": true,
+  conquest: true,
+  mission: true,
+  "ruler-faith": true,
+  "distance-from-holy-site": true,
+  "faith-majority": true,
+  "trade-route": true,
+  crowding: true,
+  "long-rule": true,
+  coast: true,
+  "wars-fought": true,
+  contact: true,
+  "suitable-land": true,
+  "holy-site": true,
+  "border-threat": true,
+  prestige: true,
+  "river-crossing": true,
+  "port-traffic": true,
+  "great-reign": true,
+  "remote-piety": true,
+  sacked: true,
+  neglect: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -194,6 +235,14 @@ function fixture(base: World): {
     founded: 21,
     abandoned: -1,
     people: 0,
+    // Settlement 1 is renamed in 412 (a calque, below).
+    names:
+      id === 1
+        ? [
+            { year: 21, nameId: name(6) },
+            { year: 412, nameId: name(9) },
+          ]
+        : [{ year: 21, nameId: name(5) }],
   }));
   const wars: War[] = [
     {
@@ -659,6 +708,163 @@ function fixture(base: World): {
     subjects: [treaty],
   });
 
+  // Religions: the base world's first folk faith (0), and character 0 as a prophet.
+  const faith = { kind: "religion" as const, id: 0 };
+  add(392, "religion-founded", {
+    province: p1,
+    peoples: [0],
+    settlements: [0],
+    causes: [
+      cond("famine-years", { province: p1, people: 0, value: 4 }),
+      cond("plague-years", { province: p1, people: 0, value: 0 }),
+      cond("conquest", { province: p1, realm: 0, people: 0, value: 2 }),
+    ],
+    effects: [{ kind: "province-religion", province: p1, religion: 0 }],
+    subjects: [faith, { kind: "character", id: 0 }],
+  });
+  add(394, "religion-schism", {
+    province: p2,
+    realms: [1],
+    causes: [cond("distance-from-holy-site", { province: p2, realm: 1, people: 1, value: 1450 })],
+    subjects: [faith, faith],
+  });
+  add(396, "realm-converted", {
+    province: p1,
+    realms: [0],
+    causes: [
+      cond("faith-majority", { province: p1, realm: 0, people: 0, value: 62 }),
+      cond("ruler-faith", { province: p1, realm: 0, people: 0, value: 0 }),
+    ],
+    effects: [{ kind: "realm-religion", realm: 0, religion: 0 }],
+    subjects: [faith],
+  });
+  add(398, "province-converted", {
+    province: p2,
+    peoples: [1],
+    causes: [cond("mission", { province: p2, realm: 1, people: 1, value: 40 })],
+    effects: [{ kind: "province-religion", province: p2, religion: 0 }],
+    subjects: [faith],
+  });
+
+  // An epidemic of the fixture's own (0), from settlement 0 across both realms.
+  const plague = { kind: "epidemic" as const, id: 0 };
+  const epidemics = [
+    {
+      id: 0,
+      kind: "great" as const,
+      origin: 0,
+      began: 400,
+      ended: 404,
+      deaths: 123_456,
+      population: 2_000_000,
+      realms: [0, 1],
+      provinces: [p1, p2],
+      infected: [400, 401],
+    },
+  ];
+  add(400, "epidemic-began", {
+    province: p1,
+    settlements: [0],
+    causes: [
+      cond("crowding", { province: p1, realm: 0, people: 0, value: 23_456 }),
+      cond("trade-route", { province: p1, realm: 0, people: 0, value: 12 }),
+    ],
+    effects: [{ kind: "epidemic-active", epidemic: 0, active: true }],
+    subjects: [plague],
+  });
+  add(401, "epidemic-reached", {
+    province: p2,
+    realms: [1],
+    causes: [cond("trade-route", { province: p2, realm: 1, people: 1, value: 7 })],
+    subjects: [plague],
+  });
+  add(404, "epidemic-ended", {
+    settlements: [0],
+    effects: [{ kind: "epidemic-active", epidemic: 0, active: false }],
+    subjects: [plague],
+  });
+  add(410, "culture-shifted", {
+    province: p1,
+    peoples: [0],
+    causes: [cond("coast", { province: p1, people: 0, value: 80 })],
+    effects: [{ kind: "culture", people: 0, trait: "seafaring", value: 0.75 }],
+  });
+  add(411, "province-assimilated", {
+    province: p2,
+    realms: [0],
+    peoples: [1, 0],
+    causes: [cond("long-rule", { province: p2, realm: 0, people: 1, value: 60 })],
+    effects: [{ kind: "people", province: p2, people: 0 }],
+  });
+  add(412, "settlement-renamed", {
+    province: p1,
+    settlements: [1],
+    peoples: [1],
+    causes: [cond("long-rule", { province: p1, people: 1, value: 120 })],
+    effects: [{ kind: "settlement-name", settlement: 1, name: name(9) }],
+  });
+  add(420, "innovation-appeared", {
+    province: p1,
+    realms: [0],
+    causes: [cond("suitable-land", { province: p1, realm: 0, value: 0 })],
+    effects: [{ kind: "innovation", realm: 0, innovation: 0 }],
+  });
+  add(421, "innovation-adopted", {
+    province: p2,
+    realms: [1],
+    causes: [cond("contact", { province: p2, realm: 0, value: 0 })],
+    effects: [{ kind: "innovation", realm: 1, innovation: 0 }],
+  });
+  // A temple at settlement 0: begun, finished, sacked, mended, then left to ruin.
+  const landmarks: Landmark[] = [
+    {
+      id: 0,
+      kind: "temple",
+      nameId: name(10),
+      province: p1,
+      cell: -1,
+      settlement: 0,
+      builder: 0,
+      builderCharacter: 0,
+      religion: 0,
+      begun: 422,
+      built: 423,
+      ruined: 426,
+    },
+  ];
+  const temple = {
+    subjects: [{ kind: "landmark" as const, id: 0 }],
+    province: p1,
+    settlements: [0],
+  };
+  add(422, "landmark-begun", {
+    ...temple,
+    realms: [0],
+    causes: [cond("holy-site", { province: p1, realm: 0, value: 0 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 1 }],
+  });
+  add(423, "landmark-built", {
+    ...temple,
+    realms: [0],
+    effects: [{ kind: "landmark", landmark: 0, state: 2 }],
+  });
+  add(424, "landmark-damaged", {
+    ...temple,
+    realms: [1],
+    causes: [cond("sacked", { province: p1, realm: 1, value: 0 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 3 }],
+  });
+  add(425, "landmark-rebuilt", {
+    ...temple,
+    realms: [0],
+    effects: [{ kind: "landmark", landmark: 0, state: 2 }],
+  });
+  add(426, "landmark-ruined", {
+    ...temple,
+    causes: [cond("neglect", { province: p1, realm: -1, value: 100 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 4 }],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
   const history = {
@@ -670,6 +876,9 @@ function fixture(base: World): {
     characters,
     dynasties,
     routes,
+    epidemics,
+    innovations: base.society.history.innovations,
+    landmarks,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }

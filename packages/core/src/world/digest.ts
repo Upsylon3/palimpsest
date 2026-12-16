@@ -94,6 +94,7 @@ function feedSociety(h: Hasher, so: Society): void {
 
   const f = so.features;
   h.update(f.landmass).update(f.waterBody).update(f.river).update(f.lake).update(f.province);
+  h.update(f.range);
 
   const hi = so.history;
   h.update(hi.years);
@@ -115,11 +116,16 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmRuler).update(s.realmRegent).update(s.realmLaw);
     h.update(s.realmWealth).update(s.routeActive);
     h.update(s.realmOverlord).update(s.treatyActive);
+    h.update(s.provinceReligion).update(s.realmReligion).update(s.epidemicActive);
+    h.update(s.peopleCulture).update(s.settlementName).update(s.realmInnovations);
+    h.update(s.landmarkState);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
     h.update(x.id).update(x.nameId).update(x.province).update(x.cell);
     h.update(x.founded).update(x.abandoned).update(x.people);
+    h.update(x.names.length);
+    for (const n of x.names) h.update(n.year).update(n.nameId);
   }
   h.update(hi.realms.length);
   for (const r of hi.realms) {
@@ -162,6 +168,30 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(t.id).update(t.kind).update(t.year).update(t.ended).update(ints(t.parties));
     h.update(t.war).update(ints(t.provinces)).update(t.tribute);
   }
+  h.update(hi.religions.length);
+  for (const r of hi.religions) {
+    h.update(r.id).update(r.nameId).update(r.people).update(r.origin).update(r.parent);
+    h.update(r.founder).update(r.founded).update(r.ended).update(r.aspects.join(" "));
+    h.update(r.proselytizing ? 1 : 0).update(ints(r.holySites));
+  }
+  h.update(hi.epidemics.length);
+  for (const e of hi.epidemics) {
+    h.update(e.id).update(e.kind).update(e.origin).update(e.began).update(e.ended);
+    h.update(e.deaths)
+      .update(e.population)
+      .update(ints(e.realms))
+      .update(ints(e.provinces))
+      .update(ints(e.infected));
+  }
+  h.update(hi.innovations.length);
+  for (const r of hi.innovations)
+    h.update(r.innovation).update(r.year).update(r.realm).update(r.province);
+  h.update(hi.landmarks.length);
+  for (const l of hi.landmarks) {
+    h.update(l.id).update(l.kind).update(l.nameId).update(l.province).update(l.cell);
+    h.update(l.settlement).update(l.builder).update(l.builderCharacter).update(l.religion);
+    h.update(l.begun).update(l.built).update(l.ruined);
+  }
 }
 
 /**
@@ -203,7 +233,7 @@ export function geographyDigest(world: World): string {
  *       founded, ended, and the culture's subsistence, seafaring, martial and mercantile;
  *     - names: the count, then per record id, text, gloss, languageId, the number of concepts and
  *       each concept, kind, coinedYear, coinedBy;
- *     - feature names: landmass, waterBody, river, lake, province;
+ *     - feature names: landmass, waterBody, river, lake, province, range;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
  *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
  *       the effects each as canonical JSON, notable (0 or 1), the subjects as canonical JSON,
@@ -211,8 +241,11 @@ export function geographyDigest(world: World): string {
  *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
- *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive;
- *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
+ *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
+ *       realmReligion, epidemicActive, peopleCulture, settlementName, realmInnovations,
+ *       landmarkState;
+ *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people,
+ *       and the count of its names, then the year and nameId of each;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
  *       array, outcome, goalKind, attackerAllies and defenderAllies as Int32 arrays, claimant;
@@ -224,7 +257,13 @@ export function geographyDigest(world: World): string {
  *     - marriages: the count, then id, husband, wife, year, ended, treaty;
  *     - routes: the count, then id, from, to, mode, provinces, goods, opened, closed, volume;
  *     - treaties: the count, then id, kind, year, ended, parties and provinces as Int32 arrays,
- *       war, tribute.
+ *       war, tribute;
+ *     - religions: the count, then id, nameId, people, origin, parent, founder, founded, ended,
+ *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array;
+ *     - epidemics: the count, then id, kind, origin, began, ended, deaths, population, and realms,
+ *       provinces and infected as Int32 arrays;
+ *     - innovations: the count, then innovation, year, realm and province of each;
+ *     - landmarks: the count, then every field in declaration order.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

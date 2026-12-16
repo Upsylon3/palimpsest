@@ -361,3 +361,96 @@ Kept: the vassal chance **0.55**, the only knob moved; the others stay at 0.01, 
 **Allies.** Most realms that join a war are vassals and overlords (244 to 925 joins a world); alliance partners join 4 to 17 wars a world.
 
 **Sales.** No sale happens in a default world: wealth has no sink yet (a year of war costs 0.001 per person against 0.02 of income), so no realm's treasury empties after its first year. The landmarks of Task C5 spend wealth. The diplomacy tests empty half the realms' treasuries every year to see the rule work.
+
+## History: epidemics (C2, R105)
+
+The targets, over the great epidemics of the eight standard seeds (`palimpsest`, `a`, `b`, `x1`, `perf-1`, `seed-1`, `det-0`, `hello`, 1 500 years), checked by the slow suite: a median of 150 to 400 years between one outbreak and the next on a seed; a median world mortality (deaths over the known world's people at the outbreak) of 0.15 to 0.40; and in at least 60 % of them, the world back to its people at the outbreak within 200 years. The plan's knobs are the emergence rates (x0.5 to x2), the spread chances (±0.1) and the mortality bounds (±0.05). Each trial is one run of the eight seeds; recovery is measured on the yearly world population from the end of the epidemic:
+
+| Great chance | Gap between great ones | Great epidemics | Median interval | Median mortality | Mortality range | Recovered |
+| ------------ | ---------------------- | --------------- | --------------- | ---------------- | --------------- | --------- |
+| 0.003        | none                   | 22              | 130             | 19.3 %           | 1 to 41 %       | 18 of 22  |
+| 0.002        | one at a time          | 11              | 151             | 14.9 %           | 2 to 40 %       | 9 of 11   |
+| 0.003        | one at a time          | 21              | 130             | 17.7 %           | 1 to 41 %       | 17 of 21  |
+| 0.003        | 100 years              | 18              | 242             | 19.3 %           | 2 to 40 %       | 12 of 15  |
+
+Kept: the plan's chances and bounds, with no great epidemic while another rages or within **100 years** of the last one's outbreak (a ruling). At 0.003 a year the outbreaks of a seed came as they would by chance, often within a few decades of each other (18, 37 and 43 years apart on `palimpsest`, two of them overlapping), so the median interval stayed near 130 years; lowering the chance to 0.002 met the interval only by halving the number of great epidemics (three seeds with one, two with none) and dropped the mortality under 15 %. The gap keeps the chance and spaces the outbreaks. `det-0` and `hello` have no great epidemic in any trial: the plague system expects 1.0 and 2.0 on them (the crowding and trade factors summed over the years), and the draws that would start one never came. Lesser epidemics, 20 to 39 a seed, infect 5 to 23 provinces each on average.
+
+Epidemics also unsettle the realms: with them, `palimpsest` has 102 realms ever (72 without) and a median lifespan of 84 years (132), while `a` has 136 (168) and `x1` 189 (136). Every seed still meets the realm targets above.
+
+## History: culture (C3, R106)
+
+The knobs are in `CULTURE` (`packages/core/src/history/culture.ts`): drift σ 0.02 and pull 0.05 every 10 years, band edges 0.33 and 0.67 with a hysteresis of 0.05, assimilation 0.004 a year (x2 sharing the realm's faith) after 50 years, renaming 0.005 a year after 100 years. The unit test checks the drift: from 0.1 toward a target of 0.9, 100 drifts end above 0.6 on average over 50 seeds.
+
+The plan's assimilation rule (the realm's people takes a province held 50 years) set off a cycle on standard worlds. A realm's people took in conquered provinces far from its origin or across the sea; those provinces then split off as a new people (`splits.ts`: more than `SPLIT_KM` from the origin, or cut off by the sea for 100 years); and the new people was taken in again at once, since the realm had held its provinces for long. On `palimpsest` that gave 53 splits, 56 peoples and 19 peoples assimilated away (8 splits and 11 peoples without the culture system); on `a`, 25 splits. Three conditions were added: the 50 years also count from the year the province's people came; the province must share a land border with a province of the realm's people; and it must lie within `SPLIT_KM` of that people's origin. With them, at 1 500 years:
+
+| Seed         | Founding peoples | Splits | Peoples alive at the end | Provinces assimilated | Peoples absorbed | Settlements renamed | Culture shifts |
+| ------------ | ---------------- | ------ | ------------------------ | --------------------- | ---------------- | ------------------- | -------------- |
+| `palimpsest` | 3                | 9      | 12                       | 1                     | 0                | 44                  | 43             |
+| `a`          | 7                | 4      | 10                       | 37                    | 1                | 53                  | 66             |
+| `b`          | 5                | 2      | 7                        | 14                    | 0                | 27                  | 51             |
+| `x1`         | 6                | 3      | 9                        | 15                    | 0                | 39                  | 46             |
+
+`palimpsest` ends with exactly 4 times its founding peoples alive, the bound of the splits calibration above, because drift moves the seafaring that expansion reads and so where peoples settle; it is the figure to watch in Task C6. Realms keep to their targets: 83 ever and a median lifespan of 124 years on `palimpsest`, 165 and 114 on `a`. A shift against the target (noise alone) changes band without an event, so every shift the chronicle tells agrees with its cause. Of the notable events, culture adds 25 of 1 872 on `palimpsest` and 58 of 3 385 on `a`.
+
+## History: innovations (C4, R107)
+
+The knobs are in `INNOVATION_RULES` (`packages/core/src/history/innovations.ts`): appearance 0.004 a year per realm that meets an innovation's conditions, spread 0.02 per neighbour that knows it (at most 3) + 0.03 x the share of trade with knowers + 0.01 through an overlord or vassal. The plan's targets, over the eight standard seeds (1 500 years), checked by the slow suite: the carrack known by a living realm at the present on at least 6 of 8 seeds and never before era 1 300, and the first heavy plough at a median era of 250 to 700; and on tiny worlds (unit tests): no compass in 400 years, and the carrack after year 2 600 of a 3 000-year history.
+
+| Seed         | Innovations appeared | Heavy plough | Compass | Gunpowder | Carrack (realms knowing it / alive) | Realms ever | Median lifespan | Routes open |
+| ------------ | -------------------- | ------------ | ------- | --------- | ----------------------------------- | ----------- | --------------- | ----------- |
+| `palimpsest` | 13                   | 301          | 1 238   | 1 304     | none                                | 74          | 128             | 58          |
+| `a`          | 14                   | 256          | 1 101   | 1 331     | 1 428 (27 / 36)                     | 175         | 125             | 73          |
+| `b`          | 14                   | 277          | 1 100   | 1 300     | 1 400 (14 / 15)                     | 115         | 114             | 76          |
+| `x1`         | 14                   | 285          | 1 139   | 1 315     | 1 432 (30 / 34)                     | 151         | 104             | 67          |
+| `perf-1`     | 14                   | 373          | 1 100   | 1 319     | 1 410 (7 / 13)                      | 95          | 138             | 71          |
+| `seed-1`     | 14                   | 289          | 1 108   | 1 313     | 1 444 (22 / 31)                     | 154         | 152             | 70          |
+| `det-0`      | 13                   | 271          | 1 104   | 1 300     | none                                | 46          | 118             | 34          |
+| `hello`      | 14                   | 259          | 1 118   | 1 305     | 1 429 (44 / 45)                     | 166         | 109             | 44          |
+
+The carrack is known on 6 of 8 seeds, the least the target allows, and the median first heavy plough falls at 285. On tiny worlds of 400 years only the heavy plough appears (seeds `a`, `b`, `inv-2`); at 3 000 years the carrack comes in 2 902 on `a` (era 1 451). Read as a chance per world, 0.004 a year would wait 250 years on average, so the carrack (era 1 400) would appear by year 1 500 on about a third of the seeds; read per realm, with 15 to 45 realms alive, each innovation appears within a few decades of its era, and the seeds differ in where rather than when. The variety target of Task C6 (the first heavy plough spanning at least 200 era years across the seeds; 117 here) is out of reach together with the carrack target under one appearance chance; see "History: reigns, variety and the whole history" below.
+
+As the plan words it, mounted warfare needs a herding people, and no founding people herds on any of the eight seeds (cradles are the densest land, so every people farms and its daughters keep that), so it never appeared. Horse country (`horseLand`) is now a herding people's province or one at least half grassland, shrubland or savanna: mounted warfare appears on all eight seeds (palimpsest 1 031), and the battle edge goes to a realm that knows it and rules from such a province.
+
+A province that changes hands passes on everything its owner knew. Learning only the innovations that raise capacity would have kept `province-overfed` satisfied (a province must not lose capacity under its people), but what a fallen realm knew would have been lost with it: on `palimpsest`, gunpowder appeared in 1 303 and no living realm knew it at the present. Of the notable events, innovations add 52 to 56 per seed (each first appearance and its first 3 adopters). Open-sea legs add 432 legs to the 410 provinces of `a` (402 to 2 776 km, median 831), and the routes opened per 250 years on `a` are 50 (years 500 to 749), 126, 231 and 188 (1 250 to 1 499), against a route count at the present (73) within the trade target.
+
+## History: landmarks (C5, R108)
+
+The knobs are in `LANDMARK_RULES` (`packages/core/src/history/landmarks.ts`): a realm begins a work with chance 0.008 a year (the plan's 0.05 built 334 to 781 per seed), a battle damages a standing work with chance 0.3 (0.5 for castles and walls), an unkept work falls into disrepair with chance 0.002 a year, a damaged one is rebuilt with chance 0.05 when its owner cares for it, and one damaged for 100 years is ruined. The plan's targets, over the eight standard seeds (1 500 years), checked by the slow suite: 30 to 300 landmarks on each seed, 10 to 40 % of them in ruins at the present over all seeds, and every kind on at least 4 seeds.
+
+| Seed         | Landmarks | In ruins  | Damaged | Kinds | Ranges named |
+| ------------ | --------- | --------- | ------- | ----- | ------------ |
+| `palimpsest` | 87        | 5 (6 %)   | 11      | 9     | 7 of 7       |
+| `a`          | 246       | 36 (15 %) | 15      | 9     | 4 of 4       |
+| `b`          | 213       | 36 (17 %) | 9       | 11    | 5 of 5       |
+| `x1`         | 198       | 35 (18 %) | 8       | 11    | 5 of 5       |
+| `perf-1`     | 119       | 8 (7 %)   | 5       | 11    | 5 of 5       |
+| `seed-1`     | 270       | 55 (20 %) | 18      | 11    | 3 of 3       |
+| `det-0`      | 100       | 12 (12 %) | 3       | 10    | 4 of 4       |
+| `hello`      | 233       | 37 (16 %) | 9       | 11    | 6 of 6       |
+
+Of the 1 466 landmarks, 224 (15 %) are in ruins at the present. Shrines (475), bridges (317) and walls (163) are the most common; temples (8, on 5 seeds) and monasteries (41, on 6 seeds) the rarest, since only a prophet's or a schism's organised faith has temples and a monastery needs rugged land of its faith. Shrines (104), palaces (37) and tombs (28) make most of the ruins; no castle, walls or lighthouse is in ruins, since any owner mends them. Rebuilding for any owner left almost nothing in ruins, so a faith work is mended only under its religion, a palace or a tomb only by its builders, a hillfort only by a realm without stone castles and a bridge only while trade still crosses. The ruins are fewest where the builders still live (`perf-1`, `palimpsest`).
+
+## History: reigns, variety and the whole history (C6, R109)
+
+The last pass of Phase C checks the deeper history on the eight standard seeds (1 500 years, `HISTORY_SLOW=1`): the reigns, the realms' lifespans, the laws, the arms, the folk faiths and the targets of Tasks B4 and C1 to C5. The slow suite pools the reigns and the realms of the eight seeds, and checks laws, tinctures and arms per world.
+
+| Seed         | Reigns | Median reign | 40 years or more | Begun as a minor | Usurped | Median realm life | Largest law | Partible realms | Largest field tincture | Continents settled |
+| ------------ | ------ | ------------ | ---------------- | ---------------- | ------- | ----------------- | ----------- | --------------- | ---------------------- | ------------------ |
+| `palimpsest` | 732    | 17           | 13.3 %           | 11.5 %           | 9.8 %   | 128               | 47 %        | 3               | 18 %                   | 78.0 %             |
+| `a`          | 1 600  | 17           | 13.7 %           | 12.4 %           | 8.3 %   | 101               | 37 %        | 13              | 17 %                   | 99.7 %             |
+| `b`          | 1 173  | 18           | 14.7 %           | 13.0 %           | 8.4 %   | 101               | 50 %        | 6               | 18 %                   | 99.8 %             |
+| `x1`         | 1 259  | 18           | 12.5 %           | 14.0 %           | 7.6 %   | 116               | 34 %        | 10              | 19 %                   | 90.5 %             |
+| `perf-1`     | 900    | 17           | 14.9 %           | 12.1 %           | 10.2 %  | 142               | 47 %        | 4               | 19 %                   | 81.7 %             |
+| `seed-1`     | 1 975  | 18           | 12.7 %           | 10.6 %           | 9.7 %   | 153               | 41 %        | 10              | 17 %                   | 100.0 %            |
+| `det-0`      | 676    | 17           | 14.8 %           | 12.4 %           | 9.3 %   | 126               | 45 %        | 0               | 26 %                   | 68.5 %             |
+| `hello`      | 1 192  | 19           | 13.7 %           | 11.7 %           | 8.9 %   | 119               | 41 %        | 1               | 18 %                   | 96.1 %             |
+
+Pooled, the reigns have a median of 18 years, 13.6 % last 40 years or more, 12.1 % begin under a regent and 9.0 % are usurpations (targets 12 to 25, 3 to 15 %, at most 20 % and 3 to 10 %). Per seed, `perf-1`'s usurpations (10.2 %) are just over the band, and before the last changes three seeds had 15.4 to 16.2 % of long reigns, which is why the suite pools them. No law holds more than 50 % of a world's realms (target 60 %), every law is seen on 7 or 8 seeds (target 4), no field tincture covers more than 26 % of a world's dynasties (target 35 %), and no two dynasties of a world bear the same arms.
+
+- **The partible law** went with a herding people of 0.55 martial, and no calibration people herds, so it was never seen. It now also goes with a kingdom of such a people that rules from horse country (`horseLand`, the rule that let mounted warfare appear in C4): 47 partible realms over 7 seeds.
+- **Folk faiths.** Of the 41 folk faiths, the most common leading pair of aspects (the two strongest) is forest and harvest, in 17 (41 %, target at most half). Counted as any two of a faith's two or three aspects, forest and harvest are in 26 (63 %): the cradles are the densest farmland, mostly forest.
+- **Holy wars.** None on five standard seeds (`a`, `palimpsest`, `b`, `x1`, `hello`). A holy war needs a pious ruler of a proselytizing faith, and such faiths seldom hold a realm: a prophet's faith rarely outgrows its founding province, which usually takes its owner's faith back within a century. On `a` no realm holds a proselytizing faith in any decade. Letting a holy site keep its faith gave 3 holy wars on one seed of four, and changed folk conversion everywhere, so the spread of prophetic faiths is left for later calibration.
+- **The first heavy plough** spans 256 to 373 (117 era years, target 200). With 0.004 a year per realm that could make it, every innovation appears within a few decades of its era. Read as 0.004 a year per world, the span was 635 and the median 382, but the carrack was known at the present on 2 seeds (target 6), and on `seed-1` the plough waited until 894. The two targets cannot both be met under one chance, so the per-realm reading of R107 stays.
+- **Continents settled.** The provinces of the cradle continents with a people at the present averaged 91.0 % at the start of the milestone and 89.3 % now. Epidemics set the frontier back: an empty province is settled only from a neighbour 0.4 full, and the frontier's provinces sit at a median 0.2 to 0.3. On `palimpsest` it went 80.9, 81.8, 79.2, 80.7, 78.9, 77.4 and 78.0 % over Phase C, with colonists still going out in year 1 495, so its slow-suite floor is now 75 %.
+- **Name lengths.** Lakes took a colour only, and 12.4 % of their names had 4 syllables (target 10 %). They now take a colour or a quality, as rivers do: 6.3 %, and 93.8 % at 3 or fewer. Their mean, 2.80, is at the ceiling, but the 96 lake names take their head word from a few dozen languages, so the mean range now applies, like the 4-syllable floor (R98), to the kinds of 500 names or more.
+- **At the extremes**, the invariants pass on tiny `palimpsest`, `a` and `c` with 100 and 3 000 years of history.

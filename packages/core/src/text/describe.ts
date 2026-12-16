@@ -1,4 +1,7 @@
 import { hashString128 } from "../hash";
+import { bandAt } from "../history/culture";
+import { INNOVATIONS } from "../history/innovations";
+import type { CultureTrait } from "../history/types";
 import {
   SUCCESSION_LAWS,
   type Character,
@@ -10,7 +13,7 @@ import {
 import type { World } from "../world/types";
 import { formPhrase } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
-import { LAW_WORDS, Linker, joinList, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, joinList, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
@@ -931,6 +934,262 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " came to an end",
     ],
   ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-began": [
+    (w) => [w.epidemic(w.e.subjects[0]?.id), " broke out at ", w.settlement(0), " in ", w.place()],
+    (w) => [
+      "At ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", the first fell sick with ",
+      w.epidemic(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the epidemic; realms: the realm it reached, at the event's province.
+  "epidemic-reached": [
+    (w) => [w.epidemic(w.e.subjects[0]?.id), " reached ", w.realm(0), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " was struck by ", w.epidemic(w.e.subjects[0]?.id)],
+  ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-ended": [
+    (w) => [
+      w.epidemic(w.e.subjects[0]?.id),
+      ", which broke out at ",
+      w.settlement(0),
+      ", died out, having killed ",
+      tollOf(w),
+    ],
+    (w) => [
+      "The last of the sick recovered from ",
+      w.epidemic(w.e.subjects[0]?.id),
+      ", which had killed ",
+      tollOf(w),
+      " since it broke out at ",
+      w.settlement(0),
+    ],
+  ],
+  // Subjects: the religion, then its prophet; peoples: the prophet's; settlements: the city where it began.
+  "religion-founded": [
+    (w) => [
+      w.person(w.e.subjects[1]?.id, "a prophet"),
+      " of ",
+      w.people(0),
+      " began to preach ",
+      w.faith(w.e.subjects[0]?.id),
+      " at ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "At ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", the prophet ",
+      w.person(w.e.subjects[1]?.id, "a prophet"),
+      " of ",
+      w.people(0),
+      " founded ",
+      w.faith(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the new religion, then the one it broke from; realms: the realm that took it up.
+  "religion-schism": [
+    (w) => [
+      "At ",
+      w.place(),
+      ", ",
+      w.faith(w.e.subjects[0]?.id),
+      " broke away from ",
+      w.faith(w.e.subjects[1]?.id),
+      " and spread through ",
+      w.realm(0),
+    ],
+    (w) => [
+      w.realm(0),
+      " split from ",
+      w.faith(w.e.subjects[1]?.id),
+      " at ",
+      w.place(),
+      " to follow ",
+      w.faith(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the religion taken up.
+  "realm-converted": [
+    (w) => [w.realm(0), " took up ", w.faith(w.e.subjects[0]?.id), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " converted to ", w.faith(w.e.subjects[0]?.id)],
+  ],
+  // Realms: the realm; the effect: the innovation.
+  "innovation-appeared": [
+    (w) => [
+      innovationWords(w).phrase,
+      " was first ",
+      innovationWords(w).done,
+      " in ",
+      w.place(),
+      ", in ",
+      w.realm(0),
+    ],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.realm(0),
+      " was the first to ",
+      innovationWords(w).act,
+      " ",
+      innovationWords(w).phrase,
+    ],
+  ],
+  // Realms: the realm that adopts it (the cause names the realm it came from).
+  "innovation-adopted": [
+    (w) => ["In ", w.place(), ", ", w.realm(0), " took up ", innovationWords(w).phrase],
+    (w) => [w.realm(0), " learned ", innovationWords(w).phrase, ", in ", w.place()],
+  ],
+  // Landmarks. Subjects: the landmark, then for a tomb the ruler it honours or for a palace the
+  // ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the owner (rebuilt).
+  "landmark-begun": [
+    (w) => [w.realm(0), " began ", landmarkName(w), landmarkSite(w), inMemory(w)],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.realm(0),
+      " set to work on ",
+      landmarkName(w),
+      atTown(w),
+      inMemory(w),
+    ],
+  ],
+  "landmark-built": [
+    (w) =>
+      w.e.realms.length > 0
+        ? [w.realm(0), " finished ", landmarkName(w), landmarkSite(w)]
+        : [landmarkName(w), landmarkWas(w, "finished"), landmarkSite(w)],
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            "In ",
+            w.place(),
+            ", the builders of ",
+            w.realm(0),
+            " finished ",
+            landmarkName(w),
+            atTown(w),
+          ]
+        : ["In ", w.place(), ", the builders finished ", landmarkName(w), atTown(w)],
+  ],
+  "landmark-damaged": [
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            landmarkName(w),
+            landmarkAside(w),
+            landmarkWas(w, "damaged"),
+            " when ",
+            w.realm(0),
+            " took the province",
+          ]
+        : [landmarkName(w), landmarkAside(w), landmarkVerb(w, " fell", " fell"), " into disrepair"],
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            "In ",
+            w.place(),
+            ", ",
+            w.realm(0),
+            " damaged ",
+            landmarkName(w),
+            atTown(w),
+            " in the fighting",
+          ]
+        : [
+            "In ",
+            w.place(),
+            ", ",
+            landmarkName(w),
+            atTown(w),
+            landmarkVerb(w, " fell", " fell"),
+            " into disrepair",
+          ],
+  ],
+  "landmark-rebuilt": [
+    (w) => [w.realm(0), " rebuilt ", landmarkName(w), landmarkSite(w)],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      landmarkName(w),
+      atTown(w),
+      landmarkWas(w, "rebuilt"),
+      " by ",
+      w.realm(0),
+    ],
+  ],
+  "landmark-ruined": [
+    (w) => [landmarkName(w), landmarkAside(w), landmarkVerb(w, " lay", " lay"), " in ruins"],
+    (w) => ["In ", w.place(), ", ", landmarkName(w), atTown(w), landmarkWas(w, "left to ruin")],
+  ],
+  // Peoples: the people whose trait moved; the effect: the trait and its new value.
+  "culture-shifted": [
+    (w) => ["From ", w.place(), " to their farthest lands, ", w.people(0), shiftWords(w)],
+    (w) => ["Around ", w.place(), ", ", w.people(0), shiftWords(w)],
+  ],
+  // Peoples: the province's people, then its rulers'; realms: the realm that held it.
+  "province-assimilated": [
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.people(0),
+      " took up the ways of ",
+      w.people(1),
+      " under ",
+      w.realm(0),
+      lastOfWords(w),
+    ],
+    (w) => [
+      w.people(0),
+      " of ",
+      w.place(),
+      " became ",
+      w.people(1),
+      ", the people of ",
+      w.realm(0),
+      lastOfWords(w),
+    ],
+  ],
+  // Settlements: the settlement, under its new name; peoples: who named it.
+  "settlement-renamed": [
+    (w) => [
+      formerName(w),
+      " in ",
+      w.place(),
+      " came to be called ",
+      w.settlement(0),
+      " by ",
+      w.people(0),
+    ],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.people(0),
+      " renamed ",
+      formerName(w),
+      " as ",
+      w.settlement(0),
+      ", the same name in their own tongue",
+    ],
+  ],
+  // Peoples: the people of the province.
+  "province-converted": [
+    (w) => [w.people(0), " of ", w.place(), " turned to ", w.faith(w.e.subjects[0]?.id)],
+    (w) => ["In ", w.place(), ", ", w.people(0), " took up ", w.faith(w.e.subjects[0]?.id)],
+  ],
   // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
   "realm-inherited": [
     (w) => [
@@ -1113,6 +1372,127 @@ const nextRegent = (e: HistoryEvent): number => {
 
 /** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
 const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
+
+/** How each innovation is done: "built" and "build" a watermill, "used" and "use" the compass. */
+const INNOVATION_VERBS: Record<string, readonly [string, string]> = {
+  watermill: ["built", "build"],
+  windmill: ["built", "build"],
+  "stone-castle": ["built", "build"],
+  bastion: ["built", "build"],
+  cog: ["built", "build"],
+  carrack: ["built", "build"],
+  "three-field": ["practised", "practise"],
+  "mounted-warfare": ["practised", "practise"],
+};
+
+/** The innovation of the event's `innovation` effect: its phrase, and its verb done and to do. */
+function innovationWords(w: Writer): { phrase: string; done: string; act: string } {
+  const f = w.e.effects.find((x) => x.kind === "innovation");
+  const def = f !== undefined && f.kind === "innovation" ? INNOVATIONS[f.innovation] : undefined;
+  if (def === undefined) return { phrase: "a new craft", done: "used", act: "use" };
+  const [done, act] = INNOVATION_VERBS[def.id] ?? ["used", "use"];
+  return { phrase: def.phrase, done, act };
+}
+
+/** The landmark that is the event's first subject, by name. */
+function landmarkName(w: Writer): string {
+  return w.landmark(w.e.subjects[0]?.kind === "landmark" ? w.e.subjects[0].id : undefined);
+}
+
+/** The landmark that is the event's first subject. */
+function landmarkOf(w: Writer) {
+  const s = w.e.subjects[0];
+  return s?.kind === "landmark" ? w.world.society.history.landmarks[s.id] : undefined;
+}
+
+/** " at <town>, in <province>" for a landmark in a settlement, " in <province>" for one in open country. */
+function landmarkSite(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [" at ", w.settlement(0), ", in ", w.place()]
+    : [" in ", w.place()];
+}
+
+/**
+ * The site between a landmark's name and its verb: ", at <town> in <province>," for one in a
+ * settlement, " in <province>" for one in open country.
+ */
+function landmarkAside(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [", at ", w.settlement(0), " in ", w.place(), ","]
+    : [" in ", w.place()];
+}
+
+/** ", at <town>" for a landmark in a settlement, else nothing (the province is named already). */
+function atTown(w: Writer): Piece[] {
+  return w.e.settlements.length > 0 ? [" at ", w.settlement(0)] : [];
+}
+
+/** The verb for the landmark: `plural` for Standing Stones and Walls, `one` for the rest. */
+function landmarkVerb(w: Writer, one: string, plural: string): string {
+  const kind = landmarkOf(w)?.kind;
+  return kind === "standing-stones" || kind === "walls" ? plural : one;
+}
+
+/** " was <done>" or " were <done>", as the landmark's name agrees. */
+function landmarkWas(w: Writer, done: string): string {
+  return `${landmarkVerb(w, " was", " were")} ${done}`;
+}
+
+/** ", in memory of <ruler>" for a tomb, else nothing. */
+function inMemory(w: Writer): string {
+  const l = w.world.society.history.landmarks[w.e.subjects[0]?.id ?? -1];
+  const ruler = w.e.subjects[1];
+  return l?.kind === "tomb" && ruler?.kind === "character"
+    ? `, in memory of ${w.person(ruler.id)}`
+    : "";
+}
+
+/** What a people became when a trait moved into its band: little, some or much of it. */
+const SHIFT: Record<CultureTrait, readonly [string, string, string]> = {
+  // The middle band reads the same whichever way the trait moved into it.
+  seafaring: [
+    " kept away from the sea",
+    " put to sea only now and then",
+    " became a seafaring people",
+  ],
+  martial: [" turned away from war", " fought only when they had to", " became a warlike people"],
+  mercantile: [
+    " gave up most of their trade",
+    " traded only now and then",
+    " became a people of traders",
+  ],
+};
+
+function shiftWords(w: Writer): string {
+  const f = w.e.effects.find((x) => x.kind === "culture");
+  return f === undefined || f.kind !== "culture"
+    ? " changed their ways"
+    : SHIFT[f.trait][bandAt(f.value) as 0 | 1 | 2];
+}
+
+/** ", and no province of theirs was left" when the event ended the first people. */
+function lastOfWords(w: Writer): string {
+  const ended = w.e.effects.some((x) => x.kind === "people-alive" && !x.alive);
+  return ended ? ", and no province of theirs was left" : "";
+}
+
+/** The name a renamed settlement went by before the event, as plain text. */
+function formerName(w: Writer): string {
+  const s = w.world.society.history.settlements[w.e.settlements[0] ?? -1];
+  const f = w.e.effects.find((x) => x.kind === "settlement-name");
+  if (s === undefined || f === undefined || f.kind !== "settlement-name") return "the town";
+  const i = s.names.findIndex((n) => n.nameId === f.name);
+  const before = i > 0 ? s.names[i - 1]!.nameId : s.nameId;
+  return w.world.society.names[before]?.text ?? "the town";
+}
+
+/** An epidemic's toll: "about 120,000 people in 4 realms". */
+function tollOf(w: Writer): string {
+  const e = w.world.society.history.epidemics[w.e.subjects[0]?.id ?? -1];
+  if (e === undefined) return "many people";
+  const where = e.realms.length > 0 ? ` in ${plural(e.realms.length, "realm", "realms")}` : "";
+  return `about ${roughly(e.deaths)} people${where}`;
+}
 
 /** The outcome of the war of a peace event, as the war's record gives it. */
 function outcomeOf(w: Writer): string {

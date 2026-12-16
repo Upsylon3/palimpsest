@@ -1,3 +1,5 @@
+import { CULTURE } from "./culture";
+import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
@@ -5,6 +7,7 @@ import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
+import { PLAGUE } from "./plague";
 import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
@@ -81,6 +84,16 @@ const OVERFED_FACTOR = 1.05;
  * - `vassal-cycle`: at the end of a year, a realm above itself in its chain of overlords.
  * - `ally-at-war-with-ally`: at the end of a year, two realms allied by a treaty in force on
  *   opposite sides of a war on.
+ * - `name-history-order`: a settlement whose names do not start with its founding name in its
+ *   founding year and then ascend by year, a later name not coined that year, or a snapshot
+ *   whose `settlementName` is not the name it went by then.
+ * - `assimilated-early`: a province assimilated before its realm had held it `CULTURE.heldYears`.
+ * - `innovation-before-era`: an innovation taken up before its era, or a first appearance that
+ *   does not match the first event of it.
+ * - `innovation-missing-requirement`: a realm taking up an innovation without what it requires.
+ * - `landmark-transition`: a landmark changing state other than building → standing ⇄ damaged →
+ *   ruined, or whose years or final state disagree with its events.
+ * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -106,6 +119,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const N = peoples.length;
   const T = h.routes.length;
   const D = h.treaties.length;
+  const E = h.epidemics.length;
 
   // snapshot-years
   const wanted: number[] = [];
@@ -249,7 +263,9 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D));
+  const L = h.landmarks.length;
+  const shapeOk =
+    snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D, E, L));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -261,6 +277,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     replay(world, add);
     checkRulers(world, add);
     checkDiplomacy(world, add);
+    checkReligions(world, add);
   }
 
   checkWars(world, add);
@@ -268,7 +285,221 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkDynasties(world, add);
   checkMarriages(world, add);
   checkRoutes(world, add);
+  checkEpidemics(world, add);
+  checkCulture(world, add);
+  checkInnovations(world, add);
+  checkLandmarks(world, add);
   return out;
+}
+
+/** The states a landmark may move to from each state (0 none, 1 building, 2 standing, 3 damaged, 4 ruined). */
+const LANDMARK_MOVES: readonly (readonly number[])[] = [[1], [2, 4], [3, 4], [2, 4], []];
+
+/**
+ * `landmark-transition`: a landmark that moves other than none → building → standing ⇄ damaged
+ * → ruined (a work abandoned while building, or one standing in an abandoned town, may go
+ * straight to ruin; a ruin is final), whose `built` or `ruined` year is not that of its event, or
+ * whose final state is not that of the last snapshot. `landmark-before-builder`: a landmark begun
+ * outside its builder realm's life, or by a character who did not rule it that year.
+ */
+function checkLandmarks(world: World, add: Add): void {
+  const h = world.society.history;
+  const state = h.landmarks.map(() => 0);
+  const built = h.landmarks.map(() => -1);
+  const ruined = h.landmarks.map(() => -1);
+  for (const e of h.events) {
+    for (const f of e.effects) {
+      if (f.kind !== "landmark") continue;
+      const from = state[f.landmark];
+      if (from === undefined) {
+        add("landmark-transition", `event ${e.id}: landmark ${f.landmark} does not exist`);
+        continue;
+      }
+      if (!LANDMARK_MOVES[from]!.includes(f.state)) {
+        add(
+          "landmark-transition",
+          `event ${e.id}: landmark ${f.landmark} went from state ${from} to ${f.state}`,
+        );
+      }
+      if (f.state === 2 && from === 1) built[f.landmark] = e.year;
+      if (f.state === 4) ruined[f.landmark] = e.year;
+      state[f.landmark] = f.state;
+    }
+  }
+  const last = h.snapshots.at(-1);
+  h.landmarks.forEach((l, i) => {
+    if (l.built !== built[i] || l.ruined !== ruined[i]) {
+      add(
+        "landmark-transition",
+        `landmark ${i}: built ${l.built} and ruined ${l.ruined}, but its events say ${built[i]} and ${ruined[i]}`,
+      );
+    }
+    if (last !== undefined && last.landmarkState[i] !== state[i]) {
+      add(
+        "landmark-transition",
+        `landmark ${i}: state ${last.landmarkState[i]} at the present, but its events end at ${state[i]}`,
+      );
+    }
+    const realm = h.realms[l.builder];
+    if (
+      realm === undefined ||
+      l.begun < realm.founded ||
+      (realm.ended >= 0 && l.begun > realm.ended)
+    ) {
+      add(
+        "landmark-before-builder",
+        `landmark ${i} was begun in ${l.begun}, outside the life of realm ${l.builder}`,
+      );
+    }
+    const ruled = h.reigns.some(
+      (r) =>
+        r.realm === l.builder &&
+        r.ruler === l.builderCharacter &&
+        r.start <= l.begun &&
+        (r.end < 0 || r.end >= l.begun),
+    );
+    if (!ruled) {
+      add(
+        "landmark-before-builder",
+        `landmark ${i} was begun in ${l.begun} by character ${l.builderCharacter}, who did not rule realm ${l.builder} then`,
+      );
+    }
+  });
+}
+
+/**
+ * `innovation-before-era`: a realm taking up an innovation before its era (`eraYear`), or its
+ * first appearance not recorded as the first event of it. `innovation-missing-requirement`: a
+ * realm taking up an innovation without knowing what it requires, replaying the effects in order.
+ */
+function checkInnovations(world: World, add: Add): void {
+  const h = world.society.history;
+  const years = world.settings.historyYears;
+  const bits = new Map<number, number>();
+  const first = new Map<number, number>();
+  for (const e of h.events) {
+    for (const f of e.effects) {
+      if (f.kind !== "innovation") continue;
+      const def = INNOVATIONS[f.innovation];
+      if (def === undefined) {
+        add("innovation-before-era", `event ${e.id}: innovation ${f.innovation} is unknown`);
+        continue;
+      }
+      if (eraYear(e.year, years) < def.era) {
+        add(
+          "innovation-before-era",
+          `event ${e.id}: realm ${f.realm} took up ${def.id} in year ${e.year}, before era ${def.era}`,
+        );
+      }
+      const known = bits.get(f.realm) ?? 0;
+      if (!requirementsMet(known, f.innovation)) {
+        add(
+          "innovation-missing-requirement",
+          `event ${e.id}: realm ${f.realm} took up ${def.id} without ${def.requires.join(", ")}`,
+        );
+      }
+      bits.set(f.realm, known | (1 << f.innovation));
+      if (!first.has(f.innovation)) first.set(f.innovation, e.year);
+    }
+  }
+  h.innovations.forEach((r, i) => {
+    if ((first.get(i) ?? -1) !== r.year) {
+      add(
+        "innovation-before-era",
+        `innovation ${i} first appeared in ${r.year}, but its first event is in ${first.get(i) ?? -1}`,
+      );
+    }
+  });
+}
+
+/** `name-history-order` and `assimilated-early` (see `checkHistoryInvariants`). */
+function checkCulture(world: World, add: Add): void {
+  const h = world.society.history;
+  const names = world.society.names;
+  for (const s of h.settlements) {
+    const first = s.names[0];
+    if (first === undefined || first.nameId !== s.nameId || first.year !== s.founded) {
+      add("name-history-order", `settlement ${s.id} does not start with its founding name`);
+      continue;
+    }
+    s.names.forEach((n, i) => {
+      if (i === 0) return;
+      if (n.year < s.names[i - 1]!.year || names[n.nameId]?.coinedYear !== n.year) {
+        add(
+          "name-history-order",
+          `settlement ${s.id}: name ${i} (${n.nameId}) taken in ${n.year} is out of order`,
+        );
+      }
+    });
+  }
+  for (const snap of h.snapshots) {
+    for (const s of h.settlements) {
+      if (s.founded > snap.year) continue;
+      let then = s.nameId;
+      for (const n of s.names) if (n.year <= snap.year) then = n.nameId;
+      if (snap.settlementName[s.id] !== then) {
+        add(
+          "name-history-order",
+          `snapshot ${snap.year}: settlement ${s.id} goes by ${snap.settlementName[s.id]}, not its name then`,
+        );
+        break;
+      }
+    }
+  }
+  // The year each province last changed owner, replaying the owner effects in order.
+  const since = new Map<number, number>();
+  for (const e of h.events) {
+    if (e.type === "province-assimilated") {
+      const held = since.get(e.province);
+      if (held === undefined || e.year - held < CULTURE.heldYears) {
+        add(
+          "assimilated-early",
+          `event ${e.id}: province ${e.province} assimilated in ${e.year}, held since ${held ?? "never"}`,
+        );
+      }
+    }
+    for (const f of e.effects) if (f.kind === "owner") since.set(f.province, e.year);
+  }
+}
+
+/**
+ * `epidemic-overlap-province`: a province sick with two epidemics in the same year, or one whose
+ * infections do not fit its epidemic (lists of different lengths, a year outside its run).
+ */
+function checkEpidemics(world: World, add: Add): void {
+  const h = world.society.history;
+  const sick = new Map<number, [number, number, number][]>();
+  for (const e of h.epidemics) {
+    const last = e.ended >= 0 ? e.ended : h.years;
+    if (e.provinces.length !== e.infected.length) {
+      add(
+        "epidemic-overlap-province",
+        `epidemic ${e.id} lists ${e.provinces.length} provinces and ${e.infected.length} years`,
+      );
+      continue;
+    }
+    e.provinces.forEach((p, i) => {
+      const from = e.infected[i]!;
+      if (from < e.began || from > last) {
+        add(
+          "epidemic-overlap-province",
+          `epidemic ${e.id} infected province ${p} in ${from}, outside ${e.began} to ${last}`,
+        );
+      }
+      const to = from + PLAGUE.sickYears[e.kind] - 1;
+      const list = sick.get(p) ?? [];
+      for (const [other, a, b] of list) {
+        if (from <= b && a <= to) {
+          add(
+            "epidemic-overlap-province",
+            `province ${p} was sick with epidemics ${other} and ${e.id} at once (${Math.max(a, from)})`,
+          );
+        }
+      }
+      list.push([e.id, from, to]);
+      sick.set(p, list);
+    });
+  }
 }
 
 /** Whether every array of the snapshot has the length the world's entity counts call for. */
@@ -281,6 +512,8 @@ function sized(
   N: number,
   T: number,
   D: number,
+  E: number,
+  L: number,
 ): boolean {
   return (
     s.provincePopulation.length === P &&
@@ -300,7 +533,14 @@ function sized(
     s.realmWealth.length === R &&
     s.routeActive.length === T &&
     s.realmOverlord.length === R &&
-    s.treatyActive.length === D
+    s.treatyActive.length === D &&
+    s.provinceReligion.length === P &&
+    s.realmReligion.length === R &&
+    s.epidemicActive.length === E &&
+    s.peopleCulture.length === 3 * N &&
+    s.settlementName.length === S &&
+    s.realmInnovations.length === R &&
+    s.landmarkState.length === L
   );
 }
 
@@ -340,10 +580,18 @@ function checkSnapshot(
       );
     }
   }
+  const negative = (what: string, values: Float32Array): void => {
+    const i = values.findIndex((v) => !(v >= 0));
+    if (i >= 0)
+      add("population-negative", `year ${s.year}: ${what} ${i} holds ${values[i]} people`);
+  };
+  negative("province", s.provincePopulation);
+  negative("settlement", s.settlementPopulation);
   for (let p = 0; p < s.provincePeople.length; p++) {
     const people = s.provincePeople[p]!;
     if (people < 0) continue;
-    const capacity = effectiveCapacity(p, people, ctx);
+    // What it feeds under the owners and innovations of the snapshot.
+    const capacity = effectiveCapacity(p, people, { ...ctx, state: s });
     if (s.provincePopulation[p]! > OVERFED_FACTOR * capacity + 1e-3) {
       add(
         "province-overfed",
@@ -369,6 +617,12 @@ const DISCRETE = [
   "routeActive",
   "realmOverlord",
   "treatyActive",
+  "provinceReligion",
+  "realmReligion",
+  "epidemicActive",
+  "settlementName",
+  "realmInnovations",
+  "landmarkState",
 ] as const;
 
 /**
@@ -712,6 +966,87 @@ function checkDiplomacy(world: World, add: Add): void {
       }
     }
     check(year);
+  }
+}
+
+/**
+ * Religions: no province or living realm takes up a religion that has ended, or still holds one
+ * in the year it ends (`religion-ended-held`, replaying the effects yearly from the first
+ * snapshot), and every prophet is an adult alive when their religion is founded (`prophet-minor`).
+ */
+function checkReligions(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  for (const r of h.religions) {
+    if (r.origin !== "prophet") continue;
+    const c = chars[r.founder];
+    if (c === undefined || !aliveAt(c, r.founded) || ageAt(c, r.founded) < ADULT_AGE) {
+      add(
+        "prophet-minor",
+        `religion ${r.id}: prophet ${r.founder} is not an adult alive in ${r.founded}`,
+      );
+    }
+  }
+  const first = h.snapshots[0]!;
+  const province = Int32Array.from(first.provinceReligion);
+  const realm = Int32Array.from(first.realmReligion);
+  const alive = Uint8Array.from(first.realmAlive);
+  const holders = new Int32Array(h.religions.length);
+  for (const f of province) if (f >= 0) holders[f]!++;
+  realm.forEach((f, r) => {
+    if (f >= 0 && alive[r] === 1) holders[f]!++;
+  });
+  const endsIn = new Map<number, number[]>();
+  for (const r of h.religions) {
+    if (r.ended < 0) continue;
+    const list = endsIn.get(r.ended);
+    if (list === undefined) endsIn.set(r.ended, [r.id]);
+    else list.push(r.id);
+  }
+  const taken = (f: number, year: number, what: string): void => {
+    const r = h.religions[f];
+    // Taken up in the year it ends is no fault in itself: the year-end count below catches a holder.
+    if (r === undefined || (r.ended >= 0 && r.ended < year)) {
+      add(
+        "religion-ended-held",
+        `year ${year}: ${what} takes up religion ${f}, which has ended or is unknown`,
+      );
+    }
+  };
+  let next = 0;
+  const events = h.events;
+  while (next < events.length && events[next]!.year <= first.year) next++;
+  for (let year = first.year + 1; year <= h.years; year++) {
+    for (; next < events.length && events[next]!.year <= year; next++) {
+      for (const f of events[next]!.effects) {
+        if (f.kind === "province-religion") {
+          if (province[f.province]! >= 0) holders[province[f.province]!]!--;
+          province[f.province] = f.religion;
+          if (f.religion >= 0) {
+            holders[f.religion]!++;
+            taken(f.religion, year, `province ${f.province}`);
+          }
+        } else if (f.kind === "realm-religion") {
+          if (alive[f.realm] === 1 && realm[f.realm]! >= 0) holders[realm[f.realm]!]!--;
+          realm[f.realm] = f.religion;
+          if (alive[f.realm] === 1) holders[f.religion]!++;
+          taken(f.religion, year, `realm ${f.realm}`);
+        } else if (f.kind === "realm-alive") {
+          const was = alive[f.realm] === 1;
+          alive[f.realm] = f.alive ? 1 : 0;
+          const faith = realm[f.realm]!;
+          if (faith >= 0 && was !== f.alive) holders[faith]! += f.alive ? 1 : -1;
+        }
+      }
+    }
+    for (const id of endsIn.get(year) ?? []) {
+      if (holders[id]! > 0) {
+        add(
+          "religion-ended-held",
+          `religion ${id} ends in ${year} but ${holders[id]} still hold it`,
+        );
+      }
+    }
   }
 }
 

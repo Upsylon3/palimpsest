@@ -103,6 +103,40 @@ The first version searched from every market short of a good, and food is short 
 
 The diplomacy system works each year's relations out once from the state, and caches the score of each pair asked. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 086 ms, diplomacy 59 ms (5.4 %) and war 82 ms (7.5 %), against trade 204 ms and settlements 316 ms. In the CLI the history takes 1 272 ms (1 123 ms at B4).
 
+## Religion (C1)
+
+The religion system reads the new crises from the log since its last step, and works each year's trade partners out from the open routes. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 107 ms, religion 83 ms (7.5 %), against trade 210 ms and settlements 275 ms. In the CLI the history takes 1 272 ms, as at B5.
+
+## Epidemics (C2)
+
+The plague system works out the open routes and the outbreak factors each year, and the spread only while an epidemic rages. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 433 ms, plague 21 ms (1.5 %). The history is longer than at C1 because epidemics change the world it makes: 102 realms ever against 66, so every realm-driven system does more work (characters 101 ms against 68, war 99 against 68). In the CLI the history takes 1 646 ms.
+
+## Culture (C3)
+
+The culture system scans the provinces once a year for changes of people and owner and for assimilation, and the settlements for renaming; the drift, every 10 years, adds up each people's coasts, trade and recent wars. The distances it checks assimilation against are worked out once per origin province and kept. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): culture 73 ms (2.7 %). The CLI times the history at 1 733 to 1 888 ms, against 1 747 to 1 774 ms for the C2 commit run on the same machine just before; that machine was slower than at C2's measurement, which gave 1 646 ms.
+
+## Innovations (C4)
+
+The innovations system checks each province's facts (towns, cities, ports; a settlement's place on the sea is worked out once) only in the years an innovation can still appear, and its spread step only for the realms that lack an innovation of their era. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): innovations 75 ms (4.9 %). Drawing the assimilation chance before its dearer checks took the culture system from 197 ms to 37 ms in the same run. The CLI times the history at 1 816 to 1 846 ms, against 1 733 to 1 888 ms at C3.
+
+## Landmarks (C5)
+
+The landmarks system reads each year's battles from the log (scanned backwards to the year's start) and works out the land it needs (rugged provinces, river provinces, each province's highest cell) once per geography. Measured on standard `palimpsest`: landmarks 33 ms (2.2 %). The CLI times the history at 1 760 to 1 794 ms, against 1 816 to 1 846 ms at C4.
+
+## The deeper history at every length (C6)
+
+The budgets of Phase C, measured on seed `palimpsest` (`npm run gen -- --time`, one run each; the payload and `stateAt` with a throwaway script in Node 26):
+
+| What                                  | Measured                       | Budget |
+| ------------------------------------- | ------------------------------ | ------ |
+| Standard history (1 500 years)        | 1 834 ms (whole world 2 945)   | 6 s    |
+| Deep history (1 500 years)            | 3 337 ms (whole world 7 390)   | 40 s   |
+| Standard history of 3 000 years       | 6 654 ms (whole world 7 757)   | 15 s   |
+| Deep `done` payload, structured clone | 129.8 MB                       | 160 MB |
+| `stateAt` on standard                 | 0.027 ms on average, 0.13 most | 1 ms   |
+
+The payload is the length of `v8.serialize({ world, scene, index })`, which counts what the transferred buffers leave out (the events, names and other records): 129.8 MB deep, of which 104.1 MB are the transferred buffers and 12.0 MB the society (45.5, 35.7 and 6.8 MB standard). `stateAt` was timed over 2 000 years spread across the history after a warm-up; it replays at most 50 years of effects from the nearest snapshot. Every figure is inside its budget, so nothing was optimised.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.
@@ -215,4 +249,4 @@ The cost is one pass over the folded names, one `lifeOf` and one `displayName` p
 | Firefox  | 3.0 s      | 4.1 s          | 4.6 s          | 7.1 s              |
 | WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
 
-The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own.
+The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own. The exception is the WebKit run of `tiles.spec.ts`, which generates two tiny worlds and draws eight tiles. On the Linux CI runner it took 41 s before Phase C and more than 60 s after it (2.4 s on the desktop), so it is marked slow in WebKit, which triples its timeout.

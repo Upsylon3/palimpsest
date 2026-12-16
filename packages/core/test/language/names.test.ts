@@ -507,9 +507,12 @@ describe("names of a tiny world", () => {
   it("realm, people and language names are unique", () => {
     for (const r of names) {
       if (NAME_UNIQUENESS[r.kind] !== "world") continue;
+      // Given names repeat by design (`NAME_UNIQUENESS.given` is "none"), so the book never holds
+      // them and a house may share a text with a man or woman: only held names are twins.
       const twins = names.filter(
         (o) =>
           o.id !== r.id &&
+          NAME_UNIQUENESS[o.kind] !== "none" &&
           (foldName(o.text) === foldName(r.text) || nameSkeleton(o.text) === nameSkeleton(r.text)),
       );
       expect(

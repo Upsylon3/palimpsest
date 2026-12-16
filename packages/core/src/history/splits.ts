@@ -1,3 +1,4 @@
+import { addCulture, cultureNow } from "../peoples/culture";
 import {
   DERIVE_DISTANCE,
   NoSoundChangeError,
@@ -17,6 +18,32 @@ import type { Cause, Culture, Effect } from "./types";
 export const SPLIT_KM: Record<WorldSize, number> = { tiny: 300, standard: 750, deep: 900 };
 /** The splits system runs every this many years. */
 export const SPLIT_INTERVAL = 25;
+
+/**
+ * Travel cost in km from `origin` to every one of `count` provinces over `graph` (land borders
+ * and sea links), Infinity where none leads: the distance the splits measure from a people's origin.
+ */
+export function travelCost(graph: ProvinceGraph, origin: number, count: number): Float64Array {
+  const dist = new Float64Array(count).fill(Infinity);
+  const heap = new MinHeap(graph.to.length + count + 1);
+  dist[origin] = 0;
+  heap.push(0, origin);
+  while (heap.size > 0) {
+    const k = heap.peekKey();
+    const u = heap.peekValue();
+    heap.pop();
+    if (k > dist[u]!) continue;
+    for (let i = graph.start[u]!; i < graph.start[u + 1]!; i++) {
+      const v = graph.to[i]!;
+      const nd = k + graph.cost[i]!;
+      if (nd < dist[v]!) {
+        dist[v] = nd;
+        heap.push(nd, v);
+      }
+    }
+  }
+  return dist;
+}
 /** A group cut off from the people's origin this long (years) splits off. */
 export const CUT_OFF_YEARS = 100;
 /** A sea link longer than this (km) does not join two provinces of a people. */
@@ -78,25 +105,7 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
     const known = distances.get(origin);
     if (known !== undefined) return known;
     graph ??= provinceGraph(ctx.world);
-    const g = graph;
-    const dist = new Float64Array(ctx.world.provinces.provinces.length).fill(Infinity);
-    const heap = new MinHeap(g.to.length + dist.length + 1);
-    dist[origin] = 0;
-    heap.push(0, origin);
-    while (heap.size > 0) {
-      const k = heap.peekKey();
-      const u = heap.peekValue();
-      heap.pop();
-      if (k > dist[u]!) continue;
-      for (let i = g.start[u]!; i < g.start[u + 1]!; i++) {
-        const v = g.to[i]!;
-        const nd = k + g.cost[i]!;
-        if (nd < dist[v]!) {
-          dist[v] = nd;
-          heap.push(nd, v);
-        }
-      }
-    }
+    const dist = travelCost(graph, origin, ctx.world.provinces.provinces.length);
     distances.set(origin, dist);
     return dist;
   };
@@ -192,11 +201,13 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
     const name = coinName(book, language, "people", tuples, year, peopleId, rng);
     nameLanguage(book, language, name.text, name.gloss, year, peopleId);
 
+    // From the parent's culture as it has drifted by now.
+    const from = cultureNow(ctx, parentId);
     const culture: Culture = {
-      subsistence: parent.culture.subsistence,
-      seafaring: clamp01(parent.culture.seafaring + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
-      martial: clamp01(parent.culture.martial + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
-      mercantile: clamp01(parent.culture.mercantile + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
+      subsistence: from.subsistence,
+      seafaring: clamp01(from.seafaring + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
+      martial: clamp01(from.martial + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
+      mercantile: clamp01(from.mercantile + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
     };
 
     const provinces = group.provinces;
@@ -214,6 +225,7 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
       culture,
     });
     state.peopleAlive.push(1);
+    addCulture(state, culture);
     for (const p of provinces) {
       state.provincePeople[p] = peopleId;
       since[p] = -1;

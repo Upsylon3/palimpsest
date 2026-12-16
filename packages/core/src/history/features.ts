@@ -5,6 +5,7 @@ import type { NameKind } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass } from "../world/regions";
+import { SIZE_TABLE } from "../world/settings";
 import type { World } from "../world/types";
 import type { SimContext } from "./simulate";
 
@@ -16,8 +17,71 @@ export const LAKE_NAME_MIN_CELLS = 2;
 export const RIVER_NAME_MIN_DISCHARGE = 100;
 /** ...or from this many cells. */
 export const RIVER_NAME_MIN_CELLS = 10;
+/** A mountain range is a connected set of land cells at least this high, m... */
+export const RANGE_MIN_METRES = 1800;
+/** ...of at least this many cells on a standard world (cell spacing 15 km), the same area elsewhere. */
+export const RANGE_MIN_CELLS = 40;
 
 type Geo = Pick<World, "geography">;
+
+/** The mountain ranges of a world: per cell its range (-1 for none); range r's cells are `cells[start[r]]` to `cells[start[r + 1] - 1]`, ascending. */
+export interface Ranges {
+  rangeOf: Int32Array;
+  start: Int32Array;
+  cells: Int32Array;
+}
+
+const rangeCache = new WeakMap<object, Ranges>();
+
+/** The fewest cells of a range at a cell spacing of `spacing` km: 40 at 15 km, the same area at others. */
+export function rangeMinCells(spacing: number): number {
+  const scale = 15 / spacing;
+  return Math.max(1, Math.round(RANGE_MIN_CELLS * scale * scale));
+}
+
+/**
+ * The mountain ranges: every connected set (across mesh neighbours) of land cells of at least
+ * 1 800 m with at least `rangeMinCells` cells, numbered by their lowest cell. Pure: geography and
+ * the size only, worked out once per world.
+ */
+export function findRanges(world: Pick<World, "geography" | "settings">): Ranges {
+  const g = world.geography;
+  const cached = rangeCache.get(g);
+  if (cached !== undefined) return cached;
+  const m = g.mesh;
+  const n = g.elevation.length;
+  const high = (c: number): boolean => g.isLand[c] === 1 && g.elevation[c]! >= RANGE_MIN_METRES;
+  const min = rangeMinCells(SIZE_TABLE[world.settings.size].spacing);
+  const rangeOf = new Int32Array(n).fill(-1);
+  const seen = new Uint8Array(n);
+  const starts = [0];
+  const cells: number[] = [];
+  for (let c = 0; c < n; c++) {
+    if (seen[c] === 1 || !high(c)) continue;
+    const group = [c];
+    seen[c] = 1;
+    for (let head = 0; head < group.length; head++) {
+      const at = group[head]!;
+      for (let k = m.neighborStart[at]!; k < m.neighborStart[at + 1]!; k++) {
+        const nb = m.neighborList[k]!;
+        if (seen[nb] === 1 || !high(nb)) continue;
+        seen[nb] = 1;
+        group.push(nb);
+      }
+    }
+    if (group.length < min) continue;
+    const id = starts.length - 1;
+    group.sort((a, b) => a - b);
+    for (const x of group) {
+      rangeOf[x] = id;
+      cells.push(x);
+    }
+    starts.push(cells.length);
+  }
+  const out = { rangeOf, start: Int32Array.from(starts), cells: Int32Array.from(cells) };
+  rangeCache.set(g, out);
+  return out;
+}
 
 /** Whether a landmass is named: a continent or an island of at least 1 000 km². */
 export function landmassQualifies(landmass: Landmass): boolean {
@@ -53,6 +117,7 @@ interface Touching {
   seas: number[];
   lakes: number[];
   rivers: number[];
+  ranges: number[];
 }
 
 interface Index {
@@ -101,8 +166,11 @@ function touching(world: SimContext["world"], province: number): Touching {
   const seas = new Set<number>();
   const lakes = new Set<number>();
   const rivers = new Set<number>();
+  const ranges = new Set<number>();
+  const rangeOf = findRanges(world).rangeOf;
   for (const c of p.cells) {
     for (const r of index.riverAt.get(c) ?? []) rivers.add(r);
+    if (rangeOf[c]! >= 0) ranges.add(rangeOf[c]!);
     for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
       const nb = mesh.neighborList[k]!;
       const lake = g.hydrology.lakeOf[nb]!;
@@ -120,12 +188,12 @@ function touching(world: SimContext["world"], province: number): Touching {
     seas: ascending(seas),
     lakes: ascending(lakes),
     rivers: ascending(rivers),
+    ranges: ascending(ranges),
   };
   index.byProvince[province] = result;
   return result;
 }
 
-const COLOURS = conceptsOf("adjective", ["colour"]);
 const COLOURS_AND_QUALITIES = conceptsOf("adjective", ["colour", "quality"]);
 const SEA_MODIFIERS = conceptsOf("adjective", ["direction", "quality"]);
 const LAND_MODIFIERS = conceptsOf("adjective", ["quality"]);
@@ -147,11 +215,13 @@ function tuples(head: string, modifiers: readonly Concept[], rng: Prng): string[
  * - its landmass, if the landmass is at least 1 000 km² (a continent or an island): a quality
  *   with "land" (or "island" for an island);
  * - the oceans and seas along its shore: a direction or quality with "sea";
- * - the lakes of at least two cells on its shore: a colour with "lake";
+ * - the lakes of at least two cells on its shore: a colour or quality with "lake";
  * - the rivers through it with 100 m³/s at their end or at least ten cells: a colour or quality
- *   with "river".
+ *   with "river";
+ * - the mountain ranges in it (`findRanges`): a colour or quality with "mountain", "peak" or
+ *   "ridge".
  *
- * Names go to `ctx.society.features`, in the order landmass, seas, lakes, rivers, each by id.
+ * Names go to `ctx.society.features`, in the order landmass, seas, lakes, rivers, ranges, each by id.
  */
 export function nameFeaturesOnSettling(
   ctx: SimContext,
@@ -182,11 +252,54 @@ export function nameFeaturesOnSettling(
   }
   for (const id of near.lakes) {
     if (names.lake[id]! >= 0) continue;
-    names.lake[id] = coin("lake", tuples("lake", COLOURS, rng));
+    names.lake[id] = coin("lake", tuples("lake", COLOURS_AND_QUALITIES, rng));
   }
   for (const id of near.rivers) {
     if (names.river[id]! >= 0) continue;
     names.river[id] = coin("river", tuples("river", COLOURS_AND_QUALITIES, rng));
+  }
+  for (const id of near.ranges) {
+    if (names.range[id]! >= 0) continue;
+    names.range[id] = coin("range", tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng));
+  }
+}
+
+const RANGE_HEADS = ["mountain", "peak", "ridge"] as const;
+
+/**
+ * Names, in `year`, every range no people settled beside: in the language of the founding people
+ * whose cradle seat is nearest the range's first cell (ties to the lower id), placed there.
+ */
+export function nameRemainingRanges(ctx: SimContext, year: number): void {
+  const { society, world, book } = ctx;
+  const ranges = findRanges(world);
+  const names = society.features.range;
+  const founders = society.peoples.filter((p) => p.parent < 0);
+  if (founders.length === 0) return;
+  const rng = ctx.rng("features");
+  const m = world.geography.mesh;
+  const pm = world.provinces.provinces;
+  for (let r = 0; r < names.length; r++) {
+    if (names[r]! >= 0) continue;
+    const c = ranges.cells[ranges.start[r]!]!;
+    let best = founders[0]!;
+    let bestD = Infinity;
+    for (const p of founders) {
+      const seat = pm[p.originProvince]!.seat;
+      const dx = m.x[seat]! - m.x[c]!;
+      const dy = m.y[seat]! - m.y[c]!;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        best = p;
+        bestD = d;
+      }
+    }
+    const language = society.languages[best.languageId]!;
+    const concepts = tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng);
+    names[r] = coinName(book, language, "range", concepts, year, best.id, rng, {
+      x: m.x[c]!,
+      y: m.y[c]!,
+    }).id;
   }
 }
 

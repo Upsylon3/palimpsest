@@ -247,6 +247,39 @@ function addCharacter(
 }
 
 /**
+ * Plague deaths, before the characters system runs this year: each member of the simulated circle
+ * whose household lives in a province with `risk[province] > 0` dies this year with that chance,
+ * drawn from `rng` in circle order. Their death moves to `year`, so the characters system buries
+ * them (and settles any succession) later this year. Returns the ids struck.
+ */
+export function plagueDeaths(
+  ctx: SimContext,
+  year: number,
+  risk: Float64Array,
+  rng: Prng,
+): number[] {
+  const fam = familyOf(ctx);
+  const struck: number[] = [];
+  for (const { id, home } of circleOf(ctx, fam)) {
+    const chance = home >= 0 ? risk[home]! : 0;
+    if (!(chance > 0) || !rng.chance(chance)) continue;
+    const now = fam.deaths.get(year);
+    if (now?.includes(id) === true) continue;
+    for (const [later, list] of fam.deaths) {
+      const i = later > year ? list.indexOf(id) : -1;
+      if (i < 0) continue;
+      list.splice(i, 1);
+      if (list.length === 0) fam.deaths.delete(later);
+      break;
+    }
+    if (now === undefined) fam.deaths.set(year, [id]);
+    else now.push(id);
+    struck.push(id);
+  }
+  return struck;
+}
+
+/**
  * Marries `id` in `year` to a spouse new to the history, of the same people, born in `home`, of
  * no dynasty, aged within 10 years of them (and adult): a consort when `id` rules, else kin.
  */
@@ -470,6 +503,34 @@ export function makeGeneral(ctx: SimContext, realm: number, year: number): numbe
     people: ctx.society.history.realms[realm]!.people,
     birthProvince: seatOf(ctx, realm).province,
     roles: ["general"],
+  }).id;
+}
+
+/** A prophet's age when their religion is founded. */
+export const PROPHET_AGE = [25, 50] as const;
+
+/**
+ * The prophet of a religion founded in `province` in `year`: a new adult of `people`, born there,
+ * of no dynasty, a woman with chance 0.25 (from the characters stream, like every character).
+ */
+export function makeProphet(
+  ctx: SimContext,
+  people: number,
+  province: number,
+  year: number,
+): number {
+  const fam = familyOf(ctx);
+  const rng = rngOf(ctx);
+  const age = rng.int(PROPHET_AGE[0], PROPHET_AGE[1]);
+  return addCharacter(ctx, fam, year, {
+    sex: rng.chance(0.25) ? "female" : "male",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people,
+    birthProvince: province,
+    roles: ["prophet"],
   }).id;
 }
 

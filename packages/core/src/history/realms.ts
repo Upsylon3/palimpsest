@@ -1,4 +1,6 @@
 import { wealthFactor } from "./economy";
+import { cultureNow } from "../peoples/culture";
+import { horseLand, inheritedInnovations, innovationEffects } from "./innovations";
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -216,7 +218,7 @@ function cityStateHolds(
 ): boolean {
   if (provinces > GOVERNMENT_RULES.cityStateProvinces || capital < 0) return false;
   if (ctx.state.settlementRole[capital] !== ROLE_CITY) return false;
-  const culture = ctx.society.peoples[people]!.culture;
+  const culture = cultureNow(ctx, people);
   if (culture.mercantile < GOVERNMENT_RULES.cityStateMercantile) return false;
   return coastalCell(ctx, ctx.society.history.settlements[capital]!.cell);
 }
@@ -225,7 +227,8 @@ function cityStateHolds(
  * Founds a realm over `provinces` (all of one people, `people`) with `capital` as its seat: one
  * notable `realm-founded` event with the given causes and the effects `realm-alive`, `owner`
  * (each province), `capital` and `government` (a city-state when its conditions hold, else a
- * chiefdom), `law`, and `ruler` for its founding ruler (`crownFounder`, who is the event's
+ * chiefdom), `law`, `realm-religion`, an `innovation` for each innovation the owner of its capital's
+ * province knew (`inheritedInnovations`), and `ruler` for its founding ruler (`crownFounder`, who is the event's
  * subject). With `opts`, a share of a partible realm: a `realm-partitioned` event that also
  * names the realm it came `from`, ruled by the younger son `ruler`. The name is coined in the people's language from the capital's concepts, then the
  * people's, from the "realms" stream, and so differs from every other name in the world. The
@@ -263,7 +266,7 @@ export function foundRealm(
   const form = cityStateHolds(ctx, capital, provinces.length, people)
     ? GOVERNMENT.cityState
     : GOVERNMENT.chiefdom;
-  const law = lawFor(ruling.culture, form, 0);
+  const law = lawFor(cultureNow(ctx, people), form, 0);
   society.history.realms.push({
     id,
     nameId: name.id,
@@ -281,6 +284,11 @@ export function foundRealm(
   state.realmLaw.push(SUCCESSION_LAWS.indexOf(law));
   state.realmWealth.push(0);
   state.realmOverlord.push(-1);
+  // A realm keeps the faith of its capital's province, and knows what its owner knew.
+  const faith = state.provinceReligion[seat.province]!;
+  state.realmReligion.push(faith);
+  const learned = inheritedInnovations(ctx, seat.province);
+  state.realmInnovations.push(learned);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
@@ -304,7 +312,9 @@ export function foundRealm(
       { kind: "capital", realm: id, settlement: capital },
       { kind: "government", realm: id, form },
       { kind: "law", realm: id, law },
+      { kind: "realm-religion", realm: id, religion: faith },
       ...founder.effects,
+      ...innovationEffects(id, learned),
     ],
     notable: true,
     subjects: founder.subjects,
@@ -513,7 +523,9 @@ function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: nu
   const { state, society } = ctx;
   const r = society.history.realms[realm]!;
   const form = state.realmGovernment[realm] as GovernmentForm;
-  const law = lawFor(society.peoples[r.people]!.culture, form, vassalsOf(state, realm).length);
+  const capital = state.realmCapital[realm]!;
+  const horse = capital >= 0 && horseLand(ctx, society.history.settlements[capital]!.province);
+  const law = lawFor(cultureNow(ctx, r.people), form, vassalsOf(state, realm).length, horse);
   if (law === r.law) return;
   r.law = law;
   state.realmLaw[realm] = SUCCESSION_LAWS.indexOf(law);

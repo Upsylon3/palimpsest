@@ -13,6 +13,7 @@ import {
   knownWorldArea,
   describeCause,
   describePlain,
+  subjectText,
   worldDigest,
   type StageId,
   type World,
@@ -31,7 +32,8 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
             (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
   --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with
-            its causes on an indented line
+            its causes on an indented line, and the character who decided it and what it is
+            about on another
   --events  print every event as a plain sentence with its causes
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
@@ -143,6 +145,25 @@ function printStats(world: World): void {
   console.log(
     `diplomacy: ${history.alliances} alliances, ${history.vassalages} vassalages (${history.vassalsNow} vassals at the present), ${history.tributes} tributes, ${history.sales} sales, ${history.peaceMarriages} marriages at a peace; wars with allies: ${history.warsWithAllies}; goals: ${goals}`,
   );
+  console.log(
+    `religion: ${history.religionsNow} of ${history.religions} religions living (${history.prophetic} by prophets, ${history.schisms} by schism), ${history.provinceConversions} province and ${history.realmConversions} realm conversions`,
+  );
+  console.log(
+    `plague: ${history.greatEpidemics} great and ${history.lesserEpidemics} lesser epidemics, ${history.plagueDeaths} dead in the great ones`,
+  );
+  console.log(
+    `culture: ${history.cultureShifts} shifts, ${history.assimilations} provinces assimilated (${history.peoplesAssimilated} peoples absorbed), ${history.renamedSettlements} settlements renamed`,
+  );
+  console.log(
+    `innovations: ${history.innovations.length} appeared: ${history.innovations.map((i) => `${i.id} ${i.year} (${i.knownBy})`).join(", ")}`,
+  );
+  console.log(
+    `landmarks: ${history.landmarks} begun; at the present ${history.landmarksStanding} standing, ${history.landmarksDamaged} damaged, ${history.landmarksRuined} in ruins (${Object.entries(
+      history.landmarksByKind,
+    )
+      .map(([k, n]) => `${k} ${n}`)
+      .join(", ")}); ranges: ${history.rangesNamed} of ${history.ranges} named`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;
@@ -180,6 +201,16 @@ function printEvents(world: World, notableOnly: boolean, limit: number): void {
         .join(""),
     );
     console.log(`    because ${because.join("; ")}`);
+    // Who decided it, and what it is about beyond its places, realms and peoples.
+    const who = [
+      ...(e.actor >= 0
+        ? [`by ${subjectText(world, { kind: "character", id: e.actor }, e.year)}`]
+        : []),
+      ...(e.subjects.length > 0
+        ? [`about ${e.subjects.map((s) => subjectText(world, s, e.year)).join(", ")}`]
+        : []),
+    ];
+    if (who.length > 0) console.log(`    ${who.join("; ")}`);
     printed++;
   }
 }

@@ -84,6 +84,13 @@ describe("laws of succession", () => {
   ])("lawFor covers each branch: %s", (_, c, government, vassals, law) => {
     expect(lawFor(c, government as 0 | 1 | 2 | 3, vassals)).toBe(law);
   });
+
+  it("divides a warlike farming kingdom that rules from horse country", () => {
+    const c = culture({ subsistence: "farming", martial: 0.6 });
+    expect(lawFor(c, GOVERNMENT.kingdom, 0, true)).toBe("partible");
+    expect(lawFor(c, GOVERNMENT.kingdom, 0, false)).toBe("agnatic-primogeniture");
+    expect(lawFor(culture({ martial: 0.5 }), GOVERNMENT.kingdom, 0, true)).not.toBe("partible");
+  });
 });
 
 describe("heirs", () => {

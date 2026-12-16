@@ -1,12 +1,17 @@
+import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/economy";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { LAW_WORDS, Linker, group, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, group, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
+
+/** ", that year" or ", N years before". */
+const since = (years: number): string =>
+  years <= 0 ? " that year" : ` ${plural(years, "year", "years")} before`;
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
   // The value is the relation score in tenths.
@@ -27,6 +32,161 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     ` owed tribute for ${plural(c.value, "year", "years")}`,
   ],
   debt: (w, c) => ["the treasury of ", w.link("realm", c.realm, "the realm"), " was empty"],
+  // The value is the years since the crisis.
+  "plague-years": (w, c) => [
+    "plague had struck ",
+    w.link("province", c.province, "the city's lands"),
+    since(c.value),
+  ],
+  "famine-years": (w, c) => [
+    "famine had struck ",
+    w.link("province", c.province, "the city's lands"),
+    since(c.value),
+  ],
+  conquest: (w, c) => [
+    w.link("province", c.province, "the city's lands"),
+    " had been conquered",
+    since(c.value),
+  ],
+  // The value is the share (%) of the province's neighbours or trade that held the faith.
+  mission: (w, c) => [
+    "preachers came to ",
+    w.link("province", c.province, "the province"),
+    ` from its neighbours and traders, ${c.value} % of whom held the faith`,
+  ],
+  // The value is the character whose faith it was.
+  "ruler-faith": (w, c) => [
+    rulerRole(w, c.realm, c.value),
+    w.link("realm", c.realm, "the realm"),
+    ", ",
+    w.person(c.value, "the ruler"),
+    ", held that faith",
+  ],
+  "distance-from-holy-site": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` lay ${group(c.value)} km from the faith's holy site`,
+  ],
+  "trade-route": (w, c) => [
+    c.value === 0
+      ? "hardly any of the known world's trade ran through "
+      : `trade routes carrying ${c.value} % of the known world's trade ran through `,
+    w.link("province", c.province, "the province"),
+  ],
+  crowding: (w, c) => [
+    `about ${roughly(c.value)} people lived crowded together in `,
+    w.link("province", c.province, "the province"),
+  ],
+  "long-rule": (w, c) =>
+    c.realm >= 0
+      ? [
+          w.link("realm", c.realm, "the realm"),
+          " had ruled ",
+          w.link("province", c.province, "the province"),
+          ` for ${plural(c.value, "year", "years")}`,
+        ]
+      : [
+          "the ",
+          w.link("people", c.people, "people"),
+          " had lived in ",
+          w.link("province", c.province, "the province"),
+          ` for ${plural(c.value, "year", "years")}`,
+        ],
+  coast: (w, c) => [
+    c.value === 0 ? "none of the provinces of the " : `${c.value} % of the provinces of the `,
+    w.link("people", c.people, "people"),
+    " lay on the coast",
+  ],
+  "wars-fought": (w, c) => [
+    "the ",
+    w.link("people", c.people, "people"),
+    c.value === 0
+      ? " had fought no wars in 50 years"
+      : ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
+  ],
+  contact: (w, c) =>
+    c.value === CONTACT.land
+      ? [
+          w.link("realm", c.realm, "the realm"),
+          " had known it in ",
+          w.link("province", c.province, "the province"),
+          " before the land changed hands",
+        ]
+      : c.value === CONTACT.trade
+        ? [w.link("realm", c.realm, "the realm"), ", a trading partner, already knew it"]
+        : c.value === CONTACT.overlord
+          ? [w.link("realm", c.realm, "the realm"), ", its overlord or vassal, already knew it"]
+          : [w.link("realm", c.realm, "the realm"), ", a neighbour, already knew it"],
+  "suitable-land": (w, c) => {
+    const id = INNOVATIONS[c.value]?.id;
+    const place = w.link("province", c.province, "the province");
+    switch (id) {
+      case "heavy-plough":
+      case "three-field":
+      case "horse-collar":
+        return ["farmers worked the land of ", place];
+      case "watermill":
+        return ["a river ran through ", place, ", where towns stood"];
+      case "windmill":
+        return ["the wind swept the dry, open country of ", place];
+      case "mounted-warfare":
+        return ["a warlike people rode the open country of ", place];
+      case "gunpowder":
+        return ["a city of 10,000 people or more stood in ", place];
+      case "stone-castle":
+      case "bastion":
+        return [w.link("realm", c.realm, "the realm"), " had fought a war in the last 50 years"];
+      default:
+        return ["seafarers kept a port of 5,000 people or more in ", place];
+    }
+  },
+  // Landmarks. The realm of each is the builder's, or the foe's for a border threat.
+  "holy-site": (w, c) => [
+    w.link("province", c.province, "the province"),
+    " held a holy place of ",
+    w.faith(c.value),
+  ],
+  "border-threat": (w, c) => [
+    w.link("realm", c.realm, "a foe"),
+    c.value > 1
+      ? ` and others had attacked ${plural(c.value, "time", "times")} in the last 30 years`
+      : " had attacked in the last 30 years",
+  ],
+  prestige: (w, c) => [w.link("realm", c.realm, "the realm"), " had a ruler who sought glory"],
+  "river-crossing": (w, c) => [
+    "a trade route crossed the river in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "port-traffic": (w, c) => [
+    "ships crowded the port, one of the busiest of the known world, in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "great-reign": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` had lost a ruler who reigned ${plural(c.value, "year", "years")}`,
+  ],
+  "remote-piety": (w, c) => [
+    "the faithful sought the hills and forests of ",
+    w.link("province", c.province, "the province"),
+  ],
+  sacked: (w, c) => [
+    w.link("realm", c.realm, "an enemy"),
+    " sacked ",
+    w.link("province", c.province, "the province"),
+  ],
+  neglect: (w, c) =>
+    c.realm >= 0
+      ? [
+          w.link("realm", c.realm, "its builders"),
+          c.value > 0
+            ? ` had fallen and no one kept it for ${plural(c.value, "year", "years")}`
+            : " had fallen",
+        ]
+      : [`it had stood in disrepair for ${plural(c.value, "year", "years")}`],
+  "faith-majority": (w, c) => [
+    `${c.value} % of the provinces of `,
+    w.link("realm", c.realm, "the realm"),
+    " held another faith",
+  ],
   "succession-claim": (w, c) => [
     w.person(c.value, "its ruler"),
     " claimed the throne of ",
@@ -239,4 +399,35 @@ export function describeCause(
     return link;
   }
   return parts(...CONDITIONS[cause.code](w, cause));
+}
+
+/**
+ * Who `character` was to `realm` in the Linker's year, as the words before the realm's name: "the
+ * ruler of ", "the wife of the ruler of " (or husband), else "the regent of ".
+ */
+function rulerRole(w: Linker, realm: number, character: number): string {
+  const h = w.world.society.history;
+  const year = w.year;
+  const ruler = h.reigns.find(
+    (r) =>
+      r.realm === realm && r.start <= year && (r.end < 0 || r.end >= year) && r.ruler === character,
+  );
+  if (ruler !== undefined) return "the ruler of ";
+  const wed = h.marriages.some(
+    (m) =>
+      (m.husband === character || m.wife === character) &&
+      m.year <= year &&
+      (m.ended < 0 || m.ended >= year) &&
+      h.reigns.some(
+        (r) =>
+          r.realm === realm &&
+          r.start <= year &&
+          (r.end < 0 || r.end >= year) &&
+          r.ruler === (m.husband === character ? m.wife : m.husband),
+      ),
+  );
+  if (!wed) return "the regent of ";
+  return h.characters[character]?.sex === "female"
+    ? "the wife of the ruler of "
+    : "the husband of the ruler of ";
 }

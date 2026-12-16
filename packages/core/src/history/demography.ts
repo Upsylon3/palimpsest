@@ -1,4 +1,6 @@
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
+import { capacityFactor } from "./innovations";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -62,7 +64,9 @@ const suitability = new WeakMap<ProvinceMap, Int8Array>();
 export function effectiveCapacity(
   province: number,
   people: number,
-  ctx: Pick<SimContext, "world" | "society">,
+  ctx: Pick<SimContext, "world" | "society"> & {
+    state?: { provinceOwner: ArrayLike<number>; realmInnovations: ArrayLike<number> };
+  },
 ): number {
   const pm = ctx.world.provinces;
   let suits = suitability.get(pm);
@@ -73,8 +77,11 @@ export function effectiveCapacity(
   const subsistence = ctx.society.peoples[people]!.culture.subsistence;
   const key = province * 3 + SUBSISTENCE_INDEX[subsistence];
   if (suits[key]! < 0) suits[key] = subsistenceSuits(subsistence, province, ctx.world) ? 1 : 0;
-  const capacity = pm.provinces[province]!.capacity;
-  return suits[key] === 1 ? capacity : capacity * UNSUITED_FACTOR;
+  const base = pm.provinces[province]!.capacity * (suits[key] === 1 ? 1 : UNSUITED_FACTOR);
+  // The owner's innovations: ploughs, mills and rotation (`capacityFactor`).
+  const owner = ctx.state?.provinceOwner[province] ?? -1;
+  const bits = owner >= 0 ? (ctx.state!.realmInnovations[owner] ?? 0) : 0;
+  return bits === 0 ? base : base * capacityFactor(ctx.world, province, subsistence, bits);
 }
 
 /**
@@ -246,7 +253,7 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
 
         const target = bestTarget(ctx, source, people);
         if (target === undefined) continue;
-        const seafaring = ctx.society.peoples[people]!.culture.seafaring;
+        const seafaring = cultureNow(ctx, people).seafaring;
         if (target.sea && !rng.chance(seafaring)) continue;
         settle(ctx, index, rng, source, target, year);
       }
@@ -260,7 +267,7 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   const g = world.geography;
   const mesh = g.mesh;
   const from = pm.provinces[source]!.seat;
-  const seafaring = ctx.society.peoples[people]!.culture.seafaring;
+  const seafaring = cultureNow(ctx, people).seafaring;
   let best: Target | undefined;
   const consider = (t: number, cost: number, sea: boolean, seaKm: number): void => {
     if (state.provinceSettled[t]! >= 0) return;
@@ -329,6 +336,9 @@ function settle(
   state.provincePopulation[t] = colonists;
   state.provincePeople[t] = people;
   state.provinceSettled[t] = year;
+  // Settlers keep the faith of the province they came from.
+  const faith = state.provinceReligion[source]!;
+  state.provinceReligion[t] = faith;
   const language = society.languages[society.peoples[people]!.languageId]!;
   const seat = world.provinces.provinces[t]!.seat;
   const mesh = world.geography.mesh;
@@ -355,7 +365,10 @@ function settle(
     wars: [],
     provinces: [t, source],
     causes,
-    effects: [{ kind: "people", province: t, people }],
+    effects: [
+      { kind: "people", province: t, people },
+      { kind: "province-religion", province: t, religion: faith },
+    ],
     notable: false,
   });
   foundSettlement(ctx, index, rng, t, year, { kind: "event", event });

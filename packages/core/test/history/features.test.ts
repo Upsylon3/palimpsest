@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   featureCounts,
+  findRanges,
   landmassQualifies,
   namedLakeIds,
   namedRiverIds,
@@ -196,5 +197,93 @@ describe("naming the features on settling", () => {
       }
       expect(c.landmasses.named).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("mountain ranges", () => {
+  /**
+   * A 20 x 10 grid of land cells (4 neighbours each): a ridge of 3 rows x 15 cells at 2 000 m, a
+   * peak of 5 cells at 2 500 m (too small to be a range) and a high cell that is sea.
+   */
+  function fixture() {
+    const W = 20;
+    const H = 10;
+    const n = W * H;
+    const start = [0];
+    const list: number[] = [];
+    for (let c = 0; c < n; c++) {
+      const x = c % W;
+      const y = Math.floor(c / W);
+      if (x > 0) list.push(c - 1);
+      if (x < W - 1) list.push(c + 1);
+      if (y > 0) list.push(c - W);
+      if (y < H - 1) list.push(c + W);
+      start.push(list.length);
+    }
+    const elevation = new Float32Array(n).fill(300);
+    const isLand = new Uint8Array(n).fill(1);
+    const ridge: number[] = [];
+    for (let y = 2; y <= 4; y++) {
+      for (let x = 2; x <= 16; x++) {
+        elevation[y * W + x] = 2000;
+        ridge.push(y * W + x);
+      }
+    }
+    for (const c of [8 * W + 2, 8 * W + 3, 8 * W + 4, 8 * W + 5, 8 * W + 6]) elevation[c] = 2500;
+    elevation[0] = 3000;
+    isLand[0] = 0;
+    const world = {
+      settings: { size: "standard" },
+      geography: {
+        elevation,
+        isLand,
+        mesh: { neighborStart: Int32Array.from(start), neighborList: Int32Array.from(list) },
+      },
+    };
+    return { world: world as unknown as World, ridge };
+  }
+
+  it("findRanges finds a fixture's ridge", () => {
+    const { world, ridge } = fixture();
+    const r = findRanges(world);
+    expect(r.start.length - 1).toBe(1);
+    expect(Array.from(r.cells)).toEqual(ridge);
+    r.rangeOf.forEach((id, c) => expect(id, `cell ${c}`).toBe(ridge.includes(c) ? 0 : -1));
+  });
+
+  it("range names are unique and coined in a settler's language", () => {
+    let named = 0;
+    for (const world of worlds) {
+      const ranges = findRanges(world);
+      const names = world.society.features.range;
+      expect(names.length).toBe(ranges.start.length - 1);
+      const texts = new Set<string>();
+      names.forEach((nameId, r) => {
+        expect(nameId, `range ${r}`).toBeGreaterThanOrEqual(0);
+        named++;
+        const record = world.society.names[nameId]!;
+        expect(record.kind).toBe("range");
+        expect(texts.has(foldName(record.text))).toBe(false);
+        texts.add(foldName(record.text));
+        const people = world.society.peoples[record.coinedBy]!;
+        expect(record.languageId).toBe(people.languageId);
+        // The first people to settle a province holding the range, else (in the last year) the
+        // nearest founding people.
+        const cells = new Set(ranges.cells.slice(ranges.start[r]!, ranges.start[r + 1]!));
+        const first = world.society.history.events.find(
+          (e) =>
+            (e.type === "people-founded" || e.type === "province-settled") &&
+            world.provinces.provinces[e.province]!.cells.some((c) => cells.has(c)),
+        );
+        if (first === undefined) {
+          expect(record.coinedYear).toBe(world.society.history.years);
+          expect(people.parent).toBe(-1);
+        } else {
+          expect(record.coinedYear).toBe(first.year);
+          expect(record.coinedBy).toBe(first.peoples[0]);
+        }
+      });
+    }
+    expect(named).toBeGreaterThan(0);
   });
 });
