@@ -9,7 +9,10 @@ import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
 import type {
   Cause,
+  Character,
   ConditionCode,
+  Dynasty,
+  Route,
   Effect,
   EventType,
   HistoryEvent,
@@ -52,6 +55,25 @@ const EVENT_TYPES: Record<EventType, true> = {
   "province-conquered": true,
   revolt: true,
   "realm-fell": true,
+  succession: true,
+  regency: true,
+  usurpation: true,
+  "dynasty-founded": true,
+  "cadet-branch-founded": true,
+  "dynasty-extinct": true,
+  "law-changed": true,
+  "royal-marriage": true,
+  "realm-inherited": true,
+  "realm-partitioned": true,
+  "province-transferred": true,
+  "route-opened": true,
+  "route-closed": true,
+  "alliance-formed": true,
+  "alliance-ended": true,
+  "vassal-sworn": true,
+  "vassal-freed": true,
+  "treaty-signed": true,
+  "treaty-ended": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -70,6 +92,29 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "foreign-rule": true,
   overextension: true,
   "lost-capital": true,
+  "ruler-died": true,
+  "no-heir": true,
+  "minor-ruler": true,
+  "ruler-trait": true,
+  unrest: true,
+  defeat: true,
+  law: true,
+  ambition: true,
+  "last-of-line": true,
+  "royal-marriage": true,
+  dowry: true,
+  inheritance: true,
+  "partible-law": true,
+  surplus: true,
+  need: true,
+  "trade-ties": true,
+  "war-closed-route": true,
+  "trade-fell": true,
+  alliance: true,
+  protection: true,
+  tribute: true,
+  debt: true,
+  "succession-claim": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -122,8 +167,24 @@ function fixture(base: World): {
   const name = (k: number): number => Math.min(k, base.society.names.length - 1);
 
   const realms: Realm[] = [
-    { id: 0, nameId: name(3), founded: 120, ended: 300, people: 0, foundingEvent: 8 },
-    { id: 1, nameId: name(4), founded: 160, ended: -1, people: 1, foundingEvent: 12 },
+    {
+      id: 0,
+      nameId: name(3),
+      founded: 120,
+      ended: 300,
+      people: 0,
+      foundingEvent: 8,
+      law: "elective",
+    },
+    {
+      id: 1,
+      nameId: name(4),
+      founded: 160,
+      ended: -1,
+      people: 1,
+      foundingEvent: 12,
+      law: "elective",
+    },
   ];
   const settlements: Settlement[] = [0, 1].map((id) => ({
     id,
@@ -135,7 +196,19 @@ function fixture(base: World): {
     people: 0,
   }));
   const wars: War[] = [
-    { id: 0, attacker: 0, defender: 1, started: 200, ended: 205, goal: [p2], outcome: "attacker" },
+    {
+      id: 0,
+      attacker: 0,
+      defender: 1,
+      started: 200,
+      ended: 205,
+      goal: [p2],
+      outcome: "attacker",
+      goalKind: "conquest",
+      attackerAllies: [],
+      defenderAllies: [],
+      claimant: -1,
+    },
   ];
 
   const events: HistoryEvent[] = [];
@@ -171,6 +244,8 @@ function fixture(base: World): {
           : [{ kind: "event", event: id - 1 }],
       effects: [],
       notable: false,
+      subjects: [],
+      actor: -1,
       ...fields,
     };
     events.push(e);
@@ -370,9 +445,232 @@ function fixture(base: World): {
     effects: [{ kind: "war-active", war: 0, active: false }],
   });
 
+  // A ruler of realm 1 dies; his son, aged 10, follows with his mother as regent until he is 16.
+  const person = (id: number, sex: "male" | "female", born: number, father = -1, mother = -1) => ({
+    id,
+    nameId: name(id),
+    sex,
+    born,
+    died: id === 0 ? 300 : -1,
+    father,
+    mother,
+    dynasty: -1,
+    people: 1,
+    birthProvince: p2,
+    traits: [],
+    roles: [],
+  });
+  const characters: Character[] = [
+    person(0, "male", 260),
+    person(1, "male", 290, 0, 2),
+    person(2, "female", 270),
+  ];
+  const succession = add(300, "succession", {
+    province: p2,
+    realms: [1],
+    causes: [
+      cond("ruler-died", { province: p2, realm: 1, people: 1, value: 0 }),
+      cond("minor-ruler", { province: p2, realm: 1, people: 1, value: 10 }),
+    ],
+    effects: [
+      { kind: "ruler", realm: 1, character: 1 },
+      { kind: "regent", realm: 1, character: 2 },
+    ],
+    subjects: [1, 0, 2].map((id) => ({ kind: "character" as const, id })),
+  });
+  add(306, "regency", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: succession.id }],
+    effects: [{ kind: "regent", realm: 1, character: -1 }],
+    subjects: [1, 2].map((id) => ({ kind: "character" as const, id })),
+  });
+
+  // The house of ruler 1, named after its seat; his uncle 3 seizes the throne, founds a cadet
+  // branch (a coined name), and dies its last member.
+  characters.push({ ...person(3, "male", 275, -1, -1), nameId: name(9) });
+  const arms = {
+    partition: "plain" as const,
+    field: ["azure", "azure"] as ["azure", "azure"],
+    ordinary: null,
+    ordinaryTincture: "or" as const,
+    charge: "stag" as const,
+    chargeTincture: "argent" as const,
+    chargeCount: 1 as const,
+    difference: null,
+  };
+  const dynasties: Dynasty[] = [
+    { id: 0, nameId: -1, seat: 0, founder: 1, founded: 306, parent: -1, extinct: -1, arms },
+    {
+      id: 1,
+      nameId: name(8),
+      seat: 0,
+      founder: 3,
+      founded: 310,
+      parent: 0,
+      extinct: 330,
+      arms: { ...arms, difference: "label" },
+    },
+  ];
+  const house = (id: number) => ({ kind: "dynasty" as const, id });
+  const who = (id: number) => ({ kind: "character" as const, id });
+  add(306, "dynasty-founded", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: succession.id }],
+    subjects: [who(1), house(0)],
+  });
+  const usurpation = add(310, "usurpation", {
+    province: p2,
+    realms: [1],
+    causes: [cond("ambition", { province: p2, realm: 1, people: 1, value: 3 })],
+    effects: [{ kind: "ruler", realm: 1, character: 3 }],
+    subjects: [who(3), who(1)],
+    actor: 3,
+  });
+  add(310, "cadet-branch-founded", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: usurpation.id }],
+    subjects: [who(3), house(1), house(0)],
+  });
+  add(320, "law-changed", {
+    province: p2,
+    realms: [1],
+    effects: [{ kind: "law", realm: 1, law: "elective" }],
+  });
+  add(312, "royal-marriage", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("royal-marriage", { province: p2, realm: 1, people: 1, value: 1 })],
+    subjects: [who(3), who(2), house(1), house(0)],
+  });
+  add(312, "province-transferred", {
+    province: p1,
+    realms: [1, 0],
+    provinces: [p1],
+    causes: [cond("dowry", { province: p1, realm: 0, people: 0, value: 2 })],
+    effects: [{ kind: "owner", province: p1, realm: 1 }],
+    subjects: [who(2), who(3)],
+  });
+  add(314, "realm-inherited", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("inheritance", { province: p2, realm: 1, people: 1, value: 3 })],
+    subjects: [who(3), who(0)],
+  });
+  add(316, "realm-partitioned", {
+    province: p1,
+    realms: [0, 1],
+    peoples: [0],
+    settlements: [0],
+    causes: [cond("partible-law", { province: p2, realm: 1, people: 1, value: 2 })],
+    subjects: [who(1)],
+  });
+  add(330, "dynasty-extinct", {
+    province: p2,
+    causes: [cond("last-of-line", { province: p2, people: 1, value: 3 })],
+    subjects: [house(1), who(3)],
+  });
+
+  const routes: Route[] = [
+    {
+      id: 0,
+      from: 0,
+      to: 1,
+      mode: "river",
+      provinces: [p1, p2],
+      goods: ["grain", "salt"],
+      opened: 340,
+      closed: 350,
+      volume: new Float32Array(1),
+    },
+  ];
+  const route = { kind: "route" as const, id: 0 };
+  const opened = add(340, "route-opened", {
+    province: p1,
+    realms: [0, 1],
+    settlements: [0, 1],
+    provinces: [p1, p2],
+    causes: [
+      cond("surplus", { province: p1, realm: 0, people: 0, value: 0 }),
+      cond("need", { province: p2, realm: 1, people: 1, value: 0 }),
+    ],
+    effects: [{ kind: "route-active", route: 0, active: true }],
+    subjects: [route],
+  });
+  add(350, "route-closed", {
+    province: p1,
+    realms: [0],
+    settlements: [0, 1],
+    provinces: [p1, p2],
+    causes: [
+      { kind: "event", event: opened.id },
+      cond("war-closed-route", { province: p2, realm: 1, people: 1, value: 0 }),
+      cond("trade-fell", { province: p1, realm: 0, people: 0, value: 40 }),
+      cond("trade-ties", { province: p1, realm: 1, people: 1, value: 1 }),
+    ],
+    effects: [{ kind: "route-active", route: 0, active: false }],
+    subjects: [route],
+  });
+
+  const treaty = { kind: "treaty" as const, id: 0 };
+  add(360, "alliance-formed", {
+    province: p1,
+    realms: [0, 1],
+    causes: [
+      cond("alliance", { realm: 1, people: 1, value: 31 }),
+      cond("alliance", { realm: 1, people: 1, value: -24 }),
+    ],
+    subjects: [treaty],
+  });
+  add(370, "alliance-ended", {
+    province: p1,
+    realms: [0, 1],
+    causes: [cond("alliance", { realm: 1, people: 1, value: 3 })],
+    subjects: [treaty],
+  });
+  add(372, "vassal-sworn", {
+    province: p2,
+    realms: [1, 0],
+    causes: [
+      cond("protection", { realm: 0, people: 0, value: 6 }),
+      cond("alliance", { realm: 0, people: 0, value: 22 }),
+    ],
+    effects: [{ kind: "overlord", realm: 1, overlord: 0 }],
+    subjects: [treaty],
+  });
+  add(380, "vassal-freed", {
+    province: p2,
+    realms: [1, 0],
+    effects: [{ kind: "overlord", realm: 1, overlord: -1 }],
+    subjects: [treaty],
+  });
+  add(382, "treaty-signed", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("tribute", { realm: 1, people: 1, value: 20 })],
+    subjects: [treaty],
+  });
+  add(390, "treaty-ended", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("tribute", { realm: 1, people: 1, value: 20 })],
+    subjects: [treaty],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
-  const history = { ...base.society.history, events, realms, settlements, wars };
+  const history = {
+    ...base.society.history,
+    events,
+    realms,
+    settlements,
+    wars,
+    characters,
+    dynasties,
+    routes,
+  };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
 

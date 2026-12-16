@@ -1,12 +1,118 @@
-import type { Cause, ConditionCode } from "../history/types";
+import { GOOD, GOODS } from "../history/economy";
+import { TRAITS } from "../history/traits";
+import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { Linker, group, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, group, parts, plural } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
+  // The value is the relation score in tenths.
+  alliance: (w, c) => [
+    "relations with ",
+    w.link("realm", c.realm, "the realm"),
+    c.value < 0
+      ? " were hostile"
+      : c.value < 10
+        ? " had cooled"
+        : c.value < 20
+          ? " were good"
+          : " were warm",
+  ],
+  protection: (w, c) => ["the might of ", w.link("realm", c.realm, "a neighbour"), " loomed"],
+  tribute: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` owed tribute for ${plural(c.value, "year", "years")}`,
+  ],
+  debt: (w, c) => ["the treasury of ", w.link("realm", c.realm, "the realm"), " was empty"],
+  "succession-claim": (w, c) => [
+    w.person(c.value, "its ruler"),
+    " claimed the throne of ",
+    w.link("realm", c.realm, "the realm"),
+  ],
+  "ruler-died": (w, c) => [
+    w.person(c.value),
+    ", ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    ", had died",
+  ],
+  "no-heir": (w, c) => [w.person(c.value), " left no heir the law could name"],
+  law: (w, c) => [
+    "the law of ",
+    w.link("realm", c.realm, "the realm"),
+    " was ",
+    LAW_WORDS[SUCCESSION_LAWS[c.value] ?? "agnatic-primogeniture"],
+  ],
+  "ruler-trait": (w, c) => [
+    "the ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    " was ",
+    TRAITS[c.value] ?? "disliked",
+  ],
+  unrest: (w, c) => ["the provinces of ", w.link("realm", c.realm, "the realm"), " were restless"],
+  defeat: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    c.value < 1
+      ? " had lost a war that year"
+      : ` had lost a war ${plural(c.value, "year", "years")} before`,
+  ],
+  ambition: (w, c) => [w.person(c.value, "a pretender"), " was ambitious"],
+  "royal-marriage": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    c.value === 1
+      ? " sought an alliance with a neighbour"
+      : " sought a match among the great houses",
+  ],
+  dowry: (w, c) => [
+    w.person(c.value, "a bride"),
+    ", a daughter of the ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    ", brought it as her dowry",
+  ],
+  inheritance: (w, c) => [
+    w.person(c.value, "the heir"),
+    " already ruled ",
+    w.link("realm", c.realm, "another realm"),
+  ],
+  surplus: (w, c) => [
+    w.link("province", c.province, "a province"),
+    " had ",
+    GOODS[c.value] ?? "goods",
+    " to spare",
+  ],
+  need: (w, c) => [
+    w.link("province", c.province, "a province"),
+    " needed ",
+    c.value === GOOD.grain ? "food" : (GOODS[c.value] ?? "goods"),
+  ],
+  "trade-fell": (w, c) => [
+    "trade at ",
+    w.link("province", c.province, "a province"),
+    c.value > 0 ? ` had fallen to ${c.value} % of its height` : " had ceased",
+  ],
+  "war-closed-route": (w, c) => [
+    "war on ",
+    w.link("realm", c.realm, "a realm"),
+    " closed the way through ",
+    w.link("province", c.province, "a province"),
+  ],
+  "trade-ties": (w, c) => [w.link("realm", c.realm, "the realm"), " was bound to it by trade"],
+  "partible-law": (w, c) => [
+    "the law of ",
+    w.link("realm", c.realm, "the realm"),
+    " shared a ruler's lands among his sons",
+  ],
+  "last-of-line": (w, c) => [
+    w.person(c.value, "the last of the line"),
+    ", the last of the house, had died",
+  ],
+  "minor-ruler": (w, c) => [
+    "the new ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    c.value < 1 ? " was not yet a year old" : ` was ${plural(c.value, "year", "years")} old`,
+  ],
   "fertile-land": (w, c) => [
     "the land of ",
     w.link("province", c.province, "the homeland"),

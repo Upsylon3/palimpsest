@@ -2,7 +2,14 @@ import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { generateLanguage } from "../language/lexicon";
 import type { Language } from "../language/lexicon";
-import { coinName, isNameFree, languageAdjective, registerName } from "../language/names";
+import {
+  NAME_LENGTH,
+  coinName,
+  countLetterSyllables,
+  isNameFree,
+  languageAdjective,
+  registerName,
+} from "../language/names";
 import { effectiveCapacity } from "../history/demography";
 import { nameFeaturesOnSettling } from "../history/features";
 import type { SimContext } from "../history/simulate";
@@ -215,13 +222,23 @@ function tuplesFrom(heads: readonly Concept[], mods: readonly Concept[], rng: Pr
   return out;
 }
 
-/** The first adjective form of `peopleName` that is free to register as a language name. */
+/**
+ * The first adjective form of `peopleName` that is free to register as a language name and
+ * short enough (`NAME_LENGTH`: at most 3 syllables and 12 letters); failing that, the first free
+ * form of any length.
+ */
 function languageNameText(book: SimContext["book"], peopleName: string): string {
-  for (let variant = 0; variant < 6; variant++) {
-    const text = languageAdjective(peopleName, variant);
-    if (isNameFree(book, text)) return text;
-  }
-  throw new Error(`foundPeoples: no free language name for the ${peopleName}`);
+  const forms = Array.from({ length: 6 }, (_, variant) => languageAdjective(peopleName, variant));
+  const free = forms.filter((text) => isNameFree(book, text, "language"));
+  const short = free.find(
+    (text) =>
+      countLetterSyllables(text) <= NAME_LENGTH.usualMaxSyllables &&
+      text.length <= NAME_LENGTH.maxLetters,
+  );
+  const text = short ?? free[0];
+  if (text === undefined)
+    throw new Error(`foundPeoples: no free language name for the ${peopleName}`);
+  return text;
 }
 
 /** Three alternative tuples for the name of a new people: a modifier and a head, tagged people or place. */
@@ -284,6 +301,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       namingRng,
     );
     nameLanguage(book, language, peopleName.text, peopleName.gloss, 0, id);
+    const seat = mesh.provinces[province]!.seat;
     society.features.province[province] = coinName(
       book,
       language,
@@ -292,6 +310,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       0,
       id,
       namingRng,
+      { x: world.geography.mesh.x[seat]!, y: world.geography.mesh.y[seat]! },
     ).id;
 
     const culture = cultureFor(province, world, rng);

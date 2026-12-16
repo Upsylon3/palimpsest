@@ -1,4 +1,6 @@
 import type { Language } from "../language/lexicon";
+import type { Good } from "./economy";
+import type { Arms } from "./heraldry";
 import type { NameRecord } from "../language/names";
 
 export type EventType =
@@ -19,7 +21,26 @@ export type EventType =
   | "peace"
   | "province-conquered"
   | "revolt"
-  | "realm-fell";
+  | "realm-fell"
+  | "succession"
+  | "regency"
+  | "usurpation"
+  | "dynasty-founded"
+  | "cadet-branch-founded"
+  | "dynasty-extinct"
+  | "law-changed"
+  | "royal-marriage"
+  | "realm-inherited"
+  | "realm-partitioned"
+  | "province-transferred"
+  | "route-opened"
+  | "route-closed"
+  | "alliance-formed"
+  | "alliance-ended"
+  | "vassal-sworn"
+  | "vassal-freed"
+  | "treaty-signed"
+  | "treaty-ended";
 
 export type ConditionCode =
   | "fertile-land"
@@ -37,7 +58,30 @@ export type ConditionCode =
   | "grievance"
   | "foreign-rule"
   | "overextension"
-  | "lost-capital";
+  | "lost-capital"
+  | "ruler-died"
+  | "no-heir"
+  | "minor-ruler"
+  | "ruler-trait"
+  | "unrest"
+  | "defeat"
+  | "law"
+  | "ambition"
+  | "last-of-line"
+  | "royal-marriage"
+  | "dowry"
+  | "inheritance"
+  | "partible-law"
+  | "surplus"
+  | "need"
+  | "trade-ties"
+  | "war-closed-route"
+  | "trade-fell"
+  | "alliance"
+  | "protection"
+  | "tribute"
+  | "debt"
+  | "succession-claim";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -59,6 +103,8 @@ export type Cause =
 export type SettlementRole = 0 | 1 | 2;
 /** Chiefdom, kingdom, empire, city-state. */
 export type GovernmentForm = 0 | 1 | 2 | 3;
+/** The government forms by name (the numbers of `GovernmentForm`). */
+export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 } as const;
 
 /** One change to the discrete state of the world; replaying them in order rebuilds `stateAt`. */
 export type Effect =
@@ -70,7 +116,64 @@ export type Effect =
   | { kind: "capital"; realm: number; settlement: number }
   | { kind: "government"; realm: number; form: GovernmentForm }
   | { kind: "war-active"; war: number; active: boolean }
-  | { kind: "people-alive"; people: number; alive: boolean };
+  | { kind: "people-alive"; people: number; alive: boolean }
+  /** The realm's ruler from now on, -1 for none (a fallen realm). */
+  | { kind: "ruler"; realm: number; character: number }
+  /** Who governs for the realm's ruler while the ruler is a minor, -1 for nobody. */
+  | { kind: "regent"; realm: number; character: number }
+  /** The realm's law of succession from now on. */
+  | { kind: "law"; realm: number; law: SuccessionLaw }
+  /** Whether the trade route is open from now on. */
+  | { kind: "route-active"; route: number; active: boolean }
+  /** The realm's overlord from now on, -1 for none. */
+  | { kind: "overlord"; realm: number; overlord: number }
+  /** Whether the treaty is in force from now on. */
+  | { kind: "treaty-active"; treaty: number; active: boolean };
+
+/** How a realm chooses its next ruler. */
+export type SuccessionLaw =
+  "agnatic-seniority" | "agnatic-primogeniture" | "male-preference" | "partible" | "elective";
+
+/** Every law, in the order `Snapshot.realmLaw` indexes them. */
+export const SUCCESSION_LAWS: readonly SuccessionLaw[] = [
+  "agnatic-seniority",
+  "agnatic-primogeniture",
+  "male-preference",
+  "partible",
+  "elective",
+];
+
+/** A ruling house. */
+export interface Dynasty {
+  id: number;
+  /** Its coined name, -1 when it is named after its seat ("the House of <seat>"). */
+  nameId: number;
+  /** The settlement it was founded at. */
+  seat: number;
+  founder: number;
+  founded: number;
+  /** The senior dynasty of a cadet branch, -1 for a dynasty of its own. */
+  parent: number;
+  /** Year its last member died, -1 while it lasts. */
+  extinct: number;
+  arms: Arms;
+}
+
+/** What a subject of an event is: an entity that is neither a place nor a realm, people or war. */
+export type SubjectKind =
+  | "character"
+  | "dynasty"
+  | "religion"
+  | "landmark"
+  | "route"
+  | "treaty"
+  | "epidemic"
+  | "innovation";
+
+export interface Subject {
+  kind: SubjectKind;
+  id: number;
+}
 
 export interface HistoryEvent {
   id: number;
@@ -87,6 +190,10 @@ export interface HistoryEvent {
   causes: Cause[];
   effects: Effect[];
   notable: boolean;
+  /** The characters and other entities the event is about, beyond its places, realms and peoples. */
+  subjects: Subject[];
+  /** The character who decided it (a realm's ruler, or the regent), -1 for none. */
+  actor: number;
 }
 
 export interface Settlement {
@@ -112,6 +219,8 @@ export interface Realm {
   ended: number;
   people: number;
   foundingEvent: number;
+  /** Its law of succession now; the changes are `law-changed` events with a `law` effect. */
+  law: SuccessionLaw;
 }
 
 export interface War {
@@ -124,6 +233,13 @@ export interface War {
   /** The provinces the attacker wants. */
   goal: number[];
   outcome: "attacker" | "defender" | "white-peace" | "ongoing";
+  /** What the war is about. */
+  goalKind: WarGoalKind;
+  /** The realms that joined each side when it was declared, allies and vassals, by id. */
+  attackerAllies: number[];
+  defenderAllies: number[];
+  /** In a war of succession, the character claiming the defender's throne; else -1. */
+  claimant: number;
 }
 
 /** How a people lives, each trait from 0 to 1 except the subsistence kind. */
@@ -147,9 +263,178 @@ export interface People {
   culture: Culture;
 }
 
+export type Trait =
+  | "ambitious"
+  | "content"
+  | "brave"
+  | "cautious"
+  | "pious"
+  | "worldly"
+  | "just"
+  | "harsh"
+  | "generous"
+  | "greedy"
+  | "diligent"
+  | "idle";
+
+export type CharacterRole = "ruler" | "consort" | "kin" | "regent" | "general" | "prophet";
+
+/**
+ * A person of the history. Birth years may come before year 0 for someone already grown when the
+ * history first needs them (a realm's founder, say).
+ */
+export interface Character {
+  id: number;
+  /** The given name, a `"given"` record shared by everyone who carries it. */
+  nameId: number;
+  sex: "male" | "female";
+  born: number;
+  /** Year of death, -1 while alive at the present. */
+  died: number;
+  /** -1 when unknown (someone who enters the history grown). */
+  father: number;
+  mother: number;
+  /** -1 for none. */
+  dynasty: number;
+  people: number;
+  birthProvince: number;
+  traits: Trait[];
+  /** Every role the character has held, in the order first held. */
+  roles: CharacterRole[];
+}
+
+/** A marriage, from its year until the first death of the two (`ended`, -1 while both live). */
+export interface Marriage {
+  id: number;
+  husband: number;
+  wife: number;
+  year: number;
+  ended: number;
+  /** The treaty it sealed (a royal marriage), -1 for none. */
+  treaty: number;
+}
+
+/** How goods mostly travel along a route. */
+export type RouteMode = "land" | "river" | "sea";
+
+/** A trade route between two markets, from its opening to its closing. */
+export const WAR_GOAL_KINDS = [
+  "claim",
+  "conquest",
+  "succession",
+  "holy-war",
+  "independence",
+  "revolt",
+] as const;
+export type WarGoalKind = (typeof WAR_GOAL_KINDS)[number];
+
+/** Each side of war `w`: the leader first, then the realms that joined it. */
+export function warSides(w: War): [number[], number[]] {
+  return [
+    [w.attacker, ...w.attackerAllies],
+    [w.defender, ...w.defenderAllies],
+  ];
+}
+
+export const TREATY_KINDS = [
+  "peace",
+  "alliance",
+  "vassalage",
+  "tribute",
+  "marriage",
+  "sale",
+] as const;
+export type TreatyKind = (typeof TREATY_KINDS)[number];
+
+/**
+ * An agreement between two realms. Alliances, vassalages and tributes are in force from `year`
+ * until `ended` (`treatyActive`, changed by `treaty-active` effects); a peace, a marriage and a
+ * sale are made at once, never in force, with `ended` their year.
+ */
+export interface Treaty {
+  id: number;
+  kind: TreatyKind;
+  year: number;
+  /** Year it ended, -1 while in force. */
+  ended: number;
+  /** For a vassalage the vassal then the overlord; for a tribute the payer then the receiver; for a sale the seller then the buyer. */
+  parties: [number, number];
+  /** The war it ended or came out of, -1 for none. */
+  war: number;
+  /** The provinces it passed on. */
+  provinces: number[];
+  /** The share of the payer's income paid each year, 0 for none. */
+  tribute: number;
+}
+
+export const DRIVER_CODES = [
+  "border",
+  "claim",
+  "religion",
+  "trade",
+  "marriage",
+  "grievance",
+  "personality",
+  "overlord",
+] as const;
+export type DriverCode = (typeof DRIVER_CODES)[number];
+
+/** How two realms stand towards each other: the sum of its drivers, each nonzero one listed. */
+export interface Relation {
+  score: number;
+  drivers: { code: DriverCode; value: number }[];
+}
+
+export interface Route {
+  id: number;
+  /** The market settlements at its ends, `from` < `to`. */
+  from: number;
+  to: number;
+  mode: RouteMode;
+  /** The provinces it runs through when it opened, from `from`'s to `to`'s. */
+  provinces: number[];
+  /** What it carried when it opened, the most first. */
+  goods: Good[];
+  opened: number;
+  /** Year it closed, -1 while it is open. */
+  closed: number;
+  /** Units a year carried, per trade interval (`year / TRADE_INTERVAL`); 0 before it opened. */
+  volume: Float32Array;
+}
+
+/** One ruler's time on one realm's throne. */
+export interface Reign {
+  id: number;
+  realm: number;
+  ruler: number;
+  start: number;
+  /** Year it ended, -1 while it lasts. */
+  end: number;
+  how: "founding" | "inheritance" | "election" | "usurpation" | "partition" | "union";
+  /** The first regent of a ruler who came to the throne a minor, -1 for none. */
+  regent: number;
+  /** Year the regency ended (the ruler came of age, or the reign ended), -1 for none or while it lasts. */
+  regencyEnd: number;
+  /** The dynasty the ruler reigned for (their house when the reign began). */
+  dynasty: number;
+}
+
+/** The age from which a character counts as an adult. */
+export const ADULT_AGE = 16;
+
+/** Age in `year`: `year - born`. */
+export function ageAt(c: Pick<Character, "born">, year: number): number {
+  return year - c.born;
+}
+
+/** Whether `c` was alive in `year`: born by then and not dead before it (the year of death counts). */
+export function aliveAt(c: Pick<Character, "born" | "died">, year: number): boolean {
+  return c.born <= year && (c.died < 0 || c.died >= year);
+}
+
 /**
  * The state of the world at the end of one year. Entity arrays are sized to the final entity
- * counts; entities not yet created are 0 (or -1 for a capital).
+ * counts; entities not yet created are 0 (or -1 for a capital, a ruler or a regent).
  */
 export interface Snapshot {
   year: number;
@@ -164,6 +449,20 @@ export interface Snapshot {
   realmGovernment: Uint8Array;
   warActive: Uint8Array;
   peopleAlive: Uint8Array;
+  /** Per realm, its ruler, -1 for none. */
+  realmRuler: Int32Array;
+  /** Per realm, the regent governing for a minor ruler, -1 for none. */
+  realmRegent: Int32Array;
+  /** Per realm, its law of succession as an index into `SUCCESSION_LAWS`. */
+  realmLaw: Uint8Array;
+  /** Per realm, its wealth (continuous, like the populations: `stateAt` interpolates it). */
+  realmWealth: Float32Array;
+  /** Per route, 1 while it is open. */
+  routeActive: Uint8Array;
+  /** Per realm, its overlord, -1 for none. */
+  realmOverlord: Int32Array;
+  /** Per treaty, 1 while it is in force. */
+  treatyActive: Uint8Array;
 }
 
 export interface History {
@@ -174,6 +473,12 @@ export interface History {
   settlements: Settlement[];
   realms: Realm[];
   wars: War[];
+  characters: Character[];
+  reigns: Reign[];
+  dynasties: Dynasty[];
+  marriages: Marriage[];
+  routes: Route[];
+  treaties: Treaty[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

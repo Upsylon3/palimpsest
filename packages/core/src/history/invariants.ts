@@ -1,9 +1,22 @@
-import { foldName } from "../language/names";
+import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
+import { BIRTH } from "./characters";
+import { eligible } from "./dynasties";
+import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
 import { applyEffects, stateAt, type YearState } from "./state";
-import type { HistoryEvent, Snapshot } from "./types";
+import {
+  ADULT_AGE,
+  SUCCESSION_LAWS,
+  ageAt,
+  aliveAt,
+  warSides,
+  type HistoryEvent,
+  type Reign,
+  type Snapshot,
+} from "./types";
+import { WAR_RULES } from "./war";
 
 /** Most violations listed per code, so a broken world does not produce thousands. */
 const MAX_PER_CODE = 20;
@@ -22,15 +35,17 @@ const OVERFED_FACTOR = 1.05;
  * - `capital-outside`: at a snapshot, a living realm whose capital is not a living settlement in
  *   a province the realm owns (a capital may be -1 only inside a year, never at a snapshot).
  * - `owner-dead-realm`: at a snapshot, a province owned by a realm that is not alive; or an event
- *   that involves a realm after the event that ended it.
+ *   that involves a realm after the event that ended it (but for the overlord, second, of a
+ *   `vassal-freed` event that its fall caused).
  * - `actor-out-of-life`: an event that names a realm, settlement or war outside its lifetime
  *   (inclusive of its first and last year), or a people before it was founded.
  * - `province-overfed`: at a snapshot, a province holding more than 1.05 times what it feeds.
  * - `settlement-outside`: a settlement whose cell is not a land cell of its province.
  * - `replay-mismatch`: a snapshot that replaying the effects from the year-0 snapshot does not
  *   reproduce (or snapshot arrays of the wrong length).
- * - `name-unique`: two names with the same text (case and diacritics folded), or name ids that
- *   are not dense.
+ * - `name-unique`: two names with the same text (case and diacritics folded) where one must be
+ *   unique in the world (`NAME_UNIQUENESS`), two places with the same text less than 1 000 km
+ *   apart, more than three places with one text, or name ids that are not dense.
  * - `name-language`: a settlement or province name whose language does not belong to the people
  *   holding the province when it was coined (`Settlement.people` is the founding people; the
  *   people of a province now is `provincePeople`), or any feature name whose language is not its
@@ -38,6 +53,34 @@ const OVERFED_FACTOR = 1.05;
  * - `war-shape`: a war that does not match its log (one declaration, one peace, battles and
  *   conquests between its two realms, years in order).
  * - `snapshot-years`: snapshots not at 0, every 50 years and at `historyYears`.
+ * - `actor-minor`, `actor-dead`: an event decided by a character who was under 16, or not alive,
+ *   in its year.
+ * - `ruler-dead`: a ruler effect naming a character not alive in the event's year, or a living
+ *   realm whose ruler is not alive at the end of a year.
+ * - `realm-without-ruler`: a living realm with no ruler at the end of a year.
+ * - `regent-needed`: at the end of a year, a living realm whose ruler is under 16 without a living
+ *   adult regent.
+ * - `reign-overlap`: two reigns of one realm that overlap (one starts before the other ends), or
+ *   more than one reign still open.
+ * - `birth-mother-age`, `birth-after-mother-death`: a child born to a mother under 16 or over 45,
+ *   or after she died.
+ * - `succession-ineligible`: a succession whose heir the realm's law (its `law` cause) does not
+ *   allow (`eligible`: of the late ruler's dynasty, a man under the agnatic and partible laws, an
+ *   adult under the elective one), when the event does not cite `no-heir`; or one that cites
+ *   neither.
+ * - `dynasty-extinct-early`: a dynasty marked extinct while one of its members still lived.
+ * - `arms-duplicate`: two dynasties with the same arms.
+ * - `marriage-minor`, `marriage-of-dead`: a marriage with a partner under 16, or not alive, in its
+ *   year.
+ * - `bigamy`: a marriage that begins before an earlier one of the same partner has ended.
+ * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
+ * - `route-endpoint-dead`: a route open in a year after one of its markets was abandoned.
+ * - `wealth-negative`: a snapshot holding a realm's wealth below 0 (or not a number).
+ * - `goal-too-large`: a war aiming at more than `WAR_RULES.goalProvinces` provinces.
+ * - `overlord-dead`: at the end of a year, a realm with an overlord where either is not alive.
+ * - `vassal-cycle`: at the end of a year, a realm above itself in its chain of overlords.
+ * - `ally-at-war-with-ally`: at the end of a year, two realms allied by a treaty in force on
+ *   opposite sides of a war on.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -61,6 +104,8 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const S = settlements.length;
   const W = wars.length;
   const N = peoples.length;
+  const T = h.routes.length;
+  const D = h.treaties.length;
 
   // snapshot-years
   const wanted: number[] = [];
@@ -109,19 +154,23 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const outOfLife = (e: HistoryEvent, what: string, id: number, why: string): void =>
     add("actor-out-of-life", `${e.type} event ${e.id} (year ${e.year}) names ${what} ${id} ${why}`);
   for (const e of events) {
-    for (const r of e.realms) {
+    e.realms.forEach((r, i) => {
       const realm = realms[r];
       if (realm === undefined) outOfLife(e, "realm", r, "which does not exist");
       else if (e.year < realm.founded) outOfLife(e, "realm", r, `before it was founded`);
       else if (realm.ended >= 0 && e.year > realm.ended) outOfLife(e, "realm", r, "after it fell");
       const end = fell.get(r);
-      if (end !== undefined && e.id > end) {
+      const freedBy = (event: number): boolean =>
+        e.type === "vassal-freed" &&
+        i === 1 &&
+        e.causes.some((c) => c.kind === "event" && c.event === event);
+      if (end !== undefined && e.id > end && !freedBy(end)) {
         add(
           "owner-dead-realm",
           `${e.type} event ${e.id} involves realm ${r}, which fell in event ${end}`,
         );
       }
-    }
+    });
     for (const f of e.effects) {
       if (f.kind === "owner" && f.realm >= 0) {
         const end = fell.get(f.realm);
@@ -178,17 +227,29 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // name-unique
-  const seen = new Map<string, number>();
+  const byText = new Map<string, number[]>();
+  const local = (n: { kind: keyof typeof NAME_UNIQUENESS; x: number }): boolean =>
+    NAME_UNIQUENESS[n.kind] === "local" && n.x >= 0;
   society.names.forEach((n, i) => {
     if (n.id !== i) add("name-unique", `name at index ${i} has id ${n.id}`);
+    if (NAME_UNIQUENESS[n.kind] === "none") return;
     const key = foldName(n.text);
-    const first = seen.get(key);
-    if (first !== undefined) add("name-unique", `names ${first} and ${i} are both "${n.text}"`);
-    else seen.set(key, i);
+    const twins = byText.get(key) ?? [];
+    for (const j of twins) {
+      const o = society.names[j]!;
+      const dx = n.x - o.x;
+      const dy = n.y - o.y;
+      const apart = local(n) && local(o) && Math.sqrt(dx * dx + dy * dy) >= LOCAL_REPEAT_KM;
+      if (!apart) add("name-unique", `names ${j} and ${i} are both "${n.text}"`);
+    }
+    if (twins.length >= MAX_SHARED_PLACES) {
+      add("name-unique", `${twins.length + 1} names are "${n.text}"`);
+    }
+    byText.set(key, [...twins, i]);
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N));
+  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -198,14 +259,29 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     const ctx = { world, society };
     for (const s of snapshots) checkSnapshot(world, ctx, s, add);
     replay(world, add);
+    checkRulers(world, add);
+    checkDiplomacy(world, add);
   }
 
   checkWars(world, add);
+  checkCharacters(world, add);
+  checkDynasties(world, add);
+  checkMarriages(world, add);
+  checkRoutes(world, add);
   return out;
 }
 
 /** Whether every array of the snapshot has the length the world's entity counts call for. */
-function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: number): boolean {
+function sized(
+  s: Snapshot,
+  P: number,
+  S: number,
+  R: number,
+  W: number,
+  N: number,
+  T: number,
+  D: number,
+): boolean {
   return (
     s.provincePopulation.length === P &&
     s.provincePeople.length === P &&
@@ -217,7 +293,14 @@ function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: numbe
     s.realmCapital.length === R &&
     s.realmGovernment.length === R &&
     s.warActive.length === W &&
-    s.peopleAlive.length === N
+    s.peopleAlive.length === N &&
+    s.realmRuler.length === R &&
+    s.realmRegent.length === R &&
+    s.realmLaw.length === R &&
+    s.realmWealth.length === R &&
+    s.routeActive.length === T &&
+    s.realmOverlord.length === R &&
+    s.treatyActive.length === D
   );
 }
 
@@ -280,6 +363,12 @@ const DISCRETE = [
   "realmGovernment",
   "warActive",
   "peopleAlive",
+  "realmRuler",
+  "realmRegent",
+  "realmLaw",
+  "routeActive",
+  "realmOverlord",
+  "treatyActive",
 ] as const;
 
 /**
@@ -368,6 +457,308 @@ function replay(world: World, add: Add): void {
         `name ${n.id} "${n.text}" is in language ${n.languageId}, not that of its coiner ${n.coinedBy}`,
       );
     }
+  }
+}
+
+/**
+ * Replays the log a year at a time and checks every living realm at each year's end: a ruler
+ * (`realm-without-ruler`) who is alive (`ruler-dead`), and a living adult regent for a minor
+ * (`regent-needed`).
+ */
+function checkRulers(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const state = stateAt(h, 0);
+  const events = h.events;
+  let next = 0;
+  while (next < events.length && events[next]!.year <= h.snapshots[0]!.year) next++;
+  for (let year = 0; year <= h.years; year++) {
+    while (next < events.length && events[next]!.year <= year) {
+      applyEffects(state, events[next++]!.effects);
+    }
+    for (let r = 0; r < state.realmAlive.length; r++) {
+      if (state.realmAlive[r] !== 1) continue;
+      const ruler = chars[state.realmRuler[r]!];
+      if (ruler === undefined) {
+        add("realm-without-ruler", `year ${year}: realm ${r} has no ruler`);
+        continue;
+      }
+      if (!aliveAt(ruler, year)) {
+        add("ruler-dead", `year ${year}: the ruler ${ruler.id} of realm ${r} is not alive`);
+      }
+      if (ageAt(ruler, year) >= ADULT_AGE) continue;
+      const regent = chars[state.realmRegent[r]!];
+      if (regent === undefined || !aliveAt(regent, year) || ageAt(regent, year) < ADULT_AGE) {
+        add(
+          "regent-needed",
+          `year ${year}: the ruler ${ruler.id} of realm ${r} is ${ageAt(ruler, year)} with no living adult regent`,
+        );
+      }
+    }
+  }
+}
+
+/** The actors and rulers of the log, the reigns, and every character's birth. */
+function checkCharacters(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  for (const e of h.events) {
+    if (e.actor >= 0) {
+      const actor = chars[e.actor];
+      if (actor === undefined || !aliveAt(actor, e.year)) {
+        add("actor-dead", `event ${e.id} (year ${e.year}) was decided by ${e.actor}, not alive`);
+      } else if (ageAt(actor, e.year) < ADULT_AGE) {
+        add(
+          "actor-minor",
+          `event ${e.id} (year ${e.year}) was decided by ${e.actor}, aged ${ageAt(actor, e.year)}`,
+        );
+      }
+    }
+    for (const effect of e.effects) {
+      if (effect.kind !== "ruler" || effect.character < 0) continue;
+      const ruler = chars[effect.character];
+      if (ruler === undefined || !aliveAt(ruler, e.year)) {
+        add("ruler-dead", `event ${e.id} (year ${e.year}) seats ${effect.character}, not alive`);
+      }
+    }
+  }
+
+  const byRealm = new Map<number, typeof h.reigns>();
+  for (const r of h.reigns) {
+    const list = byRealm.get(r.realm);
+    if (list === undefined) byRealm.set(r.realm, [r]);
+    else list.push(r);
+  }
+  for (const [realm, list] of byRealm) {
+    const sorted = [...list].sort((a, b) => a.start - b.start || a.id - b.id);
+    for (let i = 1; i < sorted.length; i++) {
+      const before = sorted[i - 1]!;
+      const after = sorted[i]!;
+      if (before.end < 0 || after.start < before.end) {
+        add(
+          "reign-overlap",
+          `realm ${realm}: reign ${after.id} starts in ${after.start}, before reign ${before.id} ends (${before.end})`,
+        );
+      }
+    }
+  }
+
+  for (const c of chars) {
+    const mother = chars[c.mother];
+    if (mother === undefined) continue;
+    const age = ageAt(mother, c.born);
+    if (age < BIRTH.minAge || age > BIRTH.maxAge) {
+      add("birth-mother-age", `character ${c.id} was born to ${mother.id}, aged ${age}`);
+    }
+    if (mother.died >= 0 && c.born > mother.died) {
+      add(
+        "birth-after-mother-death",
+        `character ${c.id} was born in ${c.born}, after ${mother.id} died in ${mother.died}`,
+      );
+    }
+  }
+}
+
+/** Each succession against the law it cites, each extinct dynasty against its members, and the arms. */
+function checkDynasties(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const reignAt = new Map<string, Reign>();
+  for (const r of h.reigns) {
+    reignAt.set(`${r.realm} ${r.ruler} start ${r.start}`, r);
+    if (r.end >= 0) reignAt.set(`${r.realm} ${r.ruler} end ${r.end}`, r);
+  }
+  for (const e of h.events) {
+    if (e.type !== "succession") continue;
+    const conditions = e.causes.filter((c) => c.kind === "condition");
+    if (conditions.some((c) => c.code === "no-heir")) continue;
+    const law = SUCCESSION_LAWS[conditions.find((c) => c.code === "law")?.value ?? -1];
+    const realm = e.realms[0] ?? -1;
+    const heir = e.subjects[0]?.id ?? -1;
+    const late = e.subjects[1]?.id ?? -1;
+    const next = reignAt.get(`${realm} ${heir} start ${e.year}`);
+    const before = reignAt.get(`${realm} ${late} end ${e.year}`);
+    if (
+      law === undefined ||
+      chars[heir] === undefined ||
+      next === undefined ||
+      before === undefined ||
+      !eligible(
+        law,
+        chars[heir],
+        next.dynasty,
+        before.dynasty,
+        e.year,
+        chars[heir].father === late || chars[heir].mother === late,
+      )
+    ) {
+      add(
+        "succession-ineligible",
+        `succession ${e.id} (year ${e.year}) seats ${heir}, whom ${law ?? "no law"} does not allow`,
+      );
+    }
+  }
+
+  const lastAlive = new Map<number, number>();
+  for (const c of chars) {
+    if (c.dynasty < 0) continue;
+    const until = c.died < 0 ? Infinity : c.died;
+    lastAlive.set(c.dynasty, Math.max(lastAlive.get(c.dynasty) ?? -Infinity, until));
+  }
+  const arms = new Map<string, number>();
+  for (const d of h.dynasties) {
+    const last = lastAlive.get(d.id) ?? -Infinity;
+    if (d.extinct >= 0 && last > d.extinct) {
+      add("dynasty-extinct-early", `dynasty ${d.id} ended in ${d.extinct}, a member lived on`);
+    }
+    const key = armsKey(d.arms);
+    const other = arms.get(key);
+    if (other !== undefined) add("arms-duplicate", `dynasties ${other} and ${d.id} bear ${key}`);
+    else arms.set(key, d.id);
+  }
+}
+
+/** Each route against its markets' lives, and every snapshot's wealth. */
+function checkRoutes(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const r of h.routes) {
+    for (const s of [r.from, r.to]) {
+      const gone = h.settlements[s]?.abandoned ?? -1;
+      if (gone >= 0 && (r.opened > gone || r.closed < 0 || r.closed > gone)) {
+        add(
+          "route-endpoint-dead",
+          `route ${r.id} (${r.opened}-${r.closed}): its market ${s} was abandoned in ${gone}`,
+        );
+      }
+    }
+  }
+  for (const s of h.snapshots) {
+    s.realmWealth.forEach((w, realm) => {
+      if (!(w >= 0)) add("wealth-negative", `year ${s.year}: realm ${realm} has wealth ${w}`);
+    });
+  }
+}
+
+/**
+ * The goals of the wars, and at the end of each year (replaying from the first snapshot the
+ * effects on overlords, treaties, wars and realms) the overlords and the alliances.
+ */
+function checkDiplomacy(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const w of h.wars) {
+    if (w.goal.length > WAR_RULES.goalProvinces) {
+      add("goal-too-large", `war ${w.id} aims at ${w.goal.length} provinces`);
+    }
+  }
+  const first = h.snapshots[0]!;
+  const overlord = Int32Array.from(first.realmOverlord);
+  const alive = Uint8Array.from(first.realmAlive);
+  const alliances = new Set<number>();
+  const wars = new Set<number>();
+  first.treatyActive.forEach((on, id) => {
+    if (on === 1 && h.treaties[id]?.kind === "alliance") alliances.add(id);
+  });
+  first.warActive.forEach((on, id) => on === 1 && wars.add(id));
+  const reported = new Set<string>();
+  const once = (code: string, key: string, message: string): void => {
+    if (reported.has(`${code}:${key}`)) return;
+    reported.add(`${code}:${key}`);
+    add(code, message);
+  };
+  const check = (year: number): void => {
+    for (let r = 0; r < overlord.length; r++) {
+      const o = overlord[r]!;
+      if (o < 0) continue;
+      if (alive[r] !== 1 || alive[o] !== 1) {
+        once("overlord-dead", `${r}`, `year ${year}: realm ${r} has overlord ${o}, one not alive`);
+      }
+      let up = o;
+      for (let step = 0; up >= 0 && step <= overlord.length; step++, up = overlord[up]!) {
+        if (up === r) {
+          once("vassal-cycle", `${r}`, `year ${year}: realm ${r} is above itself`);
+          break;
+        }
+      }
+    }
+    for (const id of alliances) {
+      const [a, b] = h.treaties[id]!.parties;
+      for (const w of wars) {
+        const [x, y] = warSides(h.wars[w]!);
+        if ((x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a))) {
+          once(
+            "ally-at-war-with-ally",
+            `${id}:${w}`,
+            `year ${year}: allies ${a} and ${b} fight war ${w} on opposite sides`,
+          );
+        }
+      }
+    }
+  };
+  let next = 0;
+  const events = h.events;
+  while (next < events.length && events[next]!.year <= first.year) next++;
+  for (let year = first.year + 1; year <= h.years; year++) {
+    for (; next < events.length && events[next]!.year <= year; next++) {
+      for (const f of events[next]!.effects) {
+        if (f.kind === "overlord") overlord[f.realm] = f.overlord;
+        else if (f.kind === "realm-alive") alive[f.realm] = f.alive ? 1 : 0;
+        else if (f.kind === "war-active") {
+          if (f.active) wars.add(f.war);
+          else wars.delete(f.war);
+        } else if (f.kind === "treaty-active" && h.treaties[f.treaty]?.kind === "alliance") {
+          if (f.active) alliances.add(f.treaty);
+          else alliances.delete(f.treaty);
+        }
+      }
+    }
+    check(year);
+  }
+}
+
+/** Each marriage against its partners' lives and other marriages, and the year's unions. */
+function checkMarriages(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const byPartner = new Map<number, typeof h.marriages>();
+  for (const m of h.marriages) {
+    for (const id of [m.husband, m.wife]) {
+      const c = chars[id];
+      if (c === undefined || !aliveAt(c, m.year)) {
+        add("marriage-of-dead", `marriage ${m.id} (year ${m.year}): ${id} is not alive`);
+      } else if (ageAt(c, m.year) < ADULT_AGE) {
+        add("marriage-minor", `marriage ${m.id} (year ${m.year}): ${id} is ${ageAt(c, m.year)}`);
+      }
+      const list = byPartner.get(id);
+      if (list === undefined) byPartner.set(id, [m]);
+      else list.push(m);
+    }
+  }
+  for (const [id, list] of byPartner) {
+    const sorted = [...list].sort((a, b) => a.year - b.year || a.id - b.id);
+    for (let i = 1; i < sorted.length; i++) {
+      const before = sorted[i - 1]!;
+      if (before.ended < 0 || sorted[i]!.year < before.ended) {
+        add(
+          "bigamy",
+          `${id} married again (marriage ${sorted[i]!.id}) before marriage ${before.id} ended`,
+        );
+      }
+    }
+  }
+  const joined = new Map<number, Set<number>>();
+  for (const e of h.events) {
+    if (e.type !== "realm-inherited") continue;
+    const [keep, lost] = [e.realms[0] ?? -1, e.realms[1] ?? -1];
+    const key = (realm: number): number => e.year * 1_000_000 + realm;
+    if (joined.get(key(lost))?.has(keep)) {
+      add(
+        "union-cycle",
+        `event ${e.id}: realm ${keep} inherits ${lost}, which inherited it in ${e.year}`,
+      );
+    }
+    const set = joined.get(key(keep)) ?? new Set<number>();
+    set.add(lost);
+    joined.set(key(keep), set);
   }
 }
 

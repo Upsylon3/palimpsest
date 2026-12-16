@@ -1,0 +1,942 @@
+import { conceptsOf } from "../language/concepts";
+import { coinName } from "../language/names";
+import type { Prng } from "../rng/prng";
+import {
+  USURP,
+  announceDynasty,
+  canUsurp,
+  createDynasty,
+  endDynasty,
+  heirOf,
+  kinOf,
+  nearestRelative,
+  partitionShares,
+  rngOfDynasties,
+  usurpChance,
+  womenMayRule,
+  type UsurpFactors,
+} from "./dynasties";
+import {
+  addRole,
+  addToFamily,
+  alive,
+  circleOf,
+  familyOf,
+  joinDynasty,
+  leaveDynasty,
+  marry,
+  realmEvent,
+  seatOf,
+  siblingsOf,
+  spouseOf,
+  widow,
+  type Family,
+} from "./family";
+import { endRealm, foundRealm, largestLiving, ownedProvinces, realmWork } from "./realms";
+import { logSworn, swear } from "./treaties";
+import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { TRAITS, drawTraits } from "./traits";
+import {
+  ADULT_AGE,
+  SUCCESSION_LAWS,
+  ageAt,
+  type Cause,
+  type ConditionCode,
+  type Effect,
+  type Reign,
+  type Subject,
+} from "./types";
+import type { Character } from "./types";
+import { UNREST } from "./unrest";
+
+type Sex = Character["sex"];
+
+/** Annual death chance by age: each band is [last age, chance], the last one open-ended. */
+export const MORTALITY: readonly (readonly [number, number])[] = [
+  [0, 0.15],
+  [4, 0.03],
+  [15, 0.008],
+  [39, 0.012],
+  [54, 0.025],
+  [64, 0.05],
+  [74, 0.1],
+  [Number.MAX_SAFE_INTEGER, 0.22],
+];
+/** What men aged 16 to 39 add to the band's chance (war, feud, the road). */
+export const MALE_RISK = { extra: 0.004, from: 16, to: 39 } as const;
+/** Nobody lives past this age. */
+export const MAX_AGE = 100;
+
+/** The chance that someone of `age` and `sex` dies within the year. */
+export function deathChance(age: number, sex: Sex): number {
+  let p = MORTALITY[MORTALITY.length - 1]![1];
+  for (const [last, chance] of MORTALITY) {
+    if (age <= last) {
+      p = chance;
+      break;
+    }
+  }
+  return sex === "male" && age >= MALE_RISK.from && age <= MALE_RISK.to ? p + MALE_RISK.extra : p;
+}
+
+/** The age at which someone alive at `fromAge` dies, drawing `deathChance` once a year. */
+export function ageAtDeath(rng: Prng, sex: Sex, fromAge: number): number {
+  for (let age = Math.max(0, fromAge); age < MAX_AGE; age++) {
+    if (rng.chance(deathChance(age, sex))) return age;
+  }
+  return MAX_AGE;
+}
+
+/** A married couple's yearly chance of a child, by the mother's age. */
+export const BIRTH = {
+  minAge: 16,
+  youngUntil: 35,
+  youngChance: 0.25,
+  maxAge: 45,
+  olderChance: 0.12,
+  maxChildren: 10,
+  sonChance: 0.5,
+} as const;
+
+/** A spouse new to the history (when the marriage market finds nobody) is within this many years of age. */
+export const NEW_SPOUSE_AGE_GAP = 10;
+
+/**
+ * A founding ruler's age, the consort's age against it, the children they already have, and the
+ * chance the ruler is a woman where the law lets women rule.
+ */
+export const FOUNDER = {
+  womanChance: 0.5,
+  minAge: 20,
+  maxAge: 45,
+  consortOlder: 2,
+  consortYounger: 10,
+  maxChildren: 3,
+} as const;
+
+/** The age of a regent who is no kin of the ruler. */
+export const REGENT_AGE: readonly [number, number] = [25, 55];
+
+/** Each people's given names: `poolSize` for each sex, and the chance a child takes a kin's name. */
+export const GIVEN = { poolSize: 24, kinChance: 0.4, singleChance: 0.5 } as const;
+
+const GIVEN_NOUNS = conceptsOf("noun", ["animal", "plant"]);
+const GIVEN_ADJECTIVES = conceptsOf("adjective", ["quality", "colour"]);
+const GIVEN_SINGLES = [...GIVEN_ADJECTIVES, ...GIVEN_NOUNS];
+
+const rngOf = (ctx: SimContext): Prng => ctx.rng("characters");
+
+/** Three alternative concept tuples for a given name, none of them used by the pool yet. */
+function givenTuples(rng: Prng, used: ReadonlySet<string>): string[][] {
+  const out: string[][] = [];
+  for (let guard = 0; out.length < 3 && guard < 200; guard++) {
+    const tuple = rng.chance(GIVEN.singleChance)
+      ? [rng.pick(GIVEN_SINGLES).id]
+      : [rng.pick(GIVEN_ADJECTIVES).id, rng.pick(GIVEN_NOUNS).id];
+    const key = tuple.join(" ");
+    if (!used.has(key) && !out.some((t) => t.join(" ") === key)) out.push(tuple);
+  }
+  return out;
+}
+
+/**
+ * The given names of `people`, coined in its language the first time they are needed: 24 for men
+ * and 24 for women, each from a quality, colour, animal or plant concept (or an adjective and a
+ * noun), no two from the same concepts.
+ */
+function poolOf(ctx: SimContext, fam: Family, people: number, year: number) {
+  let pool = fam.pools.get(people);
+  if (pool !== undefined) return pool;
+  const rng = rngOf(ctx);
+  const p = ctx.society.peoples[people]!;
+  const lang = ctx.society.languages[p.languageId]!;
+  const used = new Set<string>();
+  const coin = (): number => {
+    const record = coinName(ctx.book, lang, "given", givenTuples(rng, used), year, people, rng);
+    used.add(record.concepts.join(" "));
+    return record.id;
+  };
+  const male = Array.from({ length: GIVEN.poolSize }, coin);
+  const female = Array.from({ length: GIVEN.poolSize }, coin);
+  pool = { male, female };
+  fam.pools.set(people, pool);
+  return pool;
+}
+
+/** The given names of a child's same-sex parent and grandparents, as far as they are known. */
+function kinNames(ctx: SimContext, sex: Sex, father: number, mother: number): number[] {
+  const chars = ctx.society.history.characters;
+  const out: number[] = [];
+  const add = (id: number): void => {
+    const c = chars[id];
+    if (c !== undefined && c.sex === sex) out.push(c.nameId);
+  };
+  for (const parent of [father, mother]) {
+    add(parent);
+    const c = chars[parent];
+    if (c !== undefined) {
+      add(c.father);
+      add(c.mother);
+    }
+  }
+  return out;
+}
+
+/** A given name for someone of `people`: with chance 0.4 a kin's, else one of the pool's. */
+function nameFor(
+  ctx: SimContext,
+  fam: Family,
+  sex: Sex,
+  people: number,
+  father: number,
+  mother: number,
+  year: number,
+): number {
+  const rng = rngOf(ctx);
+  if (rng.chance(GIVEN.kinChance)) {
+    const kin = kinNames(ctx, sex, father, mother);
+    if (kin.length > 0) return rng.pick(kin);
+  }
+  const pool = poolOf(ctx, fam, people, year);
+  return rng.pick(sex === "male" ? pool.male : pool.female);
+}
+
+/**
+ * Creates a character in `year` and draws when they die: a child born this year from age 0 (one
+ * who dies in the first year is dead at once), anyone older from the next year on, since they
+ * are alive now. A living member joins their dynasty.
+ */
+function addCharacter(
+  ctx: SimContext,
+  fam: Family,
+  year: number,
+  fields: Omit<Character, "id" | "died" | "nameId" | "traits">,
+): Character {
+  const rng = rngOf(ctx);
+  const chars = ctx.society.history.characters;
+  const parents = [fields.father, fields.mother]
+    .map((id) => chars[id]?.traits)
+    .filter((t) => t !== undefined);
+  const c: Character = {
+    id: chars.length,
+    nameId: nameFor(ctx, fam, fields.sex, fields.people, fields.father, fields.mother, year),
+    sex: fields.sex,
+    born: fields.born,
+    died: -1,
+    father: fields.father,
+    mother: fields.mother,
+    dynasty: fields.dynasty,
+    people: fields.people,
+    birthProvince: fields.birthProvince,
+    traits: drawTraits(rng, parents),
+    roles: fields.roles,
+  };
+  chars.push(c);
+  addToFamily(fam, c);
+
+  const age = ageAt(c, year);
+  const dies = c.born + ageAtDeath(rng, c.sex, age === 0 ? 0 : age + 1);
+  if (dies <= year) c.died = year;
+  else if (dies <= ctx.world.settings.historyYears) {
+    const list = fam.deaths.get(dies);
+    if (list === undefined) fam.deaths.set(dies, [c.id]);
+    else list.push(c.id);
+  }
+  if (alive(c) && c.dynasty >= 0) joinDynasty(fam, c.id, c.dynasty);
+  return c;
+}
+
+/**
+ * Marries `id` in `year` to a spouse new to the history, of the same people, born in `home`, of
+ * no dynasty, aged within 10 years of them (and adult): a consort when `id` rules, else kin.
+ */
+export function marryNewcomer(ctx: SimContext, id: number, home: number, year: number): number {
+  const fam = familyOf(ctx);
+  const rng = rngOf(ctx);
+  const c = ctx.society.history.characters[id]!;
+  const age = ageAt(c, year);
+  const spouseAge = Math.max(ADULT_AGE, age + rng.int(-NEW_SPOUSE_AGE_GAP, NEW_SPOUSE_AGE_GAP));
+  const spouse = addCharacter(ctx, fam, year, {
+    sex: c.sex === "male" ? "female" : "male",
+    born: year - spouseAge,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people: c.people,
+    birthProvince: home,
+    roles: [fam.rules.has(id) ? "consort" : "kin"],
+  });
+  marry(ctx, fam, id, spouse.id, year);
+  return spouse.id;
+}
+
+/** The eldest of `ids` alive and ruling no realm, -1 for none; `adult` keeps only adults. */
+function eldest(
+  ctx: SimContext,
+  fam: Family,
+  ids: readonly number[],
+  year: number,
+  adult = false,
+): number {
+  const chars = ctx.society.history.characters;
+  let best = -1;
+  for (const id of ids) {
+    const c = chars[id]!;
+    if (!alive(c) || fam.rules.has(id)) continue;
+    if (adult && ageAt(c, year) < ADULT_AGE) continue;
+    if (best < 0 || c.born < chars[best]!.born) best = id;
+  }
+  return best;
+}
+
+/**
+ * A ruler new to the history for `realm`, of no dynasty yet: an adult aged 20 to 45 of the
+ * realm's people, born in its capital's province (a woman with chance 0.5 where the realm's law
+ * lets women rule, else a man), with a consort and up to three children born before `year`.
+ */
+function newRuler(ctx: SimContext, fam: Family, realm: number, year: number): number {
+  const rng = rngOf(ctx);
+  const r = ctx.society.history.realms[realm]!;
+  const province = seatOf(ctx, realm).province;
+  const base = { dynasty: -1, people: r.people, birthProvince: province, father: -1, mother: -1 };
+  const sex: Sex = womenMayRule(r.law) && rng.chance(FOUNDER.womanChance) ? "female" : "male";
+  const age = rng.int(FOUNDER.minAge, FOUNDER.maxAge);
+  const ruler = addCharacter(ctx, fam, year, { ...base, sex, born: year - age, roles: ["ruler"] });
+  const consortAge = Math.max(
+    ADULT_AGE,
+    age + rng.int(-FOUNDER.consortYounger, FOUNDER.consortOlder),
+  );
+  const consort = addCharacter(ctx, fam, year, {
+    ...base,
+    sex: sex === "male" ? "female" : "male",
+    born: year - consortAge,
+    roles: ["consort"],
+  });
+  marry(
+    ctx,
+    fam,
+    ruler.id,
+    consort.id,
+    Math.min(year, Math.max(ruler.born, consort.born) + ADULT_AGE),
+  );
+  const [father, mother] = sex === "male" ? [ruler, consort] : [consort, ruler];
+
+  const first = Math.max(ruler.born, consort.born) + BIRTH.minAge;
+  const last = Math.min(year, mother.born + BIRTH.maxAge);
+  const count = rng.int(0, FOUNDER.maxChildren);
+  if (first <= last) {
+    const years = new Set<number>();
+    for (let i = 0; i < count; i++) years.add(rng.int(first, last));
+    for (const born of [...years].sort((a, b) => a - b)) {
+      addCharacter(ctx, fam, year, {
+        ...base,
+        sex: rng.chance(BIRTH.sonChance) ? "male" : "female",
+        born,
+        father: father.id,
+        mother: mother.id,
+        roles: ["kin"],
+      });
+    }
+  }
+  return ruler.id;
+}
+
+/** Starts a reign of `ruler` over `realm`, for the ruler's dynasty, and seats them in the state. */
+function openReign(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  ruler: number,
+  year: number,
+  how: Reign["how"],
+  regent: number,
+): void {
+  const reigns = ctx.society.history.reigns;
+  const chars = ctx.society.history.characters;
+  reigns.push({
+    id: reigns.length,
+    realm,
+    ruler,
+    start: year,
+    end: -1,
+    how,
+    regent,
+    regencyEnd: -1,
+    dynasty: chars[ruler]!.dynasty,
+  });
+  fam.reignOf[realm] = reigns.length - 1;
+  fam.rules.set(ruler, realm);
+  ctx.state.realmRuler[realm] = ruler;
+  ctx.state.realmRegent[realm] = regent;
+  addRole(chars[ruler]!, "ruler");
+  const consort = spouseOf(ctx, fam, ruler);
+  if (consort >= 0) addRole(chars[consort]!, "consort");
+  if (regent >= 0) addRole(chars[regent]!, "regent");
+}
+
+/** Ends `realm`'s open reign (and its regency) in `year`. */
+function closeReign(ctx: SimContext, fam: Family, realm: number, year: number): void {
+  const reign = ctx.society.history.reigns[fam.reignOf[realm] ?? -1];
+  if (reign === undefined) return;
+  reign.end = year;
+  if (reign.regent >= 0 && reign.regencyEnd < 0) reign.regencyEnd = year;
+  fam.rules.delete(reign.ruler);
+  fam.reignOf[realm] = -1;
+}
+
+/**
+ * Who governs for the minor `ruler` of `realm`: the mother when she is alive and adult, else the
+ * eldest adult sibling of the ruler before (`late`), else a new regent of the realm's people.
+ */
+function chooseRegent(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  ruler: number,
+  late: number,
+  year: number,
+): number {
+  const chars = ctx.society.history.characters;
+  const mother = chars[chars[ruler]!.mother];
+  if (
+    mother !== undefined &&
+    alive(mother) &&
+    ageAt(mother, year) >= ADULT_AGE &&
+    !fam.rules.has(mother.id)
+  ) {
+    return mother.id;
+  }
+  if (late >= 0) {
+    const sibling = eldest(
+      ctx,
+      fam,
+      siblingsOf(ctx, fam, late).filter((s) => s !== ruler),
+      year,
+      true,
+    );
+    if (sibling >= 0) return sibling;
+  }
+  const rng = rngOf(ctx);
+  const age = rng.int(REGENT_AGE[0], REGENT_AGE[1]);
+  return addCharacter(ctx, fam, year, {
+    sex: rng.chance(BIRTH.sonChance) ? "male" : "female",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people: ctx.society.history.realms[realm]!.people,
+    birthProvince: seatOf(ctx, realm).province,
+    roles: ["regent"],
+  }).id;
+}
+
+/**
+ * Gives a newly founded `realm` its first ruler in `year` (`foundRealm` calls it before it logs
+ * the founding): `given` when one is named (a younger son taking his share, who founds a cadet
+ * branch of his house), else a new founding ruler with a consort and children, who founds a
+ * dynasty. Returns the effect and subject the founding event carries; `houseOfFounder` logs the
+ * dynasty's founding once the realm's is logged.
+ */
+export function crownFounder(
+  ctx: SimContext,
+  realm: number,
+  year: number,
+  given = -1,
+): { effects: Effect[]; subjects: Subject[] } {
+  const fam = familyOf(ctx);
+  const ruler = given >= 0 ? given : newRuler(ctx, fam, realm, year);
+  createDynasty(ctx, ruler, realm, year, ctx.society.history.characters[ruler]!.dynasty);
+  fam.lateRuler[realm] = -1;
+  openReign(ctx, fam, realm, ruler, year, given >= 0 ? "partition" : "founding", -1);
+  return {
+    effects: [{ kind: "ruler", realm, character: ruler }],
+    subjects: [{ kind: "character", id: ruler }],
+  };
+}
+
+/**
+ * A general to lead `realm`'s side in a war: a new man of 25 to 50 of the realm's people, born in
+ * its capital's province, of no dynasty (from the characters stream, like every character).
+ */
+export function makeGeneral(ctx: SimContext, realm: number, year: number): number {
+  const fam = familyOf(ctx);
+  const age = rngOf(ctx).int(GENERAL_AGE[0], GENERAL_AGE[1]);
+  return addCharacter(ctx, fam, year, {
+    sex: "male",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people: ctx.society.history.realms[realm]!.people,
+    birthProvince: seatOf(ctx, realm).province,
+    roles: ["general"],
+  }).id;
+}
+
+/** A general's age when first given a command. */
+export const GENERAL_AGE = [25, 50] as const;
+
+/** A general who has led this many battles may seize the throne of the realm he served. */
+export const VETERAN_BATTLES = 3;
+
+/** Records that general `id` has led `realm`'s side in `VETERAN_BATTLES` battles. */
+export function addVeteran(ctx: SimContext, realm: number, id: number): void {
+  const fam = familyOf(ctx);
+  const set = fam.veterans.get(realm);
+  if (set === undefined) fam.veterans.set(realm, new Set([id]));
+  else set.add(id);
+}
+
+/** Logs the `dynasty-founded` event of `realm`'s founding ruler, caused by the realm's founding. */
+export function houseOfFounder(ctx: SimContext, realm: number, year: number): void {
+  const ruler = ctx.state.realmRuler[realm]!;
+  const r = ctx.society.history.realms[realm]!;
+  const dynasty = ctx.society.history.characters[ruler]!.dynasty;
+  announceDynasty(ctx, dynasty, realm, year, { kind: "event", event: r.foundingEvent });
+}
+
+/**
+ * Closes the reign of a realm that falls in `year` (`endRealm` calls it): its ruler, if alive,
+ * becomes an ex-ruler. Returns the effects that clear its ruler and regent.
+ */
+export function endReign(ctx: SimContext, realm: number, year: number): Effect[] {
+  const fam = familyOf(ctx);
+  const ruler = ctx.state.realmRuler[realm] ?? -1;
+  closeReign(ctx, fam, realm, year);
+  if (ruler >= 0 && alive(ctx.society.history.characters[ruler]!)) fam.exRulers.push(ruler);
+  ctx.state.realmRuler[realm] = -1;
+  ctx.state.realmRegent[realm] = -1;
+  return [
+    { kind: "ruler", realm, character: -1 },
+    { kind: "regent", realm, character: -1 },
+  ];
+}
+
+/** Who decides for `realm` now: the regent during a regency, else the ruler (-1 for none). */
+export function actorOf(state: SimState, realm: number): number {
+  const regent = state.realmRegent[realm] ?? -1;
+  return regent >= 0 ? regent : (state.realmRuler[realm] ?? -1);
+}
+
+/** A condition cause about `realm`, at its capital. */
+function realmCondition(ctx: SimContext, realm: number, code: ConditionCode, value: number): Cause {
+  return {
+    kind: "condition",
+    code,
+    province: seatOf(ctx, realm).province,
+    realm,
+    people: ctx.society.history.realms[realm]!.people,
+    value,
+  };
+}
+
+/**
+ * The ruler of `realm` died in `year`. The realm's law names the heir (cause `law`); when it
+ * names nobody, the nearest relative succeeds, else a new ruler (cause `no-heir`). An heir of no
+ * dynasty founds one. A minor gets a regent (cause `minor-ruler`).
+ */
+function succeed(ctx: SimContext, fam: Family, realm: number, year: number): void {
+  const chars = ctx.society.history.characters;
+  const late = ctx.state.realmRuler[realm]!;
+  const law = ctx.society.history.realms[realm]!.law;
+  const causes: Cause[] = [realmCondition(ctx, realm, "ruler-died", late)];
+  closeReign(ctx, fam, realm, year);
+
+  let heir = heirOf(ctx, realm, year);
+  let how: Reign["how"] = law === "elective" ? "election" : "inheritance";
+  if (heir >= 0) causes.push(realmCondition(ctx, realm, "law", SUCCESSION_LAWS.indexOf(law)));
+  else {
+    causes.push(realmCondition(ctx, realm, "no-heir", late));
+    heir = nearestRelative(kinOf(ctx, fam), late);
+    how = "inheritance";
+    if (heir < 0) {
+      heir = newRuler(ctx, fam, realm, year);
+      how = "election";
+    }
+  }
+  const other = fam.rules.get(heir);
+  if (other !== undefined && other !== realm) {
+    unite(ctx, fam, realm, other, heir, late, causes, year);
+    return;
+  }
+  const founded = chars[heir]!.dynasty < 0 ? createDynasty(ctx, heir, realm, year, -1) : -1;
+  let regent = -1;
+  const age = ageAt(chars[heir]!, year);
+  if (age < ADULT_AGE) {
+    regent = chooseRegent(ctx, fam, realm, heir, late, year);
+    causes.push(realmCondition(ctx, realm, "minor-ruler", age));
+  }
+  fam.lateRuler[realm] = late;
+  openReign(ctx, fam, realm, heir, year, how, regent);
+
+  const subjects: Subject[] = [heir, late, ...(regent >= 0 ? [regent] : [])].map((id) => ({
+    kind: "character",
+    id,
+  }));
+  const event = ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "succession",
+    causes,
+    effects: [
+      { kind: "ruler", realm, character: heir },
+      { kind: "regent", realm, character: regent },
+    ],
+    subjects,
+  });
+  if (regent >= 0) fam.regencyEvent[realm] = event;
+  if (founded >= 0) announceDynasty(ctx, founded, realm, year, { kind: "event", event });
+  if (law === "partible" && chars[heir]!.father === late) {
+    partition(ctx, fam, realm, heir, late, year, event);
+  }
+}
+
+/**
+ * The heir of `realm`'s late ruler already rules `other`: the two crowns join
+ * (`realm-inherited`, cause `inheritance`). The realm with fewer provinces passes whole to the
+ * other and falls (`realm-fell`, caused by the inheritance); the larger keeps its capital. When
+ * `realm` is the larger, the heir leaves `other`'s throne for it (`how` union, with a regent for
+ * a minor).
+ */
+function unite(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  other: number,
+  heir: number,
+  late: number,
+  causes: Cause[],
+  year: number,
+): void {
+  const chars = ctx.society.history.characters;
+  const mine = ownedProvinces(ctx, realm);
+  const theirs = ownedProvinces(ctx, other);
+  const keep = mine.length > theirs.length ? realm : other;
+  const lost = keep === realm ? other : realm;
+  const moved = keep === realm ? theirs : mine;
+  causes.push(realmCondition(ctx, other, "inheritance", heir));
+  for (const p of moved) ctx.state.provinceOwner[p] = keep;
+  ctx.state.realmWealth[keep]! += ctx.state.realmWealth[lost]!;
+  ctx.state.realmWealth[lost] = 0;
+  const effects: Effect[] = moved.map((province) => ({ kind: "owner", province, realm: keep }));
+  let regent = -1;
+  if (keep === realm) {
+    closeReign(ctx, fam, other, year);
+    const age = ageAt(chars[heir]!, year);
+    if (age < ADULT_AGE) {
+      regent = chooseRegent(ctx, fam, realm, heir, late, year);
+      causes.push(realmCondition(ctx, realm, "minor-ruler", age));
+    }
+    fam.lateRuler[realm] = late;
+    openReign(ctx, fam, realm, heir, year, "union", regent);
+    effects.push(
+      { kind: "ruler", realm, character: heir },
+      { kind: "regent", realm, character: regent },
+    );
+  }
+  const event = ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "realm-inherited",
+    realms: [keep, lost],
+    provinces: moved.slice(),
+    causes,
+    effects,
+    subjects: [heir, late, ...(regent >= 0 ? [regent] : [])].map((id) => ({
+      kind: "character" as const,
+      id,
+    })),
+    notable: true,
+  });
+  if (regent >= 0) fam.regencyEvent[realm] = event;
+  endRealm(ctx, lost, year, event);
+  fam.exRulers = fam.exRulers.filter((id) => id !== heir);
+}
+
+/**
+ * The partible law divides `realm` on the death of `late`, whose son `heir` keeps the capital:
+ * each living adult younger son who rules nothing takes a connected share (`partitionShares`) as
+ * a new realm, a `realm-partitioned` event (causes `partible-law` and the succession), and
+ * founds a cadet branch there. A share with no living settlement stays with the heir. With
+ * chance 0.5 a share is an appanage: its ruler swears to the heir's realm at once
+ * (`vassal-sworn`, caused by the partition).
+ */
+function partition(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  heir: number,
+  late: number,
+  year: number,
+  succession: number,
+): void {
+  const chars = ctx.society.history.characters;
+  const sons = (fam.children[late] ?? [])
+    .filter((k) => {
+      const c = chars[k]!;
+      return k !== heir && c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
+    })
+    .filter((k) => !fam.rules.has(k))
+    .sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
+  const pm = ctx.world.provinces;
+  const shares = partitionShares(
+    pm.adjacencyStart,
+    pm.adjacency,
+    ownedProvinces(ctx, realm),
+    seatOf(ctx, realm).province,
+    sons.length + 1,
+  );
+  const work = realmWork(ctx);
+  const people = ctx.society.history.realms[realm]!.people;
+  shares.forEach((share, i) => {
+    const capital = largestLiving(ctx, work, share);
+    if (capital < 0) return;
+    const causes: Cause[] = [
+      realmCondition(ctx, realm, "partible-law", sons.length + 1),
+      { kind: "event", event: succession },
+    ];
+    const younger = foundRealm(ctx, year, share, capital, people, causes, {
+      type: "realm-partitioned",
+      ruler: sons[i]!,
+      from: realm,
+    });
+    // An appanage: with chance 0.5 the younger son holds his share as the heir's vassal.
+    if (rngOf(ctx).chance(APPANAGE_CHANCE)) {
+      const founded = ctx.society.history.realms[younger]!.foundingEvent;
+      logSworn(ctx, swear(ctx, younger, realm, year), year, [{ kind: "event", event: founded }]);
+    }
+  });
+}
+
+/** The chance that a younger son's share of a partition is an appanage, his brother's vassal. */
+export const APPANAGE_CHANCE = 0.5;
+
+/** A regency of `realm` ends when the ruler comes of age, and passes on when the regent dies. */
+function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number): void {
+  const chars = ctx.society.history.characters;
+  const ruler = ctx.state.realmRuler[realm]!;
+  const regent = ctx.state.realmRegent[realm]!;
+  const began = fam.regencyEvent[realm]!;
+  let next: number;
+  if (ageAt(chars[ruler]!, year) >= ADULT_AGE) {
+    next = -1;
+    const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
+    reign.regencyEnd = year;
+  } else if (!alive(chars[regent]!)) {
+    next = chooseRegent(ctx, fam, realm, ruler, fam.lateRuler[realm] ?? -1, year);
+    addRole(chars[next]!, "regent");
+  } else {
+    return;
+  }
+  ctx.state.realmRegent[realm] = next;
+  ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "regency",
+    causes: [{ kind: "event", event: began }],
+    effects: [{ kind: "regent", realm, character: next }],
+    subjects: [ruler, regent, ...(next >= 0 ? [next] : [])].map((id) => ({
+      kind: "character",
+      id,
+    })),
+  });
+}
+
+/**
+ * Who could seize `realm`'s throne this year: the regent, the generals who have led its side in
+ * 3 battles or more, and the adult men of the ruling dynasty in the male line, other than the
+ * ruler and the ruler's children, who are ambitious, have never ruled and rule nothing now
+ * (`canUsurp`); ascending.
+ */
+function usurpers(ctx: SimContext, fam: Family, realm: number, year: number): number[] {
+  const chars = ctx.society.history.characters;
+  const ruler = chars[ctx.state.realmRuler[realm]!]!;
+  const regent = ctx.state.realmRegent[realm]!;
+  const out = new Set<number>();
+  if (regent >= 0) out.add(regent);
+  for (const g of fam.veterans.get(realm) ?? []) out.add(g);
+  const d = ruler.dynasty;
+  for (const id of d >= 0 ? (fam.members.get(d) ?? []) : []) {
+    const c = chars[id]!;
+    if (id === ruler.id || c.father === ruler.id || c.mother === ruler.id) continue;
+    if (c.sex !== "male" || (c.father >= 0 && chars[c.father]!.dynasty !== d)) continue;
+    out.add(id);
+  }
+  return [...out]
+    .filter((id) => !fam.rules.has(id) && canUsurp(chars[id]!, year))
+    .sort((a, b) => a - b);
+}
+
+/** Per realm, the mean unrest of its provinces as a share of the revolt level (at most 1 each). */
+function unrestShares(ctx: SimContext): number[] {
+  const { state } = ctx;
+  const sum: number[] = [];
+  const count: number[] = [];
+  for (let p = 0; p < state.provinceOwner.length; p++) {
+    const realm = state.provinceOwner[p]!;
+    if (realm < 0) continue;
+    sum[realm] = (sum[realm] ?? 0) + Math.min(1, state.provinceUnrest[p]! / UNREST.revolt);
+    count[realm] = (count[realm] ?? 0) + 1;
+  }
+  return sum.map((s, realm) => s / count[realm]!);
+}
+
+/** The latest war `realm` lost that ended within the last 10 years, -1 for none. */
+function recentDefeat(ctx: SimContext, realm: number, year: number): number {
+  let found = -1;
+  for (const w of ctx.society.history.wars) {
+    if (w.ended < 0 || w.ended < year - USURP.defeatYears) continue;
+    const lost =
+      (w.attacker === realm && w.outcome === "defender") ||
+      (w.defender === realm && w.outcome === "attacker");
+    if (lost) found = w.id;
+  }
+  return found;
+}
+
+/** The unrest share from which a usurpation names the realm's unrest among its causes. */
+export const UNREST_CITED = 0.25;
+
+/**
+ * Each candidate (`usurpers`, in id order) seizes `realm`'s throne with `usurpChance`; the first
+ * who does ends the reign: the ruler is deposed (and lives on as an ex-ruler), the usurper takes
+ * the throne with no regent, founding a cadet branch when of the ruling dynasty and a dynasty
+ * when of none. The `usurpation` event cites the usurper's ambition and each factor that applied
+ * (a regency, an idle or harsh ruler, unrest of at least 0.25, a defeat in the last 10 years).
+ */
+function tryUsurpation(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  year: number,
+  shares: () => number[],
+): void {
+  const candidates = usurpers(ctx, fam, realm, year);
+  if (candidates.length === 0) return;
+  const chars = ctx.society.history.characters;
+  const deposed = ctx.state.realmRuler[realm]!;
+  const oldRegent = ctx.state.realmRegent[realm]!;
+  const ruler = chars[deposed]!;
+  const bad = ruler.traits.find((t) => t === "idle" || t === "harsh");
+  const defeat = recentDefeat(ctx, realm, year);
+  const f: UsurpFactors = {
+    regency: oldRegent >= 0,
+    badRuler: bad !== undefined,
+    unrestShare: shares()[realm] ?? 0,
+    defeat: defeat >= 0,
+  };
+  const rng = rngOfDynasties(ctx);
+  const usurper = candidates.find((id) => rng.chance(usurpChance(chars[id]!, f)));
+  if (usurper === undefined) return;
+
+  const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
+  const causes: Cause[] = [realmCondition(ctx, realm, "ambition", usurper)];
+  if (f.regency) causes.push(realmCondition(ctx, realm, "minor-ruler", ageAt(ruler, year)));
+  if (bad !== undefined)
+    causes.push(realmCondition(ctx, realm, "ruler-trait", TRAITS.indexOf(bad)));
+  if (f.unrestShare >= UNREST_CITED) {
+    causes.push(realmCondition(ctx, realm, "unrest", Math.round(f.unrestShare * 100)));
+  }
+  if (defeat >= 0) {
+    const ended = ctx.society.history.wars[defeat]!.ended;
+    causes.push(realmCondition(ctx, realm, "defeat", year - ended));
+  }
+
+  closeReign(ctx, fam, realm, year);
+  fam.exRulers.push(deposed);
+  fam.lateRuler[realm] = deposed;
+  const own = chars[usurper]!.dynasty;
+  let founded = -1;
+  if (own < 0) founded = createDynasty(ctx, usurper, realm, year, -1);
+  else if (own === reign.dynasty) founded = createDynasty(ctx, usurper, realm, year, own);
+  openReign(ctx, fam, realm, usurper, year, "usurpation", -1);
+
+  const subjects: Subject[] = [
+    usurper,
+    deposed,
+    ...(oldRegent >= 0 && oldRegent !== usurper ? [oldRegent] : []),
+  ].map((id) => ({ kind: "character", id }));
+  const event = ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "usurpation",
+    causes,
+    effects: [
+      { kind: "ruler", realm, character: usurper },
+      { kind: "regent", realm, character: -1 },
+    ],
+    subjects,
+    actor: usurper,
+  });
+  if (founded >= 0) announceDynasty(ctx, founded, realm, year, { kind: "event", event });
+}
+
+/** Births in the circle for `year`; a child is of the father's dynasty, else the mother's. */
+function births(ctx: SimContext, fam: Family, year: number): void {
+  const rng = rngOf(ctx);
+  const chars = ctx.society.history.characters;
+  const circle = circleOf(ctx, fam);
+  const mothers = new Set<number>();
+  for (const { id, home } of circle) {
+    const spouse = spouseOf(ctx, fam, id);
+    if (spouse < 0) continue;
+    const wife = chars[id]!.sex === "female" ? id : spouse;
+    const husband = wife === id ? spouse : id;
+    if (mothers.has(wife)) continue;
+    mothers.add(wife);
+    const age = ageAt(chars[wife]!, year);
+    if (age < BIRTH.minAge || age > BIRTH.maxAge) continue;
+    const together = fam.children[wife]!.filter((k) => chars[k]!.father === husband).length;
+    if (together >= BIRTH.maxChildren) continue;
+    if (!rng.chance(age <= BIRTH.youngUntil ? BIRTH.youngChance : BIRTH.olderChance)) continue;
+    const fathers = chars[husband]!.dynasty;
+    addCharacter(ctx, fam, year, {
+      sex: rng.chance(BIRTH.sonChance) ? "male" : "female",
+      born: year,
+      father: husband,
+      mother: wife,
+      dynasty: fathers >= 0 ? fathers : chars[wife]!.dynasty,
+      people: chars[husband]!.people,
+      birthProvince: home,
+      roles: ["kin"],
+    });
+  }
+}
+
+/**
+ * The characters system, every year after the realms: the year's deaths (a dynasty whose last
+ * member dies ends, `dynasty-extinct`); then, realm by realm, the succession of a ruler who died
+ * (`succession`), the end or hand-over of a regency (`regency`), or a usurpation
+ * (`usurpation`); then the births of the simulated circle (the marriage system marries). Founding rulers come
+ * with their realm (`crownFounder`). Draws from the "characters" stream, and the houses, the
+ * elections and the usurpations from the "dynasties" one.
+ */
+export function createCharacterSystem(): HistorySystem {
+  return {
+    name: "characters",
+    every: 1,
+    step(ctx, year) {
+      const fam = familyOf(ctx);
+      const chars = ctx.society.history.characters;
+      for (const id of fam.deaths.get(year) ?? []) {
+        const c = chars[id]!;
+        c.died = year;
+        widow(ctx, fam, id, year);
+        if (c.dynasty >= 0 && leaveDynasty(fam, id, c.dynasty))
+          endDynasty(ctx, c.dynasty, id, year);
+      }
+      fam.deaths.delete(year);
+
+      const state = ctx.state;
+      let shares: number[] | undefined;
+      const sharesNow = (): number[] => (shares ??= unrestShares(ctx));
+      for (let realm = 0; realm < state.realmAlive.length; realm++) {
+        if (state.realmAlive[realm] !== 1) continue;
+        const ruler = state.realmRuler[realm]!;
+        if (ruler < 0) throw new Error(`characters: realm ${realm} has no ruler in year ${year}`);
+        if (!alive(chars[ruler]!)) succeed(ctx, fam, realm, year);
+        else {
+          if (state.realmRegent[realm]! >= 0) keepRegency(ctx, fam, realm, year);
+          tryUsurpation(ctx, fam, realm, year, sharesNow);
+        }
+      }
+      births(ctx, fam, year);
+    },
+  };
+}

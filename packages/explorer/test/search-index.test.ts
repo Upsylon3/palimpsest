@@ -395,6 +395,8 @@ describe("search by kind word", () => {
       for (const [word, kinds] of Object.entries(KIND_WORDS)) {
         const hits = search(idx, standard, word, year, 500);
         for (const hit of hits) {
+          // A name that starts with the word comes first, whatever its kind.
+          if (foldName(hit.text).startsWith(foldName(word))) continue;
           expect(kinds, `${word} at ${year}: ${hit.text} is a ${hit.kindLabel}`).toContain(
             hit.kindLabel.replace(/, (from|until) Year \d+$/, ""),
           );
@@ -457,8 +459,9 @@ describe("search by kind word", () => {
     expect(lengths.length).toBeGreaterThan(1);
     expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
 
-    // Wars: those going on first, then the ended ones, each by their number of events.
-    const wars = search(idx, standard, "war", year, 500);
+    // Wars: those going on first, then the ended ones, each by their number of events (after
+    // any name that starts with the word).
+    const wars = search(idx, standard, "war", year, 500).filter((x) => x.ref.kind === "war");
     expect(wars.length).toBeGreaterThan(1);
     const key = wars.map((x) => {
       const war = h.wars[x.ref.id]!;
@@ -491,7 +494,7 @@ describe("search by kind word", () => {
     // with another word is not a kind query.
     expect(search(idx, standard, "river zzzq", year)).toEqual([]);
     // Wars are filtered by the realms in their title.
-    const war = search(idx, standard, "war", year, 1)[0]!;
+    const war = search(idx, standard, "war", year, 500).find((x) => x.ref.kind === "war")!;
     const realm =
       standard.society.names[
         standard.society.history.realms[standard.society.history.wars[war.ref.id]!.attacker]!.nameId

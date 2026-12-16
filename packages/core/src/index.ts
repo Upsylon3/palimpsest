@@ -58,13 +58,20 @@ export {
 export type { SoundChange, SoundContext } from "./language/sound-change.js";
 export { JARRING, OFFENSIVE } from "./language/blocklist.js";
 export {
+  LOCAL_REPEAT_KM,
+  MAX_SHARED_PLACES,
+  NAME_LENGTH,
+  NAME_UNIQUENESS,
   coinName,
+  countSyllables,
+  createNameBook,
   foldName,
   isNameFree,
   languageAdjective,
+  namesSharing,
   registerName,
 } from "./language/names.js";
-export type { NameBook, NameKind, NameRecord } from "./language/names.js";
+export type { NameBook, NameKind, NamePlace, NameRecord, Uniqueness } from "./language/names.js";
 export { EventLog } from "./history/log.js";
 export {
   SNAPSHOT_INTERVAL,
@@ -119,6 +126,28 @@ export {
 } from "./history/war.js";
 export type { WarOptions } from "./history/war.js";
 export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
+export {
+  BIRTH,
+  FOUNDER,
+  GIVEN,
+  NEW_SPOUSE_AGE_GAP,
+  MAX_AGE,
+  MORTALITY,
+  REGENT_AGE,
+  actorOf,
+  ageAtDeath,
+  createCharacterSystem,
+  deathChance,
+} from "./history/characters.js";
+export {
+  OPPOSITE,
+  TRAITS,
+  TRAIT_EFFECTS,
+  TRAIT_FACTOR_RANGE,
+  drawTraits,
+  traitFactor,
+} from "./history/traits.js";
+export type { Decision } from "./history/traits.js";
 export type { SplitsOptions } from "./history/splits.js";
 export {
   LAKE_NAME_MIN_CELLS,
@@ -148,10 +177,79 @@ export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
+export { ADULT_AGE, SUCCESSION_LAWS, ageAt, aliveAt } from "./history/types.js";
+export { eligible, electionScore, heirUnder, lawFor } from "./history/dynasties.js";
+export type { Kin } from "./history/dynasties.js";
+export { armsKey, blazon, cadetArms, drawArms } from "./history/heraldry.js";
+export { MARKET, createMarriageSystem } from "./history/marriage.js";
+export {
+  FOODS,
+  GOOD,
+  GOODS,
+  NEED,
+  SUPPLY,
+  WEALTH,
+  balance,
+  provinceLand,
+  provinceNeed,
+  provinceSupply,
+  wealthFactor,
+} from "./history/economy.js";
+export type { Good } from "./history/economy.js";
+export {
+  CLOSE_SHARE,
+  MARKET_STEPS,
+  NOTABLE_ROUTES,
+  PATH,
+  ROUTE_MIN,
+  ROUTE_MODES,
+  SEARCH_SHARE,
+  TRADE_INTERVAL,
+  allocate,
+  createTradeSystem,
+  explore,
+  graphOf,
+  legCost,
+  legCosts,
+  legsTo,
+  marketsOf,
+  modeOf,
+  pathCost,
+  pathScratch,
+  routeKey,
+  settleRoutes,
+  tradeGraph,
+  tradeTies,
+} from "./history/trade.js";
+export type { Flow, Market, RouteBook, TradeGraph, TradeLaws } from "./history/trade.js";
+export {
+  ALLIANCE,
+  RELATION,
+  SALE,
+  TRIBUTE,
+  VASSALAGE,
+  createDiplomacySystem,
+  relationOf,
+  relationScore,
+} from "./history/diplomacy.js";
+export type { PairFacts, RelationState } from "./history/diplomacy.js";
+export { isAbove, vassalsOf } from "./history/treaties.js";
+export { DRIVER_CODES, TREATY_KINDS, WAR_GOAL_KINDS, warSides } from "./history/types.js";
+export type {
+  Arms,
+  Charge,
+  Difference,
+  Ordinary,
+  Partition,
+  Tincture,
+} from "./history/heraldry.js";
 export type {
   Cause,
+  Character,
+  CharacterRole,
   ConditionCode,
   Culture,
+  Dynasty,
   Effect,
   EventType,
   FeatureNames,
@@ -160,11 +258,24 @@ export type {
   HistoryEvent,
   People,
   Realm,
+  Marriage,
+  Route,
+  RouteMode,
+  Reign,
   SettlementRole,
   Settlement,
   Snapshot,
   Society,
+  Subject,
+  SuccessionLaw,
+  SubjectKind,
+  Trait,
   War,
+  DriverCode,
+  Relation,
+  Treaty,
+  TreatyKind,
+  WarGoalKind,
 } from "./history/types.js";
 export {
   CRADLE_PERCENTILE,

@@ -1,3 +1,4 @@
+import type { SuccessionLaw } from "../history/types";
 import type { World } from "../world/types";
 import { displayName } from "./entity";
 import type { EntityKind, SentencePart } from "./entity";
@@ -20,6 +21,15 @@ export function parts(...pieces: Piece[]): SentencePart[] {
   for (const piece of pieces) push(piece);
   return out;
 }
+
+/** How a law of succession reads in a sentence: "by agnatic seniority". */
+export const LAW_WORDS: Record<SuccessionLaw, string> = {
+  "agnatic-seniority": "agnatic seniority",
+  "agnatic-primogeniture": "agnatic primogeniture",
+  "male-preference": "male-preference primogeniture",
+  partible: "partible inheritance",
+  elective: "election",
+};
 
 export const group = (n: number): string =>
   String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -44,6 +54,26 @@ export class Linker {
     /** When set, realms are named as they stood just before this event. */
     readonly beforeEvent?: number,
   ) {}
+
+  /**
+   * A dynasty's name as plain text (houses get pages later): "the House of <seat>" for one named
+   * after its seat, "House <name>" for a coined one, or `fallback`.
+   */
+  house(id: number | undefined, fallback = "a house"): string {
+    const d = id === undefined || id < 0 ? undefined : this.world.society.history.dynasties[id];
+    if (d === undefined) return fallback;
+    const names = this.world.society.names;
+    if (d.nameId >= 0) return `House ${names[d.nameId]?.text ?? "?"}`;
+    const seat = this.world.society.history.settlements[d.seat];
+    const name = seat === undefined ? undefined : names[seat.nameId]?.text;
+    return name === undefined ? fallback : `the House of ${name}`;
+  }
+
+  /** A character's given name as plain text (characters get pages later), or `fallback`. */
+  person(id: number | undefined, fallback = "a ruler"): string {
+    const c = id === undefined || id < 0 ? undefined : this.world.society.history.characters[id];
+    return (c === undefined ? undefined : this.world.society.names[c.nameId]?.text) ?? fallback;
+  }
 
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
   link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {

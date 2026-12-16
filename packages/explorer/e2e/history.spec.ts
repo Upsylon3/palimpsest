@@ -405,22 +405,29 @@ test("an event's page tells why: a cause that is an earlier event is a link that
   page,
 }) => {
   await generateTiny(page, "e2e-why");
-  // Event 108 of this world (Year 281) is a battle whose one cause is the earlier event 105 (Year
-  // 280, the war it belongs to).
-  await openEventPage(page, 108);
-  await expect(pageTitle(page)).toHaveText(/^The .+ in Year 281$/);
-  await expect(fact(page, "Year")).toHaveText("Year 281");
+  // A battle whose one cause is an earlier event (the war it belongs to), found by the hook.
+  const battle = (await page.evaluate(() =>
+    (
+      window as unknown as {
+        __palimpsest: { battleWithOneCause(): { id: number; year: number; cause: number } | null };
+      }
+    ).__palimpsest.battleWithOneCause(),
+  ))!;
+  expect(battle, "the world has such a battle").not.toBeNull();
+  await openEventPage(page, battle.id);
+  await expect(pageTitle(page)).toHaveText(new RegExp(`^The .+ in Year ${battle.year}$`));
+  await expect(fact(page, "Year")).toHaveText(`Year ${battle.year}`);
   const cause = fact(page, "Because").getByRole("link");
   await expect(cause, "the cause is a link").toHaveCount(1);
   const target = Number((await cause.getAttribute("href"))!.replace("#event-", ""));
-  expect(target).toBe(105);
-  // The cause reads "the ... in Year 280" and its page's title reads "The ... in Year 280".
+  expect(target).toBe(battle.cause);
+  // The cause reads "the ... in Year N" and its page's title reads "The ... in Year N".
   const causeText = (await cause.innerText()).trim();
   const causeYear = Number(/ in Year (\d+)$/.exec(causeText)?.[1]);
   const effectYear = Number((await fact(page, "Year").innerText()).replace("Year ", ""));
   expect(causeYear, "the cause is strictly before its effect").toBeLessThan(effectYear);
   await cause.click();
-  await expect.poll(() => opened(page)).toEqual({ kind: "event", id: 105 });
+  await expect.poll(() => opened(page)).toEqual({ kind: "event", id: battle.cause });
   await expect(pageTitle(page)).toHaveText(causeText.charAt(0).toUpperCase() + causeText.slice(1));
   await expect(fact(page, "Year")).toHaveText(`Year ${causeYear}`);
 });

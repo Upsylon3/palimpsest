@@ -46,6 +46,8 @@ describe("constants and governmentFor", () => {
     population: 50_000,
     peoples: 1,
     cityState: false,
+    vassals: 0,
+    withVassals: 1,
     ...over,
   });
 
@@ -250,9 +252,9 @@ describe("realms on five tiny seeds", () => {
         expect(realm.founded).toBe(e.year);
         const kinds = e.effects.map((f) => f.kind);
         expect(kinds[0]).toBe("realm-alive");
-        expect(kinds.slice(1, -2).every((k) => k === "owner")).toBe(true);
-        expect(kinds.length).toBeGreaterThanOrEqual(4);
-        expect(kinds.slice(-2)).toEqual(["capital", "government"]);
+        expect(kinds.slice(1, -4).every((k) => k === "owner")).toBe(true);
+        expect(kinds.length).toBeGreaterThanOrEqual(5);
+        expect(kinds.slice(-4)).toEqual(["capital", "government", "law", "ruler"]);
         const cause = e.causes[0]!;
         if (cause.kind === "event") expect(events[cause.event]!.type).toBe("revolt");
         else expect(cause.code).toBe("growth");
@@ -331,6 +333,13 @@ describe("realms on five tiny seeds", () => {
       realmGovernment: first.realmGovernment.slice(),
       warActive: first.warActive.slice(),
       peopleAlive: first.peopleAlive.slice(),
+      realmRuler: first.realmRuler.slice(),
+      realmRegent: first.realmRegent.slice(),
+      realmLaw: first.realmLaw.slice(),
+      realmWealth: first.realmWealth.slice(),
+      routeActive: first.routeActive.slice(),
+      realmOverlord: first.realmOverlord.slice(),
+      treatyActive: first.treatyActive.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

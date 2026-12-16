@@ -7,6 +7,26 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Names are shorter, as on Earth: most have one to three syllables and a few have four, never more, and none is longer than 12 letters. Each language has its own share of one-syllable roots, so some sound clipped and others flowing. A place name that would be too long keeps its main word and drops the rest. Many town and province names are now plain compounds with no ending.
+- A place name may repeat far away, as Earth has many Newports: the same name is used by at most three places, each at least 1,000 km from the others. Realms, peoples and languages keep names of their own.
+- Every world differs from the same seed before (generator `0.3.0-dev`).
+- A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
+
+### Added
+
+- Rulers: every realm now has a ruler from its founding, and when a ruler dies the eldest child or a sibling follows, or the realm picks a new ruler when there is no heir. A child on the throne is governed by a regent until 16. Rulers have families, given names that run in them, and two traits each. The chronicle records each succession and regency, and wars, peace, changes of government and capital moves are decided by the ruler of the time.
+- Dynasties: rulers belong to houses, named after their seat or with a name of their own, each with a coat of arms. Each realm has a law of succession that fits its people and government (agnatic seniority, primogeniture, male-preference, partible inheritance or election) and changes with it. Ambitious relatives and regents sometimes seize the throne, above all during a regency, under an idle or harsh ruler, in unrest or after a lost war, founding cadet branches. Houses die out with their last member.
+- Royal marriages: the families of rulers marry into other ruling houses, preferring neighbours, and a ruler's daughter sometimes brings a border province as her dowry. An heir who already rules another realm unites the two crowns, and a realm under partible inheritance is divided among the sons of its ruler, each younger son founding a cadet branch in his share.
+- Trade: towns and cities trade grain, livestock, fish, salt, ore, timber and stone along the cheapest paths over land, along rivers and, for seafaring peoples, along the coasts. The busiest links become trade routes that open, carry goods for decades and close when trade falls off, a market declines or war cuts the way. Realms grow rich from their people and from the routes through their land, spend on their wars, and a rich realm fights harder.
+- Diplomacy: realms stand towards each other as their borders, claims, trade, marriages, old wars and rulers make them, and the chronicle says why. Friends with a common rival make alliances, and allies come to each other's defence. A small realm under threat swears fealty to a strong protector, a beaten one may become a vassal instead of losing land, and a ruler's younger sons may hold their shares as vassals. Vassals pay dues, fight beside their overlord and sometimes rise for their independence; an overlord with enough vassals rules an empire. A lost war can end in tribute for 20 years, a peace can be sealed with a marriage, and a realm with an empty treasury can sell a border province to a willing neighbour.
+- Wars are personal: an ambitious or brave ruler declares more often, a content or cautious one less, and the chronicle cites the trait. Each side has a commander, the ruler or a general named for the war, and a general who survives three battles may seize the throne. Wars are fought for a claim on the nearest provinces (never more than three), for conquest, for a throne the attacker's ruler can claim by blood, for independence, or to take back a realm that broke away.
+
+### Fixed
+
+- A long, narrow realm is named on the map again: its name tries the realm's wider parts when there is no room at its middle, and may run a little past the realm's width.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added

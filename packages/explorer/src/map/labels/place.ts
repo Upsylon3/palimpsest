@@ -95,9 +95,13 @@ function sizeOf(c: LabelCandidate, w: Wording, measure: TextMeasure): Sized {
 
 /**
  * The places a candidate's box may take written as `wording` (default: its first), in km, in the
- * order it tries them. Empty for a symbol or a name with no room. Where `bounds` (km: the map's
+ * order it tries them. Empty for a symbol or a name with no room (a realm's or landmass's other
+ * spots are still tried when its own place has none). Where `bounds` (km: the map's
  * edges) are given, a place that sticks out of them is left out as long as another is within.
  */
+/** How far past the room at its place a realm's name may run: 1.25 times the width of the run. */
+export const REALM_OVERFLOW = 1.25;
+
 export function labelBoxes(
   c: LabelCandidate,
   level: number,
@@ -110,7 +114,11 @@ export function labelBoxes(
   if (c.text === "") return [];
   const ref = referenceScale(level, baseScale, scale);
   const z = sizeOf(c, wording, measure);
-  if (wording.extent !== undefined && z.width / ref > wording.extent) return [];
+  // Room at the name's own place; a realm or landmass may still fit at one of its other spots.
+  // A realm's name may run a little past its widest run, as on a printed map.
+  const slack = c.kind === "realm" ? REALM_OVERFLOW : 1;
+  const roomHere = wording.extent === undefined || z.width / ref <= wording.extent * slack;
+  if (!roomHere && !isBig(c.kind)) return [];
   const k = 1 / ref;
   const box = (cx: number, cy: number): LabelBox => [
     cx - z.hw * k,
@@ -132,20 +140,22 @@ export function labelBoxes(
   } else if (isBig(c.kind)) {
     const w = z.width * k;
     const h = z.height * k * 1.2;
-    boxes = [
-      box(c.x, c.y),
-      box(c.x, c.y - h),
-      box(c.x, c.y + h),
-      box(c.x - 0.3 * w, c.y),
-      box(c.x + 0.3 * w, c.y),
-      box(c.x - 0.3 * w, c.y - h),
-      box(c.x + 0.3 * w, c.y + h),
-      box(c.x + 0.3 * w, c.y - h),
-      box(c.x - 0.3 * w, c.y + h),
-    ];
+    boxes = !roomHere
+      ? []
+      : [
+          box(c.x, c.y),
+          box(c.x, c.y - h),
+          box(c.x, c.y + h),
+          box(c.x - 0.3 * w, c.y),
+          box(c.x + 0.3 * w, c.y),
+          box(c.x - 0.3 * w, c.y - h),
+          box(c.x + 0.3 * w, c.y + h),
+          box(c.x + 0.3 * w, c.y - h),
+          box(c.x - 0.3 * w, c.y + h),
+        ];
     // Then the other places of the realm or landmass that have room for the name.
     for (const spot of c.spots ?? []) {
-      if (spot.extent >= z.width / ref) boxes.push(box(spot.x, spot.y));
+      if (spot.extent * slack >= z.width / ref) boxes.push(box(spot.x, spot.y));
     }
   } else {
     boxes = [box(c.x, c.y)];

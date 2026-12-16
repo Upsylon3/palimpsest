@@ -1,4 +1,10 @@
-import type { HistoryEvent } from "./types";
+import type { HistoryEvent, Subject } from "./types";
+
+/** An event as a system writes it: no id yet, and no subjects or actor unless it has them. */
+export type NewEvent = Omit<HistoryEvent, "id" | "subjects" | "actor"> & {
+  subjects?: Subject[];
+  actor?: number;
+};
 
 /**
  * The ordered record of everything that happened. Ids are dense and ascend with (year, order of
@@ -8,8 +14,11 @@ import type { HistoryEvent } from "./types";
 export class EventLog {
   readonly events: HistoryEvent[] = [];
 
-  /** Appends an event and returns its id. Throws on no cause, a forward cause or a year going back. */
-  add(e: Omit<HistoryEvent, "id">): number {
+  /**
+   * Appends an event and returns its id; subjects default to none and the actor to -1. Throws on
+   * no cause, a forward cause or a year going back.
+   */
+  add(e: NewEvent): number {
     const id = this.events.length;
     if (e.causes.length === 0) {
       throw new Error(`EventLog: ${e.type} in year ${e.year} has no cause`);
@@ -28,7 +37,7 @@ export class EventLog {
     if (last !== undefined && e.year < last.year) {
       throw new Error(`EventLog: year ${e.year} comes before year ${last.year} of event ${id - 1}`);
     }
-    this.events.push({ ...e, id });
+    this.events.push({ ...e, subjects: e.subjects ?? [], actor: e.actor ?? -1, id });
     return id;
   }
 }

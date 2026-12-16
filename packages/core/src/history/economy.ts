@@ -1,0 +1,231 @@
+import { Resource } from "../land/land";
+import type { World } from "../world/types";
+import type { SimContext } from "./simulate";
+import { warSides } from "./types";
+
+/** The goods of the economy, in a fixed order (the index of a good is its place here). */
+export const GOODS = ["grain", "livestock", "fish", "salt", "ore", "timber", "stone"] as const;
+export type Good = (typeof GOODS)[number];
+/** The index of each good in `GOODS`. */
+export const GOOD = {
+  grain: 0,
+  livestock: 1,
+  fish: 2,
+  salt: 3,
+  ore: 4,
+  timber: 5,
+  stone: 6,
+} as const;
+/** The goods that feed people, in the order they meet the need for food. */
+export const FOODS: readonly number[] = [GOOD.grain, GOOD.livestock, GOOD.fish];
+
+/**
+ * What a province makes in a year, per person. A province has a resource when any of its cells
+ * carries it; the floodplain counts for the share of its cells on one.
+ */
+export const SUPPLY = {
+  /** Grain for a farming people, times the province's mean fertility; on the floodplain share, `floodplainGrain`. */
+  grain: 1.3,
+  floodplainGrain: 1.6,
+  /** Livestock for a herding people. */
+  livestock: 1.2,
+  /** Fish for a fishing people, plus `fishResource` on the share with the Fish resource for anyone. */
+  fish: 1.0,
+  fishResource: 0.3,
+  salt: 0.05,
+  ore: 0.03,
+  timber: 0.08,
+  stone: 0.02,
+} as const;
+
+/** What a province needs in a year, per person (town and city dwellers need more). */
+export const NEED = {
+  /** Met by grain, then livestock, then fish. */
+  food: 1.0,
+  salt: 0.02,
+  ore: 0.01,
+  /** For a realm at war. */
+  oreAtWar: 0.02,
+  timber: 0.03,
+  /** Per person living in a town or city. */
+  timberUrban: 0.06,
+  stoneUrban: 0.01,
+} as const;
+
+/** A province's land, for the economy: mean fertility, the floodplain share and its resources. */
+export interface ProvinceLand {
+  fertility: Float32Array;
+  /** Per province, 0..1, the share of its cells on the floodplain. */
+  floodplain: Float32Array;
+  /** Per province, 1 when a cell has the resource, else 0. */
+  fish: Float32Array;
+  salt: Float32Array;
+  ore: Float32Array;
+  timber: Float32Array;
+  stone: Float32Array;
+}
+
+const landCache = new WeakMap<object, ProvinceLand>();
+
+/** The economic land of every province, worked out once per world. */
+export function provinceLand(world: Pick<World, "land" | "provinces">): ProvinceLand {
+  const cached = landCache.get(world.provinces);
+  if (cached !== undefined) return cached;
+  const provinces = world.provinces.provinces;
+  const n = provinces.length;
+  const out: ProvinceLand = {
+    fertility: new Float32Array(n),
+    floodplain: new Float32Array(n),
+    fish: new Float32Array(n),
+    salt: new Float32Array(n),
+    ore: new Float32Array(n),
+    timber: new Float32Array(n),
+    stone: new Float32Array(n),
+  };
+  const { fertility, resources } = world.land;
+  const bits: [keyof ProvinceLand, number][] = [
+    ["floodplain", Resource.Floodplain],
+    ["fish", Resource.Fish],
+    ["salt", Resource.Salt],
+    ["ore", Resource.Ore],
+    ["timber", Resource.Timber],
+    ["stone", Resource.Stone],
+  ];
+  for (let p = 0; p < n; p++) {
+    const cells = provinces[p]!.cells;
+    if (cells.length === 0) continue;
+    let fert = 0;
+    const counts = new Array<number>(bits.length).fill(0);
+    for (const c of cells) {
+      fert += fertility[c]!;
+      const r = resources[c]!;
+      for (let i = 0; i < bits.length; i++) if ((r & bits[i]![1]) !== 0) counts[i]!++;
+    }
+    out.fertility[p] = fert / cells.length;
+    out.floodplain[p] = counts[0]! / cells.length;
+    for (let i = 1; i < bits.length; i++) out[bits[i]![0]][p] = counts[i]! > 0 ? 1 : 0;
+  }
+  landCache.set(world.provinces, out);
+  return out;
+}
+
+/** What one year's need depends on besides a province's own people. */
+export interface EconomyYear {
+  /** Per province, the people living in its standing towns and cities. */
+  urban: Float64Array;
+  /** Per realm, 1 while it is at war. */
+  atWar: Uint8Array;
+}
+
+/** The year's urban population per province and the realms at war, from the state now. */
+export function economyYear(ctx: SimContext): EconomyYear {
+  const { state } = ctx;
+  const h = ctx.society.history;
+  const urban = new Float64Array(state.provincePopulation.length);
+  for (let s = 0; s < h.settlements.length; s++) {
+    if (state.settlementAlive[s] === 1 && state.settlementRole[s]! >= 1) {
+      urban[h.settlements[s]!.province]! += state.settlementPopulation[s]!;
+    }
+  }
+  return { urban, atWar: realmsAtWar(ctx) };
+}
+
+/**
+ * What province `p` makes this year, per `GOODS` index, into `out`: grain for a farming people
+ * (1.3 x mean fertility, 1.6 x on the floodplain share), livestock for a herding one (1.2),
+ * fish for a fishing one (1.0) plus 0.3 with the Fish resource for anyone, and salt, ore, timber
+ * and stone at 0.05, 0.03, 0.08 and 0.02 with their resource; each per person living there.
+ */
+export function provinceSupply(ctx: SimContext, p: number, out: Float64Array): void {
+  out.fill(0);
+  const pop = ctx.state.provincePopulation[p]!;
+  const people = ctx.state.provincePeople[p]!;
+  if (people < 0 || !(pop > 0)) return;
+  const land = provinceLand(ctx.world);
+  const subsistence = ctx.society.peoples[people]!.culture.subsistence;
+  if (subsistence === "farming") {
+    const flood = land.floodplain[p]!;
+    const rate = SUPPLY.grain + (SUPPLY.floodplainGrain - SUPPLY.grain) * flood;
+    out[GOOD.grain] = pop * land.fertility[p]! * rate;
+  }
+  if (subsistence === "herding") out[GOOD.livestock] = pop * SUPPLY.livestock;
+  out[GOOD.fish] =
+    pop * ((subsistence === "fishing" ? SUPPLY.fish : 0) + SUPPLY.fishResource * land.fish[p]!);
+  out[GOOD.salt] = pop * SUPPLY.salt * land.salt[p]!;
+  out[GOOD.ore] = pop * SUPPLY.ore * land.ore[p]!;
+  out[GOOD.timber] = pop * SUPPLY.timber * land.timber[p]!;
+  out[GOOD.stone] = pop * SUPPLY.stone * land.stone[p]!;
+}
+
+/**
+ * What province `p` needs this year, per `GOODS` index, into `out`. The need for food (1.0 per
+ * person) is on the grain index, since grain, livestock and fish all meet it; salt 0.02, ore
+ * 0.01 (0.02 when its owner is at war), timber 0.03 plus 0.03 more per town or city dweller, and
+ * stone 0.01 per town or city dweller.
+ */
+export function provinceNeed(
+  ctx: SimContext,
+  p: number,
+  out: Float64Array,
+  year: EconomyYear = economyYear(ctx),
+): void {
+  out.fill(0);
+  const pop = ctx.state.provincePopulation[p]!;
+  if (ctx.state.provincePeople[p]! < 0 || !(pop > 0)) return;
+  const owner = ctx.state.provinceOwner[p]!;
+  const urban = Math.min(pop, year.urban[p]!);
+  out[GOOD.grain] = pop * NEED.food;
+  out[GOOD.salt] = pop * NEED.salt;
+  out[GOOD.ore] = pop * (owner >= 0 && year.atWar[owner] === 1 ? NEED.oreAtWar : NEED.ore);
+  out[GOOD.timber] = pop * NEED.timber + urban * (NEED.timberUrban - NEED.timber);
+  out[GOOD.stone] = urban * NEED.stoneUrban;
+}
+
+/**
+ * What is left of `supply` once `need` is met, per good, into `out`: a surplus is positive and
+ * a shortfall negative. Food is met from grain, then livestock, then fish; a food shortfall is
+ * on the grain index (and then no food good has a surplus).
+ */
+export function balance(supply: Float64Array, need: Float64Array, out: Float64Array): void {
+  let food = need[GOOD.grain]!;
+  for (const g of FOODS) {
+    const used = Math.min(supply[g]!, food);
+    food -= used;
+    out[g] = supply[g]! - used;
+  }
+  out[GOOD.grain]! -= food;
+  for (let g = GOOD.salt; g < GOODS.length; g++) out[g] = supply[g]! - need[g]!;
+}
+
+/** Realm wealth: what it earns and spends in a year, and what it adds to strength. */
+export const WEALTH = {
+  /** Earned per person living in the realm. */
+  perPerson: 0.02,
+  /** Earned per unit of route volume passing through the realm's provinces. */
+  perVolume: 0.1,
+  /** Spent per levy (`LEVY_SHARE` of the people) in a year of war. */
+  perLevyAtWar: 0.05,
+  /** The share of a vassal's income paid to its overlord each year. */
+  vassalDues: 0.1,
+  /** Strength grows by up to this share... */
+  strength: 0.3,
+  /** ...reached at wealth of this many per person. */
+  fullPerPerson: 0.5,
+} as const;
+
+/** Per realm, 1 while it fights in a war, as a leader or as an ally. */
+export function realmsAtWar(ctx: Pick<SimContext, "state" | "society">): Uint8Array {
+  const { state } = ctx;
+  const atWar = new Uint8Array(state.realmAlive.length);
+  for (const w of ctx.society.history.wars) {
+    if (state.warActive[w.id] !== 1) continue;
+    for (const side of warSides(w)) for (const r of side) atWar[r] = 1;
+  }
+  return atWar;
+}
+
+/** What wealth adds to a realm's strength: `1 + 0.3 x min(1, wealth / (0.5 x population))`. */
+export function wealthFactor(wealth: number, population: number): number {
+  if (!(population > 0) || !(wealth > 0)) return 1;
+  return 1 + WEALTH.strength * Math.min(1, wealth / (WEALTH.fullPerPerson * population));
+}

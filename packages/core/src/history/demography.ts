@@ -330,6 +330,8 @@ function settle(
   state.provincePeople[t] = people;
   state.provinceSettled[t] = year;
   const language = society.languages[society.peoples[people]!.languageId]!;
+  const seat = world.provinces.provinces[t]!.seat;
+  const mesh = world.geography.mesh;
   society.features.province[t] = coinName(
     ctx.book,
     language,
@@ -338,6 +340,7 @@ function settle(
     year,
     people,
     rng,
+    { x: mesh.x[seat]!, y: mesh.y[seat]! },
   ).id;
   nameFeaturesOnSettling(ctx, t, year, people);
 

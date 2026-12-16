@@ -4,6 +4,8 @@ import { landmassQualifies, namedLakeIds, namedRiverIds } from "../../src/histor
 import { describeEvent, describePlain } from "../../src/text/describe";
 import { displayName, glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
+import { NAME_UNIQUENESS, foldName, maxSyllablesOf } from "../../src/language/names";
+import type { NameKind } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import { nameStats } from "./name-stats";
 
@@ -51,15 +53,16 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
       const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
       expect(first).toBeLessThanOrEqual(300);
     });
-    it("has 10 to 150 realms ever", () => {
+    // 250, not 150, since unions of crowns (R103): see CALIBRATION.md.
+    it("has 10 to 250 realms ever", () => {
       expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
-      expect(stats.realmsEver).toBeLessThanOrEqual(150);
+      expect(stats.realmsEver).toBeLessThanOrEqual(250);
     });
     it("has at least 3 realms alive at the present", () => {
       expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
     });
-    it("has a median realm lifespan of 60 to 500 years", () => {
-      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(60);
+    it("has a median realm lifespan of 80 to 500 years", () => {
+      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(80);
       expect(stats.medianRealmLifespan).toBeLessThanOrEqual(500);
     });
     it("keeps every alive realm's capital a living settlement inside a province it owns", () => {
@@ -290,3 +293,59 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
     });
   },
 );
+
+// Name lengths (B0, R98): the eight standard seeds of CALIBRATION.md, default history.
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("name lengths on eight standard seeds", () => {
+  const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
+  const byKind = new Map<NameKind, number[]>();
+  let places = 0;
+  let shared = 0;
+  beforeAll(() => {
+    for (const seed of seeds) {
+      const names = generateWorld({ seed, size: "standard" }).society.names;
+      const texts = new Map<string, number>();
+      for (const r of names) {
+        byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r.syllables]);
+        if (NAME_UNIQUENESS[r.kind] !== "local") continue;
+        texts.set(foldName(r.text), (texts.get(foldName(r.text)) ?? 0) + 1);
+      }
+      for (const count of texts.values()) {
+        places += count;
+        if (count > 1) shared += count;
+      }
+    }
+  }, 600_000);
+
+  it("keeps 90 % of each kind's names at 3 syllables or fewer, and 2 to 10 % at 4", () => {
+    for (const [kind, syllables] of byKind) {
+      const share = (test: (n: number) => boolean) =>
+        syllables.filter(test).length / syllables.length;
+      expect(
+        share((n) => n <= 3),
+        kind,
+      ).toBeGreaterThanOrEqual(0.9);
+      expect(
+        share((n) => n === 4),
+        kind,
+      ).toBeLessThanOrEqual(0.1);
+      // The floor needs many names (R98): settlements, provinces and rivers. Landmasses, lakes
+      // and seas have a few dozen to a hundred, and peoples at most 3 syllables.
+      if (maxSyllablesOf(kind) === 4 && syllables.length >= 500) {
+        expect(
+          share((n) => n === 4),
+          kind,
+        ).toBeGreaterThanOrEqual(0.02);
+      }
+    }
+  });
+  it("has a mean of 1.8 to 2.8 syllables for each kind", () => {
+    for (const [kind, syllables] of byKind) {
+      const mean = syllables.reduce((a, b) => a + b, 0) / syllables.length;
+      expect(mean, kind).toBeGreaterThanOrEqual(1.8);
+      expect(mean, kind).toBeLessThanOrEqual(2.8);
+    }
+  });
+  it("shares a text between places for at most 8 % of the place names", () => {
+    expect(shared / places).toBeLessThanOrEqual(0.08);
+  });
+});

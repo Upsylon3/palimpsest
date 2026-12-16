@@ -4,7 +4,6 @@ import { CONCEPTS, conceptById } from "./concepts";
 import type { Concept } from "./concepts";
 import type { Language } from "./lexicon";
 import { joinPhonemes } from "./morphology";
-import { makeRoot } from "./phonology";
 import { spell } from "./orthography";
 import { lettersReadable, split, startReadable } from "./readability";
 
@@ -17,11 +16,18 @@ export type NameKind =
   | "landmass"
   | "sea"
   | "lake"
-  | "river";
+  | "river"
+  | "given"
+  | "dynasty";
 
 export interface NameRecord {
   id: number;
   text: string;
+  /**
+   * Syllables, counted on the name's sounds when it is coined (a diphthong or a long vowel counts
+   * once), or on its letters for a name that was registered rather than coined.
+   */
+  syllables: number;
   /** English meaning, e.g. "white ford". */
   gloss: string;
   languageId: number;
@@ -31,20 +37,114 @@ export interface NameRecord {
   coinedYear: number;
   /** Id of the people who coined it, -1 for none. */
   coinedBy: number;
+  /** Where a place name stands, km (a local name may repeat far from it); -1 and -1 for others. */
+  x: number;
+  y: number;
 }
 
 /**
  * Plain: `used` is keyed by the folded text and `skeletons` by the name's skeleton
- * (`nameSkeleton`); both hold the record id.
+ * (`nameSkeleton`); both hold the ids of the records that have it (a place name may repeat).
  */
 export interface NameBook {
   records: NameRecord[];
-  used: Record<string, number>;
-  skeletons: Record<string, number>;
+  used: Record<string, number[]>;
+  skeletons: Record<string, number[]>;
 }
 
-/** Most letters in a spelled name (apostrophes and spaces are not counted). */
-export const MAX_NAME_LETTERS = 14;
+/** An empty name book. */
+export function createNameBook(): NameBook {
+  return { records: [], used: {}, skeletons: {} };
+}
+
+/**
+ * How long a name may be. Every coined name has 1 to `maxSyllables` syllables and at most
+ * `maxLetters` letters; people, language and given names have at most `usualMaxSyllables`. A
+ * name of its kind's longest length (4 syllables, or 3 for peoples and languages) is kept with
+ * chance `fourAccept`, otherwise it is retried shorter; a given name of 3 is always kept.
+ */
+export const NAME_LENGTH = {
+  maxSyllables: 4,
+  usualMaxSyllables: 3,
+  maxLetters: 12,
+  fourAccept: 0.15,
+} as const;
+
+/**
+ * Who a name must differ from. "world": every other name in the world (the names a reader must
+ * tell apart). "local": a place name, which may repeat far away (`LOCAL_REPEAT_KM`), as Earth
+ * has many Newports. "none": no check beyond readability (a given name, which many people carry);
+ * such a name is not entered in the book's index either, so it never keeps another name out.
+ */
+export type Uniqueness = "world" | "local" | "none";
+
+export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
+  people: "world",
+  language: "world",
+  realm: "world",
+  settlement: "local",
+  province: "local",
+  landmass: "local",
+  sea: "local",
+  lake: "local",
+  river: "local",
+  given: "none",
+  dynasty: "world",
+};
+
+/** A place name may repeat only where every other place with the same text is this far, km. */
+export const LOCAL_REPEAT_KM = 1000;
+/** Two place names with the same skeleton (near-copies) must be this far apart, km. */
+export const LOCAL_SKELETON_KM = 300;
+/** At most this many places share one text in a world. */
+export const MAX_SHARED_PLACES = 3;
+
+/** Kinds whose names never have 4 syllables. */
+const SHORT_KINDS: ReadonlySet<NameKind> = new Set(["people", "language", "given"]);
+
+/** The most syllables a name of `kind` may have. */
+export function maxSyllablesOf(kind: NameKind): number {
+  return SHORT_KINDS.has(kind) ? NAME_LENGTH.usualMaxSyllables : NAME_LENGTH.maxSyllables;
+}
+
+/**
+ * Syllables of a sequence of phonemes: each run of vowel phonemes is one (a diphthong is one
+ * phoneme, and two vowels side by side are read as one long vowel or glide).
+ */
+export function countSyllables(phonemes: readonly string[], vowels: readonly string[]): number {
+  const isVowel = new Set(vowels);
+  let n = 0;
+  let inVowel = false;
+  for (const ph of phonemes) {
+    const v = isVowel.has(ph);
+    if (v && !inVowel) n++;
+    inVowel = v;
+  }
+  return n;
+}
+
+const VOWEL_LETTERS = "aeiou";
+
+/**
+ * Syllables of a written name, for a name that was not coined from sounds: each run of vowel
+ * letters is one, and a "y" counts as a vowel when no vowel letter is next to it ("Kyra", "Tessy").
+ */
+export function countLetterSyllables(text: string): number {
+  const f = foldName(text);
+  const vowelAt = (i: number): boolean => {
+    const ch = f[i];
+    if (ch === undefined) return false;
+    if (VOWEL_LETTERS.includes(ch)) return true;
+    return (
+      ch === "y" &&
+      !VOWEL_LETTERS.includes(f[i - 1] ?? "") &&
+      !VOWEL_LETTERS.includes(f[i + 1] ?? "")
+    );
+  };
+  let n = 0;
+  for (let i = 0; i < f.length; i++) if (vowelAt(i) && !vowelAt(i - 1)) n++;
+  return n;
+}
 
 // prettier-ignore
 const ACCENT_TABLE: Readonly<Record<string, string>> = {
@@ -72,34 +172,109 @@ export function nameSkeleton(text: string): string {
 
 const ALPHABET = /^[a-záéíóúâêôäëöü' ]+$/;
 const JARRING_SET: ReadonlySet<string> = new Set(JARRING);
-const has = (record: Record<string, number>, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(record, key);
+const idsAt = (record: Record<string, number[]>, key: string): readonly number[] =>
+  Object.prototype.hasOwnProperty.call(record, key) ? record[key]! : [];
+const distanceKm = (a: NameRecord, x: number, y: number): number => {
+  const dx = a.x - x;
+  const dy = a.y - y;
+  return Math.sqrt(dx * dx + dy * dy);
+};
+
+/** Where a place name stands, km. */
+export interface NamePlace {
+  x: number;
+  y: number;
+}
+
+/**
+ * Whether the book lets a name of `kind` (at `at`, for a place) take `text`, by `NAME_UNIQUENESS`.
+ * A world-unique name must differ, by its folded text and its skeleton, from every name in the
+ * book. A place name must differ from every world-unique name; it may share its text with at most
+ * two other places, each at least `LOCAL_REPEAT_KM` away, and its skeleton with places at least
+ * `LOCAL_SKELETON_KM` away. A place name given without a place is held to the world rule.
+ */
+function uniqueEnough(book: NameBook, text: string, kind: NameKind, at?: NamePlace): boolean {
+  const rule = NAME_UNIQUENESS[kind];
+  if (rule === "none") return true;
+  const sameText = idsAt(book.used, foldName(text));
+  const sameSkeleton = idsAt(book.skeletons, nameSkeleton(text));
+  if (rule === "world" || at === undefined)
+    return sameText.length === 0 && sameSkeleton.length === 0;
+  if (sameText.length >= MAX_SHARED_PLACES) return false;
+  const near = (ids: readonly number[], km: number): boolean =>
+    ids.some((id) => {
+      const r = book.records[id]!;
+      return NAME_UNIQUENESS[r.kind] !== "local" || r.x < 0 || distanceKm(r, at.x, at.y) < km;
+    });
+  return !near(sameText, LOCAL_REPEAT_KM) && !near(sameSkeleton, LOCAL_SKELETON_KM);
+}
 
 /**
  * True if the text uses only the name alphabet, reads easily (`lettersReadable` and
  * `startReadable` from readability.ts: letter runs, an allowed onset, no doubled first letter),
- * is not taken (by its folded text or its skeleton), has no offensive part and is not a jarring
- * name. The blocklists are checked on the folded text and on it with doubled letters collapsed
- * ("Paaki").
+ * may be taken by a name of `kind` at `at` (`NAME_UNIQUENESS`: by default the strict world rule),
+ * has no offensive part and is not a jarring name. The blocklists are checked on the folded text
+ * and on it with doubled letters collapsed ("Paaki").
  */
-export function isNameFree(book: NameBook, text: string): boolean {
+export function isNameFree(
+  book: NameBook,
+  text: string,
+  kind: NameKind = "realm",
+  at?: NamePlace,
+): boolean {
   if (!ALPHABET.test(text.toLowerCase())) return false;
   const folded = foldName(text);
   if (!lettersReadable(folded) || !startReadable(folded)) return false;
-  if (has(book.used, folded) || has(book.skeletons, nameSkeleton(text))) return false;
+  if (!uniqueEnough(book, text, kind, at)) return false;
   const collapsed = collapse(folded);
   if (JARRING_SET.has(folded) || JARRING_SET.has(collapsed)) return false;
   return !OFFENSIVE.some((bad) => folded.includes(bad) || collapsed.includes(bad));
 }
 
-/** Adds a record for a name that was not coined (a language's name, say). Throws if the text is not free. */
-export function registerName(book: NameBook, fields: Omit<NameRecord, "id">): NameRecord {
-  if (!isNameFree(book, fields.text)) throw new Error(`registerName: "${fields.text}" is not free`);
-  const record: NameRecord = { ...fields, id: book.records.length };
+/**
+ * Adds a record for a name that was not coined (a language's name, say), its syllables counted
+ * on its letters unless given. Throws if the text is not free for its kind.
+ */
+export function registerName(
+  book: NameBook,
+  fields: Omit<NameRecord, "id" | "syllables" | "x" | "y"> & {
+    syllables?: number;
+    x?: number;
+    y?: number;
+  },
+): NameRecord {
+  const at = fields.x !== undefined && fields.y !== undefined && fields.x >= 0 ? fields : undefined;
+  const place = at === undefined ? undefined : { x: at.x!, y: at.y! };
+  if (!isNameFree(book, fields.text, fields.kind, place)) {
+    throw new Error(`registerName: "${fields.text}" is not free`);
+  }
+  const record: NameRecord = {
+    id: book.records.length,
+    text: fields.text,
+    syllables: fields.syllables ?? countLetterSyllables(fields.text),
+    gloss: fields.gloss,
+    languageId: fields.languageId,
+    concepts: fields.concepts,
+    kind: fields.kind,
+    coinedYear: fields.coinedYear,
+    coinedBy: fields.coinedBy,
+    x: place?.x ?? -1,
+    y: place?.y ?? -1,
+  };
   book.records.push(record);
-  book.used[foldName(record.text)] = record.id;
-  book.skeletons[nameSkeleton(record.text)] = record.id;
+  if (NAME_UNIQUENESS[record.kind] !== "none") {
+    (book.used[foldName(record.text)] ??= []).push(record.id);
+    (book.skeletons[nameSkeleton(record.text)] ??= []).push(record.id);
+  }
   return record;
+}
+
+/** The other names with the same text as `nameId` (places far apart), ascending. */
+export function namesSharing(records: readonly NameRecord[], nameId: number): number[] {
+  const folded = foldName(records[nameId]!.text);
+  const out: number[] = [];
+  for (const r of records) if (r.id !== nameId && foldName(r.text) === folded) out.push(r.id);
+  return out;
 }
 
 /** Concepts in English order: adjectives first, otherwise as given. */
@@ -123,27 +298,49 @@ function glossOf(ordered: readonly Concept[], kind: NameKind): string {
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const letterCount = (s: string): number => s.replace(/[' ]/g, "").length;
 
-/** What a name is joined to: peoples, settlements and provinces take a suffix. */
+/**
+ * What a name is joined to: a people takes its suffix; a settlement or province one of the place
+ * suffixes or none (a compound needs none, as "Oxford"), in turn from `start`.
+ */
 function suffixesFor(lang: Language, kind: NameKind, start: number): string[] {
   if (kind === "people") return [lang.morphology.peopleSuffix];
   if (kind === "settlement" || kind === "province") {
-    const s = lang.morphology.placeSuffixes;
+    const s = placeEndings(lang);
     return s.map((_, i) => s[(start + i) % s.length]!);
   }
   return [""];
 }
 
-/** Joins phoneme parts with the junction repair, then spells and capitalises them. */
-function write(lang: Language, parts: readonly (readonly string[])[]): string {
-  return capitalise(spell(joinPhonemes(parts, lang.phonology, lang.orthography), lang.orthography));
+/** The chance a settlement or province name is first tried with no suffix. */
+const COMPOUND_CHANCE = 0.5;
+
+/** The place suffixes of a language, then no suffix. */
+const placeEndings = (lang: Language): string[] => [...lang.morphology.placeSuffixes, ""];
+
+/** A spelled name and its syllables, counted on its sounds. */
+interface Candidate {
+  text: string;
+  syllables: number;
 }
 
+/** Joins phoneme parts with the junction repair, then spells and capitalises them. */
+function write(lang: Language, parts: readonly (readonly string[])[]): Candidate {
+  const phonemes = joinPhonemes(parts, lang.phonology, lang.orthography);
+  return {
+    text: capitalise(spell(phonemes, lang.orthography)),
+    syllables: countSyllables(phonemes, lang.phonology.vowels),
+  };
+}
+
+/** No sound between the roots. */
+const NO_LINKER = -1;
+
 /**
- * How the roots of a name are joined. 0: the morphology's linker. 1: the last vowel of the
- * first root repeated. 2 and up: one of the language's vowels as the linker. Joiners above 0
- * only ever go between two roots.
+ * How the roots of a name are joined. -1: nothing. 0: the morphology's linker. 1: the last
+ * vowel of the first root repeated. 2 and up: one of the language's vowels as the linker.
+ * Joiners above 0 only ever go between two roots.
  */
-function build(lang: Language, ids: readonly string[], suffix: string, joiner: number): string {
+function build(lang: Language, ids: readonly string[], suffix: string, joiner: number): Candidate {
   const ordered = englishOrder(ids);
   if (lang.morphology.order === "head-modifier") ordered.reverse();
   const roots = ordered.map((c) => {
@@ -155,7 +352,8 @@ function build(lang: Language, ids: readonly string[], suffix: string, joiner: n
   });
   const vowels = new Set(lang.phonology.vowels);
   let link: string[];
-  if (joiner === 0) link = split(lang.morphology.linker);
+  if (joiner === NO_LINKER) link = [];
+  else if (joiner === 0) link = split(lang.morphology.linker);
   else if (joiner === 1) {
     const last = [...roots[0]!].reverse().find((ph) => vowels.has(ph));
     link = last === undefined ? [] : [last];
@@ -170,13 +368,28 @@ function build(lang: Language, ids: readonly string[], suffix: string, joiner: n
   return write(lang, parts);
 }
 
-/** How a name was reached: the first candidate, a retry in the fixed order, an rng substitution, or syllable appending. */
-export type NameStage = "first" | "retry" | "substitution" | "fallback";
+/**
+ * How a name was reached: the first candidate, a retry in the fixed order, a shorter form of a
+ * candidate that was too long, or an rng draw that swaps concepts.
+ */
+export type NameStage = "first" | "retry" | "shortened" | "substitution";
 
-/** The number of rng-drawn substitutions tried before syllables are appended. */
-const SUBSTITUTIONS = 20;
-/** Rounds of appended syllables before coining gives up. */
-const FALLBACK_ROUNDS = 500;
+/** Rounds of concept-swapping draws before coining gives up. */
+const SUBSTITUTION_ROUNDS = 500;
+/** Rounds after which a swap may take any concept of the same kind, not only one sharing a tag. */
+const WIDE_SWAP_AFTER = 250;
+
+/**
+ * True if a people's name leaves room for its language's name (its adjective, "Kelan" for
+ * "Kela"): at most `usualMaxSyllables` syllables and `maxLetters` letters.
+ */
+function adjectiveFits(peopleName: string): boolean {
+  const adjective = languageAdjective(peopleName);
+  return (
+    countLetterSyllables(adjective) <= NAME_LENGTH.usualMaxSyllables &&
+    letterCount(adjective) <= NAME_LENGTH.maxLetters
+  );
+}
 
 /** `coinName`, also telling which stage found the name. */
 export function coinNameTraced(
@@ -187,6 +400,7 @@ export function coinNameTraced(
   year: number,
   coinedBy: number,
   rng: Prng,
+  at?: NamePlace,
 ): { record: NameRecord; stage: NameStage } {
   const tuples = concepts.filter((t) => t.length > 0);
   if (tuples.length === 0) {
@@ -194,85 +408,155 @@ export function coinNameTraced(
   }
   const start =
     kind === "settlement" || kind === "province"
-      ? rng.int(0, lang.morphology.placeSuffixes.length - 1)
+      ? rng.chance(COMPOUND_CHANCE)
+        ? lang.morphology.placeSuffixes.length
+        : rng.int(0, lang.morphology.placeSuffixes.length - 1)
       : 0;
   const suffixes = suffixesFor(lang, kind, start);
+  const shortest = suffixes
+    .filter((x) => x !== "")
+    .reduce((a, b) => (split(b).length < split(a).length ? b : a), "");
+  const maxSyllables = maxSyllablesOf(kind);
+  const local = NAME_UNIQUENESS[kind] === "local";
+  // A place name first looks for a text no other place has; it repeats one only after that.
+  let place: NamePlace | undefined;
+  // Whether a result of the kind's longest length (4 syllables, 3 for a people) is kept:
+  // drawn once, the first time one is found. A given name is only capped at 3 syllables: kept
+  // short as well, it would average about 1.6.
+  let longest: boolean | null = kind === "given" ? true : null;
 
-  const accept = (ids: readonly string[], text: string, stage: NameStage) => {
-    if (letterCount(text) > MAX_NAME_LETTERS) return null;
-    if (!isNameFree(book, text)) return null;
+  type Found = { record: NameRecord; stage: NameStage };
+  // A record, "long" for a name too long for its kind (or one of its longest length not kept), or null.
+  const accept = (
+    ids: readonly string[],
+    c: Candidate,
+    stage: NameStage,
+  ): Found | "long" | null => {
+    if (letterCount(c.text) > NAME_LENGTH.maxLetters || c.syllables > maxSyllables) return "long";
+    if (kind === "people" && !adjectiveFits(c.text)) return "long";
+    if (c.syllables < 1 || !isNameFree(book, c.text, kind, place)) return null;
+    // Once the fixed order is spent, a people's name of 3 syllables is kept: a daughter people
+    // whose name could not be shorter would lose the concept it shares with its parent's.
+    const keep = stage === "substitution" && maxSyllables < NAME_LENGTH.maxSyllables;
+    if (c.syllables === maxSyllables && !keep) {
+      longest ??= rng.chance(NAME_LENGTH.fourAccept);
+      if (!longest) return "long";
+    }
     const record = registerName(book, {
-      text,
-      gloss: ids.length === 0 ? `a ${kind}` : glossOf(englishOrder(ids), kind),
+      text: c.text,
+      syllables: c.syllables,
+      gloss: glossOf(englishOrder(ids), kind),
       languageId: lang.id,
-      concepts: englishOrder(ids).map((c) => c.id),
+      concepts: englishOrder(ids).map((x) => x.id),
       kind,
       coinedYear: year,
       coinedBy,
+      ...(local && at !== undefined ? { x: at.x, y: at.y } : {}),
     });
     return { record, stage };
   };
-  // A name already in the book, by its text or its skeleton.
-  const taken = (text: string): boolean =>
-    has(book.used, foldName(text)) || has(book.skeletons, nameSkeleton(text));
+
+  // A candidate that is too long is retried shorter, in this order: the head of the tuple
+  // alone, with its suffix, the kind's other endings, then none (a name is never a bare
+  // modifier, "the great"); the whole tuple with the shortest suffix, then none; then the
+  // whole tuple with no linker.
+  const shorter = (ids: readonly string[], suffix: string): [string[], string, number][] => {
+    const head = englishOrder(ids)[ids.length - 1]!;
+    const out: [string[], string, number][] = [];
+    if (ids.length > 1 && head.kind === "noun") {
+      for (const sfx of new Set([suffix, ...suffixes, ""])) out.push([[head.id], sfx, 0]);
+    }
+    for (const sfx of new Set([shortest, ""])) if (sfx !== suffix) out.push([[...ids], sfx, 0]);
+    if (ids.length > 1) out.push([[...ids], suffix, NO_LINKER], [[...ids], "", NO_LINKER]);
+    return out;
+  };
+  // Candidates are built once per call, and one already tried in this pass is not tried again
+  // (it would be refused again: the book has not changed, and the rng is drawn only once).
+  const built = new Map<string, Candidate>();
+  const tried = new Set<string>();
+  const key = (ids: readonly string[], suffix: string, joiner: number): string =>
+    `${ids.join(",")}|${suffix}|${joiner}`;
+  const candidate = (ids: readonly string[], suffix: string, joiner: number): Candidate => {
+    const k = key(ids, suffix, joiner);
+    let c = built.get(k);
+    if (c === undefined) built.set(k, (c = build(lang, ids, suffix, joiner)));
+    return c;
+  };
+  const once = (ids: readonly string[], suffix: string, joiner: number, stage: NameStage) => {
+    const k = key(ids, suffix, joiner);
+    if (tried.has(k)) return null;
+    tried.add(k);
+    return accept(ids, candidate(ids, suffix, joiner), stage);
+  };
+  const attempt = (ids: readonly string[], suffix: string, joiner: number, stage: NameStage) => {
+    const found = once(ids, suffix, joiner, stage);
+    if (found !== "long") return found;
+    const later = stage === "substitution" ? stage : "shortened";
+    for (const [ids2, sfx, j] of shorter(ids, suffix)) {
+      const again = once(ids2, sfx, j, later);
+      if (again !== null && again !== "long") return again;
+    }
+    return null;
+  };
 
   // 1. Each tuple with the first suffix, in order; 2. the other suffixes; 3. other joiners,
   // only between two roots, and only where the plain join was refused for a reason other than
-  // being taken (a vowel added to a taken name would make a near-copy of it).
+  // being taken (a vowel added to a taken name would make a near-copy of it). A place name
+  // runs this twice: held to the world rule, then free to repeat far away.
   const joiners = [0, 1, ...lang.phonology.vowels.map((_, i) => i + 2)];
   let first = true;
-  for (const joiner of joiners) {
-    for (const suffix of suffixes) {
-      for (const tuple of tuples) {
-        if (joiner > 0 && (tuple.length < 2 || taken(build(lang, tuple, suffix, 0)))) continue;
-        const found = accept(tuple, build(lang, tuple, suffix, joiner), first ? "first" : "retry");
-        first = false;
-        if (found !== null) return found;
+  for (const pass of local && at !== undefined ? [undefined, at] : [undefined]) {
+    place = pass;
+    tried.clear();
+    for (const joiner of joiners) {
+      for (const suffix of suffixes) {
+        for (const tuple of tuples) {
+          if (
+            joiner > 0 &&
+            (tuple.length < 2 || !uniqueEnough(book, candidate(tuple, suffix, 0).text, kind, place))
+          ) {
+            continue;
+          }
+          const found = attempt(tuple, suffix, joiner, first ? "first" : "retry");
+          first = false;
+          if (found !== null) return found;
+        }
       }
     }
   }
 
-  // 4. Replace one concept by another with a shared tag, drawn from the rng.
-  for (let k = 0; k < SUBSTITUTIONS; k++) {
-    const tuple = tuples[rng.int(0, tuples.length - 1)]!;
-    const at = rng.int(0, tuple.length - 1);
-    const old = conceptById(tuple[at]!);
-    const pool = CONCEPTS.filter(
+  // 4. Concepts drawn from the rng, among those the language has a word for: one concept of a
+  // pair swapped for one of its kind sharing a tag, or a single concept given a concept of the
+  // other kind (so the name keeps a concept it was asked for); after WIDE_SWAP_AFTER rounds,
+  // any adjective with any noun.
+  const pool = (kind: Concept["kind"], not: readonly string[], like?: Concept): Concept[] =>
+    CONCEPTS.filter(
       (c) =>
-        c.id !== old.id &&
-        c.kind === old.kind &&
+        c.kind === kind &&
+        !not.includes(c.id) &&
         lang.lexicon[c.id] !== undefined &&
-        c.tags.some((t) => old.tags.includes(t)),
+        (like === undefined || c.tags.some((t) => like.tags.includes(t))),
     );
-    if (pool.length === 0) continue;
-    const swapped = tuple.map((id, i) => (i === at ? rng.pick(pool).id : id));
-    const found = accept(swapped, build(lang, swapped, rng.pick(suffixes), 0), "substitution");
+  for (let k = 0; k < SUBSTITUTION_ROUNDS; k++) {
+    const tuple = tuples[rng.int(0, tuples.length - 1)]!;
+    let drawn: string[];
+    if (k >= WIDE_SWAP_AFTER) {
+      drawn = [rng.pick(pool("adjective", [])).id, rng.pick(pool("noun", [])).id];
+    } else if (tuple.length === 1) {
+      const only = conceptById(tuple[0]!);
+      drawn = [rng.pick(pool(only.kind === "noun" ? "adjective" : "noun", tuple)).id, only.id];
+    } else {
+      const i = rng.int(0, tuple.length - 1);
+      const old = conceptById(tuple[i]!);
+      const like = pool(old.kind, tuple, old);
+      if (like.length === 0) continue;
+      drawn = tuple.map((id, j) => (j === i ? rng.pick(like).id : id));
+    }
+    const found = attempt(drawn, rng.pick(suffixes), 0, "substitution");
     if (found !== null) return found;
   }
-
-  // 5. Append syllables of the language until the name is free. A name that would be
-  // too long first loses its leading roots, then its suffix, so the limit always holds.
-  const ordered = englishOrder(tuples[0]!);
-  if (lang.morphology.order === "head-modifier") ordered.reverse();
-  const base = ordered.map((c) => split(lang.lexicon[c.id]!));
-  const tail = suffixes[0] === "" ? [] : [split(suffixes[0]!)];
-  for (let k = 0; k < FALLBACK_ROUNDS; k++) {
-    const extra = Array.from({ length: 1 + (k % 2) }, () => makeRoot(lang.phonology, rng));
-    for (let drop = 0; drop <= base.length + 1; drop++) {
-      const keepTail = drop <= base.length;
-      const parts = [
-        ...base.slice(Math.min(drop, base.length)),
-        ...extra,
-        ...(keepTail ? tail : []),
-      ];
-      // Appended syllables mean nothing: the gloss lists only the roots that remain.
-      const kept = ordered.slice(Math.min(drop, base.length)).map((c) => c.id);
-      const found = accept(kept, write(lang, parts), "fallback");
-      if (found !== null) return found;
-    }
-  }
   throw new Error(
-    `coinName: no free ${kind} name in language ${lang.id} after ${FALLBACK_ROUNDS} rounds of appended syllables`,
+    `coinName: no free ${kind} name in language ${lang.id} after ${SUBSTITUTION_ROUNDS} rounds of drawn concepts`,
   );
 }
 
@@ -280,14 +564,18 @@ export function coinNameTraced(
  * Coins a name for `concepts`, a list of alternative concept tuples tried in order (empty
  * tuples are skipped; it throws if every tuple is empty), and records it in the book. The
  * roots follow the language's head order, are joined by its linker and take the kind's
- * suffix; the result is spelled and capitalised. A name that is taken (by its text or its
- * skeleton), blocked, hard to read or longer than 14 letters is retried: the next tuple, the
- * other suffixes, a repeated vowel or another vowel as the linker (between two roots, where
- * the plain join was refused for a reason other than being taken), then up to 20 draws from
- * the rng that swap a concept for one sharing a tag, and finally extra syllables are appended
- * (dropping leading roots or the suffix when the name would be too long; the gloss then lists
- * only the concepts whose roots remain, or "a river" and the like). It throws only if 500
- * rounds of appended syllables all fail, which a world never comes near.
+ * suffix; the result is spelled and capitalised.
+ *
+ * A name has 1 to 4 syllables (3 for a people, `maxSyllablesOf`) and at most 12 letters; one of
+ * its kind's longest length is kept with chance `NAME_LENGTH.fourAccept`. A candidate that is
+ * too long is retried shorter: one concept of the tuple, the shortest suffix or none, then no
+ * linker. A name that is not free for its kind (`isNameFree` with `NAME_UNIQUENESS`: a place
+ * name, at `at`, may repeat far away), blocked or hard to read is retried: the next tuple, the
+ * other suffixes, a repeated vowel or another vowel as the linker (between two roots, where the
+ * plain join was refused for a reason other than being taken), then up to 500 draws from the
+ * rng that swap a concept of a pair or give a single concept a partner (after 250, any
+ * adjective with any noun). Every name is built from its language's roots: nothing is appended.
+ * It throws only if every draw fails, which a world never comes near.
  */
 export function coinName(
   book: NameBook,
@@ -297,8 +585,9 @@ export function coinName(
   year: number,
   coinedBy: number,
   rng: Prng,
+  at?: NamePlace,
 ): NameRecord {
-  return coinNameTraced(book, lang, kind, concepts, year, coinedBy, rng).record;
+  return coinNameTraced(book, lang, kind, concepts, year, coinedBy, rng, at).record;
 }
 
 const ADJECTIVE_SUFFIXES = ["ic", "ian", "ish", "ese", "i", "an"] as const;

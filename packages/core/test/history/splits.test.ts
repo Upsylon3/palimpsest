@@ -9,6 +9,7 @@ import { NoSoundChangeError, lexiconDistance } from "../../src/language/sound-ch
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { worldDigest } from "../../src/world/digest";
+import { registerName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { contextFor, sixProvinces } from "./helpers";
@@ -113,7 +114,10 @@ describe("splits on tiny worlds with a short distance", () => {
         expect(own.coinedBy).toBe(p.id);
         expect(own.text).not.toBe(parent.text);
         expect(parent.concepts.length).toBeGreaterThan(0);
-        expect(own.concepts.some((c) => parent.concepts.includes(c))).toBe(true);
+        expect(
+          own.concepts.some((c) => parent.concepts.includes(c)),
+          `${parent.text} (${parent.concepts.join(" ")}) -> ${own.text} (${own.concepts.join(" ")})`,
+        ).toBe(true);
         checked++;
       }
     }
@@ -254,19 +258,15 @@ function addNeighbour(ctx: SimContext): void {
 /** A name record for people 0, so a daughter can be named from it. */
 function nameParent(ctx: SimContext): void {
   const person = ctx.society.peoples[0]!;
-  const record = {
-    id: ctx.book.records.length,
+  const record = registerName(ctx.book, {
     text: "Kerrow",
     gloss: "the white folk",
     languageId: 0,
     concepts: ["white", "folk"],
-    kind: "people" as const,
+    kind: "people",
     coinedYear: 0,
     coinedBy: 0,
-  };
-  ctx.book.records.push(record);
-  ctx.book.used["kerrow"] = record.id;
-  ctx.book.skeletons["kerr"] = record.id;
+  });
   person.nameId = record.id;
 }
 
@@ -414,6 +414,13 @@ describe("the rules on a constructed graph", () => {
         realmGovernment: new Uint8Array(0),
         warActive: new Uint8Array(0),
         peopleAlive: new Uint8Array(2),
+        realmRuler: new Int32Array(0),
+        realmRegent: new Int32Array(0),
+        realmLaw: new Uint8Array(0),
+        realmWealth: new Float32Array(0),
+        routeActive: new Uint8Array(0),
+        realmOverlord: new Int32Array(0),
+        treatyActive: new Uint8Array(0),
       },
     ];
     const settlement = ctx.society.history.settlements[0]!;

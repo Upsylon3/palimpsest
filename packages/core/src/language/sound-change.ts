@@ -509,7 +509,7 @@ function assemble(parent: Language, id: number, born: number, t: Trial): Languag
     syllables: parent.phonology.syllables.map((s) => ({ ...s })),
     onsets,
     codas,
-    rootSyllables: [parent.phonology.rootSyllables[0], parent.phonology.rootSyllables[1]],
+    oneSyllableShare: parent.phonology.oneSyllableShare,
   };
   const spelling = daughterSpelling(parent, [...consonants, ...vowels]);
 

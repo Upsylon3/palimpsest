@@ -85,6 +85,7 @@ describe("simulateHistory", () => {
             ended: -1,
             people: -1,
             foundingEvent: -1,
+            law: "elective",
           });
           c.state.realmAlive.push(1);
           c.state.realmCapital.push(0);

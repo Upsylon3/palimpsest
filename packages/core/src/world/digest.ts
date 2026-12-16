@@ -104,6 +104,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(ints(e.wars)).update(ints(e.provinces));
     h.update(canonical(e.causes)).update(canonical(e.effects));
     h.update(e.notable ? 1 : 0);
+    h.update(canonical(e.subjects)).update(e.actor);
   }
   h.update(hi.snapshots.length);
   for (const s of hi.snapshots) {
@@ -111,6 +112,9 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.settlementPopulation).update(s.settlementAlive).update(s.settlementRole);
     h.update(s.realmAlive).update(s.realmCapital).update(s.realmGovernment);
     h.update(s.warActive).update(s.peopleAlive);
+    h.update(s.realmRuler).update(s.realmRegent).update(s.realmLaw);
+    h.update(s.realmWealth).update(s.routeActive);
+    h.update(s.realmOverlord).update(s.treatyActive);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -120,12 +124,43 @@ function feedSociety(h: Hasher, so: Society): void {
   h.update(hi.realms.length);
   for (const r of hi.realms) {
     h.update(r.id).update(r.nameId).update(r.founded).update(r.ended);
-    h.update(r.people).update(r.foundingEvent);
+    h.update(r.people).update(r.foundingEvent).update(r.law);
   }
   h.update(hi.wars.length);
   for (const w of hi.wars) {
     h.update(w.id).update(w.attacker).update(w.defender).update(w.started).update(w.ended);
-    h.update(ints(w.goal)).update(w.outcome);
+    h.update(ints(w.goal)).update(w.outcome).update(w.goalKind);
+    h.update(ints(w.attackerAllies)).update(ints(w.defenderAllies)).update(w.claimant);
+  }
+  h.update(hi.characters.length);
+  for (const c of hi.characters) {
+    h.update(c.id).update(c.nameId).update(c.sex).update(c.born).update(c.died);
+    h.update(c.father).update(c.mother).update(c.dynasty).update(c.people).update(c.birthProvince);
+    h.update(c.traits.join(" ")).update(c.roles.join(" "));
+  }
+  h.update(hi.reigns.length);
+  for (const r of hi.reigns) {
+    h.update(r.id).update(r.realm).update(r.ruler).update(r.start).update(r.end);
+    h.update(r.how).update(r.regent).update(r.regencyEnd).update(r.dynasty);
+  }
+  h.update(hi.dynasties.length);
+  for (const d of hi.dynasties) {
+    h.update(d.id).update(d.nameId).update(d.seat).update(d.founder).update(d.founded);
+    h.update(d.parent).update(d.extinct).update(canonical(d.arms));
+  }
+  h.update(hi.marriages.length);
+  for (const m of hi.marriages) {
+    h.update(m.id).update(m.husband).update(m.wife).update(m.year).update(m.ended).update(m.treaty);
+  }
+  h.update(hi.routes.length);
+  for (const r of hi.routes) {
+    h.update(r.id).update(r.from).update(r.to).update(r.mode).update(ints(r.provinces));
+    h.update(r.goods.join(" ")).update(r.opened).update(r.closed).update(r.volume);
+  }
+  h.update(hi.treaties.length);
+  for (const t of hi.treaties) {
+    h.update(t.id).update(t.kind).update(t.year).update(t.ended).update(ints(t.parties));
+    h.update(t.war).update(ints(t.provinces)).update(t.tribute);
   }
 }
 
@@ -171,14 +206,25 @@ export function geographyDigest(world: World): string {
  *     - feature names: landmass, waterBody, river, lake, province;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
  *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
- *       the effects each as canonical JSON, notable (0 or 1);
+ *       the effects each as canonical JSON, notable (0 or 1), the subjects as canonical JSON,
+ *       actor;
  *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
- *       realmCapital, realmGovernment, warActive, peopleAlive;
+ *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
+ *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
- *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent;
+ *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
- *       array, outcome.
+ *       array, outcome, goalKind, attackerAllies and defenderAllies as Int32 arrays, claimant;
+ *     - characters: the count, then id, nameId, sex, born, died, father, mother, dynasty,
+ *       people, birthProvince, the traits and the roles each joined by spaces;
+ *     - reigns: the count, then id, realm, ruler, start, end, how, regent, regencyEnd, dynasty;
+ *     - dynasties: the count, then id, nameId, seat, founder, founded, parent, extinct, the
+ *       arms as canonical JSON;
+ *     - marriages: the count, then id, husband, wife, year, ended, treaty;
+ *     - routes: the count, then id, from, to, mode, provinces, goods, opened, closed, volume;
+ *     - treaties: the count, then id, kind, year, ended, parties and provinces as Int32 arrays,
+ *       war, tribute.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

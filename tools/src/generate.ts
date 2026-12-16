@@ -120,6 +120,29 @@ function printStats(world: World): void {
   console.log(
     `wars: ${history.wars} (${history.warsPerRealmCentury.toFixed(2)} per realm per century), ${history.battles} battles, median length ${history.medianWarLength} years`,
   );
+  console.log(
+    `characters: ${history.characters} ever, ${history.charactersAlive} living at the present; reigns: ${history.reigns}, median ${history.medianReign} years`,
+  );
+  const laws = Object.entries(history.laws)
+    .filter(([, n]) => n > 0)
+    .map(([law, n]) => `${law} ${n}`)
+    .join(", ");
+  console.log(
+    `dynasties: ${history.dynasties} (${history.dynastiesExtinct} extinct); usurpations: ${(history.usurpationShare * 100).toFixed(1)} % of reigns; laws: ${laws}`,
+  );
+  console.log(
+    `marriages: ${history.marriages} (${history.royalMarriages} royal); unions of crowns: ${history.unions}; partitions: ${history.partitions}`,
+  );
+  const modes = history.routesByMode;
+  console.log(
+    `routes: ${history.routes} ever, ${history.routesOpen} open at the present (land ${modes.land}, river ${modes.river}, sea ${modes.sea}); wealth spread: ${history.wealthSpread.toFixed(1)}x the median per person`,
+  );
+  const goals = Object.entries(history.goalKinds)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
+  console.log(
+    `diplomacy: ${history.alliances} alliances, ${history.vassalages} vassalages (${history.vassalsNow} vassals at the present), ${history.tributes} tributes, ${history.sales} sales, ${history.peaceMarriages} marriages at a peace; wars with allies: ${history.warsWithAllies}; goals: ${goals}`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

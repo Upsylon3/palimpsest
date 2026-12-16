@@ -282,3 +282,82 @@ Every target of the sections above holds on `palimpsest` and `a`, the slow-suite
 | Settlement names found in more than one world | at most 2 %  | 0 of 1 041 |
 
 The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 in half the worlds and 3 in the other half (exactly 0.200). It passes, but it is the figure to watch if the settings or the splits change.
+
+## Names at 0.3.0 (R98)
+
+Names were too long for a pre-modern Earth: three roots and a suffix made names of five syllables and 14 letters. Measured on the eight standard seeds of the table above (default history; `packages/core/test/history/slow.test.ts`, `HISTORY_SLOW=1`):
+
+| Kind       | Names  | At most 3 syllables | 4 syllables      | Mean syllables |
+| ---------- | ------ | ------------------- | ---------------- | -------------- |
+| people     | 66     | 100 %               | none (at most 3) | 2.18           |
+| language   | 66     | 100 %               | none (at most 3) | 2.62           |
+| province   | 3 352  | 93.3 %              | 6.7 %            | 2.78           |
+| landmass   | 103    | 99.0 %              | 1.0 %            | 2.64           |
+| sea        | 8      | 100 %               | none             | 2.63           |
+| river      | 1 558  | 95.3 %              | 4.7 %            | 2.69           |
+| lake       | 97     | 92.8 %              | 7.2 %            | 2.73           |
+| settlement | 13 917 | 92.4 %              | 7.6 %            | 2.77           |
+| realm      | 473    | 95.6 %              | 4.4 %            | 2.55           |
+| given      | 2 928  | 100 %               | none (at most 3) | 1.98           |
+
+The plan's targets were at least 90 % of each kind at 3 syllables or fewer, 2 to 10 % at 4, a mean of 1.8 to 2.8 and at most 8 % of place names shared with another place: 7.3 % are. Three knobs did the work, each measured on its own:
+
+- **The keep chance.** 0.3 kept 4 syllables on 12.7 % of settlements, because the chance was drawn again on every shorter retry; drawn once per name it gave 7.9 %, and 0.15 brought every kind under 10 %.
+- **Peoples.** Language names are their people's adjective, one syllable longer when the people's name ends in a consonant, and with 3-syllable peoples kept as often as any other length they averaged 2.81. People names now keep their longest length (3) with the same chance as other kinds keep 4: peoples average 2.18 and languages 2.62.
+- **Settlements and provinces.** Two roots already average about 2.9 syllables. Retrying a long name as its head alone with each ending, and trying every second name with no suffix ("Oxford"), brought them to 2.77 and 2.78. A shortened name keeps its head, never only its modifier: a town named "the great" or "yellow" read oddly.
+
+The 2 % floor on 4-syllable names applies only to the kinds with at least 500 names (settlements, provinces, rivers): a landmass is named from two roots with no suffix, so 1 of 103 has four, and the seas are too few to measure. Realms have no suffix and are named from their capital's and people's concepts, so they reach four syllables less often (4.4 %). Given names (added with the rulers, R99) are coined from one concept half the time and capped at 3 syllables without the keep chance: retried shorter like a people's, they averaged 1.6.
+
+M2's settlement-name targets hold and keep their bounds: the largest share of one head in a people's names (peoples with at least 20 settlements) is 8.7 % on `palimpsest` and 8.0 % on `a` (at most 30 %), and "new" is the modifier of 5.8 % and 3.6 % of the names (at most 8 %). The shared first three letters fell to 10.6 % and 12.1 % at most (from 19.7 % and 13.0 %). The standard history takes 0.76 s on `palimpsest` (0.8 s before; the first draft without caching took 1.7 s).
+
+## History: trade (B4, R102)
+
+`ROUTE_MIN`, the volume a year at which a route opens (it closes below half), was set on the open routes at the present (`npm run gen -- --seed <seed> --stats`; the slow suite checks 10 to 80 on standard `palimpsest`). The units are goods a year: food dominates, since 1.0 per person is needed and most farming provinces fall short of it, so salt, ore, timber and stone mostly ride along on food routes.
+
+| Size     | `ROUTE_MIN` | Seed                | Routes ever | Open at the present | Land / river / sea (open) |
+| -------- | ----------- | ------------------- | ----------- | ------------------- | ------------------------- |
+| standard | 35 000      | `palimpsest`        | 154         | 40                  | 2 / 23 / 15               |
+| standard | 35 000      | `a`                 | 456         | 50                  | 10 / 28 / 12              |
+| standard | 35 000      | `det-0`             | 109         | 29                  | 0 / 20 / 9                |
+| standard | 50 000      | `palimpsest`        | 59          | 20                  | 0 / 13 / 7                |
+| tiny     | 5 000       | `palimpsest-golden` | 1           | 1                   | 0 / 1 / 0                 |
+| tiny     | 5 000       | `a`                 | 19          | 8                   | 0 / 1 / 7                 |
+| tiny     | 5 000       | `b`                 | 6           | 5                   | 0 / 4 / 1                 |
+
+At 50 000 a standard world keeps 12 to 32 routes open, at the low end of the target; 35 000 gives 29 to 50 and the first land routes. Deep worlds take standard's figure times the provinces' target area (6 000 over 8 000 km²), since a market's trade grows with the land it serves. Scaling tiny the same way (x2.5) opened no route at all: a tiny world's 400 years leave few towns, and its largest flows are 27 000 to 74 000 units with the tenth largest under 4 000, so tiny's figure is set on its own.
+
+Realm wealth adds up to 30 % to a realm's strength once it reaches 0.5 per person, which a realm at peace earns in 25 years, so most old realms fight at the full bonus and young ones (after a revolt or a partition) without it. On standard `palimpsest` the richest living realm has 22.7 times the median one's wealth per person.
+
+## History: diplomacy (B5, R103)
+
+**Realm lifespan (C18).** The target is a median realm lifespan of at least 80 years (at most 500) on each of the eight standard seeds; the slow suite checks `palimpsest` and `a` at 1 500 years. The plan allows four knobs: the chance that a beaten defender becomes a vassal instead of losing land (0.3 to 0.7), `DECLARE_CHANCE` (0.006 to 0.012), `REVOLT_CHANCE` (0.06 to 0.12) and the alliance chance (0.02 to 0.1). Each trial is one run of the eight seeds (`palimpsest`, `a`, `b`, `x1`, `perf-1`, `seed-1`, `det-0`, `hello`, 1 500 years), with the alliance chance at 0.05:
+
+| Vassal instead | `DECLARE_CHANCE` | `REVOLT_CHANCE` | Median lifespans, in seed order | Lowest | Realms ever on `a` |
+| -------------- | ---------------- | --------------- | ------------------------------- | ------ | ------------------ |
+| 0.5            | 0.01             | 0.1             | 101 106 115 108 91 122 73 95    | 73     | 184                |
+| 0.6            | 0.01             | 0.1             | 160 132 150 143 137 130 113 113 | 113    | 166                |
+| 0.55           | 0.01             | 0.1             | 122 113 119 110 132 156 99 105  | 99     | 173                |
+| 0.55           | 0.01             | 0.08            | 73 131 128 107 145 135 126 112  | 73     | 147                |
+| 0.55           | 0.008            | 0.08            | 107 127 126 117 132 140 115 129 | 107    | 217                |
+| 0.55           | 0.008            | 0.06            | 114 130 123 109 116 149 136 123 | 109    | 177                |
+
+Kept: the vassal chance **0.55**, the only knob moved; the others stay at 0.01, 0.1 and 0.05. Every change reshuffles the draws, so one seed moves by up to 40 % between trials; 0.6 kept more realms alive longer but left as few as 18 standing at the present on `palimpsest`, and 0.55 is the smallest move that met the target on every seed. After the last fixes of the task (the wait after a peace applied to independence wars, sales from a realm's second year, and trade ties read from the last interval in a trade year) the kept values give:
+
+| Seed         | Realms ever | Alive | Median lifespan | Wars per realm per century | Alliances | Vassalages | Tributes | Marriages at a peace | Succession wars |
+| ------------ | ----------- | ----- | --------------- | -------------------------- | --------- | ---------- | -------- | -------------------- | --------------- |
+| `palimpsest` | 64          | 23    | 145             | 1.04                       | 13        | 34         | 75       | 10                   | 22 of 153       |
+| `a`          | 151         | 31    | 134             | 1.46                       | 34        | 89         | 217      | 15                   | 60 of 464       |
+| `b`          | 114         | 35    | 129             | 1.35                       | 17        | 66         | 128      | 6                    | 45 of 284       |
+| `x1`         | 155         | 30    | 108             | 1.85                       | 32        | 94         | 253      | 22                   | 81 of 556       |
+| `perf-1`     | 95          | 15    | 139             | 1.50                       | 24        | 60         | 151      | 3                    | 40 of 308       |
+| `seed-1`     | 152         | 35    | 119             | 1.23                       | 45        | 77         | 170      | 8                    | 71 of 376       |
+| `det-0`      | 82          | 17    | 118             | 1.55                       | 12        | 42         | 114      | 6                    | 40 of 232       |
+| `hello`      | 122         | 31    | 118             | 1.77                       | 27        | 81         | 217      | 13                   | 59 of 423       |
+
+**Realms ever.** The slow suite's bound on realms ever goes from 150 to **250** (a ruling). Revolts found most realms (187 of 217 on `a` in one trial) and unions of crowns now end many (74 of the 175 falls in that trial, against 100 conquests): a crown that inherits a foreign realm holds provinces whose people revolt. No setting of the four knobs kept `a` under 150 from one trial to the next (147 to 217), and four of the eight seeds have more than 150. A bound of 250 still catches a runaway like M2's 1 341.
+
+**Succession claims.** A war is a succession war when the attacker's ruler is within 4 steps of the target's through parents and children (`CLAIM_STEPS`: siblings, children and grandchildren, nephews, uncles and first cousins), not the 8 steps the heir search reaches: royal marriages tie most ruling houses together, and at 8 steps 81 of 142 wars on `palimpsest` were succession wars. At 4 they are 12 to 17 % of the wars.
+
+**Allies.** Most realms that join a war are vassals and overlords (244 to 925 joins a world); alliance partners join 4 to 17 wars a world.
+
+**Sales.** No sale happens in a default world: wealth has no sink yet (a year of war costs 0.001 per person against 0.02 of income), so no realm's treasury empties after its first year. The landmarks of Task C5 spend wealth. The diplomacy tests empty half the realms' treasuries every year to see the rule work.

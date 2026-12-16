@@ -73,14 +73,24 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
     return w;
   }
 
-  /** A world with wars, a realm that fell and two languages: the first of the tiny seeds that has them. */
+  /**
+   * A world with wars, a realm that fell and two languages, and events after the first fall
+   * and the first peace (for the cases that place a realm or a war after its end): the first of
+   * the tiny seeds that has them.
+   */
   function rich(): World {
     for (const seed of TINY_SEEDS) {
       const w = base(seed);
       const h = w.society.history;
+      const last = h.events.at(-1)?.year ?? -1;
+      const fell = h.realms.filter((r) => r.ended >= 0).map((r) => r.ended);
+      const peace = h.wars.filter((x) => x.ended >= 0).map((x) => x.ended);
       if (
         h.wars.length > 0 &&
-        h.realms.some((r) => r.ended >= 0) &&
+        fell.length > 0 &&
+        Math.min(...fell) < last &&
+        peace.length > 0 &&
+        Math.min(...peace) < last &&
         w.society.languages.length >= 2 &&
         h.settlements.length >= 2
       ) {
@@ -318,5 +328,214 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         w.society.history.snapshots.pop();
       }),
     ).toContain("snapshot-years");
+  });
+
+  /** The first event a character decided, and the reigns of the first realm with two. */
+  const decided = (w: World) => w.society.history.events.find((e) => e.actor >= 0)!;
+  const twoReigns = (w: World) => {
+    const reigns = w.society.history.reigns;
+    const realm = reigns.find((r) => reigns.filter((o) => o.realm === r.realm).length >= 2)!.realm;
+    return reigns.filter((r) => r.realm === realm);
+  };
+  const child = (w: World) => w.society.history.characters.find((c) => c.mother >= 0)!;
+
+  it.each<[string, (w: World) => void]>([
+    [
+      "actor-minor",
+      (w) => {
+        const e = decided(w);
+        w.society.history.characters[e.actor]!.born = e.year - 5;
+      },
+    ],
+    [
+      "actor-dead",
+      (w) => {
+        const e = decided(w);
+        w.society.history.characters[e.actor]!.died = e.year - 1;
+      },
+    ],
+    [
+      "ruler-dead",
+      (w) => {
+        const reign = w.society.history.reigns[0]!;
+        w.society.history.characters[reign.ruler]!.died = reign.start - 1;
+      },
+    ],
+    [
+      "realm-without-ruler",
+      (w) => {
+        for (const effect of w.society.history.events.find((e) => e.type === "realm-founded")!
+          .effects) {
+          if (effect.kind === "ruler") effect.character = -1;
+        }
+      },
+    ],
+    [
+      "regent-needed",
+      (w) => {
+        const reign = w.society.history.reigns[0]!;
+        w.society.history.characters[reign.ruler]!.born = reign.start;
+      },
+    ],
+    [
+      "reign-overlap",
+      (w) => {
+        twoReigns(w)[0]!.end = -1;
+      },
+    ],
+    [
+      "birth-mother-age",
+      (w) => {
+        const c = child(w);
+        w.society.history.characters[c.mother]!.born = c.born - 10;
+      },
+    ],
+    [
+      "birth-after-mother-death",
+      (w) => {
+        const c = child(w);
+        w.society.history.characters[c.mother]!.died = c.born - 1;
+      },
+    ],
+    [
+      "succession-ineligible",
+      (w) => {
+        const h = w.society.history;
+        const e = h.events.find(
+          (x) =>
+            x.type === "succession" &&
+            !x.causes.some((c) => c.kind === "condition" && c.code === "no-heir"),
+        )!;
+        h.reigns.find((r) => r.ruler === e.subjects[0]!.id && r.start === e.year)!.dynasty = 999;
+      },
+    ],
+    [
+      "dynasty-extinct-early",
+      (w) => {
+        const h = w.society.history;
+        const d = h.dynasties.find((x) => x.extinct >= 0)!;
+        h.characters.find((c) => c.dynasty === d.id)!.died = d.extinct + 5;
+      },
+    ],
+    [
+      "arms-duplicate",
+      (w) => {
+        const h = w.society.history;
+        h.dynasties[1]!.arms = structuredClone(h.dynasties[0]!.arms);
+      },
+    ],
+    [
+      "marriage-minor",
+      (w) => {
+        const m = w.society.history.marriages[0]!;
+        w.society.history.characters[m.wife]!.born = m.year - 10;
+      },
+    ],
+    [
+      "marriage-of-dead",
+      (w) => {
+        const m = w.society.history.marriages[0]!;
+        w.society.history.characters[m.wife]!.died = m.year - 1;
+      },
+    ],
+    [
+      "bigamy",
+      (w) => {
+        const marriages = w.society.history.marriages;
+        const m = marriages.find((x) => x.ended < 0 || x.ended > x.year)!;
+        marriages.push({ ...m, id: marriages.length });
+      },
+    ],
+    [
+      "union-cycle",
+      (w) => {
+        const h = w.society.history;
+        const last = h.events.at(-1)!;
+        for (const realms of [
+          [0, 1],
+          [1, 0],
+        ]) {
+          h.events.push({ ...last, id: h.events.length, type: "realm-inherited", realms });
+        }
+      },
+    ],
+    [
+      "route-endpoint-dead",
+      (w) => {
+        const h = w.society.history;
+        const gone = h.settlements[0]!;
+        gone.abandoned = 100;
+        h.routes.push({
+          id: h.routes.length,
+          from: gone.id,
+          to: gone.id + 1,
+          mode: "land",
+          provinces: [gone.province],
+          goods: ["grain"],
+          opened: 90,
+          closed: -1,
+          volume: new Float32Array(1),
+        });
+      },
+    ],
+    [
+      "wealth-negative",
+      (w) => {
+        w.society.history.snapshots.at(-1)!.realmWealth[0] = -1;
+      },
+    ],
+    [
+      "goal-too-large",
+      (w) => {
+        w.society.history.wars[0]!.goal = [0, 1, 2, 3];
+      },
+    ],
+    [
+      "overlord-dead",
+      (w) => {
+        const h = w.society.history;
+        const fell = h.realms.find((r) => r.ended >= 0)!;
+        const other = h.realms.find((r) => r.id !== fell.id)!;
+        const after = h.events.find((e) => e.year > fell.ended)!;
+        after.effects.push({ kind: "overlord", realm: other.id, overlord: fell.id });
+      },
+    ],
+    [
+      "vassal-cycle",
+      (w) => {
+        const h = w.society.history;
+        h.events
+          .at(-1)!
+          .effects.push(
+            { kind: "overlord", realm: 0, overlord: 1 },
+            { kind: "overlord", realm: 1, overlord: 0 },
+          );
+      },
+    ],
+    [
+      "ally-at-war-with-ally",
+      (w) => {
+        // An alliance between the two sides of the first war, in force from its declaration.
+        const h = w.society.history;
+        const war = h.wars[0]!;
+        const id = h.treaties.length;
+        h.treaties.push({
+          id,
+          kind: "alliance",
+          year: war.started,
+          ended: -1,
+          parties: [war.attacker, war.defender],
+          war: -1,
+          provinces: [],
+          tribute: 0,
+        });
+        for (const snap of h.snapshots)
+          snap.treatyActive = Uint8Array.from([...snap.treatyActive, 0]);
+        const declared = h.events.find((e) => e.type === "war-declared" && e.wars[0] === war.id)!;
+        declared.effects.push({ kind: "treaty-active", treaty: id, active: true });
+      },
+    ],
+  ])("%s: its corruption is caught", (code, corrupt) => {
+    expect(codesAfter(corrupt)).toContain(code);
   });
 });

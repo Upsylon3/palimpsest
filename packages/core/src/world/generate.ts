@@ -5,12 +5,16 @@ import { computeTemperature } from "../climate/temperature";
 import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeLand } from "../land/land";
+import { createCharacterSystem } from "../history/characters";
+import { createMarriageSystem } from "../history/marriage";
 import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
 import { createRealmsSystem } from "../history/realms";
 import { createUnrestSystem } from "../history/unrest";
+import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
+import { createDiplomacySystem } from "../history/diplomacy";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -20,6 +24,7 @@ import {
   type HistorySystem,
 } from "../history/simulate";
 import type { HistoryEvent } from "../history/types";
+import { createNameBook } from "../language/names";
 import type { NameBook } from "../language/names";
 import { foundPeoples } from "../peoples/peoples";
 import { computeProvinces } from "../provinces/provinces";
@@ -37,9 +42,10 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
- * system keeps state between worlds: demography, expansion, settlements, splits, realms, unrest, war.
+ * system keeps state between worlds: demography, expansion, settlements, splits, realms,
+ * characters, marriage, unrest, war, trade.
  */
-function createHistorySystems(): HistorySystem[] {
+export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
   return [
     createDemographySystem(),
@@ -47,8 +53,12 @@ function createHistorySystems(): HistorySystem[] {
     createSettlementsSystem(index),
     createSplitsSystem(),
     createRealmsSystem(),
+    createCharacterSystem(),
+    createMarriageSystem(),
     createUnrestSystem(),
     createWarSystem(),
+    createDiplomacySystem(),
+    createTradeSystem(),
   ];
 }
 
@@ -151,7 +161,7 @@ export function generateWorld(
   const provinces = computeProvinces(mesh, geography, land, s, streams("provinces"));
   report("provinces");
 
-  const book: NameBook = { records: [], used: {}, skeletons: {} };
+  const book: NameBook = createNameBook();
   const society = createSociety({ settings: s, geography, provinces }, book);
   const ctx = createSimContext({
     world: { settings: s, geography, land, provinces },

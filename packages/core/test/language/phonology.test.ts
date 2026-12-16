@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createStreams } from "../../src/rng/streams";
 import {
-  ADJECTIVE_SYLLABLES,
   CONSONANT_POOL,
   VOWEL_SYSTEMS,
   generatePhonology,
@@ -83,8 +82,8 @@ describe("generatePhonology", () => {
       }
       expect(p.onsets).toContain("");
       expect(p.codas).toContain("");
-      expect(p.rootSyllables[0]).toBeGreaterThanOrEqual(1);
-      expect(p.rootSyllables[1]).toBeGreaterThanOrEqual(p.rootSyllables[0]);
+      expect(p.oneSyllableShare).toBeGreaterThanOrEqual(0.45);
+      expect(p.oneSyllableShare).toBeLessThanOrEqual(0.75);
     }
   });
 
@@ -293,18 +292,15 @@ describe("thin roots", () => {
 });
 
 describe("root length", () => {
-  it("draws roots of 1 or 2 syllables, and adjective roots of one", () => {
-    expect(ADJECTIVE_SYLLABLES).toEqual([1, 1]);
+  it("draws roots of 1 or 2 syllables, or exactly the number asked for", () => {
     for (let i = 0; i < 20; i++) {
       const { p, rng } = language(i);
-      expect(p.rootSyllables[0]).toBeGreaterThanOrEqual(1);
-      expect(p.rootSyllables[1]).toBeLessThanOrEqual(2);
       const vowels = new Set(p.vowels);
       // A vowel phoneme starts a syllable nucleus unless it follows another vowel.
       const nuclei = (root: string[]) =>
         root.filter((ph, k) => vowels.has(ph) && !vowels.has(root[k - 1] ?? "")).length;
       for (let k = 0; k < 200; k++) {
-        expect(nuclei(makeRoot(p, rng, ADJECTIVE_SYLLABLES))).toBe(1);
+        expect(nuclei(makeRoot(p, rng, [1, 1]))).toBe(1);
         expect(nuclei(makeRoot(p, rng))).toBeLessThanOrEqual(2);
       }
     }

@@ -1,5 +1,12 @@
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
+import {
+  WAR_GOAL_KINDS,
+  type RouteMode,
+  type Snapshot,
+  type SuccessionLaw,
+  type WarGoalKind,
+} from "./types";
 
 /** What a finished history comes to at the present, for the CLI and the calibration tests. */
 export interface HistoryStats {
@@ -34,7 +41,55 @@ export interface HistoryStats {
   warsWithBattle: number;
   /** The median length of a war in years (a war still on counts up to the present), 0 when there were none. */
   medianWarLength: number;
+  /** Characters that ever lived. */
+  characters: number;
+  /** Of those, the ones alive at the present. */
+  charactersAlive: number;
+  /** Reigns, ended or not. */
+  reigns: number;
+  /** The median length of a reign in years (one still on counts up to the present), 0 when there were none. */
+  medianReign: number;
+  /** Dynasties founded, and of them the ones extinct by the present. */
+  dynasties: number;
+  dynastiesExtinct: number;
+  /** The share of reigns that began with a usurpation, 0 when there were none. */
+  usurpationShare: number;
+  /** How many realms that ever stood had each law of succession last. */
+  laws: Record<SuccessionLaw, number>;
+  /** Marriages, of them royal ones (two ruling houses), crowns joined, and realms partitioned off. */
+  marriages: number;
+  royalMarriages: number;
+  unions: number;
+  partitions: number;
+  /** Trade routes ever opened, those open at the present, and those by mode. */
+  routes: number;
+  routesOpen: number;
+  routesByMode: Record<RouteMode, number>;
+  /** At the present, the wealth per person of the richest living realm over the median one's (0 with no realm). */
+  wealthSpread: number;
+  /** Treaties ever made of each lasting kind, and the sales and marriages made at a peace. */
+  alliances: number;
+  vassalages: number;
+  tributes: number;
+  sales: number;
+  peaceMarriages: number;
+  /** Living realms with an overlord at the present. */
+  vassalsNow: number;
+  /** Wars that allies or vassals joined, and the wars of each goal kind. */
+  warsWithAllies: number;
+  goalKinds: Record<WarGoalKind, number>;
 }
+
+const noGoals = (): Record<WarGoalKind, number> =>
+  Object.fromEntries(WAR_GOAL_KINDS.map((k) => [k, 0])) as Record<WarGoalKind, number>;
+
+const noLaws = (): Record<SuccessionLaw, number> => ({
+  "agnatic-seniority": 0,
+  "agnatic-primogeniture": 0,
+  "male-preference": 0,
+  partible: 0,
+  elective: 0,
+});
 
 /** The present-day settlement count, the largest settlement, the peoples and how much of the continents is settled. */
 export function historyStats(world: World): HistoryStats {
@@ -55,6 +110,30 @@ export function historyStats(world: World): HistoryStats {
       warsPerRealmCentury: 0,
       warsWithBattle: 1,
       medianWarLength: 0,
+      characters: 0,
+      charactersAlive: 0,
+      reigns: 0,
+      medianReign: 0,
+      dynasties: 0,
+      dynastiesExtinct: 0,
+      usurpationShare: 0,
+      laws: noLaws(),
+      marriages: 0,
+      royalMarriages: 0,
+      unions: 0,
+      partitions: 0,
+      routes: 0,
+      routesOpen: 0,
+      routesByMode: { land: 0, river: 0, sea: 0 },
+      wealthSpread: 0,
+      alliances: 0,
+      vassalages: 0,
+      tributes: 0,
+      sales: 0,
+      peaceMarriages: 0,
+      vassalsNow: 0,
+      warsWithAllies: 0,
+      goalKinds: noGoals(),
     };
   }
   let settlements = 0;
@@ -96,6 +175,10 @@ export function historyStats(world: World): HistoryStats {
     .map((w) => (w.ended >= 0 ? w.ended : history.years) - w.started)
     .sort((a, b) => a - b);
 
+  const reignLengths = history.reigns
+    .map((r) => (r.end >= 0 ? r.end : history.years) - r.start)
+    .sort((a, b) => a - b);
+
   return {
     settlements,
     largestSettlement: largest,
@@ -111,5 +194,54 @@ export function historyStats(world: World): HistoryStats {
     warsPerRealmCentury: realmYears === 0 ? 0 : history.wars.length / (realmYears / 100),
     warsWithBattle: history.wars.length === 0 ? 1 : fought.size / history.wars.length,
     medianWarLength: lengths.length === 0 ? 0 : lengths[lengths.length >> 1]!,
+    characters: history.characters.length,
+    charactersAlive: history.characters.filter((c) => c.died < 0).length,
+    reigns: history.reigns.length,
+    medianReign: reignLengths.length === 0 ? 0 : reignLengths[reignLengths.length >> 1]!,
+    dynasties: history.dynasties.length,
+    dynastiesExtinct: history.dynasties.filter((d) => d.extinct >= 0).length,
+    usurpationShare:
+      history.reigns.length === 0
+        ? 0
+        : history.reigns.filter((r) => r.how === "usurpation").length / history.reigns.length,
+    laws: history.realms.reduce((laws, r) => {
+      laws[r.law]++;
+      return laws;
+    }, noLaws()),
+    marriages: history.marriages.length,
+    royalMarriages: history.events.filter((e) => e.type === "royal-marriage").length,
+    unions: history.events.filter((e) => e.type === "realm-inherited").length,
+    partitions: history.events.filter((e) => e.type === "realm-partitioned").length,
+    routes: history.routes.length,
+    routesOpen: history.routes.filter((r) => r.closed < 0).length,
+    routesByMode: history.routes
+      .filter((r) => r.closed < 0)
+      .reduce((by, r) => ((by[r.mode] += 1), by), { land: 0, river: 0, sea: 0 }),
+    wealthSpread: wealthSpread(last),
+    alliances: history.treaties.filter((t) => t.kind === "alliance").length,
+    vassalages: history.treaties.filter((t) => t.kind === "vassalage").length,
+    tributes: history.treaties.filter((t) => t.kind === "tribute").length,
+    sales: history.treaties.filter((t) => t.kind === "sale").length,
+    peaceMarriages: history.treaties.filter((t) => t.kind === "marriage" && t.war >= 0).length,
+    vassalsNow: [...last.realmOverlord].filter((o, r) => o >= 0 && last.realmAlive[r] === 1).length,
+    warsWithAllies: history.wars.filter(
+      (w) => w.attackerAllies.length + w.defenderAllies.length > 0,
+    ).length,
+    goalKinds: history.wars.reduce((by, w) => ((by[w.goalKind] += 1), by), noGoals()),
   };
+}
+
+/** The wealth per person of the richest living realm over the median one's, at snapshot `s`. */
+function wealthSpread(s: Snapshot): number {
+  const people = new Float64Array(s.realmAlive.length);
+  s.provinceOwner.forEach((o, p) => {
+    if (o >= 0) people[o]! += s.provincePopulation[p]!;
+  });
+  const per: number[] = [];
+  s.realmAlive.forEach((alive, r) => {
+    if (alive === 1 && people[r]! > 0) per.push(s.realmWealth[r]! / people[r]!);
+  });
+  per.sort((a, b) => a - b);
+  const median = per[per.length >> 1] ?? 0;
+  return median > 0 ? per.at(-1)! / median : 0;
 }

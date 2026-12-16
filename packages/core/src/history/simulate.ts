@@ -25,8 +25,21 @@ export interface SimState {
   realmGovernment: number[];
   warActive: number[];
   peopleAlive: number[];
+  /** Per realm, its ruler (-1 for none) and the regent of a minor ruler (-1 for none). */
+  realmRuler: number[];
+  realmRegent: number[];
+  /** Per realm, its law of succession as an index into `SUCCESSION_LAWS`. */
+  realmLaw: number[];
   /** Per province, the realm occupying it in a war, -1 for none. */
   occupiedBy: Int32Array;
+  /** Per realm, its wealth. */
+  realmWealth: number[];
+  /** Per route, 1 while it is open. */
+  routeActive: number[];
+  /** Per realm, its overlord, -1 for none. */
+  realmOverlord: number[];
+  /** Per treaty, 1 while it is in force. */
+  treatyActive: number[];
 }
 
 export interface SimContext {
@@ -66,7 +79,14 @@ export function createSimState(provinceCount: number): SimState {
     realmGovernment: [],
     warActive: [],
     peopleAlive: [],
+    realmRuler: [],
+    realmRegent: [],
+    realmLaw: [],
     occupiedBy: new Int32Array(provinceCount).fill(-1),
+    realmWealth: [],
+    routeActive: [],
+    realmOverlord: [],
+    treatyActive: [],
   };
 }
 
@@ -111,12 +131,26 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     realmGovernment: Uint8Array.from(state.realmGovernment),
     warActive: Uint8Array.from(state.warActive),
     peopleAlive: Uint8Array.from(state.peopleAlive),
+    realmRuler: Int32Array.from(state.realmRuler),
+    realmRegent: Int32Array.from(state.realmRegent),
+    realmLaw: Uint8Array.from(state.realmLaw),
+    realmWealth: Float32Array.from(state.realmWealth),
+    routeActive: Uint8Array.from(state.routeActive),
+    realmOverlord: Int32Array.from(state.realmOverlord),
+    treatyActive: Uint8Array.from(state.treatyActive),
   };
 }
 
 function padSnapshot(
   s: Snapshot,
-  counts: { settlements: number; realms: number; wars: number; peoples: number },
+  counts: {
+    settlements: number;
+    realms: number;
+    wars: number;
+    peoples: number;
+    routes: number;
+    treaties: number;
+  },
 ): Snapshot {
   return {
     year: s.year,
@@ -131,6 +165,13 @@ function padSnapshot(
     realmGovernment: grow(s.realmGovernment, counts.realms, 0),
     warActive: grow(s.warActive, counts.wars, 0),
     peopleAlive: grow(s.peopleAlive, counts.peoples, 0),
+    realmRuler: grow(s.realmRuler, counts.realms, -1),
+    realmRegent: grow(s.realmRegent, counts.realms, -1),
+    realmLaw: grow(s.realmLaw, counts.realms, 0),
+    realmWealth: grow(s.realmWealth, counts.realms, 0),
+    routeActive: grow(s.routeActive, counts.routes, 0),
+    realmOverlord: grow(s.realmOverlord, counts.realms, -1),
+    treatyActive: grow(s.treatyActive, counts.treaties, 0),
   };
 }
 
@@ -140,7 +181,7 @@ function padSnapshot(
  * system whose `every` divides the year runs in list order, and a snapshot follows the last
  * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
  * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
- * are padded to the final entity counts (0, or -1 for a capital).
+ * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent or an overlord).
  */
 export function simulateHistory(
   ctx: SimContext,
@@ -169,12 +210,19 @@ export function simulateHistory(
     realms: h.realms.length,
     wars: h.wars.length,
     peoples: ctx.society.peoples.length,
+    routes: h.routes.length,
+    treaties: h.treaties.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
     ["realm", ctx.state.realmAlive.length, counts.realms],
+    ["ruled realm", ctx.state.realmRuler.length, counts.realms],
     ["war", ctx.state.warActive.length, counts.wars],
     ["people", ctx.state.peopleAlive.length, counts.peoples],
+    ["wealthy realm", ctx.state.realmWealth.length, counts.realms],
+    ["route", ctx.state.routeActive.length, counts.routes],
+    ["vassal realm", ctx.state.realmOverlord.length, counts.realms],
+    ["treatie", ctx.state.treatyActive.length, counts.treaties],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -189,6 +237,12 @@ export function simulateHistory(
     settlements: h.settlements,
     realms: h.realms,
     wars: h.wars,
+    characters: h.characters,
+    reigns: h.reigns,
+    dynasties: h.dynasties,
+    marriages: h.marriages,
+    routes: h.routes,
+    treaties: h.treaties,
   };
 }
 
@@ -220,6 +274,12 @@ export function createSociety(
       settlements: [],
       realms: [],
       wars: [],
+      characters: [],
+      reigns: [],
+      dynasties: [],
+      marriages: [],
+      routes: [],
+      treaties: [],
     },
   };
 }

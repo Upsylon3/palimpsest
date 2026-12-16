@@ -137,8 +137,12 @@ describe("buildWorldIndex names", () => {
     }
   });
 
-  it("gives every name a kind that is in the table", () => {
-    for (const k of index.names.kind) expect(INDEX_KINDS[k]).toBeDefined();
+  it("gives every name a kind that is in the table, but a given or dynasty name, which names no entity", () => {
+    index.names.kind.forEach((k, i) => {
+      const kind = world.society.names[i]!.kind;
+      const none = kind === "given" || kind === "dynasty";
+      expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(none);
+    });
   });
 
   it("takes a name record's kind from the table: a sea is a water, and any other kind throws", () => {
