@@ -78,6 +78,13 @@ export interface HistoryStats {
   /** Wars that allies or vassals joined, and the wars of each goal kind. */
   warsWithAllies: number;
   goalKinds: Record<WarGoalKind, number>;
+  /** Religions ever and living at the present, by origin; schisms; conversions of provinces and realms. */
+  religions: number;
+  religionsNow: number;
+  prophetic: number;
+  schisms: number;
+  provinceConversions: number;
+  realmConversions: number;
 }
 
 const noGoals = (): Record<WarGoalKind, number> =>
@@ -134,6 +141,12 @@ export function historyStats(world: World): HistoryStats {
       vassalsNow: 0,
       warsWithAllies: 0,
       goalKinds: noGoals(),
+      religions: 0,
+      religionsNow: 0,
+      prophetic: 0,
+      schisms: 0,
+      provinceConversions: 0,
+      realmConversions: 0,
     };
   }
   let settlements = 0;
@@ -228,6 +241,12 @@ export function historyStats(world: World): HistoryStats {
       (w) => w.attackerAllies.length + w.defenderAllies.length > 0,
     ).length,
     goalKinds: history.wars.reduce((by, w) => ((by[w.goalKind] += 1), by), noGoals()),
+    religions: history.religions.length,
+    religionsNow: history.religions.filter((r) => r.ended < 0).length,
+    prophetic: history.religions.filter((r) => r.origin === "prophet").length,
+    schisms: history.religions.filter((r) => r.origin === "schism").length,
+    provinceConversions: history.events.filter((e) => e.type === "province-converted").length,
+    realmConversions: history.events.filter((e) => e.type === "realm-converted").length,
   };
 }
 

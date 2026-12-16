@@ -931,6 +931,64 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " came to an end",
     ],
   ],
+  // Subjects: the religion, then its prophet; peoples: the prophet's; settlements: the city where it began.
+  "religion-founded": [
+    (w) => [
+      w.person(w.e.subjects[1]?.id, "a prophet"),
+      " of ",
+      w.people(0),
+      " began to preach ",
+      w.faith(w.e.subjects[0]?.id),
+      " at ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+    ],
+    (w) => [
+      "At ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", the prophet ",
+      w.person(w.e.subjects[1]?.id, "a prophet"),
+      " of ",
+      w.people(0),
+      " founded ",
+      w.faith(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the new religion, then the one it broke from; realms: the realm that took it up.
+  "religion-schism": [
+    (w) => [
+      "At ",
+      w.place(),
+      ", ",
+      w.faith(w.e.subjects[0]?.id),
+      " broke away from ",
+      w.faith(w.e.subjects[1]?.id),
+      " and spread through ",
+      w.realm(0),
+    ],
+    (w) => [
+      w.realm(0),
+      " split from ",
+      w.faith(w.e.subjects[1]?.id),
+      " at ",
+      w.place(),
+      " to follow ",
+      w.faith(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the religion taken up.
+  "realm-converted": [
+    (w) => [w.realm(0), " took up ", w.faith(w.e.subjects[0]?.id), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " converted to ", w.faith(w.e.subjects[0]?.id)],
+  ],
+  // Peoples: the people of the province.
+  "province-converted": [
+    (w) => [w.people(0), " of ", w.place(), " turned to ", w.faith(w.e.subjects[0]?.id)],
+    (w) => ["In ", w.place(), ", ", w.people(0), " took up ", w.faith(w.e.subjects[0]?.id)],
+  ],
   // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
   "realm-inherited": [
     (w) => [

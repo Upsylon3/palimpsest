@@ -40,7 +40,11 @@ export type EventType =
   | "vassal-sworn"
   | "vassal-freed"
   | "treaty-signed"
-  | "treaty-ended";
+  | "treaty-ended"
+  | "religion-founded"
+  | "religion-schism"
+  | "realm-converted"
+  | "province-converted";
 
 export type ConditionCode =
   | "fertile-land"
@@ -81,7 +85,14 @@ export type ConditionCode =
   | "protection"
   | "tribute"
   | "debt"
-  | "succession-claim";
+  | "succession-claim"
+  | "plague-years"
+  | "famine-years"
+  | "conquest"
+  | "mission"
+  | "ruler-faith"
+  | "distance-from-holy-site"
+  | "faith-majority";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -128,7 +139,11 @@ export type Effect =
   /** The realm's overlord from now on, -1 for none. */
   | { kind: "overlord"; realm: number; overlord: number }
   /** Whether the treaty is in force from now on. */
-  | { kind: "treaty-active"; treaty: number; active: boolean };
+  | { kind: "treaty-active"; treaty: number; active: boolean }
+  /** The religion the province holds from now on, -1 for none (an empty province). */
+  | { kind: "province-religion"; province: number; religion: number }
+  /** The realm's religion from now on. */
+  | { kind: "realm-religion"; realm: number; religion: number };
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -402,6 +417,52 @@ export interface Route {
   volume: Float32Array;
 }
 
+/** What a religion holds sacred; a folk faith's come from its people's cradle. */
+export const ASPECTS = [
+  "sky",
+  "sun",
+  "moon",
+  "sea",
+  "river",
+  "earth",
+  "harvest",
+  "forest",
+  "mountain",
+  "storm",
+  "ancestors",
+  "fire",
+  "light",
+  "law",
+  "mercy",
+] as const;
+export type Aspect = (typeof ASPECTS)[number];
+
+/**
+ * A faith, from its founding until no province and no realm holds it (`ended`). A folk faith is
+ * its people's (`people`, no name of its own: "the faith of the <people>"); a prophet's or a
+ * schism's has a coined name and `people` -1.
+ */
+export interface Religion {
+  id: number;
+  /** Its coined name, -1 for a folk faith. */
+  nameId: number;
+  /** The people whose folk faith it is, -1 for an organised religion. */
+  people: number;
+  origin: "folk" | "prophet" | "schism";
+  /** The religion it split from (a schism), -1 otherwise. */
+  parent: number;
+  /** Its prophet (a character), -1 for a folk faith or a schism. */
+  founder: number;
+  founded: number;
+  /** Year no province and no realm held it any more, -1 while it lasts. */
+  ended: number;
+  aspects: Aspect[];
+  /** Whether it seeks converts beyond its own realms. */
+  proselytizing: boolean;
+  /** The settlements it holds sacred, the first where it began (landmarks from Task C5). */
+  holySites: number[];
+}
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -463,6 +524,10 @@ export interface Snapshot {
   realmOverlord: Int32Array;
   /** Per treaty, 1 while it is in force. */
   treatyActive: Uint8Array;
+  /** Per province, the religion it holds, -1 for none (an empty province). */
+  provinceReligion: Int32Array;
+  /** Per realm, its religion, -1 before the realm exists. */
+  realmReligion: Int32Array;
 }
 
 export interface History {
@@ -479,6 +544,7 @@ export interface History {
   marriages: Marriage[];
   routes: Route[];
   treaties: Treaty[];
+  religions: Religion[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

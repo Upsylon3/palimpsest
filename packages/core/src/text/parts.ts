@@ -69,6 +69,20 @@ export class Linker {
     return name === undefined ? fallback : `the House of ${name}`;
   }
 
+  /**
+   * A religion's name as plain text (religions get pages later): "the old faith of the <people>"
+   * for a folk faith, "the <name> faith" for one with a name of its own, or `fallback`.
+   */
+  faith(id: number | undefined, fallback = "a faith"): string {
+    const r = id === undefined || id < 0 ? undefined : this.world.society.history.religions[id];
+    if (r === undefined) return fallback;
+    const names = this.world.society.names;
+    if (r.nameId >= 0) return `the ${names[r.nameId]?.text ?? "?"} faith`;
+    const people = this.world.society.peoples[r.people];
+    const name = people === undefined ? undefined : names[people.nameId]?.text;
+    return name === undefined ? fallback : `the old faith of the ${name}`;
+  }
+
   /** A character's given name as plain text (characters get pages later), or `fallback`. */
   person(id: number | undefined, fallback = "a ruler"): string {
     const c = id === undefined || id < 0 ? undefined : this.world.society.history.characters[id];

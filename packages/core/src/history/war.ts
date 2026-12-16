@@ -43,6 +43,8 @@ export const MOTIVES = {
   grievance: 2,
   strengthAdvantage: 2,
   borderDispute: 1,
+  /** A pious ruler of a proselytizing faith against a realm of another. */
+  holyWar: 2,
   /** The weights are summed and divided by this. */
   scale: 3,
 };
@@ -816,6 +818,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
 
         const actor = actorOf(state, attacker);
         const temper = factorOf(ctx, actor, "war");
+        const faith = state.realmReligion[attacker] ?? -1;
+        const zealous =
+          faith >= 0 &&
+          history.religions[faith]!.proselytizing &&
+          history.characters[actor]?.traits.includes("pious") === true;
 
         // A vassal declares only on its overlord, for independence.
         const overlord = state.realmOverlord[attacker] ?? -1;
@@ -863,12 +870,15 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
                 : 0;
           const stronger = ratio >= WAR_RULES.strengthRatio;
           const border = contact.landKm > 0;
+          const targetFaith = state.realmReligion[target] ?? -1;
+          const holy = zealous && targetFaith >= 0 && targetFaith !== faith;
 
           const sum =
             (claimed.length > 0 ? MOTIVES.claimOnKin : 0) +
             (grievance ? MOTIVES.grievance : 0) +
             (stronger ? MOTIVES.strengthAdvantage : 0) +
-            (border ? MOTIVES.borderDispute : 0);
+            (border ? MOTIVES.borderDispute : 0) +
+            (holy ? MOTIVES.holyWar : 0);
           if (sum === 0) continue;
           const chance =
             (declareChance *
@@ -936,6 +946,17 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
 
           let goalKind: WarGoalKind = claimed.length > 0 ? "claim" : "conquest";
           let claimant = -1;
+          if (holy) {
+            goalKind = "holy-war";
+            causes.push({
+              kind: "condition",
+              code: "ruler-faith",
+              province: -1,
+              realm: target,
+              people,
+              value: actor,
+            });
+          }
           const revolt = revoltOf(ctx, target);
           if (revolt?.from === attacker) {
             goalKind = "revolt";

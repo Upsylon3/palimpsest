@@ -103,6 +103,10 @@ The first version searched from every market short of a good, and food is short 
 
 The diplomacy system works each year's relations out once from the state, and caches the score of each pair asked. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 086 ms, diplomacy 59 ms (5.4 %) and war 82 ms (7.5 %), against trade 204 ms and settlements 316 ms. In the CLI the history takes 1 272 ms (1 123 ms at B4).
 
+## Religion (C1)
+
+The religion system reads the new crises from the log since its last step, and works each year's trade partners out from the open routes. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 107 ms, religion 83 ms (7.5 %), against trade 210 ms and settlements 275 ms. In the CLI the history takes 1 272 ms, as at B5.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

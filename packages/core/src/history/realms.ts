@@ -281,6 +281,9 @@ export function foundRealm(
   state.realmLaw.push(SUCCESSION_LAWS.indexOf(law));
   state.realmWealth.push(0);
   state.realmOverlord.push(-1);
+  // A realm keeps the faith of its capital's province.
+  const faith = state.provinceReligion[seat.province]!;
+  state.realmReligion.push(faith);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
@@ -304,6 +307,7 @@ export function foundRealm(
       { kind: "capital", realm: id, settlement: capital },
       { kind: "government", realm: id, form },
       { kind: "law", realm: id, law },
+      { kind: "realm-religion", realm: id, religion: faith },
       ...founder.effects,
     ],
     notable: true,

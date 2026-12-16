@@ -8,6 +8,10 @@ import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
 
+/** ", that year" or ", N years before". */
+const since = (years: number): string =>
+  years <= 0 ? " that year" : ` ${plural(years, "year", "years")} before`;
+
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
   // The value is the relation score in tenths.
   alliance: (w, c) => [
@@ -27,6 +31,39 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     ` owed tribute for ${plural(c.value, "year", "years")}`,
   ],
   debt: (w, c) => ["the treasury of ", w.link("realm", c.realm, "the realm"), " was empty"],
+  // The value is the years since the crisis.
+  "plague-years": (w, c) => [
+    "plague had struck ",
+    w.link("province", c.province, "the city's lands"),
+    since(c.value),
+  ],
+  "famine-years": (w, c) => [
+    "famine had struck ",
+    w.link("province", c.province, "the city's lands"),
+    since(c.value),
+  ],
+  conquest: (w, c) => [
+    w.link("province", c.province, "the city's lands"),
+    " had been conquered",
+    since(c.value),
+  ],
+  // The value is the share (%) of the province's neighbours or trade that held the faith.
+  mission: (w, c) => [
+    "preachers came to ",
+    w.link("province", c.province, "the province"),
+    ` from its neighbours and traders, ${c.value} % of whom held the faith`,
+  ],
+  // The value is the character whose faith it was.
+  "ruler-faith": (w, c) => [w.person(c.value, "the ruler"), " held that faith"],
+  "distance-from-holy-site": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` lay ${group(c.value)} km from the faith's holy site`,
+  ],
+  "faith-majority": (w, c) => [
+    `${c.value} % of the provinces of `,
+    w.link("realm", c.realm, "the realm"),
+    " held another faith",
+  ],
   "succession-claim": (w, c) => [
     w.person(c.value, "its ruler"),
     " claimed the throne of ",

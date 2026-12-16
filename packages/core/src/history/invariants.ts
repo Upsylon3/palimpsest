@@ -261,6 +261,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     replay(world, add);
     checkRulers(world, add);
     checkDiplomacy(world, add);
+    checkReligions(world, add);
   }
 
   checkWars(world, add);
@@ -300,7 +301,9 @@ function sized(
     s.realmWealth.length === R &&
     s.routeActive.length === T &&
     s.realmOverlord.length === R &&
-    s.treatyActive.length === D
+    s.treatyActive.length === D &&
+    s.provinceReligion.length === P &&
+    s.realmReligion.length === R
   );
 }
 
@@ -369,6 +372,8 @@ const DISCRETE = [
   "routeActive",
   "realmOverlord",
   "treatyActive",
+  "provinceReligion",
+  "realmReligion",
 ] as const;
 
 /**
@@ -712,6 +717,86 @@ function checkDiplomacy(world: World, add: Add): void {
       }
     }
     check(year);
+  }
+}
+
+/**
+ * Religions: no province or living realm takes up a religion that has ended, or still holds one
+ * in the year it ends (`religion-ended-held`, replaying the effects yearly from the first
+ * snapshot), and every prophet is an adult alive when their religion is founded (`prophet-minor`).
+ */
+function checkReligions(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  for (const r of h.religions) {
+    if (r.origin !== "prophet") continue;
+    const c = chars[r.founder];
+    if (c === undefined || !aliveAt(c, r.founded) || ageAt(c, r.founded) < ADULT_AGE) {
+      add(
+        "prophet-minor",
+        `religion ${r.id}: prophet ${r.founder} is not an adult alive in ${r.founded}`,
+      );
+    }
+  }
+  const first = h.snapshots[0]!;
+  const province = Int32Array.from(first.provinceReligion);
+  const realm = Int32Array.from(first.realmReligion);
+  const alive = Uint8Array.from(first.realmAlive);
+  const holders = new Int32Array(h.religions.length);
+  for (const f of province) if (f >= 0) holders[f]!++;
+  realm.forEach((f, r) => {
+    if (f >= 0 && alive[r] === 1) holders[f]!++;
+  });
+  const endsIn = new Map<number, number[]>();
+  for (const r of h.religions) {
+    if (r.ended < 0) continue;
+    const list = endsIn.get(r.ended);
+    if (list === undefined) endsIn.set(r.ended, [r.id]);
+    else list.push(r.id);
+  }
+  const taken = (f: number, year: number, what: string): void => {
+    const r = h.religions[f];
+    if (r === undefined || (r.ended >= 0 && r.ended <= year)) {
+      add(
+        "religion-ended-held",
+        `year ${year}: ${what} takes up religion ${f}, which has ended or is unknown`,
+      );
+    }
+  };
+  let next = 0;
+  const events = h.events;
+  while (next < events.length && events[next]!.year <= first.year) next++;
+  for (let year = first.year + 1; year <= h.years; year++) {
+    for (; next < events.length && events[next]!.year <= year; next++) {
+      for (const f of events[next]!.effects) {
+        if (f.kind === "province-religion") {
+          if (province[f.province]! >= 0) holders[province[f.province]!]!--;
+          province[f.province] = f.religion;
+          if (f.religion >= 0) {
+            holders[f.religion]!++;
+            taken(f.religion, year, `province ${f.province}`);
+          }
+        } else if (f.kind === "realm-religion") {
+          if (alive[f.realm] === 1 && realm[f.realm]! >= 0) holders[realm[f.realm]!]!--;
+          realm[f.realm] = f.religion;
+          if (alive[f.realm] === 1) holders[f.religion]!++;
+          taken(f.religion, year, `realm ${f.realm}`);
+        } else if (f.kind === "realm-alive") {
+          const was = alive[f.realm] === 1;
+          alive[f.realm] = f.alive ? 1 : 0;
+          const faith = realm[f.realm]!;
+          if (faith >= 0 && was !== f.alive) holders[faith]! += f.alive ? 1 : -1;
+        }
+      }
+    }
+    for (const id of endsIn.get(year) ?? []) {
+      if (holders[id]! > 0) {
+        add(
+          "religion-ended-held",
+          `religion ${id} ends in ${year} but ${holders[id]} still hold it`,
+        );
+      }
+    }
   }
 }
 

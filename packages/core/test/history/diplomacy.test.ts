@@ -87,6 +87,8 @@ describe("diplomacy", () => {
       sinceLoss: Infinity,
       traits: [[], []],
       overlord: false,
+      faiths: [-1, -1],
+      proselytizing: false,
     };
     const one = (f: Partial<PairFacts>): number => relationScore({ ...none, ...f }, 100);
     expect(one({})).toBe(0);
@@ -102,6 +104,10 @@ describe("diplomacy", () => {
     expect(one({ traits: [["just", "generous"], ["just"]] })).toBe(2 * RELATION.good);
     expect(one({ traits: [["harsh"], []] })).toBe(RELATION.harsh);
     expect(one({ overlord: true })).toBe(RELATION.overlord);
+    expect(one({ faiths: [2, 2] })).toBe(RELATION.sameFaith);
+    expect(one({ faiths: [2, 3] })).toBe(RELATION.otherFaith);
+    expect(one({ faiths: [2, 3], proselytizing: true })).toBe(RELATION.zealousFaith);
+    expect(one({ faiths: [2, -1], proselytizing: true })).toBe(0);
 
     // On the run's world, a relation is the sum of its drivers.
     const state = stateAt(h, 600);

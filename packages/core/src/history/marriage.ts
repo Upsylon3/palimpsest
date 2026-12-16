@@ -21,6 +21,8 @@ export const MARKET = {
   sample: 12,
   /** Score for two ruling houses whose realms share a border. */
   neighbour: 2,
+  /** Score for two ruling houses whose realms hold the same faith. */
+  sameFaith: 1,
   /** The score falls by one for each this many km between the two capitals. */
   kmPerPoint: 1000,
   /** Chance that a ruler's daughter brings a province as her dowry in a royal marriage. */
@@ -96,15 +98,19 @@ function capitalKm(ctx: SimContext, a: number, b: number): number {
 
 /**
  * How good a match `a` and `b` are for their houses: with each ruling a realm, 2 when the realms
- * share a border, minus the km between their capitals / 1000 (relations and religion add terms
- * later); 0 when either house rules none.
+ * share a border, 1 when they hold the same faith, minus the km between their capitals / 1000;
+ * 0 when either house rules none.
  */
 function matchScore(ctx: SimContext, y: Year, a: number, b: number): number {
   const chars = ctx.society.history.characters;
   const ra = y.ruled.get(chars[a]!.dynasty);
   const rb = y.ruled.get(chars[b]!.dynasty);
   if (ra === undefined || rb === undefined || ra === rb) return 0;
-  return (y.borders(ra, rb) ? MARKET.neighbour : 0) - capitalKm(ctx, ra, rb) / MARKET.kmPerPoint;
+  const fa = ctx.state.realmReligion[ra] ?? -1;
+  const faith = fa >= 0 && fa === ctx.state.realmReligion[rb] ? MARKET.sameFaith : 0;
+  return (
+    (y.borders(ra, rb) ? MARKET.neighbour : 0) + faith - capitalKm(ctx, ra, rb) / MARKET.kmPerPoint
+  );
 }
 
 /**

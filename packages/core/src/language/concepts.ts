@@ -9,6 +9,8 @@
  * - `people`: words for a group of people (nouns)
  * - `place`: things people build or settle: fort, hall, home, hearth (nouns)
  * - `ruler`: those who rule (nouns)
+ * - `divine`: what a religion reveres (nouns)
+ * - `holy`: places of worship (nouns)
  * - `colour`: colours and metals (adjectives)
  * - `quality`: size, age, feel and character (adjectives)
  * - `direction`: compass and distance words (adjectives)
@@ -27,12 +29,12 @@ const adjectives = (tag: string, ids: string): Concept[] =>
   ids.split(" ").map((id) => ({ id, gloss: id, kind: "adjective", tags: [tag] }));
 
 /**
- * Every concept, in the order a language draws its roots. Append-only: a concept inserted in
- * the middle would shift every later root draw and reshuffle every lexicon, so new concepts go
- * at the end.
+ * The concepts whose roots come from a language's own stream, in the order it draws them.
+ * Append-only and closed: a concept added here would shift every later draw of the stream, the
+ * next languages' included, and reshuffle every lexicon.
  */
 // prettier-ignore
-export const CONCEPTS: readonly Concept[] = [
+const MAIN: readonly Concept[] = [
   ...nouns("water", "ford river harbour bay lake sea spring marsh stream pool brook falls shore fen tide"),
   ...nouns("water landform", "island coast"),
   ...nouns("landform", "stone hill mountain valley plain ridge cliff cape peak dale moor heath cave land field meadow"),
@@ -48,6 +50,22 @@ export const CONCEPTS: readonly Concept[] = [
   ...nouns("ruler", "king"),
   ...adjectives("colour", "iron"),
 ];
+
+/**
+ * Concepts added since, whose roots come from a side stream forked after the main draws
+ * (`Prng.fork`): adding one leaves every other root of every language as it was. Append-only.
+ */
+// prettier-ignore
+const LATER: readonly Concept[] = [
+  ...nouns("divine", "sun moon sky star fire storm god spirit light way law mercy"),
+  ...nouns("holy", "temple shrine"),
+];
+
+/** Every concept: the main ones, then the later ones (from index `LATER_FROM`). */
+export const CONCEPTS: readonly Concept[] = [...MAIN, ...LATER];
+
+/** The index of the first concept whose root comes from the side stream. */
+export const LATER_FROM = MAIN.length;
 
 const BY_ID: ReadonlyMap<string, Concept> = new Map(CONCEPTS.map((c) => [c.id, c]));
 

@@ -329,6 +329,9 @@ function settle(
   state.provincePopulation[t] = colonists;
   state.provincePeople[t] = people;
   state.provinceSettled[t] = year;
+  // Settlers keep the faith of the province they came from.
+  const faith = state.provinceReligion[source]!;
+  state.provinceReligion[t] = faith;
   const language = society.languages[society.peoples[people]!.languageId]!;
   const seat = world.provinces.provinces[t]!.seat;
   const mesh = world.geography.mesh;
@@ -355,7 +358,10 @@ function settle(
     wars: [],
     provinces: [t, source],
     causes,
-    effects: [{ kind: "people", province: t, people }],
+    effects: [
+      { kind: "people", province: t, people },
+      { kind: "province-religion", province: t, religion: faith },
+    ],
     notable: false,
   });
   foundSettlement(ctx, index, rng, t, year, { kind: "event", event });

@@ -40,6 +40,10 @@ export interface SimState {
   realmOverlord: number[];
   /** Per treaty, 1 while it is in force. */
   treatyActive: number[];
+  /** Per province, the religion it holds, -1 for none. */
+  provinceReligion: Int32Array;
+  /** Per realm, its religion. */
+  realmReligion: number[];
 }
 
 export interface SimContext {
@@ -87,6 +91,8 @@ export function createSimState(provinceCount: number): SimState {
     routeActive: [],
     realmOverlord: [],
     treatyActive: [],
+    provinceReligion: new Int32Array(provinceCount).fill(-1),
+    realmReligion: [],
   };
 }
 
@@ -138,6 +144,8 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     routeActive: Uint8Array.from(state.routeActive),
     realmOverlord: Int32Array.from(state.realmOverlord),
     treatyActive: Uint8Array.from(state.treatyActive),
+    provinceReligion: state.provinceReligion.slice(),
+    realmReligion: Int32Array.from(state.realmReligion),
   };
 }
 
@@ -172,6 +180,8 @@ function padSnapshot(
     routeActive: grow(s.routeActive, counts.routes, 0),
     realmOverlord: grow(s.realmOverlord, counts.realms, -1),
     treatyActive: grow(s.treatyActive, counts.treaties, 0),
+    provinceReligion: s.provinceReligion,
+    realmReligion: grow(s.realmReligion, counts.realms, -1),
   };
 }
 
@@ -181,7 +191,8 @@ function padSnapshot(
  * system whose `every` divides the year runs in list order, and a snapshot follows the last
  * system of every 50th year and of the final year. Nothing runs at year 0. `onYear` is called
  * after each year's snapshot, from year 1. When the run is over every snapshot's entity arrays
- * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent or an overlord).
+ * are padded to the final entity counts (0, or -1 for a capital, a ruler, a regent, an overlord or
+ * a religion).
  */
 export function simulateHistory(
   ctx: SimContext,
@@ -223,6 +234,7 @@ export function simulateHistory(
     ["route", ctx.state.routeActive.length, counts.routes],
     ["vassal realm", ctx.state.realmOverlord.length, counts.realms],
     ["treatie", ctx.state.treatyActive.length, counts.treaties],
+    ["faithful realm", ctx.state.realmReligion.length, counts.realms],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -243,6 +255,7 @@ export function simulateHistory(
     marriages: h.marriages,
     routes: h.routes,
     treaties: h.treaties,
+    religions: h.religions,
   };
 }
 
@@ -280,6 +293,7 @@ export function createSociety(
       marriages: [],
       routes: [],
       treaties: [],
+      religions: [],
     },
   };
 }

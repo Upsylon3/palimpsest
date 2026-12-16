@@ -21,6 +21,8 @@ export interface YearState {
   routeActive: Uint8Array;
   realmOverlord: Int32Array;
   treatyActive: Uint8Array;
+  provinceReligion: Int32Array;
+  realmReligion: Int32Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -72,6 +74,12 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "treaty-active":
         state.treatyActive[e.treaty] = e.active ? 1 : 0;
         break;
+      case "province-religion":
+        state.provinceReligion[e.province] = e.religion;
+        break;
+      case "realm-religion":
+        state.realmReligion[e.realm] = e.religion;
+        break;
     }
   }
 }
@@ -97,6 +105,8 @@ function copyOf(s: Snapshot, year: number): YearState {
     routeActive: s.routeActive.slice(),
     realmOverlord: s.realmOverlord.slice(),
     treatyActive: s.treatyActive.slice(),
+    provinceReligion: s.provinceReligion.slice(),
+    realmReligion: s.realmReligion.slice(),
   };
 }
 
@@ -120,7 +130,7 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
  * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents,
- * laws, open routes, overlords, treaties in force) come from the last
+ * laws, open routes, overlords, treaties in force, religions) come from the last
  * snapshot at or before `year` plus the effects of the events after that snapshot, up to and
  * including `year`, applied in id order. Populations and wealth are interpolated linearly between the two
  * snapshots around `year`: a display approximation, since they are only recorded at snapshots.

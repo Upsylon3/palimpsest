@@ -294,58 +294,79 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
   },
 );
 
-// Name lengths (B0, R98): the eight standard seeds of CALIBRATION.md, default history.
-describe.skipIf(process.env.HISTORY_SLOW !== "1")("name lengths on eight standard seeds", () => {
-  const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
-  const byKind = new Map<NameKind, number[]>();
-  let places = 0;
-  let shared = 0;
-  beforeAll(() => {
-    for (const seed of seeds) {
-      const names = generateWorld({ seed, size: "standard" }).society.names;
-      const texts = new Map<string, number>();
-      for (const r of names) {
-        byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r.syllables]);
-        if (NAME_UNIQUENESS[r.kind] !== "local") continue;
-        texts.set(foldName(r.text), (texts.get(foldName(r.text)) ?? 0) + 1);
+// Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
+describe.skipIf(process.env.HISTORY_SLOW !== "1")(
+  "names and religions on eight standard seeds",
+  () => {
+    const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
+    const byKind = new Map<NameKind, number[]>();
+    let places = 0;
+    let shared = 0;
+    const living: number[] = [];
+    const prophetic: number[] = [];
+    beforeAll(() => {
+      for (const seed of seeds) {
+        const world = generateWorld({ seed, size: "standard" });
+        const stats = historyStats(world);
+        living.push(stats.religionsNow);
+        prophetic.push(stats.prophetic);
+        const names = world.society.names;
+        const texts = new Map<string, number>();
+        for (const r of names) {
+          byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r.syllables]);
+          if (NAME_UNIQUENESS[r.kind] !== "local") continue;
+          texts.set(foldName(r.text), (texts.get(foldName(r.text)) ?? 0) + 1);
+        }
+        for (const count of texts.values()) {
+          places += count;
+          if (count > 1) shared += count;
+        }
       }
-      for (const count of texts.values()) {
-        places += count;
-        if (count > 1) shared += count;
-      }
-    }
-  }, 600_000);
+    }, 600_000);
 
-  it("keeps 90 % of each kind's names at 3 syllables or fewer, and 2 to 10 % at 4", () => {
-    for (const [kind, syllables] of byKind) {
-      const share = (test: (n: number) => boolean) =>
-        syllables.filter(test).length / syllables.length;
-      expect(
-        share((n) => n <= 3),
-        kind,
-      ).toBeGreaterThanOrEqual(0.9);
-      expect(
-        share((n) => n === 4),
-        kind,
-      ).toBeLessThanOrEqual(0.1);
-      // The floor needs many names (R98): settlements, provinces and rivers. Landmasses, lakes
-      // and seas have a few dozen to a hundred, and peoples at most 3 syllables.
-      if (maxSyllablesOf(kind) === 4 && syllables.length >= 500) {
+    it("keeps 90 % of each kind's names at 3 syllables or fewer, and 2 to 10 % at 4", () => {
+      for (const [kind, syllables] of byKind) {
+        const share = (test: (n: number) => boolean) =>
+          syllables.filter(test).length / syllables.length;
+        expect(
+          share((n) => n <= 3),
+          kind,
+        ).toBeGreaterThanOrEqual(0.9);
         expect(
           share((n) => n === 4),
           kind,
-        ).toBeGreaterThanOrEqual(0.02);
+        ).toBeLessThanOrEqual(0.1);
+        // The floor needs many names (R98): settlements, provinces and rivers. Landmasses, lakes
+        // and seas have a few dozen to a hundred, and peoples at most 3 syllables.
+        if (maxSyllablesOf(kind) === 4 && syllables.length >= 500) {
+          expect(
+            share((n) => n === 4),
+            kind,
+          ).toBeGreaterThanOrEqual(0.02);
+        }
       }
-    }
-  });
-  it("has a mean of 1.8 to 2.8 syllables for each kind", () => {
-    for (const [kind, syllables] of byKind) {
-      const mean = syllables.reduce((a, b) => a + b, 0) / syllables.length;
-      expect(mean, kind).toBeGreaterThanOrEqual(1.8);
-      expect(mean, kind).toBeLessThanOrEqual(2.8);
-    }
-  });
-  it("shares a text between places for at most 8 % of the place names", () => {
-    expect(shared / places).toBeLessThanOrEqual(0.08);
-  });
-});
+    });
+    it("has a mean of 1.8 to 2.8 syllables for each kind", () => {
+      for (const [kind, syllables] of byKind) {
+        const mean = syllables.reduce((a, b) => a + b, 0) / syllables.length;
+        expect(mean, kind).toBeGreaterThanOrEqual(1.8);
+        expect(mean, kind).toBeLessThanOrEqual(2.8);
+      }
+    });
+    it("shares a text between places for at most 8 % of the place names", () => {
+      expect(shared / places).toBeLessThanOrEqual(0.08);
+    });
+
+    it("has 3 to 15 living religions at the present", () => {
+      console.log(`religions living: ${living.join(" ")}; by prophets: ${prophetic.join(" ")}`);
+      for (const n of living) {
+        expect(n).toBeGreaterThanOrEqual(3);
+        expect(n).toBeLessThanOrEqual(15);
+      }
+    });
+
+    it("has a prophetic religion on at least 6 of the 8 seeds", () => {
+      expect(prophetic.filter((n) => n >= 1).length).toBeGreaterThanOrEqual(6);
+    });
+  },
+);

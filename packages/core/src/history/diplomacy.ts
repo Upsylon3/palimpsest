@@ -41,6 +41,10 @@ export const RELATION = {
   harsh: -0.5,
   /** Between a vassal and its overlord. */
   overlord: 1,
+  /** Two realms of one faith, of two, and of two where either seeks converts. */
+  sameFaith: 1,
+  otherFaith: -1,
+  zealousFaith: -2,
 } as const;
 
 /** The alliance rules. */
@@ -105,11 +109,14 @@ export interface PairFacts {
   traits: [readonly Trait[], readonly Trait[]];
   /** One is the other's overlord. */
   overlord: boolean;
+  /** The two realms' religions (-1 for none), and whether either seeks converts. */
+  faiths: [number, number];
+  proselytizing: boolean;
 }
 
 /**
  * The score of a relation from its facts, the drivers' sum (`RELATION`); each nonzero driver is
- * pushed to `drivers` when it is given. Religion joins with Task C1.
+ * pushed to `drivers` when it is given.
  */
 export function relationScore(
   f: PairFacts,
@@ -137,6 +144,17 @@ export function relationScore(
   }
   add("personality", personality);
   add("overlord", f.overlord ? RELATION.overlord : 0);
+  const [fa, fb] = f.faiths;
+  add(
+    "religion",
+    fa < 0 || fb < 0
+      ? 0
+      : fa === fb
+        ? RELATION.sameFaith
+        : f.proselytizing
+          ? RELATION.zealousFaith
+          : RELATION.otherFaith,
+  );
   return score;
 }
 
@@ -148,9 +166,25 @@ export interface RelationState {
   realmRuler: ArrayLike<number>;
   realmOverlord: ArrayLike<number>;
   routeActive: ArrayLike<number>;
+  realmReligion: ArrayLike<number>;
 }
 
 const NONE: readonly Trait[] = [];
+
+/** The faith facts of a pair: their religions and whether either seeks converts. */
+function faithsOf(
+  religions: History["religions"],
+  state: Pick<RelationState, "realmReligion">,
+  a: number,
+  b: number,
+): Pick<PairFacts, "faiths" | "proselytizing"> {
+  const fa = state.realmReligion[a] ?? -1;
+  const fb = state.realmReligion[b] ?? -1;
+  return {
+    faiths: [fa, fb],
+    proselytizing: religions[fa]?.proselytizing === true || religions[fb]?.proselytizing === true,
+  };
+}
 
 /** An unordered pair of ids as one number. */
 const pairKey = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b * 1_000_000 + a);
@@ -164,7 +198,14 @@ export function relationOf(
   world: Pick<World, "settings" | "provinces">,
   history: Pick<
     History,
-    "realms" | "characters" | "marriages" | "wars" | "routes" | "settlements" | "dynasties"
+    | "realms"
+    | "characters"
+    | "marriages"
+    | "wars"
+    | "routes"
+    | "settlements"
+    | "dynasties"
+    | "religions"
   >,
   state: RelationState,
   a: number,
@@ -228,6 +269,7 @@ export function relationOf(
       sinceLoss: year - lost,
       traits: [ra?.traits ?? NONE, rb?.traits ?? NONE],
       overlord: state.realmOverlord[a] === b || state.realmOverlord[b] === a,
+      ...faithsOf(history.religions, state, a, b),
     },
     ROUTE_MIN[world.settings.size],
     drivers,
@@ -380,6 +422,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
       sinceLoss: lost === undefined ? Infinity : year - lost,
       traits: [ra?.traits ?? NONE, rb?.traits ?? NONE],
       overlord: state.realmOverlord[a] === b || state.realmOverlord[b] === a,
+      ...faithsOf(h.religions, state, a, b),
     };
   };
   const cache = new Map<number, number>();

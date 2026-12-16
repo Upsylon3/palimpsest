@@ -74,6 +74,10 @@ const EVENT_TYPES: Record<EventType, true> = {
   "vassal-freed": true,
   "treaty-signed": true,
   "treaty-ended": true,
+  "religion-founded": true,
+  "religion-schism": true,
+  "realm-converted": true,
+  "province-converted": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -115,6 +119,13 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   tribute: true,
   debt: true,
   "succession-claim": true,
+  "plague-years": true,
+  "famine-years": true,
+  conquest: true,
+  mission: true,
+  "ruler-faith": true,
+  "distance-from-holy-site": true,
+  "faith-majority": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -657,6 +668,44 @@ function fixture(base: World): {
     realms: [1, 0],
     causes: [cond("tribute", { realm: 1, people: 1, value: 20 })],
     subjects: [treaty],
+  });
+
+  // Religions: the base world's first folk faith (0), and character 0 as a prophet.
+  const faith = { kind: "religion" as const, id: 0 };
+  add(392, "religion-founded", {
+    province: p1,
+    peoples: [0],
+    settlements: [0],
+    causes: [
+      cond("famine-years", { province: p1, people: 0, value: 4 }),
+      cond("plague-years", { province: p1, people: 0, value: 0 }),
+      cond("conquest", { province: p1, realm: 0, people: 0, value: 2 }),
+    ],
+    effects: [{ kind: "province-religion", province: p1, religion: 0 }],
+    subjects: [faith, { kind: "character", id: 0 }],
+  });
+  add(394, "religion-schism", {
+    province: p2,
+    realms: [1],
+    causes: [cond("distance-from-holy-site", { province: p2, realm: 1, people: 1, value: 1450 })],
+    subjects: [faith, faith],
+  });
+  add(396, "realm-converted", {
+    province: p1,
+    realms: [0],
+    causes: [
+      cond("faith-majority", { province: p1, realm: 0, people: 0, value: 62 }),
+      cond("ruler-faith", { province: p1, realm: 0, people: 0, value: 0 }),
+    ],
+    effects: [{ kind: "realm-religion", realm: 0, religion: 0 }],
+    subjects: [faith],
+  });
+  add(398, "province-converted", {
+    province: p2,
+    peoples: [1],
+    causes: [cond("mission", { province: p2, realm: 1, people: 1, value: 40 })],
+    effects: [{ kind: "province-religion", province: p2, religion: 0 }],
+    subjects: [faith],
   });
 
   const byType = {} as Record<EventType, HistoryEvent>;

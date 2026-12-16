@@ -143,6 +143,9 @@ function printStats(world: World): void {
   console.log(
     `diplomacy: ${history.alliances} alliances, ${history.vassalages} vassalages (${history.vassalsNow} vassals at the present), ${history.tributes} tributes, ${history.sales} sales, ${history.peaceMarriages} marriages at a peace; wars with allies: ${history.warsWithAllies}; goals: ${goals}`,
   );
+  console.log(
+    `religion: ${history.religionsNow} of ${history.religions} religions living (${history.prophetic} by prophets, ${history.schisms} by schism), ${history.provinceConversions} province and ${history.realmConversions} realm conversions`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

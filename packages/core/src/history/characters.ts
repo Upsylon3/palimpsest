@@ -473,6 +473,34 @@ export function makeGeneral(ctx: SimContext, realm: number, year: number): numbe
   }).id;
 }
 
+/** A prophet's age when their religion is founded. */
+export const PROPHET_AGE = [25, 50] as const;
+
+/**
+ * The prophet of a religion founded in `province` in `year`: a new adult of `people`, born there,
+ * of no dynasty, a woman with chance 0.25 (from the characters stream, like every character).
+ */
+export function makeProphet(
+  ctx: SimContext,
+  people: number,
+  province: number,
+  year: number,
+): number {
+  const fam = familyOf(ctx);
+  const rng = rngOf(ctx);
+  const age = rng.int(PROPHET_AGE[0], PROPHET_AGE[1]);
+  return addCharacter(ctx, fam, year, {
+    sex: rng.chance(0.25) ? "female" : "male",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people,
+    birthProvince: province,
+    roles: ["prophet"],
+  }).id;
+}
+
 /** A general's age when first given a command. */
 export const GENERAL_AGE = [25, 50] as const;
 

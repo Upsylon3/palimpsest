@@ -340,6 +340,8 @@ describe("realms on five tiny seeds", () => {
       routeActive: first.routeActive.slice(),
       realmOverlord: first.realmOverlord.slice(),
       treatyActive: first.treatyActive.slice(),
+      provinceReligion: first.provinceReligion.slice(),
+      realmReligion: first.realmReligion.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

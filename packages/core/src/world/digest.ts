@@ -115,6 +115,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmRuler).update(s.realmRegent).update(s.realmLaw);
     h.update(s.realmWealth).update(s.routeActive);
     h.update(s.realmOverlord).update(s.treatyActive);
+    h.update(s.provinceReligion).update(s.realmReligion);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -161,6 +162,12 @@ function feedSociety(h: Hasher, so: Society): void {
   for (const t of hi.treaties) {
     h.update(t.id).update(t.kind).update(t.year).update(t.ended).update(ints(t.parties));
     h.update(t.war).update(ints(t.provinces)).update(t.tribute);
+  }
+  h.update(hi.religions.length);
+  for (const r of hi.religions) {
+    h.update(r.id).update(r.nameId).update(r.people).update(r.origin).update(r.parent);
+    h.update(r.founder).update(r.founded).update(r.ended).update(r.aspects.join(" "));
+    h.update(r.proselytizing ? 1 : 0).update(ints(r.holySites));
   }
 }
 
@@ -211,7 +218,8 @@ export function geographyDigest(world: World): string {
  *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
- *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive;
+ *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
+ *       realmReligion;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
@@ -224,7 +232,9 @@ export function geographyDigest(world: World): string {
  *     - marriages: the count, then id, husband, wife, year, ended, treaty;
  *     - routes: the count, then id, from, to, mode, provinces, goods, opened, closed, volume;
  *     - treaties: the count, then id, kind, year, ended, parties and provinces as Int32 arrays,
- *       war, tribute.
+ *       war, tribute;
+ *     - religions: the count, then id, nameId, people, origin, parent, founder, founded, ended,
+ *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

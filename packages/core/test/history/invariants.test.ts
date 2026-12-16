@@ -535,6 +535,33 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         declared.effects.push({ kind: "treaty-active", treaty: id, active: true });
       },
     ],
+    [
+      "religion-ended-held",
+      (w) => {
+        // The first folk faith ends in year 1 while its people's provinces still hold it.
+        w.society.history.religions[0]!.ended = 1;
+      },
+    ],
+    [
+      "prophet-minor",
+      (w) => {
+        const h = w.society.history;
+        const c = h.characters[0]!;
+        h.religions.push({
+          id: h.religions.length,
+          nameId: -1,
+          people: -1,
+          origin: "prophet",
+          parent: 0,
+          founder: c.id,
+          founded: c.born + 5,
+          ended: -1,
+          aspects: ["law"],
+          proselytizing: false,
+          holySites: [],
+        });
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

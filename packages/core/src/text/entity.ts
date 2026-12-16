@@ -62,6 +62,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "vassal-freed": "freeing of a vassal",
   "treaty-signed": "signing of a tribute",
   "treaty-ended": "end of a tribute",
+  "religion-founded": "founding of a religion",
+  "religion-schism": "schism",
+  "realm-converted": "conversion of a realm",
+  "province-converted": "conversion of a province",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

@@ -1,0 +1,153 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  RELIGION,
+  createReligionSystem,
+  folkAspects,
+  type Cradle,
+} from "../../src/history/religion";
+import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
+import { applyEffects, stateAt, type YearState } from "../../src/history/state";
+import type { History, HistoryEvent, Religion } from "../../src/history/types";
+import { foundPeoples } from "../../src/peoples/peoples";
+import { createStreams } from "../../src/rng/streams";
+import { createHistorySystems, generateWorld } from "../../src/world/generate";
+import { contextFor } from "./helpers";
+
+const YEARS = 1000;
+
+/**
+ * One standard history (seed `a`, 1000 years), run once with the prophet and schism chances
+ * raised so that both happen often. A last system notes each new prophet's city's population and
+ * the provinces' religions in 20 random years. Every test below checks a rule on it.
+ */
+let ctx: SimContext;
+let h: History;
+const cityAt = new Map<number, number>();
+const seen = new Map<number, Int32Array>();
+beforeAll(() => {
+  const base = generateWorld({ seed: "a", size: "standard", historyYears: 100 });
+  ctx = contextFor(base, YEARS);
+  foundPeoples(ctx, ctx.streams("peoples"));
+  const pick = createStreams("religion-years")("pick");
+  const picked = new Set(Array.from({ length: 20 }, () => pick.int(1, YEARS)));
+  let read = 0;
+  const probe: HistorySystem = {
+    name: "probe",
+    every: 1,
+    step(c, year) {
+      for (; read < c.log.events.length; read++) {
+        const e = c.log.events[read]!;
+        if (e.type === "religion-founded") {
+          cityAt.set(e.id, c.state.settlementPopulation[e.settlements[0]!]!);
+        }
+      }
+      if (picked.has(year)) seen.set(year, c.state.provinceReligion.slice());
+    },
+  };
+  const systems = createHistorySystems().map((s) =>
+    s.name === "religion" ? createReligionSystem({ prophetChance: 0.05, schismChance: 0.05 }) : s,
+  );
+  h = simulateHistory(ctx, [...systems, probe]);
+  ctx.society.history = h;
+}, 300_000);
+
+/** The state just before event `e`: the end of the year before, then that year's earlier events. */
+function stateBefore(e: HistoryEvent): YearState {
+  const s = stateAt(h, e.year - 1);
+  for (const x of h.events) {
+    if (x.id >= e.id) break;
+    if (x.year === e.year) applyEffects(s, x.effects);
+  }
+  return s;
+}
+
+function km(a: number, b: number): number {
+  const mesh = ctx.world.geography.mesh;
+  const dx = mesh.x[a]! - mesh.x[b]!;
+  const dy = mesh.y[a]! - mesh.y[b]!;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/** Where a religion began: its first holy site, else its people's cradle. */
+function originCell(r: Religion): number {
+  if (r.holySites.length > 0) return h.settlements[r.holySites[0]!]!.cell;
+  const province = ctx.society.peoples[r.people]!.originProvince;
+  return ctx.world.provinces.provinces[province]!.seat;
+}
+
+describe("religion", () => {
+  it("folk aspects follow the cradle", () => {
+    const coastalHerding: Cradle = {
+      coastal: 1,
+      river: 0.1,
+      forest: 0,
+      open: 0.9,
+      elevation: 100,
+      temperature: 12,
+      precipitation: 600,
+      subsistence: "herding",
+    };
+    for (let i = 0; i < 20; i++) {
+      const aspects = folkAspects(coastalHerding, createStreams(`folk-${i}`)("aspects"));
+      expect(new Set(aspects.slice(0, 2))).toEqual(new Set(["sea", "sky"]));
+    }
+  });
+
+  it("a prophet needs a crisis city", () => {
+    const founded = h.events.filter((e) => e.type === "religion-founded");
+    expect(founded.length).toBeGreaterThan(0);
+    for (const e of founded) {
+      expect(e.year).toBeGreaterThanOrEqual(RELIGION.firstProphet);
+      expect(cityAt.get(e.id)!).toBeGreaterThanOrEqual(RELIGION.prophetCity);
+      const cause = e.causes.find((c) => c.kind === "event");
+      expect(cause, `religion-founded ${e.id} cites its crisis`).toBeDefined();
+      const crisis = h.events[cause!.kind === "event" ? cause!.event : -1]!;
+      expect(["famine", "province-conquered"]).toContain(crisis.type);
+      expect(crisis.provinces).toContain(e.province);
+      expect(e.year - crisis.year).toBeLessThanOrEqual(RELIGION.crisisYears);
+    }
+  });
+
+  it("conversion never targets an ended religion", () => {
+    let conversions = 0;
+    for (const e of h.events) {
+      if (e.type === "province-converted" || e.type === "realm-converted") conversions++;
+      for (const f of e.effects) {
+        if (f.kind !== "province-religion" && f.kind !== "realm-religion") continue;
+        const r = h.religions[f.religion]!;
+        expect(r.ended < 0 || r.ended > e.year, `event ${e.id} takes up ended ${r.id}`).toBe(true);
+      }
+    }
+    expect(conversions).toBeGreaterThan(0);
+  });
+
+  it("schism splits along the far realm", () => {
+    const schisms = h.events.filter((e) => e.type === "religion-schism");
+    expect(schisms.length).toBeGreaterThan(0);
+    for (const e of schisms) {
+      const child = h.religions[e.subjects[0]!.id]!;
+      const parent = h.religions[e.subjects[1]!.id]!;
+      const s = stateBefore(e);
+      const held: number[] = [];
+      s.provinceReligion.forEach((f, p) => f === parent.id && held.push(p));
+      const realms = [...new Set(held.map((p) => s.provinceOwner[p]!).filter((r) => r >= 0))];
+      const origin = originCell(parent);
+      const distance = (r: number): number => km(h.settlements[s.realmCapital[r]!]!.cell, origin);
+      const far = realms.sort((a, b) => distance(b) - distance(a) || a - b)[0];
+      expect(e.realms[0]).toBe(far);
+      expect([...e.provinces].sort((a, b) => a - b)).toEqual(
+        held.filter((p) => s.provinceOwner[p] === far),
+      );
+      expect(child.aspects.filter((a, i) => parent.aspects[i] !== a)).toHaveLength(1);
+    }
+  });
+
+  it("stateAt matches on provinceReligion at 20 random years", () => {
+    expect(seen.size).toBeGreaterThan(10);
+    for (const [year, religions] of seen) {
+      expect(Array.from(stateAt(h, year).provinceReligion), `year ${year}`).toEqual(
+        Array.from(religions),
+      );
+    }
+  });
+});

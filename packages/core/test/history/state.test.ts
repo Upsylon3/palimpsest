@@ -114,6 +114,8 @@ describe("applyEffects", () => {
       routeActive: new Uint8Array(0),
       realmOverlord: new Int32Array(1).fill(-1),
       treatyActive: new Uint8Array(0),
+      provinceReligion: new Int32Array(2).fill(-1),
+      realmReligion: new Int32Array(1).fill(-1),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },
@@ -128,6 +130,8 @@ describe("applyEffects", () => {
       { kind: "owner", province: 1, realm: -1 },
       { kind: "ruler", realm: 0, character: 4 },
       { kind: "regent", realm: 0, character: 7 },
+      { kind: "province-religion", province: 1, religion: 2 },
+      { kind: "realm-religion", realm: 0, religion: 3 },
     ]);
     expect(Array.from(state.provinceOwner)).toEqual([-1, -1]);
     expect(Array.from(state.provincePeople)).toEqual([0, -1]);
@@ -137,6 +141,7 @@ describe("applyEffects", () => {
     ]);
     expect([state.warActive[0], state.peopleAlive[0]]).toEqual([1, 1]);
     expect([state.realmRuler[0], state.realmRegent[0]]).toEqual([4, 7]);
+    expect([state.provinceReligion[1], state.realmReligion[0]]).toEqual([2, 3]);
   });
 
   it("stateAt matches the simulation on realmRuler and realmRegent at 20 random years", () => {
