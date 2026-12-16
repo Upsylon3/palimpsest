@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -246,7 +247,7 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
 
         const target = bestTarget(ctx, source, people);
         if (target === undefined) continue;
-        const seafaring = ctx.society.peoples[people]!.culture.seafaring;
+        const seafaring = cultureNow(ctx, people).seafaring;
         if (target.sea && !rng.chance(seafaring)) continue;
         settle(ctx, index, rng, source, target, year);
       }
@@ -260,7 +261,7 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   const g = world.geography;
   const mesh = g.mesh;
   const from = pm.provinces[source]!.seat;
-  const seafaring = ctx.society.peoples[people]!.culture.seafaring;
+  const seafaring = cultureNow(ctx, people).seafaring;
   let best: Target | undefined;
   const consider = (t: number, cost: number, sea: boolean, seaKm: number): void => {
     if (state.provinceSettled[t]! >= 0) return;

@@ -1,6 +1,6 @@
 import type { SuccessionLaw } from "../history/types";
 import type { World } from "../world/types";
-import { displayName } from "./entity";
+import { displayName, settlementNameAt } from "./entity";
 import type { EntityKind, SentencePart } from "./entity";
 
 export type Piece = SentencePart | readonly Piece[];
@@ -72,7 +72,10 @@ export class Linker {
     const names = this.world.society.names;
     if (d.nameId >= 0) return `House ${names[d.nameId]?.text ?? "?"}`;
     const seat = this.world.society.history.settlements[d.seat];
-    const name = seat === undefined ? undefined : names[seat.nameId]?.text;
+    const name =
+      seat === undefined
+        ? undefined
+        : names[settlementNameAt(this.world.society.history, seat.id, d.founded)]?.text;
     return name === undefined ? fallback : `the House of ${name}`;
   }
 

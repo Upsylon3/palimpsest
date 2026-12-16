@@ -391,6 +391,7 @@ describe("the rules on a constructed graph", () => {
       founded: 12,
       abandoned: -1,
       people: 0,
+      names: [{ year: 12, nameId: -1 }],
     });
     ctx.state.settlementAlive.push(1);
     expect(settlementEvent).toBeGreaterThan(0);
@@ -424,6 +425,8 @@ describe("the rules on a constructed graph", () => {
         provinceReligion: new Int32Array(6).fill(-1),
         realmReligion: new Int32Array(0),
         epidemicActive: new Uint8Array(0),
+        peopleCulture: new Float32Array(0),
+        settlementName: new Int32Array(0),
       },
     ];
     const settlement = ctx.society.history.settlements[0]!;

@@ -271,6 +271,26 @@ export function registerName(
   return record;
 }
 
+/**
+ * Takes back `record`, the last name coined, as if it had never been: a calque that could not keep
+ * every concept of the name it replaces. Throws if it is not the last record.
+ */
+export function withdrawName(book: NameBook, record: NameRecord): void {
+  if (book.records[book.records.length - 1] !== record) {
+    throw new Error(`withdrawName: "${record.text}" is not the last name coined`);
+  }
+  book.records.pop();
+  if (NAME_UNIQUENESS[record.kind] === "none") return;
+  for (const [map, key] of [
+    [book.used, foldName(record.text)],
+    [book.skeletons, nameSkeleton(record.text)],
+  ] as const) {
+    const list = map[key]!;
+    list.pop();
+    if (list.length === 0) delete map[key];
+  }
+}
+
 /** The other names with the same text as `nameId` (places far apart), ascending. */
 export function namesSharing(records: readonly NameRecord[], nameId: number): number[] {
   const folded = foldName(records[nameId]!.text);

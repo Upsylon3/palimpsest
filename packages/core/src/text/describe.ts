@@ -1,4 +1,6 @@
 import { hashString128 } from "../hash";
+import { bandAt } from "../history/culture";
+import type { CultureTrait } from "../history/types";
 import {
   SUCCESSION_LAWS,
   type Character,
@@ -1019,6 +1021,58 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [w.realm(0), " took up ", w.faith(w.e.subjects[0]?.id), " at ", w.place()],
     (w) => ["At ", w.place(), ", ", w.realm(0), " converted to ", w.faith(w.e.subjects[0]?.id)],
   ],
+  // Peoples: the people whose trait moved; the effect: the trait and its new value.
+  "culture-shifted": [
+    (w) => ["From ", w.place(), " to their farthest lands, ", w.people(0), shiftWords(w)],
+    (w) => ["Around ", w.place(), ", ", w.people(0), shiftWords(w)],
+  ],
+  // Peoples: the province's people, then its rulers'; realms: the realm that held it.
+  "province-assimilated": [
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.people(0),
+      " took up the ways of ",
+      w.people(1),
+      " under ",
+      w.realm(0),
+      lastOfWords(w),
+    ],
+    (w) => [
+      w.people(0),
+      " of ",
+      w.place(),
+      " became ",
+      w.people(1),
+      ", the people of ",
+      w.realm(0),
+      lastOfWords(w),
+    ],
+  ],
+  // Settlements: the settlement, under its new name; peoples: who named it.
+  "settlement-renamed": [
+    (w) => [
+      formerName(w),
+      " in ",
+      w.place(),
+      " came to be called ",
+      w.settlement(0),
+      " by ",
+      w.people(0),
+    ],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.people(0),
+      " renamed ",
+      formerName(w),
+      " as ",
+      w.settlement(0),
+      ", the same name in their own tongue",
+    ],
+  ],
   // Peoples: the people of the province.
   "province-converted": [
     (w) => [w.people(0), " of ", w.place(), " turned to ", w.faith(w.e.subjects[0]?.id)],
@@ -1206,6 +1260,45 @@ const nextRegent = (e: HistoryEvent): number => {
 
 /** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
 const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
+
+/** What a people became when a trait moved into its band: little, some or much of it. */
+const SHIFT: Record<CultureTrait, readonly [string, string, string]> = {
+  // The middle band reads the same whichever way the trait moved into it.
+  seafaring: [
+    " kept away from the sea",
+    " put to sea only now and then",
+    " became a seafaring people",
+  ],
+  martial: [" turned away from war", " fought only when they had to", " became a warlike people"],
+  mercantile: [
+    " gave up most of their trade",
+    " traded only now and then",
+    " became a people of traders",
+  ],
+};
+
+function shiftWords(w: Writer): string {
+  const f = w.e.effects.find((x) => x.kind === "culture");
+  return f === undefined || f.kind !== "culture"
+    ? " changed their ways"
+    : SHIFT[f.trait][bandAt(f.value) as 0 | 1 | 2];
+}
+
+/** ", and no province of theirs was left" when the event ended the first people. */
+function lastOfWords(w: Writer): string {
+  const ended = w.e.effects.some((x) => x.kind === "people-alive" && !x.alive);
+  return ended ? ", and no province of theirs was left" : "";
+}
+
+/** The name a renamed settlement went by before the event, as plain text. */
+function formerName(w: Writer): string {
+  const s = w.world.society.history.settlements[w.e.settlements[0] ?? -1];
+  const f = w.e.effects.find((x) => x.kind === "settlement-name");
+  if (s === undefined || f === undefined || f.kind !== "settlement-name") return "the town";
+  const i = s.names.findIndex((n) => n.nameId === f.name);
+  const before = i > 0 ? s.names[i - 1]!.nameId : s.nameId;
+  return w.world.society.names[before]?.text ?? "the town";
+}
 
 /** An epidemic's toll: "about 120,000 people in 4 realms". */
 function tollOf(w: Writer): string {

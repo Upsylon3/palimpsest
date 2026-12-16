@@ -69,6 +69,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "epidemic-began": "outbreak of an epidemic",
   "epidemic-reached": "arrival of an epidemic",
   "epidemic-ended": "end of an epidemic",
+  "culture-shifted": "shift of a culture",
+  "province-assimilated": "assimilation of a province",
+  "settlement-renamed": "renaming of a settlement",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */
@@ -136,6 +139,22 @@ export function governmentBefore(history: History, realm: number, eventId: numbe
 export function formPhrase(form: number): string {
   const noun = FORM_NOUNS[form] ?? "realm";
   return `${noun.startsWith("e") ? "an" : "a"} ${noun}`;
+}
+
+/**
+ * The name id a settlement went by in `year`: the last of its names taken by then (its founding
+ * name before it was founded), or -1 for no such settlement.
+ */
+export function settlementNameAt(
+  history: Pick<History, "settlements">,
+  id: number,
+  year: number,
+): number {
+  const s = history.settlements[id];
+  if (s === undefined) return -1;
+  let nameId = s.nameId;
+  for (const n of s.names) if (n.year <= year) nameId = n.nameId;
+  return nameId;
 }
 
 function textOf(world: World, nameId: number, fallback: string): string {
@@ -214,7 +233,7 @@ export function displayName(
     case "province":
       return textOf(world, f.province[ref.id] ?? -1, `Province ${ref.id}`);
     case "settlement":
-      return textOf(world, s.history.settlements[ref.id]?.nameId ?? -1, `Settlement ${ref.id}`);
+      return textOf(world, settlementNameAt(s.history, ref.id, year), `Settlement ${ref.id}`);
     case "people":
       return textOf(world, s.peoples[ref.id]?.nameId ?? -1, `People ${ref.id}`);
     case "language":

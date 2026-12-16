@@ -60,12 +60,39 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     ` lay ${group(c.value)} km from the faith's holy site`,
   ],
   "trade-route": (w, c) => [
-    `trade routes carrying ${c.value} % of the known world's trade ran through `,
+    c.value === 0
+      ? "hardly any of the known world's trade ran through "
+      : `trade routes carrying ${c.value} % of the known world's trade ran through `,
     w.link("province", c.province, "the province"),
   ],
   crowding: (w, c) => [
     `about ${roughly(c.value)} people lived crowded together in `,
     w.link("province", c.province, "the province"),
+  ],
+  "long-rule": (w, c) =>
+    c.realm >= 0
+      ? [
+          w.link("realm", c.realm, "the realm"),
+          " had ruled ",
+          w.link("province", c.province, "the province"),
+          ` for ${plural(c.value, "year", "years")}`,
+        ]
+      : [
+          "the ",
+          w.link("people", c.people, "people"),
+          " had lived in ",
+          w.link("province", c.province, "the province"),
+          ` for ${plural(c.value, "year", "years")}`,
+        ],
+  coast: (w, c) => [
+    c.value === 0 ? "none of the provinces of the " : `${c.value} % of the provinces of the `,
+    w.link("people", c.people, "people"),
+    " lay on the coast",
+  ],
+  "wars-fought": (w, c) => [
+    "the ",
+    w.link("people", c.people, "people"),
+    ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
   ],
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,

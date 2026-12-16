@@ -143,7 +143,8 @@ export function buildWorldIndex(world: World): WorldIndex {
   };
   s.peoples.forEach((p) => claim(p.nameId, slotOf("people"), p.id));
   s.languages.forEach((l) => claim(l.nameId, slotOf("language"), l.id));
-  h.settlements.forEach((x) => claim(x.nameId, slotOf("settlement"), x.id));
+  // Every name a settlement went by finds it, the former ones too.
+  h.settlements.forEach((x) => x.names.forEach((n) => claim(n.nameId, slotOf("settlement"), x.id)));
   s.features.province.forEach((n, p) => claim(n, slotOf("province"), p));
   h.realms.forEach((r) => claim(r.nameId, slotOf("realm"), r.id));
   s.features.landmass.forEach((n, l) => claim(n, slotOf("landmass"), l));

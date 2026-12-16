@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -312,7 +313,9 @@ export function foundSettlement(
     founded: year,
     abandoned: -1,
     people,
+    names: [{ year, nameId: name.id }],
   });
+  state.settlementName.push(name.id);
   state.settlementPopulation.push(0);
   state.settlementAlive.push(1);
   state.settlementRole.push(0);
@@ -453,7 +456,7 @@ export function refreshPopulations(
       break;
     }
   }
-  const culture = people >= 0 ? society.peoples[people]!.culture : undefined;
+  const culture = people >= 0 ? cultureNow(ctx, people) : undefined;
   if (
     culture !== undefined &&
     ctx.world.provinces.provinces[province]!.coastal &&

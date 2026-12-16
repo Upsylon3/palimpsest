@@ -111,6 +111,10 @@ The religion system reads the new crises from the log since its last step, and w
 
 The plague system works out the open routes and the outbreak factors each year, and the spread only while an epidemic rages. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 433 ms, plague 21 ms (1.5 %). The history is longer than at C1 because epidemics change the world it makes: 102 realms ever against 66, so every realm-driven system does more work (characters 101 ms against 68, war 99 against 68). In the CLI the history takes 1 646 ms.
 
+## Culture (C3)
+
+The culture system scans the provinces once a year for changes of people and owner and for assimilation, and the settlements for renaming; the drift, every 10 years, adds up each people's coasts, trade and recent wars. The distances it checks assimilation against are worked out once per origin province and kept. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): culture 73 ms (2.7 %). The CLI times the history at 1 733 to 1 888 ms, against 1 747 to 1 774 ms for the C2 commit run on the same machine just before; that machine was slower than at C2's measurement, which gave 1 646 ms.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

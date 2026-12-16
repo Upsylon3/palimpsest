@@ -117,6 +117,8 @@ describe("applyEffects", () => {
       provinceReligion: new Int32Array(2).fill(-1),
       realmReligion: new Int32Array(1).fill(-1),
       epidemicActive: new Uint8Array(1),
+      peopleCulture: new Float32Array(0),
+      settlementName: new Int32Array(0),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },

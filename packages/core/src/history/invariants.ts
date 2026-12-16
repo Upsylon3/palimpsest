@@ -1,3 +1,4 @@
+import { CULTURE } from "./culture";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
@@ -82,6 +83,10 @@ const OVERFED_FACTOR = 1.05;
  * - `vassal-cycle`: at the end of a year, a realm above itself in its chain of overlords.
  * - `ally-at-war-with-ally`: at the end of a year, two realms allied by a treaty in force on
  *   opposite sides of a war on.
+ * - `name-history-order`: a settlement whose names do not start with its founding name in its
+ *   founding year and then ascend by year, a later name not coined that year, or a snapshot
+ *   whose `settlementName` is not the name it went by then.
+ * - `assimilated-early`: a province assimilated before its realm had held it `CULTURE.heldYears`.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -272,7 +277,58 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkMarriages(world, add);
   checkRoutes(world, add);
   checkEpidemics(world, add);
+  checkCulture(world, add);
   return out;
+}
+
+/** `name-history-order` and `assimilated-early` (see `checkHistoryInvariants`). */
+function checkCulture(world: World, add: Add): void {
+  const h = world.society.history;
+  const names = world.society.names;
+  for (const s of h.settlements) {
+    const first = s.names[0];
+    if (first === undefined || first.nameId !== s.nameId || first.year !== s.founded) {
+      add("name-history-order", `settlement ${s.id} does not start with its founding name`);
+      continue;
+    }
+    s.names.forEach((n, i) => {
+      if (i === 0) return;
+      if (n.year < s.names[i - 1]!.year || names[n.nameId]?.coinedYear !== n.year) {
+        add(
+          "name-history-order",
+          `settlement ${s.id}: name ${i} (${n.nameId}) taken in ${n.year} is out of order`,
+        );
+      }
+    });
+  }
+  for (const snap of h.snapshots) {
+    for (const s of h.settlements) {
+      if (s.founded > snap.year) continue;
+      let then = s.nameId;
+      for (const n of s.names) if (n.year <= snap.year) then = n.nameId;
+      if (snap.settlementName[s.id] !== then) {
+        add(
+          "name-history-order",
+          `snapshot ${snap.year}: settlement ${s.id} goes by ${snap.settlementName[s.id]}, not its name then`,
+        );
+        break;
+      }
+    }
+  }
+  // The year each province last changed owner, replaying the owner effects in order.
+  const since = new Map<number, number>();
+  for (const e of h.events) {
+    if (e.type === "province-assimilated") {
+      const held = since.get(e.province);
+      if (held === undefined || e.year - held < CULTURE.heldYears) {
+        add(
+          "assimilated-early",
+          `event ${e.id}: province ${e.province} assimilated in ${e.year}, held since ${held ?? "never"}`,
+        );
+      }
+    }
+    for (const f of e.effects) if (f.kind === "owner") since.set(f.province, e.year);
+  }
 }
 
 /**

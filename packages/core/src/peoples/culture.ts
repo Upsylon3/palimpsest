@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
-import type { Culture } from "../history/types";
+import type { SimState } from "../history/simulate";
+import { CULTURE_TRAITS, type Culture, type People } from "../history/types";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
 
@@ -126,4 +127,29 @@ export function cultureFor(province: number, world: FoundingWorld, rng: Prng): C
   const martial = clamp01(mean3() + (MARTIAL_BIOMES.includes(biome) ? CULTURE_BONUS : 0));
   const mercantile = clamp01(mean3() + (coastal ? CULTURE_BONUS : 0));
   return { subsistence: subsistenceFor(province, world), seafaring, martial, mercantile };
+}
+
+/**
+ * A people's culture as it stands in the run: its way of life, which never changes, and its
+ * traits as they have drifted (`SimState.peopleCulture`), else as it was founded.
+ */
+export function cultureNow(
+  ctx: { society: { peoples: readonly People[] }; state: Pick<SimState, "peopleCulture"> },
+  people: number,
+): Culture {
+  const founded = ctx.society.peoples[people]!.culture;
+  const at = people * CULTURE_TRAITS.length;
+  const values = ctx.state.peopleCulture;
+  if (at + CULTURE_TRAITS.length > values.length) return founded;
+  return {
+    subsistence: founded.subsistence,
+    seafaring: values[at]!,
+    martial: values[at + 1]!,
+    mercantile: values[at + 2]!,
+  };
+}
+
+/** Starts the drifting traits of a new people (pushed in people order). */
+export function addCulture(state: Pick<SimState, "peopleCulture">, culture: Culture): void {
+  for (const t of CULTURE_TRAITS) state.peopleCulture.push(culture[t]);
 }

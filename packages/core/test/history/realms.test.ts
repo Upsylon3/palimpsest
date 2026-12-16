@@ -349,6 +349,8 @@ describe("realms on five tiny seeds", () => {
       provinceReligion: first.provinceReligion.slice(),
       realmReligion: first.realmReligion.slice(),
       epidemicActive: first.epidemicActive.slice(),
+      peopleCulture: first.peopleCulture.slice(),
+      settlementName: first.settlementName.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

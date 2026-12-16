@@ -74,6 +74,7 @@ describe("simulateHistory", () => {
             founded: 60,
             abandoned: -1,
             people: -1,
+            names: [{ year: 60, nameId: -1 }],
           });
           c.state.settlementPopulation.push(10);
           c.state.settlementAlive.push(1);

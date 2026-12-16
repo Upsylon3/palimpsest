@@ -47,7 +47,10 @@ export type EventType =
   | "province-converted"
   | "epidemic-began"
   | "epidemic-reached"
-  | "epidemic-ended";
+  | "epidemic-ended"
+  | "culture-shifted"
+  | "province-assimilated"
+  | "settlement-renamed";
 
 export type ConditionCode =
   | "fertile-land"
@@ -97,7 +100,10 @@ export type ConditionCode =
   | "distance-from-holy-site"
   | "faith-majority"
   | "trade-route"
-  | "crowding";
+  | "crowding"
+  | "long-rule"
+  | "coast"
+  | "wars-fought";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -150,7 +156,18 @@ export type Effect =
   /** The realm's religion from now on. */
   | { kind: "realm-religion"; realm: number; religion: number }
   /** Whether the epidemic is raging from now on. */
-  | { kind: "epidemic-active"; epidemic: number; active: boolean };
+  | { kind: "epidemic-active"; epidemic: number; active: boolean }
+  /**
+   * A people's trait as the event saw it. Culture drifts a little every 10 years without events,
+   * so `stateAt` interpolates it between snapshots like populations and does not replay this.
+   */
+  | { kind: "culture"; people: number; trait: CultureTrait; value: number }
+  /** The name the settlement goes by from now on. */
+  | { kind: "settlement-name"; settlement: number; name: number };
+
+/** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
+export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;
+export type CultureTrait = (typeof CULTURE_TRAITS)[number];
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -231,6 +248,11 @@ export interface Settlement {
    * split the people living there now is `provincePeople` of its province (`stateAt`).
    */
   people: number;
+  /**
+   * Every name it has gone by, from the year each was taken: the first is its founding name
+   * (`nameId`), the later ones calques in the languages of later peoples.
+   */
+  names: { year: number; nameId: number }[];
 }
 
 export interface Realm {
@@ -560,6 +582,10 @@ export interface Snapshot {
   realmReligion: Int32Array;
   /** Per epidemic, 1 while it rages. */
   epidemicActive: Uint8Array;
+  /** Per people, its seafaring, martial and mercantile (`CULTURE_TRAITS`), 3 values each. */
+  peopleCulture: Float32Array;
+  /** Per settlement, the name it goes by (its founding name until it is renamed). */
+  settlementName: Int32Array;
 }
 
 export interface History {

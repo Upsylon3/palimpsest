@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest } from "../land/land";
 import { IndexedMinHeap } from "../util/min-heap";
@@ -222,8 +223,7 @@ export function lawsOf(ctx: SimContext): TradeLaws {
   }
   const sails = new Uint8Array(R);
   for (let r = 0; r < R; r++) {
-    const people = ctx.society.peoples[h.realms[r]!.people]!;
-    sails[r] = people.culture.seafaring >= PATH.seafaring ? 1 : 0;
+    sails[r] = cultureNow(ctx, h.realms[r]!.people).seafaring >= PATH.seafaring ? 1 : 0;
   }
   return {
     owner: state.provinceOwner,

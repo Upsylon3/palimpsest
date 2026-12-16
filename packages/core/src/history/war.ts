@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { cultureNow } from "../peoples/culture";
 import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
 import type { Prng } from "../rng/prng";
@@ -533,7 +534,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       if (state.realmRuler[realm] === now.id || !now.roles.includes("ruler")) return now.id;
     }
     const ruler = chars[state.realmRuler[realm] ?? -1];
-    const martial = society.peoples[society.history.realms[realm]!.people]!.culture.martial;
+    const martial = cultureNow(ctx, society.history.realms[realm]!.people).martial;
     const leads =
       ruler !== undefined &&
       alive(ruler) &&
@@ -788,7 +789,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       for (let attacker = 0; attacker < realmCount; attacker++) {
         if (state.realmAlive[attacker] !== 1 || warOf.has(attacker)) continue;
         const people = history.realms[attacker]!.people;
-        const culture = society.peoples[people]!.culture;
+        const culture = cultureNow(ctx, people);
         const seafaring = culture.seafaring >= WAR_RULES.seafaring;
 
         const contacts = new Map<number, Contact>();

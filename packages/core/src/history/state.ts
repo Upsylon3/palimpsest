@@ -24,6 +24,8 @@ export interface YearState {
   provinceReligion: Int32Array;
   realmReligion: Int32Array;
   epidemicActive: Uint8Array;
+  peopleCulture: Float32Array;
+  settlementName: Int32Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -84,6 +86,12 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "epidemic-active":
         state.epidemicActive[e.epidemic] = e.active ? 1 : 0;
         break;
+      case "culture":
+        // Interpolated between snapshots, like populations (see the effect).
+        break;
+      case "settlement-name":
+        state.settlementName[e.settlement] = e.name;
+        break;
     }
   }
 }
@@ -112,6 +120,8 @@ function copyOf(s: Snapshot, year: number): YearState {
     provinceReligion: s.provinceReligion.slice(),
     realmReligion: s.realmReligion.slice(),
     epidemicActive: s.epidemicActive.slice(),
+    peopleCulture: s.peopleCulture.slice(),
+    settlementName: s.settlementName.slice(),
   };
 }
 
@@ -135,10 +145,10 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
  * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents,
- * laws, open routes, overlords, treaties in force, religions) come from the last
+ * laws, open routes, overlords, treaties in force, religions, epidemics, settlement names) come from the last
  * snapshot at or before `year` plus the effects of the events after that snapshot, up to and
  * including `year`, applied in id order. Populations and wealth are interpolated linearly between the two
- * snapshots around `year`: a display approximation, since they are only recorded at snapshots.
+ * snapshots around `year`, and so are the peoples' cultures: a display approximation, since they are only recorded at snapshots.
  * Throws a RangeError outside [0, years].
  */
 export function stateAt(history: History, year: number): YearState {
@@ -155,6 +165,7 @@ export function stateAt(history: History, year: number): YearState {
     lerpInto(state.provincePopulation, base.provincePopulation, next.provincePopulation, t);
     lerpInto(state.settlementPopulation, base.settlementPopulation, next.settlementPopulation, t);
     lerpInto(state.realmWealth, base.realmWealth, next.realmWealth, t);
+    lerpInto(state.peopleCulture, base.peopleCulture, next.peopleCulture, t);
   }
 
   // Events are ordered by year: find the first one after the snapshot, then replay up to `year`.

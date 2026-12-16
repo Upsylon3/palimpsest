@@ -116,11 +116,14 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmWealth).update(s.routeActive);
     h.update(s.realmOverlord).update(s.treatyActive);
     h.update(s.provinceReligion).update(s.realmReligion).update(s.epidemicActive);
+    h.update(s.peopleCulture).update(s.settlementName);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
     h.update(x.id).update(x.nameId).update(x.province).update(x.cell);
     h.update(x.founded).update(x.abandoned).update(x.people);
+    h.update(x.names.length);
+    for (const n of x.names) h.update(n.year).update(n.nameId);
   }
   h.update(hi.realms.length);
   for (const r of hi.realms) {
@@ -228,8 +231,9 @@ export function geographyDigest(world: World): string {
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
  *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
- *       realmReligion, epidemicActive;
- *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
+ *       realmReligion, epidemicActive, peopleCulture, settlementName;
+ *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people,
+ *       and the count of its names, then the year and nameId of each;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
  *       array, outcome, goalKind, attackerAllies and defenderAllies as Int32 arrays, claimant;

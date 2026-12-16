@@ -81,6 +81,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "epidemic-began": true,
   "epidemic-reached": true,
   "epidemic-ended": true,
+  "culture-shifted": true,
+  "province-assimilated": true,
+  "settlement-renamed": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -131,6 +134,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
+  "long-rule": true,
+  coast: true,
+  "wars-fought": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -210,6 +216,14 @@ function fixture(base: World): {
     founded: 21,
     abandoned: -1,
     people: 0,
+    // Settlement 1 is renamed in 412 (a calque, below).
+    names:
+      id === 1
+        ? [
+            { year: 21, nameId: name(6) },
+            { year: 412, nameId: name(9) },
+          ]
+        : [{ year: 21, nameId: name(5) }],
   }));
   const wars: War[] = [
     {
@@ -749,6 +763,26 @@ function fixture(base: World): {
     settlements: [0],
     effects: [{ kind: "epidemic-active", epidemic: 0, active: false }],
     subjects: [plague],
+  });
+  add(410, "culture-shifted", {
+    province: p1,
+    peoples: [0],
+    causes: [cond("coast", { province: p1, people: 0, value: 80 })],
+    effects: [{ kind: "culture", people: 0, trait: "seafaring", value: 0.75 }],
+  });
+  add(411, "province-assimilated", {
+    province: p2,
+    realms: [0],
+    peoples: [1, 0],
+    causes: [cond("long-rule", { province: p2, realm: 0, people: 1, value: 60 })],
+    effects: [{ kind: "people", province: p2, people: 0 }],
+  });
+  add(412, "settlement-renamed", {
+    province: p1,
+    settlements: [1],
+    peoples: [1],
+    causes: [cond("long-rule", { province: p1, people: 1, value: 120 })],
+    effects: [{ kind: "settlement-name", settlement: 1, name: name(9) }],
   });
 
   const byType = {} as Record<EventType, HistoryEvent>;

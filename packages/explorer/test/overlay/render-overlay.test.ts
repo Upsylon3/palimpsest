@@ -262,7 +262,15 @@ describe("chooseSymbols", () => {
       { founded: 10, abandoned: 50 },
       { founded: 20, abandoned: 60 },
       { founded: 30, abandoned: -1 },
-    ].map((r, id) => ({ id, nameId: id, province: 0, cell: 0, people: 0, ...r }));
+    ].map((r, id) => ({
+      id,
+      nameId: id,
+      province: 0,
+      cell: 0,
+      people: 0,
+      names: [{ year: r.founded, nameId: id }],
+      ...r,
+    }));
     const xy = Float32Array.from([100, 100, 300, 100, 500, 100]);
     const at = (year: number) => {
       const alive = Uint8Array.from(
@@ -295,12 +303,24 @@ describe("chooseSymbols", () => {
   it("shows cities always, towns from level 2 and villages from level 4", () => {
     const h = world.society.history;
     const kinds = (z: number): Set<string> => new Set(choose(h.years, z).map((s) => s.kind));
-    expect(kinds(0).has("town")).toBe(false);
-    expect(kinds(0).has("village")).toBe(false);
+    // A realm's seat shows at every level, whatever its size (below): the others follow the levels.
+    const others = (z: number): Set<string> =>
+      new Set(
+        choose(h.years, z)
+          .filter((s) => !s.capital)
+          .map((s) => s.kind),
+      );
+    expect(
+      choose(h.years, 0)
+        .filter((s) => s.kind === "town")
+        .every((s) => s.capital),
+    ).toBe(true);
+    expect(others(0).has("town")).toBe(false);
+    expect(others(0).has("village")).toBe(false);
     expect(TOWN_LEVEL).toBe(2);
     expect(RUIN_LEVEL).toBe(3);
     expect(VILLAGE_LEVEL).toBe(4);
-    expect(kinds(TOWN_LEVEL).has("village")).toBe(false);
+    expect(others(TOWN_LEVEL).has("village")).toBe(false);
     expect(kinds(TOWN_LEVEL).has("town")).toBe(true);
     expect(kinds(VILLAGE_LEVEL).has("village")).toBe(true);
     for (let z = 0; z <= 5; z++) {
@@ -356,6 +376,7 @@ describe("chooseSymbols", () => {
       province: 0,
       cell: 0,
       people: 0,
+      names: [{ year: 0, nameId: id }],
       founded: 1,
       abandoned: -1,
     }));

@@ -370,6 +370,8 @@ describe("wars on five tiny seeds with a raised chance", () => {
       provinceReligion: first.provinceReligion.slice(),
       realmReligion: first.realmReligion.slice(),
       epidemicActive: first.epidemicActive.slice(),
+      peopleCulture: first.peopleCulture.slice(),
+      settlementName: first.settlementName.slice(),
     };
     for (const e of ctx.society.history.events) {
       if (e.year > year) break;

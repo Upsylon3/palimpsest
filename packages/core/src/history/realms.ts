@@ -1,4 +1,5 @@
 import { wealthFactor } from "./economy";
+import { cultureNow } from "../peoples/culture";
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -216,7 +217,7 @@ function cityStateHolds(
 ): boolean {
   if (provinces > GOVERNMENT_RULES.cityStateProvinces || capital < 0) return false;
   if (ctx.state.settlementRole[capital] !== ROLE_CITY) return false;
-  const culture = ctx.society.peoples[people]!.culture;
+  const culture = cultureNow(ctx, people);
   if (culture.mercantile < GOVERNMENT_RULES.cityStateMercantile) return false;
   return coastalCell(ctx, ctx.society.history.settlements[capital]!.cell);
 }
@@ -263,7 +264,7 @@ export function foundRealm(
   const form = cityStateHolds(ctx, capital, provinces.length, people)
     ? GOVERNMENT.cityState
     : GOVERNMENT.chiefdom;
-  const law = lawFor(ruling.culture, form, 0);
+  const law = lawFor(cultureNow(ctx, people), form, 0);
   society.history.realms.push({
     id,
     nameId: name.id,
@@ -517,7 +518,7 @@ function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: nu
   const { state, society } = ctx;
   const r = society.history.realms[realm]!;
   const form = state.realmGovernment[realm] as GovernmentForm;
-  const law = lawFor(society.peoples[r.people]!.culture, form, vassalsOf(state, realm).length);
+  const law = lawFor(cultureNow(ctx, r.people), form, vassalsOf(state, realm).length);
   if (law === r.law) return;
   r.law = law;
   state.realmLaw[realm] = SUCCESSION_LAWS.indexOf(law);

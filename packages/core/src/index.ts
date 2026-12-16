@@ -167,6 +167,7 @@ export {
   FORM_NOUNS,
   displayName,
   glossLine,
+  settlementNameAt,
   governmentAt,
   governmentBefore,
 } from "./text/entity.js";

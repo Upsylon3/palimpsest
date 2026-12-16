@@ -92,12 +92,13 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         peace.length > 0 &&
         Math.min(...peace) < last &&
         w.society.languages.length >= 2 &&
-        h.settlements.length >= 2
+        h.settlements.length >= 2 &&
+        h.events.some((e) => e.type === "province-conquered")
       ) {
         return w;
       }
     }
-    throw new Error("no tiny seed has wars, a fallen realm and two languages");
+    throw new Error("no tiny seed has wars, a conquest, a fallen realm and two languages");
   }
 
   function codesAfter(corrupt: (w: World) => void): string[] {
@@ -588,6 +589,22 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
             infected: [50],
           });
         }
+      },
+    ],
+    [
+      "name-history-order",
+      (w) => {
+        // A second name taken the year before the settlement was founded.
+        const s = w.society.history.settlements[0]!;
+        s.names.push({ year: s.founded - 1, nameId: s.nameId });
+      },
+    ],
+    [
+      "assimilated-early",
+      (w) => {
+        // A realm's founding passed off as an assimilation: its province was never held before.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded")!;
+        e.type = "province-assimilated";
       },
     ],
   ])("%s: its corruption is caught", (code, corrupt) => {

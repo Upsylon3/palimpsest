@@ -89,6 +89,11 @@ export interface HistoryStats {
   greatEpidemics: number;
   lesserEpidemics: number;
   plagueDeaths: number;
+  /** Culture shifts, assimilated provinces, peoples assimilated away and renamed settlements. */
+  cultureShifts: number;
+  assimilations: number;
+  peoplesAssimilated: number;
+  renamedSettlements: number;
 }
 
 const noGoals = (): Record<WarGoalKind, number> =>
@@ -154,6 +159,10 @@ export function historyStats(world: World): HistoryStats {
       greatEpidemics: 0,
       lesserEpidemics: 0,
       plagueDeaths: 0,
+      cultureShifts: 0,
+      assimilations: 0,
+      peoplesAssimilated: 0,
+      renamedSettlements: 0,
     };
   }
   let settlements = 0;
@@ -257,6 +266,14 @@ export function historyStats(world: World): HistoryStats {
     greatEpidemics: history.epidemics.filter((e) => e.kind === "great").length,
     lesserEpidemics: history.epidemics.filter((e) => e.kind === "lesser").length,
     plagueDeaths: history.epidemics.reduce((n, e) => n + (e.kind === "great" ? e.deaths : 0), 0),
+    cultureShifts: history.events.filter((e) => e.type === "culture-shifted").length,
+    assimilations: history.events.filter((e) => e.type === "province-assimilated").length,
+    peoplesAssimilated: history.events.filter(
+      (e) =>
+        e.type === "province-assimilated" &&
+        e.effects.some((f) => f.kind === "people-alive" && !f.alive),
+    ).length,
+    renamedSettlements: history.settlements.filter((s) => s.names.length > 1).length,
   };
 }
 
