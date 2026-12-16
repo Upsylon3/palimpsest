@@ -1,0 +1,321 @@
+import { displayName, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import { lifeOf, placeOf } from "../../ui/pages/facts.js";
+import { rangeAxes } from "../labels/candidates.js";
+import { realmSitesOf } from "../labels/sites.js";
+import type { OverlayScene } from "../overlay/overlay-scene.js";
+
+/** What lights up on the map for one thing named in text, in one year. Every place is in km. */
+export interface Highlight {
+  ref: EntityRef;
+  /** Province outlines, as chain ids. Ink 1 is a war's second side. */
+  outlines: Array<{ chains: Int32Array; ink: 0 | 1; dashed: boolean }>;
+  rings: Array<{ x: number; y: number; dashed: boolean }>;
+  /** A war's battle sites. */
+  crosses: Array<{ x: number; y: number }>;
+  /** Route ids, drawn bold. */
+  routes: number[];
+  name: { text: string; x: number; y: number } | null;
+  /** minX, minY, maxX, maxY of everything above, or null when nothing lights up. */
+  bounds: readonly [number, number, number, number] | null;
+}
+
+type Scene = Pick<OverlayScene, "chains" | "chainsOfProvince">;
+
+/**
+ * The chains with exactly one side in `provinces`: the outline of the set. A coast chain (one side
+ * water) counts when its province is in the set. Ascending chain ids.
+ */
+export function outlineChains(scene: Scene, provinces: Iterable<number>): Int32Array {
+  const rows = scene.chainsOfProvince;
+  const inSet = new Uint8Array(rows.start.length - 1);
+  const list: number[] = [];
+  for (const p of provinces) {
+    if (p < 0 || p >= inSet.length || inSet[p] === 1) continue;
+    inSet[p] = 1;
+    list.push(p);
+  }
+  const side = (p: number): number => (p >= 0 ? inSet[p]! : 0);
+  const out: number[] = [];
+  for (const p of list) {
+    for (let i = rows.start[p]!; i < rows.start[p + 1]!; i++) {
+      const c = rows.items[i]!;
+      const { a, b } = scene.chains[c]!;
+      // A chain between two provinces of the set is inside it; one with a single side in it is
+      // reached only from that side, so it is listed once.
+      if (side(a) !== side(b)) out.push(c);
+    }
+  }
+  return Int32Array.from(out).sort();
+}
+
+/** The year a thing is drawn as of, and whether it is dashed (it does not exist in `year`). */
+function asOf(world: World, ref: EntityRef, year: number): { year: number; dashed: boolean } {
+  const life = lifeOf(world, ref, year);
+  const last = world.society.history.years;
+  const clamp = (y: number): number => Math.min(last, Math.max(0, y));
+  if (life.phase === "unborn") return { year: clamp(life.from), dashed: true };
+  // Its last year is the one before it ended: in the year it ends, it is already gone.
+  if (life.phase === "ended")
+    return { year: clamp(Math.max(life.from, life.at - 1)), dashed: true };
+  return { year: clamp(year), dashed: false };
+}
+
+const provincesWhere = (state: YearState, test: (p: number) => boolean): number[] => {
+  const out: number[] = [];
+  for (let p = 0; p < state.provinceOwner.length; p++) if (test(p)) out.push(p);
+  return out;
+};
+
+/** The realms a character (or, with `house`, a house's members) rules in `year`. */
+function realmsHeld(world: World, year: number, who: number, house: boolean): Set<number> {
+  const out = new Set<number>();
+  for (const r of world.society.history.reigns) {
+    if ((house ? r.dynasty : r.ruler) !== who) continue;
+    if (r.start <= year && (r.end < 0 || r.end > year)) out.add(r.realm);
+  }
+  return out;
+}
+
+const battleCache = new WeakMap<World, Map<number, number[]>>();
+
+/** The battle events of each war, by war id. */
+function battlesOf(world: World, war: number): number[] {
+  let byWar = battleCache.get(world);
+  if (byWar === undefined) {
+    byWar = new Map();
+    for (const e of world.society.history.events) {
+      if (e.type !== "battle") continue;
+      for (const w of e.wars) {
+        const list = byWar.get(w);
+        if (list === undefined) byWar.set(w, [e.id]);
+        else list.push(e.id);
+      }
+    }
+    battleCache.set(world, byWar);
+  }
+  return byWar.get(war) ?? [];
+}
+
+/** Where a thing's name goes: its usual label site when it has one that does not move. */
+function nameSite(
+  world: World,
+  scene: OverlayScene,
+  ref: EntityRef,
+  state: YearState,
+): { x: number; y: number } | null {
+  const s = scene.labelSites;
+  const mesh = world.geography.mesh;
+  switch (ref.kind) {
+    case "realm": {
+      const at = realmSitesOf(world, state).sites;
+      if ((at.cell[ref.id] ?? -1) >= 0) return { x: at.chordX[ref.id]!, y: at.chordY[ref.id]! };
+      break;
+    }
+    case "province":
+      if ((s.province.cell[ref.id] ?? -1) >= 0) {
+        return { x: s.province.chordX[ref.id]!, y: s.province.chordY[ref.id]! };
+      }
+      break;
+    case "landmass":
+      if ((s.landmass.cell[ref.id] ?? -1) >= 0) {
+        return { x: s.landmass.chordX[ref.id]!, y: s.landmass.chordY[ref.id]! };
+      }
+      break;
+    case "lake": {
+      const cell = s.lake.cell[ref.id] ?? -1;
+      if (cell >= 0) return { x: mesh.x[cell]!, y: mesh.y[cell]! };
+      break;
+    }
+    case "water": {
+      const i = s.seaBody.indexOf(ref.id);
+      if (i >= 0) return { x: s.seaChordX[i]!, y: s.seaChordY[i]! };
+      break;
+    }
+    case "range": {
+      const axis = rangeAxes(world)[ref.id];
+      if (axis !== undefined) return { x: axis.x, y: axis.y };
+      break;
+    }
+    case "settlement":
+      if (ref.id >= 0 && 2 * ref.id + 1 < scene.settlementXY.length) {
+        return { x: scene.settlementXY[2 * ref.id]!, y: scene.settlementXY[2 * ref.id + 1]! };
+      }
+      break;
+    case "war": {
+      // A war is named over the land it is fought for.
+      const goal = world.society.history.wars[ref.id]?.goal[0];
+      if (goal !== undefined) return placeOf(world, { kind: "province", id: goal }, state);
+      break;
+    }
+    default:
+      break;
+  }
+  return placeOf(world, ref, state);
+}
+
+/** Natural features: their name at the label site, with a ring. */
+const FEATURES: ReadonlySet<EntityRef["kind"]> = new Set([
+  "landmass",
+  "water",
+  "lake",
+  "river",
+  "range",
+]);
+
+function build(
+  world: World,
+  scene: OverlayScene,
+  states: (year: number) => YearState,
+  ref: EntityRef,
+  viewed: number,
+): Highlight {
+  const h = world.society.history;
+  const { year, dashed } = asOf(world, ref, viewed);
+  const state = states(year);
+  const lit: Highlight = {
+    ref,
+    outlines: [],
+    rings: [],
+    crosses: [],
+    routes: [],
+    name: null,
+    bounds: null,
+  };
+  const outline = (provinces: number[], ink: 0 | 1 = 0): void => {
+    lit.outlines.push({ chains: outlineChains(scene, provinces), ink, dashed });
+  };
+  const ownedBy = (realms: ReadonlySet<number>): number[] =>
+    provincesWhere(state, (p) => realms.has(state.provinceOwner[p]!));
+  const ring = (at: { x: number; y: number } | null, ringDashed = dashed): void => {
+    if (at !== null) lit.rings.push({ x: at.x, y: at.y, dashed: ringDashed });
+  };
+  const site = nameSite(world, scene, ref, state);
+
+  switch (ref.kind) {
+    case "realm":
+      outline(ownedBy(new Set([ref.id])));
+      break;
+    case "province":
+      outline([ref.id]);
+      break;
+    case "settlement":
+    case "landmark":
+    case "epidemic":
+    case "innovation":
+      ring(site);
+      break;
+    case "route":
+      if (scene.routes.lines[ref.id] !== undefined) lit.routes.push(ref.id);
+      break;
+    case "character":
+    case "dynasty": {
+      const held = realmsHeld(world, year, ref.id, ref.kind === "dynasty");
+      if (held.size > 0) outline(ownedBy(held));
+      else ring(site);
+      break;
+    }
+    case "war": {
+      const w = h.wars[ref.id];
+      if (w === undefined) break;
+      outline(ownedBy(new Set([w.attacker, ...w.attackerAllies])), 0);
+      outline(ownedBy(new Set([w.defender, ...w.defenderAllies])), 1);
+      for (const id of battlesOf(world, ref.id)) {
+        const at = placeOf(world, { kind: "event", id }, state);
+        if (at !== null) lit.crosses.push(at);
+      }
+      break;
+    }
+    case "religion":
+      outline(provincesWhere(state, (p) => state.provinceReligion[p] === ref.id));
+      break;
+    case "people":
+      outline(provincesWhere(state, (p) => state.provincePeople[p] === ref.id));
+      break;
+    case "language": {
+      const speakers = new Set(
+        world.society.peoples.filter((p) => p.languageId === ref.id).map((p) => p.id),
+      );
+      outline(provincesWhere(state, (p) => speakers.has(state.provincePeople[p]!)));
+      break;
+    }
+    case "event": {
+      const e = h.events[ref.id];
+      if (e === undefined) break;
+      // An event later than the viewed year has not happened yet.
+      const later = e.year > viewed;
+      ring(placeOf(world, ref, state), later);
+      for (const s of e.settlements) {
+        if (h.settlements[s]?.cell !== e.cell) {
+          ring(placeOf(world, { kind: "settlement", id: s }, state), later);
+        }
+      }
+      break;
+    }
+    default:
+      if (FEATURES.has(ref.kind)) ring(site);
+      break;
+  }
+  if (ref.kind !== "world" && site !== null) {
+    lit.name = { text: displayName(world, ref, year), x: site.x, y: site.y };
+  }
+  lit.bounds = boundsOf(scene, lit);
+  return lit;
+}
+
+function boundsOf(scene: OverlayScene, lit: Highlight): Highlight["bounds"] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const add = (ax: number, ay: number, bx: number, by: number): void => {
+    if (ax < x0) x0 = ax;
+    if (ay < y0) y0 = ay;
+    if (bx > x1) x1 = bx;
+    if (by > y1) y1 = by;
+  };
+  for (const o of lit.outlines) {
+    for (const c of o.chains) {
+      const b = scene.chainBounds;
+      add(b[4 * c]!, b[4 * c + 1]!, b[4 * c + 2]!, b[4 * c + 3]!);
+    }
+  }
+  for (const p of [...lit.rings, ...lit.crosses]) add(p.x, p.y, p.x, p.y);
+  for (const r of lit.routes) {
+    const b = scene.routes.lines[r]!.bounds;
+    if (Number.isFinite(b[0]!)) add(b[0]!, b[1]!, b[2]!, b[3]!);
+  }
+  if (lit.name !== null) add(lit.name.x, lit.name.y, lit.name.x, lit.name.y);
+  return x0 <= x1 ? [x0, y0, x1, y1] : null;
+}
+
+/** How many highlights are kept: a pointer sweeping a page meets a few dozen names. */
+export const HIGHLIGHTS_KEPT = 64;
+
+const kept = new WeakMap<OverlayScene, Map<string, Highlight>>();
+
+/**
+ * What lights up for `ref` as of `year` (see the table in the design, §5.1). A thing that does not
+ * exist in `year` is drawn dashed as of its first year (not yet) or its last (no longer). The
+ * HIGHLIGHTS_KEPT latest results are kept per scene.
+ */
+export function highlightOf(
+  world: World,
+  scene: OverlayScene,
+  states: (year: number) => YearState,
+  ref: EntityRef,
+  year: number,
+): Highlight {
+  let cache = kept.get(scene);
+  if (cache === undefined) kept.set(scene, (cache = new Map()));
+  const key = `${ref.kind}:${ref.id}:${year}`;
+  const known = cache.get(key);
+  if (known !== undefined) {
+    cache.delete(key);
+    cache.set(key, known);
+    return known;
+  }
+  const lit = build(world, scene, states, ref, year);
+  cache.set(key, lit);
+  if (cache.size > HIGHLIGHTS_KEPT) cache.delete(cache.keys().next().value!);
+  return lit;
+}
