@@ -380,7 +380,8 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
  * Why an event happened, as a phrase that follows "because": an earlier event is a link to it
  * ("the battle in Year 201"), a condition a sentence about its province, realm and people.
  * Only the entities the cause itself names are linked. The names are those of `year`, or with
- * `beforeEvent` those of the moment just before that event.
+ * `beforeEvent` those of the moment just before that event. A settlement or province whose name
+ * another place shares is told apart in brackets ("Ashford (in Grogrima)").
  */
 export function describeCause(
   world: World,
@@ -388,7 +389,8 @@ export function describeCause(
   year: number,
   beforeEvent?: number,
 ): SentencePart[] {
-  const w = new Linker(world, year, beforeEvent);
+  // A cause is followed to its place: a shared place name says which place it is.
+  const w = new Linker(world, year, beforeEvent, true);
   if (cause.kind === "event") {
     const link = w.link("event", cause.event, "an earlier event");
     // A conquest is told with its conqueror, so a fall can be read back to who brought it.

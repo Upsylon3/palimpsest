@@ -1,5 +1,10 @@
-import type { EventType, GovernmentForm, History } from "../history/types";
+import { INNOVATIONS } from "../history/innovations";
+import { LANDMARK_TITLE } from "../history/landmarks";
+import { stateAt } from "../history/state";
+import { foldName, type NameRecord } from "../language/names";
+import type { EventType, GovernmentForm, History, Reign, Society } from "../history/types";
 import type { World } from "../world/types";
+import { epithet, regnalNumber, roman } from "./rulers";
 
 export type EntityKind =
   | "world"
@@ -13,7 +18,15 @@ export type EntityKind =
   | "landmass"
   | "water"
   | "lake"
-  | "river";
+  | "river"
+  | "character"
+  | "dynasty"
+  | "religion"
+  | "landmark"
+  | "route"
+  | "epidemic"
+  | "innovation"
+  | "range";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -164,8 +177,206 @@ export function settlementNameAt(
   return nameId;
 }
 
+/** Per name list, the ids of the names whose text another name shares, worked out once. */
+const sharedNames = new WeakMap<readonly NameRecord[], Set<number>>();
+
+/** Whether another name has the same text as `nameId` (places far apart can share a name). */
+export function nameIsShared(records: readonly NameRecord[], nameId: number): boolean {
+  let shared = sharedNames.get(records);
+  if (shared === undefined) {
+    const first = new Map<string, number>();
+    shared = new Set();
+    for (const r of records) {
+      const key = foldName(r.text);
+      const other = first.get(key);
+      if (other === undefined) first.set(key, r.id);
+      else shared.add(other).add(r.id);
+    }
+    sharedNames.set(records, shared);
+  }
+  return shared.has(nameId);
+}
+
+/**
+ * What tells a settlement or province apart from the others whose name it shares in `year`: "in
+ * <realm>" for the realm that holds it then, else "on <landmass>" once its landmass is named;
+ * null when its name is its own, when nothing tells it apart, or for any other kind.
+ */
+export function placeQualifier(world: World, ref: EntityRef, year: number): string | null {
+  const s = world.society;
+  const h = s.history;
+  let province: number;
+  let nameId: number;
+  let cell: number;
+  if (ref.kind === "settlement") {
+    const x = h.settlements[ref.id];
+    if (x === undefined) return null;
+    [province, nameId, cell] = [x.province, settlementNameAt(h, ref.id, year), x.cell];
+  } else if (ref.kind === "province") {
+    const p = world.provinces.provinces[ref.id];
+    if (p === undefined) return null;
+    [province, nameId, cell] = [p.id, s.features.province[p.id] ?? -1, p.seat];
+  } else return null;
+  if (nameId < 0 || !nameIsShared(s.names, nameId)) return null;
+  const clamped = Math.min(Math.max(year, 0), h.years);
+  const owner = stateAt(h, clamped).provinceOwner[province] ?? -1;
+  const realm = owner >= 0 ? s.names[h.realms[owner]?.nameId ?? -1]?.text : undefined;
+  if (realm !== undefined) return `in ${realm}`;
+  const landmass = s.features.landmass[world.geography.landmassOf[cell] ?? -1] ?? -1;
+  const record = s.names[landmass];
+  return record !== undefined && record.coinedYear <= year ? `on ${record.text}` : null;
+}
+
 function textOf(world: World, nameId: number, fallback: string): string {
   return nameId >= 0 ? (world.society.names[nameId]?.text ?? fallback) : fallback;
+}
+
+/**
+ * A dynasty's name: "House <name>" for a coined one, "the House of <seat>" for one named after its
+ * seat (the seat's name when the house was founded), or `fallback`.
+ */
+export function houseName(world: World, id: number, fallback = "a house"): string {
+  const h = world.society.history;
+  const d = id < 0 ? undefined : h.dynasties[id];
+  if (d === undefined) return fallback;
+  const names = world.society.names;
+  if (d.nameId >= 0) return `House ${names[d.nameId]?.text ?? "?"}`;
+  const seat = h.settlements[d.seat];
+  const name =
+    seat === undefined ? undefined : names[settlementNameAt(h, seat.id, d.founded)]?.text;
+  return name === undefined ? fallback : `the House of ${name}`;
+}
+
+/**
+ * A religion's name: "the <name> faith" for one with a name of its own, "the old faith of the
+ * <people>" for a folk faith, or `fallback`.
+ */
+export function faithName(world: World, id: number, fallback = "a faith"): string {
+  const r = id < 0 ? undefined : world.society.history.religions[id];
+  if (r === undefined) return fallback;
+  const names = world.society.names;
+  if (r.nameId >= 0) return `the ${names[r.nameId]?.text ?? "?"} faith`;
+  const people = world.society.peoples[r.people];
+  const name = people === undefined ? undefined : names[people.nameId]?.text;
+  return name === undefined ? fallback : `the old faith of the ${name}`;
+}
+
+/** An epidemic by the year it broke out: "the great plague of 812", "the sickness of 640". */
+export function epidemicName(world: World, id: number, fallback = "an epidemic"): string {
+  const e = id < 0 ? undefined : world.society.history.epidemics[id];
+  if (e === undefined) return fallback;
+  return `${e.kind === "great" ? "the great plague" : "the sickness"} of ${e.began}`;
+}
+
+/** A landmark's name with its English kind: "the Temple of Ashavel", or `fallback`. */
+export function landmarkName(world: World, id: number, fallback = "a landmark"): string {
+  const l = id < 0 ? undefined : world.society.history.landmarks[id];
+  const name = l === undefined ? undefined : world.society.names[l.nameId]?.text;
+  return l === undefined || name === undefined
+    ? fallback
+    : `the ${LANDMARK_TITLE[l.kind]} of ${name}`;
+}
+
+/** A route by the markets at its ends, as they were called in `year`: "the sea route from A to B". */
+export function routeName(world: World, id: number, year: number, fallback = "a route"): string {
+  const h = world.society.history;
+  const r = id < 0 ? undefined : h.routes[id];
+  if (r === undefined) return fallback;
+  const end = (s: number): string => textOf(world, settlementNameAt(h, s, year), `Settlement ${s}`);
+  return `the ${r.mode} route from ${end(r.from)} to ${end(r.to)}`;
+}
+
+/** An innovation by its phrase: "the heavy plough". */
+export function innovationName(id: number, fallback = "an innovation"): string {
+  return INNOVATIONS[id]?.phrase ?? fallback;
+}
+
+/** Per history, each character's reigns, in the order they began. */
+const reignsByRuler = new WeakMap<History, Map<number, Reign[]>>();
+
+/** The reigns of `character`, in the order they began (none for someone who never reigned). */
+export function reignsOf(history: History, character: number): readonly Reign[] {
+  let all = reignsByRuler.get(history);
+  if (all === undefined) {
+    all = new Map();
+    for (const r of history.reigns) {
+      const list = all.get(r.ruler);
+      if (list === undefined) all.set(r.ruler, [r]);
+      else list.push(r);
+    }
+    for (const list of all.values()) list.sort((a, b) => a.start - b.start || a.id - b.id);
+    reignsByRuler.set(history, all);
+  }
+  return all.get(character) ?? [];
+}
+
+/** A ruler's given name with the regnal number of `reign`: "Aldric II", or "Aldric" alone. */
+function numberedName(society: Pick<Society, "names" | "history">, reign: Reign): string {
+  const h = society.history;
+  const given = society.names[h.characters[reign.ruler]?.nameId ?? -1]?.text ?? "?";
+  const n = regnalNumber(society, reign);
+  return n > 0 ? `${given} ${roman(n)}` : given;
+}
+
+/**
+ * A ruler's given name with the regnal number of their reign on `realm` that was under way in
+ * `year` (the last begun by then): "Aldric II", or "Aldric" alone. Someone who never reigned there
+ * by then is named by their given name.
+ */
+export function rulerName(world: World, character: number, realm: number, year: number): string {
+  const h = world.society.history;
+  let reign: Reign | undefined;
+  for (const r of reignsOf(h, character)) if (r.realm === realm && r.start <= year) reign = r;
+  if (reign !== undefined) return numberedName(world.society, reign);
+  return textOf(world, h.characters[character]?.nameId ?? -1, "a ruler");
+}
+
+/**
+ * A character's name. A ruler: the given name, the regnal number of their first reign, and their
+ * epithet ("Aldric II the Builder"). Anyone else: the given name and their house ("Mira of House
+ * Velm"), or the given name alone.
+ */
+export function characterName(world: World, id: number, fallback = "a character"): string {
+  const h = world.society.history;
+  const c = id < 0 ? undefined : h.characters[id];
+  if (c === undefined) return fallback;
+  const first = reignsOf(h, id)[0];
+  if (first !== undefined) {
+    const by = epithet(h, id);
+    const named = numberedName(world.society, first);
+    return by === null ? named : `${named} ${by}`;
+  }
+  const given = textOf(world, c.nameId, fallback);
+  return c.dynasty >= 0 ? `${given} of ${houseName(world, c.dynasty, "")}`.trim() : given;
+}
+
+/** A ruler's title by government and sex, indexed by `GovernmentForm`. */
+const RULER_TITLES: readonly (readonly [string, string])[] = [
+  ["Chief", "Chief"],
+  ["King", "Queen"],
+  ["Emperor", "Empress"],
+  ["Lord", "Lady"],
+];
+
+/**
+ * The title of the ruler of `reign` as their realm stood in `year`, by its government and the
+ * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state).
+ */
+export function throneTitle(history: History, reign: Reign, year: number): string {
+  const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
+  return history.characters[reign.ruler]?.sex === "female" ? female : male;
+}
+
+/**
+ * A ruler named with the throne of `reign` as their realm stood in `year`: "Aldric II, King of
+ * Grogrima", "Mira, Empress of Velm" (chief, king or queen, emperor or empress, lord or lady of a
+ * city-state).
+ */
+export function rulerTitle(history: History, society: Society, reign: Reign, year: number): string {
+  const title = throneTitle(history, reign, year);
+  const realm =
+    society.names[history.realms[reign.realm]?.nameId ?? -1]?.text ?? `Realm ${reign.realm}`;
+  return `${numberedName({ names: society.names, history }, reign)}, ${title} of ${realm}`;
 }
 
 function realmName(world: World, id: number, year: number, beforeEvent?: number): string {
@@ -259,6 +470,22 @@ export function displayName(
       return feature(f.lake, "lake");
     case "river":
       return feature(f.river, "river");
+    case "range":
+      return feature(f.range, "mountain range");
+    case "character":
+      return characterName(world, ref.id);
+    case "dynasty":
+      return houseName(world, ref.id);
+    case "religion":
+      return faithName(world, ref.id);
+    case "landmark":
+      return landmarkName(world, ref.id);
+    case "route":
+      return routeName(world, ref.id, year);
+    case "epidemic":
+      return epidemicName(world, ref.id);
+    case "innovation":
+      return innovationName(ref.id);
   }
 }
 

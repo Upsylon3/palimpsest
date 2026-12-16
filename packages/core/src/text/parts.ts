@@ -1,8 +1,15 @@
-import { INNOVATIONS } from "../history/innovations";
-import { LANDMARK_TITLE } from "../history/landmarks";
 import type { Subject, SuccessionLaw } from "../history/types";
 import type { World } from "../world/types";
-import { displayName, settlementNameAt } from "./entity";
+import {
+  displayName,
+  epidemicName,
+  faithName,
+  houseName,
+  innovationName,
+  landmarkName,
+  placeQualifier,
+  routeName,
+} from "./entity";
 import type { EntityKind, SentencePart } from "./entity";
 
 export type Piece = SentencePart | readonly Piece[];
@@ -75,18 +82,14 @@ export function subjectText(world: World, subject: Subject, year: number): strin
       return w.epidemic(subject.id);
     case "landmark":
       return w.landmark(subject.id);
-    case "route": {
-      const r = h.routes[subject.id];
-      if (r === undefined) return "a route";
-      const end = (s: number) => displayName(world, { kind: "settlement", id: s }, year);
-      return `the ${r.mode} route from ${end(r.from)} to ${end(r.to)}`;
-    }
+    case "route":
+      return routeName(world, subject.id, year);
     case "treaty": {
       const t = h.treaties[subject.id];
       return t === undefined ? "a treaty" : `the ${t.kind} of ${t.year}`;
     }
     case "innovation":
-      return INNOVATIONS[subject.id]?.phrase ?? "an innovation";
+      return innovationName(subject.id);
   }
 }
 
@@ -96,59 +99,31 @@ export class Linker {
     readonly year: number,
     /** When set, realms are named as they stood just before this event. */
     readonly beforeEvent?: number,
+    /**
+     * When true, a settlement or province whose name another place shares is followed by what
+     * tells it apart, in brackets (`placeQualifier`): "Ashford (in Grogrima)".
+     */
+    readonly qualify = false,
   ) {}
 
-  /**
-   * A dynasty's name as plain text (houses get pages later): "the House of <seat>" for one named
-   * after its seat, "House <name>" for a coined one, or `fallback`.
-   */
+  /** A dynasty's name as plain text (`houseName`), or `fallback`. */
   house(id: number | undefined, fallback = "a house"): string {
-    const d = id === undefined || id < 0 ? undefined : this.world.society.history.dynasties[id];
-    if (d === undefined) return fallback;
-    const names = this.world.society.names;
-    if (d.nameId >= 0) return `House ${names[d.nameId]?.text ?? "?"}`;
-    const seat = this.world.society.history.settlements[d.seat];
-    const name =
-      seat === undefined
-        ? undefined
-        : names[settlementNameAt(this.world.society.history, seat.id, d.founded)]?.text;
-    return name === undefined ? fallback : `the House of ${name}`;
+    return houseName(this.world, id ?? -1, fallback);
   }
 
-  /**
-   * A religion's name as plain text (religions get pages later): "the old faith of the <people>"
-   * for a folk faith, "the <name> faith" for one with a name of its own, or `fallback`.
-   */
+  /** A religion's name as plain text (`faithName`), or `fallback`. */
   faith(id: number | undefined, fallback = "a faith"): string {
-    const r = id === undefined || id < 0 ? undefined : this.world.society.history.religions[id];
-    if (r === undefined) return fallback;
-    const names = this.world.society.names;
-    if (r.nameId >= 0) return `the ${names[r.nameId]?.text ?? "?"} faith`;
-    const people = this.world.society.peoples[r.people];
-    const name = people === undefined ? undefined : names[people.nameId]?.text;
-    return name === undefined ? fallback : `the old faith of the ${name}`;
+    return faithName(this.world, id ?? -1, fallback);
   }
 
-  /**
-   * An epidemic as plain text (epidemics get pages later): "the great plague of <year>" or "the
-   * sickness of <year>", by the year it broke out, or `fallback`.
-   */
+  /** An epidemic as plain text (`epidemicName`), or `fallback`. */
   epidemic(id: number | undefined, fallback = "an epidemic"): string {
-    const e = id === undefined || id < 0 ? undefined : this.world.society.history.epidemics[id];
-    if (e === undefined) return fallback;
-    return `${e.kind === "great" ? "the great plague" : "the sickness"} of ${e.began}`;
+    return epidemicName(this.world, id ?? -1, fallback);
   }
 
-  /**
-   * A landmark's name as plain text (landmarks get pages later): "the Temple of Ashavel", or
-   * `fallback`.
-   */
+  /** A landmark's name as plain text (`landmarkName`), or `fallback`. */
   landmark(id: number | undefined, fallback = "a landmark"): string {
-    const l = id === undefined || id < 0 ? undefined : this.world.society.history.landmarks[id];
-    const name = l === undefined ? undefined : this.world.society.names[l.nameId]?.text;
-    return l === undefined || name === undefined
-      ? fallback
-      : `the ${LANDMARK_TITLE[l.kind]} of ${name}`;
+    return landmarkName(this.world, id ?? -1, fallback);
   }
 
   /** A character's given name as plain text (characters get pages later), or `fallback`. */
@@ -165,6 +140,8 @@ export class Linker {
       text: displayName(this.world, { kind, id }, this.year, this.beforeEvent),
     };
     // In running text a realm always takes the article, outside the link: "the Kingdom of X".
-    return kind === "realm" ? ["the ", link] : [link];
+    if (kind === "realm") return ["the ", link];
+    const told = this.qualify ? placeQualifier(this.world, { kind, id }, this.year) : null;
+    return told === null ? [link] : [link, ` (${told})`];
   }
 }

@@ -32,8 +32,11 @@ export interface TestHook {
     y: number;
     box: { left: number; top: number; right: number; bottom: number };
   }[];
-  /** Every living realm's share (0..1) of the world's land cells in the year shown, biggest first. */
-  realmShares(): { id: number; name: string; share: number }[];
+  /**
+   * Every living realm's share (0..1) of the world's land cells in the year shown, biggest first,
+   * and the share of its land cells the label exclusions cover in the current view (`covered`).
+   */
+  realmShares(): { id: number; name: string; share: number; covered: number }[];
   /** The landmass holding the most land cells. */
   largestLandmass(): number;
   /** The rectangles no name is drawn on (the controls and the reserved hover corner), CSS px from the map's top-left corner. */
@@ -62,6 +65,11 @@ export interface TestHook {
    * the paper of a town's ring are not), for the year shown: 0 when no realm is alive.
    */
   tintPixels(): number;
+  /**
+   * How many pixels of the overlay's tiles at the first level that draws trade routes change
+   * when the routes open in the year shown are closed: 0 when none is open.
+   */
+  routePixels(): number;
   /**
    * The symbols drawn at the current zoom and year that lie in the window: the name the hover
    * panel gives ("Ruins of X" for a ruin), the role ("Village", "Town", "City" or "Ruins") and the

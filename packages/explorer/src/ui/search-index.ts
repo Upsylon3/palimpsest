@@ -1,8 +1,14 @@
 import {
   FORM_NOUNS,
+  LANDMARK_STATE,
+  LANDMARK_TITLE,
   displayName,
+  findRanges,
   foldName,
   governmentAt,
+  placeQualifier,
+  reignsOf,
+  settlementNameAt,
   stateAt,
   type EntityRef,
   type World,
@@ -33,10 +39,55 @@ export type SearchKind =
   | "sea"
   | "lake"
   | "river"
-  | "war";
+  | "war"
+  | "range"
+  | RulerWord
+  | "ruler"
+  | "person"
+  | "house"
+  | "faith"
+  | LandmarkWord
+  | "plague"
+  | "sickness"
+  | "route"
+  | "innovation";
+
+/** A reigning ruler's title as a kind: what "king" or "queen" lists. */
+type RulerWord = "chief" | "king" | "queen" | "emperor" | "empress" | "lord" | "lady";
+/** A landmark's kind in words, as its title says it ("temple", "standing stones"). */
+type LandmarkWord =
+  | "standing stones"
+  | "shrine"
+  | "temple"
+  | "monastery"
+  | "hillfort"
+  | "castle"
+  | "palace"
+  | "walls"
+  | "bridge"
+  | "lighthouse"
+  | "tomb";
 
 const REALM_FORMS: readonly SearchKind[] = ["chiefdom", "kingdom", "empire", "city-state"];
 const SETTLEMENT_ROLES: readonly SearchKind[] = ["village", "town", "city"];
+const RULER_WORDS: readonly RulerWord[] = [
+  "chief",
+  "king",
+  "queen",
+  "emperor",
+  "empress",
+  "lord",
+  "lady",
+];
+/** A ruler's title by government and sex, indexed by `GovernmentForm`. */
+const TITLES: readonly (readonly [RulerWord, RulerWord])[] = [
+  ["chief", "chief"],
+  ["king", "queen"],
+  ["emperor", "empress"],
+  ["lord", "lady"],
+];
+const LANDMARK_WORDS = Object.values(LANDMARK_TITLE).map((t) => t.toLowerCase()) as LandmarkWord[];
+const EPIDEMICS: readonly SearchKind[] = ["plague", "sickness"];
 
 /**
  * The words that name a kind of thing, singular and plural, folded as a query is: "kingdom" lists
@@ -82,6 +133,43 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   rivers: ["river"],
   war: ["war"],
   wars: ["war"],
+  // A ruler who reigned but no longer does (or not yet) is a "ruler"; reigning, by title.
+  ruler: [...RULER_WORDS, "ruler"],
+  rulers: [...RULER_WORDS, "ruler"],
+  king: ["king"],
+  kings: ["king"],
+  queen: ["queen"],
+  queens: ["queen"],
+  emperor: ["emperor"],
+  emperors: ["emperor"],
+  empress: ["empress"],
+  dynasty: ["house"],
+  dynasties: ["house"],
+  house: ["house"],
+  houses: ["house"],
+  religion: ["faith"],
+  religions: ["faith"],
+  faith: ["faith"],
+  faiths: ["faith"],
+  landmark: LANDMARK_WORDS,
+  landmarks: LANDMARK_WORDS,
+  temple: ["temple"],
+  temples: ["temple"],
+  castle: ["castle"],
+  castles: ["castle"],
+  bridge: ["bridge"],
+  bridges: ["bridge"],
+  plague: EPIDEMICS,
+  plagues: EPIDEMICS,
+  epidemic: EPIDEMICS,
+  epidemics: EPIDEMICS,
+  route: ["route"],
+  routes: ["route"],
+  range: ["range"],
+  ranges: ["range"],
+  mountains: ["range"],
+  innovation: ["innovation"],
+  innovations: ["innovation"],
 };
 
 /** `KIND_WORDS` as a map, so a word such as "constructor" is not found on the object's prototype. */
@@ -107,6 +195,33 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   lake: "lake",
   river: "river",
   war: "war",
+  range: "range",
+  chief: "character",
+  king: "character",
+  queen: "character",
+  emperor: "character",
+  empress: "character",
+  lord: "character",
+  lady: "character",
+  ruler: "character",
+  person: "character",
+  house: "dynasty",
+  faith: "religion",
+  "standing stones": "landmark",
+  shrine: "landmark",
+  temple: "landmark",
+  monastery: "landmark",
+  hillfort: "landmark",
+  castle: "landmark",
+  palace: "landmark",
+  walls: "landmark",
+  bridge: "landmark",
+  lighthouse: "landmark",
+  tomb: "landmark",
+  plague: "epidemic",
+  sickness: "epidemic",
+  route: "route",
+  innovation: "innovation",
 };
 
 /**
@@ -151,6 +266,14 @@ const REST_ORDER = [
   "water",
   "lake",
   "river",
+  "range",
+  "character",
+  "dynasty",
+  "religion",
+  "landmark",
+  "route",
+  "epidemic",
+  "innovation",
 ] as const satisfies readonly string[];
 
 /** Which of the groups a hit falls in: 0 realm, 1 settlement, 2 people, 3 and up the rest. */
@@ -185,6 +308,13 @@ interface Candidate {
   /** The year it is founded (not yet founded) or ended (ended); -1 otherwise. */
   from: number;
   until: number;
+  /** For a settlement found by another of its names: "formerly X" or "later X"; "" otherwise. */
+  aka: string;
+  /**
+   * The name a hit shows, when it differs from `text` and is worth building only for the hits
+   * shown: a character's full name, which `text` (its given name) stands for in the ranking.
+   */
+  shown?: (() => string) | undefined;
 }
 
 const refKey = (ref: EntityRef): string => `${ref.kind}:${ref.id}`;
@@ -226,17 +356,76 @@ function baseKindOf(world: World, index: WorldIndex, c: Candidate, state: YearSt
       return g.landmasses[ref.id]?.kind === "continent" ? "continent" : "island";
     case "water":
       return "sea";
+    case "character":
+      return rulerWordAt(world, ref.id, state.year);
+    case "dynasty":
+      return "house";
+    case "religion":
+      return "faith";
+    case "landmark": {
+      const l = world.society.history.landmarks[ref.id];
+      return l === undefined ? "landmark" : LANDMARK_TITLE[l.kind].toLowerCase();
+    }
+    case "epidemic":
+      return world.society.history.epidemics[ref.id]?.kind === "great" ? "plague" : "sickness";
     default:
       return ref.kind;
   }
 }
 
+/**
+ * What a character is in `year`, as a kind: a reigning ruler by title ("king", "empress"), one who
+ * reigned before or will later "ruler", anyone else "person".
+ */
+function rulerWordAt(world: World, character: number, year: number): SearchKind {
+  const h = world.society.history;
+  const reigns = reignsOf(h, character);
+  if (reigns.length === 0) return "person";
+  const now = reigns.find((r) => r.start <= year && (r.end < 0 || r.end >= year));
+  if (now === undefined) return "ruler";
+  const [male, female] = TITLES[governmentAt(h, now.realm, year)] ?? TITLES[0]!;
+  return h.characters[character]?.sex === "female" ? female : male;
+}
+
+/** The number of events of an entity with a row in the index (0 for any other). */
+function eventCount(index: WorldIndex, ref: EntityRef): number {
+  const rows: Partial<Record<EntityRef["kind"], { start: Int32Array }>> = {
+    realm: index.byRealm,
+    settlement: index.bySettlement,
+    province: index.byProvince,
+    people: index.byPeople,
+    war: index.byWar,
+    character: index.byCharacter,
+    dynasty: index.byDynasty,
+    religion: index.byReligion,
+    landmark: index.byLandmark,
+    route: index.byRoute,
+    epidemic: index.byEpidemic,
+    innovation: index.byInnovation,
+  };
+  const row = rows[ref.kind];
+  if (row === undefined || ref.id < 0 || ref.id + 1 >= row.start.length) return 0;
+  return row.start[ref.id + 1]! - row.start[ref.id]!;
+}
+
+/** The kinds whose things rank, within a match class, by their events (most first). */
+const BY_EVENTS: ReadonlySet<EntityRef["kind"]> = new Set([
+  "character",
+  "dynasty",
+  "religion",
+  "landmark",
+  "route",
+  "epidemic",
+  "innovation",
+]);
+
 /** The kind of an entity in the year of `state`, with its years when it is not standing then. */
 function kindLabelOf(world: World, index: WorldIndex, c: Candidate, state: YearState): string {
   const kind = baseKindOf(world, index, c, state);
-  if (c.phase === 2) return `${kind}, from Year ${c.from}`;
-  if (c.phase === 1) return `${kind}, until Year ${c.until}`;
-  return kind;
+  const aka = c.aka === "" ? "" : `, ${c.aka}`;
+  if (c.phase === 2) return `${kind}, from Year ${c.from}${aka}`;
+  if (c.phase === 1) return `${kind}, until Year ${c.until}${aka}`;
+  return `${kind}${aka}`;
 }
 
 /**
@@ -262,6 +451,38 @@ function byRank(a: Candidate, b: Candidate): number {
   );
 }
 
+/** The kinds whose names exist from their own founding, not from when a people coined them. */
+const FOUNDED_NAMES: ReadonlySet<EntityRef["kind"]> = new Set([
+  "people",
+  "language",
+  "settlement",
+  "realm",
+  "dynasty",
+  "religion",
+  "landmark",
+]);
+
+/** "aldric ii" as the name "aldric" and the regnal number 2, else null. */
+function regnalQuery(q: string): { name: string; number: number } | null {
+  const m = /^(.*\S)\s+([ivxlc]+)$/.exec(q);
+  if (m === null) return null;
+  const values: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
+  let n = 0;
+  const letters = m[2]!;
+  for (let i = 0; i < letters.length; i++) {
+    const v = values[letters[i]!]!;
+    const next = values[letters[i + 1] ?? ""] ?? 0;
+    n += v < next ? -v : v;
+  }
+  return n > 0 ? { name: m[1]!, number: n } : null;
+}
+
+/** A hit's text: its name in the viewed year, and for a shared place name which place it is. */
+function hitText(world: World, ref: EntityRef, text: string, year: number): string {
+  const where = placeQualifier(world, ref, year);
+  return where === null ? text : `${text}, ${where}`;
+}
+
 /** The names that hold the folded query `q`, as candidates (unsorted). */
 function nameCandidates(
   index: WorldIndex,
@@ -271,7 +492,29 @@ function nameCandidates(
   stateNow: () => YearState,
 ): Candidate[] {
   const names = index.names;
+  const h = world.society.history;
   const candidates: Candidate[] = [];
+  const push = (ref: EntityRef, at: number, text: string, aka = "", shown?: () => string): void => {
+    const life = lifeOf(world, ref, year);
+    const phase = life.phase;
+    candidates.push({
+      ref,
+      match: at === 0 ? 0 : 1,
+      phase: phase === "unborn" ? 2 : phase === "ended" ? 1 : 0,
+      group: groupOf(ref.kind),
+      size:
+        ref.kind === "settlement" && phase === "alive"
+          ? (stateNow().settlementPopulation[ref.id] ?? 0)
+          : BY_EVENTS.has(ref.kind)
+            ? eventCount(index, ref)
+            : 0,
+      text,
+      from: life.phase === "unborn" ? life.from : -1,
+      until: life.phase === "ended" ? life.at : -1,
+      aka,
+      shown,
+    });
+  };
   for (let i = 0; i < names.folded.length; i++) {
     const holder = names.id[i]!;
     if (holder < 0) continue;
@@ -281,32 +524,43 @@ function nameCandidates(
     if (kind === undefined) continue;
     const ref: EntityRef = { kind, id: holder };
     let text: string;
+    let aka = "";
     if (kind === "province") {
       const named = provinceNameAt(world, holder, year);
       if (named === null) continue;
       text = named;
     } else {
       // A feature is named when a people names it: not before the record's `coinedYear`.
-      if (kind !== "people" && kind !== "language" && kind !== "settlement" && kind !== "realm") {
-        if (names.coined[i]! > year) continue;
-      }
+      if (!FOUNDED_NAMES.has(kind) && names.coined[i]! > year) continue;
       text = displayName(world, ref, year);
+      // A settlement found by a name it does not bear in the viewed year says which it was.
+      if (kind === "settlement" && settlementNameAt(h, holder, year) !== i) {
+        const taken = h.settlements[holder]?.names.find((n) => n.nameId === i);
+        if (taken !== undefined) {
+          aka = `${taken.year <= year ? "formerly" : "later"} ${names.text[i]!}`;
+        }
+      }
     }
-    const life = lifeOf(world, ref, year);
-    const phase = life.phase;
-    candidates.push({
-      ref,
-      match: at === 0 ? 0 : 1,
-      phase: phase === "unborn" ? 2 : phase === "ended" ? 1 : 0,
-      group: groupOf(kind),
-      size:
-        kind === "settlement" && phase === "alive"
-          ? (stateNow().settlementPopulation[holder] ?? 0)
-          : 0,
-      text,
-      from: life.phase === "unborn" ? life.from : -1,
-      until: life.phase === "ended" ? life.at : -1,
-    });
+    push(ref, at, text, aka);
+  }
+  // Characters by given name (and regnal number), houses by their seat, innovations by phrase.
+  const others = index.others;
+  const regnal = regnalQuery(q);
+  for (let i = 0; i < others.folded.length; i++) {
+    const kind = INDEX_KINDS[others.kind[i]!];
+    if (kind === undefined) continue;
+    // "Aldric ii" is a ruler's name and number; any other entry still matches the plain text, so a
+    // name whose last word happens to be made of the letters i, v, x, l and c is found too.
+    const numbered =
+      regnal !== null &&
+      kind === "character" &&
+      others.regnal[i] === regnal.number &&
+      others.folded[i] === regnal.name;
+    const at = numbered ? 0 : others.folded[i]!.indexOf(q);
+    if (at < 0) continue;
+    const ref: EntityRef = { kind, id: others.id[i]! };
+    // Ranked by the text matched; the full name is built for the hits shown only.
+    push(ref, at, others.folded[i]!, "", () => displayName(world, ref, year));
   }
   return candidates;
 }
@@ -324,35 +578,62 @@ function riverKm(world: World, cells: Int32Array): number {
 }
 
 /**
- * The wars begun by the year of `state`, those going on first and then those that have ended,
- * each with its number of events as its size: a war has no name, so "war" lists them all.
+ * The wars, routes and epidemics (as `kinds` asks) begun by the year of `state`, those that last
+ * first and then those that have ended, each with its number of events as its size (an epidemic
+ * its dead): none has a name, so a kind word lists them all and a text is looked for in their
+ * titles.
  */
-function warCandidates(world: World, index: WorldIndex, state: YearState): Candidate[] {
+function titledCandidates(
+  world: World,
+  index: WorldIndex,
+  kinds: ReadonlySet<string>,
+  state: YearState,
+): Candidate[] {
+  const h = world.society.history;
   const out: Candidate[] = [];
-  for (const war of world.society.history.wars) {
-    if (war.started > state.year) continue;
-    const ended = war.ended >= 0 && war.ended <= state.year;
-    const ref: EntityRef = { kind: "war", id: war.id };
+  const add = (ref: EntityRef, from: number, end: number, size: number): void => {
+    if (from > state.year) return;
+    const ended = end >= 0 && end <= state.year;
     out.push({
       ref,
       match: 2,
       phase: ended ? 1 : 0,
-      group: groupOf("war"),
-      size: index.byWar.start[war.id + 1]! - index.byWar.start[war.id]!,
+      group: groupOf(ref.kind),
+      size,
       text: titleOf(world, ref, state.year),
       from: -1,
-      until: ended ? war.ended : -1,
+      until: ended ? end : -1,
+      aka: "",
     });
+  };
+  if (kinds.has("war")) {
+    for (const w of h.wars) {
+      const ref: EntityRef = { kind: "war", id: w.id };
+      add(ref, w.started, w.ended, eventCount(index, ref));
+    }
+  }
+  if (kinds.has("route")) {
+    for (const r of h.routes) {
+      const ref: EntityRef = { kind: "route", id: r.id };
+      add(ref, r.opened, r.closed, eventCount(index, ref));
+    }
+  }
+  for (const e of h.epidemics) {
+    if (!kinds.has(e.kind === "great" ? "plague" : "sickness")) continue;
+    add({ kind: "epidemic", id: e.id }, e.began, e.ended, e.deaths);
   }
   return out;
 }
 
 /**
  * What a kind word lists in the year of `state`: the realms, settlements and peoples that stand
- * then, the languages spoken by then, the provinces and features named by then, and the wars begun
- * by then. Each comes with its size, by which the list is ordered: land held for a realm, people
- * for a settlement, a people or a language (its speakers), area for a province, a landmass, a sea
- * or a lake, length for a river, events for a war.
+ * then, the languages spoken by then, the provinces and features named by then, the wars, routes
+ * and epidemics begun by then, the rulers reigning then, the houses and faiths that last then, the
+ * landmarks standing (or being built, or damaged) then and the innovations known by then. Each
+ * comes with its size, by which the list is ordered: land held for a realm, people for a
+ * settlement, a people or a language (its speakers), area for a province, a landmass, a sea or a
+ * lake, length for a river, cells for a mountain range, the dead for an epidemic, provinces held
+ * for a faith, events for the rest.
  */
 function listKinds(
   world: World,
@@ -377,6 +658,7 @@ function listKinds(
       text,
       from: -1,
       until: -1,
+      aka: "",
     });
   };
   const named = (nameId: number | undefined): boolean => {
@@ -467,7 +749,62 @@ function listKinds(
       add(ref, riverKm(world, r.cells), displayName(world, ref, year));
     }
   }
-  if (wants("war")) out.push(...warCandidates(world, index, state));
+  if (wants("war") || wants("route") || wants("epidemic")) {
+    out.push(...titledCandidates(world, index, want, state));
+  }
+  if (wants("range")) {
+    const ranges = s.features.range;
+    const cells = findRanges(world).start;
+    for (let r = 0; r < ranges.length; r++) {
+      if (!named(ranges[r])) continue;
+      const ref: EntityRef = { kind: "range", id: r };
+      add(ref, cells[r + 1]! - cells[r]!, displayName(world, ref, year));
+    }
+  }
+  if (wants("character")) {
+    // The rulers reigning in the year, by title.
+    const seen = new Set<number>();
+    for (const r of h.reigns) {
+      if (r.start > year || (r.end >= 0 && r.end < year) || seen.has(r.ruler)) continue;
+      seen.add(r.ruler);
+      if (!want.has(rulerWordAt(world, r.ruler, year))) continue;
+      const ref: EntityRef = { kind: "character", id: r.ruler };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
+    }
+  }
+  if (wants("dynasty")) {
+    for (const d of h.dynasties) {
+      if (d.founded > year || (d.extinct >= 0 && d.extinct <= year)) continue;
+      const ref: EntityRef = { kind: "dynasty", id: d.id };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
+    }
+  }
+  if (wants("religion")) {
+    // Ordered by the provinces that hold each faith in the year.
+    const held = new Float64Array(h.religions.length);
+    for (const f of state.provinceReligion) if (f >= 0) held[f]!++;
+    for (const r of h.religions) {
+      if (r.founded > year || (r.ended >= 0 && r.ended <= year)) continue;
+      const ref: EntityRef = { kind: "religion", id: r.id };
+      add(ref, held[r.id]!, displayName(world, ref, year));
+    }
+  }
+  if (wants("landmark")) {
+    for (const l of h.landmarks) {
+      const at = state.landmarkState[l.id] ?? LANDMARK_STATE.none;
+      if (at < LANDMARK_STATE.building || at > LANDMARK_STATE.damaged) continue;
+      if (!want.has(LANDMARK_TITLE[l.kind].toLowerCase())) continue;
+      const ref: EntityRef = { kind: "landmark", id: l.id };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
+    }
+  }
+  if (wants("innovation")) {
+    h.innovations.forEach((x, i) => {
+      if (x.year < 0 || x.year > year) return;
+      const ref: EntityRef = { kind: "innovation", id: i };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
+    });
+  }
   return out;
 }
 
@@ -515,16 +852,15 @@ export function search(
     candidates = nameCandidates(index, world, text, year, stateNow).filter((c) =>
       want.has(baseKindOf(world, index, c, stateNow())),
     );
-    if (want.has("war")) {
-      for (const c of warCandidates(world, index, stateNow())) {
-        if (foldName(c.text).includes(text)) candidates.push({ ...c, match: 1 });
-      }
+    for (const c of titledCandidates(world, index, want, stateNow())) {
+      if (foldName(c.text).includes(text)) candidates.push({ ...c, match: 1 });
     }
   }
   candidates.sort(byRank);
   return candidates.slice(0, limit).map((c) => ({
     ref: c.ref,
-    text: c.text,
+    // Only the hits shown are told apart from the places that share their name.
+    text: hitText(world, c.ref, c.shown?.() ?? c.text, year),
     kindLabel: kindLabelOf(world, index, c, stateNow()),
   }));
 }

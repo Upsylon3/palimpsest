@@ -113,6 +113,14 @@ describe("buildWorldIndex names", () => {
           return s.features.lake[id];
         case "river":
           return s.features.river[id];
+        case "range":
+          return s.features.range[id];
+        case "dynasty":
+          return h.dynasties[id]?.nameId;
+        case "religion":
+          return h.religions[id]?.nameId;
+        case "landmark":
+          return h.landmarks[id]?.nameId;
         default:
           return undefined;
       }
@@ -142,13 +150,32 @@ describe("buildWorldIndex names", () => {
     }
   });
 
-  it("gives every name a kind that is in the table, but a given, dynasty, religion, landmark or range name, which names no entity yet", () => {
-    const pageless = new Set(["given", "dynasty", "religion", "landmark", "range"]);
+  it("gives every name a kind that is in the table, but a given name, which many characters share", () => {
     index.names.kind.forEach((k, i) => {
       const kind = world.society.names[i]!.kind;
-      const none = pageless.has(kind);
-      expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(none);
+      expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(kind === "given");
     });
+  });
+
+  it("index has events by character", () => {
+    const h = world.society.history;
+    expect(index.byCharacter.start.length).toBe(h.characters.length + 1);
+    const ruler = h.reigns[0]!.ruler;
+    const byBrute = h.events
+      .filter(
+        (e) =>
+          e.actor === ruler || e.subjects.some((x) => x.kind === "character" && x.id === ruler),
+      )
+      .map((e) => e.id);
+    expect(byBrute.length).toBeGreaterThan(0);
+    expect(row(index.byCharacter, ruler)).toEqual(byBrute);
+    // Every character is found by its given name.
+    const at = index.others.id.findIndex(
+      (id, i) => id === ruler && INDEX_KINDS[index.others.kind[i]!] === "character",
+    );
+    expect(index.others.folded[at]).toBe(
+      foldName(world.society.names[h.characters[ruler]!.nameId]!.text),
+    );
   });
 
   it("takes a name record's kind from the table: a sea is a water, and any other kind throws", () => {

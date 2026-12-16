@@ -82,6 +82,9 @@ const SLIDES: readonly { dx: number; dy: number }[] = (() => {
   return out.sort((p, q) => cost(p) - cost(q) || Math.abs(p.dy) - Math.abs(q.dy) || p.dx - q.dx);
 })();
 
+/** Each smaller size a hidden name tries where it stands, as a share of the one before (see `visibleLabels`). */
+export const SHRINK = 0.85;
+
 /** The offsets, in lines, a name moved to a spot tries: at the spot, then a little above or below. */
 const MOVES: readonly number[] = [0, 0.5, -0.5, 1, -1];
 
@@ -151,7 +154,10 @@ const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
  *    `SLIDE_LINES` lines up or down;
  * 2. to move to one of the other places of its realm or landmass (`LabelCandidate.spots`), the
  *    nearest first, set in each of its wordings in turn and, where the place is narrower, shrunk
- *    as far as the kind's smallest size (`NAME_FLOOR`) allows.
+ *    as far as the kind's smallest size (`NAME_FLOOR`) allows;
+ * 3. to stay where it is set smaller: each wording in turn, `SHRINK` times smaller at each step
+ *    down to `NAME_FLOOR`, where it stands and at every slide (a realm crowded by its neighbours
+ *    next to a control).
  *
  * A slide is tried in the wording the name was placed in, then in each shorter wording after it
  * (R82's order), before the name moves. A new place must clear every exclusion and every label
@@ -240,6 +246,33 @@ export function visibleLabels(
     }
     return null;
   };
+  // Label `i` set smaller where it stands, clear of everything a slide keeps clear of.
+  const shrunk = (i: number): DrawnLabel | null => {
+    const p = placed[i]!;
+    const g = geos[i]!;
+    const f = Math.min(1, camera.scale / p.scale);
+    const floor = NAME_FLOOR[p.kind] ?? 0;
+    for (const o of p.options) {
+      for (let k = SHRINK; o.size * f * k >= floor - 1e-9; k *= SHRINK) {
+        const geo = boxOf(g.sx, g.sy, o.size * f * k, o.width * f * k, o.lines.length, p.angle);
+        for (const s of [{ dx: 0, dy: 0 }, ...SLIDES]) {
+          const dx = s.dx * geo.width;
+          const dy = s.dy * geo.line;
+          if (free(i, geo, dx, dy, false)) {
+            return {
+              label: p,
+              sx: geo.sx + dx,
+              sy: geo.sy + dy,
+              size: geo.size,
+              width: geo.width,
+              lines: o.lines,
+            };
+          }
+        }
+      }
+    }
+    return null;
+  };
   for (let i = 0; i < placed.length; i++) {
     const p = placed[i]!;
     const g = geos[i]!;
@@ -279,7 +312,7 @@ export function visibleLabels(
       }
     }
     if (shown === null && slides(p.kind)) {
-      shown = relocated(i);
+      shown = relocated(i) ?? shrunk(i);
       if (shown !== null) {
         covered.push(
           around(

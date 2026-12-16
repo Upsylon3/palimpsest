@@ -1,4 +1,10 @@
-import { displayName, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import {
+  displayName,
+  findRanges,
+  type EntityRef,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import { STAR_RADIUS, STAR_UP, SYMBOL_RADIUS, chooseSymbols } from "../overlay/symbols.js";
 import { baseScale } from "../tiles.js";
@@ -13,6 +19,7 @@ export type LabelKind =
   | "city"
   | "river"
   | "lake"
+  | "range"
   | "town"
   | "province"
   | "village";
@@ -87,6 +94,7 @@ export const LABEL_STYLE: Record<LabelKind, LabelStyle> = {
   city: { italic: false, bold: false, spacing: 0, colour: INK },
   river: { italic: true, bold: false, spacing: 0.04, colour: WATER_INK },
   lake: { italic: true, bold: false, spacing: 0.04, colour: WATER_INK },
+  range: { italic: false, bold: false, spacing: 0.42, colour: INK_SOFT },
   town: { italic: false, bold: false, spacing: 0, colour: INK },
   province: { italic: false, bold: false, spacing: 0.16, colour: INK_SOFT },
   village: { italic: false, bold: false, spacing: 0, colour: INK_SOFT },
@@ -101,6 +109,7 @@ const TIER: Record<LabelKind, number> = {
   city: 60,
   river: 50,
   lake: 40,
+  range: 40,
   town: 30,
   province: 20,
   village: 10,
@@ -110,6 +119,7 @@ const TIER: Record<LabelKind, number> = {
 export const RIVER_LABEL_LEVEL = 2;
 export const PROVINCE_LABEL_LEVEL = 3;
 export const LAKE_LABEL_LEVEL = 1;
+export const RANGE_LABEL_LEVEL = 1;
 export const CITY_LEVEL = 1;
 export const TOWN_LABEL_LEVEL = 2;
 export const VILLAGE_LABEL_LEVEL = 4;
@@ -122,6 +132,10 @@ export const SYMBOL_AIR = 3;
 const REALM_FILL = 0.9;
 const REALM_MIN_SIZE = 10.5;
 const REALM_MAX_SIZE = 28;
+/** The smallest a realm's bare name is set at, as a last resort, where no wording fits at 10.5 px. */
+export const REALM_TIGHT_SIZE = 9;
+/** Each smaller wording of a continent's name is this share of the one before, down to its floor. */
+const LAND_STEP = 0.8;
 /** A continent's name is set between these sizes, within the room it has. */
 const LAND_MIN_SIZE = 12;
 const LAND_MAX_SIZE = 24;
@@ -158,6 +172,79 @@ function spotsOf(sites: Sites, g: number, x: number, y: number): Spot[] {
   return out.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y));
 }
 
+/** Where a mountain range's name goes: along its principal axis, km and radians. */
+export interface RangeAxis {
+  x: number;
+  y: number;
+  angle: number;
+  /** km: how far the range reaches along the axis. */
+  length: number;
+}
+
+const axisCache = new WeakMap<object, RangeAxis[]>();
+
+/**
+ * Each mountain range's axis, once per world: the line through the middle of its cells along
+ * which they spread the most (the principal axis of their positions), with the name's centre at
+ * the range cell nearest their mean, so it sits on the mountains even where the range bends. The
+ * angle is turned to within (-PI/2, PI/2], so the name never reads upside down.
+ */
+export function rangeAxes(world: Pick<World, "geography" | "settings">): RangeAxis[] {
+  const g = world.geography;
+  const cached = axisCache.get(g);
+  if (cached !== undefined) return cached;
+  const { start, cells } = findRanges(world);
+  const mx = g.mesh.x;
+  const my = g.mesh.y;
+  const out: RangeAxis[] = [];
+  for (let r = 0; r + 1 < start.length; r++) {
+    const a = start[r]!;
+    const b = start[r + 1]!;
+    let sx = 0;
+    let sy = 0;
+    for (let i = a; i < b; i++) {
+      sx += mx[cells[i]!]!;
+      sy += my[cells[i]!]!;
+    }
+    const n = b - a;
+    const cx = sx / n;
+    const cy = sy / n;
+    let xx = 0;
+    let yy = 0;
+    let xy = 0;
+    for (let i = a; i < b; i++) {
+      const dx = mx[cells[i]!]! - cx;
+      const dy = my[cells[i]!]! - cy;
+      xx += dx * dx;
+      yy += dy * dy;
+      xy += dx * dy;
+    }
+    let angle = 0.5 * Math.atan2(2 * xy, xx - yy);
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    else if (angle <= -Math.PI / 2) angle += Math.PI;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    let lo = Infinity;
+    let hi = -Infinity;
+    let best = cells[a]!;
+    let bestD = Infinity;
+    for (let i = a; i < b; i++) {
+      const c = cells[i]!;
+      const t = (mx[c]! - cx) * ux + (my[c]! - cy) * uy;
+      lo = Math.min(lo, t);
+      hi = Math.max(hi, t);
+      const d = Math.hypot(mx[c]! - cx, my[c]! - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    out.push({ x: mx[best]!, y: my[best]!, angle, length: hi - lo });
+  }
+  axisCache.set(g, out);
+  return out;
+}
+
 /**
  * The ways to write a realm's name, as lines: the full name, the name without its government
  * form ("THATSJEMXO" for "KINGDOM OF THATSJEMXO" or "THATSJEMXO EMPIRE"), then the full name
@@ -177,7 +264,7 @@ export function realmWordings(full: string, bare: string | undefined): string[][
 /**
  * The names to put on the map at tile `level` in the world as `state` has it, most of them with
  * a place of their own. Realms are named by their government in the year, at the cell farthest
- * from the realm's edge; continents, seas, lakes, rivers and provinces only once they have a name
+ * from the realm's edge; continents, seas, lakes, ranges, rivers and provinces only once they have a name
  * (it is coined when a people first settles near them), and settlements only while they stand.
  * A settlement whose symbol is thinned away at the level has no label, except a realm's seat;
  * every symbol that is drawn is also listed, with empty text, so a label keeps clear of it.
@@ -232,6 +319,17 @@ export function labelCandidates(
       text,
       society.names[world.society.history.realms[r]!.nameId]?.text,
     ).map(wording);
+    // A long name in a narrow realm: last, the bare name smaller than the other wordings, down
+    // to REALM_TIGHT_SIZE, so that it still fits the room the realm has.
+    const bare = wordings[Math.min(1, wordings.length - 1)]!.lines;
+    const perPx = Math.max(...bare.map((l) => measure(l, 1, LABEL_STYLE.realm)));
+    const tight = Math.max(
+      REALM_TIGHT_SIZE,
+      Math.floor(((REALM_FILL * chord * pxPerKm) / perPx) * 2) / 2,
+    );
+    if (tight < REALM_MIN_SIZE) {
+      wordings.push({ lines: bare, size: tight, extent: roomFor(chord, radius, tight, pxPerKm) });
+    }
     const first = wordings[0]!;
     out.push({
       kind: "realm",
@@ -259,17 +357,29 @@ export function labelCandidates(
     const natural = clamp(10 + Math.sqrt(l.areaKm2) / 50, LAND_MIN_SIZE, LAND_MAX_SIZE);
     const fits =
       (REALM_FILL * s.landmass.chord[id]! * pxPerKm) / measure(text, 1, LABEL_STYLE.continent);
+    const size = Math.round(clamp(Math.min(natural, fits), LAND_MIN_SIZE, LAND_MAX_SIZE) * 2) / 2;
+    // Smaller and smaller, down to the floor, so a big landmass's name finds room between the
+    // realms' names that are placed before it.
+    const extent = s.landmass.chord[id]!;
+    const wordings: Wording[] = [{ lines: [text], size, extent }];
+    for (let k = size * LAND_STEP; k >= LAND_MIN_SIZE - 0.25; k *= LAND_STEP) {
+      wordings.push({ lines: [text], size: Math.round(k * 2) / 2, extent });
+    }
+    if (wordings[wordings.length - 1]!.size > LAND_MIN_SIZE) {
+      wordings.push({ lines: [text], size: LAND_MIN_SIZE, extent });
+    }
     out.push({
       kind: "continent",
       text,
       x: s.landmass.chordX[id]!,
       y: s.landmass.chordY[id]!,
       angle: 0,
-      size: Math.round(clamp(Math.min(natural, fits), LAND_MIN_SIZE, LAND_MAX_SIZE) * 2) / 2,
+      size,
       priority: TIER.continent + tie(l.areaKm2, 200_000),
       ref: { kind: "landmass", id },
       anchorRadius: 0,
-      extent: s.landmass.chord[id]!,
+      extent,
+      wordings,
       spots: spotsOf(s.landmass, id, s.landmass.chordX[id]!, s.landmass.chordY[id]!),
     });
   });
@@ -313,6 +423,27 @@ export function labelCandidates(
         priority: TIER.lake + tie(lake.cells.length, 20),
         ref: { kind: "lake", id },
         anchorRadius: 0,
+      });
+    });
+  }
+
+  // Mountain ranges, once named: in spaced capitals along their axis, as important as lakes.
+  if (level >= RANGE_LABEL_LEVEL) {
+    const axes = rangeAxes(world);
+    society.features.range.forEach((nameId, id) => {
+      const axis = axes[id];
+      if (axis === undefined || !named(nameId)) return;
+      out.push({
+        kind: "range",
+        text: society.names[nameId]!.text.toUpperCase(),
+        x: axis.x,
+        y: axis.y,
+        angle: axis.angle,
+        size: 11,
+        priority: TIER.range + tie(axis.length, 300),
+        ref: { kind: "range", id },
+        anchorRadius: 0,
+        extent: axis.length,
       });
     });
   }

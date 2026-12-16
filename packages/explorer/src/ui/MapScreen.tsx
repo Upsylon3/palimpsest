@@ -23,15 +23,18 @@ import type { AtlasScene } from "../map/atlas/scene.js";
 import { screenToWorld, worldToScreen, type Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import {
   countTintPixels,
+  pixelsAdded,
   drawnSettlementsOf,
   fitTiles,
   largestLandmass,
   realmLandShares,
+  realmUnderControls,
   symbolInkAt,
   timeTile,
   atlasTileDigest,
@@ -51,7 +54,14 @@ import {
   type PageHistory,
 } from "./pages/page-history.js";
 import { Timeline } from "./Timeline.js";
-import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
+import {
+  HOVER_ROWS_MAX,
+  cellFigures,
+  hoverRows,
+  landmarkNear,
+  scaleBar,
+  settlementNear,
+} from "./map-info.js";
 import { encodeView, pageExists, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 
@@ -241,9 +251,12 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       const dpr = window.devicePixelRatio || 1;
       const level = tileLevel(at, dpr, size);
       const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y, dpr);
+      const landmark =
+        settlement >= 0 ? -1 : landmarkNear(world, latest.current.state, level, at, x, y, dpr);
       const cell = mesh.cellAt(x, y);
       let ref: EntityRef | null = null;
       if (settlement >= 0) ref = { kind: "settlement", id: settlement };
+      else if (landmark >= 0) ref = { kind: "landmark", id: landmark };
       else if (cell >= 0) {
         const province = world.provinces.provinceOf[cell] ?? -1;
         const lake = world.geography.hydrology.lakeOf[cell] ?? -1;
@@ -325,7 +338,19 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
         });
         return names;
       },
-      realmShares: () => realmLandShares(world, latest.current.state),
+      realmShares: () => {
+        const camera = cameraNow.current;
+        const box = document.querySelector(".map-canvas");
+        const vp = { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr: 1 };
+        const state = latest.current.state;
+        return realmLandShares(world, state).map((r) => ({
+          ...r,
+          covered:
+            camera === null
+              ? 0
+              : realmUnderControls(world, state, r.id, camera, vp, labelExclusions()),
+        }));
+      },
       largestLandmass: () => largestLandmass(world),
       timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
       timeAtlasTile: (z, tx, ty) =>
@@ -347,6 +372,17 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       tintPixels: () => {
         const draw = latest.current.drawOverlay;
         return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
+      },
+      routePixels: () => {
+        const shown = latest.current.state;
+        const closed: YearState = {
+          ...shown,
+          routeActive: new Uint8Array(shown.routeActive.length),
+        };
+        const dpr = window.devicePixelRatio || 1;
+        const drawClosed = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
+          renderOverlayTile(ctx, overlay, world, closed, key, dpr);
+        return pixelsAdded(latest.current.drawOverlay, drawClosed, size, ROUTE_LEVEL);
       },
       drawnSettlements: () =>
         drawnSettlementsOf(cameraNow.current, size, world, overlay, latest.current.state),
@@ -462,11 +498,11 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // Both are re-read when the pointer moves, the camera moves under it or the year changes, and
   // the state only changes when one of them does.
   const pointerKm = useRef<{ x: number; y: number } | null>(null);
-  const [hover, setHover] = useState({ cell: -1, settlement: -1 });
+  const [hover, setHover] = useState({ cell: -1, settlement: -1, landmark: -1 });
   const readHover = useCallback(() => {
     const p = pointerKm.current;
     const at = scaleNow.current;
-    const next = { cell: -1, settlement: -1 };
+    const next = { cell: -1, settlement: -1, landmark: -1 };
     if (p !== null) {
       next.cell = mesh.cellAt(p.x, p.y);
       if (at !== null) {
@@ -482,9 +518,14 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           p.y,
           dpr,
         );
+        next.landmark = landmarkNear(world, latest.current.state, level, at, p.x, p.y, dpr);
       }
     }
-    setHover((was) => (was.cell === next.cell && was.settlement === next.settlement ? was : next));
+    setHover((was) =>
+      was.cell === next.cell && was.settlement === next.settlement && was.landmark === next.landmark
+        ? was
+        : next,
+    );
   }, [mesh, world, overlay, size]);
   const onHover = useCallback(
     (x: number, y: number) => {
@@ -501,7 +542,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const rows =
     figures === null
       ? []
-      : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement)];
+      : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement, hover.landmark)];
 
   return (
     <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>

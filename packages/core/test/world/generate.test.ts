@@ -13,6 +13,7 @@ const GOLDEN: Record<string, string> = {
   "0.1.0": "48b6edc9efcd3b463bb3c7a3fe11b19e",
   "0.2.0": "a1db6203c05d10aae94f5459376d6c5d",
   "0.3.0-dev": "ce6f1b8212d203ee7127d5230918b121",
+  "0.3.0": "487e71d96ac8ea62ec2430a4a541efda",
 };
 
 /**
@@ -22,6 +23,7 @@ const GOLDEN: Record<string, string> = {
 const GOLDEN_STANDARD: Record<string, string> = {
   "0.2.0": "59a48f0206d7f6ece56787b5ba212dce",
   "0.3.0-dev": "d9fd9207ad5f4998ed2b0a979dabc551",
+  "0.3.0": "0c036cc296831e720589e0b5037f3c83",
 };
 
 const seeds = (prefix: string, count: number): string[] =>

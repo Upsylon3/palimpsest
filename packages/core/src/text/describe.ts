@@ -9,9 +9,10 @@ import {
   type HistoryEvent,
   type Route,
   type RouteMode,
+  type War,
 } from "../history/types";
 import type { World } from "../world/types";
-import { formPhrase } from "./entity";
+import { displayName, formPhrase, rulerName } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
 import { LAW_WORDS, Linker, joinList, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
@@ -64,14 +65,23 @@ class Writer extends Linker {
     return this.person(s?.kind === "character" ? s.id : -1, fallback);
   }
   /**
+   * The event's `i`th subject, a ruler of the event's realm, by the name and regnal number of
+   * their reign on it at the event: "Aldric II".
+   */
+  ruler(i: number): string {
+    const s = this.e.subjects[i];
+    if (s?.kind !== "character" || this.e.realms[0] === undefined) return this.subject(i);
+    return rulerName(this.world, s.id, this.e.realms[0], this.e.year);
+  }
+  /**
    * The heir of a succession (subject 0) with the tie to the late ruler (subject 1) when they are
-   * close kin: "his son Nel", "her nephew Ac"; else just the name.
+   * close kin: "his son Nel II", "her nephew Ac"; else just the name.
    */
   heir(): string {
     const chars = this.world.society.history.characters;
     const heir = chars[this.e.subjects[0]?.id ?? -1];
     const late = chars[this.e.subjects[1]?.id ?? -1];
-    const name = this.subject(0);
+    const name = this.ruler(0);
     if (heir === undefined || late === undefined) return name;
     const tie = kinTie(chars, heir, late);
     return tie === null ? name : `${late.sex === "male" ? "his" : "her"} ${tie} ${name}`;
@@ -145,6 +155,24 @@ class Writer extends Linker {
       years && war !== undefined && war.ended >= 0 ? ` (${war.started}-${war.ended})` : "";
     return [{ ref: { kind: "war", id }, text: `the war${span}` }];
   }
+  /**
+   * A link to the war named by what it was fought for (`warGoalName`), for where its realms were
+   * just named: "the war for Dweled".
+   */
+  warFor(i: number): SentencePart[] {
+    const id = this.e.wars[i];
+    const war = id === undefined || id < 0 ? undefined : this.world.society.history.wars[id];
+    if (war === undefined) return ["the war"];
+    return [{ ref: { kind: "war", id: war.id }, text: warGoalName(this.world, war, this.e.year) }];
+  }
+  /**
+   * The provinces a war is declared over, its place first: all of them up to three, else "the
+   * borderlands of" its place, so a goal never reads as a list of a realm's lands.
+   */
+  goal(): SentencePart[] {
+    const ids = new Set(this.e.provinces.filter((p) => p >= 0));
+    return ids.size <= GOAL_NAMES ? this.provinces() : parts("the borderlands of ", this.place());
+  }
   /** Where a war was fought: "among the X" for one people, "between the X and the Y" for two. */
   amongPeoples(): SentencePart[] {
     const ids = [...new Set(this.e.peoples.filter((p) => p >= 0))];
@@ -211,6 +239,23 @@ function roleOf(e: HistoryEvent): string | undefined {
 function becoming(e: HistoryEvent): string {
   const form = formTaken(e);
   return form === undefined ? " changed its government" : ` became ${formPhrase(form)}`;
+}
+
+/** The most provinces a war's goal is named by; a wider goal is "the borderlands of" its place. */
+const GOAL_NAMES = 3;
+
+/**
+ * A war by what it was fought for: "the war for Dweled" (the first province of its goal, a claim,
+ * a conquest or a revolt), "the holy war for Dweled", "the war for the throne" (a claim by blood) or
+ * "the war of independence". With no goal on record, its full name.
+ */
+function warGoalName(world: World, war: War, year: number): string {
+  if (war.goalKind === "succession") return "the war for the throne";
+  if (war.goalKind === "independence") return "the war of independence";
+  const first = war.goal[0];
+  if (first === undefined) return displayName(world, { kind: "war", id: war.id }, year);
+  const place = displayName(world, { kind: "province", id: first }, year);
+  return `the ${war.goalKind === "holy-war" ? "holy war" : "war"} for ${place}`;
 }
 
 const OUTCOME: Record<string, string> = {
@@ -438,7 +483,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " went to war with ",
       w.realm(1),
       " over ",
-      w.provinces(),
+      w.goal(),
       ", and ",
       w.warShort(0),
       " began",
@@ -449,14 +494,14 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " declared war on ",
       w.realm(1),
       " over ",
-      w.provinces(),
+      w.goal(),
       ", opening ",
       w.warShort(0),
       w.amongPeoples(),
     ],
     (w) => [
       "Over ",
-      w.provinces(),
+      w.goal(),
       ", ",
       w.realm(0),
       " moved against ",
@@ -467,40 +512,40 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.amongPeoples(),
     ],
   ],
+  // Realms: the winner, then the loser; peoples: theirs.
   battle: [
     (w) => [
       w.realm(0),
-      w.ofPeople(0, ", a realm of "),
       " defeated ",
       w.realm(1),
-      w.ofPeople(1, ", a realm of "),
       " in battle at ",
       w.place(),
+      w.amongPeoples(),
       ", in ",
-      w.warShort(0),
+      w.warFor(0),
     ],
     (w) => [
       "Battle was joined at ",
       w.place(),
+      w.amongPeoples(),
       ", and ",
       w.realm(0),
-      w.ofPeople(0, ", a realm of "),
       " held the field against ",
       w.realm(1),
-      w.ofPeople(1, ", a realm of "),
       " in ",
-      w.warShort(0),
+      w.warFor(0),
     ],
     (w) => [
-      w.realm(0),
-      w.ofPeople(0, ", the realm of "),
-      " won at ",
+      "The armies of ",
+      w.peopleList(),
+      " met at ",
       w.place(),
-      " against ",
+      ", where ",
+      w.realm(0),
+      " prevailed over ",
       w.realm(1),
-      w.ofPeople(1, ", the realm of "),
       " in ",
-      w.warShort(0),
+      w.warFor(0),
     ],
   ],
   peace: [
@@ -561,7 +606,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " from ",
       w.realm(1),
       " in ",
-      w.warShort(0),
+      w.warFor(0),
       ", and ",
       w.peopleList(),
       " came under its rule",
@@ -575,7 +620,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " to ",
       w.realm(0),
       " in ",
-      w.warShort(0),
+      w.warFor(0),
     ],
     (w) => [
       w.realm(0),
@@ -584,7 +629,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " from ",
       w.realm(1),
       " in ",
-      w.warShort(0),
+      w.warFor(0),
       "; ",
       w.peopleList(),
       " there gained new rulers",
@@ -620,7 +665,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
           "In ",
           w.place(),
           ", ",
-          w.subject(1),
+          w.ruler(1),
           " died with no heir by law, and ",
           w.heir(),
           " was chosen to rule ",
@@ -633,7 +678,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
           "In ",
           w.place(),
           ", ",
-          w.subject(1),
+          w.ruler(1),
           " died and ",
           w.heir(),
           " was elected to rule ",
@@ -645,7 +690,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
         "In ",
         w.place(),
         ", ",
-        w.subject(1),
+        w.ruler(1),
         " died and ",
         w.heir(),
         " succeeded to ",
@@ -657,7 +702,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       if (noHeir(w.e)) {
         return [
           "When ",
-          w.subject(1),
+          w.ruler(1),
           " died in ",
           w.place(),
           " with no heir by law, ",
@@ -670,7 +715,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       if (electedByLaw(w.e)) {
         return [
           "On the death of ",
-          w.subject(1),
+          w.ruler(1),
           " in ",
           w.place(),
           ", the notables of ",
@@ -682,7 +727,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       }
       return [
         "On the death of ",
-        w.subject(1),
+        w.ruler(1),
         " in ",
         w.place(),
         ", ",
@@ -699,16 +744,16 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       "In ",
       w.place(),
       ", ",
-      w.subject(0),
+      w.ruler(0),
       " seized the throne of ",
       w.realm(0),
       " from ",
-      w.subject(1),
+      w.ruler(1),
     ],
     (w) => [
-      w.subject(0),
+      w.ruler(0),
       " overthrew ",
-      w.subject(1),
+      w.ruler(1),
       " in ",
       w.place(),
       " and took ",
@@ -1487,9 +1532,41 @@ function formerName(w: Writer): string {
 }
 
 /** An epidemic's toll: "about 120,000 people in 4 realms". */
+/** Shares of the known world's people an epidemic killed, in words, the largest first. */
+const SHARES: readonly (readonly [number, string])[] = [
+  [3 / 4, "three quarters"],
+  [2 / 3, "two thirds"],
+  [1 / 2, "half"],
+  [2 / 5, "two fifths"],
+  [1 / 3, "a third"],
+  [1 / 4, "a quarter"],
+  [1 / 5, "a fifth"],
+  [1 / 6, "a sixth"],
+  [1 / 8, "an eighth"],
+  [1 / 10, "a tenth"],
+  [1 / 20, "one in twenty"],
+];
+/** Below this share of the known world, a toll is told as a count of people. */
+const SHARE_FLOOR = 0.045;
+
+/**
+ * What an epidemic killed: the nearest share of the known world's people when it took at least
+ * `SHARE_FLOOR` of them ("about a third of the people of the known world"), else a rounded count
+ * and the realms it reached ("about 3,000 people in 2 realms").
+ */
 function tollOf(w: Writer): string {
   const e = w.world.society.history.epidemics[w.e.subjects[0]?.id ?? -1];
   if (e === undefined) return "many people";
+  const share = e.population > 0 ? e.deaths / e.population : 0;
+  if (share >= SHARE_FLOOR) {
+    let best = SHARES[0]!;
+    let off = Infinity;
+    for (const s of SHARES) {
+      const ratio = share > s[0] ? share / s[0] : s[0] / share;
+      if (ratio < off) [best, off] = [s, ratio];
+    }
+    return `about ${best[1]} of the people of the known world`;
+  }
   const where = e.realms.length > 0 ? ` in ${plural(e.realms.length, "realm", "realms")}` : "";
   return `about ${roughly(e.deaths)} people${where}`;
 }

@@ -1,5 +1,6 @@
 import {
   displayName,
+  findRanges,
   generateWorld,
   meshFromData,
   stateAt,
@@ -66,9 +67,6 @@ function candidate(over: Partial<LabelCandidate>): LabelCandidate {
     ...over,
   };
 }
-
-/** Task D4 (the map-label rework) turns the deferred realm-name checks back on. */
-const REALM_NAMES_DEFERRED = true;
 
 describe("labels on a standard world", () => {
   const levels = [0, 1, 2, 3, 4];
@@ -157,6 +155,9 @@ describe("labels on a standard world", () => {
             case "province":
               expect(coined(f.province[c.ref.id]!)).toBeLessThanOrEqual(year);
               break;
+            case "range":
+              expect(coined(f.range[c.ref.id]!)).toBeLessThanOrEqual(year);
+              break;
             case "realm":
               expect(state.realmAlive[c.ref.id]).toBe(1);
               break;
@@ -185,8 +186,6 @@ describe("labels on a standard world", () => {
       expect(c.priority).toBeGreaterThan(
         Math.max(...cands.filter((o) => o.kind !== "realm").map((o) => o.priority)) - 1e-9,
       );
-      // Placement inside the realm is part of the label rework (Task D4).
-      if (REALM_NAMES_DEFERRED) continue;
       const cell = mesh.cellAt(c.x, c.y);
       expect(state.provinceOwner[world.provinces.provinceOf[cell]!]).toBe(c.ref.id);
     }
@@ -227,6 +226,38 @@ describe("labels on a standard world", () => {
     expect(rivers.length).toBeGreaterThan(0);
     for (const r of rivers) {
       expect(Math.abs(r.angle)).toBeLessThanOrEqual(Math.PI / 2 + 1e-9);
+    }
+  });
+
+  it("range label is placed along the axis", () => {
+    const state = stateOf(present());
+    const ranges = labelCandidates(world, scene, state, 2).filter((c) => c.kind === "range");
+    const named = [...world.society.features.range].filter((n) => n >= 0).length;
+    expect(ranges.length).toBeGreaterThan(0);
+    expect(ranges).toHaveLength(named);
+    const { rangeOf, start, cells } = findRanges(world);
+    const mesh = meshFromData(world.geography.mesh);
+    const lake = labelCandidates(world, scene, state, 2).find((c) => c.kind === "lake");
+    for (const r of ranges) {
+      const id = r.ref.id;
+      expect(r.text).toBe(r.text.toUpperCase());
+      // On the range itself, upright, and as important as a lake.
+      expect(rangeOf[mesh.cellAt(r.x, r.y)]).toBe(id);
+      expect(Math.abs(r.angle)).toBeLessThanOrEqual(Math.PI / 2 + 1e-9);
+      if (lake !== undefined)
+        expect(Math.floor(r.priority / 10)).toBe(Math.floor(lake.priority / 10));
+      // The cells spread along the name's direction at least as far as across it.
+      const along: number[] = [];
+      const across: number[] = [];
+      for (let i = start[id]!; i < start[id + 1]!; i++) {
+        const dx = world.geography.mesh.x[cells[i]!]! - r.x;
+        const dy = world.geography.mesh.y[cells[i]!]! - r.y;
+        along.push(dx * Math.cos(r.angle) + dy * Math.sin(r.angle));
+        across.push(-dx * Math.sin(r.angle) + dy * Math.cos(r.angle));
+      }
+      const spread = (v: number[]): number => Math.max(...v) - Math.min(...v);
+      expect(spread(along)).toBeGreaterThanOrEqual(spread(across));
+      expect(r.extent).toBeCloseTo(spread(along), 0);
     }
   });
 
@@ -347,20 +378,15 @@ describe("labels at other pixel ratios", () => {
     expect(radius(2) / radius(1)).toBeCloseTo(1, 5);
   });
 
-  // Since the C1 religions and C2 epidemics neither name fits on this world (the continent at 800 x
-  // 600, a realm at 1100 x 700); task D4, which reworks the map labels, brings the case back.
-  (REALM_NAMES_DEFERRED ? it.skip : it)(
-    "names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit",
-    () => {
-      // The realm names of this world are long enough that none fits at the 800 x 600 level.
-      const place = (w: number, h: number) => {
-        const s = fitOf(w, h);
-        return placeAt(world, scene, stateOf(present()), tileLevel(s, 1, dims), 1, s);
-      };
-      expect(place(800, 600).some((p) => p.kind === "continent")).toBe(true);
-      expect(place(1100, 700).filter((p) => p.kind === "realm").length).toBeGreaterThan(0);
-    },
-  );
+  it("names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit", () => {
+    // The realm names of this world are long enough that none fits at the 800 x 600 level.
+    const place = (w: number, h: number) => {
+      const s = fitOf(w, h);
+      return placeAt(world, scene, stateOf(present()), tileLevel(s, 1, dims), 1, s);
+    };
+    expect(place(800, 600).some((p) => p.kind === "continent")).toBe(true);
+    expect(place(1100, 700).filter((p) => p.kind === "realm").length).toBeGreaterThan(0);
+  });
 });
 
 describe("placeLabels", () => {

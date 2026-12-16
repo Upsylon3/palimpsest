@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { describeCause, describeEvent, describePlain } from "../../src/text/describe";
 import type { SentencePart } from "../../src/text/entity";
-import { displayName, glossLine } from "../../src/text/entity";
+import { displayName, glossLine, rulerName } from "../../src/text/entity";
 import type { EntityRef } from "../../src/text/entity";
 import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
@@ -18,6 +18,7 @@ import type {
   HistoryEvent,
   Landmark,
   Realm,
+  Reign,
   Settlement,
   War,
 } from "../../src/history/types";
@@ -865,6 +866,21 @@ function fixture(base: World): {
     effects: [{ kind: "landmark", landmark: 0, state: 4 }],
   });
 
+  // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
+  // throne in 310.
+  const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
+    id,
+    realm: 1,
+    ruler,
+    start,
+    end,
+    how: id === 2 ? "usurpation" : "election",
+    regent: -1,
+    regencyEnd: -1,
+    dynasty: -1,
+  });
+  const reigns = [reign(0, 0, 250, 300), reign(1, 1, 300, 310), reign(2, 3, 310, -1)];
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
   const history = {
@@ -874,6 +890,7 @@ function fixture(base: World): {
     settlements,
     wars,
     characters,
+    reigns,
     dynasties,
     routes,
     epidemics,
@@ -1048,7 +1065,11 @@ describe("describeEvent", () => {
         if (part.ref.kind === "war") {
           // The short form, or the full name where a sentence names one realm only.
           const full = displayName(w, part.ref, e.year);
-          if (part.text !== full) expect(part.text).toMatch(/^the war( \(\d+-\d+\))?$/);
+          if (part.text !== full) {
+            expect(part.text).toMatch(
+              /^the (holy )?war( for .+| of independence)?( \(\d+-\d+\))?$/,
+            );
+          }
         } else expect(part.text).toBe(displayName(w, part.ref, e.year, e.id));
         links++;
       }
@@ -1097,7 +1118,8 @@ describe("describeEvent", () => {
 
   it("takes a realm's people from the record, never from the order of the event's peoples", () => {
     const { world, byType } = fixture(worlds[0]!);
-    const swapped = { ...byType.battle, peoples: [1, 0] };
+    // Realm 0's people (0) second: a capital move keeps the appositive, battles no longer do.
+    const swapped = { ...byType["capital-moved"], peoples: [1, 0] };
     const checkEvent = (w: World, e: HistoryEvent): number => {
       let n = 0;
       for (let id = 0; id < 4; id++) {
@@ -1123,7 +1145,8 @@ describe("describeEvent", () => {
     let phrases = 0;
     for (const w of worlds) for (const e of w.society.history.events) phrases += checkEvent(w, e);
     for (const e of Object.values(byType)) phrases += checkEvent(world, e);
-    expect(phrases).toBeGreaterThan(50);
+    // Battles no longer carry the appositive (C15), so fewer events do.
+    expect(phrases).toBeGreaterThan(20);
   });
 
   it("keeps the appositive's commas with it, with the realm's people named or not", () => {
@@ -1248,6 +1271,109 @@ describe("describeEvent", () => {
       }
     }
     expect(short).toBeGreaterThan(50);
+  });
+
+  it('names the realms of a battle, never "a realm of the" either', () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const battles = [
+      ...Array.from({ length: 12 }, (_, id) => ({ w: world, e: { ...byType.battle, id } })),
+      ...worlds.flatMap((w) =>
+        w.society.history.events.filter((e) => e.type === "battle").map((e) => ({ w, e })),
+      ),
+    ];
+    expect(battles.length).toBeGreaterThan(20);
+    for (const { w, e } of battles) {
+      const plain = describePlain(w, e);
+      expect(plain).not.toMatch(/\b(a|the) realms? of\b/);
+      for (const r of e.realms) {
+        expect(plain).toContain(displayName(w, { kind: "realm", id: r }, e.year, e.id));
+      }
+    }
+  });
+
+  it('calls a war by its goal, never a bare "in the war"', () => {
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    const all = [
+      ...[...Object.values(byType), lonePeace].flatMap((e) =>
+        Array.from({ length: 12 }, (_, id) => ({ w: world, e: { ...e, id } })),
+      ),
+      ...worlds.flatMap((w) => w.society.history.events.map((e) => ({ w, e }))),
+    ];
+    for (const { w, e } of all) {
+      expect(describePlain(w, e)).not.toMatch(/\bin the war(?! (for|of) )/);
+    }
+    // The fixture's war is for one province: "the war for X".
+    const goal = displayName(
+      world,
+      { kind: "province", id: world.society.history.wars[0]!.goal[0]! },
+      201,
+    );
+    expect(describePlain(world, byType.battle)).toContain(`the war for ${goal}`);
+  });
+
+  it("names a war's goal in at most three provinces, and a wider goal as borderlands", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const named = [...world.society.features.province]
+      .map((n, i) => (n >= 0 ? i : -1))
+      .filter((i) => i >= 0);
+    expect(named.length).toBeGreaterThanOrEqual(5);
+    for (const n of [3, 5]) {
+      const goal = named.slice(0, n);
+      for (let id = 100; id < 112; id++) {
+        const e = { ...byType["war-declared"], id, province: goal[0]!, provinces: goal };
+        const parts = describeEvent(world, e);
+        const shown = linksOf(parts).filter((l) => l.ref.kind === "province");
+        const plain = textOf(parts);
+        expect(plain).not.toMatch(/other provinces?/);
+        if (n <= 3) expect(shown.length, plain).toBe(n);
+        else {
+          expect(shown.length, plain).toBe(1);
+          const place = displayName(world, { kind: "province", id: goal[0]! }, e.year);
+          expect(plain).toContain(`the borderlands of ${place}`);
+        }
+      }
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        if (e.type !== "war-declared") continue;
+        const shown = linksOf(describeEvent(w, e)).filter((l) => l.ref.kind === "province");
+        expect(shown.length).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it("names the rulers of a succession or a usurpation by their regnal names", () => {
+    let numbered = 0;
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        if (e.type !== "succession" && e.type !== "usurpation") continue;
+        const plain = describePlain(w, e);
+        for (const s of e.subjects.slice(0, 2)) {
+          const name = rulerName(w, s.id, e.realms[0]!, e.year);
+          expect(plain, plain).toContain(name);
+          if (/ [IVXL]+$/.test(name)) numbered++;
+        }
+      }
+    }
+    expect(numbered).toBeGreaterThan(0);
+  });
+
+  it("gives an epidemic's toll as a rounded share of the known world, or as a count when small", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const h = world.society.history;
+    const cases: [number, string][] = [
+      [700_000, "about a third of the people of the known world"],
+      [400_000, "about a fifth of the people of the known world"],
+      [123_456, "about one in twenty of the people of the known world"],
+      [3_000, "about 3,000 people in 2 realms"],
+    ];
+    for (const [deaths, words] of cases) {
+      const epidemics = [{ ...h.epidemics[0]!, deaths }];
+      const w = { ...world, society: { ...world.society, history: { ...h, epidemics } } };
+      for (let id = 0; id < 12; id++) {
+        expect(describePlain(w, { ...byType["epidemic-ended"], id })).toContain(words);
+      }
+    }
   });
 
   it("tells every war-declared, peace, battle and conquest sentence in at most 220 characters", () => {

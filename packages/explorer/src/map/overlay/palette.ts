@@ -32,5 +32,14 @@ export const PROVINCE_BORDER_WIDTH = 0.8;
 export const PROVINCE_BORDER_DASH: readonly number[] = [1, 3.5];
 export const PROVINCE_BORDER_ALPHA = 0.3;
 
+/**
+ * A vassal's band wears its overlord's tint, with diagonal hatching this far (px) in from its
+ * edge: a vassal reads as part of its overlord's sphere, and as a realm of its own.
+ */
+export const VASSAL_HATCH_REACH = 10;
+export const VASSAL_HATCH_GAP = 3.5;
+export const VASSAL_HATCH_LINE = 0.8;
+export const VASSAL_HATCH_ALPHA = 0.45;
+
 /** Lines and symbols reach this far (px) into a tile, so tiles draw what lies this near. */
 export const OVERLAY_MARGIN = 20;
