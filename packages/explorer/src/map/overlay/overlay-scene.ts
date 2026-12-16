@@ -5,6 +5,7 @@ import type { AtlasScene } from "../atlas/scene.js";
 import { buildBorderChains, type BorderChain } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
+import { buildRouteLayer, type RouteLayer } from "./routes.js";
 
 export interface OverlayScene {
   /** Every province-province and province-coast boundary, smoothed, ends fixed at the junctions. */
@@ -26,6 +27,8 @@ export interface OverlayScene {
   realmTint: Uint8Array;
   /** Pairs of touching realms that could not be given different tints (0 unless the graph needs more than 8). */
   tintConflicts: number;
+  /** Every trade route's line, cut to where it may be drawn. */
+  routes: RouteLayer;
 }
 
 /**
@@ -121,7 +124,8 @@ export function colourRealms(
 
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
- * (in the worker): the border chains, where each settlement stands, and a tint per realm. With
+ * (in the worker): the border chains, where each settlement stands, a tint per realm and the
+ * lines of the trade routes. With
  * the atlas scene it also knows the level each river first appears at, for the labels.
  */
 export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers">): OverlayScene {
@@ -147,5 +151,6 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
     labelSites: buildLabelSites(world),
     realmTint: tint,
     tintConflicts: conflicts,
+    routes: buildRouteLayer(world, settlementXY),
   };
 }

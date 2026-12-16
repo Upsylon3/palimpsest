@@ -3,7 +3,7 @@
  * screen, and it is reached only through the hook, which the production build drops.
  */
 import { displayName, type World, type YearState } from "@palimpsest/core";
-import { screenToWorld, worldToScreen, type Camera } from "./map/camera.js";
+import { screenToWorld, worldToScreen, type Camera, type Viewport } from "./map/camera.js";
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
 import { TINTS, symbolsFor } from "./map/overlay/render-overlay.js";
 import type { WorkerTiles } from "./map/tile-client.js";
@@ -69,6 +69,23 @@ export function countTintPixels(draw: Draw, key: TileKey): number {
         Math.abs(c[2]! - data[i + 2]!) < 14,
     );
     if (near) n++;
+  }
+  return n;
+}
+
+/**
+ * How many pixels of the tiles at level `z` covering the world differ in strength (alpha, by more
+ * than 24 of 255) between `draw` and `drawBare`.
+ */
+export function pixelsAdded(draw: Draw, drawBare: Draw, size: Size, z: number): number {
+  const km = tileSizeKm(z, size);
+  let n = 0;
+  for (let ty = 0; ty < Math.min(2 ** z, Math.ceil(size.height / km)); ty++) {
+    for (let tx = 0; tx < Math.min(2 ** z, Math.ceil(size.width / km)); tx++) {
+      const a = scratch(draw, { z, tx, ty });
+      const b = scratch(drawBare, { z, tx, ty });
+      for (let i = 3; i < a.length; i += 4) if (Math.abs(a[i]! - b[i]!) > 24) n++;
+    }
   }
   return n;
 }
@@ -180,6 +197,32 @@ export function realmLandShares(world: World, state: YearState): RealmShare[] {
       share: n / land,
     }))
     .sort((a, b) => b.share - a.share || a.id - b.id);
+}
+
+/**
+ * The share of a realm's land cells that lie under the rectangles (CSS px of the viewport) in
+ * the camera's view: 1 for a realm with no land. A realm the hover corner mostly covers cannot
+ * have its name drawn clear of it, so the checks of the first view leave it out.
+ */
+export function realmUnderControls(
+  world: World,
+  state: YearState,
+  realm: number,
+  camera: Camera,
+  vp: Viewport,
+  rects: readonly { left: number; top: number; right: number; bottom: number }[],
+): number {
+  const m = world.geography.mesh;
+  let cells = 0;
+  let under = 0;
+  for (let c = 0; c < m.x.length; c++) {
+    const p = world.provinces.provinceOf[c]!;
+    if (p < 0 || state.provinceOwner[p] !== realm) continue;
+    cells++;
+    const { sx, sy } = worldToScreen(camera, vp, m.x[c]!, m.y[c]!);
+    if (rects.some((r) => sx >= r.left && sx <= r.right && sy >= r.top && sy <= r.bottom)) under++;
+  }
+  return cells === 0 ? 1 : under / cells;
 }
 
 /** The landmass with the most land cells. */

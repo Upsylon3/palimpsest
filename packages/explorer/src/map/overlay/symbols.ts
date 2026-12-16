@@ -1,4 +1,10 @@
-import type { Settlement, YearState } from "@palimpsest/core";
+import {
+  LANDMARK_STATE,
+  type Landmark,
+  type LandmarkKind,
+  type Settlement,
+  type YearState,
+} from "@palimpsest/core";
 import { INK, LAND } from "../atlas/palette.js";
 
 export type SymbolKind = "village" | "town" | "city" | "ruin";
@@ -246,6 +252,160 @@ export function drawSymbol(
     star(ctx, 0, -up, STAR_RADIUS);
     ctx.fillStyle = INK;
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The first tile level that shows landmarks (the third level). */
+export const LANDMARK_LEVEL = 2;
+/** At most one landmark in a square of this many CSS px. */
+export const LANDMARK_THIN_PX = 14;
+/** A landmark in a settlement sits this far right of and below the settlement's symbol, CSS px. */
+export const LANDMARK_OFFSET_PX = 8;
+/** How far a landmark's symbol reaches from its centre, CSS px. */
+export const LANDMARK_RADIUS = 4;
+
+/** The atlas symbol a landmark is drawn with. */
+export type LandmarkSymbol = "stones" | "temple" | "castle" | "tower" | "bridge";
+
+export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
+  "standing-stones": "stones",
+  tomb: "stones",
+  shrine: "temple",
+  temple: "temple",
+  monastery: "temple",
+  hillfort: "castle",
+  castle: "castle",
+  palace: "castle",
+  walls: "castle",
+  lighthouse: "tower",
+  bridge: "bridge",
+};
+
+export interface PlacedLandmark {
+  /** Landmark id. */
+  id: number;
+  symbol: LandmarkSymbol;
+  /** Ruined by the year: drawn in faded ink. */
+  ruined: boolean;
+  /** km, where the symbol's centre is drawn. */
+  x: number;
+  y: number;
+}
+
+/**
+ * The landmarks to draw at tile level `level` (`scale` CSS px per km) in `state`'s year: from
+ * `LANDMARK_LEVEL`, every one standing, damaged or ruined (a ruin faded), none while it is being
+ * built. One on a settlement's site (in the settlement, or a bridge at its crossing) sits beside
+ * the settlement's symbol (`LANDMARK_OFFSET_PX` right and down), one in open country on its cell. They are thinned to one per `LANDMARK_THIN_PX` square,
+ * the standing first, then by id. The same for every tile.
+ */
+export function chooseLandmarks(
+  landmarks: readonly Landmark[],
+  settlements: readonly Pick<Settlement, "cell">[],
+  cellX: ArrayLike<number>,
+  cellY: ArrayLike<number>,
+  state: YearState,
+  level: number,
+  scale: number,
+): PlacedLandmark[] {
+  if (level < LANDMARK_LEVEL) return [];
+  const offset = LANDMARK_OFFSET_PX / scale;
+  const sites = new Set(settlements.map((s) => s.cell));
+  const candidates: PlacedLandmark[] = [];
+  for (const l of landmarks) {
+    const at = state.landmarkState[l.id] ?? LANDMARK_STATE.none;
+    if (at < LANDMARK_STATE.standing) continue;
+    const shift = l.settlement >= 0 || sites.has(l.cell) ? offset : 0;
+    candidates.push({
+      id: l.id,
+      symbol: LANDMARK_SYMBOL[l.kind],
+      ruined: at === LANDMARK_STATE.ruined,
+      x: cellX[l.cell]! + shift,
+      y: cellY[l.cell]! + shift,
+    });
+  }
+  candidates.sort((a, b) => Number(a.ruined) - Number(b.ruined) || a.id - b.id);
+  const kept: PlacedLandmark[] = [];
+  const reach = LANDMARK_THIN_PX / scale;
+  for (const c of candidates) {
+    if (kept.some((k) => Math.abs(k.x - c.x) < reach && Math.abs(k.y - c.y) < reach)) continue;
+    kept.push(c);
+  }
+  return kept;
+}
+
+/**
+ * Draws a landmark's symbol with its centre at (x, y) tile px, in ink (faded for a ruin), a few
+ * CSS px across, times `k`: standing stones as three uprights, a temple as a pediment on two
+ * columns, a castle as a crenellated keep, a tower as a tall narrow keep, a bridge as an arch.
+ */
+export function drawLandmark(
+  ctx: CanvasRenderingContext2D,
+  l: Pick<PlacedLandmark, "symbol" | "ruined">,
+  x: number,
+  y: number,
+  k = 1,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  if (k !== 1) ctx.scale(k, k);
+  ctx.globalAlpha = l.ruined ? 0.4 : 0.9;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = INK;
+  ctx.lineWidth = 1;
+  ctx.lineJoin = "miter";
+  ctx.beginPath();
+  switch (l.symbol) {
+    case "stones":
+      ctx.rect(-3.5, -2, 1.6, 4.5);
+      ctx.rect(-0.8, -3.5, 1.6, 6);
+      ctx.rect(1.9, -2, 1.6, 4.5);
+      ctx.fill();
+      break;
+    case "temple":
+      ctx.moveTo(-4, -1.5);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(4, -1.5);
+      ctx.closePath();
+      ctx.rect(-3, -0.5, 1.2, 3.5);
+      ctx.rect(1.8, -0.5, 1.2, 3.5);
+      ctx.rect(-4, 3, 8, 1);
+      ctx.fill();
+      break;
+    case "castle":
+      ctx.moveTo(-3.5, 4);
+      ctx.lineTo(-3.5, -3.5);
+      ctx.lineTo(-2, -3.5);
+      ctx.lineTo(-2, -2);
+      ctx.lineTo(-0.75, -2);
+      ctx.lineTo(-0.75, -3.5);
+      ctx.lineTo(0.75, -3.5);
+      ctx.lineTo(0.75, -2);
+      ctx.lineTo(2, -2);
+      ctx.lineTo(2, -3.5);
+      ctx.lineTo(3.5, -3.5);
+      ctx.lineTo(3.5, 4);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "tower":
+      ctx.moveTo(-1.75, 4);
+      ctx.lineTo(-1.75, -3);
+      ctx.lineTo(0, -4.5);
+      ctx.lineTo(1.75, -3);
+      ctx.lineTo(1.75, 4);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "bridge":
+      ctx.lineWidth = 1.2;
+      ctx.moveTo(-4.5, 1.5);
+      ctx.quadraticCurveTo(0, -4, 4.5, 1.5);
+      ctx.moveTo(-4.5, -1);
+      ctx.lineTo(4.5, -1);
+      ctx.stroke();
+      break;
   }
   ctx.restore();
 }

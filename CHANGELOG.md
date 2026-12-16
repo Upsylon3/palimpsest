@@ -15,6 +15,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
 - A warlike kingdom that rules from open grassland or scrub now divides its lands among a ruler's sons, as herders' kingdoms did, so the partible law is seen on most worlds.
 - Lakes are named with a quality as well as a colour, as rivers are.
+- On the first view, more of the big realms and the biggest landmass are named: a realm's long name is set smaller where its realm is narrow, a landmass's name shrinks to fit between the realms, and a realm's name beside a control is set smaller where it stands before it gives up.
 
 ### Added
 
@@ -24,6 +25,8 @@ All notable changes to Palimpsest are documented here. The format follows
 - Realm pages name the ruler (and any regent) of the year, say the law of succession in plain words ("the eldest son inherits"), show the arms of the ruling house and list every reign.
 - Pages for faiths (origin, what they hold sacred, holy sites, schisms and followers), landmarks (builders, why they were begun, their state), epidemics (the realms reached in order and the toll), innovations (adopters by year) and trade routes (goods and their trade by decade as a small bar chart).
 - Realm pages list how the realm stands with its neighbours, allies, overlord and vassals, in a word and with the reasons ("hostile (a shared border and a lost war, though the same faith)"), and give its faith, wealth rank, innovations and landmarks. Settlement pages give their landmarks, routes and faith; province pages their faith, conversions and assimilations.
+- The map shows the trade routes open in the year as ink lines as wide as their trade (dotted at sea), landmarks as small atlas symbols (ruins faded) that a hover names and a click opens, and the names of mountain ranges along their ridges. A vassal's border band wears its overlord's colour, hatched, so a realm's sphere reads at a glance.
+- The hover panel names the realm's ruler and house, the province's faith and the landmark under the pointer.
 - A town found by a name it no longer bears says so ("formerly Ashford"), and a place whose name another place shares says where it is ("Ashford, in Grogrima") in search, under its page's title and in the causes of events.
 - Rulers: every realm now has a ruler from its founding, and when a ruler dies the eldest child or a sibling follows, or the realm picks a new ruler when there is no heir. A child on the throne is governed by a regent until 16. Rulers have families, given names that run in them, and two traits each. The chronicle records each succession and regency, and wars, peace, changes of government and capital moves are decided by the ruler of the time.
 - Dynasties: rulers belong to houses, named after their seat or with a name of their own, each with a coat of arms. Each realm has a law of succession that fits its people and government (agnatic seniority, primogeniture, male-preference, partible inheritance or election) and changes with it. Ambitious relatives and regents sometimes seize the throne, above all during a regency, under an idle or harsh ruler, in unrest or after a lost war, founding cadet branches. Houses die out with their last member.

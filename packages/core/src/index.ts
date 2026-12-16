@@ -275,6 +275,8 @@ export type {
   GovernmentForm,
   History,
   HistoryEvent,
+  Landmark,
+  LandmarkKind,
   People,
   Realm,
   Marriage,

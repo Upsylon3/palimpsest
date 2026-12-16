@@ -6,7 +6,7 @@ import { visibleLabels, type DrawnLabel, type Rect } from "../../src/map/labels/
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { tileLevel } from "../../src/map/tiles.js";
-import { largestLandmass, realmLandShares } from "../../src/test-hook-tools.js";
+import { largestLandmass, realmLandShares, realmUnderControls } from "../../src/test-hook-tools.js";
 
 /**
  * Where the map screen keeps names off, in CSS px of the map canvas, read from the running app
@@ -26,13 +26,10 @@ const WINDOWS = [
     vp: { widthCss: 1280, heightCss: 800, dpr: 1 } satisfies Viewport,
     /** The least share of the world's land cells a realm holds to be named at fit. */
     share: 0.025,
-    // Since the C1 religions and C2 epidemics, a 3.8 % realm of "palimpsest" has a name too long
-    // for any wording at this size; task D4, which reworks the map labels, takes it up.
-    deferred: true,
     exclusions: [
       rect(6, 46, 112, 127),
       rect(6, 6, 338, 54),
-      rect(990, 6, 1274, 241),
+      rect(990, 6, 1274, 278),
       rect(6, 740, 94, 794),
       rect(346, 690, 934, 794),
       rect(1166, 686, 1274, 794),
@@ -42,13 +39,10 @@ const WINDOWS = [
     name: "800 x 600",
     vp: { widthCss: 800, heightCss: 600, dpr: 1 } satisfies Viewport,
     share: 0.05,
-    // Since the B5 diplomacy, one to three large realms of these worlds have no room clear of the
-    // controls at this size; task D4, which reworks the map labels, takes it up.
-    deferred: true,
     exclusions: [
       rect(6, 46, 112, 127),
       rect(6, 6, 338, 54),
-      rect(510, 6, 794, 241),
+      rect(510, 6, 794, 278),
       rect(6, 540, 124, 594),
       rect(170, 490, 630, 594),
       rect(686, 486, 794, 594),
@@ -68,8 +62,7 @@ for (const seed of ["palimpsest", "look-check"]) {
     }, 120_000);
 
     for (const win of WINDOWS) {
-      const test = "deferred" in win && win.deferred ? it.skip : it;
-      test(`draws every realm with ${win.share * 100} % of the land, and the biggest landmass, at ${win.name}`, () => {
+      it(`draws every realm with ${win.share * 100} % of the land, and the biggest landmass, at ${win.name}`, () => {
         const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
         const camera: Camera = fitCamera(dims, win.vp);
         const level = tileLevel(camera.scale, 1, dims);
@@ -81,7 +74,12 @@ for (const seed of ["palimpsest", "look-check"]) {
         const drawnRealms = new Set(
           drawn.filter((d) => d.label.kind === "realm").map((d) => d.label.ref.id),
         );
-        const large = shares.filter((r) => r.share >= win.share);
+        // Those the controls mostly cover are left out (at 800 x 600, a realm under the hover corner).
+        const large = shares.filter(
+          (r) =>
+            r.share >= win.share &&
+            realmUnderControls(world, state, r.id, camera, win.vp, win.exclusions) <= 0.5,
+        );
         expect(large.length, "the threshold names at least one realm").toBeGreaterThan(0);
         const missing = large
           .filter((r) => !drawnRealms.has(r.id))

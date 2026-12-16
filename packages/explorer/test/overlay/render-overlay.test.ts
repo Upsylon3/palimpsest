@@ -1,12 +1,16 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { generateWorld, meshFromData, stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import {
   TINTS,
+  bandTint,
+  landmarksFor,
   renderOverlayTile,
   stripOf,
   stripPolygon,
 } from "../../src/map/overlay/render-overlay.js";
+import { ROUTE_ALPHA, ROUTE_LEVEL, openRoutesIn } from "../../src/map/overlay/routes.js";
+import { INK } from "../../src/map/atlas/palette.js";
 import {
   RUIN_LEVEL,
   THIN_PX,
@@ -214,7 +218,13 @@ describe("renderOverlayTile", () => {
       scale,
     );
     expect(wanted.length).toBeGreaterThan(0);
+    // Landmarks are drawn the same way (a translate, then the symbol), from level 2.
+    const marks = landmarksFor(world, present, z, scale);
+    expect(marks.length).toBeGreaterThan(0);
+    const near = (p: { x: number; y: number }, x: number, y: number): boolean =>
+      Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01;
     const drawn = new Set<number>();
+    const drawnMarks = new Set<number>();
     for (const key of allTiles(world, z)) {
       const { ctx, ops } = recorder();
       renderOverlayTile(ctx, scene, world, present, key);
@@ -222,12 +232,98 @@ describe("renderOverlayTile", () => {
         if (o.name !== "translate") continue;
         const x = (o.args[0] as number) / scale + key.tx * km;
         const y = (o.args[1] as number) / scale + key.ty * km;
-        const hit = wanted.find((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.y - y) < 0.01);
+        const mark = marks.find((l) => near(l, x, y));
+        if (mark !== undefined) {
+          drawnMarks.add(mark.id);
+          continue;
+        }
+        const hit = wanted.find((s) => near(s, x, y));
         expect(hit, `a symbol at ${x},${y} that was not chosen`).toBeDefined();
         drawn.add(hit!.id);
       }
     }
     expect(drawn).toEqual(new Set(wanted.map((s) => s.id)));
+    expect(drawnMarks).toEqual(new Set(marks.map((l) => l.id)));
+  });
+});
+
+/** A route's ink: a stroke in the ink colour at the routes' strength. */
+const isRouteStroke = (o: Op): boolean =>
+  o.name === "stroke" && o.strokeStyle === INK && o.globalAlpha === ROUTE_ALPHA;
+
+describe("routes and vassals on the overlay", () => {
+  let world: World;
+  let scene: OverlayScene;
+  let present: YearState;
+  beforeAll(() => {
+    world = generateWorld({ seed: "palimpsest", size: "tiny" });
+    scene = buildOverlayScene(world);
+    present = stateAt(world.society.history, world.society.history.years);
+  });
+
+  it("routes layer draws only open routes at the year", () => {
+    const h = world.society.history;
+    const g = world.geography;
+    const mesh = meshFromData(g.mesh);
+    expect(scene.routes.lines).toHaveLength(h.routes.length);
+    // A land or river route keeps to the land; a sea route goes over water but for its ports.
+    scene.routes.lines.forEach((line, id) => {
+      expect(line.sea).toBe(h.routes[id]!.mode === "sea");
+      if (line.sea) return;
+      for (const piece of line.pieces) {
+        for (let i = 0; i < piece.length; i += 2) {
+          const cell = mesh.cellAt(piece[i]!, piece[i + 1]!);
+          expect(g.isLand[cell], `route ${id} over water`).toBe(1);
+        }
+      }
+    });
+    const open = h.routes.map((_, id) => id).filter((id) => present.routeActive[id] === 1);
+    expect(open.length).toBeGreaterThan(0);
+    const all = openRoutesIn(scene.routes, present, 0, 0, g.mesh.width, g.mesh.height, 0);
+    expect(all).toEqual(open.filter((id) => scene.routes.lines[id]!.pieces.length > 0));
+
+    // None before a route opens, none below the second level, and fewer with fewer open.
+    const before = stateAt(h, 0);
+    expect([...before.routeActive].every((a) => a === 0)).toBe(true);
+    expect(sweep(world, scene, before, ROUTE_LEVEL).filter(isRouteStroke)).toHaveLength(0);
+    expect(sweep(world, scene, present, ROUTE_LEVEL - 1).filter(isRouteStroke)).toHaveLength(0);
+    const now = sweep(world, scene, present, ROUTE_LEVEL).filter(isRouteStroke).length;
+    expect(now).toBeGreaterThan(0);
+    const one: YearState = {
+      ...present,
+      routeActive: present.routeActive.map((a, id) => (id === all[0] ? a : 0)),
+    };
+    const fewer = sweep(world, scene, one, ROUTE_LEVEL).filter(isRouteStroke).length;
+    expect(fewer).toBeGreaterThan(0);
+    expect(fewer).toBeLessThan(now);
+  });
+
+  it("vassal tint uses the overlord colour", () => {
+    const alive = [...present.realmAlive].flatMap((a, r) => (a === 1 ? [r] : []));
+    const tintOf = (r: number): string => TINTS[scene.realmTint[r]!]!;
+    // A realm whose tint no other living realm shares, so each fill of it is that realm's band.
+    const vassal = alive.find((r) => alive.every((o) => o === r || tintOf(o) !== tintOf(r)));
+    expect(vassal, "a living realm with a tint of its own").toBeDefined();
+    const lord = alive.find((r) => tintOf(r) !== tintOf(vassal!))!;
+    const free = sweep(world, scene, present, 3);
+    expect(free.some((o) => isTintFill(o) && o.fillStyle === tintOf(vassal!))).toBe(true);
+
+    const overlord = Int32Array.from(present.realmOverlord);
+    overlord[vassal!] = lord;
+    const bound: YearState = { ...present, realmOverlord: overlord };
+    expect(bandTint(scene, bound, vassal!)).toBe(scene.realmTint[lord]);
+    const ops = sweep(world, scene, bound, 3);
+    expect(ops.some((o) => isTintFill(o) && o.fillStyle === tintOf(vassal!))).toBe(false);
+    // The hatched inner edge: clipped strokes in the overlord's tint.
+    expect(ops.some((o) => o.name === "clip")).toBe(true);
+    expect(ops.some((o) => o.name === "stroke" && o.strokeStyle === tintOf(lord))).toBe(true);
+
+    // A dead overlord leaves the vassal its own colour.
+    const dead: YearState = {
+      ...bound,
+      realmAlive: present.realmAlive.map((a, r) => (r === lord ? 0 : a)),
+    };
+    expect(bandTint(scene, dead, vassal!)).toBe(scene.realmTint[vassal!]);
   });
 });
 

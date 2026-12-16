@@ -231,11 +231,13 @@ describe("the hover panel's history rows", () => {
     const h = world.society.history;
     const present = stateAt(h, h.years);
     const alive = h.settlements.find((s) => present.settlementAlive[s.id] === 1)!;
+    const standing = h.landmarks.find((l) => present.landmarkState[l.id] === 2)!;
     let most = 0;
     for (let cell = 0; cell < world.geography.elevation.length; cell++) {
       const figures = cellFigures(world.geography, cell);
       if (figures === null) continue;
-      const rows = figures.rows.length + hoverRows(world, present, cell, alive.id).length;
+      const rows =
+        figures.rows.length + hoverRows(world, present, cell, alive.id, standing.id).length;
       most = Math.max(most, rows);
     }
     expect(most).toBeLessThanOrEqual(HOVER_ROWS_MAX);

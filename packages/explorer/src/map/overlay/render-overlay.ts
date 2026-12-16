@@ -14,8 +14,20 @@ import {
   REALM_BORDER_DASH,
   REALM_BORDER_WIDTH,
   TINTS,
+  VASSAL_HATCH_ALPHA,
+  VASSAL_HATCH_GAP,
+  VASSAL_HATCH_LINE,
+  VASSAL_HATCH_REACH,
 } from "./palette.js";
-import { chooseSymbols, drawSymbol, type PlacedSymbol } from "./symbols.js";
+import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
+import {
+  chooseLandmarks,
+  chooseSymbols,
+  drawLandmark,
+  drawSymbol,
+  type PlacedLandmark,
+  type PlacedSymbol,
+} from "./symbols.js";
 
 export { TINTS };
 
@@ -24,6 +36,29 @@ interface Frame {
   top: number;
   scale: number; // device px per km
   size: number; // tile px
+}
+
+/**
+ * The realm whose sphere a realm is in: its overlord's overlord and so on, as far as they live
+ * (a realm with no living overlord is its own).
+ */
+export function sphereOf(state: YearState, realm: number): number {
+  let r = realm;
+  for (let step = 0; step < 8; step++) {
+    const o = state.realmOverlord[r] ?? -1;
+    if (o < 0 || o === realm || state.realmAlive[o] !== 1) break;
+    r = o;
+  }
+  return r;
+}
+
+/** The tint index of a realm's band in `state`: its sphere's, so a vassal wears its overlord's. */
+export function bandTint(
+  scene: Pick<OverlayScene, "realmTint">,
+  state: YearState,
+  realm: number,
+): number {
+  return scene.realmTint[sphereOf(state, realm)]! % TINTS.length;
 }
 
 /** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
@@ -185,6 +220,28 @@ function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
 
 /** Symbols per state, level and dpr: the same for every tile, so a tile never recomputes them. */
 const symbolCache = new WeakMap<YearState, Map<string, PlacedSymbol[]>>();
+const landmarkCache = new WeakMap<YearState, Map<string, PlacedLandmark[]>>();
+
+/** The landmarks drawn at level `z` (`scale` device px per km) on a screen of `dpr`, as `symbolsFor`. */
+export function landmarksFor(
+  world: World,
+  state: YearState,
+  z: number,
+  scale: number,
+  dpr = 1,
+): PlacedLandmark[] {
+  let byLevel = landmarkCache.get(state);
+  if (!byLevel) landmarkCache.set(state, (byLevel = new Map()));
+  const key = `${z}/${dpr}`;
+  let list = byLevel.get(key);
+  if (!list) {
+    const mesh = world.geography.mesh;
+    const h = world.society.history;
+    list = chooseLandmarks(h.landmarks, h.settlements, mesh.x, mesh.y, state, z, scale / dpr);
+    byLevel.set(key, list);
+  }
+  return list;
+}
 
 /**
  * The symbols drawn at level `z` (`scale` device px per km) on a screen of `dpr` device px per
@@ -245,8 +302,10 @@ function strokeDotted(
 /**
  * Paints the political layer of one tile into a transparent TILE_SIZE canvas, for the world as
  * `state` has it: for each living realm a watercolour tint band along its edge (inside the realm
- * only), the inked dotted borders where realms meet each other or unowned land, faint dotted
- * province borders inside realms from level 3, and the settlement symbols (villages from level 4,
+ * only; a vassal's in its overlord's tint with a hatched inner edge), the inked dotted borders
+ * where realms meet each other or unowned land, faint dotted province borders inside realms from
+ * level 3, the trade routes open in the year from level 1, the landmarks from level 2, and the
+ * settlement symbols (villages from level 4,
  * towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
  * thinned to one per 24 px. Lengths are CSS px: a tile drawn for a screen of `dpr` device px per
  * CSS px draws them `dpr` times wider, so borders and symbols are the same size on every screen
@@ -327,12 +386,33 @@ export function renderOverlayTile(
     }
     if (strips.length === 0) continue;
     drew = true;
-    ctx.fillStyle = TINTS[scene.realmTint[realm]! % TINTS.length]!;
+    const colour = TINTS[bandTint(scene, state, realm)]!;
+    ctx.fillStyle = colour;
     ctx.globalAlpha = BAND_ALPHA;
     for (const d of BAND_STEPS) {
       ctx.beginPath();
       for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
+    }
+    if (sphereOf(state, realm) !== realm) {
+      // A vassal: diagonal hatching along the inner edge of the band, in the overlord's tint,
+      // lines x + y = c in the map's px so that they join across tiles.
+      ctx.save();
+      ctx.beginPath();
+      for (const s of strips) addStrip(ctx, s, VASSAL_HATCH_REACH * dpr);
+      ctx.clip();
+      ctx.globalAlpha = VASSAL_HATCH_ALPHA;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = VASSAL_HATCH_LINE * dpr;
+      const gap = VASSAL_HATCH_GAP * dpr;
+      const start = (((-(f.left + f.top) * f.scale) % gap) + gap) % gap;
+      ctx.beginPath();
+      for (let c = start; c < 2 * f.size + gap; c += gap) {
+        ctx.moveTo(c, 0);
+        ctx.lineTo(c - f.size, f.size);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -353,6 +433,53 @@ export function renderOverlayTile(
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
   ctx.globalAlpha = 1;
+
+  // Trade routes open in the year, from the second level: ink lines as wide as their trade, a
+  // sea route dotted.
+  if (key.z >= ROUTE_LEVEL) {
+    const routes = world.society.history.routes;
+    const open = openRoutesIn(
+      scene.routes,
+      state,
+      f.left,
+      f.top,
+      f.left + km,
+      f.top + km,
+      marginKm,
+    );
+    if (open.length > 0) {
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = ROUTE_ALPHA;
+      for (const id of open) {
+        const line = scene.routes.lines[id]!;
+        ctx.lineWidth = routeWidth(scene.routes, routes[id]!.volume, state.year) * dpr;
+        ctx.setLineDash(line.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
+        for (const piece of line.pieces) {
+          for (const run of runsOf(piece, f, margin)) {
+            const pts = runPixels(piece, run, f, 0.6);
+            if (pts.length < 4) continue;
+            ctx.beginPath();
+            addLine(ctx, pts);
+            ctx.lineDashOffset = run.arc;
+            ctx.stroke();
+            drew = true;
+          }
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Landmarks, from the third level, under the settlement symbols.
+  for (const l of landmarksFor(world, state, key.z, f.scale, dpr)) {
+    const x = (l.x - f.left) * f.scale;
+    const y = (l.y - f.top) * f.scale;
+    if (x < -margin || x > TILE_SIZE + margin || y < -margin || y > TILE_SIZE + margin) continue;
+    drawLandmark(ctx, l, x, y, dpr);
+    drew = true;
+  }
 
   // Settlement symbols.
   const lo = -margin;

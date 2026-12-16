@@ -7,6 +7,7 @@ interface Hook {
   year(): number;
   setYear(year: number): void;
   tintPixels(): number;
+  routePixels(): number;
   drawnSettlements(): { name: string; role: string; x: number; y: number }[];
   yearStateStats(): { hits: number; misses: number; size: number };
   symbolInkAt(x: number, y: number): number;
@@ -17,7 +18,13 @@ interface Hook {
   realmNames(): string[];
 }
 const hook = <
-  K extends "year" | "tintPixels" | "drawnSettlements" | "yearStateStats" | "yearApplications",
+  K extends
+    | "year"
+    | "tintPixels"
+    | "routePixels"
+    | "drawnSettlements"
+    | "yearStateStats"
+    | "yearApplications",
 >(
   page: Page,
   name: K,
@@ -89,6 +96,22 @@ test("year 0 has no realm tint and names the people with No realm; the present h
   await page.getByRole("button", { name: "Present" }).click();
   await expect(yearText(page)).toHaveText("Year 400");
   await expect.poll(() => hook(page, "tintPixels")).toBeGreaterThan(100);
+});
+
+test("route pixels appear at the present on a standard world and not at year 0", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("");
+  await page.getByLabel("Seed").fill("palimpsest");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible();
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  // The present has routes open (60 on this world), drawn from the second zoom level.
+  expect(await hook(page, "routePixels")).toBeGreaterThan(500);
+  await page.evaluate(() => window.__palimpsest!.setYear(0));
+  await expect.poll(() => hook(page, "year")).toBe(0);
+  expect(await hook(page, "routePixels")).toBe(0);
 });
 
 test("dragging the slider to the middle and back never leaves the map blank", async ({ page }) => {
@@ -255,7 +278,10 @@ test("the hover panel names the settlement under the pointer, the province, the 
   await page.mouse.move(box.x + alone!.x + 11, box.y + alone!.y);
   await nextFrames(page);
   await expect(details(page)).toBeVisible();
-  expect(await details(page).innerText()).not.toContain(alone!.name);
+  // Its row, that is: a house named after its seat may still name the place (the ruler's row).
+  expect((await details(page).innerText()).replace(/\s+/g, " ")).not.toContain(
+    `Settlement ${alone!.name}`,
+  );
 });
 
 test("a fast burst of range input events within one frame applies the latest year once", async ({
