@@ -137,6 +137,26 @@ The budgets of Phase C, measured on seed `palimpsest` (`npm run gen -- --time`, 
 
 The payload is the length of `v8.serialize({ world, scene, index })`, which counts what the transferred buffers leave out (the events, names and other records): 129.8 MB deep, of which 104.1 MB are the transferred buffers and 12.0 MB the society (45.5, 35.7 and 6.8 MB standard). `stateAt` was timed over 2 000 years spread across the history after a warm-up; it replays at most 50 years of effects from the nearest snapshot. Every figure is inside its budget, so nothing was optimised.
 
+## The map's new layers (0.3.0)
+
+Seed `palimpsest`, standard, the present (year 1 500: 60 routes open, 103 landmarks standing, 7 named ranges), on the machine above. Phase D added routes (from level 1), landmarks (from level 2), vassal hatching and range names to the overlay and the labels; none of them changed a world.
+
+**Overlay tiles.** The e2e test "overlay tile budget" (Playwright's 1280 x 720 window, dpr 1, fit level 3, 48 tiles, first draw, read back), in the full parallel Playwright run: median 0.7 ms, p95 11.2 ms, max 13.1 ms, against 0.2 / 3.8 to 4.0 / 5.9 to 6.4 ms run alone at 0.2.0. The 16 ms median budget and the 48 ms ceiling hold. The route lines are built once per world (`buildRouteLayer`: smoothed, resampled and cut at the coast in the scene) and a tile only strokes the open routes whose bounds reach it, so the added cost is the strokes themselves.
+
+**Labels.** In Node, the median of nine runs from a fresh `YearState`, run alone:
+
+| Year | Level | Candidates | Placed | Candidates, ms | Placement, ms | Total, ms | Worst of nine, ms |
+| ---- | ----- | ---------- | ------ | -------------- | ------------- | --------- | ----------------- |
+| 1500 | 0     | 43         | 7      | 4.9            | 0.2           | 5.1       | 10.6              |
+| 1500 | 1     | 105        | 17     | 4.2            | 0.3           | 4.5       | 5.1               |
+| 1500 | 2     | 218        | 39     | 4.7            | 0.8           | 5.5       | 7.7               |
+| 1500 | 3     | 753        | 107    | 5.5            | 1.0           | 6.5       | 7.9               |
+| 1500 | 4     | 1 198      | 352    | 5.9            | 2.2           | 8.1       | 10.1              |
+| 500  | 0     | 13         | 5      | 1.4            | 0.0           | 1.4       | 2.4               |
+| 500  | 4     | 245        | 100    | 1.7            | 0.4           | 2.1       | 2.9               |
+
+The candidates of the present cost about 2.5 ms more than at 0.2.0 (the range axes, cached per geography after the first call, the realms' tight wordings and the continent's smaller wordings), still under a third of the 30 ms budget. In the full parallel unit run, with every test file loading the machine, the level-4 test once took a median of 32 ms (25, 32 and 68 ms) and passed when run again alone; the margin under load is thinner than at 0.2.0. In Chromium with the real text widths (e2e "label placement budget", full parallel run): cold 34.3, 26.2 and 22.7 ms (best 22.7, 82 names placed), warm median 13.1 ms, slowest single run 34.3 ms, all inside the test's 30 ms (best cold, median warm) and 90 ms (any run) bounds.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.
