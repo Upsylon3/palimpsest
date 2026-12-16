@@ -884,3 +884,139 @@ test("an older version shows the notice", async ({ page }) => {
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
 });
+
+// Milestone 3: rulers, houses, faiths and landmarks, end to end.
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Opens the `i`th hit of a search for `words`; false when there are not that many hits. */
+async function openHit(page: Page, words: string, i: number): Promise<boolean> {
+  await search(page).fill(words);
+  const options = hits(page).getByRole("option");
+  await expect(options.first()).toBeVisible();
+  if (i >= (await options.count())) return false;
+  await options.nth(i).click();
+  return true;
+}
+
+test("a standard world: a ruler from search, the house, its tree and a cadet branch; Year 0 says not yet born; a faith and a landmark open", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto("");
+  await page.getByLabel("Seed").fill("palimpsest");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible({ timeout: 180_000 });
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+
+  // The first ruler listed whose house has a cadet branch by now.
+  let ruler = "";
+  let branch = "";
+  for (let i = 0; i < 12 && branch === ""; i++) {
+    if (!(await openHit(page, "ruler", i))) break;
+    await expect.poll(async () => (await opened(page))?.kind).toBe("character");
+    ruler = (await pageTitle(page).innerText()).trim();
+    const house = fact(page, "House").getByRole("link");
+    if ((await house.count()) === 0) continue;
+    await house.click();
+    await expect.poll(async () => (await opened(page))?.kind).toBe("dynasty");
+    const tree = panel(page).getByRole("tree", { name: /^Family tree of / });
+    await expect(tree.getByRole("treeitem").first()).toBeVisible();
+    const cadet = fact(page, "Cadet branches").getByRole("link");
+    if ((await cadet.count()) === 0) continue;
+    branch = (await cadet.first().innerText()).trim();
+    await cadet.first().click();
+  }
+  expect(branch, "a listed ruler whose house has a cadet branch").not.toBe("");
+  await expect(pageTitle(page)).toHaveText(new RegExp(`^${escapeRe(branch)}$`, "i"));
+  await expect(fact(page, "Senior line").getByRole("link")).toBeVisible();
+
+  // Back to the ruler, then to Year 0: the page says the ruler is not born yet.
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(pageTitle(page)).toHaveText(ruler);
+  await slider(page).focus();
+  await page.keyboard.press("Home");
+  await expect(yearText(page)).toHaveText("Year 0");
+  await expect(panel(page)).toContainText(/Not yet born — born in Year \d+/);
+  await page.keyboard.press("End");
+  await expect(yearText(page)).not.toHaveText("Year 0");
+
+  expect(await openHit(page, "faith", 0)).toBe(true);
+  await expect.poll(async () => (await opened(page))?.kind).toBe("religion");
+  await expect(fact(page, "Holds sacred")).toContainText(/\w/);
+  expect(await openHit(page, "landmark", 0)).toBe(true);
+  await expect.poll(async () => (await opened(page))?.kind).toBe("landmark");
+  await expect(fact(page, "State")).toContainText(/\w/);
+});
+
+test("a shared link reopens a ruler's page and a landmark's page", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await generateTiny(page, "e2e-share");
+  for (const [words, kind] of [
+    ["ruler", "character"],
+    ["landmark", "landmark"],
+  ] as const) {
+    expect(await openHit(page, words, 0)).toBe(true);
+    const ref = (await opened(page))!;
+    expect(ref.kind).toBe(kind);
+    const title = await pageTitle(page).innerText();
+    await page.getByRole("button", { name: "Copy link" }).click();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toMatch(new RegExp(`&page=${kind}%3A${ref.id}$`));
+    const other = await context.newPage();
+    await other.goto(link);
+    await expect(pageTitle(other)).toHaveText(title);
+    await other.close();
+  }
+});
+
+test("the keyboard picks a landmark: the reticle names it and Enter opens its page", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // This world has a hillfort away from every settlement, so no settlement wins the reticle.
+  await generateTiny(page, "e2e-history");
+  const landmarkRow = details(page).locator("div", {
+    has: page.locator("dt", { hasText: /^Landmark$/ }),
+  });
+  let name = "";
+  for (let i = 0; i < 12 && name === ""; i++) {
+    if (!(await openHit(page, "landmark", i))) break;
+    const ref = (await opened(page))!;
+    // The page flies the map to the landmark; closing it brings it to the middle.
+    const side = (await panel(page).boundingBox())!;
+    await expect
+      .poll(async () => Math.abs((await placeOnScreen(page, ref))!.x - side.x / 2))
+      .toBeLessThan(4);
+    await panel(page).getByRole("button", { name: "Close page" }).click();
+    await tabToMap(page);
+    for (let z = 0; z < 8 && (await landmarkRow.count()) === 0; z++) {
+      await page.keyboard.press("+");
+      await nextFrames(page);
+    }
+    if ((await landmarkRow.count()) === 0) continue;
+    name = (await landmarkRow.locator("dd").innerText()).replace(/ \((ruined|damaged)\)$/, "");
+  }
+  expect(name, "a landmark the reticle names").not.toBe("");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await opened(page))?.kind).toBe("landmark");
+  await expect(pageTitle(page)).toHaveText(new RegExp(`^${escapeRe(name)}$`, "i"));
+});
+
+test("a 3,000-year tiny world opens and its timeline reaches the end", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("?size=tiny");
+  await page.getByLabel("Seed").fill("e2e-long");
+  const length = page.getByRole("slider", { name: "History length in years" });
+  await length.focus();
+  await length.press("End");
+  await expect(length).toHaveValue("3000");
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(map(page)).toBeVisible({ timeout: 150_000 });
+  await slider(page).focus();
+  await page.keyboard.press("End");
+  await expect(yearText(page)).toHaveText("Year 3000");
+  await page.keyboard.press("Home");
+  await expect(yearText(page)).toHaveText("Year 0");
+});
