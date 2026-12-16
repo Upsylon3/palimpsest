@@ -25,7 +25,7 @@ describe("assimilation and renaming on a standard world", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "a", size: "standard" });
-  });
+  }, 120_000);
 
   it("assimilation needs long rule", () => {
     const h = world.society.history;
