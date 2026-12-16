@@ -249,4 +249,4 @@ The cost is one pass over the folded names, one `lifeOf` and one `displayName` p
 | Firefox  | 3.0 s      | 4.1 s          | 4.6 s          | 7.1 s              |
 | WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
 
-The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own.
+The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own. The exception is the WebKit run of `tiles.spec.ts`, which generates two tiny worlds and draws eight tiles. On the Linux CI runner it took 41 s before Phase C and more than 60 s after it (2.4 s on the desktop), so it is marked slow in WebKit, which triples its timeout.
