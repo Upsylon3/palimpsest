@@ -140,7 +140,8 @@ function eventsBy(
 }
 
 /**
- * Event ids per subject (`HistoryEvent.subjects`), one `Csr` for each kind with a count in `rows`,
+ * Event ids per subject (`HistoryEvent.subjects`, and for a character the events whose `actor`
+ * it is too), one `Csr` for each kind with a count in `rows`,
  * as `eventsBy` builds them, in two passes over the log for all the kinds together.
  */
 function eventsBySubject(
@@ -152,13 +153,16 @@ function eventsBySubject(
     tables.set(kind, { start: new Int32Array(count + 1), last: new Int32Array(count).fill(-1) });
   }
   const each = (visit: (start: Int32Array, kind: SubjectKind, id: number, e: number) => void) => {
+    const take = (e: HistoryEvent, kind: SubjectKind, id: number): void => {
+      const t = tables.get(kind);
+      if (t === undefined || id < 0 || id >= t.last.length || t.last[id] === e.id) return;
+      t.last[id] = e.id;
+      visit(t.start, kind, id, e.id);
+    };
     for (const e of events) {
-      for (const x of e.subjects) {
-        const t = tables.get(x.kind);
-        if (t === undefined || x.id < 0 || x.id >= t.last.length || t.last[x.id] === e.id) continue;
-        t.last[x.id] = e.id;
-        visit(t.start, x.kind, x.id, e.id);
-      }
+      for (const x of e.subjects) take(e, x.kind, x.id);
+      // A character's deeds are also the events it acted in.
+      take(e, "character", e.actor);
     }
   };
   each((start, _, id) => start[id + 1]!++);

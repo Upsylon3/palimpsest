@@ -346,14 +346,21 @@ const RULER_TITLES: readonly (readonly [string, string])[] = [
 ];
 
 /**
+ * The title of the ruler of `reign` as their realm stood in `year`, by its government and the
+ * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state).
+ */
+export function throneTitle(history: History, reign: Reign, year: number): string {
+  const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
+  return history.characters[reign.ruler]?.sex === "female" ? female : male;
+}
+
+/**
  * A ruler named with the throne of `reign` as their realm stood in `year`: "Aldric II, King of
  * Grogrima", "Mira, Empress of Velm" (chief, king or queen, emperor or empress, lord or lady of a
  * city-state).
  */
 export function rulerTitle(history: History, society: Society, reign: Reign, year: number): string {
-  const c = history.characters[reign.ruler];
-  const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
-  const title = c?.sex === "female" ? female : male;
+  const title = throneTitle(history, reign, year);
   const realm =
     society.names[history.realms[reign.realm]?.nameId ?? -1]?.text ?? `Realm ${reign.realm}`;
   return `${numberedName({ names: society.names, history }, reign)}, ${title} of ${realm}`;

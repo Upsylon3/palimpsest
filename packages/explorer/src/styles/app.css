@@ -879,3 +879,161 @@ input[aria-invalid="true"] {
   background: none;
   color: var(--ink);
 }
+
+/* Coats of arms (ui/heraldry/Arms.tsx): ink outlines that keep their width at any size. */
+.arms {
+  flex: none;
+  overflow: visible;
+}
+
+.arms-outline {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.arms-charge,
+.arms-ordinary,
+.arms-difference {
+  stroke: var(--ink);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The title, and beside it a house's arms (64 px wide). */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.page-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-arms {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.page-reigns h3,
+.page-family h3 {
+  margin: 1.1rem 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.reign-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reign-list li {
+  padding: 0.25rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+/* The same lighter ink as the events after the viewed year (contrast 4.67:1). */
+.reign-list li.later,
+.reign-list li.later *,
+.tree-row.later,
+.tree-row.later * {
+  color: rgb(120, 102, 78);
+}
+
+.reign-more {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+/*
+ * The family tree (ui/FamilyTree.tsx): nested lists, each generation indented by --tree-indent;
+ * the connectors are SVG lines in the indent, from under the parent's toggle to the child's row.
+ */
+.family-tree {
+  --tree-indent: 1.25rem;
+  --tree-row: 1.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.family-tree ul {
+  margin: 0;
+  padding: 0 0 0 var(--tree-indent);
+  list-style: none;
+}
+
+.family-tree li {
+  position: relative;
+}
+
+.family-tree li:focus {
+  outline: none;
+}
+
+.family-tree li:focus-visible > .tree-row {
+  background: var(--land);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tree-row {
+  display: flex;
+  align-items: baseline;
+  min-height: var(--tree-row);
+  padding: 0.15rem 0.2rem 0.15rem 0;
+  border-radius: 2px;
+}
+
+.tree-toggle {
+  flex: none;
+  width: 1rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-row.ruler .tree-name {
+  font-weight: bold;
+}
+
+.tree-row.focus .tree-name {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.tree-years {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.tree-link {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--tree-indent));
+  width: var(--tree-indent);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tree-stem {
+  height: 100%;
+}
+
+.tree-elbow {
+  height: var(--tree-row);
+}
+
+.tree-link line {
+  stroke: var(--ink-soft);
+  stroke-width: 1;
+}

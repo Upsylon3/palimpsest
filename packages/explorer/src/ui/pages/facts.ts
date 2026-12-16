@@ -1,21 +1,29 @@
 import {
   Resource,
+  LAW_WORDS,
+  SUCCESSION_LAWS,
+  blazon,
   describeCause,
   describeEvent,
   displayName,
   findRanges,
   glossLine,
+  reignsOf,
   settlementNameAt,
   spell,
+  throneTitle,
   CONCEPTS,
   type EntityKind,
   type EntityRef,
+  type Reign,
   type SentencePart,
+  type SuccessionLaw,
   type World,
   type YearState,
 } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { createYearStates, type YearStates } from "../../state/year-state.js";
+import { childrenOf, marriagesOf, regenciesOf, spouseIn } from "../family.js";
 import { provinceNameAt } from "../map-info.js";
 
 /** One line of a page's key facts: a label and its value, a sentence whose links open pages. */
@@ -150,7 +158,7 @@ export function nameLine(world: World, ref: EntityRef, year: number): string | n
 }
 
 /** A link to an entity, named as `titleOf` names it in `year`. */
-function link(world: World, kind: EntityKind, id: number, year: number): SentencePart {
+export function link(world: World, kind: EntityKind, id: number, year: number): SentencePart {
   return { ref: { kind, id }, text: plainTitle(world, { kind, id }, year) };
 }
 
@@ -383,14 +391,175 @@ function rulerOf(state: YearState, province: number): number {
   return owner >= 0 && state.realmAlive[owner] === 1 ? owner : -1;
 }
 
+/** A law of succession in plain words, after its name. */
+const LAW_PLAIN: Record<SuccessionLaw, string> = {
+  "agnatic-seniority": "the eldest man of the house inherits",
+  "agnatic-primogeniture": "the eldest son inherits",
+  "male-preference": "the eldest son inherits, or else the eldest daughter",
+  partible: "the realm is shared among the sons",
+  elective: "the great families choose the next ruler",
+};
+
+/** A realm linked by its bare name, as a ruler's title names it ("King of Grogrima"). */
+export function realmBare(world: World, id: number): SentencePart {
+  const r = world.society.history.realms[id]!;
+  return { ref: { kind: "realm", id }, text: world.society.names[r.nameId]?.text ?? `Realm ${id}` };
+}
+
+/** "Year 1204 to 1261", or "since Year 1204" for what still holds in `year`. */
+function yearsText(from: number, end: number, year: number): string {
+  return end < 0 || end > year ? `since Year ${from}` : `Year ${from} to ${end}`;
+}
+
+/** "King of Grogrima (Year 1204 to 1261)", titled as the realm stood in `year` or at the end. */
+export function reignTitle(world: World, reign: Reign, year: number): SentencePart[] {
+  const h = world.society.history;
+  const at = reign.end >= 0 && reign.end < year ? reign.end : year;
+  return [
+    `${throneTitle(h, reign, at)} of `,
+    realmBare(world, reign.realm),
+    ` (${yearsText(reign.start, reign.end, year)})`,
+  ];
+}
+
+/** Parts joined by `glue`. */
+function joined(lists: readonly SentencePart[][], glue: string): SentencePart[] {
+  return lists.flatMap((list, i) => (i === 0 ? list : [glue, ...list]));
+}
+
+function characterFacts(world: World, ref: EntityRef, life: Life, s: YearState): Fact[] {
+  const h = world.society.history;
+  const c = h.characters[ref.id]!;
+  const year = s.year;
+  const out: Fact[] = [];
+  const born: SentencePart[] = [c.born < 0 ? "Before Year 0" : `Year ${c.born}`];
+  if (c.birthProvince >= 0) {
+    born.push(", in ", link(world, "province", c.birthProvince, Math.max(0, c.born)));
+  }
+  out.push({ label: "Born", value: born });
+  if (life.phase === "ended") out.push({ label: "Age at death", value: [`${c.died - c.born}`] });
+  else out.push({ label: "Age", value: [`${year - c.born}`] });
+  if (c.dynasty >= 0 && existsAt(world, { kind: "dynasty", id: c.dynasty }, year)) {
+    out.push({ label: "House", value: [link(world, "dynasty", c.dynasty, year)] });
+  }
+  if (c.people >= 0) out.push({ label: "People", value: [link(world, "people", c.people, year)] });
+  const reigns = reignsOf(h, ref.id).filter((r) => r.start <= year);
+  if (reigns.length > 0) {
+    out.push({
+      label: reigns.length === 1 ? "Title" : "Titles",
+      value: joined(
+        reigns.map((r) => [
+          ...reignTitle(world, r, year),
+          ...(r.regent >= 0 && r.start <= year
+            ? [
+                ", under the regency of ",
+                link(world, "character", r.regent, year),
+                r.regencyEnd >= 0 && r.regencyEnd <= year ? ` until Year ${r.regencyEnd}` : "",
+              ]
+            : []),
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const regencies = regenciesOf(h, ref.id).filter((r) => r.start <= year);
+  if (regencies.length > 0) {
+    out.push({
+      label: "Regent",
+      value: joined(
+        regencies.map((r) => [
+          "of ",
+          realmBare(world, r.realm),
+          " for ",
+          link(world, "character", r.ruler, year),
+          ` (${yearsText(r.start, r.regencyEnd, year)})`,
+        ]),
+        "; ",
+      ),
+    });
+  }
+  for (const [label, id] of [
+    ["Father", c.father],
+    ["Mother", c.mother],
+  ] as const) {
+    if (id >= 0) out.push({ label, value: [link(world, "character", id, year)] });
+  }
+  const marriages = marriagesOf(h, ref.id).filter((m) => m.year <= year);
+  if (marriages.length > 0) {
+    out.push({
+      label: marriages.length === 1 ? "Consort" : "Consorts",
+      value: joined(
+        marriages.map((m) => [
+          link(world, "character", spouseIn(m, ref.id), year),
+          ` (married Year ${m.year})`,
+        ]),
+        ", ",
+      ),
+    });
+  }
+  const children = childrenOf(h, ref.id).filter((k) => h.characters[k]!.born <= year);
+  if (children.length > 0) {
+    out.push({ label: "Children", value: linkList(world, "character", children, year) });
+  }
+  if (c.traits.length > 0) out.push({ label: "Traits", value: [c.traits.join(", ")] });
+  return out;
+}
+
+function dynastyFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
+  const h = world.society.history;
+  const d = h.dynasties[ref.id]!;
+  const year = s.year;
+  const members = h.characters.filter((c) => c.dynasty === ref.id && c.born <= year);
+  const living = members.filter((c) => c.died < 0 || c.died > year).length;
+  const ruling = h.realms
+    .map((_, r) => r)
+    .filter((r) => {
+      const ruler = s.realmAlive[r] === 1 ? (s.realmRuler[r] ?? -1) : -1;
+      return ruler >= 0 && h.characters[ruler]?.dynasty === ref.id;
+    });
+  const branches = h.dynasties.filter((b) => b.parent === ref.id && b.founded <= year);
+  const out: Fact[] = [
+    { label: "Founder", value: [link(world, "character", d.founder, year)] },
+    { label: "Seat", value: [link(world, "settlement", d.seat, year)] },
+    { label: "Founded", value: [`Year ${d.founded}`] },
+    { label: "Arms", value: [blazon(d.arms)] },
+  ];
+  if (d.parent >= 0) {
+    out.push({ label: "Senior line", value: [link(world, "dynasty", d.parent, year)] });
+  }
+  if (branches.length > 0) {
+    out.push({
+      label: "Cadet branches",
+      value: linkList(
+        world,
+        "dynasty",
+        branches.map((b) => b.id),
+        year,
+      ),
+    });
+  }
+  out.push({ label: "Members", value: [`${members.length}, ${living} living`] });
+  if (ruling.length > 0)
+    out.push({ label: "Rules", value: linkList(world, "realm", ruling, year) });
+  return out;
+}
+
 function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const r = world.society.history.realms[ref.id]!;
   const year = s.year;
   const owned = provincesOf(s, (p) => s.provinceOwner[p] === ref.id);
   const capital = s.realmCapital[ref.id] ?? -1;
   const peoples = [...new Set(owned.map((p) => s.provincePeople[p]!).filter((p) => p >= 0))];
+  const ruler = s.realmRuler[ref.id] ?? -1;
+  const regent = s.realmRegent[ref.id] ?? -1;
+  const law = SUCCESSION_LAWS[s.realmLaw[ref.id] ?? -1];
   return [
     { label: "Form", value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"] },
+    ...(ruler >= 0 ? [{ label: "Ruler", value: [link(world, "character", ruler, year)] }] : []),
+    ...(regent >= 0 ? [{ label: "Regent", value: [link(world, "character", regent, year)] }] : []),
+    ...(law === undefined
+      ? []
+      : [{ label: "Succession", value: [`${LAW_WORDS[law]}: ${LAW_PLAIN[law]}`] }]),
     {
       label: "Capital",
       value: capital >= 0 ? [link(world, "settlement", capital, year)] : ["None"],
@@ -758,9 +927,13 @@ export function keyFacts(
       case "river":
       case "range":
         return featureFacts(world, ref, state.year);
+      case "character":
+        return characterFacts(world, ref, life, s);
+      case "dynasty":
+        return dynastyFacts(world, ref, s);
       default:
-        // Characters, houses, faiths, landmarks, routes, epidemics and innovations: their
-        // events tell their story until their own facts are added.
+        // Faiths, landmarks, routes, epidemics and innovations: their events tell their story
+        // until their own facts are added.
         return [];
     }
   })();

@@ -401,6 +401,54 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
   await expect(panel(page)).toHaveCount(0);
 });
 
+test("from a realm page to its ruler, dynasty and back", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  const open = (id: number) =>
+    page.evaluate(
+      (n) =>
+        (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({
+          kind: "realm",
+          id: n,
+        }),
+      id,
+    );
+  const arms = panel(page).getByRole("img", { name: /^Arms of / });
+  // The first realm with a ruler of a house at the present: its page shows that house's arms.
+  let realm = "";
+  for (let id = 0; id < 40 && realm === ""; id++) {
+    await open(id);
+    await expect(fact(page, "Form")).toBeVisible();
+    if ((await fact(page, "Ruler").count()) > 0 && (await arms.count()) > 0) {
+      realm = (await pageTitle(page).innerText()).trim();
+    }
+  }
+  expect(realm, "a realm ruled by a house at the present").not.toBe("");
+  await expect(fact(page, "Succession")).toContainText(/: the /);
+  await expect(panel(page).getByRole("heading", { name: "Rulers" })).toBeVisible();
+
+  const rulerLink = fact(page, "Ruler").getByRole("link");
+  const ruler = (await rulerLink.innerText()).trim();
+  await rulerLink.click();
+  await expect(pageTitle(page)).toHaveText(ruler);
+  await expect(fact(page, "Born")).toContainText(/Year \d+/);
+  await expect(panel(page).locator("dt", { hasText: /^Titles?$/ })).toHaveCount(1);
+
+  const houseLink = fact(page, "House").getByRole("link");
+  const house = (await houseLink.innerText()).trim();
+  await houseLink.click();
+  await expect(pageTitle(page)).toHaveText(new RegExp(`^${house}$`, "i"));
+  await expect(fact(page, "Arms")).toContainText(/^[A-Z][a-z]/);
+  await expect(panel(page).getByRole("img").first()).toBeVisible();
+  const tree = panel(page).getByRole("tree", { name: /^Family tree of / });
+  await expect(tree).toBeVisible();
+  await expect(tree.getByRole("treeitem").first()).toBeVisible();
+
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(pageTitle(page)).toHaveText(ruler);
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(pageTitle(page)).toHaveText(realm);
+});
+
 test("an event's page tells why: a cause that is an earlier event is a link that opens that event", async ({
   page,
 }) => {

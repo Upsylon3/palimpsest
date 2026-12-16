@@ -102,13 +102,15 @@ function EventRows({
 interface FrameProps extends PageProps {
   /** The heading over the events, or null for a page that lists none. */
   eventsTitle: string | null;
+  /** A picture beside the title: a house's arms, or those of a realm's ruling house. */
+  emblem?: ReactNode;
   children?: ReactNode;
 }
 
 /**
  * The page every kind shares: the title as it is called in the viewed year, for a place whose
  * name another shares what tells it apart ("In Grogrima"), the name line (the meaning of the
- * name), the key facts of that year, whatever the kind adds, and the subject's
+ * name) beside the kind's emblem, the key facts of that year, whatever the kind adds, and the subject's
  * events, those after the year dimmed under "Later".
  */
 export function PageFrame({
@@ -118,6 +120,7 @@ export function PageFrame({
   entity,
   onOpen,
   eventsTitle,
+  emblem,
   children,
 }: FrameProps) {
   const year = state.year;
@@ -135,13 +138,18 @@ export function PageFrame({
   const shownLater = allLater ? later : later.slice(0, LATER_SHOWN);
   return (
     <article className="page">
-      <h2 className="page-title" tabIndex={-1}>
-        {titleOf(world, entity, year)}
-      </h2>
-      {where !== null && (
-        <p className="page-subtitle">{where.charAt(0).toUpperCase() + where.slice(1)}</p>
-      )}
-      {line !== null && <p className="page-name-line">{line}</p>}
+      <header className="page-head">
+        <div className="page-head-text">
+          <h2 className="page-title" tabIndex={-1}>
+            {titleOf(world, entity, year)}
+          </h2>
+          {where !== null && (
+            <p className="page-subtitle">{where.charAt(0).toUpperCase() + where.slice(1)}</p>
+          )}
+          {line !== null && <p className="page-name-line">{line}</p>}
+        </div>
+        {emblem}
+      </header>
       <Facts facts={facts} onOpen={onOpen} />
       {children}
       {eventsTitle !== null && past.length + later.length > 0 && (

@@ -162,7 +162,10 @@ describe("buildWorldIndex names", () => {
     expect(index.byCharacter.start.length).toBe(h.characters.length + 1);
     const ruler = h.reigns[0]!.ruler;
     const byBrute = h.events
-      .filter((e) => e.subjects.some((x) => x.kind === "character" && x.id === ruler))
+      .filter(
+        (e) =>
+          e.actor === ruler || e.subjects.some((x) => x.kind === "character" && x.id === ruler),
+      )
       .map((e) => e.id);
     expect(byBrute.length).toBeGreaterThan(0);
     expect(row(index.byCharacter, ruler)).toEqual(byBrute);
