@@ -78,6 +78,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "religion-schism": true,
   "realm-converted": true,
   "province-converted": true,
+  "epidemic-began": true,
+  "epidemic-reached": true,
+  "epidemic-ended": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -126,6 +129,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "ruler-faith": true,
   "distance-from-holy-site": true,
   "faith-majority": true,
+  "trade-route": true,
+  crowding: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -708,6 +713,44 @@ function fixture(base: World): {
     subjects: [faith],
   });
 
+  // An epidemic of the fixture's own (0), from settlement 0 across both realms.
+  const plague = { kind: "epidemic" as const, id: 0 };
+  const epidemics = [
+    {
+      id: 0,
+      kind: "great" as const,
+      origin: 0,
+      began: 400,
+      ended: 404,
+      deaths: 123_456,
+      population: 2_000_000,
+      realms: [0, 1],
+      provinces: [p1, p2],
+      infected: [400, 401],
+    },
+  ];
+  add(400, "epidemic-began", {
+    province: p1,
+    settlements: [0],
+    causes: [
+      cond("crowding", { province: p1, realm: 0, people: 0, value: 23_456 }),
+      cond("trade-route", { province: p1, realm: 0, people: 0, value: 12 }),
+    ],
+    effects: [{ kind: "epidemic-active", epidemic: 0, active: true }],
+    subjects: [plague],
+  });
+  add(401, "epidemic-reached", {
+    province: p2,
+    realms: [1],
+    causes: [cond("trade-route", { province: p2, realm: 1, people: 1, value: 7 })],
+    subjects: [plague],
+  });
+  add(404, "epidemic-ended", {
+    settlements: [0],
+    effects: [{ kind: "epidemic-active", epidemic: 0, active: false }],
+    subjects: [plague],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
   const history = {
@@ -719,6 +762,7 @@ function fixture(base: World): {
     characters,
     dynasties,
     routes,
+    epidemics,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }

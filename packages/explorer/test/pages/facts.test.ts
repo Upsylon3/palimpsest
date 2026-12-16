@@ -142,9 +142,17 @@ describe("keyFacts", () => {
   });
 
   it("says an ended realm ended, then gives its last year's facts", () => {
-    const fallen = world.society.history.realms.find((r) => r.ended >= 0)!;
+    // 400 years of "pages" may leave every realm standing; 1 200 years end some.
+    const long = generateWorld({ seed: "pages", size: "tiny", historyYears: 1200 });
+    const h = long.society.history;
+    const fallen = h.realms.find((r) => r.ended >= 0)!;
     expect(fallen).toBeDefined();
-    const facts = factsAt({ kind: "realm", id: fallen.id }, present);
+    const facts = keyFacts(
+      long,
+      buildWorldIndex(long),
+      { kind: "realm", id: fallen.id },
+      stateAt(h, h.years),
+    );
     expect(textOf(facts[0]!.value)).toBe(`Ended in Year ${fallen.ended}`);
     expect(facts.length).toBeGreaterThan(3);
     expect(facts.find((f) => f.label === "Form")).toBeDefined();

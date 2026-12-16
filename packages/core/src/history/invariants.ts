@@ -5,6 +5,7 @@ import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
+import { PLAGUE } from "./plague";
 import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
@@ -106,6 +107,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const N = peoples.length;
   const T = h.routes.length;
   const D = h.treaties.length;
+  const E = h.epidemics.length;
 
   // snapshot-years
   const wanted: number[] = [];
@@ -249,7 +251,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D));
+  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D, E));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -269,7 +271,48 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkDynasties(world, add);
   checkMarriages(world, add);
   checkRoutes(world, add);
+  checkEpidemics(world, add);
   return out;
+}
+
+/**
+ * `epidemic-overlap-province`: a province sick with two epidemics in the same year, or one whose
+ * infections do not fit its epidemic (lists of different lengths, a year outside its run).
+ */
+function checkEpidemics(world: World, add: Add): void {
+  const h = world.society.history;
+  const sick = new Map<number, [number, number, number][]>();
+  for (const e of h.epidemics) {
+    const last = e.ended >= 0 ? e.ended : h.years;
+    if (e.provinces.length !== e.infected.length) {
+      add(
+        "epidemic-overlap-province",
+        `epidemic ${e.id} lists ${e.provinces.length} provinces and ${e.infected.length} years`,
+      );
+      continue;
+    }
+    e.provinces.forEach((p, i) => {
+      const from = e.infected[i]!;
+      if (from < e.began || from > last) {
+        add(
+          "epidemic-overlap-province",
+          `epidemic ${e.id} infected province ${p} in ${from}, outside ${e.began} to ${last}`,
+        );
+      }
+      const to = from + PLAGUE.sickYears[e.kind] - 1;
+      const list = sick.get(p) ?? [];
+      for (const [other, a, b] of list) {
+        if (from <= b && a <= to) {
+          add(
+            "epidemic-overlap-province",
+            `province ${p} was sick with epidemics ${other} and ${e.id} at once (${Math.max(a, from)})`,
+          );
+        }
+      }
+      list.push([e.id, from, to]);
+      sick.set(p, list);
+    });
+  }
 }
 
 /** Whether every array of the snapshot has the length the world's entity counts call for. */
@@ -282,6 +325,7 @@ function sized(
   N: number,
   T: number,
   D: number,
+  E: number,
 ): boolean {
   return (
     s.provincePopulation.length === P &&
@@ -303,7 +347,8 @@ function sized(
     s.realmOverlord.length === R &&
     s.treatyActive.length === D &&
     s.provinceReligion.length === P &&
-    s.realmReligion.length === R
+    s.realmReligion.length === R &&
+    s.epidemicActive.length === E
   );
 }
 
@@ -343,6 +388,13 @@ function checkSnapshot(
       );
     }
   }
+  const negative = (what: string, values: Float32Array): void => {
+    const i = values.findIndex((v) => !(v >= 0));
+    if (i >= 0)
+      add("population-negative", `year ${s.year}: ${what} ${i} holds ${values[i]} people`);
+  };
+  negative("province", s.provincePopulation);
+  negative("settlement", s.settlementPopulation);
   for (let p = 0; p < s.provincePeople.length; p++) {
     const people = s.provincePeople[p]!;
     if (people < 0) continue;
@@ -374,6 +426,7 @@ const DISCRETE = [
   "treatyActive",
   "provinceReligion",
   "realmReligion",
+  "epidemicActive",
 ] as const;
 
 /**

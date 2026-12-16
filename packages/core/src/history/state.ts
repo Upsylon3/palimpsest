@@ -23,6 +23,7 @@ export interface YearState {
   treatyActive: Uint8Array;
   provinceReligion: Int32Array;
   realmReligion: Int32Array;
+  epidemicActive: Uint8Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -80,6 +81,9 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "realm-religion":
         state.realmReligion[e.realm] = e.religion;
         break;
+      case "epidemic-active":
+        state.epidemicActive[e.epidemic] = e.active ? 1 : 0;
+        break;
     }
   }
 }
@@ -107,6 +111,7 @@ function copyOf(s: Snapshot, year: number): YearState {
     treatyActive: s.treatyActive.slice(),
     provinceReligion: s.provinceReligion.slice(),
     realmReligion: s.realmReligion.slice(),
+    epidemicActive: s.epidemicActive.slice(),
   };
 }
 

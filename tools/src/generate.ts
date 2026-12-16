@@ -146,6 +146,9 @@ function printStats(world: World): void {
   console.log(
     `religion: ${history.religionsNow} of ${history.religions} religions living (${history.prophetic} by prophets, ${history.schisms} by schism), ${history.provinceConversions} province and ${history.realmConversions} realm conversions`,
   );
+  console.log(
+    `plague: ${history.greatEpidemics} great and ${history.lesserEpidemics} lesser epidemics, ${history.plagueDeaths} dead in the great ones`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

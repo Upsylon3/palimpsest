@@ -107,6 +107,10 @@ The diplomacy system works each year's relations out once from the state, and ca
 
 The religion system reads the new crises from the log since its last step, and works each year's trade partners out from the open routes. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 107 ms, religion 83 ms (7.5 %), against trade 210 ms and settlements 275 ms. In the CLI the history takes 1 272 ms, as at B5.
 
+## Epidemics (C2)
+
+The plague system works out the open routes and the outbreak factors each year, and the spread only while an epidemic rages. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 433 ms, plague 21 ms (1.5 %). The history is longer than at C1 because epidemics change the world it makes: 102 realms ever against 66, so every realm-driven system does more work (characters 101 ms against 68, war 99 against 68). In the CLI the history takes 1 646 ms.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

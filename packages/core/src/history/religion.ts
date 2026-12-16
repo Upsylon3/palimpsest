@@ -3,6 +3,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
+import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
 import { traitFactor } from "./traits";
 import { TRADE_INTERVAL } from "./trade";
@@ -280,8 +281,12 @@ function workOf(ctx: SimContext): Work {
   return w;
 }
 
-/** Records the crises (famines, conquests, and epidemics from Task C2) logged since the last read. */
-function readCrises(ctx: SimContext, w: Work): void {
+/**
+ * Records the crises: the famines and conquests logged since the last read, then the provinces
+ * sick this year (the plague system runs earlier in the year), caused by the event that brought
+ * the sickness there.
+ */
+function readCrises(ctx: SimContext, w: Work, year: number): void {
   const events = ctx.log.events;
   for (; w.cursor < events.length; w.cursor++) {
     const e = events[w.cursor]!;
@@ -294,6 +299,14 @@ function readCrises(ctx: SimContext, w: Work): void {
       w.crisisKind[p] = kind;
       w.crisisEvent[p] = e.id;
     }
+  }
+  const plague = plagueCrises(ctx);
+  if (plague === undefined) return;
+  for (let p = 0; p < plague.year.length; p++) {
+    if (plague.year[p] !== year) continue;
+    w.crisisYear[p] = year;
+    w.crisisKind[p] = "plague";
+    w.crisisEvent[p] = plague.event[p]!;
   }
 }
 
@@ -836,7 +849,7 @@ export function createReligionSystem(
     every: 1,
     step(ctx: SimContext, year: number): void {
       const w = workOf(ctx);
-      readCrises(ctx, w);
+      readCrises(ctx, w, year);
       prophets(ctx, w, year, prophetChance);
       convertProvinces(ctx, year);
       convertRealms(ctx, w, year);

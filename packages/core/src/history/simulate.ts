@@ -44,6 +44,8 @@ export interface SimState {
   provinceReligion: Int32Array;
   /** Per realm, its religion. */
   realmReligion: number[];
+  /** Per epidemic, 1 while it rages. */
+  epidemicActive: number[];
 }
 
 export interface SimContext {
@@ -93,6 +95,7 @@ export function createSimState(provinceCount: number): SimState {
     treatyActive: [],
     provinceReligion: new Int32Array(provinceCount).fill(-1),
     realmReligion: [],
+    epidemicActive: [],
   };
 }
 
@@ -146,6 +149,7 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     treatyActive: Uint8Array.from(state.treatyActive),
     provinceReligion: state.provinceReligion.slice(),
     realmReligion: Int32Array.from(state.realmReligion),
+    epidemicActive: Uint8Array.from(state.epidemicActive),
   };
 }
 
@@ -158,6 +162,7 @@ function padSnapshot(
     peoples: number;
     routes: number;
     treaties: number;
+    epidemics: number;
   },
 ): Snapshot {
   return {
@@ -182,6 +187,7 @@ function padSnapshot(
     treatyActive: grow(s.treatyActive, counts.treaties, 0),
     provinceReligion: s.provinceReligion,
     realmReligion: grow(s.realmReligion, counts.realms, -1),
+    epidemicActive: grow(s.epidemicActive, counts.epidemics, 0),
   };
 }
 
@@ -223,6 +229,7 @@ export function simulateHistory(
     peoples: ctx.society.peoples.length,
     routes: h.routes.length,
     treaties: h.treaties.length,
+    epidemics: h.epidemics.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
@@ -235,6 +242,7 @@ export function simulateHistory(
     ["vassal realm", ctx.state.realmOverlord.length, counts.realms],
     ["treatie", ctx.state.treatyActive.length, counts.treaties],
     ["faithful realm", ctx.state.realmReligion.length, counts.realms],
+    ["epidemic", ctx.state.epidemicActive.length, counts.epidemics],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -256,6 +264,7 @@ export function simulateHistory(
     routes: h.routes,
     treaties: h.treaties,
     religions: h.religions,
+    epidemics: h.epidemics,
   };
 }
 
@@ -294,6 +303,7 @@ export function createSociety(
       routes: [],
       treaties: [],
       religions: [],
+      epidemics: [],
     },
   };
 }

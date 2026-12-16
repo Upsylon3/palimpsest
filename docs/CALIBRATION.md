@@ -361,3 +361,18 @@ Kept: the vassal chance **0.55**, the only knob moved; the others stay at 0.01, 
 **Allies.** Most realms that join a war are vassals and overlords (244 to 925 joins a world); alliance partners join 4 to 17 wars a world.
 
 **Sales.** No sale happens in a default world: wealth has no sink yet (a year of war costs 0.001 per person against 0.02 of income), so no realm's treasury empties after its first year. The landmarks of Task C5 spend wealth. The diplomacy tests empty half the realms' treasuries every year to see the rule work.
+
+## History: epidemics (C2, R105)
+
+The targets, over the great epidemics of the eight standard seeds (`palimpsest`, `a`, `b`, `x1`, `perf-1`, `seed-1`, `det-0`, `hello`, 1 500 years), checked by the slow suite: a median of 150 to 400 years between one outbreak and the next on a seed; a median world mortality (deaths over the known world's people at the outbreak) of 0.15 to 0.40; and in at least 60 % of them, the world back to its people at the outbreak within 200 years. The plan's knobs are the emergence rates (x0.5 to x2), the spread chances (±0.1) and the mortality bounds (±0.05). Each trial is one run of the eight seeds; recovery is measured on the yearly world population from the end of the epidemic:
+
+| Great chance | Gap between great ones | Great epidemics | Median interval | Median mortality | Mortality range | Recovered |
+| ------------ | ---------------------- | --------------- | --------------- | ---------------- | --------------- | --------- |
+| 0.003        | none                   | 22              | 130             | 19.3 %           | 1 to 41 %       | 18 of 22  |
+| 0.002        | one at a time          | 11              | 151             | 14.9 %           | 2 to 40 %       | 9 of 11   |
+| 0.003        | one at a time          | 21              | 130             | 17.7 %           | 1 to 41 %       | 17 of 21  |
+| 0.003        | 100 years              | 18              | 242             | 19.3 %           | 2 to 40 %       | 12 of 15  |
+
+Kept: the plan's chances and bounds, with no great epidemic while another rages or within **100 years** of the last one's outbreak (a ruling). At 0.003 a year the outbreaks of a seed came as they would by chance, often within a few decades of each other (18, 37 and 43 years apart on `palimpsest`, two of them overlapping), so the median interval stayed near 130 years; lowering the chance to 0.002 met the interval only by halving the number of great epidemics (three seeds with one, two with none) and dropped the mortality under 15 %. The gap keeps the chance and spaces the outbreaks. `det-0` and `hello` have no great epidemic in any trial: the plague system expects 1.0 and 2.0 on them (the crowding and trade factors summed over the years), and the draws that would start one never came. Lesser epidemics, 20 to 39 a seed, infect 5 to 23 provinces each on average.
+
+Epidemics also unsettle the realms: with them, `palimpsest` has 102 realms ever (72 without) and a median lifespan of 84 years (132), while `a` has 136 (168) and `x1` 189 (136). Every seed still meets the realm targets above.

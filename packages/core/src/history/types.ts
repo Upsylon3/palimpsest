@@ -44,7 +44,10 @@ export type EventType =
   | "religion-founded"
   | "religion-schism"
   | "realm-converted"
-  | "province-converted";
+  | "province-converted"
+  | "epidemic-began"
+  | "epidemic-reached"
+  | "epidemic-ended";
 
 export type ConditionCode =
   | "fertile-land"
@@ -92,7 +95,9 @@ export type ConditionCode =
   | "mission"
   | "ruler-faith"
   | "distance-from-holy-site"
-  | "faith-majority";
+  | "faith-majority"
+  | "trade-route"
+  | "crowding";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -143,7 +148,9 @@ export type Effect =
   /** The religion the province holds from now on, -1 for none (an empty province). */
   | { kind: "province-religion"; province: number; religion: number }
   /** The realm's religion from now on. */
-  | { kind: "realm-religion"; realm: number; religion: number };
+  | { kind: "realm-religion"; realm: number; religion: number }
+  /** Whether the epidemic is raging from now on. */
+  | { kind: "epidemic-active"; epidemic: number; active: boolean };
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -463,6 +470,29 @@ export interface Religion {
   holySites: number[];
 }
 
+/**
+ * An outbreak, from the year it began until no province was infected any more (`ended`). A great
+ * one is a plague that travels the trade routes; a lesser one a local sickness.
+ */
+export interface Epidemic {
+  id: number;
+  kind: "great" | "lesser";
+  /** The settlement it began at. */
+  origin: number;
+  began: number;
+  /** Year its last province recovered, -1 while it rages. */
+  ended: number;
+  /** The people it killed (each province-year's toll rounded). */
+  deaths: number;
+  /** The people of the known world, rounded, in the year it broke out (before its toll). */
+  population: number;
+  /** The realms it reached, in the order reached. */
+  realms: number[];
+  /** Every province it infected, in the order infected, and the year each fell sick. */
+  provinces: number[];
+  infected: number[];
+}
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -528,6 +558,8 @@ export interface Snapshot {
   provinceReligion: Int32Array;
   /** Per realm, its religion, -1 before the realm exists. */
   realmReligion: Int32Array;
+  /** Per epidemic, 1 while it rages. */
+  epidemicActive: Uint8Array;
 }
 
 export interface History {
@@ -545,6 +577,7 @@ export interface History {
   routes: Route[];
   treaties: Treaty[];
   religions: Religion[];
+  epidemics: Epidemic[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

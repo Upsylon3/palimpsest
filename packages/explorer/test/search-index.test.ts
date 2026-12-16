@@ -112,13 +112,16 @@ describe("search", () => {
     expect(state.settlementPopulation[big.id]!).toBeGreaterThan(
       state.settlementPopulation[small.id]!,
     );
+    // A realm and a people that stand at the present: what has ended ranks after what exists.
+    const realm = h.realms.find((r) => state.realmAlive[r.id] === 1)!.id;
+    const people = world.society.peoples.find((p) => state.peopleAlive[p.id] === 1)!.id;
     const made = fixture([
       ["Rivera", "river", 0],
-      ["Rivera", "people", 0],
+      ["Rivera", "people", people],
       ["Rivera", "settlement", small.id],
       ["Rivera", "language", 0],
       ["Rivera", "settlement", big.id],
-      ["Rivera", "realm", 0],
+      ["Rivera", "realm", realm],
     ]);
     // "rive", not "river": a kind word would list the world's rivers after these.
     const kinds = search(made, world, "rive", present).map((x) => x.ref.kind);

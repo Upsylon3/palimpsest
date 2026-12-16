@@ -66,6 +66,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "religion-schism": "schism",
   "realm-converted": "conversion of a realm",
   "province-converted": "conversion of a province",
+  "epidemic-began": "outbreak of an epidemic",
+  "epidemic-reached": "arrival of an epidemic",
+  "epidemic-ended": "end of an epidemic",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

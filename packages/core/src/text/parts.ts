@@ -36,6 +36,13 @@ export const group = (n: number): string =>
 export const plural = (n: number, one: string, many: string): string =>
   `${n} ${n === 1 ? one : many}`;
 
+/** A count to two significant figures, grouped: 123 456 gives "120,000". */
+export function roughly(n: number): string {
+  let unit = 1;
+  while (unit * 100 <= n) unit *= 10;
+  return group(Math.round(n / unit) * unit);
+}
+
 /** "A", "A and B", "A, B and C" over lists of parts. */
 export function joinList(items: readonly SentencePart[][]): SentencePart[] {
   const out: Piece[] = [];
@@ -81,6 +88,16 @@ export class Linker {
     const people = this.world.society.peoples[r.people];
     const name = people === undefined ? undefined : names[people.nameId]?.text;
     return name === undefined ? fallback : `the old faith of the ${name}`;
+  }
+
+  /**
+   * An epidemic as plain text (epidemics get pages later): "the great plague of <year>" or "the
+   * sickness of <year>", by the year it broke out, or `fallback`.
+   */
+  epidemic(id: number | undefined, fallback = "an epidemic"): string {
+    const e = id === undefined || id < 0 ? undefined : this.world.society.history.epidemics[id];
+    if (e === undefined) return fallback;
+    return `${e.kind === "great" ? "the great plague" : "the sickness"} of ${e.began}`;
   }
 
   /** A character's given name as plain text (characters get pages later), or `fallback`. */

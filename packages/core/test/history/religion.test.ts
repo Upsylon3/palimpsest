@@ -102,6 +102,15 @@ describe("religion", () => {
       const cause = e.causes.find((c) => c.kind === "event");
       expect(cause, `religion-founded ${e.id} cites its crisis`).toBeDefined();
       const crisis = h.events[cause!.kind === "event" ? cause!.event : -1]!;
+      if (crisis.type === "epidemic-began" || crisis.type === "epidemic-reached") {
+        // An epidemic that brought sickness to the province within the last 10 years.
+        const ep = h.epidemics[crisis.subjects[0]!.id]!;
+        const sick = ep.provinces
+          .map((p, i) => (p === e.province ? ep.infected[i]! : -1))
+          .filter((y) => y >= 0 && y <= e.year && e.year - y <= RELIGION.crisisYears + 1);
+        expect(sick.length, `epidemic ${ep.id} reached province ${e.province}`).toBeGreaterThan(0);
+        continue;
+      }
       expect(["famine", "province-conquered"]).toContain(crisis.type);
       expect(crisis.provinces).toContain(e.province);
       expect(e.year - crisis.year).toBeLessThanOrEqual(RELIGION.crisisYears);

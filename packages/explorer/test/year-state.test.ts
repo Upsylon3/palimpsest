@@ -166,7 +166,10 @@ describe("the hover panel's history rows", () => {
     const names = world.society.names;
     const features = world.society.features.province;
     const late = world.provinces.provinces.find(
-      (p) => dawn.provincePeople[p.id]! < 0 && names[features[p.id]!]!.coinedYear > 0,
+      (p) =>
+        dawn.provincePeople[p.id]! < 0 &&
+        features[p.id]! >= 0 &&
+        names[features[p.id]!]!.coinedYear > 0,
     );
     expect(late, "a province nobody lives in at the dawn and named later").toBeDefined();
     const finalName = names[features[late!.id]!]!.text;

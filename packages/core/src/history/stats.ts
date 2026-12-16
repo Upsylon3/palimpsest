@@ -85,6 +85,10 @@ export interface HistoryStats {
   schisms: number;
   provinceConversions: number;
   realmConversions: number;
+  /** Great and lesser epidemics, and the people the great ones killed. */
+  greatEpidemics: number;
+  lesserEpidemics: number;
+  plagueDeaths: number;
 }
 
 const noGoals = (): Record<WarGoalKind, number> =>
@@ -147,6 +151,9 @@ export function historyStats(world: World): HistoryStats {
       schisms: 0,
       provinceConversions: 0,
       realmConversions: 0,
+      greatEpidemics: 0,
+      lesserEpidemics: 0,
+      plagueDeaths: 0,
     };
   }
   let settlements = 0;
@@ -247,6 +254,9 @@ export function historyStats(world: World): HistoryStats {
     schisms: history.religions.filter((r) => r.origin === "schism").length,
     provinceConversions: history.events.filter((e) => e.type === "province-converted").length,
     realmConversions: history.events.filter((e) => e.type === "realm-converted").length,
+    greatEpidemics: history.epidemics.filter((e) => e.kind === "great").length,
+    lesserEpidemics: history.epidemics.filter((e) => e.kind === "lesser").length,
+    plagueDeaths: history.epidemics.reduce((n, e) => n + (e.kind === "great" ? e.deaths : 0), 0),
   };
 }
 

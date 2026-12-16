@@ -296,7 +296,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
 
 // Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1")(
-  "names and religions on eight standard seeds",
+  "names, religions and epidemics on eight standard seeds",
   () => {
     const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
     const byKind = new Map<NameKind, number[]>();
@@ -304,12 +304,32 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     let shared = 0;
     const living: number[] = [];
     const prophetic: number[] = [];
+    // Great epidemics: the years between outbreaks, the share of the world each killed, and
+    // whether the world was back to its people at the outbreak within 200 years (by snapshot).
+    const intervals: number[] = [];
+    const mortality: number[] = [];
+    const recovered: boolean[] = [];
     beforeAll(() => {
       for (const seed of seeds) {
         const world = generateWorld({ seed, size: "standard" });
         const stats = historyStats(world);
         living.push(stats.religionsNow);
         prophetic.push(stats.prophetic);
+        const h = world.society.history;
+        const great = h.epidemics.filter((e) => e.kind === "great");
+        great.forEach((e, i) => {
+          if (i > 0) intervals.push(e.began - great[i - 1]!.began);
+          mortality.push(e.deaths / e.population);
+          if (e.ended < 0 || e.began + 200 > h.years) return;
+          recovered.push(
+            h.snapshots.some(
+              (s) =>
+                s.year >= e.ended &&
+                s.year <= e.began + 200 &&
+                s.provincePopulation.reduce((n, v) => n + v, 0) >= e.population,
+            ),
+          );
+        });
         const names = world.society.names;
         const texts = new Map<string, number>();
         for (const r of names) {
@@ -367,6 +387,26 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
 
     it("has a prophetic religion on at least 6 of the 8 seeds", () => {
       expect(prophetic.filter((n) => n >= 1).length).toBeGreaterThanOrEqual(6);
+    });
+
+    const median = (a: readonly number[]): number =>
+      [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
+    it("has great epidemics a median of 150 to 400 years apart", () => {
+      console.log(`great epidemic intervals: ${[...intervals].sort((a, b) => a - b).join(" ")}`);
+      expect(intervals.length).toBeGreaterThanOrEqual(5);
+      expect(median(intervals)).toBeGreaterThanOrEqual(150);
+      expect(median(intervals)).toBeLessThanOrEqual(400);
+    });
+
+    it("kills a median 15 to 40 % of the world in a great epidemic", () => {
+      console.log(`great epidemic mortality: ${mortality.map((m) => m.toFixed(2)).join(" ")}`);
+      expect(median(mortality)).toBeGreaterThanOrEqual(0.15);
+      expect(median(mortality)).toBeLessThanOrEqual(0.4);
+    });
+
+    it("recovers its people within 200 years after at least 60 % of great epidemics", () => {
+      expect(recovered.length).toBeGreaterThanOrEqual(5);
+      expect(recovered.filter(Boolean).length / recovered.length).toBeGreaterThanOrEqual(0.6);
     });
   },
 );

@@ -10,7 +10,7 @@ import {
 import type { World } from "../world/types";
 import { formPhrase } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
-import { LAW_WORDS, Linker, joinList, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, joinList, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
@@ -931,6 +931,41 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " came to an end",
     ],
   ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-began": [
+    (w) => [w.epidemic(w.e.subjects[0]?.id), " broke out at ", w.settlement(0), " in ", w.place()],
+    (w) => [
+      "At ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      ", the first fell sick with ",
+      w.epidemic(w.e.subjects[0]?.id),
+    ],
+  ],
+  // Subjects: the epidemic; realms: the realm it reached, at the event's province.
+  "epidemic-reached": [
+    (w) => [w.epidemic(w.e.subjects[0]?.id), " reached ", w.realm(0), " at ", w.place()],
+    (w) => ["At ", w.place(), ", ", w.realm(0), " was struck by ", w.epidemic(w.e.subjects[0]?.id)],
+  ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-ended": [
+    (w) => [
+      w.epidemic(w.e.subjects[0]?.id),
+      ", which broke out at ",
+      w.settlement(0),
+      ", died out, having killed ",
+      tollOf(w),
+    ],
+    (w) => [
+      "The last of the sick recovered from ",
+      w.epidemic(w.e.subjects[0]?.id),
+      ", which had killed ",
+      tollOf(w),
+      " since it broke out at ",
+      w.settlement(0),
+    ],
+  ],
   // Subjects: the religion, then its prophet; peoples: the prophet's; settlements: the city where it began.
   "religion-founded": [
     (w) => [
@@ -1171,6 +1206,14 @@ const nextRegent = (e: HistoryEvent): number => {
 
 /** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
 const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
+
+/** An epidemic's toll: "about 120,000 people in 4 realms". */
+function tollOf(w: Writer): string {
+  const e = w.world.society.history.epidemics[w.e.subjects[0]?.id ?? -1];
+  if (e === undefined) return "many people";
+  const where = e.realms.length > 0 ? ` in ${plural(e.realms.length, "realm", "realms")}` : "";
+  return `about ${roughly(e.deaths)} people${where}`;
+}
 
 /** The outcome of the war of a peace event, as the war's record gives it. */
 function outcomeOf(w: Writer): string {

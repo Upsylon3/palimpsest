@@ -115,7 +115,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmRuler).update(s.realmRegent).update(s.realmLaw);
     h.update(s.realmWealth).update(s.routeActive);
     h.update(s.realmOverlord).update(s.treatyActive);
-    h.update(s.provinceReligion).update(s.realmReligion);
+    h.update(s.provinceReligion).update(s.realmReligion).update(s.epidemicActive);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -169,6 +169,15 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(r.founder).update(r.founded).update(r.ended).update(r.aspects.join(" "));
     h.update(r.proselytizing ? 1 : 0).update(ints(r.holySites));
   }
+  h.update(hi.epidemics.length);
+  for (const e of hi.epidemics) {
+    h.update(e.id).update(e.kind).update(e.origin).update(e.began).update(e.ended);
+    h.update(e.deaths)
+      .update(e.population)
+      .update(ints(e.realms))
+      .update(ints(e.provinces))
+      .update(ints(e.infected));
+  }
 }
 
 /**
@@ -219,7 +228,7 @@ export function geographyDigest(world: World): string {
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
  *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
- *       realmReligion;
+ *       realmReligion, epidemicActive;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
@@ -234,7 +243,9 @@ export function geographyDigest(world: World): string {
  *     - treaties: the count, then id, kind, year, ended, parties and provinces as Int32 arrays,
  *       war, tribute;
  *     - religions: the count, then id, nameId, people, origin, parent, founder, founded, ended,
- *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array.
+ *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array;
+ *     - epidemics: the count, then id, kind, origin, began, ended, deaths, population, and realms,
+ *       provinces and infected as Int32 arrays.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

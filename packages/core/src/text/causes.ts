@@ -3,7 +3,7 @@ import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { LAW_WORDS, Linker, group, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, group, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
@@ -58,6 +58,14 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   "distance-from-holy-site": (w, c) => [
     w.link("realm", c.realm, "the realm"),
     ` lay ${group(c.value)} km from the faith's holy site`,
+  ],
+  "trade-route": (w, c) => [
+    `trade routes carrying ${c.value} % of the known world's trade ran through `,
+    w.link("province", c.province, "the province"),
+  ],
+  crowding: (w, c) => [
+    `about ${roughly(c.value)} people lived crowded together in `,
+    w.link("province", c.province, "the province"),
   ],
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,

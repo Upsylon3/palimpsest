@@ -15,6 +15,7 @@ import { createUnrestSystem } from "../history/unrest";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
 import { createDiplomacySystem } from "../history/diplomacy";
+import { createPlagueSystem } from "../history/plague";
 import { createReligionSystem } from "../history/religion";
 import { createSplitsSystem } from "../history/splits";
 import {
@@ -43,13 +44,14 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
- * system keeps state between worlds: demography, expansion, settlements, splits, realms,
+ * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
  * characters, marriage, unrest, war, diplomacy, trade, religion.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
   return [
     createDemographySystem(),
+    createPlagueSystem(),
     createExpansionSystem(index),
     createSettlementsSystem(index),
     createSplitsSystem(),

@@ -562,6 +562,34 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         });
       },
     ],
+    [
+      "population-negative",
+      (w) => {
+        w.society.history.snapshots.at(-1)!.provincePopulation[0] = -5;
+      },
+    ],
+    [
+      "epidemic-overlap-province",
+      (w) => {
+        // Two lesser epidemics sick in the same province in the same year.
+        const h = w.society.history;
+        const p = h.settlements[0]!.province;
+        for (const id of [h.epidemics.length, h.epidemics.length + 1]) {
+          h.epidemics.push({
+            id,
+            kind: "lesser",
+            origin: 0,
+            began: 50,
+            ended: 52,
+            deaths: 1,
+            population: 1000,
+            realms: [],
+            provinces: [p],
+            infected: [50],
+          });
+        }
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

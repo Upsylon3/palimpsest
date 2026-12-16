@@ -157,9 +157,12 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
           value: provinceDensity(p.originProvince, world),
         },
       ]);
+      const faith = world.society.history.religions.find((r) => r.people === p.id)!;
+      expect(faith.origin).toBe("folk");
       expect(e.effects).toEqual([
         { kind: "people", province: p.originProvince, people: p.id },
         { kind: "people-alive", people: p.id, alive: true },
+        { kind: "province-religion", province: p.originProvince, religion: faith.id },
       ]);
     }
   });
