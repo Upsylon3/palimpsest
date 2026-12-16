@@ -1,7 +1,12 @@
 import {
+  INNOVATIONS,
+  LANDMARK_STATE,
+  LANDMARK_TITLE,
+  RELATION,
   Resource,
   LAW_WORDS,
   SUCCESSION_LAWS,
+  TRADE_INTERVAL,
   blazon,
   describeCause,
   describeEvent,
@@ -9,12 +14,15 @@ import {
   findRanges,
   glossLine,
   reignsOf,
+  relationOf,
   settlementNameAt,
   spell,
   throneTitle,
   CONCEPTS,
   type EntityKind,
+  type DriverCode,
   type EntityRef,
+  type HistoryEvent,
   type Reign,
   type SentencePart,
   type SuccessionLaw,
@@ -391,6 +399,373 @@ function rulerOf(state: YearState, province: number): number {
   return owner >= 0 && state.realmAlive[owner] === 1 ? owner : -1;
 }
 
+/** "a, b and c". */
+function andList(words: readonly string[]): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]!}`;
+}
+
+/** The events of a subject (its row in the index) of one type, up to `year`, in order. */
+function eventsOfType(
+  world: World,
+  index: WorldIndex,
+  ref: EntityRef,
+  type: HistoryEvent["type"],
+  year: number,
+): HistoryEvent[] {
+  const events = world.society.history.events;
+  return subjectEvents(index, ref)
+    .map((id) => events[id]!)
+    .filter((e) => e.type === type && e.year <= year);
+}
+
+/** "1st", "2nd", "3rd", "11th". */
+function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const end = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${end}`;
+}
+
+type Aspect = World["society"]["history"]["religions"][number]["aspects"][number];
+
+/** What a faith holds sacred, as running text. */
+const ASPECT_WORDS: Record<Aspect, string> = {
+  sky: "the sky",
+  sun: "the sun",
+  moon: "the moon",
+  sea: "the sea",
+  river: "rivers",
+  earth: "the earth",
+  harvest: "the harvest",
+  forest: "forests",
+  mountain: "mountains",
+  storm: "storms",
+  ancestors: "the ancestors",
+  fire: "fire",
+  light: "light",
+  law: "law",
+  mercy: "mercy",
+};
+
+function religionFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
+  const h = world.society.history;
+  const r = h.religions[ref.id]!;
+  const year = s.year;
+  const origin: SentencePart[] =
+    r.origin === "folk"
+      ? ["The folk faith of ", link(world, "people", r.people, year)]
+      : r.origin === "prophet"
+        ? [
+            "Founded by the prophet ",
+            link(world, "character", r.founder, year),
+            ` in Year ${r.founded}`,
+          ]
+        : ["Split from ", link(world, "religion", r.parent, year), ` in Year ${r.founded}`];
+  const out: Fact[] = [
+    { label: "Origin", value: origin },
+    { label: "Holds sacred", value: [andList(r.aspects.map((a) => ASPECT_WORDS[a]))] },
+    {
+      label: "Converts",
+      value: [r.proselytizing ? "Sought beyond its own realms" : "Not sought"],
+    },
+  ];
+  const sites = r.holySites.filter((x) => (h.settlements[x]?.founded ?? Infinity) <= year);
+  if (sites.length > 0) {
+    out.push({ label: "Holy sites", value: linkList(world, "settlement", sites, year) });
+  }
+  // A prophet's faith keeps the faith it arose from as its parent, but it is no schism of it.
+  const schisms = h.religions.filter(
+    (x) => x.origin === "schism" && x.parent === ref.id && x.founded <= year,
+  );
+  if (schisms.length > 0) {
+    out.push({
+      label: "Schisms",
+      value: linkList(
+        world,
+        "religion",
+        schisms.map((x) => x.id),
+        year,
+      ),
+    });
+  }
+  const provinces = provincesOf(s, (p) => s.provinceReligion[p] === ref.id);
+  const realms = h.realms
+    .map((_, i) => i)
+    .filter((i) => s.realmAlive[i] === 1 && s.realmReligion[i] === ref.id);
+  out.push(
+    {
+      label: "Provinces",
+      value: [
+        `${provinces.length}, ${grouped.format(sum(s.provincePopulation, provinces))} people`,
+      ],
+    },
+    { label: "Realms", value: linkList(world, "realm", realms, year) },
+  );
+  return out;
+}
+
+/** What a landmark is doing in a year, by `LANDMARK_STATE`. */
+function landmarkState(world: World, id: number, s: YearState): string {
+  const l = world.society.history.landmarks[id]!;
+  switch (s.landmarkState[id]) {
+    case LANDMARK_STATE.building:
+      return `Being built, since Year ${l.begun}`;
+    case LANDMARK_STATE.damaged:
+      return "Damaged";
+    case LANDMARK_STATE.ruined:
+      return "In ruins";
+    default:
+      return l.built >= 0 ? `Standing, built in Year ${l.built}` : "Standing";
+  }
+}
+
+function landmarkFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearState): Fact[] {
+  const h = world.society.history;
+  const l = h.landmarks[ref.id]!;
+  const year = s.year;
+  const out: Fact[] = [
+    { label: "Kind", value: [LANDMARK_TITLE[l.kind]] },
+    {
+      label: "Where",
+      value: [
+        l.settlement >= 0
+          ? link(world, "settlement", l.settlement, year)
+          : link(world, "province", l.province, year),
+      ],
+    },
+    {
+      label: "Built by",
+      value: [
+        link(world, "realm", l.builder, l.begun),
+        ...(l.builderCharacter >= 0
+          ? [" under ", link(world, "character", l.builderCharacter, year)]
+          : []),
+      ],
+    },
+  ];
+  if (l.religion >= 0)
+    out.push({ label: "Faith", value: [link(world, "religion", l.religion, year)] });
+  out.push({ label: "State", value: [landmarkState(world, ref.id, s)] });
+  const begun = eventsOfType(world, index, ref, "landmark-begun", year)[0];
+  for (const cause of begun?.causes ?? []) {
+    out.push({ label: "Why", value: describeCause(world, cause, begun!.year, begun!.id) });
+  }
+  return out;
+}
+
+function epidemicFacts(
+  world: World,
+  index: WorldIndex,
+  ref: EntityRef,
+  s: YearState,
+  life: Life,
+): Fact[] {
+  const h = world.society.history;
+  const e = h.epidemics[ref.id]!;
+  const year = s.year;
+  // The realms reached by the year, in order, the first where it broke out.
+  const reached: number[] = [];
+  for (const type of ["epidemic-began", "epidemic-reached"] as const) {
+    for (const x of eventsOfType(world, index, ref, type, year)) {
+      for (const r of x.realms) if (r >= 0 && !reached.includes(r)) reached.push(r);
+    }
+  }
+  const sick = e.provinces.filter((_, i) => e.infected[i]! <= year).length;
+  const out: Fact[] = [
+    { label: "Kind", value: [e.kind === "great" ? "A great plague" : "A lesser sickness"] },
+    {
+      label: "Began",
+      value: [`Year ${e.began}, at `, link(world, "settlement", e.origin, e.began)],
+    },
+    { label: "Reached", value: linkList(world, "realm", reached, year) },
+    { label: "Provinces", value: [`${sick}`] },
+  ];
+  // The toll is known once it is over.
+  if (life.phase === "ended" && e.population > 0) {
+    const share = Math.round((1000 * e.deaths) / e.population) / 10;
+    out.push({
+      label: "Deaths",
+      value: [`${grouped.format(e.deaths)}, ${share}% of the known world`],
+    });
+  }
+  return out;
+}
+
+function innovationFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearState): Fact[] {
+  const h = world.society.history;
+  const first = h.innovations[ref.id]!;
+  const def = INNOVATIONS[ref.id]!;
+  const year = s.year;
+  const adopters: { realm: number; year: number }[] = [];
+  for (const e of eventsOfType(world, index, ref, "innovation-adopted", year)) {
+    for (const r of e.realms) {
+      if (r !== first.realm && !adopters.some((a) => a.realm === r)) {
+        adopters.push({ realm: r, year: e.year });
+      }
+    }
+  }
+  const known = h.realms
+    .map((_, i) => i)
+    .filter((i) => s.realmAlive[i] === 1 && ((s.realmInnovations[i]! >>> ref.id) & 1) === 1);
+  const out: Fact[] = [
+    {
+      label: "First known",
+      value: [
+        `Year ${first.year}, in `,
+        link(world, "realm", first.realm, first.year),
+        ...(first.province >= 0 ? [" (", link(world, "province", first.province, year), ")"] : []),
+      ],
+    },
+  ];
+  if (def.requires.length > 0) {
+    const names = def.requires.map((id) => INNOVATIONS.find((x) => x.id === id)?.phrase ?? id);
+    out.push({ label: "Needs", value: [andList(names)] });
+  }
+  if (adopters.length > 0) {
+    const shown = adopters.slice(0, LIST_MAX);
+    out.push({
+      label: "Adopted by",
+      value: [
+        ...joined(
+          shown.map((a) => [link(world, "realm", a.realm, a.year), ` (Year ${a.year})`]),
+          ", ",
+        ),
+        adopters.length > shown.length ? ` and ${adopters.length - shown.length} more` : "",
+      ],
+    });
+  }
+  out.push({
+    label: "Known in",
+    value: [`${known.length} ${known.length === 1 ? "realm" : "realms"}`],
+  });
+  return out;
+}
+
+const MODE_WORDS = { land: "Land", river: "River", sea: "Sea" } as const;
+
+function routeFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
+  const r = world.society.history.routes[ref.id]!;
+  const year = s.year;
+  const carried = r.volume[Math.floor(year / TRADE_INTERVAL)] ?? 0;
+  return [
+    {
+      label: "Between",
+      value: [
+        link(world, "settlement", r.from, year),
+        " and ",
+        link(world, "settlement", r.to, year),
+      ],
+    },
+    { label: "By", value: [MODE_WORDS[r.mode]] },
+    { label: "Goods", value: [andList(r.goods)] },
+    { label: "Through", value: linkList(world, "province", r.provinces, year) },
+    { label: "Carries", value: [`${grouped.format(carried)} loads a year`] },
+  ];
+}
+
+/** A relation's score in a word: friendly from 2, cordial from 0.5, wary above -0.5, else hostile. */
+export function relationWord(score: number): string {
+  if (score >= 2) return "friendly";
+  if (score >= 0.5) return "cordial";
+  if (score > -0.5) return "wary";
+  return "hostile";
+}
+
+/** A driver of a relation in plain words. */
+export function driverWords(code: DriverCode, value: number): string {
+  switch (code) {
+    case "border":
+      return "a shared border";
+    case "claim":
+      return "disputed provinces";
+    case "trade":
+      return "trade";
+    case "marriage": {
+      const n = Math.round(value / RELATION.marriage);
+      return n > 1 ? `${n} royal marriages` : "a royal marriage";
+    }
+    case "grievance":
+      return "a lost war";
+    case "personality":
+      return value > 0 ? "well-matched rulers" : "rival rulers";
+    case "overlord":
+      return "overlordship";
+    case "religion":
+      return value > 0
+        ? "the same faith"
+        : value <= RELATION.zealousFaith
+          ? "a faith that seeks converts"
+          : "different faiths";
+  }
+}
+
+/** One realm a realm deals with in a year: how they stand and why, and what binds them. */
+export interface RealmRelation {
+  realm: number;
+  score: number;
+  word: string;
+  /** Its drivers, as `relationOf` gives them, each with its plain words. */
+  drivers: { code: DriverCode; value: number; words: string }[];
+  /** "ally", "overlord", "vassal", "neighbour". */
+  ties: string[];
+}
+
+/**
+ * Why two realms stand as they do, as running text: the drivers that pull the way the relation
+ * leans first, then the others after "though" ("a shared border and a lost war, though the same
+ * faith").
+ */
+export function relationReasons(r: RealmRelation): string {
+  const warm = r.score >= 0.5;
+  const along = r.drivers.filter((d) => d.value > 0 === warm).map((d) => d.words);
+  const against = r.drivers.filter((d) => d.value > 0 !== warm).map((d) => d.words);
+  if (along.length === 0) return andList(against);
+  return against.length === 0 ? andList(along) : `${andList(along)}, though ${andList(against)}`;
+}
+
+/**
+ * The realms a living realm deals with in `s`'s year, the friendliest first: its neighbours (a
+ * land border), allies, overlord and vassals, each with its score from `relationOf` in a word and
+ * its drivers in plain words.
+ */
+export function relationsOf(world: World, s: YearState, id: number): RealmRelation[] {
+  const h = world.society.history;
+  const pm = world.provinces;
+  if (s.realmAlive[id] !== 1) return [];
+  const ties = new Map<number, string[]>();
+  const tie = (r: number, word: string) => {
+    if (r === id || r < 0 || s.realmAlive[r] !== 1) return;
+    const list = ties.get(r) ?? [];
+    if (!list.includes(word)) list.push(word);
+    ties.set(r, list);
+  };
+  for (let p = 0; p < s.provinceOwner.length; p++) {
+    if (s.provinceOwner[p] !== id) continue;
+    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
+      tie(s.provinceOwner[pm.adjacency[i]!]!, "neighbour");
+    }
+  }
+  for (const t of h.treaties) {
+    if (t.kind !== "alliance" || s.treatyActive[t.id] !== 1) continue;
+    if (t.parties[0] === id) tie(t.parties[1], "ally");
+    if (t.parties[1] === id) tie(t.parties[0], "ally");
+  }
+  tie(s.realmOverlord[id] ?? -1, "overlord");
+  for (let r = 0; r < s.realmOverlord.length; r++) if (s.realmOverlord[r] === id) tie(r, "vassal");
+  return [...ties]
+    .map(([realm, words]) => {
+      const relation = relationOf(world, h, s, id, realm);
+      return {
+        realm,
+        score: relation.score,
+        word: relationWord(relation.score),
+        drivers: relation.drivers.map((d) => ({ ...d, words: driverWords(d.code, d.value) })),
+        ties: words,
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.realm - b.realm);
+}
+
 /** A law of succession in plain words, after its name. */
 const LAW_PLAIN: Record<SuccessionLaw, string> = {
   "agnatic-seniority": "the eldest man of the house inherits",
@@ -553,6 +928,29 @@ function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const ruler = s.realmRuler[ref.id] ?? -1;
   const regent = s.realmRegent[ref.id] ?? -1;
   const law = SUCCESSION_LAWS[s.realmLaw[ref.id] ?? -1];
+  const h = world.society.history;
+  const overlord = s.realmOverlord[ref.id] ?? -1;
+  const living = h.realms.map((_, i) => i).filter((i) => s.realmAlive[i] === 1);
+  const vassals = living.filter((i) => s.realmOverlord[i] === ref.id);
+  const allies = h.treaties
+    .filter(
+      (t) => t.kind === "alliance" && s.treatyActive[t.id] === 1 && t.parties.includes(ref.id),
+    )
+    .map((t) => (t.parties[0] === ref.id ? t.parties[1] : t.parties[0]));
+  const faith = s.realmReligion[ref.id] ?? -1;
+  const wealth = s.realmWealth[ref.id] ?? 0;
+  const wealthRank = 1 + living.filter((i) => (s.realmWealth[i] ?? 0) > wealth).length;
+  const bits = s.realmInnovations[ref.id] ?? 0;
+  const known = INNOVATIONS.map((_, i) => i).filter((i) => ((bits >>> i) & 1) === 1);
+  const mine = new Set(owned);
+  const landmarks = h.landmarks
+    .filter(
+      (l) =>
+        mine.has(l.province) &&
+        s.landmarkState[l.id] !== LANDMARK_STATE.none &&
+        s.landmarkState[l.id] !== LANDMARK_STATE.ruined,
+    )
+    .map((l) => l.id);
   return [
     { label: "Form", value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"] },
     ...(ruler >= 0 ? [{ label: "Ruler", value: [link(world, "character", ruler, year)] }] : []),
@@ -572,8 +970,43 @@ function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
         ...linkList(world, "province", owned, year, ""),
       ],
     },
+    ...(overlord >= 0
+      ? [{ label: "Overlord", value: [link(world, "realm", overlord, year)] }]
+      : []),
+    ...(vassals.length > 0
+      ? [{ label: "Vassals", value: linkList(world, "realm", vassals, year) }]
+      : []),
+    ...(allies.length > 0
+      ? [{ label: "Allies", value: linkList(world, "realm", allies, year) }]
+      : []),
+    ...(faith >= 0 ? [{ label: "Faith", value: [link(world, "religion", faith, year)] }] : []),
     { label: "Population", value: [grouped.format(sum(s.provincePopulation, owned))] },
+    {
+      label: "Wealth",
+      value: [
+        `${ordinal(wealthRank)} of ${living.length} ${living.length === 1 ? "realm" : "realms"}`,
+      ],
+    },
     { label: "Peoples ruled", value: linkList(world, "people", peoples, year) },
+    {
+      label: "Innovations",
+      value: [
+        `${known.length}`,
+        ...(known.length > 0
+          ? [
+              ": ",
+              known
+                .slice(0, LIST_MAX)
+                .map((i) => INNOVATIONS[i]!.name.toLowerCase())
+                .join(", "),
+            ]
+          : []),
+        known.length > LIST_MAX ? ` and ${known.length - LIST_MAX} more` : "",
+      ],
+    },
+    ...(landmarks.length > 0
+      ? [{ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) }]
+      : []),
     { label: "Founded", value: [`Year ${r.founded}`] },
   ];
 }
@@ -586,7 +1019,7 @@ function resourcesOf(world: World, province: number): string[] {
   return RESOURCE_NAMES.filter(([bit]) => (bits & bit) !== 0).map(([, name]) => name);
 }
 
-function provinceFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
+function provinceFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearState): Fact[] {
   const year = s.year;
   const province = world.provinces.provinces[ref.id]!;
   const facts: Fact[] = [];
@@ -625,6 +1058,36 @@ function provinceFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
       value: [resources.length > 0 ? resources.join(", ") : "None"],
     },
   );
+  const faith = s.provinceReligion[ref.id] ?? -1;
+  if (faith >= 0) facts.push({ label: "Faith", value: [link(world, "religion", faith, year)] });
+  const events = world.society.history.events;
+  const changes = subjectEvents(index, ref)
+    .map((id) => events[id]!)
+    .filter((e) => e.year <= year);
+  const converted = changes.flatMap((e) =>
+    e.type !== "province-converted"
+      ? []
+      : e.effects.flatMap((x) =>
+          x.kind === "province-religion" && x.province === ref.id && x.religion >= 0
+            ? [[`Year ${e.year}: `, link(world, "religion", x.religion, e.year)]]
+            : [],
+        ),
+  );
+  if (converted.length > 0) facts.push({ label: "Conversions", value: joined(converted, "\n") });
+  const assimilated = changes.flatMap((e) =>
+    e.type !== "province-assimilated" || e.peoples.length < 2
+      ? []
+      : [
+          [
+            `Year ${e.year}: `,
+            link(world, "people", e.peoples[0]!, e.year),
+            " became ",
+            link(world, "people", e.peoples[1]!, e.year),
+          ],
+        ],
+  );
+  if (assimilated.length > 0)
+    facts.push({ label: "Assimilated", value: joined(assimilated, "\n") });
   return facts;
 }
 
@@ -666,6 +1129,21 @@ function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life)
     { label: "People", value: [link(world, "people", here >= 0 ? here : x.people, year)] },
     { label: "Founded", value: [`Year ${x.founded}`] },
   );
+  const h = world.society.history;
+  const faith = s.provinceReligion[x.province] ?? -1;
+  if (faith >= 0) facts.push({ label: "Faith", value: [link(world, "religion", faith, year)] });
+  const landmarks = h.landmarks
+    .filter((l) => l.settlement === ref.id && l.begun <= year)
+    .map((l) => l.id);
+  if (landmarks.length > 0) {
+    facts.push({ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) });
+  }
+  const routes = h.routes
+    .filter((r) => (r.from === ref.id || r.to === ref.id) && r.opened <= year)
+    .map((r) => r.id);
+  if (routes.length > 0) {
+    facts.push({ label: "Routes", value: linkList(world, "route", routes, year) });
+  }
   if (life.phase === "ended") {
     facts.push({ label: "Abandoned", value: [`Year ${x.abandoned}`] });
   }
@@ -908,7 +1386,7 @@ export function keyFacts(
       case "realm":
         return realmFacts(world, ref, s);
       case "province":
-        return provinceFacts(world, ref, state);
+        return provinceFacts(world, index, ref, state);
       case "settlement":
         return settlementFacts(world, ref, s, life);
       case "people":
@@ -931,9 +1409,17 @@ export function keyFacts(
         return characterFacts(world, ref, life, s);
       case "dynasty":
         return dynastyFacts(world, ref, s);
+      case "religion":
+        return religionFacts(world, ref, s);
+      case "landmark":
+        return landmarkFacts(world, index, ref, s);
+      case "epidemic":
+        return epidemicFacts(world, index, ref, s, life);
+      case "innovation":
+        return innovationFacts(world, index, ref, s);
+      case "route":
+        return routeFacts(world, ref, s);
       default:
-        // Faiths, landmarks, routes, epidemics and innovations: their events tell their story
-        // until their own facts are added.
         return [];
     }
   })();

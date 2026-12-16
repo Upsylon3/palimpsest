@@ -1,0 +1,177 @@
+import {
+  generateWorld,
+  relationOf,
+  stateAt,
+  type EntityKind,
+  type EntityRef,
+  type SentencePart,
+  type World,
+} from "@palimpsest/core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test } from "vitest";
+import {
+  keyFacts,
+  relationWord,
+  relationsOf,
+  subjectEvents,
+  type Fact,
+} from "../../src/ui/pages/facts.js";
+import { RoutePage } from "../../src/ui/pages/RoutePage.js";
+import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
+
+// A tiny world with a long history: faiths, conversions, landmarks, routes, plagues, innovations.
+let world: World;
+let index: WorldIndex;
+let present: number;
+
+beforeAll(() => {
+  world = generateWorld({ seed: "pages", size: "tiny", historyYears: 1500 });
+  index = buildWorldIndex(world);
+  present = world.society.history.years;
+});
+
+const factsAt = (ref: EntityRef, year: number): Fact[] =>
+  keyFacts(world, index, ref, stateAt(world.society.history, year));
+const fact = (facts: readonly Fact[], label: string): SentencePart[] | undefined =>
+  facts.find((f) => f.label === label)?.value;
+const textOf = (parts: readonly SentencePart[] | undefined): string =>
+  (parts ?? []).map((p) => (typeof p === "string" ? p : p.text)).join("");
+const linksOf = (parts: readonly SentencePart[] | undefined, kind: EntityKind): number[] =>
+  (parts ?? []).flatMap((p) => (typeof p !== "string" && p.ref.kind === kind ? [p.ref.id] : []));
+
+test("religion page lists its origin, holy sites and followers", () => {
+  const h = world.society.history;
+  const r = h.religions[0]!;
+  const s = stateAt(h, present);
+  const facts = factsAt({ kind: "religion", id: r.id }, present);
+  expect(textOf(fact(facts, "Origin"))).toMatch(/^The folk faith of /);
+  expect(linksOf(fact(facts, "Origin"), "people")).toEqual([r.people]);
+  expect(textOf(fact(facts, "Holds sacred"))).not.toBe("");
+  expect(linksOf(fact(facts, "Holy sites"), "settlement")).toEqual(r.holySites.slice(0, 6));
+  const provinces = [...s.provinceReligion].filter((x) => x === r.id).length;
+  expect(textOf(fact(facts, "Provinces"))).toMatch(new RegExp(`^${provinces}, `));
+  const realms = h.realms.filter((_, i) => s.realmAlive[i] === 1 && s.realmReligion[i] === r.id);
+  expect(linksOf(fact(facts, "Realms"), "realm")).toEqual(realms.slice(0, 6).map((x) => x.id));
+});
+
+test("landmark page lists its builder and why it was begun", () => {
+  const h = world.society.history;
+  const l = h.landmarks.find((x) => x.builderCharacter >= 0 && x.built > x.begun)!;
+  expect(l, "a landmark built over years by a known ruler").toBeDefined();
+  const facts = factsAt({ kind: "landmark", id: l.id }, l.begun);
+  expect(linksOf(fact(facts, "Built by"), "realm")).toEqual([l.builder]);
+  expect(linksOf(fact(facts, "Built by"), "character")).toEqual([l.builderCharacter]);
+  expect(textOf(fact(facts, "State"))).toBe(`Being built, since Year ${l.begun}`);
+  const begun = subjectEvents(index, { kind: "landmark", id: l.id })
+    .map((id) => h.events[id]!)
+    .find((e) => e.type === "landmark-begun")!;
+  expect(facts.filter((f) => f.label === "Why")).toHaveLength(begun.causes.length);
+  expect(textOf(fact(factsAt({ kind: "landmark", id: l.id }, l.built), "State"))).toMatch(
+    /^Standing, built in Year /,
+  );
+});
+
+test("epidemic page lists the realms reached in order", () => {
+  const h = world.society.history;
+  const e = h.epidemics.find((x) => x.realms.length >= 2 && x.ended > 0)!;
+  expect(e, "an epidemic over that reached two realms").toBeDefined();
+  const over = factsAt({ kind: "epidemic", id: e.id }, e.ended);
+  expect(linksOf(fact(over, "Reached"), "realm")).toEqual(e.realms.slice(0, 6));
+  expect(linksOf(fact(over, "Began"), "settlement")).toEqual([e.origin]);
+  expect(textOf(fact(over, "Deaths"))).toMatch(/^[\d,]+, [\d.]+% of the known world$/);
+  // While it rages its toll is not known yet.
+  expect(fact(factsAt({ kind: "epidemic", id: e.id }, e.began), "Deaths")).toBeUndefined();
+});
+
+test("innovation page lists its adopters by year", () => {
+  const h = world.society.history;
+  const id = h.innovations.findIndex(
+    (x, i) =>
+      x.year >= 0 &&
+      h.events.some(
+        (e) =>
+          e.type === "innovation-adopted" &&
+          e.effects.some((f) => f.kind === "innovation" && f.innovation === i),
+      ),
+  );
+  expect(id, "an innovation another realm adopted").toBeGreaterThanOrEqual(0);
+  const facts = factsAt({ kind: "innovation", id }, present);
+  expect(linksOf(fact(facts, "First known"), "realm")).toEqual([h.innovations[id]!.realm]);
+  const adopted = fact(facts, "Adopted by");
+  expect(linksOf(adopted, "realm").length).toBeGreaterThan(0);
+  const years = [...textOf(adopted).matchAll(/Year (\d+)/g)].map((m) => Number(m[1]));
+  expect(years).toEqual([...years].sort((a, b) => a - b));
+  expect(textOf(fact(facts, "Known in"))).toMatch(/^\d+ realms?$/);
+});
+
+test("route page lists its ends, goods and trade by decade", () => {
+  const h = world.society.history;
+  const r = h.routes[0]!;
+  const facts = factsAt({ kind: "route", id: r.id }, present);
+  expect(linksOf(fact(facts, "Between"), "settlement")).toEqual([r.from, r.to]);
+  expect(textOf(fact(facts, "Goods")).toLowerCase()).toContain(r.goods[0]!);
+  const html = renderToStaticMarkup(
+    <RoutePage
+      world={world}
+      index={index}
+      state={stateAt(h, present)}
+      entity={{ kind: "route", id: r.id }}
+      onOpen={() => {}}
+    />,
+  );
+  const rows = [...html.matchAll(/<th scope="row">Year (\d+)/g)].map((m) => Number(m[1]));
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.length).toBeLessThanOrEqual(15);
+  expect(rows[0]).toBe(Math.floor(r.opened / 10) * 10);
+});
+
+test("settlement page lists its landmarks, routes and faith", () => {
+  const h = world.society.history;
+  const x = h.settlements.find(
+    (t) => h.landmarks.some((l) => l.settlement === t.id) && h.routes.some((r) => r.from === t.id),
+  )!;
+  expect(x, "a settlement with a landmark and a route").toBeDefined();
+  const s = stateAt(h, present);
+  const facts = factsAt({ kind: "settlement", id: x.id }, present);
+  const landmarks = h.landmarks.filter((l) => l.settlement === x.id).map((l) => l.id);
+  expect(linksOf(fact(facts, "Landmarks"), "landmark")).toEqual(landmarks.slice(0, 6));
+  expect(linksOf(fact(facts, "Routes"), "route").length).toBeGreaterThan(0);
+  const faith = s.provinceReligion[x.province]!;
+  if (faith >= 0) expect(linksOf(fact(facts, "Faith"), "religion")).toEqual([faith]);
+});
+
+test("province page lists its faith and conversions", () => {
+  const h = world.society.history;
+  const e = h.events.find((x) => x.type === "province-converted")!;
+  expect(e, "a conversion").toBeDefined();
+  const facts = factsAt({ kind: "province", id: e.province }, present);
+  const faith = stateAt(h, present).provinceReligion[e.province]!;
+  expect(linksOf(fact(facts, "Faith"), "religion")).toEqual(faith >= 0 ? [faith] : []);
+  expect(textOf(fact(facts, "Conversions"))).toContain(`Year ${e.year}: `);
+  // Before the conversion the province's page does not list it.
+  expect(
+    textOf(fact(factsAt({ kind: "province", id: e.province }, e.year - 1), "Conversions")),
+  ).not.toContain(`Year ${e.year}: `);
+});
+
+test("realm relations list drivers from relationOf", () => {
+  const h = world.society.history;
+  const s = stateAt(h, present);
+  const realm = h.realms.findIndex((_, i) => relationsOf(world, s, i).length > 0);
+  expect(realm, "a realm with a neighbour at the present").toBeGreaterThanOrEqual(0);
+  const rows = relationsOf(world, s, realm);
+  for (const row of rows) {
+    const relation = relationOf(world, h, s, realm, row.realm);
+    expect(row.score).toBe(relation.score);
+    expect(row.drivers.map((d) => d.code)).toEqual(relation.drivers.map((d) => d.code));
+    expect(row.drivers.every((d) => d.words !== "")).toBe(true);
+    expect(row.word).toBe(relationWord(relation.score));
+  }
+  expect(rows.map((r) => r.score)).toEqual(rows.map((r) => r.score).sort((a, b) => b - a));
+  expect([relationWord(2), relationWord(0.5), relationWord(0), relationWord(-0.6)]).toEqual([
+    "friendly",
+    "cordial",
+    "wary",
+    "hostile",
+  ]);
+});

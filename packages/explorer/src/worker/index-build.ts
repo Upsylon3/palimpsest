@@ -140,8 +140,8 @@ function eventsBy(
 }
 
 /**
- * Event ids per subject (`HistoryEvent.subjects`, and for a character the events whose `actor`
- * it is too), one `Csr` for each kind with a count in `rows`,
+ * Event ids per subject (`HistoryEvent.subjects`, for a character the events whose `actor` it
+ * is too, and for an innovation those with an `innovation` effect of it), one `Csr` for each kind with a count in `rows`,
  * as `eventsBy` builds them, in two passes over the log for all the kinds together.
  */
 function eventsBySubject(
@@ -161,8 +161,10 @@ function eventsBySubject(
     };
     for (const e of events) {
       for (const x of e.subjects) take(e, x.kind, x.id);
-      // A character's deeds are also the events it acted in.
+      // A character's deeds are also the events it acted in, and an innovation's history every
+      // realm that learned it.
       take(e, "character", e.actor);
+      for (const x of e.effects) if (x.kind === "innovation") take(e, "innovation", x.innovation);
     }
   };
   each((start, _, id) => start[id + 1]!++);

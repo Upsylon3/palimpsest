@@ -1037,3 +1037,71 @@ input[aria-invalid="true"] {
   stroke: var(--ink-soft);
   stroke-width: 1;
 }
+
+.page-relations h3,
+.page-volume h3 {
+  margin: 1.1rem 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.relation-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relation-list li {
+  padding: 0.25rem 0;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+/* A route's trade by decade: a bar for each row and its value beside it. */
+.volume-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.volume-list caption {
+  caption-side: top;
+  text-align: left;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.volume-list th {
+  width: 8.5rem;
+  padding: 0.1rem 0.5rem 0.1rem 0;
+  font-weight: normal;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.volume-list td {
+  padding: 0.1rem 0;
+}
+
+.volume-bar {
+  display: block;
+  min-width: 1px;
+  height: 0.6rem;
+  background: var(--ink-soft);
+}
+
+.volume-value {
+  width: 3.5rem;
+  text-align: right;
+}
+
+.volume-list tr.later,
+.volume-list tr.later * {
+  color: rgb(120, 102, 78);
+}
+
+.volume-list tr.later .volume-bar {
+  background: rgba(120, 102, 78, 0.55);
+}

@@ -10,7 +10,11 @@ import { RealmPage } from "./pages/RealmPage.js";
 import { SettlementPage } from "./pages/SettlementPage.js";
 import { CharacterPage } from "./pages/CharacterPage.js";
 import { DynastyPage } from "./pages/DynastyPage.js";
-import { SubjectPage } from "./pages/SubjectPage.js";
+import { EpidemicPage } from "./pages/EpidemicPage.js";
+import { InnovationPage } from "./pages/InnovationPage.js";
+import { LandmarkPage } from "./pages/LandmarkPage.js";
+import { ReligionPage } from "./pages/ReligionPage.js";
+import { RoutePage } from "./pages/RoutePage.js";
 import { WarPage } from "./pages/WarPage.js";
 import { WorldPage } from "./pages/WorldPage.js";
 import { canGoBack, canGoForward, openPage, type PageHistory } from "./pages/page-history.js";
@@ -46,11 +50,15 @@ function Page(props: PageProps) {
     case "dynasty":
       return <DynastyPage {...props} />;
     case "religion":
+      return <ReligionPage {...props} />;
     case "landmark":
+      return <LandmarkPage {...props} />;
     case "route":
+      return <RoutePage {...props} />;
     case "epidemic":
+      return <EpidemicPage {...props} />;
     case "innovation":
-      return <SubjectPage {...props} />;
+      return <InnovationPage {...props} />;
     default:
       return <FeaturePage {...props} />;
   }
