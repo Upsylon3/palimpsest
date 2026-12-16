@@ -41,6 +41,39 @@ class Writer extends Linker {
     const realm = this.world.society.history.realms[this.e.realms[i] ?? -1];
     return realm !== undefined && this.e.peoples.includes(realm.people) ? realm.people : -1;
   }
+  /** The given name of the event's `i`th subject, a character (see the event type for the order). */
+  subject(i: number, fallback?: string): string {
+    const s = this.e.subjects[i];
+    return this.person(s?.kind === "character" ? s.id : -1, fallback);
+  }
+  /**
+   * The heir of a succession (subject 0) with the tie to the late ruler (subject 1) when they are
+   * kin: "his son Nel", "her brother Ac"; else just the name.
+   */
+  heir(): string {
+    const chars = this.world.society.history.characters;
+    const heir = chars[this.e.subjects[0]?.id ?? -1];
+    const late = chars[this.e.subjects[1]?.id ?? -1];
+    const name = this.subject(0);
+    if (heir === undefined || late === undefined) return name;
+    const his = late.sex === "male" ? "his" : "her";
+    const male = heir.sex === "male";
+    if (heir.father === late.id || heir.mother === late.id) {
+      return `${his} ${male ? "son" : "daughter"} ${name}`;
+    }
+    const shared = (a: number, b: number): boolean => a >= 0 && a === b;
+    if (shared(heir.father, late.father) || shared(heir.mother, late.mother)) {
+      return `${his} ${male ? "brother" : "sister"} ${name}`;
+    }
+    return name;
+  }
+  /** ", with X as regent" when the event's regent effect names one, else nothing. */
+  regentClause(): string {
+    const regent = this.e.effects.find((x) => x.kind === "regent");
+    return regent !== undefined && regent.character >= 0
+      ? `, with ${this.person(regent.character)} as regent`
+      : "";
+  }
   /** "the" and the people's name (a sentence start capitalises it). */
   people(i: number): SentencePart[] {
     return parts("the ", this.link("people", this.e.peoples[i], "people"));
@@ -530,6 +563,107 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       " refused its rule",
     ],
   ],
+  // Subjects: the new ruler, the late ruler, then the regent if there is one.
+  succession: [
+    (w) =>
+      elected(w.e)
+        ? [
+            "In ",
+            w.place(),
+            ", ",
+            w.subject(1),
+            " died with no heir, and ",
+            w.subject(0),
+            " was chosen to rule ",
+            w.realm(0),
+            w.regentClause(),
+          ]
+        : [
+            "In ",
+            w.place(),
+            ", ",
+            w.subject(1),
+            " died and ",
+            w.heir(),
+            " succeeded to ",
+            w.realm(0),
+            w.regentClause(),
+          ],
+    (w) =>
+      elected(w.e)
+        ? [
+            "When ",
+            w.subject(1),
+            " died in ",
+            w.place(),
+            " with no heir, ",
+            w.realm(0),
+            " passed to ",
+            w.subject(0),
+            w.regentClause(),
+          ]
+        : [
+            "On the death of ",
+            w.subject(1),
+            " in ",
+            w.place(),
+            ", ",
+            w.heir(),
+            " came to rule ",
+            w.realm(0),
+            w.regentClause(),
+          ],
+  ],
+  // Subjects: the ruler, the regent until now, then the new regent if there is one.
+  regency: [
+    (w) =>
+      nextRegent(w.e) < 0
+        ? [
+            "In ",
+            w.place(),
+            ", ",
+            w.subject(0),
+            " came of age and ruled ",
+            w.realm(0),
+            " without a regent",
+          ]
+        : [
+            "In ",
+            w.place(),
+            ", ",
+            w.subject(2),
+            " became regent of ",
+            w.realm(0),
+            " for the young ",
+            w.subject(0),
+            " after ",
+            w.subject(1),
+            " died",
+          ],
+    (w) =>
+      nextRegent(w.e) < 0
+        ? [
+            "The regency of ",
+            w.subject(1),
+            " over ",
+            w.realm(0),
+            " ended in ",
+            w.place(),
+            " as ",
+            w.subject(0),
+            " came of age",
+          ]
+        : [
+            "On the death of the regent ",
+            w.subject(1),
+            " in ",
+            w.place(),
+            ", ",
+            w.subject(2),
+            " took up the regency of ",
+            w.realm(0),
+          ],
+  ],
   "realm-fell": [
     (w) => [
       w.realm(0),
@@ -558,6 +692,16 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.place(),
     ],
   ],
+};
+
+/** Whether a succession found no heir and the realm took a new ruler. */
+const elected = (e: HistoryEvent): boolean =>
+  e.causes.some((c) => c.kind === "condition" && c.code === "no-heir");
+
+/** The regent a `regency` event hands over to, -1 when the regency ends. */
+const nextRegent = (e: HistoryEvent): number => {
+  for (const effect of e.effects) if (effect.kind === "regent") return effect.character;
+  return -1;
 };
 
 /** The outcome of the war of a peace event, as the war's record gives it. */

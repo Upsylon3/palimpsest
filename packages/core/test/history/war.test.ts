@@ -325,6 +325,8 @@ describe("wars on five tiny seeds with a raised chance", () => {
       realmGovernment: first.realmGovernment.slice(),
       warActive: first.warActive.slice(),
       peopleAlive: first.peopleAlive.slice(),
+      realmRuler: first.realmRuler.slice(),
+      realmRegent: first.realmRegent.slice(),
     };
     for (const e of ctx.society.history.events) {
       if (e.year > year) break;

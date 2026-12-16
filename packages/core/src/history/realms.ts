@@ -1,6 +1,7 @@
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
+import { actorOf, crownFounder, endReign } from "./characters";
 import type { Cause, GovernmentForm, Realm } from "./types";
 
 /** A settled, unowned province founds a realm only from this many people (and a town as its largest settlement). */
@@ -210,7 +211,7 @@ function cityStateHolds(
  * Founds a realm over `provinces` (all of one people, `people`) with `capital` as its seat: one
  * notable `realm-founded` event with the given causes and the effects `realm-alive`, `owner`
  * (each province), `capital` and `government` (a city-state when its conditions hold, else a
- * chiefdom). The name is coined in the people's language from the capital's concepts, then the
+ * chiefdom), and `ruler` for its founding ruler (`crownFounder`, who is the event's subject). The name is coined in the people's language from the capital's concepts, then the
  * people's, from the "realms" stream, and so differs from every other name in the world. The
  * provinces' unrest is reset. Returns the new realm's id.
  */
@@ -256,10 +257,13 @@ export function foundRealm(
   state.realmAlive.push(1);
   state.realmCapital.push(capital);
   state.realmGovernment.push(form);
+  state.realmRuler.push(-1);
+  state.realmRegent.push(-1);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
   }
+  const founder = crownFounder(ctx, id, year);
 
   ctx.log.add({
     year,
@@ -277,15 +281,18 @@ export function foundRealm(
       ...provinces.map((province) => ({ kind: "owner" as const, province, realm: id })),
       { kind: "capital", realm: id, settlement: capital },
       { kind: "government", realm: id, form },
+      ...founder.effects,
     ],
     notable: true,
+    subjects: founder.subjects,
   });
   return id;
 }
 
 /**
  * Ends `realm`, which owns no province any more: one notable `realm-fell` event caused by
- * `causeEvent` (what took its last province), else by `decline`.
+ * `causeEvent` (what took its last province), else by `decline`. Its reign ends with it, and its
+ * ruler and regent are cleared (`endReign`).
  */
 export function endRealm(ctx: SimContext, realm: number, year: number, causeEvent: number): void {
   const { state, society } = ctx;
@@ -308,7 +315,7 @@ export function endRealm(ctx: SimContext, realm: number, year: number, causeEven
     wars: [],
     provinces: [],
     causes: [cause],
-    effects: [{ kind: "realm-alive", realm, alive: false }],
+    effects: [{ kind: "realm-alive", realm, alive: false }, ...endReign(ctx, realm, year)],
     notable: true,
   });
 }
@@ -391,6 +398,7 @@ export function repairCapital(
     causes,
     effects: [{ kind: "capital", realm, settlement: best }],
     notable: false,
+    actor: actorOf(state, realm),
   });
 }
 
@@ -451,6 +459,7 @@ export function reviewGovernment(
     causes: [cause],
     effects: [{ kind: "government", realm, form: after }],
     notable: true,
+    actor: actorOf(state, realm),
   });
 }
 

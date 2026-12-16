@@ -16,7 +16,8 @@ export type NameKind =
   | "landmass"
   | "sea"
   | "lake"
-  | "river";
+  | "river"
+  | "given";
 
 export interface NameRecord {
   id: number;
@@ -58,8 +59,8 @@ export function createNameBook(): NameBook {
 /**
  * How long a name may be. Every coined name has 1 to `maxSyllables` syllables and at most
  * `maxLetters` letters; people, language and given names have at most `usualMaxSyllables`. A
- * name of its kind's longest length (4 syllables, or 3 for those) is kept with chance
- * `fourAccept`, otherwise it is retried shorter.
+ * name of its kind's longest length (4 syllables, or 3 for peoples and languages) is kept with
+ * chance `fourAccept`, otherwise it is retried shorter; a given name of 3 is always kept.
  */
 export const NAME_LENGTH = {
   maxSyllables: 4,
@@ -71,7 +72,8 @@ export const NAME_LENGTH = {
 /**
  * Who a name must differ from. "world": every other name in the world (the names a reader must
  * tell apart). "local": a place name, which may repeat far away (`LOCAL_REPEAT_KM`), as Earth
- * has many Newports. "none": no check beyond readability.
+ * has many Newports. "none": no check beyond readability (a given name, which many people carry);
+ * such a name is not entered in the book's index either, so it never keeps another name out.
  */
 export type Uniqueness = "world" | "local" | "none";
 
@@ -85,6 +87,7 @@ export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
   sea: "local",
   lake: "local",
   river: "local",
+  given: "none",
 };
 
 /** A place name may repeat only where every other place with the same text is this far, km. */
@@ -95,7 +98,7 @@ export const LOCAL_SKELETON_KM = 300;
 export const MAX_SHARED_PLACES = 3;
 
 /** Kinds whose names never have 4 syllables. */
-const SHORT_KINDS: ReadonlySet<NameKind> = new Set(["people", "language"]);
+const SHORT_KINDS: ReadonlySet<NameKind> = new Set(["people", "language", "given"]);
 
 /** The most syllables a name of `kind` may have. */
 export function maxSyllablesOf(kind: NameKind): number {
@@ -257,8 +260,10 @@ export function registerName(
     y: place?.y ?? -1,
   };
   book.records.push(record);
-  (book.used[foldName(record.text)] ??= []).push(record.id);
-  (book.skeletons[nameSkeleton(record.text)] ??= []).push(record.id);
+  if (NAME_UNIQUENESS[record.kind] !== "none") {
+    (book.used[foldName(record.text)] ??= []).push(record.id);
+    (book.skeletons[nameSkeleton(record.text)] ??= []).push(record.id);
+  }
   return record;
 }
 
@@ -414,8 +419,9 @@ export function coinNameTraced(
   // A place name first looks for a text no other place has; it repeats one only after that.
   let place: NamePlace | undefined;
   // Whether a result of the kind's longest length (4 syllables, 3 for a people) is kept:
-  // drawn once, the first time one is found.
-  let longest: boolean | null = null;
+  // drawn once, the first time one is found. A given name is only capped at 3 syllables: kept
+  // short as well, it would average about 1.6.
+  let longest: boolean | null = kind === "given" ? true : null;
 
   type Found = { record: NameRecord; stage: NameStage };
   // A record, "long" for a name too long for its kind (or one of its longest length not kept), or null.

@@ -92,6 +92,11 @@ export interface TestHook {
   yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */
   timeFitOverlayTiles(): number[];
+  /**
+   * The first battle whose one cause is an earlier event, with that cause, or null: so a test
+   * of cause links does not pin event ids, which move whenever the world does.
+   */
+  battleWithOneCause(): { id: number; year: number; cause: number } | null;
 }
 
 declare global {

@@ -298,6 +298,7 @@ Names were too long for a pre-modern Earth: three roots and a suffix made names 
 | lake       | 97     | 92.8 %              | 7.2 %            | 2.73           |
 | settlement | 13 917 | 92.4 %              | 7.6 %            | 2.77           |
 | realm      | 473    | 95.6 %              | 4.4 %            | 2.55           |
+| given      | 2 928  | 100 %               | none (at most 3) | 1.98           |
 
 The plan's targets were at least 90 % of each kind at 3 syllables or fewer, 2 to 10 % at 4, a mean of 1.8 to 2.8 and at most 8 % of place names shared with another place: 7.3 % are. Three knobs did the work, each measured on its own:
 
@@ -305,6 +306,6 @@ The plan's targets were at least 90 % of each kind at 3 syllables or fewer, 2 to
 - **Peoples.** Language names are their people's adjective, one syllable longer when the people's name ends in a consonant, and with 3-syllable peoples kept as often as any other length they averaged 2.81. People names now keep their longest length (3) with the same chance as other kinds keep 4: peoples average 2.18 and languages 2.62.
 - **Settlements and provinces.** Two roots already average about 2.9 syllables. Retrying a long name as its head alone with each ending, and trying every second name with no suffix ("Oxford"), brought them to 2.77 and 2.78. A shortened name keeps its head, never only its modifier: a town named "the great" or "yellow" read oddly.
 
-The 2 % floor on 4-syllable names applies only to the kinds with at least 500 names (settlements, provinces, rivers): a landmass is named from two roots with no suffix, so 1 of 103 has four, and the seas are too few to measure. Realms have no suffix and are named from their capital's and people's concepts, so they reach four syllables less often (4.4 %).
+The 2 % floor on 4-syllable names applies only to the kinds with at least 500 names (settlements, provinces, rivers): a landmass is named from two roots with no suffix, so 1 of 103 has four, and the seas are too few to measure. Realms have no suffix and are named from their capital's and people's concepts, so they reach four syllables less often (4.4 %). Given names (added with the rulers, R99) are coined from one concept half the time and capped at 3 syllables without the keep chance: retried shorter like a people's, they averaged 1.6.
 
 M2's settlement-name targets hold and keep their bounds: the largest share of one head in a people's names (peoples with at least 20 settlements) is 8.7 % on `palimpsest` and 8.0 % on `a` (at most 30 %), and "new" is the modifier of 5.8 % and 3.6 % of the names (at most 8 %). The shared first three letters fell to 10.6 % and 12.1 % at most (from 19.7 % and 13.0 %). The standard history takes 0.76 s on `palimpsest` (0.8 s before; the first draft without caching took 1.7 s).

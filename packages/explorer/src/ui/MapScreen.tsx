@@ -334,6 +334,15 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles ?? null, drawTile, { z, tx, ty }),
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
+      battleWithOneCause: () => {
+        for (const e of world.society.history.events) {
+          const only = e.causes.length === 1 ? e.causes[0]! : undefined;
+          if (e.type === "battle" && only?.kind === "event") {
+            return { id: e.id, year: e.year, cause: only.event };
+          }
+        }
+        return null;
+      },
       yearStateStats: () => ({ ...yearStates.stats }),
       tintPixels: () => {
         const draw = latest.current.drawOverlay;

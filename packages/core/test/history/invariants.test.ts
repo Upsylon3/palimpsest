@@ -329,4 +329,75 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
       }),
     ).toContain("snapshot-years");
   });
+
+  /** The first event a character decided, and the reigns of the first realm with two. */
+  const decided = (w: World) => w.society.history.events.find((e) => e.actor >= 0)!;
+  const twoReigns = (w: World) => {
+    const reigns = w.society.history.reigns;
+    const realm = reigns.find((r) => reigns.filter((o) => o.realm === r.realm).length >= 2)!.realm;
+    return reigns.filter((r) => r.realm === realm);
+  };
+  const child = (w: World) => w.society.history.characters.find((c) => c.mother >= 0)!;
+
+  it.each<[string, (w: World) => void]>([
+    [
+      "actor-minor",
+      (w) => {
+        const e = decided(w);
+        w.society.history.characters[e.actor]!.born = e.year - 5;
+      },
+    ],
+    [
+      "actor-dead",
+      (w) => {
+        const e = decided(w);
+        w.society.history.characters[e.actor]!.died = e.year - 1;
+      },
+    ],
+    [
+      "ruler-dead",
+      (w) => {
+        const reign = w.society.history.reigns[0]!;
+        w.society.history.characters[reign.ruler]!.died = reign.start - 1;
+      },
+    ],
+    [
+      "realm-without-ruler",
+      (w) => {
+        for (const effect of w.society.history.events.find((e) => e.type === "realm-founded")!
+          .effects) {
+          if (effect.kind === "ruler") effect.character = -1;
+        }
+      },
+    ],
+    [
+      "regent-needed",
+      (w) => {
+        const reign = w.society.history.reigns[0]!;
+        w.society.history.characters[reign.ruler]!.born = reign.start;
+      },
+    ],
+    [
+      "reign-overlap",
+      (w) => {
+        twoReigns(w)[0]!.end = -1;
+      },
+    ],
+    [
+      "birth-mother-age",
+      (w) => {
+        const c = child(w);
+        w.society.history.characters[c.mother]!.born = c.born - 10;
+      },
+    ],
+    [
+      "birth-after-mother-death",
+      (w) => {
+        const c = child(w);
+        w.society.history.characters[c.mother]!.died = c.born - 1;
+      },
+    ],
+  ])("%s: its corruption is caught", (code, corrupt) => {
+    expect(codesAfter(corrupt)).toContain(code);
+  });
 });

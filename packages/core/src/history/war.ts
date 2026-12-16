@@ -14,6 +14,7 @@ import {
   strengthOf,
 } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
+import { actorOf } from "./characters";
 import type { Cause, War } from "./types";
 
 /** A realm founded less than this many years ago (by any founding, a revolt included) cannot be the target of a war. */
@@ -264,6 +265,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       causes,
       effects: [{ kind: "war-active", war: war.id, active: false }],
       notable: true,
+      // The side that gave in decides the peace: the loser, or the attacker in a white peace.
+      actor: actorOf(state, outcome === "attacker" ? war.defender : war.attacker),
     });
     lastPeace.set(pairKey(war.attacker, war.defender), year);
     if (outcome === "attacker") {
@@ -635,6 +638,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             causes,
             effects: [{ kind: "war-active", war: war.id, active: true }],
             notable: true,
+            actor: actorOf(state, attacker),
           });
           const w: WarWork = {
             war,

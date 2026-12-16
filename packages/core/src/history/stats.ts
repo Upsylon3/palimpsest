@@ -34,6 +34,14 @@ export interface HistoryStats {
   warsWithBattle: number;
   /** The median length of a war in years (a war still on counts up to the present), 0 when there were none. */
   medianWarLength: number;
+  /** Characters that ever lived. */
+  characters: number;
+  /** Of those, the ones alive at the present. */
+  charactersAlive: number;
+  /** Reigns, ended or not. */
+  reigns: number;
+  /** The median length of a reign in years (one still on counts up to the present), 0 when there were none. */
+  medianReign: number;
 }
 
 /** The present-day settlement count, the largest settlement, the peoples and how much of the continents is settled. */
@@ -55,6 +63,10 @@ export function historyStats(world: World): HistoryStats {
       warsPerRealmCentury: 0,
       warsWithBattle: 1,
       medianWarLength: 0,
+      characters: 0,
+      charactersAlive: 0,
+      reigns: 0,
+      medianReign: 0,
     };
   }
   let settlements = 0;
@@ -96,6 +108,10 @@ export function historyStats(world: World): HistoryStats {
     .map((w) => (w.ended >= 0 ? w.ended : history.years) - w.started)
     .sort((a, b) => a - b);
 
+  const reignLengths = history.reigns
+    .map((r) => (r.end >= 0 ? r.end : history.years) - r.start)
+    .sort((a, b) => a - b);
+
   return {
     settlements,
     largestSettlement: largest,
@@ -111,5 +127,9 @@ export function historyStats(world: World): HistoryStats {
     warsPerRealmCentury: realmYears === 0 ? 0 : history.wars.length / (realmYears / 100),
     warsWithBattle: history.wars.length === 0 ? 1 : fought.size / history.wars.length,
     medianWarLength: lengths.length === 0 ? 0 : lengths[lengths.length >> 1]!,
+    characters: history.characters.length,
+    charactersAlive: history.characters.filter((c) => c.died < 0).length,
+    reigns: history.reigns.length,
+    medianReign: reignLengths.length === 0 ? 0 : reignLengths[reignLengths.length >> 1]!,
   };
 }

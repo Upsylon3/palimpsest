@@ -19,7 +19,9 @@ export type EventType =
   | "peace"
   | "province-conquered"
   | "revolt"
-  | "realm-fell";
+  | "realm-fell"
+  | "succession"
+  | "regency";
 
 export type ConditionCode =
   | "fertile-land"
@@ -37,7 +39,10 @@ export type ConditionCode =
   | "grievance"
   | "foreign-rule"
   | "overextension"
-  | "lost-capital";
+  | "lost-capital"
+  | "ruler-died"
+  | "no-heir"
+  | "minor-ruler";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -70,7 +75,27 @@ export type Effect =
   | { kind: "capital"; realm: number; settlement: number }
   | { kind: "government"; realm: number; form: GovernmentForm }
   | { kind: "war-active"; war: number; active: boolean }
-  | { kind: "people-alive"; people: number; alive: boolean };
+  | { kind: "people-alive"; people: number; alive: boolean }
+  /** The realm's ruler from now on, -1 for none (a fallen realm). */
+  | { kind: "ruler"; realm: number; character: number }
+  /** Who governs for the realm's ruler while the ruler is a minor, -1 for nobody. */
+  | { kind: "regent"; realm: number; character: number };
+
+/** What a subject of an event is: an entity that is neither a place nor a realm, people or war. */
+export type SubjectKind =
+  | "character"
+  | "dynasty"
+  | "religion"
+  | "landmark"
+  | "route"
+  | "treaty"
+  | "epidemic"
+  | "innovation";
+
+export interface Subject {
+  kind: SubjectKind;
+  id: number;
+}
 
 export interface HistoryEvent {
   id: number;
@@ -87,6 +112,10 @@ export interface HistoryEvent {
   causes: Cause[];
   effects: Effect[];
   notable: boolean;
+  /** The characters and other entities the event is about, beyond its places, realms and peoples. */
+  subjects: Subject[];
+  /** The character who decided it (a realm's ruler, or the regent), -1 for none. */
+  actor: number;
 }
 
 export interface Settlement {
@@ -147,9 +176,77 @@ export interface People {
   culture: Culture;
 }
 
+export type Trait =
+  | "ambitious"
+  | "content"
+  | "brave"
+  | "cautious"
+  | "pious"
+  | "worldly"
+  | "just"
+  | "harsh"
+  | "generous"
+  | "greedy"
+  | "diligent"
+  | "idle";
+
+export type CharacterRole = "ruler" | "consort" | "kin" | "regent" | "general" | "prophet";
+
+/**
+ * A person of the history. Birth years may come before year 0 for someone already grown when the
+ * history first needs them (a realm's founder, say).
+ */
+export interface Character {
+  id: number;
+  /** The given name, a `"given"` record shared by everyone who carries it. */
+  nameId: number;
+  sex: "male" | "female";
+  born: number;
+  /** Year of death, -1 while alive at the present. */
+  died: number;
+  /** -1 when unknown (someone who enters the history grown). */
+  father: number;
+  mother: number;
+  /** -1 for none. */
+  dynasty: number;
+  people: number;
+  birthProvince: number;
+  traits: Trait[];
+  /** Every role the character has held, in the order first held. */
+  roles: CharacterRole[];
+}
+
+/** One ruler's time on one realm's throne. */
+export interface Reign {
+  id: number;
+  realm: number;
+  ruler: number;
+  start: number;
+  /** Year it ended, -1 while it lasts. */
+  end: number;
+  how: "founding" | "inheritance" | "election" | "usurpation" | "partition" | "union";
+  /** The first regent of a ruler who came to the throne a minor, -1 for none. */
+  regent: number;
+  /** Year the regency ended (the ruler came of age, or the reign ended), -1 for none or while it lasts. */
+  regencyEnd: number;
+}
+
+/** The age from which a character counts as an adult. */
+export const ADULT_AGE = 16;
+
+/** Age in `year`: `year - born`. */
+export function ageAt(c: Pick<Character, "born">, year: number): number {
+  return year - c.born;
+}
+
+/** Whether `c` was alive in `year`: born by then and not dead before it (the year of death counts). */
+export function aliveAt(c: Pick<Character, "born" | "died">, year: number): boolean {
+  return c.born <= year && (c.died < 0 || c.died >= year);
+}
+
 /**
  * The state of the world at the end of one year. Entity arrays are sized to the final entity
- * counts; entities not yet created are 0 (or -1 for a capital).
+ * counts; entities not yet created are 0 (or -1 for a capital, a ruler or a regent).
  */
 export interface Snapshot {
   year: number;
@@ -164,6 +261,10 @@ export interface Snapshot {
   realmGovernment: Uint8Array;
   warActive: Uint8Array;
   peopleAlive: Uint8Array;
+  /** Per realm, its ruler, -1 for none. */
+  realmRuler: Int32Array;
+  /** Per realm, the regent governing for a minor ruler, -1 for none. */
+  realmRegent: Int32Array;
 }
 
 export interface History {
@@ -174,6 +275,8 @@ export interface History {
   settlements: Settlement[];
   realms: Realm[];
   wars: War[];
+  characters: Character[];
+  reigns: Reign[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

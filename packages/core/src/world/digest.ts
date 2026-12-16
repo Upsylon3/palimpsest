@@ -104,6 +104,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(ints(e.wars)).update(ints(e.provinces));
     h.update(canonical(e.causes)).update(canonical(e.effects));
     h.update(e.notable ? 1 : 0);
+    h.update(canonical(e.subjects)).update(e.actor);
   }
   h.update(hi.snapshots.length);
   for (const s of hi.snapshots) {
@@ -111,6 +112,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.settlementPopulation).update(s.settlementAlive).update(s.settlementRole);
     h.update(s.realmAlive).update(s.realmCapital).update(s.realmGovernment);
     h.update(s.warActive).update(s.peopleAlive);
+    h.update(s.realmRuler).update(s.realmRegent);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -126,6 +128,17 @@ function feedSociety(h: Hasher, so: Society): void {
   for (const w of hi.wars) {
     h.update(w.id).update(w.attacker).update(w.defender).update(w.started).update(w.ended);
     h.update(ints(w.goal)).update(w.outcome);
+  }
+  h.update(hi.characters.length);
+  for (const c of hi.characters) {
+    h.update(c.id).update(c.nameId).update(c.sex).update(c.born).update(c.died);
+    h.update(c.father).update(c.mother).update(c.dynasty).update(c.people).update(c.birthProvince);
+    h.update(c.traits.join(" ")).update(c.roles.join(" "));
+  }
+  h.update(hi.reigns.length);
+  for (const r of hi.reigns) {
+    h.update(r.id).update(r.realm).update(r.ruler).update(r.start).update(r.end);
+    h.update(r.how).update(r.regent).update(r.regencyEnd);
   }
 }
 
@@ -171,14 +184,18 @@ export function geographyDigest(world: World): string {
  *     - feature names: landmass, waterBody, river, lake, province;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
  *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
- *       the effects each as canonical JSON, notable (0 or 1);
+ *       the effects each as canonical JSON, notable (0 or 1), the subjects as canonical JSON,
+ *       actor;
  *     - snapshots: the count, then per snapshot year, provincePopulation, provincePeople,
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
- *       realmCapital, realmGovernment, warActive, peopleAlive;
+ *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
- *       array, outcome.
+ *       array, outcome;
+ *     - characters: the count, then id, nameId, sex, born, died, father, mother, dynasty,
+ *       people, birthProvince, the traits and the roles each joined by spaces;
+ *     - reigns: the count, then id, realm, ruler, start, end, how, regent, regencyEnd.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

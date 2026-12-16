@@ -520,8 +520,11 @@ describe("names of a tiny world", () => {
   });
 
   it("repeats a place name only 1000 km from its twins, for at most three places", () => {
+    // Given names check nothing and keep nothing out, so they are left aside on both sides.
+    const checked = (id: number): boolean => NAME_UNIQUENESS[names[id]!.kind] !== "none";
     for (const r of names) {
-      const twins = namesSharing(names, r.id);
+      if (!checked(r.id)) continue;
+      const twins = namesSharing(names, r.id).filter(checked);
       expect(twins.length, r.text).toBeLessThanOrEqual(2);
       for (const id of twins) {
         const o = names[id]!;

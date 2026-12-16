@@ -1,9 +1,10 @@
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
+import { BIRTH } from "./characters";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
 import { applyEffects, stateAt, type YearState } from "./state";
-import type { HistoryEvent, Snapshot } from "./types";
+import { ADULT_AGE, ageAt, aliveAt, type HistoryEvent, type Snapshot } from "./types";
 
 /** Most violations listed per code, so a broken world does not produce thousands. */
 const MAX_PER_CODE = 20;
@@ -39,6 +40,17 @@ const OVERFED_FACTOR = 1.05;
  * - `war-shape`: a war that does not match its log (one declaration, one peace, battles and
  *   conquests between its two realms, years in order).
  * - `snapshot-years`: snapshots not at 0, every 50 years and at `historyYears`.
+ * - `actor-minor`, `actor-dead`: an event decided by a character who was under 16, or not alive,
+ *   in its year.
+ * - `ruler-dead`: a ruler effect naming a character not alive in the event's year, or a living
+ *   realm whose ruler is not alive at the end of a year.
+ * - `realm-without-ruler`: a living realm with no ruler at the end of a year.
+ * - `regent-needed`: at the end of a year, a living realm whose ruler is under 16 without a living
+ *   adult regent.
+ * - `reign-overlap`: two reigns of one realm that overlap (one starts before the other ends), or
+ *   more than one reign still open.
+ * - `birth-mother-age`, `birth-after-mother-death`: a child born to a mother under 16 or over 45,
+ *   or after she died.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -211,9 +223,11 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     const ctx = { world, society };
     for (const s of snapshots) checkSnapshot(world, ctx, s, add);
     replay(world, add);
+    checkRulers(world, add);
   }
 
   checkWars(world, add);
+  checkCharacters(world, add);
   return out;
 }
 
@@ -230,7 +244,9 @@ function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: numbe
     s.realmCapital.length === R &&
     s.realmGovernment.length === R &&
     s.warActive.length === W &&
-    s.peopleAlive.length === N
+    s.peopleAlive.length === N &&
+    s.realmRuler.length === R &&
+    s.realmRegent.length === R
   );
 }
 
@@ -293,6 +309,8 @@ const DISCRETE = [
   "realmGovernment",
   "warActive",
   "peopleAlive",
+  "realmRuler",
+  "realmRegent",
 ] as const;
 
 /**
@@ -379,6 +397,105 @@ function replay(world: World, add: Add): void {
       add(
         "name-language",
         `name ${n.id} "${n.text}" is in language ${n.languageId}, not that of its coiner ${n.coinedBy}`,
+      );
+    }
+  }
+}
+
+/**
+ * Replays the log a year at a time and checks every living realm at each year's end: a ruler
+ * (`realm-without-ruler`) who is alive (`ruler-dead`), and a living adult regent for a minor
+ * (`regent-needed`).
+ */
+function checkRulers(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const state = stateAt(h, 0);
+  const events = h.events;
+  let next = 0;
+  while (next < events.length && events[next]!.year <= h.snapshots[0]!.year) next++;
+  for (let year = 0; year <= h.years; year++) {
+    while (next < events.length && events[next]!.year <= year) {
+      applyEffects(state, events[next++]!.effects);
+    }
+    for (let r = 0; r < state.realmAlive.length; r++) {
+      if (state.realmAlive[r] !== 1) continue;
+      const ruler = chars[state.realmRuler[r]!];
+      if (ruler === undefined) {
+        add("realm-without-ruler", `year ${year}: realm ${r} has no ruler`);
+        continue;
+      }
+      if (!aliveAt(ruler, year)) {
+        add("ruler-dead", `year ${year}: the ruler ${ruler.id} of realm ${r} is not alive`);
+      }
+      if (ageAt(ruler, year) >= ADULT_AGE) continue;
+      const regent = chars[state.realmRegent[r]!];
+      if (regent === undefined || !aliveAt(regent, year) || ageAt(regent, year) < ADULT_AGE) {
+        add(
+          "regent-needed",
+          `year ${year}: the ruler ${ruler.id} of realm ${r} is ${ageAt(ruler, year)} with no living adult regent`,
+        );
+      }
+    }
+  }
+}
+
+/** The actors and rulers of the log, the reigns, and every character's birth. */
+function checkCharacters(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  for (const e of h.events) {
+    if (e.actor >= 0) {
+      const actor = chars[e.actor];
+      if (actor === undefined || !aliveAt(actor, e.year)) {
+        add("actor-dead", `event ${e.id} (year ${e.year}) was decided by ${e.actor}, not alive`);
+      } else if (ageAt(actor, e.year) < ADULT_AGE) {
+        add(
+          "actor-minor",
+          `event ${e.id} (year ${e.year}) was decided by ${e.actor}, aged ${ageAt(actor, e.year)}`,
+        );
+      }
+    }
+    for (const effect of e.effects) {
+      if (effect.kind !== "ruler" || effect.character < 0) continue;
+      const ruler = chars[effect.character];
+      if (ruler === undefined || !aliveAt(ruler, e.year)) {
+        add("ruler-dead", `event ${e.id} (year ${e.year}) seats ${effect.character}, not alive`);
+      }
+    }
+  }
+
+  const byRealm = new Map<number, typeof h.reigns>();
+  for (const r of h.reigns) {
+    const list = byRealm.get(r.realm);
+    if (list === undefined) byRealm.set(r.realm, [r]);
+    else list.push(r);
+  }
+  for (const [realm, list] of byRealm) {
+    const sorted = [...list].sort((a, b) => a.start - b.start || a.id - b.id);
+    for (let i = 1; i < sorted.length; i++) {
+      const before = sorted[i - 1]!;
+      const after = sorted[i]!;
+      if (before.end < 0 || after.start < before.end) {
+        add(
+          "reign-overlap",
+          `realm ${realm}: reign ${after.id} starts in ${after.start}, before reign ${before.id} ends (${before.end})`,
+        );
+      }
+    }
+  }
+
+  for (const c of chars) {
+    const mother = chars[c.mother];
+    if (mother === undefined) continue;
+    const age = ageAt(mother, c.born);
+    if (age < BIRTH.minAge || age > BIRTH.maxAge) {
+      add("birth-mother-age", `character ${c.id} was born to ${mother.id}, aged ${age}`);
+    }
+    if (mother.died >= 0 && c.born > mother.died) {
+      add(
+        "birth-after-mother-death",
+        `character ${c.id} was born in ${c.born}, after ${mother.id} died in ${mother.died}`,
       );
     }
   }

@@ -7,6 +7,18 @@ import type { Piece } from "./parts";
 type Condition = Extract<Cause, { kind: "condition" }>;
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
+  "ruler-died": (w, c) => [
+    w.person(c.value),
+    ", ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    ", had died",
+  ],
+  "no-heir": (w, c) => [w.person(c.value), " left no living child or sibling to follow"],
+  "minor-ruler": (w, c) => [
+    "the new ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    c.value < 1 ? " was not yet a year old" : ` was ${plural(c.value, "year", "years")} old`,
+  ],
   "fertile-land": (w, c) => [
     "the land of ",
     w.link("province", c.province, "the homeland"),

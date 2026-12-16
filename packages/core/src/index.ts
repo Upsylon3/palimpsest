@@ -126,6 +126,28 @@ export {
 } from "./history/war.js";
 export type { WarOptions } from "./history/war.js";
 export { SPLIT_KM, createSplitsSystem } from "./history/splits.js";
+export {
+  BIRTH,
+  FOUNDER,
+  GIVEN,
+  MARRIAGE,
+  MAX_AGE,
+  MORTALITY,
+  REGENT_AGE,
+  actorOf,
+  ageAtDeath,
+  createCharacterSystem,
+  deathChance,
+} from "./history/characters.js";
+export {
+  OPPOSITE,
+  TRAITS,
+  TRAIT_EFFECTS,
+  TRAIT_FACTOR_RANGE,
+  drawTraits,
+  traitFactor,
+} from "./history/traits.js";
+export type { Decision } from "./history/traits.js";
 export type { SplitsOptions } from "./history/splits.js";
 export {
   LAKE_NAME_MIN_CELLS,
@@ -155,8 +177,11 @@ export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
+export { ADULT_AGE, ageAt, aliveAt } from "./history/types.js";
 export type {
   Cause,
+  Character,
+  CharacterRole,
   ConditionCode,
   Culture,
   Effect,
@@ -167,10 +192,14 @@ export type {
   HistoryEvent,
   People,
   Realm,
+  Reign,
   SettlementRole,
   Settlement,
   Snapshot,
   Society,
+  Subject,
+  SubjectKind,
+  Trait,
   War,
 } from "./history/types.js";
 export {

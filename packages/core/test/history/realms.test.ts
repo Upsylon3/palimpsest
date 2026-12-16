@@ -250,9 +250,9 @@ describe("realms on five tiny seeds", () => {
         expect(realm.founded).toBe(e.year);
         const kinds = e.effects.map((f) => f.kind);
         expect(kinds[0]).toBe("realm-alive");
-        expect(kinds.slice(1, -2).every((k) => k === "owner")).toBe(true);
-        expect(kinds.length).toBeGreaterThanOrEqual(4);
-        expect(kinds.slice(-2)).toEqual(["capital", "government"]);
+        expect(kinds.slice(1, -3).every((k) => k === "owner")).toBe(true);
+        expect(kinds.length).toBeGreaterThanOrEqual(5);
+        expect(kinds.slice(-3)).toEqual(["capital", "government", "ruler"]);
         const cause = e.causes[0]!;
         if (cause.kind === "event") expect(events[cause.event]!.type).toBe("revolt");
         else expect(cause.code).toBe("growth");
@@ -331,6 +331,8 @@ describe("realms on five tiny seeds", () => {
       realmGovernment: first.realmGovernment.slice(),
       warActive: first.warActive.slice(),
       peopleAlive: first.peopleAlive.slice(),
+      realmRuler: first.realmRuler.slice(),
+      realmRegent: first.realmRegent.slice(),
     };
     for (const e of w.society.history.events) {
       if (e.year > upTo.year) break;

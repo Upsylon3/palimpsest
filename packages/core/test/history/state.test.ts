@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { simulateHistory } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
 import type { History, Snapshot } from "../../src/history/types";
-import { generateWorld } from "../../src/world/generate";
+import { foundPeoples } from "../../src/peoples/peoples";
+import { createStreams } from "../../src/rng/streams";
+import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { contextFor, flipper } from "./helpers";
 
@@ -105,6 +107,8 @@ describe("applyEffects", () => {
       realmGovernment: new Uint8Array(1),
       warActive: new Uint8Array(1),
       peopleAlive: new Uint8Array(1),
+      realmRuler: new Int32Array(1).fill(-1),
+      realmRegent: new Int32Array(1).fill(-1),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },
@@ -117,6 +121,8 @@ describe("applyEffects", () => {
       { kind: "war-active", war: 0, active: true },
       { kind: "people-alive", people: 0, alive: true },
       { kind: "owner", province: 1, realm: -1 },
+      { kind: "ruler", realm: 0, character: 4 },
+      { kind: "regent", realm: 0, character: 7 },
     ]);
     expect(Array.from(state.provinceOwner)).toEqual([-1, -1]);
     expect(Array.from(state.provincePeople)).toEqual([0, -1]);
@@ -125,6 +131,32 @@ describe("applyEffects", () => {
       1, 0, 3,
     ]);
     expect([state.warActive[0], state.peopleAlive[0]]).toEqual([1, 1]);
+    expect([state.realmRuler[0], state.realmRegent[0]]).toEqual([4, 7]);
+  });
+
+  it("stateAt matches the simulation on realmRuler and realmRegent at 20 random years", () => {
+    const world = generateWorld({ seed: "chars-2", size: "tiny" });
+    const years = 400;
+    const ctx = contextFor(world, years);
+    foundPeoples(ctx, ctx.streams("peoples"));
+    const rng = createStreams("state-years")("pick");
+    const picked = new Set(Array.from({ length: 20 }, () => rng.int(1, years)));
+    const seen = new Map<number, { ruler: number[]; regent: number[] }>();
+    const history = simulateHistory(ctx, createHistorySystems(), (year) => {
+      if (picked.has(year)) {
+        seen.set(year, { ruler: [...ctx.state.realmRuler], regent: [...ctx.state.realmRegent] });
+      }
+    });
+    expect(history.reigns.length).toBeGreaterThan(10);
+    for (const [year, sim] of seen) {
+      const s = stateAt(history, year);
+      const pad = (a: number[]): number[] => [
+        ...a,
+        ...Array<number>(s.realmRuler.length - a.length).fill(-1),
+      ];
+      expect(Array.from(s.realmRuler), `year ${year}`).toEqual(pad(sim.ruler));
+      expect(Array.from(s.realmRegent), `year ${year}`).toEqual(pad(sim.regent));
+    }
   });
 });
 

@@ -28,11 +28,16 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "river",
 ];
 
+/** The slot of a given name: no entry of `INDEX_KINDS`, so search never lists it on its own. */
+const GIVEN_SLOT = 255;
+
 /**
  * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
- * says "water"; every other word is the same. A kind the table lacks is a bug, so it throws.
+ * says "water"; every other word is the same. A given name, which many characters carry, has
+ * no entity of its own (`GIVEN_SLOT`). A kind the table lacks is a bug, so it throws.
  */
 function slotOf(kind: NameKind | EntityKind): number {
+  if (kind === "given") return GIVEN_SLOT;
   const entity: EntityKind = kind === "sea" ? "water" : kind;
   const slot = INDEX_KINDS.indexOf(entity);
   if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);

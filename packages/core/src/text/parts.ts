@@ -45,6 +45,12 @@ export class Linker {
     readonly beforeEvent?: number,
   ) {}
 
+  /** A character's given name as plain text (characters get pages later), or `fallback`. */
+  person(id: number | undefined, fallback = "a ruler"): string {
+    const c = id === undefined || id < 0 ? undefined : this.world.society.history.characters[id];
+    return (c === undefined ? undefined : this.world.society.names[c.nameId]?.text) ?? fallback;
+  }
+
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
   link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {
     if (id === undefined || id < 0) return [fallback];

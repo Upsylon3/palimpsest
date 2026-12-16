@@ -14,6 +14,10 @@ All notable changes to Palimpsest are documented here. The format follows
 - Every world differs from the same seed before (generator `0.3.0-dev`).
 - A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
 
+### Added
+
+- Rulers: every realm now has a ruler from its founding, and when a ruler dies the eldest child or a sibling follows, or the realm picks a new ruler when there is no heir. A child on the throne is governed by a regent until 16. Rulers have families, given names that run in them, and two traits each. The chronicle records each succession and regency, and wars, peace, changes of government and capital moves are decided by the ruler of the time.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added

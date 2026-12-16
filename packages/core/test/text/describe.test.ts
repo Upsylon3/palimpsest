@@ -9,6 +9,7 @@ import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
 import type {
   Cause,
+  Character,
   ConditionCode,
   Effect,
   EventType,
@@ -52,6 +53,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "province-conquered": true,
   revolt: true,
   "realm-fell": true,
+  succession: true,
+  regency: true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -70,6 +73,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "foreign-rule": true,
   overextension: true,
   "lost-capital": true,
+  "ruler-died": true,
+  "no-heir": true,
+  "minor-ruler": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -171,6 +177,8 @@ function fixture(base: World): {
           : [{ kind: "event", event: id - 1 }],
       effects: [],
       notable: false,
+      subjects: [],
+      actor: -1,
       ...fields,
     };
     events.push(e);
@@ -370,9 +378,50 @@ function fixture(base: World): {
     effects: [{ kind: "war-active", war: 0, active: false }],
   });
 
+  // A ruler of realm 1 dies; his son, aged 10, follows with his mother as regent until he is 16.
+  const person = (id: number, sex: "male" | "female", born: number, father = -1, mother = -1) => ({
+    id,
+    nameId: name(id),
+    sex,
+    born,
+    died: id === 0 ? 300 : -1,
+    father,
+    mother,
+    dynasty: -1,
+    people: 1,
+    birthProvince: p2,
+    traits: [],
+    roles: [],
+  });
+  const characters: Character[] = [
+    person(0, "male", 260),
+    person(1, "male", 290, 0, 2),
+    person(2, "female", 270),
+  ];
+  const succession = add(300, "succession", {
+    province: p2,
+    realms: [1],
+    causes: [
+      cond("ruler-died", { province: p2, realm: 1, people: 1, value: 0 }),
+      cond("minor-ruler", { province: p2, realm: 1, people: 1, value: 10 }),
+    ],
+    effects: [
+      { kind: "ruler", realm: 1, character: 1 },
+      { kind: "regent", realm: 1, character: 2 },
+    ],
+    subjects: [1, 0, 2].map((id) => ({ kind: "character" as const, id })),
+  });
+  add(306, "regency", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: succession.id }],
+    effects: [{ kind: "regent", realm: 1, character: -1 }],
+    subjects: [1, 2].map((id) => ({ kind: "character" as const, id })),
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
-  const history = { ...base.society.history, events, realms, settlements, wars };
+  const history = { ...base.society.history, events, realms, settlements, wars, characters };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
 

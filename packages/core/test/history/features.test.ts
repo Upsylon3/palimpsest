@@ -111,6 +111,8 @@ describe("naming the features on settling", () => {
       world.geography.hydrology.lakes.forEach((l, i) => expect(l.id).toBe(i));
       const texts = new Set<string>();
       for (const n of world.society.names) {
+        // Given names are carried by many characters and repeat by design.
+        if (n.kind === "given") continue;
         const folded = foldName(n.text);
         expect(texts.has(folded), n.text).toBe(false);
         texts.add(folded);

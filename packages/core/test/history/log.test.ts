@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EventLog } from "../../src/history/log";
-import type { Cause, HistoryEvent } from "../../src/history/types";
+import type { NewEvent } from "../../src/history/log";
+import type { Cause } from "../../src/history/types";
 
 const fertile: Cause = {
   kind: "condition",
@@ -11,7 +12,7 @@ const fertile: Cause = {
   value: 0.8,
 };
 
-function event(year: number, causes: Cause[] = [fertile]): Omit<HistoryEvent, "id"> {
+function event(year: number, causes: Cause[] = [fertile]): NewEvent {
   return {
     year,
     type: "people-founded",
