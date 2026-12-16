@@ -4,7 +4,7 @@ import { generateMorphology, joinPhonemes } from "./morphology";
 import type { Morphology } from "./morphology";
 import { generateOrthography, spell } from "./orthography";
 import type { Orthography } from "./orthography";
-import { ADJECTIVE_SYLLABLES, generatePhonology, makeRoot } from "./phonology";
+import { generatePhonology, makeRoot } from "./phonology";
 import type { Phonology } from "./phonology";
 import { lettersReadable, startReadable, wordReadable } from "./readability";
 import { libraryImages } from "./sound-change";
@@ -46,8 +46,13 @@ function withinOneEdit(a: readonly string[], b: readonly string[]): boolean {
 
 /** Draws of a root that must be at least two edits from every earlier root of its kind. */
 const APART_ATTEMPTS = 60;
-/** Draws of an adjective's root at one syllable before it may take two (a small inventory has few). */
-const WIDEN_AFTER = 60;
+/**
+ * Draws of a root at its drawn length before it may take one or two syllables (a small
+ * inventory has few short roots). It comes after APART_ATTEMPTS and before STRICT_ATTEMPTS: a
+ * short root first drops the two-edit rule and keeps its length, so the language keeps close
+ * to its share of short roots.
+ */
+const WIDEN_AFTER = 110;
 /** Draws of a root that must not merge with an earlier root under any single library change. */
 const STRICT_ATTEMPTS = 160;
 /** Draws after which a root is two roots joined. */
@@ -57,8 +62,8 @@ const ROOT_ATTEMPTS = 400;
 
 /**
  * Builds a language from nothing: a sound layer and one unique root per concept, drawn in
- * CONCEPTS order. Adjectives take one syllable (two if the inventory runs out of short roots)
- * and nouns at most two, so compound names stay short. A root is drawn again if its spelling
+ * CONCEPTS order. Each root has one syllable with the language's `oneSyllableShare` (drawn
+ * once per concept), else two; after many collisions either length will do. A root is drawn again if its spelling
  * breaks the letter rules (`lettersReadable`, `startReadable`: a root can start a name), if it
  * or its spelling is taken, or if a single change of SOUND_CHANGE_LIBRARY would turn it and an
  * earlier root into one word (short roots are close together, and a daughter language may not
@@ -84,14 +89,12 @@ export function generateLanguage(id: number, born: number, rng: Prng): Language 
     libraryImages(root, phonology.vowels).some((im, k) => images[k]?.has(im) === true);
 
   for (const concept of CONCEPTS) {
-    const adjective = concept.kind === "adjective";
+    const drawn: readonly [number, number] = rng.chance(phonology.oneSyllableShare)
+      ? [1, 1]
+      : [2, 2];
     let root: string[] | null = null;
     for (let attempt = 0; attempt < ROOT_ATTEMPTS && root === null; attempt++) {
-      const syllables = !adjective
-        ? phonology.rootSyllables
-        : attempt < WIDEN_AFTER
-          ? ADJECTIVE_SYLLABLES
-          : ([1, 2] as const);
+      const syllables = attempt < WIDEN_AFTER ? drawn : ([1, 2] as const);
       let candidate = makeRoot(phonology, rng, syllables);
       // After many collisions the root grows by one more root's worth of sounds.
       if (attempt >= GROW_AFTER) {

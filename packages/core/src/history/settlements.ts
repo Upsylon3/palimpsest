@@ -292,6 +292,7 @@ export function foundSettlement(
   if (cell < 0) return -1;
 
   const language = society.languages[society.peoples[people]!.languageId]!;
+  const mesh = ctx.world.geography.mesh;
   const name = coinName(
     book,
     language,
@@ -300,6 +301,7 @@ export function foundSettlement(
     year,
     people,
     rng,
+    { x: mesh.x[cell]!, y: mesh.y[cell]! },
   );
   const id = society.history.settlements.length;
   society.history.settlements.push({

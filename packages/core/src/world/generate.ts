@@ -20,6 +20,7 @@ import {
   type HistorySystem,
 } from "../history/simulate";
 import type { HistoryEvent } from "../history/types";
+import { createNameBook } from "../language/names";
 import type { NameBook } from "../language/names";
 import { foundPeoples } from "../peoples/peoples";
 import { computeProvinces } from "../provinces/provinces";
@@ -151,7 +152,7 @@ export function generateWorld(
   const provinces = computeProvinces(mesh, geography, land, s, streams("provinces"));
   report("provinces");
 
-  const book: NameBook = { records: [], used: {}, skeletons: {} };
+  const book: NameBook = createNameBook();
   const society = createSociety({ settings: s, geography, provinces }, book);
   const ctx = createSimContext({
     world: { settings: s, geography, land, provinces },

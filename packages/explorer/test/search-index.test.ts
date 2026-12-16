@@ -395,6 +395,8 @@ describe("search by kind word", () => {
       for (const [word, kinds] of Object.entries(KIND_WORDS)) {
         const hits = search(idx, standard, word, year, 500);
         for (const hit of hits) {
+          // A name that starts with the word comes first, whatever its kind.
+          if (foldName(hit.text).startsWith(foldName(word))) continue;
           expect(kinds, `${word} at ${year}: ${hit.text} is a ${hit.kindLabel}`).toContain(
             hit.kindLabel.replace(/, (from|until) Year \d+$/, ""),
           );

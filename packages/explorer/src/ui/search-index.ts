@@ -483,7 +483,7 @@ function listKinds(
  * entities, apart from the few hits it names.
  *
  * A kind word (`KIND_WORDS`) changes that. Alone ("kingdom", "Rivers") it lists, after any name
- * that holds the word itself, the things of that kind in the viewed year, largest first (see
+ * that starts with the word itself, the things of that kind in the viewed year, largest first (see
  * `listKinds`). With a text before or after it ("river ash", "ash river"; an "of" after the word
  * is skipped, and "city of" also looks among city-states) it keeps the hits of that text that are
  * of that kind; wars, which have no name, are kept when their title holds the text.
@@ -504,7 +504,8 @@ export function search(
   if (asKind === null) {
     candidates = nameCandidates(index, world, q, year, stateNow);
   } else if (asKind.text === "") {
-    const byName = nameCandidates(index, world, q, year, stateNow);
+    // Only names that start with the word: with short names many hold "war" or "sea" inside.
+    const byName = nameCandidates(index, world, q, year, stateNow).filter((c) => c.match === 0);
     const seen = new Set(byName.map((c) => refKey(c.ref)));
     const listed = listKinds(world, index, asKind.kinds, stateNow());
     candidates = [...byName, ...listed.filter((c) => !seen.has(refKey(c.ref)))];

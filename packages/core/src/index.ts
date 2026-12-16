@@ -58,13 +58,20 @@ export {
 export type { SoundChange, SoundContext } from "./language/sound-change.js";
 export { JARRING, OFFENSIVE } from "./language/blocklist.js";
 export {
+  LOCAL_REPEAT_KM,
+  MAX_SHARED_PLACES,
+  NAME_LENGTH,
+  NAME_UNIQUENESS,
   coinName,
+  countSyllables,
+  createNameBook,
   foldName,
   isNameFree,
   languageAdjective,
+  namesSharing,
   registerName,
 } from "./language/names.js";
-export type { NameBook, NameKind, NameRecord } from "./language/names.js";
+export type { NameBook, NameKind, NamePlace, NameRecord, Uniqueness } from "./language/names.js";
 export { EventLog } from "./history/log.js";
 export {
   SNAPSHOT_INTERVAL,

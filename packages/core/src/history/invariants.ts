@@ -1,4 +1,4 @@
-import { foldName } from "../language/names";
+import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
@@ -29,8 +29,9 @@ const OVERFED_FACTOR = 1.05;
  * - `settlement-outside`: a settlement whose cell is not a land cell of its province.
  * - `replay-mismatch`: a snapshot that replaying the effects from the year-0 snapshot does not
  *   reproduce (or snapshot arrays of the wrong length).
- * - `name-unique`: two names with the same text (case and diacritics folded), or name ids that
- *   are not dense.
+ * - `name-unique`: two names with the same text (case and diacritics folded) where one must be
+ *   unique in the world (`NAME_UNIQUENESS`), two places with the same text less than 1 000 km
+ *   apart, more than three places with one text, or name ids that are not dense.
  * - `name-language`: a settlement or province name whose language does not belong to the people
  *   holding the province when it was coined (`Settlement.people` is the founding people; the
  *   people of a province now is `provincePeople`), or any feature name whose language is not its
@@ -178,13 +179,25 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // name-unique
-  const seen = new Map<string, number>();
+  const byText = new Map<string, number[]>();
+  const local = (n: { kind: keyof typeof NAME_UNIQUENESS; x: number }): boolean =>
+    NAME_UNIQUENESS[n.kind] === "local" && n.x >= 0;
   society.names.forEach((n, i) => {
     if (n.id !== i) add("name-unique", `name at index ${i} has id ${n.id}`);
+    if (NAME_UNIQUENESS[n.kind] === "none") return;
     const key = foldName(n.text);
-    const first = seen.get(key);
-    if (first !== undefined) add("name-unique", `names ${first} and ${i} are both "${n.text}"`);
-    else seen.set(key, i);
+    const twins = byText.get(key) ?? [];
+    for (const j of twins) {
+      const o = society.names[j]!;
+      const dx = n.x - o.x;
+      const dy = n.y - o.y;
+      const apart = local(n) && local(o) && Math.sqrt(dx * dx + dy * dy) >= LOCAL_REPEAT_KM;
+      if (!apart) add("name-unique", `names ${j} and ${i} are both "${n.text}"`);
+    }
+    if (twins.length >= MAX_SHARED_PLACES) {
+      add("name-unique", `${twins.length + 1} names are "${n.text}"`);
+    }
+    byText.set(key, [...twins, i]);
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.

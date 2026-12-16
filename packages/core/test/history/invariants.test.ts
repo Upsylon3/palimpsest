@@ -73,14 +73,24 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
     return w;
   }
 
-  /** A world with wars, a realm that fell and two languages: the first of the tiny seeds that has them. */
+  /**
+   * A world with wars, a realm that fell and two languages, and events after the first fall
+   * and the first peace (for the cases that place a realm or a war after its end): the first of
+   * the tiny seeds that has them.
+   */
   function rich(): World {
     for (const seed of TINY_SEEDS) {
       const w = base(seed);
       const h = w.society.history;
+      const last = h.events.at(-1)?.year ?? -1;
+      const fell = h.realms.filter((r) => r.ended >= 0).map((r) => r.ended);
+      const peace = h.wars.filter((x) => x.ended >= 0).map((x) => x.ended);
       if (
         h.wars.length > 0 &&
-        h.realms.some((r) => r.ended >= 0) &&
+        fell.length > 0 &&
+        Math.min(...fell) < last &&
+        peace.length > 0 &&
+        Math.min(...peace) < last &&
         w.society.languages.length >= 2 &&
         h.settlements.length >= 2
       ) {

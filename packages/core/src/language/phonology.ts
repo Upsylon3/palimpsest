@@ -13,8 +13,8 @@ export interface Phonology {
   onsets: string[];
   /** Allowed syllable-final clusters, phonemes joined by "+". "" is allowed. */
   codas: string[];
-  /** Fewest and most syllables of a noun's root (at most 2); adjectives take one syllable. */
-  rootSyllables: [number, number];
+  /** Share of the roots with one syllable, in [0.45, 0.75]; the others have two. */
+  oneSyllableShare: number;
 }
 
 type Kind = "stop" | "nasal" | "fricative" | "affricate" | "liquid" | "glide";
@@ -135,14 +135,10 @@ export function generatePhonology(rng: Prng): Phonology {
     syllables.push({ pattern, weight: rng.int(1, 4) });
   }
 
-  // Nouns take at most two syllables, so an adjective, noun and suffix fit in 14 letters.
-  const shapes: [number, number][] = [
-    [1, 2],
-    [2, 2],
-  ];
-  const rootSyllables = shapes[rng.weightedIndex([3, 2])]!;
+  // Roots have one or two syllables; languages differ in how many are short.
+  const oneSyllableShare = rng.range(ONE_SYLLABLE_SHARE[0], ONE_SYLLABLE_SHARE[1]);
 
-  return { consonants, vowels, syllables, onsets, codas, rootSyllables };
+  return { consonants, vowels, syllables, onsets, codas, oneSyllableShare };
 }
 
 /** Sum of symbol lengths: an upper bound on the spelled length. */
@@ -152,18 +148,18 @@ function symbolLength(phonemes: readonly string[]): number {
   return n;
 }
 
-/** Syllables of an adjective's root: one, so a compound name stays short. */
-export const ADJECTIVE_SYLLABLES: readonly [number, number] = [1, 1];
+/** The range a language's share of one-syllable roots is drawn from. */
+export const ONE_SYLLABLE_SHARE: readonly [number, number] = [0.45, 0.75];
 
 /**
- * Builds one random word root as phonemes, with `syllables` syllables (default: the noun range
- * `p.rootSyllables`), short enough to spell in at most 10 letters and readable by
+ * Builds one random word root as phonemes, with `syllables` syllables (default: one or two),
+ * short enough to spell in at most 10 letters and readable by
  * `wordReadable` (readability.ts).
  */
 export function makeRoot(
   p: Phonology,
   rng: Prng,
-  syllables: readonly [number, number] = p.rootSyllables,
+  syllables: readonly [number, number] = [1, 2],
 ): string[] {
   const patternWeights = p.syllables.map((s) => s.weight);
   const vowelWeights = p.vowels.map((_, i) => p.vowels.length - i + 1);

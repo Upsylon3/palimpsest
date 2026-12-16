@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Biome } from "../../src/biomes/biomes";
-import { foldName } from "../../src/language/names";
+import { NAME_UNIQUENESS, foldName } from "../../src/language/names";
 import { effectiveCapacity } from "../../src/history/demography";
 import {
   FOUNDING_POPULATION,
@@ -107,7 +107,10 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
       expect(people.languageId).toBe(p.languageId);
       expect(names[language.nameId]!.kind).toBe("language");
     }
-    const folded = names.map((n) => foldName(n.text));
+    // Names a reader must tell apart are unique (place names may repeat far apart).
+    const folded = names
+      .filter((n) => NAME_UNIQUENESS[n.kind] === "world")
+      .map((n) => foldName(n.text));
     expect(new Set(folded).size).toBe(folded.length);
     // The cradle provinces are named in the founding language.
     for (const p of foundersOf(world)) {

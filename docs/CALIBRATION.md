@@ -282,3 +282,29 @@ Every target of the sections above holds on `palimpsest` and `a`, the slow-suite
 | Settlement names found in more than one world | at most 2 %  | 0 of 1 041 |
 
 The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 in half the worlds and 3 in the other half (exactly 0.200). It passes, but it is the figure to watch if the settings or the splits change.
+
+## Names at 0.3.0 (R98)
+
+Names were too long for a pre-modern Earth: three roots and a suffix made names of five syllables and 14 letters. Measured on the eight standard seeds of the table above (default history; `packages/core/test/history/slow.test.ts`, `HISTORY_SLOW=1`):
+
+| Kind       | Names  | At most 3 syllables | 4 syllables      | Mean syllables |
+| ---------- | ------ | ------------------- | ---------------- | -------------- |
+| people     | 66     | 100 %               | none (at most 3) | 2.18           |
+| language   | 66     | 100 %               | none (at most 3) | 2.62           |
+| province   | 3 352  | 93.3 %              | 6.7 %            | 2.78           |
+| landmass   | 103    | 99.0 %              | 1.0 %            | 2.64           |
+| sea        | 8      | 100 %               | none             | 2.63           |
+| river      | 1 558  | 95.3 %              | 4.7 %            | 2.69           |
+| lake       | 97     | 92.8 %              | 7.2 %            | 2.73           |
+| settlement | 13 917 | 92.4 %              | 7.6 %            | 2.77           |
+| realm      | 473    | 95.6 %              | 4.4 %            | 2.55           |
+
+The plan's targets were at least 90 % of each kind at 3 syllables or fewer, 2 to 10 % at 4, a mean of 1.8 to 2.8 and at most 8 % of place names shared with another place: 7.3 % are. Three knobs did the work, each measured on its own:
+
+- **The keep chance.** 0.3 kept 4 syllables on 12.7 % of settlements, because the chance was drawn again on every shorter retry; drawn once per name it gave 7.9 %, and 0.15 brought every kind under 10 %.
+- **Peoples.** Language names are their people's adjective, one syllable longer when the people's name ends in a consonant, and with 3-syllable peoples kept as often as any other length they averaged 2.81. People names now keep their longest length (3) with the same chance as other kinds keep 4: peoples average 2.18 and languages 2.62.
+- **Settlements and provinces.** Two roots already average about 2.9 syllables. Retrying a long name as its head alone with each ending, and trying every second name with no suffix ("Oxford"), brought them to 2.77 and 2.78. A shortened name keeps its head, never only its modifier: a town named "the great" or "yellow" read oddly.
+
+The 2 % floor on 4-syllable names applies only to the kinds with at least 500 names (settlements, provinces, rivers): a landmass is named from two roots with no suffix, so 1 of 103 has four, and the seas are too few to measure. Realms have no suffix and are named from their capital's and people's concepts, so they reach four syllables less often (4.4 %).
+
+M2's settlement-name targets hold and keep their bounds: the largest share of one head in a people's names (peoples with at least 20 settlements) is 8.7 % on `palimpsest` and 8.0 % on `a` (at most 30 %), and "new" is the modifier of 5.8 % and 3.6 % of the names (at most 8 %). The shared first three letters fell to 10.6 % and 12.1 % at most (from 19.7 % and 13.0 %). The standard history takes 0.76 s on `palimpsest` (0.8 s before; the first draft without caching took 1.7 s).

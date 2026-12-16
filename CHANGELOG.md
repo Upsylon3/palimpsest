@@ -7,6 +7,13 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Names are shorter, as on Earth: most have one to three syllables and a few have four, never more, and none is longer than 12 letters. Each language has its own share of one-syllable roots, so some sound clipped and others flowing. A place name that would be too long keeps its main word and drops the rest. Many town and province names are now plain compounds with no ending.
+- A place name may repeat far away, as Earth has many Newports: the same name is used by at most three places, each at least 1,000 km from the others. Realms, peoples and languages keep names of their own.
+- Every world differs from the same seed before (generator `0.3.0-dev`).
+- A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added

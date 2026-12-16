@@ -165,8 +165,11 @@ export function nameFeaturesOnSettling(
   const near = touching(world, province);
   const names = society.features;
 
+  // Place names may repeat far apart: each is placed at the province where it was coined.
+  const seat = world.provinces.provinces[province]!.seat;
+  const at = { x: world.geography.mesh.x[seat]!, y: world.geography.mesh.y[seat]! };
   const coin = (kind: NameKind, concepts: string[][]): number =>
-    coinName(book, language, kind, concepts, year, people, rng).id;
+    coinName(book, language, kind, concepts, year, people, rng, at).id;
 
   const landmass = world.geography.landmasses[near.landmass];
   if (landmass !== undefined && landmassQualifies(landmass) && names.landmass[near.landmass]! < 0) {

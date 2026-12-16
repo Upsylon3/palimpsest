@@ -109,24 +109,25 @@ describe("generateLanguage", () => {
     }
   });
 
-  it("keeps roots short: adjectives mostly one syllable, nouns at most two", () => {
-    let one = 0;
-    let adjectives = 0;
+  it("keeps roots short: one syllable for about the language's share, two for the rest", () => {
+    const shares: number[] = [];
     for (let i = 0; i < 30; i++) {
       const l = lang(i);
       const vowels = new Set(l.phonology.vowels);
       const nuclei = (r: string[]) =>
         r.filter((ph, k) => vowels.has(ph) && !vowels.has(r[k - 1] ?? "")).length;
+      let one = 0;
       for (const c of CONCEPTS) {
         const n = nuclei(split(l.lexicon[c.id]!));
-        if (c.kind === "noun") expect(n, `${i} ${c.id}`).toBeLessThanOrEqual(2);
-        else {
-          adjectives++;
-          if (n === 1) one++;
-        }
+        expect(n, `${i} ${c.id}`).toBeLessThanOrEqual(2);
+        if (n === 1) one++;
       }
+      const share = one / CONCEPTS.length;
+      expect(Math.abs(share - l.phonology.oneSyllableShare), `${i}`).toBeLessThan(0.25);
+      shares.push(share);
     }
-    expect(one / adjectives).toBeGreaterThanOrEqual(0.75);
+    // Languages differ in rhythm.
+    expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.15);
   });
 
   it("draws roots that no single library sound change would merge", () => {
