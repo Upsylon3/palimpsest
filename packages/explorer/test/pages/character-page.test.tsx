@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { generateWorld, stateAt, type EntityRef, type World } from "@palimpsest/core";
+import { generateWorld, stateAt, type World } from "@palimpsest/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { FamilyTree } from "../../src/ui/FamilyTree.js";
 import { childrenOf } from "../../src/ui/family.js";
 import { CharacterPage } from "../../src/ui/pages/CharacterPage.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
+import { renderWithReader } from "./reader-helper.js";
 
 let world: World;
 let index: WorldIndex;
@@ -26,7 +27,6 @@ test("character page says not yet born before birth", () => {
     index,
     state: stateAt(h, year),
     entity: { kind: "character", id: c.id } as const,
-    onOpen: () => {},
   });
   const { rerender } = render(<CharacterPage {...at(c.born - 1)} />);
   expect(screen.getByText(`Not yet born — born in Year ${c.born}`)).toBeTruthy();
@@ -48,15 +48,8 @@ test("family tree is navigable with arrows", () => {
     (x) => x.father >= 0 && childrenOf(h, x.id).some((k) => childrenOf(h, k).length > 0),
   )!;
   expect(c, "a character with a father and a grandchild").toBeDefined();
-  const opened: EntityRef[] = [];
-  render(
-    <FamilyTree
-      world={world}
-      focus={c.id}
-      year={h.years}
-      label="Family"
-      onOpen={(r) => opened.push(r)}
-    />,
+  const { opened } = renderWithReader(
+    <FamilyTree world={world} focus={c.id} year={h.years} label="Family" />,
   );
   const tree = screen.getByRole("tree", { name: "Family" });
   const items = () => within(tree).getAllByRole("treeitem");

@@ -1,17 +1,33 @@
 import type { EntityRef, SentencePart } from "@palimpsest/core";
+import { useReader, type Reader } from "./reader.js";
 
 interface Props {
   parts: readonly SentencePart[];
-  /** Opens the page of a linked entity. */
-  onOpen: (ref: EntityRef) => void;
 }
 
 /**
- * A sentence of text and links, as the core gives it: each linked part is an anchor that opens
- * the page of the entity it names (a plain click; the address does not change). A line feed in
- * a text part is a line break.
+ * The pointer and focus handlers of a link to `ref`: a click opens its page (the address does not
+ * change), and hovering or focusing it lights it up on the map.
  */
-export function Sentence({ parts, onOpen }: Props) {
+export function linkHandlers(reader: Reader, ref: EntityRef) {
+  return {
+    onClick: (e: { preventDefault(): void }) => {
+      e.preventDefault();
+      reader.open(ref);
+    },
+    onPointerEnter: () => reader.hover(ref),
+    onPointerLeave: () => reader.unhover(ref),
+    onFocus: () => reader.hover(ref),
+    onBlur: () => reader.unhover(ref),
+  };
+}
+
+/**
+ * A sentence of text and links, as the core gives it: each linked part is an anchor to the page of
+ * the entity it names. A line feed in a text part is a line break.
+ */
+export function Sentence({ parts }: Props) {
+  const reader = useReader();
   return (
     <>
       {parts.map((part, i) =>
@@ -22,10 +38,7 @@ export function Sentence({ parts, onOpen }: Props) {
             key={i}
             className="page-link"
             href={`#${part.ref.kind}-${part.ref.id}`}
-            onClick={(e) => {
-              e.preventDefault();
-              onOpen(part.ref);
-            }}
+            {...linkHandlers(reader, part.ref)}
           >
             {part.text}
           </a>

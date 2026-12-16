@@ -15,6 +15,8 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
+  /** What a name in text has lit up on the map, or null. */
+  highlighted(): { kind: EntityKind; id: number } | null;
   /** The names placed at the current zoom and year: their kind and text. Not all of them are drawn. */
   placedLabels(): { kind: string; text: string }[];
   /**

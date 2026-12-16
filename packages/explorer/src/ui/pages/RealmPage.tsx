@@ -13,7 +13,7 @@ import { ReignList } from "./ReignList.js";
  * then its history.
  */
 export function RealmPage(props: PageProps) {
-  const { world, entity, state, onOpen } = props;
+  const { world, entity, state } = props;
   const h = world.society.history;
   const ruler = state.realmAlive[entity.id] === 1 ? (state.realmRuler[entity.id] ?? -1) : -1;
   const house = ruler >= 0 ? (h.characters[ruler]?.dynasty ?? -1) : -1;
@@ -46,7 +46,7 @@ export function RealmPage(props: PageProps) {
               ];
               return (
                 <li key={r.realm}>
-                  <Sentence parts={parts} onOpen={onOpen} />
+                  <Sentence parts={parts} />
                 </li>
               );
             })}
@@ -56,7 +56,7 @@ export function RealmPage(props: PageProps) {
       {reigns.length > 0 && (
         <section className="page-reigns">
           <h3>Rulers</h3>
-          <ReignList world={world} reigns={reigns} year={state.year} show="house" onOpen={onOpen} />
+          <ReignList world={world} reigns={reigns} year={state.year} show="house" />
         </section>
       )}
     </PageFrame>

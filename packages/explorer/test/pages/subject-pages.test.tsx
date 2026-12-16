@@ -116,7 +116,6 @@ test("route page lists its ends, goods and trade by decade", () => {
       index={index}
       state={stateAt(h, present)}
       entity={{ kind: "route", id: r.id }}
-      onOpen={() => {}}
     />,
   );
   const rows = [...html.matchAll(/<th scope="row">Year (\d+)/g)].map((m) => Number(m[1]));

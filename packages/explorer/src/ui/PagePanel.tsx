@@ -1,5 +1,5 @@
 import type { EntityRef } from "@palimpsest/core";
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef, type KeyboardEvent } from "react";
 import { EventPage } from "./pages/EventPage.js";
 import { FeaturePage } from "./pages/FeaturePage.js";
 import { LanguagePage } from "./pages/LanguagePage.js";
@@ -71,7 +71,14 @@ function Page(props: PageProps) {
  * (`.page-panel` in the stylesheet); its box never changes with its content, so the names the
  * map draws can keep clear of it. Escape closes it from inside.
  */
-export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Props) {
+/** Memoised: a hover elsewhere re-renders the map screen, not the open page. */
+export const PagePanel = memo(function PagePanel({
+  history,
+  onBack,
+  onForward,
+  onClose,
+  ...rest
+}: Props) {
   const entity = openPage(history);
   const open = entity !== null;
   const body = useRef<HTMLDivElement>(null);
@@ -140,4 +147,4 @@ export function PagePanel({ history, onBack, onForward, onClose, ...rest }: Prop
       </div>
     </aside>
   );
-}
+});

@@ -42,6 +42,7 @@ import {
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
 import { PagePanel } from "./PagePanel.js";
+import { nextHighlight, ReaderContext, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
 import {
@@ -284,6 +285,22 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   // Closing the page: the place in the middle of the map the panel left in view comes to the
   // middle of the whole map, so what the reader was looking at stays in front of them.
+  const onBack = useCallback(() => go(back(pagesNow.current), true), [go]);
+  const onForward = useCallback(() => go(forward(pagesNow.current), true), [go]);
+  // What a name in text points at, lit up on the map while the pointer or the focus is on it.
+  const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
+  const highlightedNow = useRef(highlighted);
+  highlightedNow.current = highlighted;
+  const reader = useMemo<Reader>(
+    () => ({
+      open: (ref) => go(visit(pagesNow.current, ref), true),
+      hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
+      unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
+      goToYear: () => {},
+      chip: () => null,
+    }),
+    [go],
+  );
   const closePage = useCallback(() => {
     const camera = cameraNow.current;
     const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
@@ -307,6 +324,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       years,
       year: () => latest.current.year,
       setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+      highlighted: () => highlightedNow.current,
       placedLabels: () => {
         const dpr = window.devicePixelRatio || 1;
         const level = tileLevel(scaleNow.current ?? 0, dpr, size);
@@ -545,104 +563,100 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement, hover.landmark)];
 
   return (
-    <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
-      <MapView
-        world={size}
-        {...(drawTile ? { drawTile } : {})}
-        tileSource={tiles ?? null}
-        drawOverlay={drawOverlay}
-        labels={labels}
-        labelExclusions={labelExclusions}
-        labelRedrawKey={pageOpen}
-        labelInRealm={labelInRealm}
-        onHover={onHover}
-        onPick={onPick}
-        flyTo={mapFlight}
-        onCameraChange={onCameraChange}
-      />
-      <div className="map-top">
-        <button type="button" className="quiet" onClick={onNewWorld}>
-          New world
-        </button>
-        <Search
-          world={world}
-          index={index}
-          year={year}
-          onOpen={(ref) => go(visit(pagesNow.current, ref), true)}
+    <ReaderContext.Provider value={reader}>
+      <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
+        <MapView
+          world={size}
+          {...(drawTile ? { drawTile } : {})}
+          tileSource={tiles ?? null}
+          drawOverlay={drawOverlay}
+          labels={labels}
+          labelExclusions={labelExclusions}
+          labelRedrawKey={pageOpen}
+          labelInRealm={labelInRealm}
+          onHover={onHover}
+          onPick={onPick}
+          flyTo={mapFlight}
+          onCameraChange={onCameraChange}
         />
-      </div>
-      <div className="hover-panel hover-sizer" aria-hidden="true">
-        <p className="hover-title">&nbsp;</p>
-        <dl>
-          {Array.from({ length: HOVER_ROWS_MAX }, (_, i) => (
-            <div key={i}>
-              <dt>&nbsp;</dt>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {figures !== null && (
-        <div className="hover-panel" role="group" aria-label="Cell details">
-          <p className="hover-title">{figures.title}</p>
+        <div className="map-top">
+          <button type="button" className="quiet" onClick={onNewWorld}>
+            New world
+          </button>
+          <Search world={world} index={index} year={year} />
+        </div>
+        <div className="hover-panel hover-sizer" aria-hidden="true">
+          <p className="hover-title">&nbsp;</p>
           <dl>
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd title={value}>{value}</dd>
+            {Array.from({ length: HOVER_ROWS_MAX }, (_, i) => (
+              <div key={i}>
+                <dt>&nbsp;</dt>
               </div>
             ))}
           </dl>
         </div>
-      )}
-      {bar !== null && (
-        <div className="scale-bar" role="group" aria-label="Scale">
-          <span className="scale-label">{bar.label}</span>
-          <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
-        </div>
-      )}
-      <div className="bottom-bar">
-        {notice !== null && (
-          <div className="version-notice" role="status">
-            <p>
-              This link was made with version {notice}. This is version {GENERATOR_VERSION}, so the
-              world may not be the same.
-            </p>
-            <button type="button" className="quiet" onClick={() => setNotice(null)}>
-              Dismiss
-            </button>
+        {figures !== null && (
+          <div className="hover-panel" role="group" aria-label="Cell details">
+            <p className="hover-title">{figures.title}</p>
+            <dl>
+              {rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         )}
-        <Timeline
-          years={years}
-          year={year}
-          onYear={(y) => {
-            if (TEST_HOOK) applications.current++;
-            setYear(Math.min(years, Math.max(0, y)));
-          }}
-        />
-        <div className="seed-row">
-          <p className="seed-chip">
-            Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
-          </p>
-          <button type="button" className="quiet" onClick={copyLink}>
-            Copy link
-          </button>
-          <span className="copy-status" aria-live="polite">
-            {copyStatus}
-          </span>
+        {bar !== null && (
+          <div className="scale-bar" role="group" aria-label="Scale">
+            <span className="scale-label">{bar.label}</span>
+            <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
+          </div>
+        )}
+        <div className="bottom-bar">
+          {notice !== null && (
+            <div className="version-notice" role="status">
+              <p>
+                This link was made with version {notice}. This is version {GENERATOR_VERSION}, so
+                the world may not be the same.
+              </p>
+              <button type="button" className="quiet" onClick={() => setNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          <Timeline
+            years={years}
+            year={year}
+            onYear={(y) => {
+              if (TEST_HOOK) applications.current++;
+              setYear(Math.min(years, Math.max(0, y)));
+            }}
+          />
+          <div className="seed-row">
+            <p className="seed-chip">
+              Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+            </p>
+            <button type="button" className="quiet" onClick={copyLink}>
+              Copy link
+            </button>
+            <span className="copy-status" aria-live="polite">
+              {copyStatus}
+            </span>
+          </div>
         </div>
-      </div>
-      <Compass />
-      <PagePanel
-        world={world}
-        index={index}
-        state={state}
-        history={pages}
-        onOpen={(ref) => go(visit(pages, ref), true)}
-        onBack={() => go(back(pages), true)}
-        onForward={() => go(forward(pages), true)}
-        onClose={closePage}
-      />
-    </main>
+        <Compass />
+        <PagePanel
+          world={world}
+          index={index}
+          state={state}
+          history={pages}
+          onBack={onBack}
+          onForward={onForward}
+          onClose={closePage}
+        />
+      </main>
+    </ReaderContext.Provider>
   );
 }

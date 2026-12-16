@@ -1,7 +1,8 @@
-import type { EntityRef, World } from "@palimpsest/core";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import type { World } from "@palimpsest/core";
+import { memo, useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { WorldIndex } from "../worker/index-build.js";
 import { lifeOf } from "./pages/facts.js";
+import { useReader } from "./reader.js";
 import { SEARCH_LIMIT, search, searchAnnouncement } from "./search-index.js";
 
 interface Props {
@@ -10,7 +11,6 @@ interface Props {
   /** The year the map shows: names, kinds and what exists are those of that year. */
   year: number;
   /** Opens the page of a hit (and pans the map to a place), as following a link does. */
-  onOpen: (ref: EntityRef) => void;
 }
 
 /**
@@ -20,7 +20,9 @@ interface Props {
  * empties the box. The focus stays in the box when a hit opens, so closing the page gives it back
  * here and the next search starts where the last one did.
  */
-export function Search({ world, index, year, onOpen }: Props) {
+/** Memoised: a hover elsewhere re-renders the map screen, not the search. */
+export const Search = memo(function Search({ world, index, year }: Props) {
+  const reader = useReader();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [listed, setListed] = useState(true);
@@ -33,6 +35,15 @@ export function Search({ world, index, year, onOpen }: Props) {
   const hits = useMemo(() => found.slice(0, SEARCH_LIMIT), [found]);
   const shown = listed && hits.length > 0;
   const current = Math.min(active, Math.max(0, hits.length - 1));
+  // The hit the arrows or the pointer are on is lit up on the map while the list shows.
+  const lit = shown ? (hits[current]?.ref ?? null) : null;
+  const litKey = lit === null ? "" : `${lit.kind}:${lit.id}`;
+  useEffect(() => {
+    if (lit === null) return;
+    reader.hover(lit);
+    return () => reader.unhover(lit);
+    // Keyed by the hit, not the object: a new list with the same hit keeps it lit.
+  }, [litKey, reader]);
   const optionId = (i: number): string => `${id}-option-${i}`;
 
   const choose = (i: number): void => {
@@ -41,7 +52,7 @@ export function Search({ world, index, year, onOpen }: Props) {
     setQuery("");
     setActive(0);
     setListed(false);
-    onOpen(hit.ref);
+    reader.open(hit.ref);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     switch (e.key) {
@@ -139,4 +150,4 @@ export function Search({ world, index, year, onOpen }: Props) {
       </span>
     </div>
   );
-}
+});

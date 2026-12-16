@@ -8,7 +8,7 @@ import { PageFrame, type PageProps } from "./PageFrame.js";
  * and traits, their family tree, then their deeds.
  */
 export function CharacterPage(props: PageProps) {
-  const { world, entity, state, onOpen } = props;
+  const { world, entity, state } = props;
   const h = world.society.history;
   const c = h.characters[entity.id];
   // A tree of one, with no parents or children known, is not drawn.
@@ -27,7 +27,6 @@ export function CharacterPage(props: PageProps) {
             focus={entity.id}
             year={state.year}
             label={`Family of ${displayName(world, entity, state.year)}`}
-            onOpen={onOpen}
           />
         </section>
       )}
