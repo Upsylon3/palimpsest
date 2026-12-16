@@ -319,6 +319,19 @@ function numberedName(society: Pick<Society, "names" | "history">, reign: Reign)
 }
 
 /**
+ * A ruler's given name with the regnal number of their reign on `realm` that was under way in
+ * `year` (the last begun by then): "Aldric II", or "Aldric" alone. Someone who never reigned there
+ * by then is named by their given name.
+ */
+export function rulerName(world: World, character: number, realm: number, year: number): string {
+  const h = world.society.history;
+  let reign: Reign | undefined;
+  for (const r of reignsOf(h, character)) if (r.realm === realm && r.start <= year) reign = r;
+  if (reign !== undefined) return numberedName(world.society, reign);
+  return textOf(world, h.characters[character]?.nameId ?? -1, "a ruler");
+}
+
+/**
  * A character's name. A ruler: the given name, the regnal number of their first reign, and their
  * epithet ("Aldric II the Builder"). Anyone else: the given name and their house ("Mira of House
  * Velm"), or the given name alone.

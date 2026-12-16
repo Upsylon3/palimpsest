@@ -11,6 +11,7 @@ import { LANDMARK_KINDS } from "../../src/history/landmarks";
 import { SUCCESSION_LAWS } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import { nameStats } from "./name-stats";
+import { TONE } from "../text/tone";
 
 // Opt in with HISTORY_SLOW=1: each seed generates a standard world with 1500 years of history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
@@ -249,6 +250,13 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a", "det-
           expect(seen.has(part.ref.id), describePlain(world, e)).toBe(false);
           seen.add(part.ref.id);
         }
+      }
+    });
+
+    it("uses no word of the tone blocklist", () => {
+      for (const e of world.society.history.events) {
+        const text = describePlain(world, e);
+        expect(text, text).not.toMatch(TONE);
       }
     });
 

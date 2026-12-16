@@ -15,6 +15,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
 - A warlike kingdom that rules from open grassland or scrub now divides its lands among a ruler's sons, as herders' kingdoms did, so the partible law is seen on most worlds.
 - Lakes are named with a quality as well as a colour, as rivers are.
+- The chronicle calls a war by what it was fought for ("in the war for Dweled", "the war of independence") where it said "in the war", names a battle's realms without repeating "a realm of the …", declares a war over at most three provinces (a wider goal is "the borderlands of" a province), names the rulers of a succession or usurpation with their regnal numbers ("Hesho II overthrew Hesho I"), and gives a great plague's toll as a share of the known world ("about two fifths of the people of the known world").
 - On the first view, more of the big realms and the biggest landmass are named: a realm's long name is set smaller where its realm is narrow, a landmass's name shrinks to fit between the realms, and a realm's name beside a control is set smaller where it stands before it gives up.
 
 ### Added
