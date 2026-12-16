@@ -18,15 +18,20 @@ export interface PlacedSymbol {
 export const TOWN_LEVEL = 2;
 export const RUIN_LEVEL = 3;
 export const VILLAGE_LEVEL = 4;
-/** At most one symbol in a square of this many tile px. */
+/** At most one symbol in a square of this many CSS px. */
 export const THIN_PX = 24;
+/** Air kept between two capitals' symbols (with their stars), CSS px. */
+export const CAPITAL_AIR_PX = 4;
 
 /**
  * The symbols to draw at tile level `level` (`scale` device px per km) in the world as `state`
  * has it. A settlement that stands shows as a village, town or city by its role in `state`; one
  * abandoned in or before `state.year` shows as a ruin; one not yet founded shows nothing. The
- * seats of living realms are marked as capitals and always shown, whatever their size and
- * however close to another symbol. Then the others are thinned: taken by
+ * seats of living realms are marked as capitals and shown whatever their size and however close
+ * to another settlement, but two capitals whose symbols (star included) would come within
+ * `CAPITAL_AIR_PX` of each other show only the seat of the realm with more people, so the other
+ * appears from the zoom at which they separate (ties to the lower settlement id). Then the others
+ * are thinned: taken by
  * population, largest first (a ruin counts as 0, ties to the lower id), each is kept unless a
  * kept one lies within `THIN_PX` of it in both x and y. The result is the same for every tile,
  * so a symbol on a tile border is drawn identically on both sides.
@@ -39,9 +44,18 @@ export function chooseSymbols(
   scale: number,
 ): PlacedSymbol[] {
   const capitals = new Set<number>();
+  // The people of the realm each capital is the seat of: the larger realm keeps a crowded seat.
+  const realmPeople = new Float64Array(state.realmAlive.length);
+  state.provinceOwner.forEach((owner, p) => {
+    if (owner >= 0) realmPeople[owner]! += state.provincePopulation[p] ?? 0;
+  });
+  const seatPeople = new Map<number, number>();
   state.realmAlive.forEach((alive, r) => {
     const c = state.realmCapital[r]!;
-    if (alive === 1 && c >= 0) capitals.add(c);
+    if (alive === 1 && c >= 0) {
+      capitals.add(c);
+      seatPeople.set(c, realmPeople[r]!);
+    }
   });
 
   interface Candidate {
@@ -65,18 +79,14 @@ export function chooseSymbols(
       if (level < RUIN_LEVEL) continue;
       kind = "ruin";
     } else continue;
+    const capital = capitals.has(id) && kind !== "ruin";
     candidates.push({
-      s: {
-        id,
-        kind,
-        capital: capitals.has(id) && kind !== "ruin",
-        x: xy[2 * id]!,
-        y: xy[2 * id + 1]!,
-      },
-      population,
+      s: { id, kind, capital, x: xy[2 * id]!, y: xy[2 * id + 1]! },
+      // A seat is ranked by its realm's people, the others by their own.
+      population: capital ? (seatPeople.get(id) ?? 0) : population,
     });
   }
-  // Seats first (they are never thinned), then by population.
+  // Seats first (they are never thinned by the others), then by population.
   candidates.sort(
     (p, q) =>
       Number(q.s.capital) - Number(p.s.capital) || q.population - p.population || p.s.id - q.s.id,
@@ -85,7 +95,24 @@ export function chooseSymbols(
   const cell = THIN_PX / scale; // km
   const grid = new Map<string, PlacedSymbol[]>();
   const kept: PlacedSymbol[] = [];
+  const seats: PlacedSymbol[] = [];
   for (const { s } of candidates) {
+    if (s.capital) {
+      const box = capitalBox(s);
+      const crowded = seats.some((o) => {
+        const b = capitalBox(o);
+        const dx = (o.x - s.x) * scale;
+        const dy = (o.y - s.y) * scale;
+        return (
+          dx + b.left < box.right + CAPITAL_AIR_PX &&
+          box.left < dx + b.right + CAPITAL_AIR_PX &&
+          dy + b.top < box.bottom + CAPITAL_AIR_PX &&
+          box.top < dy + b.bottom + CAPITAL_AIR_PX
+        );
+      });
+      if (crowded) continue;
+      seats.push(s);
+    }
     const gx = Math.floor(s.x / cell);
     const gy = Math.floor(s.y / cell);
     let clear = true;
@@ -111,7 +138,7 @@ export function chooseSymbols(
 
 const SYMBOL_LINE = 1.2;
 
-/** The radius of each symbol's body (tile px), and with its stroke, which the labels keep clear of. */
+/** The radius of each symbol's body (CSS px), and with its stroke, which the labels keep clear of. */
 const BODY = { village: 2.3, town: 3.8, city: 5.6 } as const;
 export const SYMBOL_RADIUS = {
   village: BODY.village,
@@ -120,9 +147,22 @@ export const SYMBOL_RADIUS = {
   /** The cross of a ruin. */
   ruin: 4,
 } as const;
-/** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (tile px). */
+/** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (CSS px). */
 export const STAR_RADIUS = 6.5;
 export const STAR_UP = { village: 9.5, town: 11, city: 13 } as const;
+
+/** The box a capital's symbol and star cover, CSS px from the symbol's centre. */
+function capitalBox(s: Pick<PlacedSymbol, "kind">): {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+} {
+  const kind = s.kind === "ruin" ? "village" : s.kind;
+  const r = SYMBOL_RADIUS[kind];
+  const half = Math.max(r, STAR_RADIUS);
+  return { left: -half, right: half, top: -(STAR_UP[kind] + STAR_RADIUS), bottom: r };
+}
 
 /** A five-pointed star of outer radius `r` centred at (cx, cy). */
 function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
@@ -141,16 +181,18 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number):
 /**
  * Draws one symbol with its centre at (x, y) tile px, in ink on the parchment: a village is a
  * dot, a town a ring with a dot, a city a double ring, a ruin a small cross; a capital also has
- * a star above it.
+ * a star above it. Its sizes are multiplied by `k` (the tile's dpr).
  */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
   s: Pick<PlacedSymbol, "kind" | "capital">,
   x: number,
   y: number,
+  k = 1,
 ): void {
   ctx.save();
   ctx.translate(x, y);
+  if (k !== 1) ctx.scale(k, k);
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
   ctx.lineWidth = SYMBOL_LINE;

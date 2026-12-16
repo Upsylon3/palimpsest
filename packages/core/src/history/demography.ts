@@ -59,7 +59,11 @@ const suitability = new WeakMap<ProvinceMap, Int8Array>();
  * People the province feeds when `people` live in it: its capacity, or 0.6 of it where the
  * people's way of life does not suit the land (`subsistenceSuits`).
  */
-export function effectiveCapacity(province: number, people: number, ctx: SimContext): number {
+export function effectiveCapacity(
+  province: number,
+  people: number,
+  ctx: Pick<SimContext, "world" | "society">,
+): number {
   const pm = ctx.world.provinces;
   let suits = suitability.get(pm);
   if (suits === undefined) {

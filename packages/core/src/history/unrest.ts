@@ -1,12 +1,11 @@
 import type { Cause } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 import {
-  createRealmWork,
   endRealm,
   foundRealm,
   largestLiving,
   ownedProvinces,
-  refreshWork,
+  realmWork,
   repairCapital,
   reviewGovernment,
 } from "./realms";
@@ -64,14 +63,13 @@ function stepsFrom(ctx: SimContext, from: number): Uint8Array {
  * draw from `ctx.rng("unrest")`; the new realm's name from `ctx.rng("realms")`. Build one per run.
  */
 export function createUnrestSystem(): HistorySystem {
-  const work = createRealmWork();
   const distances = new Map<number, Uint8Array>();
 
   return {
     name: "unrest",
     every: 1,
     step(ctx, year) {
-      refreshWork(ctx, work);
+      const work = realmWork(ctx);
       const rng = ctx.rng("unrest");
       const { state, society, world } = ctx;
       const pm = world.provinces;

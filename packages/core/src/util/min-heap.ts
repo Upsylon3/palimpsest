@@ -21,13 +21,15 @@ export class MinHeap {
     this.count = 0;
   }
 
-  /** Key of the smallest entry; the heap must not be empty. */
+  /** Key of the smallest entry; throws on an empty heap. */
   peekKey(): number {
+    if (this.count === 0) throw new RangeError("empty heap");
     return this.keys[0]!;
   }
 
-  /** Value of the smallest entry; the heap must not be empty. */
+  /** Value of the smallest entry; throws on an empty heap. */
   peekValue(): number {
+    if (this.count === 0) throw new RangeError("empty heap");
     return this.values[0]!;
   }
 
@@ -47,8 +49,9 @@ export class MinHeap {
     values[i] = value;
   }
 
-  /** Removes the smallest entry; read it with `peekKey` / `peekValue` first. */
+  /** Removes the smallest entry (read it with `peekKey` / `peekValue` first); throws on an empty heap. */
   pop(): void {
+    if (this.count === 0) throw new RangeError("empty heap");
     const { keys, values } = this;
     this.count--;
     const size = this.count;

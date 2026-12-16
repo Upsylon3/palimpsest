@@ -85,7 +85,8 @@ export function startGeneration(
     };
     w.onerror = (e: ErrorEvent) => {
       const detail = e.message ? `: ${e.message}` : "";
-      finish(() => reject(new Error(`The generator could not start${detail}`)));
+      // An error event comes both from a worker that fails to load and from one that throws later.
+      finish(() => reject(new Error(`The generator failed${detail}`)));
     };
     w.onmessageerror = () => {
       finish(() => reject(new Error("A message from the generator could not be read")));

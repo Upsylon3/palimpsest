@@ -6,15 +6,18 @@
  * approximated, so two browsers can return values that differ in the last
  * bits. A world generated from a seed must be bit-identical in every browser,
  * so `packages/core` never calls them (ESLint enforces it) and uses these
- * functions instead. They are built only from `+ - * /`, `Math.floor`,
- * `Math.round`, `Math.abs` and typed-array bit access, which every engine
- * evaluates identically (IEEE 754 basic operations are correctly rounded).
+ * functions instead. They are built only from `+ - * / %`, `Math.floor`,
+ * `Math.round`, `Math.trunc`, `Math.abs`, `Object.is` and typed-array bit
+ * access, which every engine evaluates identically (IEEE 754 basic
+ * operations are correctly rounded).
  *
  * Accuracy contract:
  * - `dexp`, `dlog`, `datan2`: about 1e-15 relative (absolute for `datan2`)
  *   over the whole double range.
  * - `dpow`: about 1e-12 relative for results of moderate magnitude (the error
  *   of `dexp(e * dlog(b))` grows with |e * ln b|); exact for small integers.
+ *   Integer exponents go by repeated squaring, whose error grows with the
+ *   exponent: keep |e| below about 1e4 (dpow(1.0001, 1e6) is off by 2e-11).
  * - `dsin`, `dcos`: about 1e-15 absolute for |x| <= 1e6. Larger inputs lose
  *   accuracy and are never used by the generator.
  *

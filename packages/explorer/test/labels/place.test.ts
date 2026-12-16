@@ -316,9 +316,9 @@ describe("labels at other pixel ratios", () => {
           (c) => c.kind === "city" || c.kind === "capital",
         );
         expect(cands.length).toBeGreaterThan(0);
-        // A city is drawn with its tile px scaled by (camera scale x dpr / the level's scale), then
-        // by 1 / dpr: its radius on screen in CSS px.
-        const drawn = (SYMBOL_RADIUS.city * s) / (baseScale(dims) * 2 ** level);
+        // A city is drawn dpr times its CSS size into a tile, then scaled by (camera scale x dpr /
+        // the level's scale) and by 1 / dpr: its radius on screen in CSS px.
+        const drawn = (SYMBOL_RADIUS.city * s * dpr) / (baseScale(dims) * 2 ** level);
         const city = cands.find((c) => c.kind === "city");
         if (city !== undefined) {
           expect(city.anchorRadius - SYMBOL_AIR).toBeGreaterThanOrEqual(drawn - 1e-9);
@@ -328,7 +328,7 @@ describe("labels at other pixel ratios", () => {
     }
   });
 
-  it("halves the symbols' clearance at dpr 2 against dpr 1 for the same CSS scale", () => {
+  it("keeps the symbols' clearance at dpr 2 what it is at dpr 1 for the same CSS scale", () => {
     const state = stateOf(present());
     const s = 0.6;
     const radius = (dpr: number): number => {
@@ -339,7 +339,7 @@ describe("labels at other pixel ratios", () => {
       )!;
       return c.anchorRadius - SYMBOL_AIR;
     };
-    expect(radius(2) / radius(1)).toBeCloseTo(0.5, 5);
+    expect(radius(2) / radius(1)).toBeCloseTo(1, 5);
   });
 
   it("names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit", () => {
@@ -610,6 +610,22 @@ describe("drawLabels", () => {
       });
       const drawn = visibleLabels([named({ spots: [spot] }), under, away], camera, control, vp);
       expect(drawn.map((d) => d.label.text)).toEqual(["ALPHA", "Away"]);
+    });
+
+    it("slides a realm's name only where its whole box stays in the realm, trying shorter wordings first", () => {
+      // The control pushes the name left; the realm ends 12 px left of the name's left edge
+      // (screen x 158), so the full name cannot slide far enough, but the short one can.
+      const control = [rect(216, 100, 300, 200)];
+      const inRealm = (_realm: number, x: number): boolean => x >= 70 - 12;
+      const short = { lines: ["AB"], size: 14, width: 20 };
+      const p = named({ options: [...placed.options, short] });
+      const drawn = visibleLabels([p], camera, control, vp, inRealm);
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0]!.lines).toEqual(["AB"]);
+      // Without the realm test the full name slides as before.
+      expect(visibleLabels([p], camera, control, vp)[0]!.lines).toEqual(placed.lines);
+      // A realm too small for any wording there drops the name.
+      expect(visibleLabels([p], camera, control, vp, () => false)).toEqual([]);
     });
 
     it("does not move a name onto the place of another realm's name", () => {

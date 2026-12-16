@@ -9,7 +9,13 @@ import {
   type World,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
-import { SEARCH_LIMIT, search, searchAnnouncement } from "../src/ui/search-index.js";
+import {
+  KIND_WORDS,
+  SEARCH_LIMIT,
+  roleWhenFounded,
+  search,
+  searchAnnouncement,
+} from "../src/ui/search-index.js";
 import { INDEX_KINDS, buildWorldIndex, type WorldIndex } from "../src/worker/index-build.js";
 
 let world: World;
@@ -114,9 +120,10 @@ describe("search", () => {
       ["Rivera", "settlement", big.id],
       ["Rivera", "realm", 0],
     ]);
-    const kinds = search(made, world, "river", present).map((x) => x.ref.kind);
+    // "rive", not "river": a kind word would list the world's rivers after these.
+    const kinds = search(made, world, "rive", present).map((x) => x.ref.kind);
     expect(kinds).toEqual(["realm", "settlement", "settlement", "people", "language", "river"]);
-    const settlements = search(made, world, "river", present)
+    const settlements = search(made, world, "rive", present)
       .filter((x) => x.ref.kind === "settlement")
       .map((x) => x.ref.id);
     expect(settlements).toEqual([big.id, small.id]);
@@ -332,6 +339,214 @@ describe("search", () => {
       tried++;
     }
     expect(tried).toBeGreaterThan(0);
+  });
+});
+
+/** The land each realm owns in the year of a state, km². */
+function realmAreas(w: World, year: number): Float64Array {
+  const state = stateAt(w.society.history, year);
+  const area = new Float64Array(w.society.history.realms.length);
+  for (const p of w.provinces.provinces) {
+    const owner = state.provinceOwner[p.id]!;
+    if (owner >= 0) area[owner]! += p.areaKm2;
+  }
+  return area;
+}
+
+describe("search by kind word", () => {
+  it("lists the realms of a form that stand in the viewed year, largest first, whatever the case", () => {
+    // A world with at least two kingdoms at the present.
+    const w = worlds.find((x) => {
+      const h = x.society.history;
+      const s = stateAt(h, h.years);
+      return (
+        h.realms.filter((r) => s.realmAlive[r.id] === 1 && s.realmGovernment[r.id] === 1).length >=
+        2
+      );
+    });
+    expect(w, "a world with two kingdoms").toBeDefined();
+    const idx = buildWorldIndex(w!);
+    const h = w!.society.history;
+    const year = h.years;
+    const state = stateAt(h, year);
+    const area = realmAreas(w!, year);
+    const kingdoms = h.realms
+      .filter(
+        (r) =>
+          state.realmAlive[r.id] === 1 && FORM_NOUNS[governmentAt(h, r.id, year)] === "kingdom",
+      )
+      .map((r) => r.id)
+      .sort((a, b) => area[b]! - area[a]! || a - b);
+    const hits = search(idx, w!, "kingdom", year, 50);
+    expect(hits.map((x) => x.ref)).toEqual(kingdoms.map((id) => ({ kind: "realm", id })));
+    expect(hits.every((x) => x.kindLabel === "kingdom")).toBe(true);
+    expect(search(idx, w!, "Kingdoms", year, 50)).toEqual(hits);
+    expect(search(idx, w!, "  KINGDOM ", year, 50)).toEqual(hits);
+    // The limit still holds.
+    expect(search(idx, w!, "kingdom", year, 1)).toEqual(hits.slice(0, 1));
+  });
+
+  it("lists every kind its word names, and only what stands or is named in the viewed year", () => {
+    const standard = worlds[3]!;
+    const idx = buildWorldIndex(standard);
+    const h = standard.society.history;
+    for (const year of [Math.floor(h.years / 3), h.years]) {
+      const state = stateAt(h, year);
+      for (const [word, kinds] of Object.entries(KIND_WORDS)) {
+        const hits = search(idx, standard, word, year, 500);
+        for (const hit of hits) {
+          expect(kinds, `${word} at ${year}: ${hit.text} is a ${hit.kindLabel}`).toContain(
+            hit.kindLabel.replace(/, (from|until) Year \d+$/, ""),
+          );
+          if (hit.ref.kind === "realm") expect(state.realmAlive[hit.ref.id]).toBe(1);
+          if (hit.ref.kind === "settlement") expect(state.settlementAlive[hit.ref.id]).toBe(1);
+          if (hit.ref.kind === "people") expect(state.peopleAlive[hit.ref.id]).toBe(1);
+          if (hit.ref.kind === "war") expect(h.wars[hit.ref.id]!.started).toBeLessThanOrEqual(year);
+          if (hit.ref.kind === "province") {
+            const name = standard.society.names[standard.society.features.province[hit.ref.id]!]!;
+            expect(name.coinedYear).toBeLessThanOrEqual(year);
+          }
+        }
+      }
+      // Every word finds something in a standard world at the present (wars, seas, rivers...).
+      if (year === h.years) {
+        for (const word of [
+          "realm",
+          "city",
+          "village",
+          "river",
+          "lake",
+          "sea",
+          "people",
+          "language",
+          "war",
+          "province",
+          "continent",
+        ]) {
+          expect(search(idx, standard, word, year).length, word).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("orders settlements by population, rivers by length and wars by how much happened in them", () => {
+    const standard = worlds[3]!;
+    const idx = buildWorldIndex(standard);
+    const h = standard.society.history;
+    const year = h.years;
+    const state = stateAt(h, year);
+    const pops = search(idx, standard, "towns", year, 100).map(
+      (x) => state.settlementPopulation[x.ref.id]!,
+    );
+    expect(pops.length).toBeGreaterThan(1);
+    expect(pops).toEqual([...pops].sort((a, b) => b - a));
+
+    const mesh = standard.geography.mesh;
+    const lengthOf = (id: number): number => {
+      const cells = standard.geography.hydrology.rivers.find((r) => r.id === id)!.cells;
+      let km = 0;
+      for (let i = 1; i < cells.length; i++) {
+        km += Math.hypot(
+          mesh.x[cells[i]!]! - mesh.x[cells[i - 1]!]!,
+          mesh.y[cells[i]!]! - mesh.y[cells[i - 1]!]!,
+        );
+      }
+      return km;
+    };
+    const lengths = search(idx, standard, "rivers", year, 100).map((x) => lengthOf(x.ref.id));
+    expect(lengths.length).toBeGreaterThan(1);
+    expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
+
+    // Wars: those going on first, then the ended ones, each by their number of events.
+    const wars = search(idx, standard, "war", year, 500);
+    expect(wars.length).toBeGreaterThan(1);
+    const key = wars.map((x) => {
+      const war = h.wars[x.ref.id]!;
+      const events = idx.byWar.start[x.ref.id + 1]! - idx.byWar.start[x.ref.id]!;
+      return { ongoing: war.ended < 0 || war.ended > year ? 0 : 1, events };
+    });
+    const sorted = [...key].sort((a, b) => a.ongoing - b.ongoing || b.events - a.events);
+    expect(key).toEqual(sorted);
+    expect(wars[0]!.text).toMatch(/^The war between /);
+  });
+
+  it("filters a kind by the rest of the query, the kind word first or last", () => {
+    const standard = worlds[3]!;
+    const idx = buildWorldIndex(standard);
+    const year = standard.society.history.years;
+    const rivers = search(idx, standard, "river", year, 500);
+    const named = rivers.find((x) => x.text.length > 4)!;
+    const part = foldName(named.text).slice(1, 4);
+    for (const query of [`river ${part}`, `${part} river`, `Rivers ${part.toUpperCase()}`]) {
+      const hits = search(idx, standard, query, year, 500);
+      expect(
+        hits.some((x) => x.ref.kind === "river" && x.ref.id === named.ref.id),
+        query,
+      ).toBe(true);
+      expect(hits.every((x) => x.ref.kind === "river" && foldName(x.text).includes(part))).toBe(
+        true,
+      );
+    }
+    // A kind and a text that nothing matches find nothing, and a text that is not a kind word
+    // with another word is not a kind query.
+    expect(search(idx, standard, "river zzzq", year)).toEqual([]);
+    // Wars are filtered by the realms in their title.
+    const war = search(idx, standard, "war", year, 1)[0]!;
+    const realm =
+      standard.society.names[
+        standard.society.history.realms[standard.society.history.wars[war.ref.id]!.attacker]!.nameId
+      ]!.text;
+    const byRealm = search(idx, standard, `war ${realm}`, year, 500);
+    expect(byRealm.some((x) => x.ref.kind === "war" && x.ref.id === war.ref.id)).toBe(true);
+    expect(byRealm.every((x) => x.ref.kind === "war")).toBe(true);
+  });
+
+  it("ranks the names that match the word itself before the kind's list", () => {
+    const made = fixture([["Riverholm", "settlement", 0]]);
+    const hits = search(made, world, "river", present, 50);
+    expect(hits[0]!.ref).toEqual({ kind: "settlement", id: 0 });
+    expect(hits.length).toBeGreaterThan(1);
+    expect(hits.slice(1).every((x) => x.ref.kind === "river")).toBe(true);
+  });
+
+  it("finds a realm by its title as the map writes it", () => {
+    const h = world.society.history;
+    const state = stateAt(h, present);
+    let tried = 0;
+    for (const r of h.realms) {
+      if (state.realmAlive[r.id] !== 1) continue;
+      const title = displayName(world, { kind: "realm", id: r.id }, present);
+      const hits = search(index, world, title, present, 50);
+      expect(
+        hits.some((x) => x.ref.kind === "realm" && x.ref.id === r.id),
+        title,
+      ).toBe(true);
+      // "City of X" also looks among the cities, and a city-state's seat often has its name.
+      const kinds = title.startsWith("City of ") ? ["realm", "settlement"] : ["realm"];
+      expect(
+        hits.every((x) => kinds.includes(x.ref.kind)),
+        title,
+      ).toBe(true);
+      tried++;
+    }
+    expect(tried).toBeGreaterThan(0);
+  });
+
+  it("knows a settlement's role in its founding year without replaying the log", () => {
+    for (const w of worlds.slice(0, 3)) {
+      const idx = buildWorldIndex(w);
+      const h = w.society.history;
+      for (const s of h.settlements) {
+        expect(roleWhenFounded(w, idx, s.id), `settlement ${s.id}`).toBe(
+          stateAt(h, s.founded).settlementRole[s.id],
+        );
+      }
+    }
+  });
+
+  it("has no word that is a key of every object", () => {
+    expect(search(index, world, "constructor", present)).toEqual([]);
+    expect(search(index, world, "toString", present)).toEqual([]);
   });
 });
 

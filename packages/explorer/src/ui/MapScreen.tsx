@@ -20,7 +20,7 @@ import {
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import type { Camera } from "../map/camera.js";
+import { screenToWorld, worldToScreen, type Camera } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { MapView } from "../map/MapView.js";
@@ -34,6 +34,7 @@ import {
   realmLandShares,
   symbolInkAt,
   timeTile,
+  atlasTileDigest,
 } from "../test-hook-tools.js";
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
@@ -51,6 +52,8 @@ import {
 } from "./pages/page-history.js";
 import { Timeline } from "./Timeline.js";
 import { HOVER_ROWS_MAX, cellFigures, hoverRows, scaleBar, settlementNear } from "./map-info.js";
+import { encodeView, pageExists, showInAddress, type SharedView } from "./share.js";
+import type { WorkerTiles } from "../map/tile-client.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -70,7 +73,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .compass, .hover-sizer, .page-panel";
+    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -91,25 +94,44 @@ interface Props {
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
+  /** The view a shared link asked for: its year and page are shown first. */
+  shared?: SharedView;
+  /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
+  tiles?: WorkerTiles | null;
   onNewWorld: () => void;
+}
+
+/** What a link to this world, year and page shares. */
+function viewOf(world: World, year: number, page: EntityRef | null): SharedView {
+  const s = world.settings;
+  return {
+    seed: s.seed,
+    size: s.size,
+    years: s.historyYears,
+    version: GENERATOR_VERSION,
+    year,
+    ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
+  };
 }
 
 /**
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
  * world and, once something is clicked, the page panel.
  */
-export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
+export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWorld }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
+  // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
+    if (tiles) return undefined;
     const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
     return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
-      renderTile(ctx, scene, world, key, paper);
-  }, [scene, world]);
+      renderTile(ctx, scene, size, key, paper);
+  }, [scene, size, tiles]);
 
   // The year the political layer shows: the present until a timeline (or a test) says otherwise.
   const years = world.society.history.years;
-  const [year, setYear] = useState(years);
+  const [year, setYear] = useState(() => Math.min(years, shared?.year ?? years));
   // A year's state is built once and kept (the 8 latest years), so stepping back and forth, and a
   // drag that revisits a year, cost nothing; the overlay and label caches are keyed by the object.
   const yearStates = useMemo(() => createYearStates(world), [world]);
@@ -117,7 +139,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   const drawOverlay = useMemo(
     () =>
       (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, state, key),
+        renderOverlayTile(ctx, overlay, world, state, key, window.devicePixelRatio || 1),
     [overlay, world, state],
   );
 
@@ -144,6 +166,18 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       },
     [world, overlay, state, size, measure],
   );
+  // A realm's name slides only where its whole box stays in the realm in the year shown.
+  const labelInRealm = useMemo(
+    () =>
+      (realm: number, x: number, y: number): boolean => {
+        const cell = mesh.cellAt(x, y);
+        const province = cell < 0 ? -1 : (world.provinces.provinceOf[cell] ?? -1);
+        return province >= 0 && state.provinceOwner[province] === realm;
+      },
+    [mesh, world, state],
+  );
+  const labelInRealmNow = useRef(labelInRealm);
+  labelInRealmNow.current = labelInRealm;
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
   const screen = useRef<HTMLElement>(null);
@@ -173,7 +207,14 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
   latest.current = { year, drawOverlay, labels, state };
 
   // The pages: what a click or a link opened, as a history. A link to a place also pans the map.
-  const [pages, setPages] = useState<PageHistory>(NO_PAGES);
+  // A shared link's page opens at once; the map pans to it once it has a camera.
+  const [sharedPage] = useState(() =>
+    shared?.page !== undefined && pageExists(world, shared.page) ? shared.page : null,
+  );
+  const pendingFlight = useRef(sharedPage);
+  const [pages, setPages] = useState<PageHistory>(() =>
+    sharedPage === null ? NO_PAGES : visit(NO_PAGES, sharedPage),
+  );
   const pagesNow = useRef(pages);
   pagesNow.current = pages;
   const [flight, setFlight] = useState<{ x: number; y: number; key: number } | null>(null);
@@ -197,8 +238,9 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
     (x: number, y: number) => {
       const at = scaleNow.current;
       if (at === null) return;
-      const level = tileLevel(at, window.devicePixelRatio || 1, size);
-      const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y);
+      const dpr = window.devicePixelRatio || 1;
+      const level = tileLevel(at, dpr, size);
+      const settlement = settlementNear(world, overlay, latest.current.state, level, at, x, y, dpr);
       const cell = mesh.cellAt(x, y);
       let ref: EntityRef | null = null;
       if (settlement >= 0) ref = { kind: "settlement", id: settlement };
@@ -227,6 +269,23 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       : { ...none, right: Math.max(0, c.right - p.left) };
   }, []);
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
+  // Closing the page: the place in the middle of the map the panel left in view comes to the
+  // middle of the whole map, so what the reader was looking at stays in front of them.
+  const closePage = useCallback(() => {
+    const camera = cameraNow.current;
+    const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
+    let at: { x: number; y: number } | null = null;
+    if (camera && canvas) {
+      const room = inset();
+      const vp = { widthCss: canvas.clientWidth, heightCss: canvas.clientHeight, dpr: 1 };
+      const sx = (room.left + vp.widthCss - room.right) / 2;
+      const sy = (room.top + vp.heightCss - room.bottom) / 2;
+      at = screenToWorld(camera, vp, sx, sy);
+    }
+    go(close(), false);
+    // The pan starts once the panel is gone, so its inset is then nothing.
+    if (at !== null) setFlight((was) => ({ ...at, key: (was?.key ?? 0) + 1 }));
+  }, [inset, go]);
   const pageOpen = openPage(pages) !== null;
   useEffect(() => {
     // The whole hook, and what it needs, is behind the constant, so production builds drop it.
@@ -269,6 +328,10 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
       realmShares: () => realmLandShares(world, latest.current.state),
       largestLandmass: () => largestLandmass(world),
       timeOverlayTile: (z, tx, ty) => timeTile(latest.current.drawOverlay, { z, tx, ty }),
+      timeAtlasTile: (z, tx, ty) =>
+        drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
+      tileMode: () => (tiles ? "worker" : "main"),
+      atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles ?? null, drawTile, { z, tx, ty }),
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
       yearStateStats: () => ({ ...yearStates.stats }),
@@ -286,11 +349,20 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           settlementAlive: new Uint8Array(latest.current.state.settlementAlive.length),
         };
         const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-          renderOverlayTile(ctx, overlay, world, bare, key);
+          renderOverlayTile(ctx, overlay, world, bare, key, window.devicePixelRatio || 1);
         return symbolInkAt(latest.current.drawOverlay, drawBare, cameraNow.current, size, x, y);
       },
       openPage: (ref) => go(visit(pagesNow.current, ref), false),
       openedPage: () => openPage(pagesNow.current),
+      placeOnScreen: (ref) => {
+        const camera = cameraNow.current;
+        const box = document.querySelector(".map-canvas");
+        const at = placeOf(world, ref, latest.current.state);
+        if (!camera || !box || at === null) return null;
+        const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr: 1 };
+        const { sx, sy } = worldToScreen(camera, vp, at.x, at.y);
+        return { x: sx, y: sy };
+      },
       yearApplications: () => applications.current,
       resetYearApplications: () => {
         applications.current = 0;
@@ -302,15 +374,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         const dpr = window.devicePixelRatio || 1;
         const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr };
         const placed = latest.current.labels(tileLevel(camera.scale, dpr, size), dpr, camera.scale);
-        return visibleLabels(placed, camera, labelExclusions(), vp).map((d) => ({
-          kind: d.label.kind,
-          text: d.label.text,
-          shown: d.label.lines.join(" "),
-          ref: d.label.ref,
-          x: d.sx,
-          y: d.sy,
-          box: drawnBox(d),
-        }));
+        return visibleLabels(placed, camera, labelExclusions(), vp, labelInRealmNow.current).map(
+          (d) => ({
+            kind: d.label.kind,
+            text: d.label.text,
+            shown: d.label.lines.join(" "),
+            ref: d.label.ref,
+            x: d.sx,
+            y: d.sy,
+            box: drawnBox(d),
+          }),
+        );
       },
       labelExclusions: () =>
         labelExclusions().map((r) => ({
@@ -320,15 +394,60 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
           bottom: r.bottom,
         })),
     });
-  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions]);
+  }, [years, world, overlay, size, measure, yearStates, go, labelExclusions, drawTile, tiles]);
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
-  const onCameraChange = useCallback((c: Camera) => {
-    scaleNow.current = c.scale;
-    cameraNow.current = c;
-    setScale(c.scale);
-  }, []);
+  const onCameraChange = useCallback(
+    (c: Camera) => {
+      scaleNow.current = c.scale;
+      cameraNow.current = c;
+      setScale(c.scale);
+      const ref = pendingFlight.current;
+      if (ref !== null) {
+        pendingFlight.current = null;
+        flyTo(ref);
+      }
+    },
+    [flyTo],
+  );
+
+  // The address bar shows a link to this world, year and page: at once, then 300 ms after the
+  // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
+  const addressWritten = useRef(false);
+  useEffect(() => {
+    const hash = encodeView(viewOf(world, year, openPage(pages)));
+    if (!addressWritten.current) {
+      addressWritten.current = true;
+      showInAddress(hash);
+      return;
+    }
+    const timer = window.setTimeout(() => showInAddress(hash), 300);
+    return () => window.clearTimeout(timer);
+  }, [world, year, pages]);
+
+  // A link made by another version may not make the same world: say so until dismissed.
+  const [notice, setNotice] = useState(
+    shared !== undefined && shared.version !== GENERATOR_VERSION ? shared.version : null,
+  );
+
+  // Copy link: the address of what is shown now, confirmed (or not) in a live region.
+  const [copyStatus, setCopyStatus] = useState("");
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  const copyLink = useCallback(() => {
+    showInAddress(encodeView(viewOf(world, latest.current.year, openPage(pagesNow.current))));
+    const say = (text: string): void => {
+      setCopyStatus(text);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopyStatus(""), 3000);
+    };
+    const failed = (): void => say("The link could not be copied");
+    // navigator.clipboard is missing outside a secure context.
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    if (clipboard === undefined) failed();
+    else clipboard.writeText(window.location.href).then(() => say("Link copied"), failed);
+  }, [world]);
 
   // What is under the pointer: the cell, and the settlement whose drawn symbol is within reach.
   // Both are re-read when the pointer moves, the camera moves under it or the year changes, and
@@ -342,8 +461,18 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
     if (p !== null) {
       next.cell = mesh.cellAt(p.x, p.y);
       if (at !== null) {
-        const level = tileLevel(at, window.devicePixelRatio || 1, size);
-        next.settlement = settlementNear(world, overlay, latest.current.state, level, at, p.x, p.y);
+        const dpr = window.devicePixelRatio || 1;
+        const level = tileLevel(at, dpr, size);
+        next.settlement = settlementNear(
+          world,
+          overlay,
+          latest.current.state,
+          level,
+          at,
+          p.x,
+          p.y,
+          dpr,
+        );
       }
     }
     setHover((was) => (was.cell === next.cell && was.settlement === next.settlement ? was : next));
@@ -369,11 +498,13 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
     <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
       <MapView
         world={size}
-        drawTile={drawTile}
+        {...(drawTile ? { drawTile } : {})}
+        tileSource={tiles ?? null}
         drawOverlay={drawOverlay}
         labels={labels}
         labelExclusions={labelExclusions}
         labelRedrawKey={pageOpen}
+        labelInRealm={labelInRealm}
         onHover={onHover}
         onPick={onPick}
         flyTo={mapFlight}
@@ -420,6 +551,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         </div>
       )}
       <div className="bottom-bar">
+        {notice !== null && (
+          <div className="version-notice" role="status">
+            <p>
+              This link was made with version {notice}. This is version {GENERATOR_VERSION}, so the
+              world may not be the same.
+            </p>
+            <button type="button" className="quiet" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
         <Timeline
           years={years}
           year={year}
@@ -428,9 +570,17 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
             setYear(Math.min(years, Math.max(0, y)));
           }}
         />
-        <p className="seed-chip">
-          Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
-        </p>
+        <div className="seed-row">
+          <p className="seed-chip">
+            Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+          </p>
+          <button type="button" className="quiet" onClick={copyLink}>
+            Copy link
+          </button>
+          <span className="copy-status" aria-live="polite">
+            {copyStatus}
+          </span>
+        </div>
       </div>
       <Compass />
       <PagePanel
@@ -441,7 +591,7 @@ export function MapScreen({ world, scene, overlay, index, onNewWorld }: Props) {
         onOpen={(ref) => go(visit(pages, ref), true)}
         onBack={() => go(back(pages), true)}
         onForward={() => go(forward(pages), true)}
-        onClose={() => go(close(), false)}
+        onClose={closePage}
       />
     </main>
   );

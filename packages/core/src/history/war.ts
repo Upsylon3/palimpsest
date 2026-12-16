@@ -5,11 +5,10 @@ import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
 import {
   LEVY_SHARE,
-  createRealmWork,
   endRealm,
   largestLiving,
   ownedProvinces,
-  refreshWork,
+  realmWork,
   repairCapital,
   reviewGovernment,
   strengthOf,
@@ -180,7 +179,6 @@ function distance2(ctx: SimContext, a: number, b: number): number {
  */
 export function createWarSystem(options: WarOptions = {}): HistorySystem {
   const declareChance = options.declareChance ?? DECLARE_CHANCE;
-  const work = createRealmWork();
   /** The wars on, in id order. */
   let active: WarWork[] = [];
   /** The war each realm is in. */
@@ -290,7 +288,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const pm = ctx.world.provinces;
     const settlements = society.history.settlements;
     const { attacker, defender } = w.war;
-    refreshWork(ctx, work);
+    const work = realmWork(ctx);
 
     // A realm is never left with provinces but no living settlement to be its capital: if taking
     // the capital's province would do that, that province stays with the defender.
@@ -456,7 +454,6 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       const { state, society, world } = ctx;
       const pm = world.provinces;
       const history = society.history;
-      refreshWork(ctx, work);
 
       // A war whose realm died ends in a white peace caused by the fall that ended it.
       for (const w of [...active]) {

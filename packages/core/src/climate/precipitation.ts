@@ -111,6 +111,8 @@ export function computePrecipitation(
   const done = new Uint8Array(n);
   const rain = new Float64Array(n); // mm, from the last sweep
 
+  // The first sweep reads only upwind cells already done; the second reads every neighbour's
+  // value from the first, so it never looks at `done`.
   for (let sweep = 0; sweep < 2; sweep++) {
     done.fill(0);
     for (let k = 0; k < n; k++) {
@@ -138,7 +140,9 @@ export function computePrecipitation(
       let rise = 0;
       if (weightSum > 0) {
         incoming = moistureSum / weightSum;
-        rise = riseSum / weightSum; // m per km
+        // The w-weighted mean of the upwind neighbour slopes, m per km (not the slope taken
+        // along the wind itself).
+        rise = riseSum / weightSum;
       } else {
         incoming = sea ? capacity : 0;
       }

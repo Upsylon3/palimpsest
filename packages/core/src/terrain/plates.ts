@@ -14,6 +14,10 @@ export interface Plate {
   driftY: number;
 }
 
+/**
+ * Each cell's plate. It does not say which continental plates touch to form one continent: the
+ * elevation stage finds those again (`labelContinents` in coastline.ts).
+ */
 export interface PlateMap {
   plateOf: Uint16Array;
   plates: Plate[];
@@ -230,6 +234,8 @@ export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateM
   const drawnK = drawContinentCount(continentRng);
   const draws: number[] = [];
   for (let i = 0; i < CONTINENT_WEIGHTS.length; i++) draws.push(-dlog(1 - continentRng.next()));
+  // The drawn count first, then fewer continents until a layout holds the target crust within
+  // TOLERANCE. If none does, the layout with the lowest score over every count tried is kept.
   let layout: Layout | null = null;
   for (let k = drawnK; k >= 1; k--) {
     const shares = continentShares(draws.slice(0, k));

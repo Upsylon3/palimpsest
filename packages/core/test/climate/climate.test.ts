@@ -229,9 +229,6 @@ describe("precipitation", () => {
     const worlds = STANDARD_SEEDS.map((seed) => standardLandClimate(seed));
     const means = worlds.map((w) => w.mean);
     const dry = worlds.map((w) => w.dry);
-    console.info(
-      `land precipitation: means ${means.map((v) => v.toFixed(0)).join(" ")} mm, below 80 mm ${dry.map((v) => (100 * v).toFixed(2)).join("% ")}%`,
-    );
     expect(mean(means)).toBeGreaterThanOrEqual(600);
     expect(mean(means)).toBeLessThanOrEqual(1250);
     expect(mean(dry)).toBeLessThanOrEqual(0.01);

@@ -1,4 +1,4 @@
-import { worldToScreen, type Camera, type Viewport } from "../camera.js";
+import { screenToWorld, worldToScreen, type Camera, type Viewport } from "../camera.js";
 import { LABEL_STYLE, NAME_FLOOR, type LabelKind, type LabelStyle } from "./candidates.js";
 import type { PlacedLabel, TextMeasure } from "./place.js";
 
@@ -46,6 +46,9 @@ export interface Rect {
   readonly right: number;
   readonly bottom: number;
 }
+
+/** Whether a point (km) lies in a realm in the year the labels are for. */
+export type InRealm = (realm: number, x: number, y: number) => boolean;
 
 /** A label that is drawn: where its centre falls on screen (CSS px), the size and the lines it is set in. */
 export interface DrawnLabel {
@@ -150,17 +153,22 @@ const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
  *    nearest first, set in each of its wordings in turn and, where the place is narrower, shrunk
  *    as far as the kind's smallest size (`NAME_FLOOR`) allows.
  *
- * A new place must clear every exclusion and every label already drawn; a slide must also keep
- * clear of the places of all the labels after it (so it never takes a lesser name's place), while
- * a moved name keeps clear of the other realm, continent and water names only and a lesser name
- * it covers is not drawn (a name of a realm outranks the villages in it). A spot must hold the
- * name wholly inside the window. A name for which none does is not drawn.
+ * A slide is tried in the wording the name was placed in, then in each shorter wording after it
+ * (R82's order), before the name moves. A new place must clear every exclusion and every label
+ * already drawn. A slide must also keep clear of the places of all the labels after it, so it
+ * never takes a lesser name's place, while a moved name keeps clear of the other realm, continent
+ * and water names only and a lesser name it covers is not drawn (a realm's name outranks the
+ * villages in it). With `inRealm`, a realm's name that slides must also
+ * have the nine points of its box (corners, edge middles, centre) inside its own realm, so it never
+ * slides across a border (a spot is a row of the realm's land with room for the name). A spot must hold the name wholly inside the window. A name
+ * for which none does is not drawn.
  */
 export function visibleLabels(
   placed: readonly PlacedLabel[],
   camera: Camera,
   exclusions: readonly Rect[],
   vp: Viewport,
+  inRealm?: InRealm,
 ): DrawnLabel[] {
   const geos = placed.map((p) => geometryOf(p, camera, vp));
   const drawn: Rect[] = [];
@@ -170,8 +178,20 @@ export function visibleLabels(
   const inside = (r: Rect): boolean =>
     r.left >= 0 && r.top >= 0 && r.right <= vp.widthCss && r.bottom <= vp.heightCss;
   const clear = (r: Rect): boolean => !exclusions.some((x) => meets(r, x));
+  // Whether the nine points of a realm name's box lie in its realm.
+  const withinRealm = (p: PlacedLabel, g: Geometry, dx: number, dy: number): boolean => {
+    if (inRealm === undefined || p.kind !== "realm" || p.ref.kind !== "realm") return true;
+    const realm = p.ref.id;
+    for (const fx of [-1, 0, 1]) {
+      for (const fy of [-1, 0, 1]) {
+        const w = screenToWorld(camera, vp, g.sx + dx + fx * g.hw, g.sy + dy + fy * g.hh);
+        if (!inRealm(realm, w.x, w.y)) return false;
+      }
+    }
+    return true;
+  };
   // A new place for label `i`: on screen (wholly, for a spot), clear of the controls, of the
-  // names drawn and of the places of the names after it.
+  // names drawn and of the places of the names after it, and for a realm inside the realm.
   const free = (i: number, g: Geometry, dx: number, dy: number, moved: boolean): boolean => {
     const r = around(g, dx, dy, MARGIN);
     if (moved ? !inside(r) : !onScreen(r)) return false;
@@ -182,7 +202,8 @@ export function visibleLabels(
       if (moved && !slides(placed[j]!.kind)) continue;
       if (meets(text, around(geos[j]!, 0, 0, SLIDE_AIR))) return false;
     }
-    return true;
+    // A spot is a row of the realm's own land with room for the name, so only a slide is checked.
+    return moved || withinRealm(placed[i]!, g, dx, dy);
   };
   // The places of the moved names: the lesser names they cover are not drawn.
   const covered: Rect[] = [];
@@ -228,19 +249,32 @@ export function visibleLabels(
       ? { label: p, sx: g.sx, sy: g.sy, size: g.size, width: g.width, lines: p.lines }
       : null;
     if (shown === null && slides(p.kind)) {
-      for (const s of SLIDES) {
-        const dx = s.dx * g.width;
-        const dy = s.dy * g.line;
-        if (free(i, g, dx, dy, false)) {
-          shown = {
-            label: p,
-            sx: g.sx + dx,
-            sy: g.sy + dy,
-            size: g.size,
-            width: g.width,
-            lines: p.lines,
-          };
-          break;
+      // The placed wording first, then the shorter ones after it, each at every slide.
+      const f = Math.min(1, camera.scale / p.scale);
+      const at = p.options.findIndex((o) => o.lines.join("\n") === p.lines.join("\n"));
+      const tries = [
+        { lines: p.lines, geo: g },
+        ...(at < 0 ? [] : p.options.slice(at + 1)).map((o) => ({
+          lines: o.lines,
+          geo: boxOf(g.sx, g.sy, o.size * f, o.width * f, o.lines.length, p.angle),
+        })),
+      ];
+      search: for (const [k, { lines, geo }] of tries.entries()) {
+        // A shorter wording is tried where the name stands before it slides.
+        for (const s of k === 0 ? SLIDES : [{ dx: 0, dy: 0 }, ...SLIDES]) {
+          const dx = s.dx * geo.width;
+          const dy = s.dy * geo.line;
+          if (free(i, geo, dx, dy, false)) {
+            shown = {
+              label: p,
+              sx: geo.sx + dx,
+              sy: geo.sy + dy,
+              size: geo.size,
+              width: geo.width,
+              lines,
+            };
+            break search;
+          }
         }
       }
     }
@@ -302,12 +336,19 @@ export function drawLabels(
   exclusions: readonly Rect[],
   vp: Viewport,
   family: string = LABEL_FONT_FAMILY,
+  inRealm?: InRealm,
 ): void {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
-  for (const { label: p, sx, sy, size, lines } of visibleLabels(placed, camera, exclusions, vp)) {
+  for (const { label: p, sx, sy, size, lines } of visibleLabels(
+    placed,
+    camera,
+    exclusions,
+    vp,
+    inRealm,
+  )) {
     const style = LABEL_STYLE[p.kind];
     ctx.font = fontOf(style, size, family);
     if ("letterSpacing" in ctx) ctx.letterSpacing = `${style.spacing * size}px`;

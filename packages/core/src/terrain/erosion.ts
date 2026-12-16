@@ -86,6 +86,8 @@ export function erode(mesh: Mesh, elevation: Float32Array, s: ResolvedSettings):
       const excess = (hc - lowestH) / dist - TALUS_SLOPE;
       if (excess <= 0) continue;
       const moved = THERMAL_RATE * excess * dist;
+      // The clamp reads `next`, which may already hold material an earlier cell slid onto `c`
+      // this pass: the result depends on cell order, but only where the floor stops the drop.
       next[c] = Math.max(floor[c]!, next[c]! - moved);
       if (elevation[lowest]! >= 0) next[lowest] = next[lowest]! + moved;
     }

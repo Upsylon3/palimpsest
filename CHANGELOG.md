@@ -7,8 +7,27 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
+### Added
+
+- Search by kind: type "kingdom", "cities", "rivers", "war" or any other kind of thing (realm, empire, chiefdom, city-state, settlement, town, village, people, language, province, continent, island, sea, ocean, lake) to list those of the year shown, largest first (realms by the land they hold, settlements and peoples by population, rivers by length, wars by how much happened in them, those still going on first). A kind word with a name before or after it ("river ash", "ash river") keeps only that kind, and a title as the map writes it ("Kingdom of Velmar", "Velmar Empire") finds its realm.
+- Share a world by link: the address always describes the world, year and page shown, Copy link beside the seed chip copies it, and opening such a link makes the same world and shows the same year and page. A link made by another version of the generator says so, since its world may differ.
+- Pick places on the map with the keyboard: when the map has the keyboard focus a reticle marks its middle, the info panel describes what lies under it as the arrow keys move the map, and Enter opens its page, as a click there would.
+
+### Changed
+
+- The base map's tiles are drawn in a background worker where the browser allows it, so drawing them no longer takes time from the page; add `?tiles=main` to the address to draw them on the page as before.
+- Under the hood: the determinism checks also catch platform clocks and random numbers reached through `globalThis` or `Reflect`, the generator's source can no longer use Node-only names, the elevation and lake code is split into smaller files, and a standard-size world's digest is pinned next to the tiny one. No world changes.
+
 ### Fixed
 
+- Closing a page brings what was in the middle of the map beside the page to the middle of the whole map, instead of leaving the map off-centre.
+- Two capitals close together no longer draw over each other: only the seat of the realm with more people shows until you zoom in far enough to separate them.
+- A realm's name that moves aside to clear a control no longer slides across a border; it tries its shorter forms first.
+- On high-density screens (a device pixel ratio of 2 or more), borders, realm tints and settlement symbols are now the same size as on other screens instead of half as wide.
+- Zoomed in close, woods, hills and marshes are filled with up to three times as many glyphs instead of being thinly dotted.
+- When the world generator stops with an error after it has started, the message says it failed instead of saying it could not start.
 - The notes on map labels, label timings and realm calibration now match the code: a sea name only slides and has no other wording or place, the label timings are the measured ones, and the realm figures are the current ones.
 
 ## [0.2.1] - 2026-12-09

@@ -1,0 +1,117 @@
+import {
+  SettingsError,
+  resolveSettings,
+  type EntityKind,
+  type EntityRef,
+  type World,
+  type WorldSize,
+  type WorldSettingsInput,
+} from "@palimpsest/core";
+
+/** What a link shares: the world's settings, the generator version, and the year and page shown. */
+export interface SharedView {
+  seed: string;
+  size: WorldSize;
+  years: number;
+  version: string;
+  year?: number;
+  page?: EntityRef;
+}
+
+const PAGE_KINDS: readonly EntityKind[] = [
+  "world",
+  "realm",
+  "province",
+  "settlement",
+  "people",
+  "language",
+  "war",
+  "event",
+  "landmass",
+  "water",
+  "lake",
+  "river",
+];
+
+const WHOLE = /^(0|[1-9]\d{0,8})$/;
+const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
+
+/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12". */
+export function encodeView(v: SharedView): string {
+  const p = new URLSearchParams();
+  p.set("seed", v.seed);
+  p.set("size", v.size);
+  p.set("years", String(v.years));
+  p.set("v", v.version);
+  if (v.year !== undefined) p.set("year", String(v.year));
+  if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
+  return `#${p.toString()}`;
+}
+
+/**
+ * The view an address hash shares, or null when it shares none: a missing or invalid field (a
+ * seed, size or history length the settings refuse, a year outside the history, an unknown page
+ * kind) makes the whole link invalid. Whether the page exists is only known once the world is
+ * made (`pageExists`).
+ */
+export function decodeView(hash: string): SharedView | null {
+  const p = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  const seed = p.get("seed");
+  const size = p.get("size");
+  const yearsText = p.get("years");
+  const version = p.get("v");
+  if (seed === null || size === null || yearsText === null || version === null) return null;
+  if (!WHOLE.test(yearsText) || !VERSION.test(version)) return null;
+  const years = Number(yearsText);
+  try {
+    resolveSettings({ seed, size: size as WorldSize, historyYears: years });
+  } catch (e) {
+    if (e instanceof SettingsError) return null;
+    throw e;
+  }
+  const view: SharedView = { seed, size: size as WorldSize, years, version };
+  const yearText = p.get("year");
+  if (yearText !== null) {
+    if (!WHOLE.test(yearText) || Number(yearText) > years) return null;
+    view.year = Number(yearText);
+  }
+  const pageText = p.get("page");
+  if (pageText !== null) {
+    const m = /^([a-z]+):(0|[1-9]\d{0,8})$/.exec(pageText);
+    if (m === null || !PAGE_KINDS.includes(m[1] as EntityKind)) return null;
+    view.page = { kind: m[1] as EntityKind, id: Number(m[2]) };
+  }
+  return view;
+}
+
+/** The settings that make a shared view's world. */
+export function settingsOf(v: SharedView): WorldSettingsInput {
+  return { seed: v.seed, size: v.size, historyYears: v.years };
+}
+
+/** Whether a shared page is one of the world's: its id is within the kind's count. */
+export function pageExists(world: World, ref: EntityRef): boolean {
+  const s = world.society;
+  const f = s.features;
+  const count: Record<EntityKind, number> = {
+    world: 1,
+    realm: s.history.realms.length,
+    province: f.province.length,
+    settlement: s.history.settlements.length,
+    people: s.peoples.length,
+    language: s.languages.length,
+    war: s.history.wars.length,
+    event: s.history.events.length,
+    landmass: f.landmass.length,
+    water: f.waterBody.length,
+    lake: f.lake.length,
+    river: f.river.length,
+  };
+  return ref.id < count[ref.kind];
+}
+
+/** Puts a view in the address bar without a new history entry; null takes the hash away. */
+export function showInAddress(hash: string | null): void {
+  const { pathname, search } = window.location;
+  window.history.replaceState(window.history.state, "", `${pathname}${search}${hash ?? ""}`);
+}

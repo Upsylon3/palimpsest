@@ -585,6 +585,45 @@ test("the first three letters of a realm and Enter open that realm's page; closi
   await expect(search(page)).toBeFocused();
 });
 
+/** Where an entity's place is on the map now, CSS px from its top-left corner. */
+const placeOnScreen = (page: Page, ref: { kind: string; id: number }) =>
+  page.evaluate(
+    (r) =>
+      (
+        window as unknown as {
+          __palimpsest: { placeOnScreen(ref: unknown): { x: number; y: number } | null };
+        }
+      ).__palimpsest.placeOnScreen(r),
+    ref,
+  );
+
+test("closing a page recentres the map on what was in the middle of the part left in view", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  await search(page).fill(await aRealmName(page));
+  await search(page).press("Enter");
+  await expect(panel(page)).toBeVisible();
+  const realm = (await opened(page))!;
+  expect(realm.kind).toBe("realm");
+  const box = (await map(page).boundingBox())!;
+  const side = (await panel(page).boundingBox())!;
+  // The capital comes to the middle of the map left of the panel...
+  const leftMiddle = (side.x - box.x) / 2;
+  await expect
+    .poll(async () => Math.abs((await placeOnScreen(page, realm))!.x - leftMiddle))
+    .toBeLessThan(24);
+  // ...and once the panel closes, to the middle of the whole map.
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const at = (await placeOnScreen(page, realm))!;
+      return Math.hypot(at.x - box.width / 2, at.y - box.height / 2);
+    })
+    .toBeLessThan(24);
+});
+
 test("arrow keys move through the hits and Enter opens the one chosen; a click on a hit opens it too", async ({
   page,
 }) => {
@@ -662,4 +701,100 @@ test("a page opened with nothing focused hands the focus to the map when it clos
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(map(page)).toBeFocused();
+});
+
+/**
+ * Moves the keyboard focus to the map with Tab: forward from nothing (the map is the first stop),
+ * back from a control.
+ */
+async function tabToMap(page: Page): Promise<void> {
+  const onBody = await page.evaluate(() => document.activeElement === document.body);
+  for (let i = 0; i < 6; i++) {
+    if (await map(page).evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(onBody ? "Tab" : "Shift+Tab");
+  }
+  await expect(map(page)).toBeFocused();
+}
+
+test("keyboard picks a place: the reticle names what is at the middle and Enter opens it", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-search");
+  // A realm's page brings its capital to the middle; closing it recentres the whole map on it.
+  await search(page).fill(await aRealmName(page));
+  await search(page).press("Enter");
+  const realm = (await opened(page))!;
+  const side = (await panel(page).boundingBox())!;
+  await expect
+    .poll(async () => Math.abs((await placeOnScreen(page, realm))!.x - side.x / 2))
+    .toBeLessThan(4);
+  await panel(page).getByRole("button", { name: "Close page" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await tabToMap(page);
+  await expect(map(page)).toHaveAttribute("data-reticle", "on");
+  await expect(details(page)).toContainText("Settlement");
+  const row = details(page).locator("div", {
+    has: page.locator("dt", { hasText: /^Settlement$/ }),
+  });
+  const name = (await row.locator("dd").innerText()).trim();
+  await page.keyboard.press("Enter");
+  await expect(pageTitle(page)).toHaveText(name);
+  // The pointer takes over from the keys.
+  await page.keyboard.press("Escape");
+  await expect(map(page)).toBeFocused();
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + 50, box.y + 50);
+  await page.mouse.move(box.x + 80, box.y + 90);
+  await expect(map(page)).toHaveAttribute("data-reticle", "off");
+});
+
+test("the hover panel follows the reticle as the arrow keys pan", async ({ page }) => {
+  await generateTiny(page, "e2e-history");
+  await tabToMap(page);
+  await expect(details(page)).toBeVisible();
+  const before = await details(page).innerText();
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+  await expect.poll(() => details(page).innerText()).not.toBe(before);
+});
+
+test("a shared link opens the same world, year and page", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await generateTiny(page, "e2e-share");
+  await page.evaluate(() => {
+    const h = (window as unknown as { __palimpsest: Hook }).__palimpsest;
+    h.setYear(250);
+    h.openPage({ kind: "realm", id: 0 });
+  });
+  const title = await pageTitle(page).innerText();
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(page.url());
+  expect(link).toMatch(/#seed=e2e-share&size=tiny&years=400&v=[^&]+&year=250&page=realm%3A0$/);
+
+  // A fresh tab skips the start screen and shows the same world, year and page.
+  const other = await context.newPage();
+  await other.goto(link);
+  await expect(map(other)).toBeVisible();
+  await expect(other.getByText(/^Seed "e2e-share" · tiny · /)).toBeVisible();
+  await expect(yearText(other)).toHaveText("Year 250");
+  await expect(pageTitle(other)).toHaveText(title);
+  await expect(other.getByText(/^This link was made with version/)).toHaveCount(0);
+
+  // New world forgets the link.
+  await other.getByRole("button", { name: "New world" }).click();
+  await expect(other.getByLabel("Seed")).toBeVisible();
+  expect(new URL(other.url()).hash).toBe("");
+});
+
+test("an older version shows the notice", async ({ page }) => {
+  await page.goto("#seed=e2e-old&size=tiny&years=400&v=0.0.1&year=100");
+  await expect(map(page)).toBeVisible();
+  await expect(yearText(page)).toHaveText("Year 100");
+  const notice = page.getByText(
+    /^This link was made with version 0\.0\.1\. This is version \d+\.\d+\.\d+\S*, so the world may not be the same\.$/,
+  );
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
 });

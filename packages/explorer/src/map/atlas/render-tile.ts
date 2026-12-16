@@ -1,4 +1,5 @@
-import type { World } from "@palimpsest/core";
+import { context2d, makeCanvas, type AnyCanvas } from "../canvas.js";
+import type { WorldSize } from "../camera.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { clipPolygon } from "./clip.js";
 import type { Bounds, LoopView, RiverView } from "./level-view.js";
@@ -22,14 +23,14 @@ import { drawGlyphs } from "./draw-glyphs.js";
 import { glyphIndexFor } from "./glyphs.js";
 import type { AtlasScene } from "./scene.js";
 
-let scratch: HTMLCanvasElement | null = null;
+let scratch: AnyCanvas | null = null;
 function scratchContext(size: number): CanvasRenderingContext2D {
-  if (!scratch) scratch = document.createElement("canvas");
+  if (!scratch) scratch = makeCanvas(size, size);
   if (scratch.width !== size) {
     scratch.width = size;
     scratch.height = size;
   }
-  const c = scratch.getContext("2d");
+  const c = context2d(scratch);
   if (!c) throw new Error("A 2D canvas is not available");
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalCompositeOperation = "source-over";
@@ -92,7 +93,7 @@ function rippleLayer(
   size: number,
   path: Path2D,
   rings: ReadonlyArray<readonly [number, number]>,
-): HTMLCanvasElement {
+): AnyCanvas {
   const s = scratchContext(size);
   s.strokeStyle = INK;
   // Round joins: a miter puts spikes on the rings at the sharp corners of small loops, and a
@@ -151,12 +152,10 @@ function drawRivers(ctx: CanvasRenderingContext2D, rivers: RiverView[], f: Frame
 export function renderTile(
   ctx: CanvasRenderingContext2D,
   scene: AtlasScene,
-  world: World,
+  dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
 ): void {
-  const mesh = world.geography.mesh;
-  const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
   const f: Frame = {
     left: key.tx * km,

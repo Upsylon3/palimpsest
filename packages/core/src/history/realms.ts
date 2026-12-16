@@ -30,8 +30,9 @@ export const GOVERNMENT_RULES = {
 const ROLE_CITY = 2;
 
 /**
- * Working state of a system that reads where settlements stand and what settled each province,
- * built per run by the system's factory (never module-level) and kept in step by `refreshWork`.
+ * Working state shared by the systems that read where settlements stand and what settled each
+ * province (realms, unrest, war): one per run, kept with the run's event log (`realmWork`), and
+ * brought up to date by `refreshWork` before each use.
  */
 export interface RealmWork {
   settlementsScanned: number;
@@ -42,11 +43,25 @@ export interface RealmWork {
   foundedBy: Int32Array;
 }
 
-export function createRealmWork(): RealmWork {
+function createRealmWork(): RealmWork {
   return { settlementsScanned: 0, byProvince: [], eventsScanned: 0, foundedBy: new Int32Array(0) };
 }
 
-export function refreshWork(ctx: SimContext, work: RealmWork): void {
+/** One run's work, by its event log: a run's systems scan the settlements and events once. */
+const shared = new WeakMap<object, RealmWork>();
+
+/** The run's shared `RealmWork`, brought up to date. */
+export function realmWork(ctx: SimContext): RealmWork {
+  let work = shared.get(ctx.log);
+  if (work === undefined) {
+    work = createRealmWork();
+    shared.set(ctx.log, work);
+  }
+  refreshWork(ctx, work);
+  return work;
+}
+
+function refreshWork(ctx: SimContext, work: RealmWork): void {
   const n = ctx.world.provinces.provinces.length;
   if (work.byProvince.length !== n) {
     work.byProvince = Array.from({ length: n }, () => []);
@@ -450,12 +465,11 @@ export function reviewGovernment(
  * Draws come from `ctx.rng("realms")`. Build one per run: it keeps working state.
  */
 export function createRealmsSystem(): HistorySystem {
-  const work = createRealmWork();
   return {
     name: "realms",
     every: 1,
     step(ctx, year) {
-      refreshWork(ctx, work);
+      const work = realmWork(ctx);
       const rng = ctx.rng("realms");
       const { state, society, world } = ctx;
       const pm = world.provinces;

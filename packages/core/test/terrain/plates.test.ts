@@ -13,9 +13,6 @@ describe("plates", () => {
     const seeds = 1000;
     for (let i = 0; i < seeds; i++) counts[continentsOf(`s${i}`) - 1]!++;
     const freq = counts.map((n) => n / seeds);
-    console.info(
-      `continent counts over ${seeds} seeds: ${freq.map((f) => f.toFixed(3)).join(" ")}`,
-    );
     [0.1, 0.35, 0.35, 0.2].forEach((weight, i) => {
       expect(Math.abs(freq[i]! - weight)).toBeLessThanOrEqual(0.03);
     });

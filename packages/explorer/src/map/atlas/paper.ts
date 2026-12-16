@@ -1,3 +1,5 @@
+import { context2d, makeCanvas } from "../canvas.js";
+
 export const PAPER_SIZE = 512;
 const SEED = 0x5eed1e57;
 
@@ -80,10 +82,8 @@ let cached: CanvasPattern | null = null;
 /** The seamless 512 px paper pattern, made once per session. */
 export function createPaperPattern(ctx: CanvasRenderingContext2D): CanvasPattern {
   if (cached) return cached;
-  const canvas = document.createElement("canvas");
-  canvas.width = PAPER_SIZE;
-  canvas.height = PAPER_SIZE;
-  const c = canvas.getContext("2d");
+  const canvas = makeCanvas(PAPER_SIZE, PAPER_SIZE);
+  const c = context2d(canvas);
   if (!c) throw new Error("A 2D canvas is not available");
   c.putImageData(new ImageData(paperPixels(), PAPER_SIZE, PAPER_SIZE), 0, 0);
   const pattern = ctx.createPattern(canvas, "repeat");

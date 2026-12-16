@@ -73,10 +73,13 @@ describe("placeGlyphs: kinds", () => {
     );
     const glyphs = placeGlyphs(world);
     const mesh = world.geography.mesh;
-    const kinds = new Map<number, string>();
-    for (const g of glyphs) kinds.set(cellOfPoint(mesh, g.x, g.y), g.kind);
-    expect(glyphs).toHaveLength(10);
-    expect([...kinds.entries()].sort((a, b) => a[0] - b[0])).toEqual([
+    const kinds = new Map<number, Set<string>>();
+    for (const g of glyphs) {
+      const c = cellOfPoint(mesh, g.x, g.y);
+      kinds.set(c, (kinds.get(c) ?? new Set()).add(g.kind));
+    }
+    const one = [...kinds.entries()].map(([c, k]) => [c, [...k].join()] as const);
+    expect(one.sort((a, b) => a[0] - b[0])).toEqual([
       [0, "mountain"],
       [1, "mountain"],
       [2, "hill"],
@@ -87,6 +90,34 @@ describe("placeGlyphs: kinds", () => {
       [7, "broadleaf"],
       [8, "marsh"],
       [9, "dunes"],
+    ]);
+  });
+
+  it("close zoom has three times the woodland candidates: woods, hills and marshes, not the rest", () => {
+    // 10 km cells, so even level 0 (256 px over 60 km) is past the dense scale.
+    const world = synthetic({
+      0: [3000, Biome.Alpine], // mountain
+      2: [600, Biome.Shrubland], // hill
+      4: [100, Biome.Ice], // ice
+      6: [100, Biome.Taiga], // conifer
+      8: [100, Biome.TemperateForest], // broadleaf
+      10: [100, Biome.Wetland], // marsh
+      12: [100, Biome.Desert], // dunes
+    });
+    const mesh = world.geography.mesh;
+    const perCell = new Map<number, number>();
+    for (const g of placeGlyphs(world)) {
+      const c = cellOfPoint(mesh, g.x, g.y);
+      perCell.set(c, (perCell.get(c) ?? 0) + 1);
+    }
+    expect([...perCell.entries()].sort((a, b) => a[0] - b[0])).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 1],
+      [6, 3],
+      [8, 3],
+      [10, 3],
+      [12, 1],
     ]);
   });
 

@@ -13,6 +13,10 @@ export const GLYPH_SPACING_PX = 14;
 const EDGE_MARGIN_PX = 2;
 /** No glyph reaches farther than this from its point (device px, ink included). */
 export const MAX_GLYPH_EXTENT_PX = 16;
+/** From this scale (device px per km) on, a forest, hill or marsh cell offers three glyphs, not one. */
+export const DENSE_FROM_PX_PER_KM = 3;
+/** The extra candidates a dense cell offers. */
+const DENSE_EXTRA = 2;
 /** Mountains grow from 6 px at 1500 m to 14 px at the world's highest peak. */
 const MOUNTAIN_MIN_PX = 6;
 const MOUNTAIN_MAX_PX = 14;
@@ -92,11 +96,22 @@ function kindOf(elevation: number, biome: number): GlyphKind | null {
   return null;
 }
 
+/** Whether a kind fills in at close zoom: woods, hills and marshes, which cover ground evenly. */
+function fillsIn(kind: GlyphKind): boolean {
+  return kind === "hill" || kind === "broadleaf" || kind === "conifer" || kind === "marsh";
+}
+
 /**
  * One candidate per dry cell, jittered inside its cell, in a fixed draw order (cells ascending,
  * the same four numbers from the "glyphs" stream for every cell, so a change in one cell's
  * terrain moves no other glyph). The kind follows elevation, then biome. The rank decides who is
  * kept first when two glyphs crowd each other.
+ *
+ * A forest, hill or marsh cell offers two more candidates of its kind, from the "glyphs-dense"
+ * stream (eight numbers for every cell), that may be kept only from the first level of at least
+ * `DENSE_FROM_PX_PER_KM`: close in, where a cell spans many glyph spacings, the ground is filled
+ * rather than dotted. They are tried after every single candidate, so they only fill the room
+ * the others leave.
  *
  * Each glyph is given the first tile level at which it is drawn, `level`; it is drawn at every
  * finer one. The levels are built from coarse to fine: level 0 is a greedy pass in rank order
@@ -111,7 +126,9 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
   const mesh = g.mesh;
   const n = mesh.cellCount;
   const dims = { width: mesh.width, height: mesh.height };
-  const rng = createStreams(world.settings.seed)("glyphs");
+  const streams = createStreams(world.settings.seed);
+  const rng = streams("glyphs");
+  const dense = streams("glyphs-dense");
 
   let maxElevation = MOUNTAIN_FROM + 1;
   for (let c = 0; c < n; c++) {
@@ -127,20 +144,16 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
 
   const maxLevel = maxTileLevel(dims);
   const scaleAt = (z: number): number => baseScale(dims) * 2 ** z;
-  const farthest = (MAX_GLYPH_EXTENT_PX + EDGE_MARGIN_PX) / scaleAt(0);
+  // Beyond this a shore is far enough at level z: a candidate kept only from z on looks no farther.
+  const farthest = (z: number): number => (MAX_GLYPH_EXTENT_PX + EDGE_MARGIN_PX) / scaleAt(z);
+  let denseLevel = 0;
+  while (denseLevel <= maxLevel && scaleAt(denseLevel) < DENSE_FROM_PX_PER_KM) denseLevel++;
 
   const glyphs: Glyph[] = [];
-  const shoreGap: number[] = []; // km to the nearest shore, Infinity beyond `farthest`
-  for (let c = 0; c < n; c++) {
-    // Always the same draws, whether or not the cell gets a glyph.
-    const pick = rng.next();
-    const ua = rng.next();
-    const ub = rng.next();
-    const drawn = rng.next();
-    if (g.isLand[c] !== 1 || g.hydrology.lakeOf[c]! >= 0) continue;
-    const kind = kindOf(g.elevation[c]!, g.biome[c]!);
-    if (kind === null) continue;
-
+  const shoreGap: number[] = []; // km to the nearest shore, Infinity beyond `farthest(from)`
+  const fromLevel: number[] = []; // the first level a candidate may be kept at
+  const offer = (c: number, kind: GlyphKind, draws: number[], from: number): void => {
+    const [pick, ua, ub, drawn] = draws as [number, number, number, number];
     // A point of the cell: a uniform point of one of the triangles that the site makes with the
     // cell's edges (the cell is convex).
     const first = mesh.polygonStart[c]!;
@@ -157,8 +170,8 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
     let gap = Infinity;
     if (obstacles) {
       // The point must be on the same side of every shore as the cell's site.
-      if (shores.crosses(sx, sy, x, y)) continue;
-      gap = shores.nearestDistance(x, y, farthest);
+      if (shores.crosses(sx, sy, x, y)) return;
+      gap = shores.nearestDistance(x, y, farthest(from));
     }
     const size =
       kind === "mountain"
@@ -166,6 +179,22 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
         : 0.5;
     glyphs.push({ kind, x, y, size, rank: rankOf(kind, drawn), level: maxLevel + 1 });
     shoreGap.push(gap);
+    fromLevel.push(from);
+  };
+  for (let c = 0; c < n; c++) {
+    // Always the same draws, whether or not the cell gets a glyph.
+    const draws = [rng.next(), rng.next(), rng.next(), rng.next()];
+    const extra: number[][] = [];
+    for (let e = 0; e < DENSE_EXTRA; e++) {
+      extra.push([dense.next(), dense.next(), dense.next(), dense.next()]);
+    }
+    if (g.isLand[c] !== 1 || g.hydrology.lakeOf[c]! >= 0) continue;
+    const kind = kindOf(g.elevation[c]!, g.biome[c]!);
+    if (kind === null) continue;
+    offer(c, kind, draws, 0);
+    if (fillsIn(kind) && denseLevel <= maxLevel) {
+      for (const d of extra) offer(c, kind, d, denseLevel);
+    }
   }
 
   const reach = (i: number, z: number): number =>
@@ -187,7 +216,9 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
   // Candidates that cannot fit even at the deepest level are never drawn.
   let waiting: number[] = [];
   for (let i = 0; i < glyphs.length; i++) if (shoreGap[i]! >= reach(i, maxLevel)) waiting.push(i);
-  waiting.sort((a, b) => glyphs[a]!.rank - glyphs[b]!.rank || a - b);
+  waiting.sort(
+    (a, b) => fromLevel[a]! - fromLevel[b]! || glyphs[a]!.rank - glyphs[b]!.rank || a - b,
+  );
 
   const kept: number[] = [];
   for (let z = 0; z <= maxLevel; z++) {
@@ -216,7 +247,7 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
     for (const i of kept) add(i);
     const rest: number[] = [];
     for (const i of waiting) {
-      if (fits(i, z) && !crowded(i)) {
+      if (fromLevel[i]! <= z && fits(i, z) && !crowded(i)) {
         glyphs[i]!.level = z;
         add(i);
         kept.push(i);

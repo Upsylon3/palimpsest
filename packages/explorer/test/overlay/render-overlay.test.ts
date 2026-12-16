@@ -154,6 +154,31 @@ describe("renderOverlayTile", () => {
     expect(ops.filter(isRealmBorder).length).toBeGreaterThan(0);
   });
 
+  it("sizes borders in CSS px: a tile for a dpr-2 screen draws them twice as wide and long", () => {
+    const key = allTiles(world, 3).find((k) => {
+      const { ctx, ops } = recorder();
+      renderOverlayTile(ctx, scene, world, present, k);
+      return ops.some(isRealmBorder);
+    })!;
+    const at = (dpr: number): Op[] => {
+      const { ctx, ops } = recorder();
+      renderOverlayTile(ctx, scene, world, present, key, dpr);
+      return ops;
+    };
+    const one = at(1);
+    const two = at(2);
+    // (A wider margin may take in more chains, so only the widths are compared.)
+    const borderWidths = (ops: Op[]): Set<unknown> =>
+      new Set(
+        ops.filter((o) => o.name === "stroke" && o.globalAlpha === 0.85).map((o) => o.lineWidth),
+      );
+    expect([...borderWidths(one)]).toEqual([1.2]);
+    expect([...borderWidths(two)]).toEqual([2.4]);
+    const dashes = (ops: Op[]): number[][] =>
+      ops.filter((o) => o.name === "setLineDash").map((o) => o.args[0] as number[]);
+    expect(dashes(two)).toEqual(dashes(one).map((d) => d.map((x) => 2 * x)));
+  });
+
   it("draws only the realm that is alive: one realm, one tint; a dead owner, nothing", () => {
     const owners = new Map<number, number>();
     present.provinceOwner.forEach((r) => {
@@ -250,6 +275,8 @@ describe("chooseSymbols", () => {
         settlementPopulation: Float32Array.from([300, 100, 2000]),
         realmAlive: new Uint8Array(0),
         realmCapital: new Int32Array(0),
+        provinceOwner: new Int32Array(0),
+        provincePopulation: new Float32Array(0),
       } as unknown as YearState;
     };
     const kinds = (year: number, z: number): Record<number, string> =>
@@ -322,7 +349,7 @@ describe("chooseSymbols", () => {
     }
   });
 
-  it("always shows a realm's seat, at any level and however near another symbol", () => {
+  it("shows a realm's seat however near another settlement, but of two crowded seats only the larger realm's", () => {
     const made = [0, 1, 2].map((id) => ({
       id,
       nameId: id,
@@ -341,12 +368,15 @@ describe("chooseSymbols", () => {
       settlementPopulation: Float32Array.from([50, 40, 5000]),
       realmAlive: Uint8Array.from([1, 1]),
       realmCapital: Int32Array.from([0, 1]),
+      // Realm 1 holds more people, so its seat wins where the two crowd each other.
+      provinceOwner: Int32Array.from([0, 1]),
+      provincePopulation: Float32Array.from([100, 900]),
     } as unknown as YearState;
-    for (const level of [0, 3, 11]) {
-      const ids = chooseSymbols(made, xy, state, level, 0.05 * 2 ** level).map((s) => s.id);
-      expect(ids).toContain(0);
-      expect(ids).toContain(1);
-    }
+    const at = (level: number) =>
+      chooseSymbols(made, xy, state, level, 0.05 * 2 ** level).map((s) => s.id);
+    // 3 km is 0.15 px at level 0 and 7.5 px at level 4: one seat. At level 11 it is 307 px: both.
+    for (const level of [0, 4]) expect(at(level)).toEqual([1]);
+    expect(at(11)).toEqual(expect.arrayContaining([0, 1]));
   });
 
   it("marks the capital of every living realm that is shown", () => {

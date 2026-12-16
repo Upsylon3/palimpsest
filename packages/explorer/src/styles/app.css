@@ -464,6 +464,68 @@ input[aria-invalid="true"] {
   cursor: text;
 }
 
+/* The seed chip with Copy link beside it; the chip is cut short first. */
+.seed-row {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.seed-row .seed-chip {
+  min-width: 0;
+}
+
+.map-screen .seed-row button.quiet {
+  position: static;
+  flex: none;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  pointer-events: auto;
+}
+
+.copy-status {
+  flex: none;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.copy-status:not(:empty) {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  background: rgba(243, 236, 216, 0.9);
+  border-radius: 2px;
+}
+
+/* Above the timeline: a shared link made by another version of the generator. */
+.version-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.95);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.version-notice p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.map-screen .version-notice button.quiet {
+  position: static;
+  flex: none;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+}
+
 /* A fixed width, so the corner the names keep clear of never changes: a long value is cut short
    with its full text in the title. */
 .hover-panel {
@@ -638,6 +700,15 @@ input[aria-invalid="true"] {
     bottom: 7.75rem;
     height: min(50vh, 24rem);
     border-width: 1px 0;
+  }
+
+  /* The sheet covers the top of the bottom bar, so the version notice goes above the sheet (the
+     bar's bottom is 7rem below the sheet's). */
+  .page-open .version-notice {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(7rem + min(50vh, 24rem) + 0.35rem);
   }
 }
 

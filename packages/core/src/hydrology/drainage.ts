@@ -63,7 +63,7 @@ export function computeDrainage(
   let outletCount = 0;
 
   for (let c = 0; c < n; c++) {
-    if (isOutlet[c] === 1) {
+    if (isOutlet[c] !== 0) {
       filled[c] = elevation[c]!;
       visited[c] = 1;
       outletCount++;

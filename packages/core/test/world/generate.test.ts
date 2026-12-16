@@ -14,6 +14,14 @@ const GOLDEN: Record<string, string> = {
   "0.2.0": "a1db6203c05d10aae94f5459376d6c5d",
 };
 
+/**
+ * The same for standard seed 'palimpsest-golden' with its default history, which has what a tiny
+ * world lacks (wars, revolts, splits). Pinned from 0.2.0 on.
+ */
+const GOLDEN_STANDARD: Record<string, string> = {
+  "0.2.0": "59a48f0206d7f6ece56787b5ba212dce",
+};
+
 const seeds = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${i}`);
 
@@ -35,6 +43,17 @@ describe("generateWorld", () => {
       );
     }
     expect(worldDigest(generateWorld({ seed: "palimpsest-golden", size: "tiny" }))).toBe(golden);
+  });
+
+  it("keeps the golden digest for standard seed 'palimpsest-golden'", () => {
+    const golden = GOLDEN_STANDARD[GENERATOR_VERSION];
+    if (golden === undefined) {
+      throw new Error(
+        `GENERATOR_VERSION ${GENERATOR_VERSION} has no standard golden digest: add an entry to GOLDEN_STANDARD for it.`,
+      );
+    }
+    const world = generateWorld({ seed: "palimpsest-golden", size: "standard" });
+    expect(worldDigest(world)).toBe(golden);
   });
 
   it("changes the digest when any setting changes", () => {

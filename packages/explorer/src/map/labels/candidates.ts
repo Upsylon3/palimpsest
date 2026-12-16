@@ -199,8 +199,9 @@ export function labelCandidates(
   // and the scale the names are measured at: given, or a share of the level's.
   const top = (baseScale(dims) * 2 ** level) / dpr;
   const pxPerKm = scale ?? top * LABEL_SLACK;
-  // A symbol is tile px, drawn at (camera scale / top of its level) / dpr of its size on screen.
-  const symbolCss = (scale === undefined ? 1 : Math.min(1, (scale * 2 ** 0.25) / top)) / dpr;
+  // A symbol is CSS px at the top of its level (the overlay draws it dpr times as many tile px), so
+  // on screen it is (camera scale / top of its level) of its size.
+  const symbolCss = scale === undefined ? 1 : Math.min(1, (scale * 2 ** 0.25) / top);
   const year = state.year;
   const out: LabelCandidate[] = [];
   const named = (id: number): boolean => {
@@ -372,7 +373,7 @@ export function labelCandidates(
     overlay.settlementXY,
     state,
     level,
-    baseScale(dims) * 2 ** level,
+    top,
   );
   for (const sym of symbols) {
     const population = state.settlementPopulation[sym.id]!;

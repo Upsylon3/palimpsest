@@ -85,7 +85,8 @@ export function pinnedTiles(): TileKey[] {
 
 /**
  * A least-recently-used cache. `get` and `set` both count as a use. Tiles of the first
- * `pinLevels` levels are never evicted and do not count against the capacity.
+ * `pinLevels` levels are never evicted and do not count against the capacity. `onDrop` is given
+ * each tile the cache lets go of (evicted, replaced or cleared), to free what it holds.
  */
 export class TileCache<T> {
   private readonly map = new Map<string, T>();
@@ -94,6 +95,7 @@ export class TileCache<T> {
   constructor(
     private capacity: number,
     private readonly pinLevels = 0,
+    private readonly onDrop?: (tile: T) => void,
   ) {}
 
   private isPinned(k: TileKey): boolean {
@@ -111,6 +113,8 @@ export class TileCache<T> {
 
   set(k: TileKey, v: T): void {
     const key = keyOf(k);
+    const old = this.map.get(key);
+    if (old !== undefined && old !== v) this.onDrop?.(old);
     if (this.map.delete(key) && this.isPinned(k)) this.pinned--;
     this.map.set(key, v);
     if (this.isPinned(k)) this.pinned++;
@@ -128,7 +132,9 @@ export class TileCache<T> {
     for (const key of this.map.keys()) {
       if (this.map.size - this.pinned <= this.capacity) break;
       if (Number(key.slice(0, key.indexOf("/"))) < this.pinLevels) continue;
+      const tile = this.map.get(key)!;
       this.map.delete(key);
+      this.onDrop?.(tile);
     }
   }
 
@@ -141,6 +147,7 @@ export class TileCache<T> {
   }
 
   clear(): void {
+    if (this.onDrop) for (const tile of this.map.values()) this.onDrop(tile);
     this.map.clear();
     this.pinned = 0;
   }
@@ -194,6 +201,19 @@ export function renderTiles<T>(
     }
     if (renderer.now() - start >= renderer.budgetMs) break;
   }
+}
+
+/**
+ * Base tiles drawn elsewhere (the tile worker) and handed back as they are ready. The map tells it
+ * the tiles it is missing, best first, whenever that list changes; each answer comes to `onTile`.
+ */
+export interface TileSource {
+  /** The tiles wanted now, best first; replaces the list given before. */
+  want(keys: readonly TileKey[]): void;
+  /** Forgets the list and drops the answers still on their way (the map cleared its tiles). */
+  reset(): void;
+  /** Set by the map: a tile, or the error its drawing threw. */
+  onTile: ((key: TileKey, tile: ImageBitmap | null, error?: string) => void) | null;
 }
 
 /** The tiles ordered by distance of their centre from (x, y), km: those nearest the view's centre first. */

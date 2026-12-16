@@ -183,25 +183,37 @@ function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
   ctx.closePath();
 }
 
-/** Symbols per state and level: the same for every tile, so a tile never recomputes them. */
-const symbolCache = new WeakMap<YearState, Map<number, PlacedSymbol[]>>();
+/** Symbols per state, level and dpr: the same for every tile, so a tile never recomputes them. */
+const symbolCache = new WeakMap<YearState, Map<string, PlacedSymbol[]>>();
 
+/**
+ * The symbols drawn at level `z` (`scale` device px per km) on a screen of `dpr` device px per
+ * CSS px. Symbols are sized in CSS px, so they are thinned at `scale / dpr`, the CSS px per km.
+ */
 export function symbolsFor(
   scene: OverlayScene,
   world: World,
   state: YearState,
   z: number,
   scale: number,
+  dpr = 1,
 ): PlacedSymbol[] {
   let byLevel = symbolCache.get(state);
   if (!byLevel) {
     byLevel = new Map();
     symbolCache.set(state, byLevel);
   }
-  let list = byLevel.get(z);
+  const key = `${z}/${dpr}`;
+  let list = byLevel.get(key);
   if (!list) {
-    list = chooseSymbols(world.society.history.settlements, scene.settlementXY, state, z, scale);
-    byLevel.set(z, list);
+    list = chooseSymbols(
+      world.society.history.settlements,
+      scene.settlementXY,
+      state,
+      z,
+      scale / dpr,
+    );
+    byLevel.set(key, list);
   }
   return list;
 }
@@ -212,11 +224,12 @@ function strokeDotted(
   scene: OverlayScene,
   ids: readonly number[],
   f: Frame,
+  margin: number,
 ): boolean {
   let any = false;
   for (const id of ids) {
     const points = scene.chains[id]!.points;
-    for (const run of runsOf(points, f, OVERLAY_MARGIN)) {
+    for (const run of runsOf(points, f, margin)) {
       const pts = runPixels(points, run, f, 0.6);
       if (pts.length < 4) continue;
       ctx.beginPath();
@@ -235,7 +248,9 @@ function strokeDotted(
  * only), the inked dotted borders where realms meet each other or unowned land, faint dotted
  * province borders inside realms from level 3, and the settlement symbols (villages from level 4,
  * towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
- * thinned to one per 24 px. Lengths are in tile px, like the atlas's. Returns false when the
+ * thinned to one per 24 px. Lengths are CSS px: a tile drawn for a screen of `dpr` device px per
+ * CSS px draws them `dpr` times wider, so borders and symbols are the same size on every screen
+ * (the atlas below still draws in tile px). Returns false when the
  * tile came out empty (open sea, a stretch of unowned land with no symbol), so the caller can
  * share one blank tile instead of keeping a canvas.
  */
@@ -245,6 +260,7 @@ export function renderOverlayTile(
   world: World,
   state: YearState,
   key: TileKey,
+  dpr = 1,
 ): boolean {
   let drew = false;
   const mesh = world.geography.mesh;
@@ -256,7 +272,8 @@ export function renderOverlayTile(
     scale: baseScale(dims) * 2 ** key.z,
     size: TILE_SIZE,
   };
-  const marginKm = OVERLAY_MARGIN / f.scale;
+  const margin = OVERLAY_MARGIN * dpr;
+  const marginKm = margin / f.scale;
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -271,9 +288,9 @@ export function renderOverlayTile(
   const b = scene.chainBounds;
   for (let id = 0; id < scene.chains.length; id++) {
     if (
-      (b[4 * id + 2]! - f.left) * f.scale < -OVERLAY_MARGIN ||
+      (b[4 * id + 2]! - f.left) * f.scale < -margin ||
       b[4 * id]! > f.left + km + marginKm ||
-      (b[4 * id + 3]! - f.top) * f.scale < -OVERLAY_MARGIN ||
+      (b[4 * id + 3]! - f.top) * f.scale < -margin ||
       b[4 * id + 1]! > f.top + km + marginKm
     )
       continue;
@@ -303,7 +320,7 @@ export function renderOverlayTile(
     const strips: Strip[] = [];
     for (const { id, side } of items) {
       const points = scene.chains[id]!.points;
-      for (const run of runsOf(points, f, OVERLAY_MARGIN)) {
+      for (const run of runsOf(points, f, margin)) {
         const s = stripOf(runPixels(points, run, f, 1), side);
         if (s) strips.push(s);
       }
@@ -314,7 +331,7 @@ export function renderOverlayTile(
     ctx.globalAlpha = BAND_ALPHA;
     for (const d of BAND_STEPS) {
       ctx.beginPath();
-      for (const s of strips) addStrip(ctx, s, d);
+      for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
     }
   }
@@ -323,28 +340,28 @@ export function renderOverlayTile(
   ctx.lineCap = "round";
   if (provinceBorders.length > 0) {
     ctx.globalAlpha = PROVINCE_BORDER_ALPHA;
-    ctx.lineWidth = PROVINCE_BORDER_WIDTH;
-    ctx.setLineDash([...PROVINCE_BORDER_DASH]);
-    drew = strokeDotted(ctx, scene, provinceBorders, f) || drew;
+    ctx.lineWidth = PROVINCE_BORDER_WIDTH * dpr;
+    ctx.setLineDash(PROVINCE_BORDER_DASH.map((d) => d * dpr));
+    drew = strokeDotted(ctx, scene, provinceBorders, f, margin) || drew;
   }
   if (realmBorders.length > 0) {
     ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH;
-    ctx.setLineDash([...REALM_BORDER_DASH]);
-    drew = strokeDotted(ctx, scene, realmBorders, f) || drew;
+    ctx.lineWidth = REALM_BORDER_WIDTH * dpr;
+    ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
+    drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
   ctx.globalAlpha = 1;
 
   // Settlement symbols.
-  const lo = -OVERLAY_MARGIN;
-  const hi = TILE_SIZE + OVERLAY_MARGIN;
-  for (const s of symbolsFor(scene, world, state, key.z, f.scale)) {
+  const lo = -margin;
+  const hi = TILE_SIZE + margin;
+  for (const s of symbolsFor(scene, world, state, key.z, f.scale, dpr)) {
     const x = (s.x - f.left) * f.scale;
     const y = (s.y - f.top) * f.scale;
     if (x < lo || x > hi || y < lo || y > hi) continue;
-    drawSymbol(ctx, s, x, y);
+    drawSymbol(ctx, s, x, y, dpr);
     drew = true;
   }
   ctx.restore();
