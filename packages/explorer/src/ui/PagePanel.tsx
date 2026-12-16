@@ -8,6 +8,7 @@ import { PeoplePage } from "./pages/PeoplePage.js";
 import { ProvincePage } from "./pages/ProvincePage.js";
 import { RealmPage } from "./pages/RealmPage.js";
 import { SettlementPage } from "./pages/SettlementPage.js";
+import { SubjectPage } from "./pages/SubjectPage.js";
 import { WarPage } from "./pages/WarPage.js";
 import { WorldPage } from "./pages/WorldPage.js";
 import { canGoBack, canGoForward, openPage, type PageHistory } from "./pages/page-history.js";
@@ -38,6 +39,14 @@ function Page(props: PageProps) {
       return <WarPage {...props} />;
     case "event":
       return <EventPage {...props} />;
+    case "character":
+    case "dynasty":
+    case "religion":
+    case "landmark":
+    case "route":
+    case "epidemic":
+    case "innovation":
+      return <SubjectPage {...props} />;
     default:
       return <FeaturePage {...props} />;
   }

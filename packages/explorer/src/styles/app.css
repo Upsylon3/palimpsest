@@ -767,6 +767,11 @@ input[aria-invalid="true"] {
   overflow-wrap: anywhere;
 }
 
+.page-subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--ink-soft);
+}
+
 .page-name-line {
   margin: 0.15rem 0 0.5rem;
   color: var(--ink-soft);

@@ -3,6 +3,7 @@ import {
   describeCause,
   describeEvent,
   displayName,
+  findRanges,
   glossLine,
   settlementNameAt,
   spell,
@@ -52,6 +53,7 @@ const NO_NAME_NOUN: Partial<Record<EntityKind, string>> = {
   water: "sea",
   lake: "lake",
   river: "river",
+  range: "mountain range",
 };
 
 /**
@@ -82,6 +84,16 @@ function nameIdOf(world: World, ref: EntityRef, year = -1): number {
       return s.peoples[ref.id]?.nameId ?? -1;
     case "language":
       return s.languages[ref.id]?.nameId ?? -1;
+    case "range":
+      return f.range[ref.id] ?? -1;
+    case "character":
+      return s.history.characters[ref.id]?.nameId ?? -1;
+    case "dynasty":
+      return s.history.dynasties[ref.id]?.nameId ?? -1;
+    case "religion":
+      return s.history.religions[ref.id]?.nameId ?? -1;
+    case "landmark":
+      return s.history.landmarks[ref.id]?.nameId ?? -1;
     default:
       return -1;
   }
@@ -190,6 +202,22 @@ function recordExists(world: World, ref: EntityRef): boolean {
       return g.hydrology.lakes.some((l) => l.id === ref.id);
     case "river":
       return g.hydrology.rivers.some((r) => r.id === ref.id);
+    case "range":
+      return world.society.features.range[ref.id] !== undefined;
+    case "character":
+      return h.characters[ref.id] !== undefined;
+    case "dynasty":
+      return h.dynasties[ref.id] !== undefined;
+    case "religion":
+      return h.religions[ref.id] !== undefined;
+    case "landmark":
+      return h.landmarks[ref.id] !== undefined;
+    case "route":
+      return h.routes[ref.id] !== undefined;
+    case "epidemic":
+      return h.epidemics[ref.id] !== undefined;
+    case "innovation":
+      return h.innovations[ref.id] !== undefined;
   }
 }
 
@@ -201,25 +229,92 @@ function stateOf(world: World, year: number): YearState {
   return at(year);
 }
 
-/** Whether an entity has been founded, born or begun by `year`: only those can be linked to in a fact. */
-export function existsAt(world: World, ref: EntityRef, year: number): boolean {
+/**
+ * The span of an entity's life: the year it was founded, born, begun, opened or first appeared,
+ * and the year it ended, died out, closed or fell into ruin (-1 while it lasts); null for an
+ * entity with no life span (a feature, the world, an event) or no record. An innovation that never
+ * appeared has none either.
+ */
+function spanOf(world: World, ref: EntityRef): [number, number] | null {
   const h = world.society.history;
   switch (ref.kind) {
-    case "realm":
-      return (h.realms[ref.id]?.founded ?? Infinity) <= year;
-    case "settlement":
-      return (h.settlements[ref.id]?.founded ?? Infinity) <= year;
-    case "people":
-      return (world.society.peoples[ref.id]?.founded ?? Infinity) <= year;
-    case "language":
-      return (world.society.languages[ref.id]?.born ?? Infinity) <= year;
-    case "war":
-      return (h.wars[ref.id]?.started ?? Infinity) <= year;
-    case "event":
-      return h.events[ref.id] !== undefined;
+    case "realm": {
+      const r = h.realms[ref.id];
+      return r === undefined ? null : [r.founded, r.ended];
+    }
+    case "settlement": {
+      const s = h.settlements[ref.id];
+      return s === undefined ? null : [s.founded, s.abandoned];
+    }
+    case "people": {
+      const p = world.society.peoples[ref.id];
+      return p === undefined ? null : [p.founded, p.ended];
+    }
+    case "language": {
+      const l = world.society.languages[ref.id];
+      return l === undefined ? null : [l.born, -1];
+    }
+    case "war": {
+      const w = h.wars[ref.id];
+      return w === undefined ? null : [w.started, w.ended];
+    }
+    case "character": {
+      const c = h.characters[ref.id];
+      return c === undefined ? null : [c.born, c.died];
+    }
+    case "dynasty": {
+      const d = h.dynasties[ref.id];
+      return d === undefined ? null : [d.founded, d.extinct];
+    }
+    case "religion": {
+      const r = h.religions[ref.id];
+      return r === undefined ? null : [r.founded, r.ended];
+    }
+    case "landmark": {
+      const l = h.landmarks[ref.id];
+      return l === undefined ? null : [l.begun, l.ruined];
+    }
+    case "route": {
+      const r = h.routes[ref.id];
+      return r === undefined ? null : [r.opened, r.closed];
+    }
+    case "epidemic": {
+      const e = h.epidemics[ref.id];
+      return e === undefined ? null : [e.began, e.ended];
+    }
+    case "innovation": {
+      const x = h.innovations[ref.id];
+      return x === undefined || x.year < 0 ? null : [x.year, -1];
+    }
     default:
-      return true;
+      return null;
   }
+}
+
+/** The kinds that have a life span when they have a record. */
+const LIVED: ReadonlySet<EntityKind> = new Set([
+  "realm",
+  "settlement",
+  "people",
+  "language",
+  "war",
+  "character",
+  "dynasty",
+  "religion",
+  "landmark",
+  "route",
+  "epidemic",
+  "innovation",
+]);
+
+/** Whether an entity has been founded, born or begun by `year`: only those can be linked to in a fact. */
+export function existsAt(world: World, ref: EntityRef, year: number): boolean {
+  if (ref.kind === "event") return world.society.history.events[ref.id] !== undefined;
+  const span = spanOf(world, ref);
+  if (span !== null) return span[0] <= year;
+  // A feature, a province or the world always exists; a kind with a life span but no span (no
+  // record, or an innovation that never appeared) never does.
+  return !LIVED.has(ref.kind);
 }
 
 type Life =
@@ -230,60 +325,41 @@ type Life =
 
 /** Where `year` falls in the life of an entity: before it, in it, after it, or it has none. */
 export function lifeOf(world: World, ref: EntityRef, year: number): Life {
-  const h = world.society.history;
-  let from: number;
-  let end: number;
-  switch (ref.kind) {
-    case "realm": {
-      const r = h.realms[ref.id];
-      if (r === undefined) return { phase: "timeless" };
-      [from, end] = [r.founded, r.ended];
-      break;
-    }
-    case "settlement": {
-      const s = h.settlements[ref.id];
-      if (s === undefined) return { phase: "timeless" };
-      [from, end] = [s.founded, s.abandoned];
-      break;
-    }
-    case "people": {
-      const p = world.society.peoples[ref.id];
-      if (p === undefined) return { phase: "timeless" };
-      [from, end] = [p.founded, p.ended];
-      break;
-    }
-    case "language": {
-      const l = world.society.languages[ref.id];
-      if (l === undefined) return { phase: "timeless" };
-      [from, end] = [l.born, -1];
-      break;
-    }
-    case "war": {
-      const w = h.wars[ref.id];
-      if (w === undefined) return { phase: "timeless" };
-      [from, end] = [w.started, w.ended];
-      break;
-    }
-    default:
-      return { phase: "timeless" };
-  }
+  const span = spanOf(world, ref);
+  if (span === null) return { phase: "timeless" };
+  const [from, end] = span;
   if (year < from) return { phase: "unborn", from };
   if (end >= 0 && end <= year) return { phase: "ended", from, at: end };
   return { phase: "alive", from };
 }
 
+/** What a status says before an entity's life, by kind ("Not yet founded — founded in Year N"). */
+const NOT_YET: Partial<Record<EntityKind, (from: number) => string>> = {
+  war: (y) => `Not yet begun — begins in Year ${y}`,
+  character: (y) => `Not yet born — born in Year ${y}`,
+  landmark: (y) => `Not yet begun — begun in Year ${y}`,
+  route: (y) => `Not yet opened — opens in Year ${y}`,
+  epidemic: (y) => `Not yet broken out — breaks out in Year ${y}`,
+  innovation: (y) => `Not yet known — first appears in Year ${y}`,
+};
+
+/** What a status says after an entity's life, by kind ("Ended in Year N"). */
+const NO_LONGER: Partial<Record<EntityKind, (at: number) => string>> = {
+  settlement: (y) => `Abandoned in Year ${y}`,
+  character: (y) => `Died in Year ${y}`,
+  dynasty: (y) => `Died out in Year ${y}`,
+  landmark: (y) => `In ruins since Year ${y}`,
+  route: (y) => `Closed in Year ${y}`,
+};
+
 function statusFact(ref: EntityRef, life: Life): Fact | null {
   if (life.phase === "unborn") {
-    const text =
-      ref.kind === "war"
-        ? `Not yet begun — begins in Year ${life.from}`
-        : `Not yet founded — founded in Year ${life.from}`;
-    return { label: STATUS_LABEL, value: [text] };
+    const say = NOT_YET[ref.kind] ?? ((y: number) => `Not yet founded — founded in Year ${y}`);
+    return { label: STATUS_LABEL, value: [say(life.from)] };
   }
   if (life.phase === "ended") {
-    const text =
-      ref.kind === "settlement" ? `Abandoned in Year ${life.at}` : `Ended in Year ${life.at}`;
-    return { label: STATUS_LABEL, value: [text] };
+    const say = NO_LONGER[ref.kind] ?? ((y: number) => `Ended in Year ${y}`);
+    return { label: STATUS_LABEL, value: [say(life.at)] };
   }
   return null;
 }
@@ -676,8 +752,16 @@ export function keyFacts(
         return eventFacts(world, ref, state.year);
       case "world":
         return worldFacts(world, state);
-      default:
+      case "landmass":
+      case "water":
+      case "lake":
+      case "river":
+      case "range":
         return featureFacts(world, ref, state.year);
+      default:
+        // Characters, houses, faiths, landmarks, routes, epidemics and innovations: their
+        // events tell their story until their own facts are added.
+        return [];
     }
   })();
   const told = facts.map((f) =>
@@ -710,6 +794,20 @@ export function subjectEvents(index: WorldIndex, ref: EntityRef): number[] {
       return row(index.byWar);
     case "language":
       return row(index.byLanguage);
+    case "character":
+      return row(index.byCharacter);
+    case "dynasty":
+      return row(index.byDynasty);
+    case "religion":
+      return row(index.byReligion);
+    case "landmark":
+      return row(index.byLandmark);
+    case "route":
+      return row(index.byRoute);
+    case "epidemic":
+      return row(index.byEpidemic);
+    case "innovation":
+      return row(index.byInnovation);
     case "world":
       return Array.from(index.notable);
     case "event":
@@ -793,6 +891,32 @@ export function placeOf(
       const cells = world.geography.hydrology.rivers.find((r) => r.id === ref.id)?.cells;
       return cells === undefined ? null : at(cells[Math.floor(cells.length / 2)] ?? -1);
     }
+    case "range": {
+      const r = findRanges(world);
+      if (ref.id < 0 || ref.id + 1 >= r.start.length) return null;
+      return middle(r.cells.subarray(r.start[ref.id]!, r.start[ref.id + 1]!));
+    }
+    case "character": {
+      const province = h.characters[ref.id]?.birthProvince ?? -1;
+      return placeOf(world, { kind: "province", id: province }, state);
+    }
+    case "dynasty":
+      return placeOf(world, { kind: "settlement", id: h.dynasties[ref.id]?.seat ?? -1 }, state);
+    case "religion": {
+      const r = h.religions[ref.id];
+      if (r === undefined) return null;
+      const site = r.holySites[0];
+      if (site !== undefined) return placeOf(world, { kind: "settlement", id: site }, state);
+      return placeOf(world, { kind: "people", id: r.people }, state);
+    }
+    case "landmark":
+      return at(h.landmarks[ref.id]?.cell ?? -1);
+    case "route":
+      return placeOf(world, { kind: "settlement", id: h.routes[ref.id]?.from ?? -1 }, state);
+    case "epidemic":
+      return placeOf(world, { kind: "settlement", id: h.epidemics[ref.id]?.origin ?? -1 }, state);
+    case "innovation":
+      return placeOf(world, { kind: "province", id: h.innovations[ref.id]?.province ?? -1 }, state);
     default:
       return null;
   }

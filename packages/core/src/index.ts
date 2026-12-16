@@ -155,6 +155,7 @@ export {
   RIVER_NAME_MIN_CELLS,
   RIVER_NAME_MIN_DISCHARGE,
   featureCounts,
+  findRanges,
   landmassQualifies,
   nameFeaturesOnSettling,
   namedLakeIds,
@@ -162,15 +163,30 @@ export {
   seaIds,
 } from "./history/features.js";
 export type { FeatureCount } from "./history/features.js";
+export type { Ranges } from "./history/features.js";
+export { INNOVATIONS } from "./history/innovations.js";
+export { LANDMARK_KINDS, LANDMARK_STATE, LANDMARK_TITLE } from "./history/landmarks.js";
 export {
   EVENT_LABELS,
   FORM_NOUNS,
+  characterName,
   displayName,
+  epidemicName,
+  faithName,
   glossLine,
+  houseName,
+  innovationName,
+  landmarkName,
+  nameIsShared,
+  placeQualifier,
+  reignsOf,
+  routeName,
+  rulerTitle,
   settlementNameAt,
   governmentAt,
   governmentBefore,
 } from "./text/entity.js";
+export { EPITHET_RULES, epithet, regnalNumber, roman } from "./text/rulers.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { describeCause, describeEvent, describePlain } from "./text/describe.js";
 export { subjectText } from "./text/parts.js";

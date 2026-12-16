@@ -31,6 +31,14 @@ const PAGE_KINDS: readonly EntityKind[] = [
   "water",
   "lake",
   "river",
+  "range",
+  "character",
+  "dynasty",
+  "religion",
+  "landmark",
+  "route",
+  "epidemic",
+  "innovation",
 ];
 
 const WHOLE = /^(0|[1-9]\d{0,8})$/;
@@ -106,6 +114,14 @@ export function pageExists(world: World, ref: EntityRef): boolean {
     water: f.waterBody.length,
     lake: f.lake.length,
     river: f.river.length,
+    range: f.range.length,
+    character: s.history.characters.length,
+    dynasty: s.history.dynasties.length,
+    religion: s.history.religions.length,
+    landmark: s.history.landmarks.length,
+    route: s.history.routes.length,
+    epidemic: s.history.epidemics.length,
+    innovation: s.history.innovations.length,
   };
   return ref.id < count[ref.kind];
 }

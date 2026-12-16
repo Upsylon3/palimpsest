@@ -1,8 +1,13 @@
 import {
   foldName,
+  reignsOf,
+  regnalNumber,
+  settlementNameAt,
+  INNOVATIONS,
   type EntityKind,
   type HistoryEvent,
   type NameKind,
+  type SubjectKind,
   type World,
 } from "@palimpsest/core";
 
@@ -13,8 +18,9 @@ export interface Csr {
 }
 
 /**
- * The kinds of entity a name can belong to, indexed by `WorldIndex.names.kind`. There is no entry
- * for a world, an event or a war: none of them has a name record of its own.
+ * The kinds of entity a name can belong to, indexed by `WorldIndex.names.kind` and
+ * `WorldIndex.others.kind`. There is no entry for a world, an event, a war, a route or an
+ * epidemic: none of them has a name record of its own, and search lists them by kind word.
  */
 export const INDEX_KINDS: readonly EntityKind[] = [
   "people",
@@ -26,31 +32,27 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "water",
   "lake",
   "river",
+  "dynasty",
+  "religion",
+  "landmark",
+  "range",
+  "character",
+  "innovation",
 ];
 
 /**
- * The slot of a given, dynasty, religion, landmark or range name: no entry of `INDEX_KINDS`, so
- * search never lists it on its own (characters, houses, religions, landmarks and ranges get pages
- * later).
+ * The slot of a given name: no entry of `INDEX_KINDS`, since many characters carry one. Search
+ * finds characters through `WorldIndex.others` instead.
  */
 const GIVEN_SLOT = 255;
 
 /**
  * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
- * says "water"; every other word is the same. A given name, which many characters carry, and a
- * dynasty's, religion's, landmark's or range's name have no page yet (`GIVEN_SLOT`). A kind the table lacks is a bug,
- * so it throws.
+ * says "water"; every other word is the same. A given name, which many characters carry, has
+ * none (`GIVEN_SLOT`). A kind the table lacks is a bug, so it throws.
  */
 function slotOf(kind: NameKind | EntityKind): number {
-  if (
-    kind === "given" ||
-    kind === "dynasty" ||
-    kind === "religion" ||
-    kind === "landmark" ||
-    kind === "range"
-  ) {
-    return GIVEN_SLOT;
-  }
+  if (kind === "given") return GIVEN_SLOT;
   const entity: EntityKind = kind === "sea" ? "water" : kind;
   const slot = INDEX_KINDS.indexOf(entity);
   if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);
@@ -70,6 +72,14 @@ export interface WorldIndex {
    * that involve a people speaking language `i`.
    */
   byLanguage: Csr;
+  /** Event ids (ascending) per subject of each kind (`HistoryEvent.subjects`). */
+  byCharacter: Csr;
+  byDynasty: Csr;
+  byReligion: Csr;
+  byLandmark: Csr;
+  byRoute: Csr;
+  byEpidemic: Csr;
+  byInnovation: Csr;
   /** The ids of the notable events, ascending: the world's own page lists them. */
   notable: Int32Array;
   /**
@@ -84,6 +94,18 @@ export interface WorldIndex {
     id: Int32Array;
     /** The year each name was coined (`coinedYear` of the record). */
     coined: Int32Array;
+  };
+  /**
+   * What search finds entities by when they have no name record of their own: every character by
+   * its given name, with the regnal number of its first reign (0 for none); a house named after
+   * its seat by the seat's name when it was founded; an innovation by its phrase without "the".
+   * `kind` indexes `INDEX_KINDS`.
+   */
+  others: {
+    folded: string[];
+    kind: Uint8Array;
+    id: Int32Array;
+    regnal: Int32Array;
   };
 }
 
@@ -117,6 +139,45 @@ function eventsBy(
   return { start, items };
 }
 
+/**
+ * Event ids per subject (`HistoryEvent.subjects`), one `Csr` for each kind with a count in `rows`,
+ * as `eventsBy` builds them, in two passes over the log for all the kinds together.
+ */
+function eventsBySubject(
+  events: readonly HistoryEvent[],
+  rows: Partial<Record<SubjectKind, number>>,
+): Partial<Record<SubjectKind, Csr>> {
+  const tables = new Map<SubjectKind, { start: Int32Array; last: Int32Array }>();
+  for (const [kind, count] of Object.entries(rows) as [SubjectKind, number][]) {
+    tables.set(kind, { start: new Int32Array(count + 1), last: new Int32Array(count).fill(-1) });
+  }
+  const each = (visit: (start: Int32Array, kind: SubjectKind, id: number, e: number) => void) => {
+    for (const e of events) {
+      for (const x of e.subjects) {
+        const t = tables.get(x.kind);
+        if (t === undefined || x.id < 0 || x.id >= t.last.length || t.last[x.id] === e.id) continue;
+        t.last[x.id] = e.id;
+        visit(t.start, x.kind, x.id, e.id);
+      }
+    }
+  };
+  each((start, _, id) => start[id + 1]!++);
+  const fills = new Map<SubjectKind, { items: Int32Array; fill: Int32Array }>();
+  for (const [kind, t] of tables) {
+    const n = t.last.length;
+    for (let i = 0; i < n; i++) t.start[i + 1]! += t.start[i]!;
+    fills.set(kind, { items: new Int32Array(t.start[n]!), fill: t.start.slice(0, n) });
+    t.last.fill(-1);
+  }
+  each((_, kind, id, e) => {
+    const f = fills.get(kind)!;
+    f.items[f.fill[id]!++] = e;
+  });
+  const out: Partial<Record<SubjectKind, Csr>> = {};
+  for (const [kind, t] of tables) out[kind] = { start: t.start, items: fills.get(kind)!.items };
+  return out;
+}
+
 /** Builds the index of a finished world. It reads the world and never changes it. */
 export function buildWorldIndex(world: World): WorldIndex {
   const s = world.society;
@@ -135,6 +196,22 @@ export function buildWorldIndex(world: World): WorldIndex {
       ? e.peoples.map((p) => s.peoples[p]?.languageId ?? -1)
       : [],
   );
+  const subjects = eventsBySubject(h.events, {
+    character: h.characters.length,
+    dynasty: h.dynasties.length,
+    religion: h.religions.length,
+    landmark: h.landmarks.length,
+    route: h.routes.length,
+    epidemic: h.epidemics.length,
+    innovation: INNOVATIONS.length,
+  });
+  const byCharacter = subjects.character!;
+  const byDynasty = subjects.dynasty!;
+  const byReligion = subjects.religion!;
+  const byLandmark = subjects.landmark!;
+  const byRoute = subjects.route!;
+  const byEpidemic = subjects.epidemic!;
+  const byInnovation = subjects.innovation!;
   const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
@@ -160,6 +237,42 @@ export function buildWorldIndex(world: World): WorldIndex {
   s.features.waterBody.forEach((n, w) => claim(n, slotOf("water"), w));
   s.features.lake.forEach((n, l) => claim(n, slotOf("lake"), l));
   s.features.river.forEach((n, r) => claim(n, slotOf("river"), r));
+  s.features.range.forEach((n, r) => claim(n, slotOf("range"), r));
+  h.dynasties.forEach((d) => claim(d.nameId, slotOf("dynasty"), d.id));
+  h.religions.forEach((r) => claim(r.nameId, slotOf("religion"), r.id));
+  h.landmarks.forEach((l) => claim(l.nameId, slotOf("landmark"), l.id));
+
+  const others = {
+    folded: [] as string[],
+    kind: [] as number[],
+    id: [] as number[],
+    regnal: [] as number[],
+  };
+  const other = (text: string | undefined, k: EntityKind, holder: number, regnal = 0): void => {
+    if (text === undefined) return;
+    others.folded.push(foldName(text));
+    others.kind.push(slotOf(k));
+    others.id.push(holder);
+    others.regnal.push(regnal);
+  };
+  for (const c of h.characters) {
+    const first = reignsOf(h, c.id)[0];
+    other(
+      s.names[c.nameId]?.text,
+      "character",
+      c.id,
+      first === undefined ? 0 : regnalNumber(s, first),
+    );
+  }
+  for (const d of h.dynasties) {
+    if (d.nameId >= 0) continue;
+    other(s.names[settlementNameAt(h, d.seat, d.founded)]?.text, "dynasty", d.id);
+  }
+  INNOVATIONS.forEach((x, i) => {
+    if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
+      other(x.phrase.replace(/^the /, ""), "innovation", i);
+    }
+  });
 
   return {
     byRealm,
@@ -168,6 +281,13 @@ export function buildWorldIndex(world: World): WorldIndex {
     byPeople,
     byWar,
     byLanguage,
+    byCharacter,
+    byDynasty,
+    byReligion,
+    byLandmark,
+    byRoute,
+    byEpidemic,
+    byInnovation,
     notable,
     names: {
       text: s.names.map((r) => r.text),
@@ -175,6 +295,12 @@ export function buildWorldIndex(world: World): WorldIndex {
       kind,
       id,
       coined: Int32Array.from(s.names, (r) => r.coinedYear),
+    },
+    others: {
+      folded: others.folded,
+      kind: Uint8Array.from(others.kind),
+      id: Int32Array.from(others.id),
+      regnal: Int32Array.from(others.regnal),
     },
   };
 }

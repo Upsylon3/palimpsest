@@ -4,6 +4,10 @@ import {
   foldName,
   generateWorld,
   governmentAt,
+  nameIsShared,
+  placeQualifier,
+  regnalNumber,
+  reignsOf,
   stateAt,
   type EntityKind,
   type World,
@@ -577,5 +581,71 @@ describe("searchAnnouncement", () => {
     expect(searchAnnouncement(found.length)).toBe("First 12 names shown.");
     const few = search(made, standard, "zzzq", years, SEARCH_LIMIT + 1);
     expect(searchAnnouncement(few.length)).toBe("No name matches.");
+  });
+});
+
+describe("search for the new kinds and the names places share", () => {
+  let standard: World;
+  let made: WorldIndex;
+  let years: number;
+  beforeAll(() => {
+    standard = worlds[3]!;
+    made = buildWorldIndex(standard);
+    years = standard.society.history.years;
+  });
+
+  it("search qualifies a repeated place name", () => {
+    const h = standard.society.history;
+    const names = standard.society.names;
+    // A living settlement whose name another place also bears.
+    const shared = h.settlements.find(
+      (x) =>
+        x.abandoned < 0 &&
+        x.names.length === 1 &&
+        nameIsShared(names, x.nameId) &&
+        placeQualifier(standard, { kind: "settlement", id: x.id }, years) !== null,
+    )!;
+    expect(shared).toBeDefined();
+    const text = names[shared.nameId]!.text;
+    const hit = search(made, standard, text, years, 50).find(
+      (x) => x.ref.kind === "settlement" && x.ref.id === shared.id,
+    )!;
+    expect(hit.text).toMatch(new RegExp(`^${text}, (in|on) \\S`));
+  });
+
+  it("search finds a former name and says so", () => {
+    const h = standard.society.history;
+    const renamed = h.settlements.find((x) => x.names.length > 1 && x.abandoned < 0)!;
+    expect(renamed).toBeDefined();
+    const former = standard.society.names[renamed.names[0]!.nameId]!.text;
+    const now = standard.society.names[renamed.names.at(-1)!.nameId]!.text;
+    const hit = search(made, standard, former, years, 50).find(
+      (x) => x.ref.kind === "settlement" && x.ref.id === renamed.id,
+    )!;
+    expect(hit.text.startsWith(now)).toBe(true);
+    expect(hit.kindLabel).toMatch(new RegExp(`formerly ${former}$`));
+  });
+
+  it('search "Aldric II" finds that ruler first', () => {
+    const h = standard.society.history;
+    // A second ruler of a name whose "II" no other realm's ruler shares.
+    const seconds = h.reigns.filter(
+      (r) => regnalNumber(standard.society, r) === 2 && reignsOf(h, r.ruler)[0] === r,
+    );
+    const nameOf = (r: (typeof seconds)[number]) =>
+      foldName(standard.society.names[h.characters[r.ruler]!.nameId]!.text);
+    const second = seconds.find(
+      (r) => seconds.filter((o) => nameOf(o) === nameOf(r)).length === 1,
+    )!;
+    expect(second).toBeDefined();
+    const given = standard.society.names[h.characters[second.ruler]!.nameId]!.text;
+    const hits = search(made, standard, `${given} II`, years);
+    expect(hits[0]!.ref).toEqual({ kind: "character", id: second.ruler });
+    expect(hits[0]!.text.startsWith(`${given} II`)).toBe(true);
+    // "king" lists the kings reigning at the present.
+    const kings = search(made, standard, "king", years, 50).filter(
+      (x) => x.ref.kind === "character",
+    );
+    for (const k of kings) expect(k.kindLabel).toBe("king");
   });
 });
