@@ -54,8 +54,6 @@ export interface Kin {
   readonly chars: readonly Character[];
   /** The children of `id`, eldest first. */
   children(id: number): readonly number[];
-  /** Whether `id` rules a realm now (and so cannot take another until unions exist). */
-  ruling(id: number): boolean;
   /** The living members of `dynasty`, ascending. */
   members(dynasty: number): readonly number[];
 }
@@ -88,9 +86,10 @@ export function electionScore(c: Character, year: number, draw: number): number 
 }
 
 /**
- * Whether `heir` could succeed `late` under `law` without the fallback: a living member of the
- * dynasty `late` ruled for (`dynasty`), a man under the agnatic and partible laws, an adult
- * under the elective one.
+ * Whether `heir` could succeed `late` under `law` without the fallback: a member of the dynasty
+ * `late` ruled for (`dynasty`), a man under the agnatic and partible laws, an adult under the
+ * elective one; under male-preference also a child of `late` of another house (`childOfLate`:
+ * a queen's son is of his father's house, which then takes the throne).
  */
 export function eligible(
   law: SuccessionLaw,
@@ -98,7 +97,9 @@ export function eligible(
   heirDynasty: number,
   dynasty: number,
   year: number,
+  childOfLate = false,
 ): boolean {
+  if (law === "male-preference" && childOfLate) return true;
   if (dynasty < 0 || heirDynasty !== dynasty) return false;
   switch (law) {
     case "male-preference":
@@ -167,8 +168,9 @@ function primogeniture(
 
 /**
  * Who succeeds `late` under `law`, -1 when the law finds nobody; `draw` gives the election's
- * draws, one per candidate in id order. Only a living member of `late`'s dynasty who rules no
- * other realm can be chosen, and only a man under the agnatic and partible laws:
+ * draws, one per candidate in id order. Only a living member of `late`'s dynasty can be chosen
+ * (or, under male-preference, a child of `late`), and only a man under the agnatic and partible
+ * laws; one who rules another realm already joins the two (a union):
  *   - agnatic seniority: the eldest adult man of the dynasty in the male line, else the eldest
  *     such man;
  *   - agnatic primogeniture and partible: the eldest son's line, depth first, sons only;
@@ -187,7 +189,8 @@ export function heirUnder(
   if (dynasty < 0) return -1;
   const free = (id: number): boolean => {
     const c = chars[id]!;
-    return alive(c) && !kin.ruling(id) && eligible(law, c, c.dynasty, dynasty, year);
+    const child = c.father === late || c.mother === late;
+    return alive(c) && eligible(law, c, c.dynasty, dynasty, year, child);
   };
   switch (law) {
     case "agnatic-seniority": {
@@ -220,10 +223,9 @@ export function heirUnder(
 }
 
 /**
- * When the law finds nobody: the nearest living blood relative of `late` free to rule (by
- * steps through parents and children, then the eldest), members of `late`'s dynasty first (the
- * male line), then anyone else (the female line); never a forebear of `late`. -1 for none
- * within 8 steps.
+ * When the law finds nobody: the nearest living blood relative of `late` (by steps through
+ * parents and children, then the eldest), members of `late`'s dynasty first (the male line),
+ * then anyone else (the female line); never a forebear of `late`. -1 for none within 8 steps.
  */
 export function nearestRelative(kin: Kin, late: number): number {
   const chars = kin.chars;
@@ -254,7 +256,7 @@ export function nearestRelative(kin: Kin, late: number): number {
         next.push(k);
       }
     }
-    const free = next.filter((id) => alive(chars[id]!) && !kin.ruling(id) && !forebears.has(id));
+    const free = next.filter((id) => alive(chars[id]!) && !forebears.has(id));
     const own = eldestOf(
       chars,
       free.filter((id) => dynasty >= 0 && chars[id]!.dynasty === dynasty),
@@ -264,6 +266,69 @@ export function nearestRelative(kin: Kin, late: number): number {
     ring = next;
   }
   return fallback;
+}
+
+/** A partible realm divides only with at least this many provinces per adult son. */
+export const PARTITION_PROVINCES_PER_SON = 4;
+
+/**
+ * The shares of a realm of `provinces` (with the capital in `capital`) for `sons` - 1 younger
+ * sons, in order: each grown by breadth-first search over the province borders (`start`,
+ * `adjacency`: CSR, ascending) from the free province farthest from the capital (most border
+ * steps, one cut off from it first, ties the lower id), through free provinces of the realm, to
+ * `floor(provinces / sons)` provinces, or as many as it reaches. The capital's province is never
+ * in a share; the eldest keeps it and every province left. Empty when the realm has fewer than
+ * `PARTITION_PROVINCES_PER_SON` x `sons` provinces or there is one son.
+ */
+export function partitionShares(
+  start: ArrayLike<number>,
+  adjacency: ArrayLike<number>,
+  provinces: readonly number[],
+  capital: number,
+  sons: number,
+): number[][] {
+  if (sons < 2 || provinces.length < PARTITION_PROVINCES_PER_SON * sons) return [];
+  const inRealm = new Set(provinces);
+  const steps = new Map<number, number>([[capital, 0]]);
+  for (let ring = [capital]; ring.length > 0;) {
+    const next: number[] = [];
+    for (const p of ring) {
+      for (let i = start[p]!; i < start[p + 1]!; i++) {
+        const q = adjacency[i]!;
+        if (inRealm.has(q) && !steps.has(q)) {
+          steps.set(q, steps.get(p)! + 1);
+          next.push(q);
+        }
+      }
+    }
+    ring = next;
+  }
+  const size = Math.floor(provinces.length / sons);
+  const ordered = [...provinces].sort((a, b) => a - b);
+  const taken = new Set<number>([capital]);
+  const shares: number[][] = [];
+  for (let s = 1; s < sons; s++) {
+    let seed = -1;
+    for (const p of ordered) {
+      if (taken.has(p)) continue;
+      if (seed < 0 || (steps.get(p) ?? Infinity) > (steps.get(seed) ?? Infinity)) seed = p;
+    }
+    if (seed < 0) break;
+    const share: number[] = [seed];
+    taken.add(seed);
+    for (let head = 0; head < share.length && share.length < size; head++) {
+      const p = share[head]!;
+      for (let i = start[p]!; i < start[p + 1]! && share.length < size; i++) {
+        const q = adjacency[i]!;
+        if (inRealm.has(q) && !taken.has(q)) {
+          taken.add(q);
+          share.push(q);
+        }
+      }
+    }
+    shares.push(share.sort((a, b) => a - b));
+  }
+  return shares;
 }
 
 /** The weights of the yearly usurpation chance. */
@@ -336,7 +401,6 @@ export function kinOf(ctx: SimContext, fam: Family): Kin {
     chars,
     children: (id) =>
       [...(fam.children[id] ?? [])].sort((a, b) => chars[a]!.born - chars[b]!.born || a - b),
-    ruling: (id) => fam.rules.has(id),
     members: (d) => membersOf(fam, d),
   };
 }

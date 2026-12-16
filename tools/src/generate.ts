@@ -130,6 +130,9 @@ function printStats(world: World): void {
   console.log(
     `dynasties: ${history.dynasties} (${history.dynastiesExtinct} extinct); usurpations: ${(history.usurpationShare * 100).toFixed(1)} % of reigns; laws: ${laws}`,
   );
+  console.log(
+    `marriages: ${history.marriages} (${history.royalMarriages} royal); unions of crowns: ${history.unions}; partitions: ${history.partitions}`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

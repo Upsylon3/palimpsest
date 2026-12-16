@@ -67,6 +67,10 @@ const OVERFED_FACTOR = 1.05;
  *   neither.
  * - `dynasty-extinct-early`: a dynasty marked extinct while one of its members still lived.
  * - `arms-duplicate`: two dynasties with the same arms.
+ * - `marriage-minor`, `marriage-of-dead`: a marriage with a partner under 16, or not alive, in its
+ *   year.
+ * - `bigamy`: a marriage that begins before an earlier one of the same partner has ended.
+ * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -245,6 +249,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkWars(world, add);
   checkCharacters(world, add);
   checkDynasties(world, add);
+  checkMarriages(world, add);
   return out;
 }
 
@@ -544,7 +549,14 @@ function checkDynasties(world: World, add: Add): void {
       chars[heir] === undefined ||
       next === undefined ||
       before === undefined ||
-      !eligible(law, chars[heir], next.dynasty, before.dynasty, e.year)
+      !eligible(
+        law,
+        chars[heir],
+        next.dynasty,
+        before.dynasty,
+        e.year,
+        chars[heir].father === late || chars[heir].mother === late,
+      )
     ) {
       add(
         "succession-ineligible",
@@ -569,6 +581,53 @@ function checkDynasties(world: World, add: Add): void {
     const other = arms.get(key);
     if (other !== undefined) add("arms-duplicate", `dynasties ${other} and ${d.id} bear ${key}`);
     else arms.set(key, d.id);
+  }
+}
+
+/** Each marriage against its partners' lives and other marriages, and the year's unions. */
+function checkMarriages(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const byPartner = new Map<number, typeof h.marriages>();
+  for (const m of h.marriages) {
+    for (const id of [m.husband, m.wife]) {
+      const c = chars[id];
+      if (c === undefined || !aliveAt(c, m.year)) {
+        add("marriage-of-dead", `marriage ${m.id} (year ${m.year}): ${id} is not alive`);
+      } else if (ageAt(c, m.year) < ADULT_AGE) {
+        add("marriage-minor", `marriage ${m.id} (year ${m.year}): ${id} is ${ageAt(c, m.year)}`);
+      }
+      const list = byPartner.get(id);
+      if (list === undefined) byPartner.set(id, [m]);
+      else list.push(m);
+    }
+  }
+  for (const [id, list] of byPartner) {
+    const sorted = [...list].sort((a, b) => a.year - b.year || a.id - b.id);
+    for (let i = 1; i < sorted.length; i++) {
+      const before = sorted[i - 1]!;
+      if (before.ended < 0 || sorted[i]!.year < before.ended) {
+        add(
+          "bigamy",
+          `${id} married again (marriage ${sorted[i]!.id}) before marriage ${before.id} ended`,
+        );
+      }
+    }
+  }
+  const joined = new Map<number, Set<number>>();
+  for (const e of h.events) {
+    if (e.type !== "realm-inherited") continue;
+    const [keep, lost] = [e.realms[0] ?? -1, e.realms[1] ?? -1];
+    const key = (realm: number): number => e.year * 1_000_000 + realm;
+    if (joined.get(key(lost))?.has(keep)) {
+      add(
+        "union-cycle",
+        `event ${e.id}: realm ${keep} inherits ${lost}, which inherited it in ${e.year}`,
+      );
+    }
+    const set = joined.get(key(keep)) ?? new Set<number>();
+    set.add(lost);
+    joined.set(key(keep), set);
   }
 }
 

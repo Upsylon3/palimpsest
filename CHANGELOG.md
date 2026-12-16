@@ -18,6 +18,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 - Rulers: every realm now has a ruler from its founding, and when a ruler dies the eldest child or a sibling follows, or the realm picks a new ruler when there is no heir. A child on the throne is governed by a regent until 16. Rulers have families, given names that run in them, and two traits each. The chronicle records each succession and regency, and wars, peace, changes of government and capital moves are decided by the ruler of the time.
 - Dynasties: rulers belong to houses, named after their seat or with a name of their own, each with a coat of arms. Each realm has a law of succession that fits its people and government (agnatic seniority, primogeniture, male-preference, partible inheritance or election) and changes with it. Ambitious relatives and regents sometimes seize the throne, above all during a regency, under an idle or harsh ruler, in unrest or after a lost war, founding cadet branches. Houses die out with their last member.
+- Royal marriages: the families of rulers marry into other ruling houses, preferring neighbours, and a ruler's daughter sometimes brings a border province as her dowry. An heir who already rules another realm unites the two crowns, and a realm under partible inheritance is divided among the sons of its ruler, each younger son founding a cadet branch in his share.
 
 ## [0.2.2] - 2026-12-15
 

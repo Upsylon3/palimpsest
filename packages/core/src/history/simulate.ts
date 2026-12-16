@@ -207,6 +207,7 @@ export function simulateHistory(
     characters: h.characters,
     reigns: h.reigns,
     dynasties: h.dynasties,
+    marriages: h.marriages,
   };
 }
 
@@ -241,6 +242,7 @@ export function createSociety(
       characters: [],
       reigns: [],
       dynasties: [],
+      marriages: [],
     },
   };
 }

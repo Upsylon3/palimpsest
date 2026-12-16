@@ -6,6 +6,7 @@ import type { MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeLand } from "../land/land";
 import { createCharacterSystem } from "../history/characters";
+import { createMarriageSystem } from "../history/marriage";
 import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
@@ -40,7 +41,7 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, expansion, settlements, splits, realms,
- * characters, unrest, war.
+ * characters, marriage, unrest, war.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -51,6 +52,7 @@ export function createHistorySystems(): HistorySystem[] {
     createSplitsSystem(),
     createRealmsSystem(),
     createCharacterSystem(),
+    createMarriageSystem(),
     createUnrestSystem(),
     createWarSystem(),
   ];

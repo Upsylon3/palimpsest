@@ -211,7 +211,9 @@ function cityStateHolds(
  * Founds a realm over `provinces` (all of one people, `people`) with `capital` as its seat: one
  * notable `realm-founded` event with the given causes and the effects `realm-alive`, `owner`
  * (each province), `capital` and `government` (a city-state when its conditions hold, else a
- * chiefdom), and `ruler` for its founding ruler (`crownFounder`, who is the event's subject). The name is coined in the people's language from the capital's concepts, then the
+ * chiefdom), `law`, and `ruler` for its founding ruler (`crownFounder`, who is the event's
+ * subject). With `opts`, a share of a partible realm: a `realm-partitioned` event that also
+ * names the realm it came `from`, ruled by the younger son `ruler`. The name is coined in the people's language from the capital's concepts, then the
  * people's, from the "realms" stream, and so differs from every other name in the world. The
  * provinces' unrest is reset. Returns the new realm's id.
  */
@@ -222,6 +224,7 @@ export function foundRealm(
   capital: number,
   people: number,
   causes: Cause[],
+  opts: { type?: "realm-founded" | "realm-partitioned"; ruler?: number; from?: number } = {},
 ): number {
   const { state, society, book } = ctx;
   const rng = ctx.rng("realms");
@@ -266,14 +269,14 @@ export function foundRealm(
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
   }
-  const founder = crownFounder(ctx, id, year);
+  const founder = crownFounder(ctx, id, year, opts.ruler ?? -1);
 
   ctx.log.add({
     year,
-    type: "realm-founded",
+    type: opts.type ?? "realm-founded",
     province: seat.province,
     cell: seat.cell,
-    realms: [id],
+    realms: opts.from === undefined ? [id] : [id, opts.from],
     peoples: [people],
     settlements: [capital],
     wars: [],

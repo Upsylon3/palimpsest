@@ -424,6 +424,41 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         h.dynasties[1]!.arms = structuredClone(h.dynasties[0]!.arms);
       },
     ],
+    [
+      "marriage-minor",
+      (w) => {
+        const m = w.society.history.marriages[0]!;
+        w.society.history.characters[m.wife]!.born = m.year - 10;
+      },
+    ],
+    [
+      "marriage-of-dead",
+      (w) => {
+        const m = w.society.history.marriages[0]!;
+        w.society.history.characters[m.wife]!.died = m.year - 1;
+      },
+    ],
+    [
+      "bigamy",
+      (w) => {
+        const marriages = w.society.history.marriages;
+        const m = marriages.find((x) => x.ended < 0 || x.ended > x.year)!;
+        marriages.push({ ...m, id: marriages.length });
+      },
+    ],
+    [
+      "union-cycle",
+      (w) => {
+        const h = w.society.history;
+        const last = h.events.at(-1)!;
+        for (const realms of [
+          [0, 1],
+          [1, 0],
+        ]) {
+          h.events.push({ ...last, id: h.events.length, type: "realm-inherited", realms });
+        }
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

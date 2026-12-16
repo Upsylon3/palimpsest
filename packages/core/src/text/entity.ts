@@ -50,6 +50,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "cadet-branch-founded": "founding of a cadet branch",
   "dynasty-extinct": "end of a house",
   "law-changed": "change of the law of succession",
+  "royal-marriage": "royal marriage",
+  "realm-inherited": "union of crowns",
+  "realm-partitioned": "partition of a realm",
+  "province-transferred": "transfer of a province",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

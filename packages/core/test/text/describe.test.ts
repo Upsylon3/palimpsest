@@ -61,6 +61,10 @@ const EVENT_TYPES: Record<EventType, true> = {
   "cadet-branch-founded": true,
   "dynasty-extinct": true,
   "law-changed": true,
+  "royal-marriage": true,
+  "realm-inherited": true,
+  "realm-partitioned": true,
+  "province-transferred": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -88,6 +92,10 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   law: true,
   ambition: true,
   "last-of-line": true,
+  "royal-marriage": true,
+  dowry: true,
+  inheritance: true,
+  "partible-law": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -499,6 +507,34 @@ function fixture(base: World): {
     province: p2,
     realms: [1],
     effects: [{ kind: "law", realm: 1, law: "elective" }],
+  });
+  add(312, "royal-marriage", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("royal-marriage", { province: p2, realm: 1, people: 1, value: 1 })],
+    subjects: [who(3), who(2), house(1), house(0)],
+  });
+  add(312, "province-transferred", {
+    province: p1,
+    realms: [1, 0],
+    provinces: [p1],
+    causes: [cond("dowry", { province: p1, realm: 0, people: 0, value: 2 })],
+    effects: [{ kind: "owner", province: p1, realm: 1 }],
+    subjects: [who(2), who(3)],
+  });
+  add(314, "realm-inherited", {
+    province: p2,
+    realms: [1, 0],
+    causes: [cond("inheritance", { province: p2, realm: 1, people: 1, value: 3 })],
+    subjects: [who(3), who(0)],
+  });
+  add(316, "realm-partitioned", {
+    province: p1,
+    realms: [0, 1],
+    peoples: [0],
+    settlements: [0],
+    causes: [cond("partible-law", { province: p2, realm: 1, people: 1, value: 2 })],
+    subjects: [who(1)],
   });
   add(330, "dynasty-extinct", {
     province: p2,

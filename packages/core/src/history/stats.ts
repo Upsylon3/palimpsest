@@ -50,6 +50,11 @@ export interface HistoryStats {
   usurpationShare: number;
   /** How many realms that ever stood had each law of succession last. */
   laws: Record<SuccessionLaw, number>;
+  /** Marriages, of them royal ones (two ruling houses), crowns joined, and realms partitioned off. */
+  marriages: number;
+  royalMarriages: number;
+  unions: number;
+  partitions: number;
 }
 
 const noLaws = (): Record<SuccessionLaw, number> => ({
@@ -87,6 +92,10 @@ export function historyStats(world: World): HistoryStats {
       dynastiesExtinct: 0,
       usurpationShare: 0,
       laws: noLaws(),
+      marriages: 0,
+      royalMarriages: 0,
+      unions: 0,
+      partitions: 0,
     };
   }
   let settlements = 0;
@@ -161,5 +170,9 @@ export function historyStats(world: World): HistoryStats {
       laws[r.law]++;
       return laws;
     }, noLaws()),
+    marriages: history.marriages.length,
+    royalMarriages: history.events.filter((e) => e.type === "royal-marriage").length,
+    unions: history.events.filter((e) => e.type === "realm-inherited").length,
+    partitions: history.events.filter((e) => e.type === "realm-partitioned").length,
   };
 }

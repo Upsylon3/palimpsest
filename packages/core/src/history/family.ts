@@ -13,6 +13,8 @@ export interface Family {
   deaths: Map<number, number[]>;
   /** Per character, the spouse (-1 for none; a dead spouse leaves the other free to marry). */
   spouse: number[];
+  /** Per character, their latest marriage, -1 for none. */
+  marriageOf: number[];
   /** Per character, the children, by birth. */
   children: number[][];
   /** Per people, the name ids of its given names. */
@@ -42,6 +44,7 @@ export function familyOf(ctx: SimContext): Family {
   fam = {
     deaths: new Map(),
     spouse: [],
+    marriageOf: [],
     children: [],
     pools: new Map(),
     reignOf: [],
@@ -55,7 +58,16 @@ export function familyOf(ctx: SimContext): Family {
   const history = ctx.society.history;
   for (let i = 0; i < history.characters.length; i++) {
     fam.spouse.push(-1);
+    fam.marriageOf.push(-1);
     fam.children.push([]);
+  }
+  for (const m of history.marriages) {
+    fam.marriageOf[m.husband] = m.id;
+    fam.marriageOf[m.wife] = m.id;
+    if (m.ended < 0) {
+      fam.spouse[m.husband] = m.wife;
+      fam.spouse[m.wife] = m.husband;
+    }
   }
   for (const d of history.dynasties) fam.armsTaken.add(armsKey(d.arms));
   for (const c of history.characters) {
@@ -97,6 +109,38 @@ export function leaveDynasty(fam: Family, id: number, dynasty: number): boolean 
 export function membersOf(fam: Family, dynasty: number): number[] {
   return [...(fam.members.get(dynasty) ?? [])].sort((a, b) => a - b);
 }
+
+/** Room in the family store for a character just added to the records. */
+export function addToFamily(fam: Family, c: Character): void {
+  fam.spouse.push(-1);
+  fam.marriageOf.push(-1);
+  fam.children.push([]);
+  for (const parent of [c.father, c.mother]) if (parent >= 0) fam.children[parent]!.push(c.id);
+}
+
+/** Marries `a` and `b` in `year`, recording the `Marriage`; returns its id. */
+export function marry(ctx: SimContext, fam: Family, a: number, b: number, year: number): number {
+  const chars = ctx.society.history.characters;
+  const marriages = ctx.society.history.marriages;
+  const [husband, wife] = chars[a]!.sex === "male" ? [a, b] : [b, a];
+  const id = marriages.length;
+  marriages.push({ id, husband, wife, year, ended: -1, treaty: -1 });
+  fam.spouse[a] = b;
+  fam.spouse[b] = a;
+  fam.marriageOf[a] = id;
+  fam.marriageOf[b] = id;
+  return id;
+}
+
+/** `id` died in `year`: their open marriage ends. */
+export function widow(ctx: SimContext, fam: Family, id: number, year: number): void {
+  const m = ctx.society.history.marriages[fam.marriageOf[id] ?? -1];
+  if (m !== undefined && m.ended < 0) m.ended = year;
+}
+
+/** Whether `id` has been married and is no longer (the spouse died). */
+export const widowed = (ctx: SimContext, fam: Family, id: number): boolean =>
+  (fam.marriageOf[id] ?? -1) >= 0 && spouseOf(ctx, fam, id) < 0;
 
 /** The living spouse of `id`, -1 for none. */
 export function spouseOf(ctx: SimContext, fam: Family, id: number): number {
@@ -148,4 +192,47 @@ export function seatOf(
   return s === undefined
     ? { province: -1, cell: -1, id: -1 }
     : { province: s.province, cell: s.cell, id: s.id };
+}
+
+/**
+ * The simulated circle, the only characters who marry and have children: each living ruler with
+ * the consort, the children, the grandchildren and the siblings, every ex-ruler with the spouse,
+ * and the founder of each cadet branch that lasts, while alive. Each comes with the province the
+ * household lives in. Everyone else keeps only life dates.
+ */
+export function circleOf(ctx: SimContext, fam: Family): { id: number; home: number }[] {
+  const chars = ctx.society.history.characters;
+  const out: { id: number; home: number }[] = [];
+  const seen = new Set<number>();
+  const add = (id: number, home: number): void => {
+    if (id < 0 || seen.has(id) || !alive(chars[id]!)) return;
+    seen.add(id);
+    out.push({ id, home });
+  };
+  const state = ctx.state;
+  for (let realm = 0; realm < state.realmAlive.length; realm++) {
+    if (state.realmAlive[realm] !== 1) continue;
+    const ruler = state.realmRuler[realm]!;
+    if (ruler < 0) continue;
+    const home = seatOf(ctx, realm).province;
+    add(ruler, home);
+    add(spouseOf(ctx, fam, ruler), home);
+    for (const child of fam.children[ruler]!) {
+      add(child, home);
+      for (const grandchild of fam.children[child]!) add(grandchild, home);
+    }
+    for (const sibling of siblingsOf(ctx, fam, ruler)) add(sibling, home);
+  }
+  fam.exRulers = fam.exRulers.filter((id) => alive(chars[id]!));
+  for (const ex of fam.exRulers) {
+    add(ex, chars[ex]!.birthProvince);
+    add(spouseOf(ctx, fam, ex), chars[ex]!.birthProvince);
+  }
+  for (const d of ctx.society.history.dynasties) {
+    if (d.parent < 0 || d.extinct >= 0) continue;
+    const head = chars[d.founder]!;
+    add(head.id, head.birthProvince);
+    add(spouseOf(ctx, fam, head.id), head.birthProvince);
+  }
+  return out;
 }

@@ -27,7 +27,11 @@ export type EventType =
   | "dynasty-founded"
   | "cadet-branch-founded"
   | "dynasty-extinct"
-  | "law-changed";
+  | "law-changed"
+  | "royal-marriage"
+  | "realm-inherited"
+  | "realm-partitioned"
+  | "province-transferred";
 
 export type ConditionCode =
   | "fertile-land"
@@ -54,7 +58,11 @@ export type ConditionCode =
   | "defeat"
   | "law"
   | "ambition"
-  | "last-of-line";
+  | "last-of-line"
+  | "royal-marriage"
+  | "dowry"
+  | "inheritance"
+  | "partible-law";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -263,6 +271,17 @@ export interface Character {
   roles: CharacterRole[];
 }
 
+/** A marriage, from its year until the first death of the two (`ended`, -1 while both live). */
+export interface Marriage {
+  id: number;
+  husband: number;
+  wife: number;
+  year: number;
+  ended: number;
+  /** The treaty it sealed, -1 for none (treaties come later). */
+  treaty: number;
+}
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -329,6 +348,7 @@ export interface History {
   characters: Character[];
   reigns: Reign[];
   dynasties: Dynasty[];
+  marriages: Marriage[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

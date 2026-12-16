@@ -145,6 +145,10 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(d.id).update(d.nameId).update(d.seat).update(d.founder).update(d.founded);
     h.update(d.parent).update(d.extinct).update(canonical(d.arms));
   }
+  h.update(hi.marriages.length);
+  for (const m of hi.marriages) {
+    h.update(m.id).update(m.husband).update(m.wife).update(m.year).update(m.ended).update(m.treaty);
+  }
 }
 
 /**
@@ -203,7 +207,8 @@ export function geographyDigest(world: World): string {
  *       people, birthProvince, the traits and the roles each joined by spaces;
  *     - reigns: the count, then id, realm, ruler, start, end, how, regent, regencyEnd, dynasty;
  *     - dynasties: the count, then id, nameId, seat, founder, founded, parent, extinct, the
- *       arms as canonical JSON.
+ *       arms as canonical JSON;
+ *     - marriages: the count, then id, husband, wife, year, ended, treaty.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

@@ -34,7 +34,6 @@ function family(rows: [Character["sex"], number, number, number, Trait[]?][]): K
         .filter((c) => c.father === id || c.mother === id)
         .sort((a, b) => a.born - b.born)
         .map((c) => c.id),
-    ruling: () => false,
     members: (d) => chars.filter((c) => c.dynasty === d && c.died < 0).map((c) => c.id),
   };
 }

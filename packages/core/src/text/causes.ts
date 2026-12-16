@@ -35,6 +35,28 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
       : ` had lost a war ${plural(c.value, "year", "years")} before`,
   ],
   ambition: (w, c) => [w.person(c.value, "a pretender"), " was ambitious"],
+  "royal-marriage": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    c.value === 1
+      ? " sought an alliance with a neighbour"
+      : " sought a match among the great houses",
+  ],
+  dowry: (w, c) => [
+    w.person(c.value, "a bride"),
+    ", a daughter of the ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    ", brought it as her dowry",
+  ],
+  inheritance: (w, c) => [
+    w.person(c.value, "the heir"),
+    " already ruled ",
+    w.link("realm", c.realm, "another realm"),
+  ],
+  "partible-law": (w, c) => [
+    "the law of ",
+    w.link("realm", c.realm, "the realm"),
+    " shared a ruler's lands among his sons",
+  ],
   "last-of-line": (w, c) => [
     w.person(c.value, "the last of the line"),
     ", the last of the house, had died",

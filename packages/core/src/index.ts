@@ -130,7 +130,7 @@ export {
   BIRTH,
   FOUNDER,
   GIVEN,
-  MARRIAGE,
+  NEW_SPOUSE_AGE_GAP,
   MAX_AGE,
   MORTALITY,
   REGENT_AGE,
@@ -181,6 +181,7 @@ export { ADULT_AGE, SUCCESSION_LAWS, ageAt, aliveAt } from "./history/types.js";
 export { eligible, electionScore, heirUnder, lawFor } from "./history/dynasties.js";
 export type { Kin } from "./history/dynasties.js";
 export { armsKey, blazon, cadetArms, drawArms } from "./history/heraldry.js";
+export { MARKET, createMarriageSystem } from "./history/marriage.js";
 export type {
   Arms,
   Charge,
@@ -204,6 +205,7 @@ export type {
   HistoryEvent,
   People,
   Realm,
+  Marriage,
   Reign,
   SettlementRole,
   Settlement,
