@@ -1049,6 +1049,90 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => ["In ", w.place(), ", ", w.realm(0), " took up ", innovationWords(w).phrase],
     (w) => [w.realm(0), " learned ", innovationWords(w).phrase, ", in ", w.place()],
   ],
+  // Landmarks. Subjects: the landmark, then for a tomb the ruler it honours or for a palace the
+  // ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the owner (rebuilt).
+  "landmark-begun": [
+    (w) => [w.realm(0), " began ", landmarkName(w), landmarkSite(w), inMemory(w)],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.realm(0),
+      " set to work on ",
+      landmarkName(w),
+      atTown(w),
+      inMemory(w),
+    ],
+  ],
+  "landmark-built": [
+    (w) =>
+      w.e.realms.length > 0
+        ? [w.realm(0), " finished ", landmarkName(w), landmarkSite(w)]
+        : [landmarkName(w), landmarkWas(w, "finished"), landmarkSite(w)],
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            "In ",
+            w.place(),
+            ", the builders of ",
+            w.realm(0),
+            " finished ",
+            landmarkName(w),
+            atTown(w),
+          ]
+        : ["In ", w.place(), ", the builders finished ", landmarkName(w), atTown(w)],
+  ],
+  "landmark-damaged": [
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            landmarkName(w),
+            landmarkSite(w),
+            landmarkWas(w, "damaged"),
+            " when ",
+            w.realm(0),
+            " took the province",
+          ]
+        : [landmarkName(w), landmarkSite(w), landmarkVerb(w, " fell", " fell"), " into disrepair"],
+    (w) =>
+      w.e.realms.length > 0
+        ? [
+            "In ",
+            w.place(),
+            ", ",
+            w.realm(0),
+            " damaged ",
+            landmarkName(w),
+            atTown(w),
+            " in the fighting",
+          ]
+        : [
+            "In ",
+            w.place(),
+            ", ",
+            landmarkName(w),
+            atTown(w),
+            landmarkVerb(w, " fell", " fell"),
+            " into disrepair",
+          ],
+  ],
+  "landmark-rebuilt": [
+    (w) => [w.realm(0), " rebuilt ", landmarkName(w), landmarkSite(w)],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      landmarkName(w),
+      atTown(w),
+      landmarkWas(w, "rebuilt"),
+      " by ",
+      w.realm(0),
+    ],
+  ],
+  "landmark-ruined": [
+    (w) => [landmarkName(w), landmarkSite(w), landmarkVerb(w, " lay", " lay"), " in ruins"],
+    (w) => ["In ", w.place(), ", ", landmarkName(w), atTown(w), landmarkWas(w, "left to ruin")],
+  ],
   // Peoples: the people whose trait moved; the effect: the trait and its new value.
   "culture-shifted": [
     (w) => ["From ", w.place(), " to their farthest lands, ", w.people(0), shiftWords(w)],
@@ -1308,6 +1392,49 @@ function innovationWords(w: Writer): { phrase: string; done: string; act: string
   if (def === undefined) return { phrase: "a new craft", done: "used", act: "use" };
   const [done, act] = INNOVATION_VERBS[def.id] ?? ["used", "use"];
   return { phrase: def.phrase, done, act };
+}
+
+/** The landmark that is the event's first subject, by name. */
+function landmarkName(w: Writer): string {
+  return w.landmark(w.e.subjects[0]?.kind === "landmark" ? w.e.subjects[0].id : undefined);
+}
+
+/** The landmark that is the event's first subject. */
+function landmarkOf(w: Writer) {
+  const s = w.e.subjects[0];
+  return s?.kind === "landmark" ? w.world.society.history.landmarks[s.id] : undefined;
+}
+
+/** " at <town>, in <province>" for a landmark in a settlement, " in <province>" for one in open country. */
+function landmarkSite(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [" at ", w.settlement(0), ", in ", w.place()]
+    : [" in ", w.place()];
+}
+
+/** ", at <town>" for a landmark in a settlement, else nothing (the province is named already). */
+function atTown(w: Writer): Piece[] {
+  return w.e.settlements.length > 0 ? [" at ", w.settlement(0)] : [];
+}
+
+/** The verb for the landmark: `plural` for Standing Stones and Walls, `one` for the rest. */
+function landmarkVerb(w: Writer, one: string, plural: string): string {
+  const kind = landmarkOf(w)?.kind;
+  return kind === "standing-stones" || kind === "walls" ? plural : one;
+}
+
+/** " was <done>" or " were <done>", as the landmark's name agrees. */
+function landmarkWas(w: Writer, done: string): string {
+  return `${landmarkVerb(w, " was", " were")} ${done}`;
+}
+
+/** ", in memory of <ruler>" for a tomb, else nothing. */
+function inMemory(w: Writer): string {
+  const l = w.world.society.history.landmarks[w.e.subjects[0]?.id ?? -1];
+  const ruler = w.e.subjects[1];
+  return l?.kind === "tomb" && ruler?.kind === "character"
+    ? `, in memory of ${w.person(ruler.id)}`
+    : "";
 }
 
 /** What a people became when a trait moved into its band: little, some or much of it. */

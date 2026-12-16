@@ -1029,6 +1029,14 @@ function logRoute(
   });
 }
 
+/** Per run, each realm's income in the last year of wealth (`stepWealth`). */
+const incomes = new WeakMap<object, Float64Array>();
+
+/** Realm `r`'s income in the last year of wealth, 0 before any (or for a realm with none). */
+export function incomeOf(state: object, r: number): number {
+  return incomes.get(state)?.[r] ?? 0;
+}
+
 /**
  * One year of realm wealth: each living realm earns 0.02 per person and 0.1 per unit of the
  * volume of each open route through its provinces (its income), and spends 0.05 per levy when at
@@ -1067,6 +1075,7 @@ function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
     net[r] = income[r]!;
     if (atWar[r] === 1) net[r]! -= WEALTH.perLevyAtWar * LEVY_SHARE * pop[r]!;
   }
+  incomes.set(state, income);
   const pay = (from: number, to: number, share: number): void => {
     if (state.realmAlive[from] !== 1 || state.realmAlive[to] !== 1) return;
     const amount = share * income[from]!;

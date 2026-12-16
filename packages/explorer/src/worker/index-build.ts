@@ -29,19 +29,28 @@ export const INDEX_KINDS: readonly EntityKind[] = [
 ];
 
 /**
- * The slot of a given, dynasty or religion name: no entry of `INDEX_KINDS`, so search never lists
- * it on its own (characters, houses and religions get pages later).
+ * The slot of a given, dynasty, religion, landmark or range name: no entry of `INDEX_KINDS`, so
+ * search never lists it on its own (characters, houses, religions, landmarks and ranges get pages
+ * later).
  */
 const GIVEN_SLOT = 255;
 
 /**
  * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
  * says "water"; every other word is the same. A given name, which many characters carry, and a
- * dynasty's or religion's name have no page yet (`GIVEN_SLOT`). A kind the table lacks is a bug,
+ * dynasty's, religion's, landmark's or range's name have no page yet (`GIVEN_SLOT`). A kind the table lacks is a bug,
  * so it throws.
  */
 function slotOf(kind: NameKind | EntityKind): number {
-  if (kind === "given" || kind === "dynasty" || kind === "religion") return GIVEN_SLOT;
+  if (
+    kind === "given" ||
+    kind === "dynasty" ||
+    kind === "religion" ||
+    kind === "landmark" ||
+    kind === "range"
+  ) {
+    return GIVEN_SLOT;
+  }
   const entity: EntityKind = kind === "sea" ? "water" : kind;
   const slot = INDEX_KINDS.indexOf(entity);
   if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);

@@ -94,6 +94,7 @@ function feedSociety(h: Hasher, so: Society): void {
 
   const f = so.features;
   h.update(f.landmass).update(f.waterBody).update(f.river).update(f.lake).update(f.province);
+  h.update(f.range);
 
   const hi = so.history;
   h.update(hi.years);
@@ -117,6 +118,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmOverlord).update(s.treatyActive);
     h.update(s.provinceReligion).update(s.realmReligion).update(s.epidemicActive);
     h.update(s.peopleCulture).update(s.settlementName).update(s.realmInnovations);
+    h.update(s.landmarkState);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -184,6 +186,12 @@ function feedSociety(h: Hasher, so: Society): void {
   h.update(hi.innovations.length);
   for (const r of hi.innovations)
     h.update(r.innovation).update(r.year).update(r.realm).update(r.province);
+  h.update(hi.landmarks.length);
+  for (const l of hi.landmarks) {
+    h.update(l.id).update(l.kind).update(l.nameId).update(l.province).update(l.cell);
+    h.update(l.settlement).update(l.builder).update(l.builderCharacter).update(l.religion);
+    h.update(l.begun).update(l.built).update(l.ruined);
+  }
 }
 
 /**
@@ -225,7 +233,7 @@ export function geographyDigest(world: World): string {
  *       founded, ended, and the culture's subsistence, seafaring, martial and mercantile;
  *     - names: the count, then per record id, text, gloss, languageId, the number of concepts and
  *       each concept, kind, coinedYear, coinedBy;
- *     - feature names: landmass, waterBody, river, lake, province;
+ *     - feature names: landmass, waterBody, river, lake, province, range;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
  *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
  *       the effects each as canonical JSON, notable (0 or 1), the subjects as canonical JSON,
@@ -234,7 +242,8 @@ export function geographyDigest(world: World): string {
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
  *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
- *       realmReligion, epidemicActive, peopleCulture, settlementName, realmInnovations;
+ *       realmReligion, epidemicActive, peopleCulture, settlementName, realmInnovations,
+ *       landmarkState;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people,
  *       and the count of its names, then the year and nameId of each;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
@@ -253,7 +262,8 @@ export function geographyDigest(world: World): string {
  *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array;
  *     - epidemics: the count, then id, kind, origin, began, ended, deaths, population, and realms,
  *       provinces and infected as Int32 arrays;
- *     - innovations: the count, then innovation, year, realm and province of each.
+ *     - innovations: the count, then innovation, year, realm and province of each;
+ *     - landmarks: the count, then every field in declaration order.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

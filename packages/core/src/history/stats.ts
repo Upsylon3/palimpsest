@@ -1,4 +1,5 @@
 import { INNOVATIONS } from "./innovations";
+import type { LandmarkKind } from "./types";
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
 import {
@@ -97,6 +98,15 @@ export interface HistoryStats {
   renamedSettlements: number;
   /** Per innovation that appeared, its id, the year and how many realms knew it at the present. */
   innovations: { id: string; year: number; knownBy: number }[];
+  /** Landmarks ever begun, and at the present those standing, damaged and in ruins; per kind, how many. */
+  landmarks: number;
+  landmarksStanding: number;
+  landmarksDamaged: number;
+  landmarksRuined: number;
+  landmarksByKind: Partial<Record<LandmarkKind, number>>;
+  /** Mountain ranges, and how many have a name. */
+  ranges: number;
+  rangesNamed: number;
 }
 
 const noGoals = (): Record<WarGoalKind, number> =>
@@ -167,6 +177,13 @@ export function historyStats(world: World): HistoryStats {
       peoplesAssimilated: 0,
       renamedSettlements: 0,
       innovations: [],
+      landmarks: 0,
+      landmarksStanding: 0,
+      landmarksDamaged: 0,
+      landmarksRuined: 0,
+      landmarksByKind: {},
+      ranges: 0,
+      rangesNamed: 0,
     };
   }
   let settlements = 0;
@@ -287,6 +304,16 @@ export function historyStats(world: World): HistoryStats {
           (bits, realm) => last.realmAlive[realm] === 1 && (bits & (1 << r.innovation)) !== 0,
         ).length,
       })),
+    landmarks: history.landmarks.length,
+    landmarksStanding: Array.from(last.landmarkState).filter((s) => s === 2).length,
+    landmarksDamaged: Array.from(last.landmarkState).filter((s) => s === 3).length,
+    landmarksRuined: Array.from(last.landmarkState).filter((s) => s === 4).length,
+    landmarksByKind: history.landmarks.reduce<Partial<Record<LandmarkKind, number>>>((m, l) => {
+      m[l.kind] = (m[l.kind] ?? 0) + 1;
+      return m;
+    }, {}),
+    ranges: world.society.features.range.length,
+    rangesNamed: Array.from(world.society.features.range).filter((n) => n >= 0).length,
   };
 }
 

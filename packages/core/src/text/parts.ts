@@ -1,3 +1,4 @@
+import { LANDMARK_TITLE } from "../history/landmarks";
 import type { SuccessionLaw } from "../history/types";
 import type { World } from "../world/types";
 import { displayName, settlementNameAt } from "./entity";
@@ -101,6 +102,18 @@ export class Linker {
     const e = id === undefined || id < 0 ? undefined : this.world.society.history.epidemics[id];
     if (e === undefined) return fallback;
     return `${e.kind === "great" ? "the great plague" : "the sickness"} of ${e.began}`;
+  }
+
+  /**
+   * A landmark's name as plain text (landmarks get pages later): "the Temple of Ashavel", or
+   * `fallback`.
+   */
+  landmark(id: number | undefined, fallback = "a landmark"): string {
+    const l = id === undefined || id < 0 ? undefined : this.world.society.history.landmarks[id];
+    const name = l === undefined ? undefined : this.world.society.names[l.nameId]?.text;
+    return l === undefined || name === undefined
+      ? fallback
+      : `the ${LANDMARK_TITLE[l.kind]} of ${name}`;
   }
 
   /** A character's given name as plain text (characters get pages later), or `fallback`. */

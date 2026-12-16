@@ -52,7 +52,12 @@ export type EventType =
   | "province-assimilated"
   | "settlement-renamed"
   | "innovation-appeared"
-  | "innovation-adopted";
+  | "innovation-adopted"
+  | "landmark-begun"
+  | "landmark-built"
+  | "landmark-damaged"
+  | "landmark-rebuilt"
+  | "landmark-ruined";
 
 export type ConditionCode =
   | "fertile-land"
@@ -107,7 +112,16 @@ export type ConditionCode =
   | "coast"
   | "wars-fought"
   | "contact"
-  | "suitable-land";
+  | "suitable-land"
+  | "holy-site"
+  | "border-threat"
+  | "prestige"
+  | "river-crossing"
+  | "port-traffic"
+  | "great-reign"
+  | "remote-piety"
+  | "sacked"
+  | "neglect";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -169,7 +183,8 @@ export type Effect =
   /** The name the settlement goes by from now on. */
   | { kind: "settlement-name"; settlement: number; name: number }
   /** The realm knows innovation `innovation` (an index into `INNOVATIONS`) from now on. */
-  | { kind: "innovation"; realm: number; innovation: number };
+  | { kind: "innovation"; realm: number; innovation: number }
+  | { kind: "landmark"; landmark: number; state: LandmarkStateCode };
 
 /** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
 export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;
@@ -594,6 +609,45 @@ export interface Snapshot {
   settlementName: Int32Array;
   /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
   realmInnovations: Uint32Array;
+  /** Per landmark, its state (`LANDMARK_STATE`): 0 none yet, 1 building, 2 standing, 3 damaged, 4 ruined. */
+  landmarkState: Uint8Array;
+}
+
+/** What a landmark is. */
+export type LandmarkKind =
+  | "standing-stones"
+  | "shrine"
+  | "temple"
+  | "monastery"
+  | "hillfort"
+  | "castle"
+  | "palace"
+  | "walls"
+  | "bridge"
+  | "lighthouse"
+  | "tomb";
+
+/** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
+export type LandmarkStateCode = 1 | 2 | 3 | 4;
+
+/** Something a realm built: a temple, a castle, a bridge. Years are -1 when not (yet). */
+export interface Landmark {
+  id: number;
+  kind: LandmarkKind;
+  /** Its name (kind `"landmark"`); the text adds the English kind ("the Temple of Ashavel"). */
+  nameId: number;
+  province: number;
+  cell: number;
+  /** The settlement it stands in, -1 for one in open country (a hillfort, a bridge). */
+  settlement: number;
+  /** The realm that built it and its ruler when the work began. */
+  builder: number;
+  builderCharacter: number;
+  /** The faith it serves (shrines, temples, monasteries, standing stones), else -1. */
+  religion: number;
+  begun: number;
+  built: number;
+  ruined: number;
 }
 
 /** Where and when an innovation first appeared; `year` -1 while it never has. */
@@ -623,6 +677,7 @@ export interface History {
   epidemics: Epidemic[];
   /** One record per innovation, in catalogue order. */
   innovations: InnovationRecord[];
+  landmarks: Landmark[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */
@@ -632,6 +687,8 @@ export interface FeatureNames {
   river: Int32Array;
   lake: Int32Array;
   province: Int32Array;
+  /** Per mountain range (`findRanges`), its name, -1 for none. */
+  range: Int32Array;
 }
 
 export interface Society {

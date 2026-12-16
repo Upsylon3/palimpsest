@@ -27,6 +27,7 @@ export interface YearState {
   peopleCulture: Float32Array;
   settlementName: Int32Array;
   realmInnovations: Uint32Array;
+  landmarkState: Uint8Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -96,6 +97,9 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "innovation":
         state.realmInnovations[e.realm] = state.realmInnovations[e.realm]! | (1 << e.innovation);
         break;
+      case "landmark":
+        state.landmarkState[e.landmark] = e.state;
+        break;
     }
   }
 }
@@ -127,6 +131,7 @@ function copyOf(s: Snapshot, year: number): YearState {
     peopleCulture: s.peopleCulture.slice(),
     settlementName: s.settlementName.slice(),
     realmInnovations: s.realmInnovations.slice(),
+    landmarkState: s.landmarkState.slice(),
   };
 }
 

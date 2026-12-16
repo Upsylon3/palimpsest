@@ -2,6 +2,7 @@ import type { NameBook } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
 import type { World } from "../world/types";
+import { findRanges } from "./features";
 import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
 import { CULTURE_TRAITS, type History, type People, type Snapshot, type Society } from "./types";
@@ -53,6 +54,8 @@ export interface SimState {
   settlementName: number[];
   /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
   realmInnovations: number[];
+  /** Per landmark, its state (`LANDMARK_STATE`). */
+  landmarkState: number[];
 }
 
 export interface SimContext {
@@ -106,6 +109,7 @@ export function createSimState(provinceCount: number): SimState {
     peopleCulture: [],
     settlementName: [],
     realmInnovations: [],
+    landmarkState: [],
   };
 }
 
@@ -163,6 +167,7 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     peopleCulture: Float32Array.from(state.peopleCulture),
     settlementName: Int32Array.from(state.settlementName),
     realmInnovations: Uint32Array.from(state.realmInnovations),
+    landmarkState: Uint8Array.from(state.landmarkState),
   };
 }
 
@@ -176,6 +181,7 @@ function padSnapshot(
     routes: number;
     treaties: number;
     epidemics: number;
+    landmarks: number;
   },
   history: Pick<History, "settlements">,
   peoples: readonly People[],
@@ -220,6 +226,7 @@ function padSnapshot(
     peopleCulture: culture,
     settlementName: names,
     realmInnovations: grow(s.realmInnovations, counts.realms, 0),
+    landmarkState: grow(s.landmarkState, counts.landmarks, 0),
   };
 }
 
@@ -262,6 +269,7 @@ export function simulateHistory(
     routes: h.routes.length,
     treaties: h.treaties.length,
     epidemics: h.epidemics.length,
+    landmarks: h.landmarks.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
@@ -278,6 +286,7 @@ export function simulateHistory(
     ["named settlement", ctx.state.settlementName.length, counts.settlements],
     ["cultured people", ctx.state.peopleCulture.length / CULTURE_TRAITS.length, counts.peoples],
     ["learned realm", ctx.state.realmInnovations.length, counts.realms],
+    ["landmark", ctx.state.landmarkState.length, counts.landmarks],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -301,6 +310,7 @@ export function simulateHistory(
     religions: h.religions,
     epidemics: h.epidemics,
     innovations: h.innovations,
+    landmarks: h.landmarks,
   };
 }
 
@@ -324,6 +334,7 @@ export function createSociety(
       river: unnamed(g.hydrology.rivers.length),
       lake: unnamed(g.hydrology.lakes.length),
       province: unnamed(world.provinces.provinces.length),
+      range: unnamed(findRanges(world).start.length - 1),
     },
     history: {
       years: world.settings.historyYears,
@@ -346,6 +357,7 @@ export function createSociety(
         realm: -1,
         province: -1,
       })),
+      landmarks: [],
     },
   };
 }

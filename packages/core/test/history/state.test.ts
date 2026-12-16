@@ -120,6 +120,7 @@ describe("applyEffects", () => {
       peopleCulture: new Float32Array(0),
       settlementName: new Int32Array(0),
       realmInnovations: new Uint32Array(1),
+      landmarkState: new Uint8Array(0),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },

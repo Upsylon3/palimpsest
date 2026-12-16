@@ -428,7 +428,7 @@ function suits(ctx: SimContext, i: number, p: number, facts: Facts, warred: Set<
 }
 
 /** True when cell `c` touches the sea. */
-function onSea(g: SimContext["world"]["geography"], c: number): boolean {
+export function onSea(g: SimContext["world"]["geography"], c: number): boolean {
   const m = g.mesh;
   for (let k = m.neighborStart[c]!; k < m.neighborStart[c + 1]!; k++) {
     const nb = m.neighborList[k]!;

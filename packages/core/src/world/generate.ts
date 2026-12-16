@@ -19,6 +19,7 @@ import { createPlagueSystem } from "../history/plague";
 import { createReligionSystem } from "../history/religion";
 import { createCultureSystem } from "../history/culture";
 import { createInnovationSystem } from "../history/innovations";
+import { createLandmarkSystem } from "../history/landmarks";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -67,6 +68,7 @@ export function createHistorySystems(): HistorySystem[] {
     createReligionSystem(),
     createCultureSystem(),
     createInnovationSystem(),
+    createLandmarkSystem(),
   ];
 }
 

@@ -155,6 +155,13 @@ function printStats(world: World): void {
   console.log(
     `innovations: ${history.innovations.length} appeared: ${history.innovations.map((i) => `${i.id} ${i.year} (${i.knownBy})`).join(", ")}`,
   );
+  console.log(
+    `landmarks: ${history.landmarks} begun; at the present ${history.landmarksStanding} standing, ${history.landmarksDamaged} damaged, ${history.landmarksRuined} in ruins (${Object.entries(
+      history.landmarksByKind,
+    )
+      .map(([k, n]) => `${k} ${n}`)
+      .join(", ")}); ranges: ${history.rangesNamed} of ${history.ranges} named`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

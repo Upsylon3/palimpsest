@@ -7,6 +7,7 @@ import { lexiconDistance } from "../../src/language/sound-change";
 import { NAME_UNIQUENESS, foldName, maxSyllablesOf } from "../../src/language/names";
 import type { NameKind } from "../../src/language/names";
 import { INNOVATION, eraYear } from "../../src/history/innovations";
+import { LANDMARK_KINDS } from "../../src/history/landmarks";
 import { generateWorld } from "../../src/world/generate";
 import { nameStats } from "./name-stats";
 
@@ -297,7 +298,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
 
 // Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1")(
-  "names, religions, epidemics and innovations on eight standard seeds",
+  "names, religions, epidemics, innovations and landmarks on eight standard seeds",
   () => {
     const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
     const byKind = new Map<NameKind, number[]>();
@@ -314,6 +315,10 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     // the year the heavy plough first appeared.
     const carracks: { known: boolean; year: number }[] = [];
     const ploughs: number[] = [];
+    // Landmarks at the present: how many per seed, how many in ruins, and the seeds with each kind.
+    const landmarks: number[] = [];
+    let ruins = 0;
+    const kindSeeds = new Map<string, number>();
     beforeAll(() => {
       for (const seed of seeds) {
         const world = generateWorld({ seed, size: "standard" });
@@ -343,6 +348,11 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
           ),
           year: h.innovations[INNOVATION.carrack]!.year,
         });
+        landmarks.push(h.landmarks.length);
+        ruins += h.landmarks.filter((l) => last.landmarkState[l.id] === 4).length;
+        for (const k of new Set(h.landmarks.map((l) => l.kind))) {
+          kindSeeds.set(k, (kindSeeds.get(k) ?? 0) + 1);
+        }
         const plough = h.innovations[INNOVATION["heavy-plough"]]!.year;
         if (plough >= 0) ploughs.push(eraYear(plough, h.years));
         const names = world.society.names;
@@ -427,6 +437,17 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     it("has the carrack known on at least 6 of the 8 seeds, never before era 1 300", () => {
       expect(carracks.filter((c) => c.known).length).toBeGreaterThanOrEqual(6);
       for (const c of carracks) if (c.year >= 0) expect(c.year).toBeGreaterThanOrEqual(1300);
+    });
+
+    it("has 30 to 300 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
+      for (const n of landmarks) {
+        expect(n).toBeGreaterThanOrEqual(30);
+        expect(n).toBeLessThanOrEqual(300);
+      }
+      const share = ruins / landmarks.reduce((a, b) => a + b, 0);
+      expect(share).toBeGreaterThanOrEqual(0.1);
+      expect(share).toBeLessThanOrEqual(0.4);
+      for (const k of LANDMARK_KINDS) expect(kindSeeds.get(k) ?? 0, k).toBeGreaterThanOrEqual(4);
     });
 
     it("has the first heavy plough at a median era of 250 to 700", () => {

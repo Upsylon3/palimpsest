@@ -121,7 +121,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
       case "windmill":
         return ["the wind swept the dry, open country of ", place];
       case "mounted-warfare":
-        return ["warlike herders lived in ", place];
+        return ["a warlike people rode the open country of ", place];
       case "gunpowder":
         return ["a city of 10,000 people or more stood in ", place];
       case "stone-castle":
@@ -131,6 +131,49 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
         return ["seafarers kept a port of 5,000 people or more in ", place];
     }
   },
+  // Landmarks. The realm of each is the builder's, or the foe's for a border threat.
+  "holy-site": (w, c) => [
+    w.link("province", c.province, "the province"),
+    " held a holy place of ",
+    w.faith(c.value),
+  ],
+  "border-threat": (w, c) => [
+    w.link("realm", c.realm, "a foe"),
+    c.value > 1
+      ? ` and others had attacked ${plural(c.value, "time", "times")} in the last 30 years`
+      : " had attacked in the last 30 years",
+  ],
+  prestige: (w, c) => [w.link("realm", c.realm, "the realm"), " had a ruler who sought glory"],
+  "river-crossing": (w, c) => [
+    "a trade route crossed the river in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "port-traffic": (w, c) => [
+    "ships crowded the port, one of the busiest of the known world, in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "great-reign": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` had lost a ruler who reigned ${plural(c.value, "year", "years")}`,
+  ],
+  "remote-piety": (w, c) => [
+    "the faithful sought the hills and forests of ",
+    w.link("province", c.province, "the province"),
+  ],
+  sacked: (w, c) => [
+    w.link("realm", c.realm, "an enemy"),
+    " sacked ",
+    w.link("province", c.province, "the province"),
+  ],
+  neglect: (w, c) =>
+    c.realm >= 0
+      ? [
+          w.link("realm", c.realm, "its builders"),
+          c.value > 0
+            ? ` had fallen and no one kept it for ${plural(c.value, "year", "years")}`
+            : " had fallen",
+        ]
+      : [`it had stood in disrepair for ${plural(c.value, "year", "years")}`],
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,
     w.link("realm", c.realm, "the realm"),

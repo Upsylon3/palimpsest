@@ -412,3 +412,20 @@ The carrack is known on 6 of 8 seeds, the least the target allows, and the media
 As the plan words it, mounted warfare needs a herding people, and no founding people herds on any of the eight seeds (cradles are the densest land, so every people farms and its daughters keep that), so it never appeared. Horse country (`horseLand`) is now a herding people's province or one at least half grassland, shrubland or savanna: mounted warfare appears on all eight seeds (palimpsest 1 031), and the battle edge goes to a realm that knows it and rules from such a province.
 
 A province that changes hands passes on everything its owner knew. Learning only the innovations that raise capacity would have kept `province-overfed` satisfied (a province must not lose capacity under its people), but what a fallen realm knew would have been lost with it: on `palimpsest`, gunpowder appeared in 1 303 and no living realm knew it at the present. Of the notable events, innovations add 52 to 56 per seed (each first appearance and its first 3 adopters). Open-sea legs add 432 legs to the 410 provinces of `a` (402 to 2 776 km, median 831), and the routes opened per 250 years on `a` are 50 (years 500 to 749), 126, 231 and 188 (1 250 to 1 499), against a route count at the present (73) within the trade target.
+
+## History: landmarks (C5, R108)
+
+The knobs are in `LANDMARK_RULES` (`packages/core/src/history/landmarks.ts`): a realm begins a work with chance 0.008 a year (the plan's 0.05 built 334 to 781 per seed), a battle damages a standing work with chance 0.3 (0.5 for castles and walls), an unkept work falls into disrepair with chance 0.002 a year, a damaged one is rebuilt with chance 0.05 when its owner cares for it, and one damaged for 100 years is ruined. The plan's targets, over the eight standard seeds (1 500 years), checked by the slow suite: 30 to 300 landmarks on each seed, 10 to 40 % of them in ruins at the present over all seeds, and every kind on at least 4 seeds.
+
+| Seed         | Landmarks | In ruins  | Damaged | Kinds | Ranges named |
+| ------------ | --------- | --------- | ------- | ----- | ------------ |
+| `palimpsest` | 87        | 5 (6 %)   | 11      | 9     | 7 of 7       |
+| `a`          | 246       | 36 (15 %) | 15      | 9     | 4 of 4       |
+| `b`          | 213       | 36 (17 %) | 9       | 11    | 5 of 5       |
+| `x1`         | 198       | 35 (18 %) | 8       | 11    | 5 of 5       |
+| `perf-1`     | 119       | 8 (7 %)   | 5       | 11    | 5 of 5       |
+| `seed-1`     | 270       | 55 (20 %) | 18      | 11    | 3 of 3       |
+| `det-0`      | 100       | 12 (12 %) | 3       | 10    | 4 of 4       |
+| `hello`      | 233       | 37 (16 %) | 9       | 11    | 6 of 6       |
+
+Of the 1 466 landmarks, 224 (15 %) are in ruins at the present. Shrines (475), bridges (317) and walls (163) are the most common; temples (8, on 5 seeds) and monasteries (41, on 6 seeds) the rarest, since only a prophet's or a schism's organised faith has temples and a monastery needs rugged land of its faith. Shrines (104), palaces (37) and tombs (28) make most of the ruins; no castle, walls or lighthouse is in ruins, since any owner mends them. Rebuilding for any owner left almost nothing in ruins, so a faith work is mended only under its religion, a palace or a tomb only by its builders, a hillfort only by a realm without stone castles and a bridge only while trade still crosses. The ruins are fewest where the builders still live (`perf-1`, `palimpsest`).

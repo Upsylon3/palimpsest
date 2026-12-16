@@ -119,6 +119,10 @@ The culture system scans the provinces once a year for changes of people and own
 
 The innovations system checks each province's facts (towns, cities, ports; a settlement's place on the sea is worked out once) only in the years an innovation can still appear, and its spread step only for the realms that lack an innovation of their era. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): innovations 75 ms (4.9 %). Drawing the assimilation chance before its dearer checks took the culture system from 197 ms to 37 ms in the same run. The CLI times the history at 1 816 to 1 846 ms, against 1 733 to 1 888 ms at C3.
 
+## Landmarks (C5)
+
+The landmarks system reads each year's battles from the log (scanned backwards to the year's start) and works out the land it needs (rugged provinces, river provinces, each province's highest cell) once per geography. Measured on standard `palimpsest`: landmarks 33 ms (2.2 %). The CLI times the history at 1 760 to 1 794 ms, against 1 816 to 1 846 ms at C4.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

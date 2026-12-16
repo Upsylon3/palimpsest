@@ -91,6 +91,9 @@ const OVERFED_FACTOR = 1.05;
  * - `innovation-before-era`: an innovation taken up before its era, or a first appearance that
  *   does not match the first event of it.
  * - `innovation-missing-requirement`: a realm taking up an innovation without what it requires.
+ * - `landmark-transition`: a landmark changing state other than building → standing ⇄ damaged →
+ *   ruined, or whose years or final state disagree with its events.
+ * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -260,7 +263,9 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D, E));
+  const L = h.landmarks.length;
+  const shapeOk =
+    snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T, D, E, L));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -283,7 +288,83 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkEpidemics(world, add);
   checkCulture(world, add);
   checkInnovations(world, add);
+  checkLandmarks(world, add);
   return out;
+}
+
+/** The states a landmark may move to from each state (0 none, 1 building, 2 standing, 3 damaged, 4 ruined). */
+const LANDMARK_MOVES: readonly (readonly number[])[] = [[1], [2, 4], [3, 4], [2, 4], []];
+
+/**
+ * `landmark-transition`: a landmark that moves other than none → building → standing ⇄ damaged
+ * → ruined (a work abandoned while building, or one standing in an abandoned town, may go
+ * straight to ruin; a ruin is final), whose `built` or `ruined` year is not that of its event, or
+ * whose final state is not that of the last snapshot. `landmark-before-builder`: a landmark begun
+ * outside its builder realm's life, or by a character who did not rule it that year.
+ */
+function checkLandmarks(world: World, add: Add): void {
+  const h = world.society.history;
+  const state = h.landmarks.map(() => 0);
+  const built = h.landmarks.map(() => -1);
+  const ruined = h.landmarks.map(() => -1);
+  for (const e of h.events) {
+    for (const f of e.effects) {
+      if (f.kind !== "landmark") continue;
+      const from = state[f.landmark];
+      if (from === undefined) {
+        add("landmark-transition", `event ${e.id}: landmark ${f.landmark} does not exist`);
+        continue;
+      }
+      if (!LANDMARK_MOVES[from]!.includes(f.state)) {
+        add(
+          "landmark-transition",
+          `event ${e.id}: landmark ${f.landmark} went from state ${from} to ${f.state}`,
+        );
+      }
+      if (f.state === 2 && from === 1) built[f.landmark] = e.year;
+      if (f.state === 4) ruined[f.landmark] = e.year;
+      state[f.landmark] = f.state;
+    }
+  }
+  const last = h.snapshots.at(-1);
+  h.landmarks.forEach((l, i) => {
+    if (l.built !== built[i] || l.ruined !== ruined[i]) {
+      add(
+        "landmark-transition",
+        `landmark ${i}: built ${l.built} and ruined ${l.ruined}, but its events say ${built[i]} and ${ruined[i]}`,
+      );
+    }
+    if (last !== undefined && last.landmarkState[i] !== state[i]) {
+      add(
+        "landmark-transition",
+        `landmark ${i}: state ${last.landmarkState[i]} at the present, but its events end at ${state[i]}`,
+      );
+    }
+    const realm = h.realms[l.builder];
+    if (
+      realm === undefined ||
+      l.begun < realm.founded ||
+      (realm.ended >= 0 && l.begun > realm.ended)
+    ) {
+      add(
+        "landmark-before-builder",
+        `landmark ${i} was begun in ${l.begun}, outside the life of realm ${l.builder}`,
+      );
+    }
+    const ruled = h.reigns.some(
+      (r) =>
+        r.realm === l.builder &&
+        r.ruler === l.builderCharacter &&
+        r.start <= l.begun &&
+        (r.end < 0 || r.end >= l.begun),
+    );
+    if (!ruled) {
+      add(
+        "landmark-before-builder",
+        `landmark ${i} was begun in ${l.begun} by character ${l.builderCharacter}, who did not rule realm ${l.builder} then`,
+      );
+    }
+  });
 }
 
 /**
@@ -432,6 +513,7 @@ function sized(
   T: number,
   D: number,
   E: number,
+  L: number,
 ): boolean {
   return (
     s.provincePopulation.length === P &&
@@ -457,7 +539,8 @@ function sized(
     s.epidemicActive.length === E &&
     s.peopleCulture.length === 3 * N &&
     s.settlementName.length === S &&
-    s.realmInnovations.length === R
+    s.realmInnovations.length === R &&
+    s.landmarkState.length === L
   );
 }
 
@@ -539,6 +622,7 @@ const DISCRETE = [
   "epidemicActive",
   "settlementName",
   "realmInnovations",
+  "landmarkState",
 ] as const;
 
 /**
@@ -921,7 +1005,8 @@ function checkReligions(world: World, add: Add): void {
   }
   const taken = (f: number, year: number, what: string): void => {
     const r = h.religions[f];
-    if (r === undefined || (r.ended >= 0 && r.ended <= year)) {
+    // Taken up in the year it ends is no fault in itself: the year-end count below catches a holder.
+    if (r === undefined || (r.ended >= 0 && r.ended < year)) {
       add(
         "religion-ended-held",
         `year ${year}: ${what} takes up religion ${f}, which has ended or is unknown`,

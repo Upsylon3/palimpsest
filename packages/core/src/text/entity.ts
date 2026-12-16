@@ -74,6 +74,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "settlement-renamed": "renaming of a settlement",
   "innovation-appeared": "first appearance of an innovation",
   "innovation-adopted": "adoption of an innovation",
+  "landmark-begun": "beginning of a landmark",
+  "landmark-built": "completion of a landmark",
+  "landmark-damaged": "damage to a landmark",
+  "landmark-rebuilt": "rebuilding of a landmark",
+  "landmark-ruined": "ruin of a landmark",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

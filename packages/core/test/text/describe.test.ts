@@ -16,6 +16,7 @@ import type {
   Effect,
   EventType,
   HistoryEvent,
+  Landmark,
   Realm,
   Settlement,
   War,
@@ -86,6 +87,11 @@ const EVENT_TYPES: Record<EventType, true> = {
   "settlement-renamed": true,
   "innovation-appeared": true,
   "innovation-adopted": true,
+  "landmark-begun": true,
+  "landmark-built": true,
+  "landmark-damaged": true,
+  "landmark-rebuilt": true,
+  "landmark-ruined": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -141,6 +147,15 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "wars-fought": true,
   contact: true,
   "suitable-land": true,
+  "holy-site": true,
+  "border-threat": true,
+  prestige: true,
+  "river-crossing": true,
+  "port-traffic": true,
+  "great-reign": true,
+  "remote-piety": true,
+  sacked: true,
+  neglect: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -800,6 +815,55 @@ function fixture(base: World): {
     causes: [cond("contact", { province: p2, realm: 0, value: 0 })],
     effects: [{ kind: "innovation", realm: 1, innovation: 0 }],
   });
+  // A temple at settlement 0: begun, finished, sacked, mended, then left to ruin.
+  const landmarks: Landmark[] = [
+    {
+      id: 0,
+      kind: "temple",
+      nameId: name(10),
+      province: p1,
+      cell: -1,
+      settlement: 0,
+      builder: 0,
+      builderCharacter: 0,
+      religion: 0,
+      begun: 422,
+      built: 423,
+      ruined: 426,
+    },
+  ];
+  const temple = {
+    subjects: [{ kind: "landmark" as const, id: 0 }],
+    province: p1,
+    settlements: [0],
+  };
+  add(422, "landmark-begun", {
+    ...temple,
+    realms: [0],
+    causes: [cond("holy-site", { province: p1, realm: 0, value: 0 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 1 }],
+  });
+  add(423, "landmark-built", {
+    ...temple,
+    realms: [0],
+    effects: [{ kind: "landmark", landmark: 0, state: 2 }],
+  });
+  add(424, "landmark-damaged", {
+    ...temple,
+    realms: [1],
+    causes: [cond("sacked", { province: p1, realm: 1, value: 0 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 3 }],
+  });
+  add(425, "landmark-rebuilt", {
+    ...temple,
+    realms: [0],
+    effects: [{ kind: "landmark", landmark: 0, state: 2 }],
+  });
+  add(426, "landmark-ruined", {
+    ...temple,
+    causes: [cond("neglect", { province: p1, realm: -1, value: 100 })],
+    effects: [{ kind: "landmark", landmark: 0, state: 4 }],
+  });
 
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
@@ -814,6 +878,7 @@ function fixture(base: World): {
     routes,
     epidemics,
     innovations: base.society.history.innovations,
+    landmarks,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }

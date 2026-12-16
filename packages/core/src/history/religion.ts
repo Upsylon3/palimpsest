@@ -210,7 +210,7 @@ export function foundFolkFaith(ctx: SimContext, people: number, province: number
 }
 
 /** The concept a religion's name draws on for each aspect. */
-const ASPECT_CONCEPT: Readonly<Record<Aspect, string>> = {
+export const ASPECT_CONCEPT: Readonly<Record<Aspect, string>> = {
   sky: "sky",
   sun: "sun",
   moon: "moon",
@@ -498,6 +498,8 @@ function convertProvinces(ctx: SimContext, year: number): void {
   for (let p = 0; p < pm.provinces.length; p++) {
     const own = state.provinceReligion[p]!;
     if (own < 0 || state.provincePeople[p]! < 0) continue;
+    // A faith founded this year keeps its first province at least until the next.
+    if (h.religions[own]!.founded === year) continue;
     const owner = state.provinceOwner[p]!;
     if (owner >= 0) {
       const theirs = state.realmReligion[owner]!;
