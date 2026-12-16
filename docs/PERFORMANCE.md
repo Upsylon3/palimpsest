@@ -123,6 +123,20 @@ The innovations system checks each province's facts (towns, cities, ports; a set
 
 The landmarks system reads each year's battles from the log (scanned backwards to the year's start) and works out the land it needs (rugged provinces, river provinces, each province's highest cell) once per geography. Measured on standard `palimpsest`: landmarks 33 ms (2.2 %). The CLI times the history at 1 760 to 1 794 ms, against 1 816 to 1 846 ms at C4.
 
+## The deeper history at every length (C6)
+
+The budgets of Phase C, measured on seed `palimpsest` (`npm run gen -- --time`, one run each; the payload and `stateAt` with a throwaway script in Node 26):
+
+| What                                  | Measured                       | Budget |
+| ------------------------------------- | ------------------------------ | ------ |
+| Standard history (1 500 years)        | 1 834 ms (whole world 2 945)   | 6 s    |
+| Deep history (1 500 years)            | 3 337 ms (whole world 7 390)   | 40 s   |
+| Standard history of 3 000 years       | 6 654 ms (whole world 7 757)   | 15 s   |
+| Deep `done` payload, structured clone | 129.8 MB                       | 160 MB |
+| `stateAt` on standard                 | 0.027 ms on average, 0.13 most | 1 ms   |
+
+The payload is the length of `v8.serialize({ world, scene, index })`, which counts what the transferred buffers leave out (the events, names and other records): 129.8 MB deep, of which 104.1 MB are the transferred buffers and 12.0 MB the society (45.5, 35.7 and 6.8 MB standard). `stateAt` was timed over 2 000 years spread across the history after a warm-up; it replays at most 50 years of effects from the nearest snapshot. Every figure is inside its budget, so nothing was optimised.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

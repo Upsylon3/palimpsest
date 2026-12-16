@@ -1,6 +1,6 @@
 import { wealthFactor } from "./economy";
 import { cultureNow } from "../peoples/culture";
-import { inheritedInnovations, innovationEffects } from "./innovations";
+import { horseLand, inheritedInnovations, innovationEffects } from "./innovations";
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -523,7 +523,9 @@ function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: nu
   const { state, society } = ctx;
   const r = society.history.realms[realm]!;
   const form = state.realmGovernment[realm] as GovernmentForm;
-  const law = lawFor(cultureNow(ctx, r.people), form, vassalsOf(state, realm).length);
+  const capital = state.realmCapital[realm]!;
+  const horse = capital >= 0 && horseLand(ctx, society.history.settlements[capital]!.province);
+  const law = lawFor(cultureNow(ctx, r.people), form, vassalsOf(state, realm).length, horse);
   if (law === r.law) return;
   r.law = law;
   state.realmLaw[realm] = SUCCESSION_LAWS.indexOf(law);

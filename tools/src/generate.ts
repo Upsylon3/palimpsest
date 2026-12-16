@@ -13,6 +13,7 @@ import {
   knownWorldArea,
   describeCause,
   describePlain,
+  subjectText,
   worldDigest,
   type StageId,
   type World,
@@ -31,7 +32,8 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
             (landmasses, seas, lakes, rivers, each as named of qualifying) and settled provinces
   --time    print the time of each stage in milliseconds
   --chronicle [N]  print the first N notable events (default 20) as plain sentences, each with
-            its causes on an indented line
+            its causes on an indented line, and the character who decided it and what it is
+            about on another
   --events  print every event as a plain sentence with its causes
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
@@ -199,6 +201,16 @@ function printEvents(world: World, notableOnly: boolean, limit: number): void {
         .join(""),
     );
     console.log(`    because ${because.join("; ")}`);
+    // Who decided it, and what it is about beyond its places, realms and peoples.
+    const who = [
+      ...(e.actor >= 0
+        ? [`by ${subjectText(world, { kind: "character", id: e.actor }, e.year)}`]
+        : []),
+      ...(e.subjects.length > 0
+        ? [`about ${e.subjects.map((s) => subjectText(world, s, e.year)).join(", ")}`]
+        : []),
+    ];
+    if (who.length > 0) console.log(`    ${who.join("; ")}`);
     printed++;
   }
 }

@@ -1087,13 +1087,13 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.e.realms.length > 0
         ? [
             landmarkName(w),
-            landmarkSite(w),
+            landmarkAside(w),
             landmarkWas(w, "damaged"),
             " when ",
             w.realm(0),
             " took the province",
           ]
-        : [landmarkName(w), landmarkSite(w), landmarkVerb(w, " fell", " fell"), " into disrepair"],
+        : [landmarkName(w), landmarkAside(w), landmarkVerb(w, " fell", " fell"), " into disrepair"],
     (w) =>
       w.e.realms.length > 0
         ? [
@@ -1130,7 +1130,7 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     ],
   ],
   "landmark-ruined": [
-    (w) => [landmarkName(w), landmarkSite(w), landmarkVerb(w, " lay", " lay"), " in ruins"],
+    (w) => [landmarkName(w), landmarkAside(w), landmarkVerb(w, " lay", " lay"), " in ruins"],
     (w) => ["In ", w.place(), ", ", landmarkName(w), atTown(w), landmarkWas(w, "left to ruin")],
   ],
   // Peoples: the people whose trait moved; the effect: the trait and its new value.
@@ -1409,6 +1409,16 @@ function landmarkOf(w: Writer) {
 function landmarkSite(w: Writer): Piece[] {
   return w.e.settlements.length > 0
     ? [" at ", w.settlement(0), ", in ", w.place()]
+    : [" in ", w.place()];
+}
+
+/**
+ * The site between a landmark's name and its verb: ", at <town> in <province>," for one in a
+ * settlement, " in <province>" for one in open country.
+ */
+function landmarkAside(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [", at ", w.settlement(0), " in ", w.place(), ","]
     : [" in ", w.place()];
 }
 

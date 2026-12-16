@@ -8,6 +8,7 @@ import { NAME_UNIQUENESS, foldName, maxSyllablesOf } from "../../src/language/na
 import type { NameKind } from "../../src/language/names";
 import { INNOVATION, eraYear } from "../../src/history/innovations";
 import { LANDMARK_KINDS } from "../../src/history/landmarks";
+import { SUCCESSION_LAWS } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import { nameStats } from "./name-stats";
 
@@ -31,8 +32,10 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
       expect(stats.largestSettlement).toBeGreaterThanOrEqual(30_000);
       expect(stats.largestSettlement).toBeLessThanOrEqual(400_000);
     });
-    it("has at least 80 % of the continents' provinces settled", () => {
-      expect(stats.settledProvinces / stats.cradleProvinces).toBeGreaterThanOrEqual(0.8);
+    // 80 % before epidemics; they set the frontier back, and on palimpsest's large continents
+    // colonists still go out in the last years (R109).
+    it("has at least 75 % of the continents' provinces settled", () => {
+      expect(stats.settledProvinces / stats.cradleProvinces).toBeGreaterThanOrEqual(0.75);
     });
   },
 );
@@ -298,7 +301,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
 
 // Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1")(
-  "names, religions, epidemics, innovations and landmarks on eight standard seeds",
+  "names, religions, epidemics, innovations, landmarks, reigns, laws and arms on eight standard seeds",
   () => {
     const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
     const byKind = new Map<NameKind, number[]>();
@@ -319,6 +322,18 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     const landmarks: number[] = [];
     let ruins = 0;
     const kindSeeds = new Map<string, number>();
+    // Reigns and realms of all eight seeds (a reign or realm still going counts to the present).
+    const reigns: { length: number; minor: boolean; usurped: boolean }[] = [];
+    const realmLives: number[] = [];
+    // Per seed: the largest share of realms under one law, the laws seen, the largest share of
+    // dynasties with one field tincture, and arms that two dynasties share.
+    const topLaw: number[] = [];
+    const lawSeeds = new Map<string, number>();
+    const topField: number[] = [];
+    const sharedArms: number[] = [];
+    // The two leading aspects of every folk faith.
+    const folkPairs = new Map<string, number>();
+    let folk = 0;
     beforeAll(() => {
       for (const seed of seeds) {
         const world = generateWorld({ seed, size: "standard" });
@@ -352,6 +367,34 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
         ruins += h.landmarks.filter((l) => last.landmarkState[l.id] === 4).length;
         for (const k of new Set(h.landmarks.map((l) => l.kind))) {
           kindSeeds.set(k, (kindSeeds.get(k) ?? 0) + 1);
+        }
+        for (const r of h.reigns) {
+          reigns.push({
+            length: (r.end < 0 ? h.years : r.end) - r.start,
+            minor: r.regent >= 0,
+            usurped: r.how === "usurpation",
+          });
+        }
+        for (const r of h.realms) realmLives.push((r.ended < 0 ? h.years : r.ended) - r.founded);
+        const laws = Object.entries(stats.laws);
+        topLaw.push(Math.max(...laws.map(([, n]) => n)) / laws.reduce((a, [, n]) => a + n, 0));
+        for (const [law, n] of laws) if (n > 0) lawSeeds.set(law, (lawSeeds.get(law) ?? 0) + 1);
+        const fields = new Map<string, number>();
+        const arms = new Set<string>();
+        let alike = 0;
+        for (const d of h.dynasties) {
+          fields.set(d.arms.field[0], (fields.get(d.arms.field[0]) ?? 0) + 1);
+          const key = JSON.stringify(d.arms);
+          if (arms.has(key)) alike++;
+          arms.add(key);
+        }
+        topField.push(Math.max(...fields.values()) / h.dynasties.length);
+        sharedArms.push(alike);
+        for (const r of h.religions) {
+          if (r.origin !== "folk") continue;
+          folk++;
+          const pair = r.aspects.slice(0, 2).sort().join("+");
+          folkPairs.set(pair, (folkPairs.get(pair) ?? 0) + 1);
         }
         const plough = h.innovations[INNOVATION["heavy-plough"]]!.year;
         if (plough >= 0) ploughs.push(eraYear(plough, h.years));
@@ -391,8 +434,11 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
         }
       }
     });
-    it("has a mean of 1.8 to 2.8 syllables for each kind", () => {
+    it("has a mean of 1.8 to 2.8 syllables for each kind of 500 names or more", () => {
       for (const [kind, syllables] of byKind) {
+        // As for the floor above (R98, R109): a kind of a hundred names, such as lakes, takes its
+        // head word from the few languages that named one, so its mean rests on a few dozen roots.
+        if (syllables.length < 500) continue;
         const mean = syllables.reduce((a, b) => a + b, 0) / syllables.length;
         expect(mean, kind).toBeGreaterThanOrEqual(1.8);
         expect(mean, kind).toBeLessThanOrEqual(2.8);
@@ -448,6 +494,40 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
       expect(share).toBeGreaterThanOrEqual(0.1);
       expect(share).toBeLessThanOrEqual(0.4);
       for (const k of LANDMARK_KINDS) expect(kindSeeds.get(k) ?? 0, k).toBeGreaterThanOrEqual(4);
+    });
+
+    it("has reigns of a median 12 to 25 years, 3 to 15 % of 40 or more, at most 20 % begun as a minor and 3 to 10 % usurped", () => {
+      const lengths = reigns.map((r) => r.length).sort((a, b) => a - b);
+      const median = lengths[lengths.length >> 1]!;
+      expect(median).toBeGreaterThanOrEqual(12);
+      expect(median).toBeLessThanOrEqual(25);
+      const share = (f: (r: (typeof reigns)[number]) => boolean) =>
+        reigns.filter(f).length / reigns.length;
+      expect(share((r) => r.length >= 40)).toBeGreaterThanOrEqual(0.03);
+      expect(share((r) => r.length >= 40)).toBeLessThanOrEqual(0.15);
+      expect(share((r) => r.minor)).toBeLessThanOrEqual(0.2);
+      expect(share((r) => r.usurped)).toBeGreaterThanOrEqual(0.03);
+      expect(share((r) => r.usurped)).toBeLessThanOrEqual(0.1);
+    });
+
+    it("has a median realm lifespan of 80 years or more", () => {
+      const lives = [...realmLives].sort((a, b) => a - b);
+      expect(lives[lives.length >> 1]).toBeGreaterThanOrEqual(80);
+    });
+
+    it("keeps every law under 60 % of a world's realms and each law on 4 seeds", () => {
+      for (const share of topLaw) expect(share).toBeLessThanOrEqual(0.6);
+      for (const law of SUCCESSION_LAWS)
+        expect(lawSeeds.get(law) ?? 0, law).toBeGreaterThanOrEqual(4);
+    });
+
+    it("keeps every field tincture under 35 % of a world's dynasties, and no two arms alike", () => {
+      for (const share of topField) expect(share).toBeLessThanOrEqual(0.35);
+      for (const n of sharedArms) expect(n).toBe(0);
+    });
+
+    it("leads no more than half the folk faiths with one pair of aspects", () => {
+      for (const n of folkPairs.values()) expect(n).toBeLessThanOrEqual(folk / 2);
     });
 
     it("has the first heavy plough at a median era of 250 to 700", () => {

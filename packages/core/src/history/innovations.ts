@@ -45,7 +45,7 @@ export const INNOVATIONS: readonly InnovationDef[] = [
   {
     id: "three-field",
     name: "Three-field rotation",
-    phrase: "three-field rotation",
+    phrase: "the three-field rotation",
     era: 700,
     requires: ["heavy-plough"],
   },

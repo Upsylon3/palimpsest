@@ -173,6 +173,7 @@ export {
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { describeCause, describeEvent, describePlain } from "./text/describe.js";
+export { subjectText } from "./text/parts.js";
 export { checkHistoryInvariants } from "./history/invariants.js";
 export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";

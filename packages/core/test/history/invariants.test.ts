@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INNOVATION } from "../../src/history/innovations";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { generateWorld } from "../../src/world/generate";
 import type { InvariantViolation, World } from "../../src/world/types";
@@ -29,7 +30,7 @@ describe("checkHistoryInvariants", () => {
   it.each([100, 3000])(
     "passes every invariant on tiny with %i years of history",
     (years) => {
-      for (const seed of ["palimpsest-golden", "inv-1"]) {
+      for (const seed of ["palimpsest", "a", "c"]) {
         const world = generateWorld({ seed, size: "tiny", historyYears: years });
         expect(summary(world), `seed ${seed}, ${years} years`).toBe("");
         expect(world.society.history.snapshots.at(-1)!.year).toBe(years);
@@ -605,6 +606,53 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         // A realm's founding passed off as an assimilation: its province was never held before.
         const e = w.society.history.events.find((x) => x.type === "realm-founded")!;
         e.type = "province-assimilated";
+      },
+    ],
+    [
+      "innovation-before-era",
+      (w) => {
+        // The first realm takes up the heavy plough (era 250) at its founding, before year 250.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded" && x.year < 250)!;
+        e.effects.push({
+          kind: "innovation",
+          realm: e.realms[0]!,
+          innovation: INNOVATION["heavy-plough"],
+        });
+      },
+    ],
+    [
+      "innovation-missing-requirement",
+      (w) => {
+        // The first realm takes up the three-field rotation at its founding, with no plough.
+        const e = w.society.history.events.find((x) => x.type === "realm-founded")!;
+        e.effects.push({
+          kind: "innovation",
+          realm: e.realms[0]!,
+          innovation: INNOVATION["three-field"],
+        });
+      },
+    ],
+    [
+      "landmark-transition",
+      (w) => {
+        // The first landmark goes straight from nothing to standing.
+        for (const e of w.society.history.events) {
+          const f = e.effects.find((x) => x.kind === "landmark");
+          if (f?.kind === "landmark") {
+            f.state = 2;
+            return;
+          }
+        }
+      },
+    ],
+    [
+      "landmark-before-builder",
+      (w) => {
+        // The first landmark is credited to a character who never reigned.
+        const h = w.society.history;
+        h.landmarks[0]!.builderCharacter = h.characters.find(
+          (c) => !h.reigns.some((r) => r.ruler === c.id),
+        )!.id;
       },
     ],
   ])("%s: its corruption is caught", (code, corrupt) => {

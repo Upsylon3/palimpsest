@@ -55,7 +55,13 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     ` from its neighbours and traders, ${c.value} % of whom held the faith`,
   ],
   // The value is the character whose faith it was.
-  "ruler-faith": (w, c) => [w.person(c.value, "the ruler"), " held that faith"],
+  "ruler-faith": (w, c) => [
+    rulerRole(w, c.realm, c.value),
+    w.link("realm", c.realm, "the realm"),
+    ", ",
+    w.person(c.value, "the ruler"),
+    ", held that faith",
+  ],
   "distance-from-holy-site": (w, c) => [
     w.link("realm", c.realm, "the realm"),
     ` lay ${group(c.value)} km from the faith's holy site`,
@@ -93,7 +99,9 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   "wars-fought": (w, c) => [
     "the ",
     w.link("people", c.people, "people"),
-    ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
+    c.value === 0
+      ? " had fought no wars in 50 years"
+      : ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
   ],
   contact: (w, c) =>
     c.value === CONTACT.land
@@ -391,4 +399,35 @@ export function describeCause(
     return link;
   }
   return parts(...CONDITIONS[cause.code](w, cause));
+}
+
+/**
+ * Who `character` was to `realm` in the Linker's year, as the words before the realm's name: "the
+ * ruler of ", "the wife of the ruler of " (or husband), else "the regent of ".
+ */
+function rulerRole(w: Linker, realm: number, character: number): string {
+  const h = w.world.society.history;
+  const year = w.year;
+  const ruler = h.reigns.find(
+    (r) =>
+      r.realm === realm && r.start <= year && (r.end < 0 || r.end >= year) && r.ruler === character,
+  );
+  if (ruler !== undefined) return "the ruler of ";
+  const wed = h.marriages.some(
+    (m) =>
+      (m.husband === character || m.wife === character) &&
+      m.year <= year &&
+      (m.ended < 0 || m.ended >= year) &&
+      h.reigns.some(
+        (r) =>
+          r.realm === realm &&
+          r.start <= year &&
+          (r.end < 0 || r.end >= year) &&
+          r.ruler === (m.husband === character ? m.wife : m.husband),
+      ),
+  );
+  if (!wed) return "the regent of ";
+  return h.characters[character]?.sex === "female"
+    ? "the wife of the ruler of "
+    : "the husband of the ruler of ";
 }

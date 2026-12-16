@@ -1,5 +1,6 @@
+import { INNOVATIONS } from "../history/innovations";
 import { LANDMARK_TITLE } from "../history/landmarks";
-import type { SuccessionLaw } from "../history/types";
+import type { Subject, SuccessionLaw } from "../history/types";
 import type { World } from "../world/types";
 import { displayName, settlementNameAt } from "./entity";
 import type { EntityKind, SentencePart } from "./entity";
@@ -55,6 +56,40 @@ export function joinList(items: readonly SentencePart[][]): SentencePart[] {
 }
 
 /** Makes links to entities, with the names they have in `year`. */
+/**
+ * An event's subject as plain text, named as in `year`: a character's given name, a house, a
+ * faith, an epidemic or a landmark as `Linker` names them, a route by the markets at its ends,
+ * a treaty by its kind and year, an innovation by its phrase ("the heavy plough").
+ */
+export function subjectText(world: World, subject: Subject, year: number): string {
+  const w = new Linker(world, year);
+  const h = world.society.history;
+  switch (subject.kind) {
+    case "character":
+      return w.person(subject.id, "a character");
+    case "dynasty":
+      return w.house(subject.id);
+    case "religion":
+      return w.faith(subject.id);
+    case "epidemic":
+      return w.epidemic(subject.id);
+    case "landmark":
+      return w.landmark(subject.id);
+    case "route": {
+      const r = h.routes[subject.id];
+      if (r === undefined) return "a route";
+      const end = (s: number) => displayName(world, { kind: "settlement", id: s }, year);
+      return `the ${r.mode} route from ${end(r.from)} to ${end(r.to)}`;
+    }
+    case "treaty": {
+      const t = h.treaties[subject.id];
+      return t === undefined ? "a treaty" : `the ${t.kind} of ${t.year}`;
+    }
+    case "innovation":
+      return INNOVATIONS[subject.id]?.phrase ?? "an innovation";
+  }
+}
+
 export class Linker {
   constructor(
     readonly world: World,

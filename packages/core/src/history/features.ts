@@ -194,7 +194,6 @@ function touching(world: SimContext["world"], province: number): Touching {
   return result;
 }
 
-const COLOURS = conceptsOf("adjective", ["colour"]);
 const COLOURS_AND_QUALITIES = conceptsOf("adjective", ["colour", "quality"]);
 const SEA_MODIFIERS = conceptsOf("adjective", ["direction", "quality"]);
 const LAND_MODIFIERS = conceptsOf("adjective", ["quality"]);
@@ -216,7 +215,7 @@ function tuples(head: string, modifiers: readonly Concept[], rng: Prng): string[
  * - its landmass, if the landmass is at least 1 000 km² (a continent or an island): a quality
  *   with "land" (or "island" for an island);
  * - the oceans and seas along its shore: a direction or quality with "sea";
- * - the lakes of at least two cells on its shore: a colour with "lake";
+ * - the lakes of at least two cells on its shore: a colour or quality with "lake";
  * - the rivers through it with 100 m³/s at their end or at least ten cells: a colour or quality
  *   with "river";
  * - the mountain ranges in it (`findRanges`): a colour or quality with "mountain", "peak" or
@@ -253,7 +252,7 @@ export function nameFeaturesOnSettling(
   }
   for (const id of near.lakes) {
     if (names.lake[id]! >= 0) continue;
-    names.lake[id] = coin("lake", tuples("lake", COLOURS, rng));
+    names.lake[id] = coin("lake", tuples("lake", COLOURS_AND_QUALITIES, rng));
   }
   for (const id of near.rivers) {
     if (names.river[id]! >= 0) continue;

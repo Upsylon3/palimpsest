@@ -13,6 +13,8 @@ All notable changes to Palimpsest are documented here. The format follows
 - A place name may repeat far away, as Earth has many Newports: the same name is used by at most three places, each at least 1,000 km from the others. Realms, peoples and languages keep names of their own.
 - Every world differs from the same seed before (generator `0.3.0-dev`).
 - A kind word typed alone in the search ("war", "sea") lists first only the names that start with it, no longer every name that holds it somewhere.
+- A warlike kingdom that rules from open grassland or scrub now divides its lands among a ruler's sons, as herders' kingdoms did, so the partible law is seen on most worlds.
+- Lakes are named with a quality as well as a colour, as rivers are.
 
 ### Added
 
@@ -28,9 +30,11 @@ All notable changes to Palimpsest are documented here. The format follows
 - Innovations: realms invent and pass on fourteen innovations of the pre-modern world, from the heavy plough, the watermill and stone castles to the compass, gunpowder and the carrack, each in its era and where the land suits it, and learn them from their neighbours, trading partners, overlords and the lands they take. Better farming feeds more people, castles and cavalry tilt battles, and better ships and instruments make sea trade cheaper and open routes across the open sea. On histories longer than 1 500 years the eras stretch so that the age of sail still comes near the end.
 - Landmarks: realms raise temples and shrines at holy sites, standing stones in the early eras, monasteries in the hills, castles, hillforts and walls against their foes, palaces for ambitious rulers, bridges where trade crosses a river, lighthouses at the busiest ports and tombs for great rulers, each named in the builder's language. War damages them, castles and walls most of all; a realm that cares for a work rebuilds it, and one that no one keeps falls into disrepair and then into ruin.
 - Mountain ranges are named, by the first people to settle beside them or, for a range nobody reached, by the nearest of the first peoples.
+- `npm run gen -- --chronicle` shows who decided each event and what it was about.
 
 ### Fixed
 
+- The chronicle says who a convert's faith came from (the ruler, the ruler's wife or husband, or the regent), and a people that fought no wars says so.
 - A long, narrow realm is named on the map again: its name tries the realm's wider parts when there is no room at its middle, and may run a little past the realm's width.
 
 ## [0.2.2] - 2026-12-15
