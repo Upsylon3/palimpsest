@@ -8,8 +8,8 @@ import { createContext, useContext } from "react";
  */
 export interface Reader {
   open(ref: EntityRef): void;
-  /** The pointer entered the link, or it took the focus. */
-  hover(ref: EntityRef): void;
+  /** The pointer entered the link, or it took the focus; `anchor` is the link, for the card. */
+  hover(ref: EntityRef, anchor?: Element): void;
   /** The pointer left the link, or it lost the focus: clears the highlight only if `ref` is lit. */
   unhover(ref: EntityRef): void;
   goToYear(year: number): void;

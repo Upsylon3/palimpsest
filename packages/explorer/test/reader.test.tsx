@@ -34,7 +34,7 @@ test("a link reports hover, leave, focus and blur", () => {
   );
   const link = screen.getByRole("link", { name: "Bomemä" });
   fireEvent.pointerEnter(link);
-  expect(reader.hover).toHaveBeenLastCalledWith(A);
+  expect(reader.hover).toHaveBeenLastCalledWith(A, link);
   fireEvent.pointerLeave(link);
   expect(reader.unhover).toHaveBeenLastCalledWith(A);
   fireEvent.focus(link);

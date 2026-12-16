@@ -44,7 +44,9 @@ import {
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
 import { PagePanel } from "./PagePanel.js";
-import { nextHighlight, ReaderContext, type Reader } from "./reader.js";
+import { CardReader } from "./HoverCard.js";
+import { cardText } from "./pages/card.js";
+import { nextHighlight, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
 import {
@@ -321,6 +323,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
     },
     [world, overlay, yearStates, highlighted, year, inset],
   );
+  const cardFor = useCallback(
+    (ref: EntityRef) => cardText(world, index, state, ref),
+    [world, index, state],
+  );
   const closePage = useCallback(() => {
     const camera = cameraNow.current;
     const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
@@ -584,7 +590,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement, hover.landmark)];
 
   return (
-    <ReaderContext.Provider value={reader}>
+    <CardReader base={reader} text={cardFor}>
       <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
         <MapView
           world={size}
@@ -680,6 +686,6 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           onClose={closePage}
         />
       </main>
-    </ReaderContext.Provider>
+    </CardReader>
   );
 }

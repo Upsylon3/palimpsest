@@ -15,9 +15,9 @@ export function linkHandlers(reader: Reader, ref: EntityRef) {
       e.preventDefault();
       reader.open(ref);
     },
-    onPointerEnter: () => reader.hover(ref),
+    onPointerEnter: (e: { currentTarget: Element }) => reader.hover(ref, e.currentTarget),
     onPointerLeave: () => reader.unhover(ref),
-    onFocus: () => reader.hover(ref),
+    onFocus: (e: { currentTarget: Element }) => reader.hover(ref, e.currentTarget),
     onBlur: () => reader.unhover(ref),
   };
 }
