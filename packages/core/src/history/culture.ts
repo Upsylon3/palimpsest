@@ -2,6 +2,7 @@ import { coinName, withdrawName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { provinceGraph, type ProvinceGraph } from "../peoples/peoples";
+import { effectiveCapacity } from "./demography";
 import { SPLIT_KM, travelCost } from "./splits";
 import { ROUTE_MIN, TRADE_INTERVAL } from "./trade";
 import {
@@ -243,7 +244,8 @@ function reachOf(ctx: SimContext, w: Work, people: number): Float64Array {
  * to have lived there, 50 years; the realm's people to hold most of the realm's provinces (and
  * live on); and the province to share a land border with a province of that people and lie within
  * `SPLIT_KM` of its origin, so a people never takes in a province that would split away from it
- * again (`splits.ts`, cut off or far). A people left with no
+ * again (`splits.ts`, cut off or far); and the land must feed that people at least as well as its
+ * own (`effectiveCapacity`). A people left with no
  * province ends, in that event, which is then notable.
  */
 function assimilate(ctx: SimContext, w: Work, rng: Prng, year: number): void {
@@ -271,6 +273,8 @@ function assimilate(ctx: SimContext, w: Work, rng: Prng, year: number): void {
     const years = year - Math.max(w.ownerSince[p]!, w.peopleSince[p]!);
     if (years < CULTURE.heldYears || 2 * own[owner]! <= held[owner]!) continue;
     if (!bordersPeople(ctx, p, to)) continue;
+    // The land must feed the new people at least as well, so a province is never overfed by it.
+    if (effectiveCapacity(p, to, ctx) < effectiveCapacity(p, from, ctx)) continue;
     if (!(reachOf(ctx, w, to)[p]! <= SPLIT_KM[ctx.world.settings.size])) continue;
     const faith = state.provinceReligion[p] === state.realmReligion[owner] ? 2 : 1;
     if (!rng.chance(CULTURE.assimilation * faith)) continue;
