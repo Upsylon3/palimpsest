@@ -549,11 +549,14 @@ function nameCandidates(
   for (let i = 0; i < others.folded.length; i++) {
     const kind = INDEX_KINDS[others.kind[i]!];
     if (kind === undefined) continue;
-    let at: number;
-    if (regnal !== null) {
-      if (kind !== "character" || others.regnal[i] !== regnal.number) continue;
-      at = others.folded[i] === regnal.name ? 0 : -1;
-    } else at = others.folded[i]!.indexOf(q);
+    // "Aldric ii" is a ruler's name and number; any other entry still matches the plain text, so a
+    // name whose last word happens to be made of the letters i, v, x, l and c is found too.
+    const numbered =
+      regnal !== null &&
+      kind === "character" &&
+      others.regnal[i] === regnal.number &&
+      others.folded[i] === regnal.name;
+    const at = numbered ? 0 : others.folded[i]!.indexOf(q);
     if (at < 0) continue;
     const ref: EntityRef = { kind, id: others.id[i]! };
     // Ranked by the text matched; the full name is built for the hits shown only.

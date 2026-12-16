@@ -111,11 +111,16 @@ function conquestsOf(history: History): { took: Map<number, number>; lost: Map<n
     if (list === undefined) byRealm.set(r.realm, [r]);
     else list.push(r);
   }
+  // In a year one reign ends and the next begins, the one that began latest is in force.
   const rulerOf = (realm: number, year: number): number => {
+    let ruler = -1;
+    let since = -Infinity;
     for (const r of byRealm.get(realm) ?? []) {
-      if (r.start <= year && (r.end < 0 || r.end >= year)) return r.ruler;
+      if (r.start <= year && (r.end < 0 || r.end >= year) && r.start >= since) {
+        [ruler, since] = [r.ruler, r.start];
+      }
     }
-    return -1;
+    return ruler;
   };
   const add = (map: Map<number, number>, ruler: number): void => {
     if (ruler >= 0) map.set(ruler, (map.get(ruler) ?? 0) + 1);

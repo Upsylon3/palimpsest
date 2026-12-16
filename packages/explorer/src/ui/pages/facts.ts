@@ -519,7 +519,13 @@ function landmarkState(world: World, id: number, s: YearState): string {
   }
 }
 
-function landmarkFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearState): Fact[] {
+function landmarkFacts(
+  world: World,
+  index: WorldIndex,
+  ref: EntityRef,
+  s: YearState,
+  life: Life,
+): Fact[] {
   const h = world.society.history;
   const l = h.landmarks[ref.id]!;
   const year = s.year;
@@ -545,7 +551,9 @@ function landmarkFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearS
   ];
   if (l.religion >= 0)
     out.push({ label: "Faith", value: [link(world, "religion", l.religion, year)] });
-  out.push({ label: "State", value: [landmarkState(world, ref.id, s)] });
+  // After its ruin the other facts are those of its last year standing, but it is in ruins.
+  const state = life.phase === "ended" ? "In ruins" : landmarkState(world, ref.id, s);
+  out.push({ label: "State", value: [state] });
   const begun = eventsOfType(world, index, ref, "landmark-begun", year)[0];
   for (const cause of begun?.causes ?? []) {
     out.push({ label: "Why", value: describeCause(world, cause, begun!.year, begun!.id) });
@@ -782,8 +790,10 @@ export function realmBare(world: World, id: number): SentencePart {
 }
 
 /** "Year 1204 to 1261", or "since Year 1204" for what still holds in `year`. */
-function yearsText(from: number, end: number, year: number): string {
-  return end < 0 || end > year ? `since Year ${from}` : `Year ${from} to ${end}`;
+/** A span as seen from `year`: "since Year X" while it lasts, "from Year X" ahead, else "Year X to Y". */
+export function yearsText(from: number, end: number, year: number): string {
+  if (from <= year && (end < 0 || end > year)) return `since Year ${from}`;
+  return end < 0 ? `from Year ${from}` : `Year ${from} to ${end}`;
 }
 
 /** "King of Grogrima (Year 1204 to 1261)", titled as the realm stood in `year` or at the end. */
@@ -1412,7 +1422,7 @@ export function keyFacts(
       case "religion":
         return religionFacts(world, ref, s);
       case "landmark":
-        return landmarkFacts(world, index, ref, s);
+        return landmarkFacts(world, index, ref, s, life);
       case "epidemic":
         return epidemicFacts(world, index, ref, s, life);
       case "innovation":
