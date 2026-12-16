@@ -85,6 +85,11 @@ When generation finishes, the world introduces itself with a short tour of the *
 - **A page panel** beside the map shows the encyclopedia page of whatever is selected.
 - **A timeline slider** sets the year being viewed. The map and the pages reflect that year (borders, settlements that existed then, who ruled). The present is the default.
 - **Search** finds anything by name. **Back/forward** history and breadcrumbs keep the explorer oriented. Hovering over anything shows a short tooltip.
+- **Reading the world** (milestone 4, phase A, designed in `2026-12-16-palimpsest-m4a-reading-the-world.md`):
+  - Hovering a name in text lights it up on the map, and a short card says who or what it is.
+  - Every year in text is a link, and the timeline takes a typed year.
+  - The map can be coloured by faith, peoples, wealth, population or trade as well as by realm.
+  - The world page summarises the viewed year and ranks the realms, and pages chart their subject over time.
 
 ### 5.5 Pages
 
@@ -247,7 +252,7 @@ Each milestone ends in something explorable.
 1. **Foundations and geography:** repo, CI, `core` skeleton, deterministic random and math, terrain, climate, rivers, biomes; atlas-style rendering with pan and zoom.
 2. **A thin slice of history, end to end:** peoples, languages and names, settlements, a first version of realms and wars, the event log and timeline, basic pages. This proves the architecture early.
 3. **Deepening history:** dynasties and characters, diplomacy, economy and trade, demography and plague, religion, culture drift, innovations, landmarks.
-4. **Narrative layer:** text grammar, "why?" links, story detectors, the baseline, the guided tour, the sameness check.
+4. **Narrative layer:** first, reading the world (hover-to-highlight, year links and a typed year, map views, summaries and charts; released on its own as v0.3.1); then the text grammar, "why?" links, story detectors, the baseline, the guided tour and the sameness check.
 5. **Settlements up close:** on-demand town plans and local detail.
 6. **Polish:** generation as a show, the political view, settings, performance for deep worlds, saved worlds.
 
