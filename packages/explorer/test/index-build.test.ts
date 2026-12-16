@@ -137,10 +137,11 @@ describe("buildWorldIndex names", () => {
     }
   });
 
-  it("gives every name a kind that is in the table, but a given name, which names no entity", () => {
+  it("gives every name a kind that is in the table, but a given or dynasty name, which names no entity", () => {
     index.names.kind.forEach((k, i) => {
-      const given = world.society.names[i]!.kind === "given";
-      expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(given);
+      const kind = world.society.names[i]!.kind;
+      const none = kind === "given" || kind === "dynasty";
+      expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(none);
     });
   });
 

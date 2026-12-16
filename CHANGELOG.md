@@ -23,6 +23,10 @@ All notable changes to Palimpsest are documented here. The format follows
 - Diplomacy: realms stand towards each other as their borders, claims, trade, marriages, old wars and rulers make them, and the chronicle says why. Friends with a common rival make alliances, and allies come to each other's defence. A small realm under threat swears fealty to a strong protector, a beaten one may become a vassal instead of losing land, and a ruler's younger sons may hold their shares as vassals. Vassals pay dues, fight beside their overlord and sometimes rise for their independence; an overlord with enough vassals rules an empire. A lost war can end in tribute for 20 years, a peace can be sealed with a marriage, and a realm with an empty treasury can sell a border province to a willing neighbour.
 - Wars are personal: an ambitious or brave ruler declares more often, a content or cautious one less, and the chronicle cites the trait. Each side has a commander, the ruler or a general named for the war, and a general who survives three battles may seize the throne. Wars are fought for a claim on the nearest provinces (never more than three), for conquest, for a throne the attacker's ruler can claim by blood, for independence, or to take back a realm that broke away.
 
+### Fixed
+
+- A long, narrow realm is named on the map again: its name tries the realm's wider parts when there is no room at its middle, and may run a little past the realm's width.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added
