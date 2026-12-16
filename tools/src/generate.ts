@@ -123,6 +123,13 @@ function printStats(world: World): void {
   console.log(
     `characters: ${history.characters} ever, ${history.charactersAlive} living at the present; reigns: ${history.reigns}, median ${history.medianReign} years`,
   );
+  const laws = Object.entries(history.laws)
+    .filter(([, n]) => n > 0)
+    .map(([law, n]) => `${law} ${n}`)
+    .join(", ");
+  console.log(
+    `dynasties: ${history.dynasties} (${history.dynastiesExtinct} extinct); usurpations: ${(history.usurpationShare * 100).toFixed(1)} % of reigns; laws: ${laws}`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

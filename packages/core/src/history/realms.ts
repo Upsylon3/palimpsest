@@ -1,8 +1,11 @@
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
-import { actorOf, crownFounder, endReign } from "./characters";
-import type { Cause, GovernmentForm, Realm } from "./types";
+import { actorOf, crownFounder, endReign, houseOfFounder } from "./characters";
+import { lawFor } from "./dynasties";
+import { GOVERNMENT, SUCCESSION_LAWS, type Cause, type GovernmentForm, type Realm } from "./types";
+
+export { GOVERNMENT } from "./types";
 
 /** A settled, unowned province founds a realm only from this many people (and a town as its largest settlement). */
 export const REALM_MIN_POPULATION = 40_000;
@@ -12,9 +15,6 @@ export const REALM_FOUNDING_CHANCE = 0.01;
 export const JOIN_CHANCE = 0.03;
 /** The levy: the share of the population of its provinces a realm can raise. */
 export const LEVY_SHARE = 0.02;
-
-/** The government forms by name (the numbers of `GovernmentForm`). */
-export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 } as const;
 
 /** The thresholds of the government forms. */
 export const GOVERNMENT_RULES = {
@@ -246,6 +246,7 @@ export function foundRealm(
   const form = cityStateHolds(ctx, capital, provinces.length, people)
     ? GOVERNMENT.cityState
     : GOVERNMENT.chiefdom;
+  const law = lawFor(ruling.culture, form, 0);
   society.history.realms.push({
     id,
     nameId: name.id,
@@ -253,12 +254,14 @@ export function foundRealm(
     ended: -1,
     people,
     foundingEvent: eventId,
+    law,
   });
   state.realmAlive.push(1);
   state.realmCapital.push(capital);
   state.realmGovernment.push(form);
   state.realmRuler.push(-1);
   state.realmRegent.push(-1);
+  state.realmLaw.push(SUCCESSION_LAWS.indexOf(law));
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
@@ -281,11 +284,13 @@ export function foundRealm(
       ...provinces.map((province) => ({ kind: "owner" as const, province, realm: id })),
       { kind: "capital", realm: id, settlement: capital },
       { kind: "government", realm: id, form },
+      { kind: "law", realm: id, law },
       ...founder.effects,
     ],
     notable: true,
     subjects: founder.subjects,
   });
+  houseOfFounder(ctx, id, year);
   return id;
 }
 
@@ -459,6 +464,38 @@ export function reviewGovernment(
     causes: [cause],
     effects: [{ kind: "government", realm, form: after }],
     notable: true,
+    actor: actorOf(state, realm),
+  });
+  reviewLaw(ctx, realm, year, ctx.log.events.length - 1);
+}
+
+/**
+ * The law of `realm` after its government changed (`changeEvent`): `lawFor` its people's culture
+ * and new form; a different law is a `law-changed` event caused by the change, with a `law`
+ * effect.
+ */
+function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: number): void {
+  const { state, society } = ctx;
+  const r = society.history.realms[realm]!;
+  const form = state.realmGovernment[realm] as GovernmentForm;
+  const law = lawFor(society.peoples[r.people]!.culture, form, 0);
+  if (law === r.law) return;
+  r.law = law;
+  state.realmLaw[realm] = SUCCESSION_LAWS.indexOf(law);
+  const seat = society.history.settlements[state.realmCapital[realm]!];
+  ctx.log.add({
+    year,
+    type: "law-changed",
+    province: seat?.province ?? -1,
+    cell: seat?.cell ?? -1,
+    realms: [realm],
+    peoples: [],
+    settlements: [],
+    wars: [],
+    provinces: [],
+    causes: [{ kind: "event", event: changeEvent }],
+    effects: [{ kind: "law", realm, law }],
+    notable: false,
     actor: actorOf(state, realm),
   });
 }

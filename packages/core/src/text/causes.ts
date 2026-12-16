@@ -1,7 +1,8 @@
-import type { Cause, ConditionCode } from "../history/types";
+import { TRAITS } from "../history/traits";
+import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { Linker, group, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, group, parts, plural } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
@@ -13,7 +14,31 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ", had died",
   ],
-  "no-heir": (w, c) => [w.person(c.value), " left no living child or sibling to follow"],
+  "no-heir": (w, c) => [w.person(c.value), " left no heir the law could name"],
+  law: (w, c) => [
+    "the law of ",
+    w.link("realm", c.realm, "the realm"),
+    " was ",
+    LAW_WORDS[SUCCESSION_LAWS[c.value] ?? "agnatic-primogeniture"],
+  ],
+  "ruler-trait": (w, c) => [
+    "the ruler of ",
+    w.link("realm", c.realm, "the realm"),
+    " was ",
+    TRAITS[c.value] ?? "disliked",
+  ],
+  unrest: (w, c) => ["the provinces of ", w.link("realm", c.realm, "the realm"), " were restless"],
+  defeat: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    c.value < 1
+      ? " had lost a war that year"
+      : ` had lost a war ${plural(c.value, "year", "years")} before`,
+  ],
+  ambition: (w, c) => [w.person(c.value, "a pretender"), " was ambitious"],
+  "last-of-line": (w, c) => [
+    w.person(c.value, "the last of the line"),
+    ", the last of the house, had died",
+  ],
   "minor-ruler": (w, c) => [
     "the new ruler of ",
     w.link("realm", c.realm, "the realm"),

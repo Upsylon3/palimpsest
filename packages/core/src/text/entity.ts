@@ -45,6 +45,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "realm-fell": "fall of a realm",
   succession: "succession",
   regency: "regency",
+  usurpation: "usurpation",
+  "dynasty-founded": "founding of a house",
+  "cadet-branch-founded": "founding of a cadet branch",
+  "dynasty-extinct": "end of a house",
+  "law-changed": "change of the law of succession",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

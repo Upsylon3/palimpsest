@@ -11,6 +11,7 @@ import type {
   Cause,
   Character,
   ConditionCode,
+  Dynasty,
   Effect,
   EventType,
   HistoryEvent,
@@ -55,6 +56,11 @@ const EVENT_TYPES: Record<EventType, true> = {
   "realm-fell": true,
   succession: true,
   regency: true,
+  usurpation: true,
+  "dynasty-founded": true,
+  "cadet-branch-founded": true,
+  "dynasty-extinct": true,
+  "law-changed": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -76,6 +82,12 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "ruler-died": true,
   "no-heir": true,
   "minor-ruler": true,
+  "ruler-trait": true,
+  unrest: true,
+  defeat: true,
+  law: true,
+  ambition: true,
+  "last-of-line": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -128,8 +140,24 @@ function fixture(base: World): {
   const name = (k: number): number => Math.min(k, base.society.names.length - 1);
 
   const realms: Realm[] = [
-    { id: 0, nameId: name(3), founded: 120, ended: 300, people: 0, foundingEvent: 8 },
-    { id: 1, nameId: name(4), founded: 160, ended: -1, people: 1, foundingEvent: 12 },
+    {
+      id: 0,
+      nameId: name(3),
+      founded: 120,
+      ended: 300,
+      people: 0,
+      foundingEvent: 8,
+      law: "elective",
+    },
+    {
+      id: 1,
+      nameId: name(4),
+      founded: 160,
+      ended: -1,
+      people: 1,
+      foundingEvent: 12,
+      law: "elective",
+    },
   ];
   const settlements: Settlement[] = [0, 1].map((id) => ({
     id,
@@ -419,9 +447,76 @@ function fixture(base: World): {
     subjects: [1, 2].map((id) => ({ kind: "character" as const, id })),
   });
 
+  // The house of ruler 1, named after its seat; his uncle 3 seizes the throne, founds a cadet
+  // branch (a coined name), and dies its last member.
+  characters.push({ ...person(3, "male", 275, -1, -1), nameId: name(9) });
+  const arms = {
+    partition: "plain" as const,
+    field: ["azure", "azure"] as ["azure", "azure"],
+    ordinary: null,
+    ordinaryTincture: "or" as const,
+    charge: "stag" as const,
+    chargeTincture: "argent" as const,
+    chargeCount: 1 as const,
+    difference: null,
+  };
+  const dynasties: Dynasty[] = [
+    { id: 0, nameId: -1, seat: 0, founder: 1, founded: 306, parent: -1, extinct: -1, arms },
+    {
+      id: 1,
+      nameId: name(8),
+      seat: 0,
+      founder: 3,
+      founded: 310,
+      parent: 0,
+      extinct: 330,
+      arms: { ...arms, difference: "label" },
+    },
+  ];
+  const house = (id: number) => ({ kind: "dynasty" as const, id });
+  const who = (id: number) => ({ kind: "character" as const, id });
+  add(306, "dynasty-founded", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: succession.id }],
+    subjects: [who(1), house(0)],
+  });
+  const usurpation = add(310, "usurpation", {
+    province: p2,
+    realms: [1],
+    causes: [cond("ambition", { province: p2, realm: 1, people: 1, value: 3 })],
+    effects: [{ kind: "ruler", realm: 1, character: 3 }],
+    subjects: [who(3), who(1)],
+    actor: 3,
+  });
+  add(310, "cadet-branch-founded", {
+    province: p2,
+    realms: [1],
+    causes: [{ kind: "event", event: usurpation.id }],
+    subjects: [who(3), house(1), house(0)],
+  });
+  add(320, "law-changed", {
+    province: p2,
+    realms: [1],
+    effects: [{ kind: "law", realm: 1, law: "elective" }],
+  });
+  add(330, "dynasty-extinct", {
+    province: p2,
+    causes: [cond("last-of-line", { province: p2, people: 1, value: 3 })],
+    subjects: [house(1), who(3)],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
-  const history = { ...base.society.history, events, realms, settlements, wars, characters };
+  const history = {
+    ...base.society.history,
+    events,
+    realms,
+    settlements,
+    wars,
+    characters,
+    dynasties,
+  };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
 

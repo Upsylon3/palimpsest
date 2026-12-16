@@ -109,6 +109,7 @@ describe("applyEffects", () => {
       peopleAlive: new Uint8Array(1),
       realmRuler: new Int32Array(1).fill(-1),
       realmRegent: new Int32Array(1).fill(-1),
+      realmLaw: new Uint8Array(1),
     };
     applyEffects(state, [
       { kind: "owner", province: 1, realm: 0 },

@@ -1,10 +1,20 @@
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
+import { eligible } from "./dynasties";
+import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
 import { applyEffects, stateAt, type YearState } from "./state";
-import { ADULT_AGE, ageAt, aliveAt, type HistoryEvent, type Snapshot } from "./types";
+import {
+  ADULT_AGE,
+  SUCCESSION_LAWS,
+  ageAt,
+  aliveAt,
+  type HistoryEvent,
+  type Reign,
+  type Snapshot,
+} from "./types";
 
 /** Most violations listed per code, so a broken world does not produce thousands. */
 const MAX_PER_CODE = 20;
@@ -51,6 +61,12 @@ const OVERFED_FACTOR = 1.05;
  *   more than one reign still open.
  * - `birth-mother-age`, `birth-after-mother-death`: a child born to a mother under 16 or over 45,
  *   or after she died.
+ * - `succession-ineligible`: a succession whose heir the realm's law (its `law` cause) does not
+ *   allow (`eligible`: of the late ruler's dynasty, a man under the agnatic and partible laws, an
+ *   adult under the elective one), when the event does not cite `no-heir`; or one that cites
+ *   neither.
+ * - `dynasty-extinct-early`: a dynasty marked extinct while one of its members still lived.
+ * - `arms-duplicate`: two dynasties with the same arms.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -228,6 +244,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
 
   checkWars(world, add);
   checkCharacters(world, add);
+  checkDynasties(world, add);
   return out;
 }
 
@@ -246,7 +263,8 @@ function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: numbe
     s.warActive.length === W &&
     s.peopleAlive.length === N &&
     s.realmRuler.length === R &&
-    s.realmRegent.length === R
+    s.realmRegent.length === R &&
+    s.realmLaw.length === R
   );
 }
 
@@ -311,6 +329,7 @@ const DISCRETE = [
   "peopleAlive",
   "realmRuler",
   "realmRegent",
+  "realmLaw",
 ] as const;
 
 /**
@@ -498,6 +517,58 @@ function checkCharacters(world: World, add: Add): void {
         `character ${c.id} was born in ${c.born}, after ${mother.id} died in ${mother.died}`,
       );
     }
+  }
+}
+
+/** Each succession against the law it cites, each extinct dynasty against its members, and the arms. */
+function checkDynasties(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  const reignAt = new Map<string, Reign>();
+  for (const r of h.reigns) {
+    reignAt.set(`${r.realm} ${r.ruler} start ${r.start}`, r);
+    if (r.end >= 0) reignAt.set(`${r.realm} ${r.ruler} end ${r.end}`, r);
+  }
+  for (const e of h.events) {
+    if (e.type !== "succession") continue;
+    const conditions = e.causes.filter((c) => c.kind === "condition");
+    if (conditions.some((c) => c.code === "no-heir")) continue;
+    const law = SUCCESSION_LAWS[conditions.find((c) => c.code === "law")?.value ?? -1];
+    const realm = e.realms[0] ?? -1;
+    const heir = e.subjects[0]?.id ?? -1;
+    const late = e.subjects[1]?.id ?? -1;
+    const next = reignAt.get(`${realm} ${heir} start ${e.year}`);
+    const before = reignAt.get(`${realm} ${late} end ${e.year}`);
+    if (
+      law === undefined ||
+      chars[heir] === undefined ||
+      next === undefined ||
+      before === undefined ||
+      !eligible(law, chars[heir], next.dynasty, before.dynasty, e.year)
+    ) {
+      add(
+        "succession-ineligible",
+        `succession ${e.id} (year ${e.year}) seats ${heir}, whom ${law ?? "no law"} does not allow`,
+      );
+    }
+  }
+
+  const lastAlive = new Map<number, number>();
+  for (const c of chars) {
+    if (c.dynasty < 0) continue;
+    const until = c.died < 0 ? Infinity : c.died;
+    lastAlive.set(c.dynasty, Math.max(lastAlive.get(c.dynasty) ?? -Infinity, until));
+  }
+  const arms = new Map<string, number>();
+  for (const d of h.dynasties) {
+    const last = lastAlive.get(d.id) ?? -Infinity;
+    if (d.extinct >= 0 && last > d.extinct) {
+      add("dynasty-extinct-early", `dynasty ${d.id} ended in ${d.extinct}, a member lived on`);
+    }
+    const key = armsKey(d.arms);
+    const other = arms.get(key);
+    if (other !== undefined) add("arms-duplicate", `dynasties ${other} and ${d.id} bear ${key}`);
+    else arms.set(key, d.id);
   }
 }
 

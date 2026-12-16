@@ -28,6 +28,8 @@ export interface SimState {
   /** Per realm, its ruler (-1 for none) and the regent of a minor ruler (-1 for none). */
   realmRuler: number[];
   realmRegent: number[];
+  /** Per realm, its law of succession as an index into `SUCCESSION_LAWS`. */
+  realmLaw: number[];
   /** Per province, the realm occupying it in a war, -1 for none. */
   occupiedBy: Int32Array;
 }
@@ -71,6 +73,7 @@ export function createSimState(provinceCount: number): SimState {
     peopleAlive: [],
     realmRuler: [],
     realmRegent: [],
+    realmLaw: [],
     occupiedBy: new Int32Array(provinceCount).fill(-1),
   };
 }
@@ -118,6 +121,7 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     peopleAlive: Uint8Array.from(state.peopleAlive),
     realmRuler: Int32Array.from(state.realmRuler),
     realmRegent: Int32Array.from(state.realmRegent),
+    realmLaw: Uint8Array.from(state.realmLaw),
   };
 }
 
@@ -140,6 +144,7 @@ function padSnapshot(
     peopleAlive: grow(s.peopleAlive, counts.peoples, 0),
     realmRuler: grow(s.realmRuler, counts.realms, -1),
     realmRegent: grow(s.realmRegent, counts.realms, -1),
+    realmLaw: grow(s.realmLaw, counts.realms, 0),
   };
 }
 
@@ -201,6 +206,7 @@ export function simulateHistory(
     wars: h.wars,
     characters: h.characters,
     reigns: h.reigns,
+    dynasties: h.dynasties,
   };
 }
 
@@ -234,6 +240,7 @@ export function createSociety(
       wars: [],
       characters: [],
       reigns: [],
+      dynasties: [],
     },
   };
 }

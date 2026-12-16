@@ -1,9 +1,14 @@
 import { hashString128 } from "../hash";
-import type { EventType, HistoryEvent } from "../history/types";
+import {
+  SUCCESSION_LAWS,
+  type Character,
+  type EventType,
+  type HistoryEvent,
+} from "../history/types";
 import type { World } from "../world/types";
 import { formPhrase } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
-import { Linker, joinList, parts, plural } from "./parts";
+import { LAW_WORDS, Linker, joinList, parts, plural } from "./parts";
 import type { Piece } from "./parts";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
@@ -48,7 +53,7 @@ class Writer extends Linker {
   }
   /**
    * The heir of a succession (subject 0) with the tie to the late ruler (subject 1) when they are
-   * kin: "his son Nel", "her brother Ac"; else just the name.
+   * close kin: "his son Nel", "her nephew Ac"; else just the name.
    */
   heir(): string {
     const chars = this.world.society.history.characters;
@@ -56,16 +61,23 @@ class Writer extends Linker {
     const late = chars[this.e.subjects[1]?.id ?? -1];
     const name = this.subject(0);
     if (heir === undefined || late === undefined) return name;
-    const his = late.sex === "male" ? "his" : "her";
-    const male = heir.sex === "male";
-    if (heir.father === late.id || heir.mother === late.id) {
-      return `${his} ${male ? "son" : "daughter"} ${name}`;
-    }
-    const shared = (a: number, b: number): boolean => a >= 0 && a === b;
-    if (shared(heir.father, late.father) || shared(heir.mother, late.mother)) {
-      return `${his} ${male ? "brother" : "sister"} ${name}`;
-    }
-    return name;
+    const tie = kinTie(chars, heir, late);
+    return tie === null ? name : `${late.sex === "male" ? "his" : "her"} ${tie} ${name}`;
+  }
+  /** The dynasty that is the event's `i`th subject, by name (`Linker.house`). */
+  subjectHouse(i: number): string {
+    const s = this.e.subjects[i];
+    return this.house(s?.kind === "dynasty" ? s.id : -1);
+  }
+  /** "himself" or "herself" for the event's `i`th subject. */
+  self(i: number): string {
+    const c = this.world.society.history.characters[this.e.subjects[i]?.id ?? -1];
+    return c?.sex === "female" ? "herself" : "himself";
+  }
+  /** How the law the event's `law` effect sets reads: "agnatic seniority". */
+  lawWords(): string {
+    const effect = this.e.effects.find((x) => x.kind === "law");
+    return effect === undefined ? "a new law" : LAW_WORDS[effect.law];
   }
   /** ", with X as regent" when the event's regent effect names one, else nothing. */
   regentClause(): string {
@@ -565,54 +577,180 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
   ],
   // Subjects: the new ruler, the late ruler, then the regent if there is one.
   succession: [
-    (w) =>
-      elected(w.e)
-        ? [
-            "In ",
-            w.place(),
-            ", ",
-            w.subject(1),
-            " died with no heir, and ",
-            w.subject(0),
-            " was chosen to rule ",
-            w.realm(0),
-            w.regentClause(),
-          ]
-        : [
-            "In ",
-            w.place(),
-            ", ",
-            w.subject(1),
-            " died and ",
-            w.heir(),
-            " succeeded to ",
-            w.realm(0),
-            w.regentClause(),
-          ],
-    (w) =>
-      elected(w.e)
-        ? [
-            "When ",
-            w.subject(1),
-            " died in ",
-            w.place(),
-            " with no heir, ",
-            w.realm(0),
-            " passed to ",
-            w.subject(0),
-            w.regentClause(),
-          ]
-        : [
-            "On the death of ",
-            w.subject(1),
-            " in ",
-            w.place(),
-            ", ",
-            w.heir(),
-            " came to rule ",
-            w.realm(0),
-            w.regentClause(),
-          ],
+    (w) => {
+      if (noHeir(w.e)) {
+        return [
+          "In ",
+          w.place(),
+          ", ",
+          w.subject(1),
+          " died with no heir by law, and ",
+          w.heir(),
+          " was chosen to rule ",
+          w.realm(0),
+          w.regentClause(),
+        ];
+      }
+      if (electedByLaw(w.e)) {
+        return [
+          "In ",
+          w.place(),
+          ", ",
+          w.subject(1),
+          " died and ",
+          w.heir(),
+          " was elected to rule ",
+          w.realm(0),
+          w.regentClause(),
+        ];
+      }
+      return [
+        "In ",
+        w.place(),
+        ", ",
+        w.subject(1),
+        " died and ",
+        w.heir(),
+        " succeeded to ",
+        w.realm(0),
+        w.regentClause(),
+      ];
+    },
+    (w) => {
+      if (noHeir(w.e)) {
+        return [
+          "When ",
+          w.subject(1),
+          " died in ",
+          w.place(),
+          " with no heir by law, ",
+          w.realm(0),
+          " passed to ",
+          w.heir(),
+          w.regentClause(),
+        ];
+      }
+      if (electedByLaw(w.e)) {
+        return [
+          "On the death of ",
+          w.subject(1),
+          " in ",
+          w.place(),
+          ", the notables of ",
+          w.realm(0),
+          " elected ",
+          w.heir(),
+          w.regentClause(),
+        ];
+      }
+      return [
+        "On the death of ",
+        w.subject(1),
+        " in ",
+        w.place(),
+        ", ",
+        w.heir(),
+        " came to rule ",
+        w.realm(0),
+        w.regentClause(),
+      ];
+    },
+  ],
+  // Subjects: the usurper, the deposed ruler, then the regent if there was one other than the usurper.
+  usurpation: [
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.subject(0),
+      " seized the throne of ",
+      w.realm(0),
+      " from ",
+      w.subject(1),
+    ],
+    (w) => [
+      w.subject(0),
+      " overthrew ",
+      w.subject(1),
+      " in ",
+      w.place(),
+      " and took ",
+      w.realm(0),
+      " for ",
+      w.self(0),
+    ],
+  ],
+  // Subjects: the founder, then the dynasty.
+  "dynasty-founded": [
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.subject(0),
+      " founded ",
+      w.subjectHouse(1),
+      " as ruler of ",
+      w.realm(0),
+    ],
+    (w) => [
+      w.subjectHouse(1),
+      " began with ",
+      w.subject(0),
+      ", ruler of ",
+      w.realm(0),
+      ", in ",
+      w.place(),
+    ],
+  ],
+  // Subjects: the founder, the branch, then the senior dynasty.
+  "cadet-branch-founded": [
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.subject(0),
+      " founded ",
+      w.subjectHouse(1),
+      ", a cadet branch of ",
+      w.subjectHouse(2),
+      ", to rule ",
+      w.realm(0),
+    ],
+    (w) => [
+      w.subjectHouse(1),
+      " branched from ",
+      w.subjectHouse(2),
+      " when ",
+      w.subject(0),
+      " took ",
+      w.realm(0),
+      " in ",
+      w.place(),
+    ],
+  ],
+  // Subjects: the dynasty, then its last member.
+  "dynasty-extinct": [
+    (w) => [
+      "With the death of ",
+      w.subject(1),
+      " in ",
+      w.place(),
+      ", ",
+      w.subjectHouse(0),
+      " died out",
+    ],
+    (w) => [w.subjectHouse(0), " ended with the death of ", w.subject(1), " in ", w.place()],
+  ],
+  "law-changed": [
+    (w) => ["In ", w.place(), ", ", w.realm(0), " changed its law of succession to ", w.lawWords()],
+    (w) => [
+      "In ",
+      w.place(),
+      " the rulers of ",
+      w.realm(0),
+      " were from then on chosen by ",
+      w.lawWords(),
+    ],
   ],
   // Subjects: the ruler, the regent until now, then the new regent if there is one.
   regency: [
@@ -695,8 +833,41 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
 };
 
 /** Whether a succession found no heir and the realm took a new ruler. */
-const elected = (e: HistoryEvent): boolean =>
+const noHeir = (e: HistoryEvent): boolean =>
   e.causes.some((c) => c.kind === "condition" && c.code === "no-heir");
+
+/** Whether a succession followed an elective law. */
+const electedByLaw = (e: HistoryEvent): boolean =>
+  e.causes.some(
+    (c) => c.kind === "condition" && c.code === "law" && SUCCESSION_LAWS[c.value] === "elective",
+  );
+
+/**
+ * What `heir` is to `late` when they are close kin, by `heir`'s sex: son, brother, father,
+ * grandson, nephew or cousin (and the female words); null otherwise.
+ */
+function kinTie(chars: readonly Character[], heir: Character, late: Character): string | null {
+  const male = heir.sex === "male";
+  const word = (m: string, f: string): string => (male ? m : f);
+  const parentsOf = (c: Character | undefined): number[] =>
+    c === undefined ? [] : [c.father, c.mother].filter((p) => p >= 0);
+  const siblings = (a: Character | undefined, b: Character | undefined): boolean =>
+    a !== undefined &&
+    b !== undefined &&
+    a.id !== b.id &&
+    parentsOf(a).some((p) => parentsOf(b).includes(p));
+  if (parentsOf(heir).includes(late.id)) return word("son", "daughter");
+  if (parentsOf(late).includes(heir.id)) return word("father", "mother");
+  if (siblings(heir, late)) return word("brother", "sister");
+  const heirParents = parentsOf(heir).map((p) => chars[p]);
+  if (heirParents.some((p) => parentsOf(p).includes(late.id)))
+    return word("grandson", "granddaughter");
+  if (heirParents.some((p) => siblings(p, late))) return word("nephew", "niece");
+  const lateParents = parentsOf(late).map((p) => chars[p]);
+  if (lateParents.some((p) => siblings(p, heir))) return word("uncle", "aunt");
+  if (heirParents.some((p) => lateParents.some((q) => siblings(p, q)))) return "cousin";
+  return null;
+}
 
 /** The regent a `regency` event hands over to, -1 when the regency ends. */
 const nextRegent = (e: HistoryEvent): number => {

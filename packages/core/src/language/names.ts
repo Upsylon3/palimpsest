@@ -17,7 +17,8 @@ export type NameKind =
   | "sea"
   | "lake"
   | "river"
-  | "given";
+  | "given"
+  | "dynasty";
 
 export interface NameRecord {
   id: number;
@@ -88,6 +89,7 @@ export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
   lake: "local",
   river: "local",
   given: "none",
+  dynasty: "world",
 };
 
 /** A place name may repeat only where every other place with the same text is this far, km. */

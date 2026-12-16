@@ -397,6 +397,33 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         w.society.history.characters[c.mother]!.died = c.born - 1;
       },
     ],
+    [
+      "succession-ineligible",
+      (w) => {
+        const h = w.society.history;
+        const e = h.events.find(
+          (x) =>
+            x.type === "succession" &&
+            !x.causes.some((c) => c.kind === "condition" && c.code === "no-heir"),
+        )!;
+        h.reigns.find((r) => r.ruler === e.subjects[0]!.id && r.start === e.year)!.dynasty = 999;
+      },
+    ],
+    [
+      "dynasty-extinct-early",
+      (w) => {
+        const h = w.society.history;
+        const d = h.dynasties.find((x) => x.extinct >= 0)!;
+        h.characters.find((c) => c.dynasty === d.id)!.died = d.extinct + 5;
+      },
+    ],
+    [
+      "arms-duplicate",
+      (w) => {
+        const h = w.society.history;
+        h.dynasties[1]!.arms = structuredClone(h.dynasties[0]!.arms);
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

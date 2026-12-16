@@ -1,5 +1,6 @@
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
+import type { SuccessionLaw } from "./types";
 
 /** What a finished history comes to at the present, for the CLI and the calibration tests. */
 export interface HistoryStats {
@@ -42,7 +43,22 @@ export interface HistoryStats {
   reigns: number;
   /** The median length of a reign in years (one still on counts up to the present), 0 when there were none. */
   medianReign: number;
+  /** Dynasties founded, and of them the ones extinct by the present. */
+  dynasties: number;
+  dynastiesExtinct: number;
+  /** The share of reigns that began with a usurpation, 0 when there were none. */
+  usurpationShare: number;
+  /** How many realms that ever stood had each law of succession last. */
+  laws: Record<SuccessionLaw, number>;
 }
+
+const noLaws = (): Record<SuccessionLaw, number> => ({
+  "agnatic-seniority": 0,
+  "agnatic-primogeniture": 0,
+  "male-preference": 0,
+  partible: 0,
+  elective: 0,
+});
 
 /** The present-day settlement count, the largest settlement, the peoples and how much of the continents is settled. */
 export function historyStats(world: World): HistoryStats {
@@ -67,6 +83,10 @@ export function historyStats(world: World): HistoryStats {
       charactersAlive: 0,
       reigns: 0,
       medianReign: 0,
+      dynasties: 0,
+      dynastiesExtinct: 0,
+      usurpationShare: 0,
+      laws: noLaws(),
     };
   }
   let settlements = 0;
@@ -131,5 +151,15 @@ export function historyStats(world: World): HistoryStats {
     charactersAlive: history.characters.filter((c) => c.died < 0).length,
     reigns: history.reigns.length,
     medianReign: reignLengths.length === 0 ? 0 : reignLengths[reignLengths.length >> 1]!,
+    dynasties: history.dynasties.length,
+    dynastiesExtinct: history.dynasties.filter((d) => d.extinct >= 0).length,
+    usurpationShare:
+      history.reigns.length === 0
+        ? 0
+        : history.reigns.filter((r) => r.how === "usurpation").length / history.reigns.length,
+    laws: history.realms.reduce((laws, r) => {
+      laws[r.law]++;
+      return laws;
+    }, noLaws()),
   };
 }

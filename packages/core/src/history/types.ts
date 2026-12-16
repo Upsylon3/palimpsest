@@ -1,4 +1,5 @@
 import type { Language } from "../language/lexicon";
+import type { Arms } from "./heraldry";
 import type { NameRecord } from "../language/names";
 
 export type EventType =
@@ -21,7 +22,12 @@ export type EventType =
   | "revolt"
   | "realm-fell"
   | "succession"
-  | "regency";
+  | "regency"
+  | "usurpation"
+  | "dynasty-founded"
+  | "cadet-branch-founded"
+  | "dynasty-extinct"
+  | "law-changed";
 
 export type ConditionCode =
   | "fertile-land"
@@ -42,7 +48,13 @@ export type ConditionCode =
   | "lost-capital"
   | "ruler-died"
   | "no-heir"
-  | "minor-ruler";
+  | "minor-ruler"
+  | "ruler-trait"
+  | "unrest"
+  | "defeat"
+  | "law"
+  | "ambition"
+  | "last-of-line";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -64,6 +76,8 @@ export type Cause =
 export type SettlementRole = 0 | 1 | 2;
 /** Chiefdom, kingdom, empire, city-state. */
 export type GovernmentForm = 0 | 1 | 2 | 3;
+/** The government forms by name (the numbers of `GovernmentForm`). */
+export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 } as const;
 
 /** One change to the discrete state of the world; replaying them in order rebuilds `stateAt`. */
 export type Effect =
@@ -79,7 +93,38 @@ export type Effect =
   /** The realm's ruler from now on, -1 for none (a fallen realm). */
   | { kind: "ruler"; realm: number; character: number }
   /** Who governs for the realm's ruler while the ruler is a minor, -1 for nobody. */
-  | { kind: "regent"; realm: number; character: number };
+  | { kind: "regent"; realm: number; character: number }
+  /** The realm's law of succession from now on. */
+  | { kind: "law"; realm: number; law: SuccessionLaw };
+
+/** How a realm chooses its next ruler. */
+export type SuccessionLaw =
+  "agnatic-seniority" | "agnatic-primogeniture" | "male-preference" | "partible" | "elective";
+
+/** Every law, in the order `Snapshot.realmLaw` indexes them. */
+export const SUCCESSION_LAWS: readonly SuccessionLaw[] = [
+  "agnatic-seniority",
+  "agnatic-primogeniture",
+  "male-preference",
+  "partible",
+  "elective",
+];
+
+/** A ruling house. */
+export interface Dynasty {
+  id: number;
+  /** Its coined name, -1 when it is named after its seat ("the House of <seat>"). */
+  nameId: number;
+  /** The settlement it was founded at. */
+  seat: number;
+  founder: number;
+  founded: number;
+  /** The senior dynasty of a cadet branch, -1 for a dynasty of its own. */
+  parent: number;
+  /** Year its last member died, -1 while it lasts. */
+  extinct: number;
+  arms: Arms;
+}
 
 /** What a subject of an event is: an entity that is neither a place nor a realm, people or war. */
 export type SubjectKind =
@@ -141,6 +186,8 @@ export interface Realm {
   ended: number;
   people: number;
   foundingEvent: number;
+  /** Its law of succession now; the changes are `law-changed` events with a `law` effect. */
+  law: SuccessionLaw;
 }
 
 export interface War {
@@ -229,6 +276,8 @@ export interface Reign {
   regent: number;
   /** Year the regency ended (the ruler came of age, or the reign ended), -1 for none or while it lasts. */
   regencyEnd: number;
+  /** The dynasty the ruler reigned for (their house when the reign began). */
+  dynasty: number;
 }
 
 /** The age from which a character counts as an adult. */
@@ -265,6 +314,8 @@ export interface Snapshot {
   realmRuler: Int32Array;
   /** Per realm, the regent governing for a minor ruler, -1 for none. */
   realmRegent: Int32Array;
+  /** Per realm, its law of succession as an index into `SUCCESSION_LAWS`. */
+  realmLaw: Uint8Array;
 }
 
 export interface History {
@@ -277,6 +328,7 @@ export interface History {
   wars: War[];
   characters: Character[];
   reigns: Reign[];
+  dynasties: Dynasty[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

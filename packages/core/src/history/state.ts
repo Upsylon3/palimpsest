@@ -1,4 +1,4 @@
-import type { Effect, History, Snapshot } from "./types";
+import { SUCCESSION_LAWS, type Effect, type History, type Snapshot } from "./types";
 
 /** The state of the world in one year: a snapshot's fields with fresh arrays. */
 export interface YearState {
@@ -16,6 +16,7 @@ export interface YearState {
   peopleAlive: Uint8Array;
   realmRuler: Int32Array;
   realmRegent: Int32Array;
+  realmLaw: Uint8Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -55,6 +56,9 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "regent":
         state.realmRegent[e.realm] = e.character;
         break;
+      case "law":
+        state.realmLaw[e.realm] = SUCCESSION_LAWS.indexOf(e.law);
+        break;
     }
   }
 }
@@ -75,6 +79,7 @@ function copyOf(s: Snapshot, year: number): YearState {
     peopleAlive: s.peopleAlive.slice(),
     realmRuler: s.realmRuler.slice(),
     realmRegent: s.realmRegent.slice(),
+    realmLaw: s.realmLaw.slice(),
   };
 }
 
@@ -97,7 +102,7 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
 
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
- * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents) come from the last
+ * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents, laws) come from the last
  * snapshot at or before `year` plus the effects of the events after that snapshot, up to and
  * including `year`, applied in id order. Populations are interpolated linearly between the two
  * snapshots around `year`: a display approximation, since they are only recorded at snapshots.

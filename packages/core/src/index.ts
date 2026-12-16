@@ -177,13 +177,25 @@ export { historyStats } from "./history/stats.js";
 export type { HistoryStats } from "./history/stats.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
-export { ADULT_AGE, ageAt, aliveAt } from "./history/types.js";
+export { ADULT_AGE, SUCCESSION_LAWS, ageAt, aliveAt } from "./history/types.js";
+export { eligible, electionScore, heirUnder, lawFor } from "./history/dynasties.js";
+export type { Kin } from "./history/dynasties.js";
+export { armsKey, blazon, cadetArms, drawArms } from "./history/heraldry.js";
+export type {
+  Arms,
+  Charge,
+  Difference,
+  Ordinary,
+  Partition,
+  Tincture,
+} from "./history/heraldry.js";
 export type {
   Cause,
   Character,
   CharacterRole,
   ConditionCode,
   Culture,
+  Dynasty,
   Effect,
   EventType,
   FeatureNames,
@@ -198,6 +210,7 @@ export type {
   Snapshot,
   Society,
   Subject,
+  SuccessionLaw,
   SubjectKind,
   Trait,
   War,
