@@ -968,7 +968,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               kind: "condition",
               code: "ruler-faith",
               province: -1,
-              realm: target,
+              realm: attacker,
               people,
               value: actor,
             });

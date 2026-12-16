@@ -35,6 +35,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Fixed
 
 - The chronicle says who a convert's faith came from (the ruler, the ruler's wife or husband, or the regent), and a people that fought no wars says so.
+- A holy war's cause names the attacker's ruler as the ruler of the attacking realm.
 - A long, narrow realm is named on the map again: its name tries the realm's wider parts when there is no room at its middle, and may run a little past the realm's width.
 
 ## [0.2.2] - 2026-12-15
