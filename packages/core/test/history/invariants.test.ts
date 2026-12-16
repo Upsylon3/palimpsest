@@ -459,6 +459,31 @@ describe("checkHistoryInvariants: every code catches its corruption", () => {
         }
       },
     ],
+    [
+      "route-endpoint-dead",
+      (w) => {
+        const h = w.society.history;
+        const gone = h.settlements[0]!;
+        gone.abandoned = 100;
+        h.routes.push({
+          id: h.routes.length,
+          from: gone.id,
+          to: gone.id + 1,
+          mode: "land",
+          provinces: [gone.province],
+          goods: ["grain"],
+          opened: 90,
+          closed: -1,
+          volume: new Float32Array(1),
+        });
+      },
+    ],
+    [
+      "wealth-negative",
+      (w) => {
+        w.society.history.snapshots.at(-1)!.realmWealth[0] = -1;
+      },
+    ],
   ])("%s: its corruption is caught", (code, corrupt) => {
     expect(codesAfter(corrupt)).toContain(code);
   });

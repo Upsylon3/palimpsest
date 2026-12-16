@@ -1,3 +1,4 @@
+import { GOOD, GOODS } from "../history/economy";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
@@ -52,6 +53,29 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " already ruled ",
     w.link("realm", c.realm, "another realm"),
   ],
+  surplus: (w, c) => [
+    w.link("province", c.province, "a province"),
+    " had ",
+    GOODS[c.value] ?? "goods",
+    " to spare",
+  ],
+  need: (w, c) => [
+    w.link("province", c.province, "a province"),
+    " needed ",
+    c.value === GOOD.grain ? "food" : (GOODS[c.value] ?? "goods"),
+  ],
+  "trade-fell": (w, c) => [
+    "trade at ",
+    w.link("province", c.province, "a province"),
+    c.value > 0 ? ` had fallen to ${c.value} % of its height` : " had ceased",
+  ],
+  "war-closed-route": (w, c) => [
+    "war on ",
+    w.link("realm", c.realm, "a realm"),
+    " closed the way through ",
+    w.link("province", c.province, "a province"),
+  ],
+  "trade-ties": (w, c) => [w.link("realm", c.realm, "the realm"), " was bound to it by trade"],
   "partible-law": (w, c) => [
     "the law of ",
     w.link("realm", c.realm, "the realm"),

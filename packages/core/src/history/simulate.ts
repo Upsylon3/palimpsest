@@ -32,6 +32,10 @@ export interface SimState {
   realmLaw: number[];
   /** Per province, the realm occupying it in a war, -1 for none. */
   occupiedBy: Int32Array;
+  /** Per realm, its wealth. */
+  realmWealth: number[];
+  /** Per route, 1 while it is open. */
+  routeActive: number[];
 }
 
 export interface SimContext {
@@ -75,6 +79,8 @@ export function createSimState(provinceCount: number): SimState {
     realmRegent: [],
     realmLaw: [],
     occupiedBy: new Int32Array(provinceCount).fill(-1),
+    realmWealth: [],
+    routeActive: [],
   };
 }
 
@@ -122,12 +128,14 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     realmRuler: Int32Array.from(state.realmRuler),
     realmRegent: Int32Array.from(state.realmRegent),
     realmLaw: Uint8Array.from(state.realmLaw),
+    realmWealth: Float32Array.from(state.realmWealth),
+    routeActive: Uint8Array.from(state.routeActive),
   };
 }
 
 function padSnapshot(
   s: Snapshot,
-  counts: { settlements: number; realms: number; wars: number; peoples: number },
+  counts: { settlements: number; realms: number; wars: number; peoples: number; routes: number },
 ): Snapshot {
   return {
     year: s.year,
@@ -145,6 +153,8 @@ function padSnapshot(
     realmRuler: grow(s.realmRuler, counts.realms, -1),
     realmRegent: grow(s.realmRegent, counts.realms, -1),
     realmLaw: grow(s.realmLaw, counts.realms, 0),
+    realmWealth: grow(s.realmWealth, counts.realms, 0),
+    routeActive: grow(s.routeActive, counts.routes, 0),
   };
 }
 
@@ -183,6 +193,7 @@ export function simulateHistory(
     realms: h.realms.length,
     wars: h.wars.length,
     peoples: ctx.society.peoples.length,
+    routes: h.routes.length,
   };
   const sizes: [string, number, number][] = [
     ["settlement", ctx.state.settlementAlive.length, counts.settlements],
@@ -190,6 +201,8 @@ export function simulateHistory(
     ["ruled realm", ctx.state.realmRuler.length, counts.realms],
     ["war", ctx.state.warActive.length, counts.wars],
     ["people", ctx.state.peopleAlive.length, counts.peoples],
+    ["wealthy realm", ctx.state.realmWealth.length, counts.realms],
+    ["route", ctx.state.routeActive.length, counts.routes],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -208,6 +221,7 @@ export function simulateHistory(
     reigns: h.reigns,
     dynasties: h.dynasties,
     marriages: h.marriages,
+    routes: h.routes,
   };
 }
 
@@ -243,6 +257,7 @@ export function createSociety(
       reigns: [],
       dynasties: [],
       marriages: [],
+      routes: [],
     },
   };
 }

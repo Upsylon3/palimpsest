@@ -133,6 +133,10 @@ function printStats(world: World): void {
   console.log(
     `marriages: ${history.marriages} (${history.royalMarriages} royal); unions of crowns: ${history.unions}; partitions: ${history.partitions}`,
   );
+  const modes = history.routesByMode;
+  console.log(
+    `routes: ${history.routes} ever, ${history.routesOpen} open at the present (land ${modes.land}, river ${modes.river}, sea ${modes.sea}); wealth spread: ${history.wealthSpread.toFixed(1)}x the median per person`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

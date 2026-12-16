@@ -54,6 +54,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "realm-inherited": "union of crowns",
   "realm-partitioned": "partition of a realm",
   "province-transferred": "transfer of a province",
+  "route-opened": "opening of a trade route",
+  "route-closed": "closing of a trade route",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

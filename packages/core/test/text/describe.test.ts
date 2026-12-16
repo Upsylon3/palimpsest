@@ -12,6 +12,7 @@ import type {
   Character,
   ConditionCode,
   Dynasty,
+  Route,
   Effect,
   EventType,
   HistoryEvent,
@@ -65,6 +66,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "realm-inherited": true,
   "realm-partitioned": true,
   "province-transferred": true,
+  "route-opened": true,
+  "route-closed": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -96,6 +99,11 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   dowry: true,
   inheritance: true,
   "partible-law": true,
+  surplus: true,
+  need: true,
+  "trade-ties": true,
+  "war-closed-route": true,
+  "trade-fell": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -542,6 +550,47 @@ function fixture(base: World): {
     subjects: [house(1), who(3)],
   });
 
+  const routes: Route[] = [
+    {
+      id: 0,
+      from: 0,
+      to: 1,
+      mode: "river",
+      provinces: [p1, p2],
+      goods: ["grain", "salt"],
+      opened: 340,
+      closed: 350,
+      volume: new Float32Array(1),
+    },
+  ];
+  const route = { kind: "route" as const, id: 0 };
+  const opened = add(340, "route-opened", {
+    province: p1,
+    realms: [0, 1],
+    settlements: [0, 1],
+    provinces: [p1, p2],
+    causes: [
+      cond("surplus", { province: p1, realm: 0, people: 0, value: 0 }),
+      cond("need", { province: p2, realm: 1, people: 1, value: 0 }),
+    ],
+    effects: [{ kind: "route-active", route: 0, active: true }],
+    subjects: [route],
+  });
+  add(350, "route-closed", {
+    province: p1,
+    realms: [0],
+    settlements: [0, 1],
+    provinces: [p1, p2],
+    causes: [
+      { kind: "event", event: opened.id },
+      cond("war-closed-route", { province: p2, realm: 1, people: 1, value: 0 }),
+      cond("trade-fell", { province: p1, realm: 0, people: 0, value: 40 }),
+      cond("trade-ties", { province: p1, realm: 1, people: 1, value: 1 }),
+    ],
+    effects: [{ kind: "route-active", route: 0, active: false }],
+    subjects: [route],
+  });
+
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
   const history = {
@@ -552,6 +601,7 @@ function fixture(base: World): {
     wars,
     characters,
     dynasties,
+    routes,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }

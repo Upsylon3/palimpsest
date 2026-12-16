@@ -182,6 +182,46 @@ export { eligible, electionScore, heirUnder, lawFor } from "./history/dynasties.
 export type { Kin } from "./history/dynasties.js";
 export { armsKey, blazon, cadetArms, drawArms } from "./history/heraldry.js";
 export { MARKET, createMarriageSystem } from "./history/marriage.js";
+export {
+  FOODS,
+  GOOD,
+  GOODS,
+  NEED,
+  SUPPLY,
+  WEALTH,
+  balance,
+  provinceLand,
+  provinceNeed,
+  provinceSupply,
+  wealthFactor,
+} from "./history/economy.js";
+export type { Good } from "./history/economy.js";
+export {
+  CLOSE_SHARE,
+  MARKET_STEPS,
+  NOTABLE_ROUTES,
+  PATH,
+  ROUTE_MIN,
+  ROUTE_MODES,
+  SEARCH_SHARE,
+  TRADE_INTERVAL,
+  allocate,
+  createTradeSystem,
+  explore,
+  graphOf,
+  legCost,
+  legCosts,
+  legsTo,
+  marketsOf,
+  modeOf,
+  pathCost,
+  pathScratch,
+  routeKey,
+  settleRoutes,
+  tradeGraph,
+  tradeTies,
+} from "./history/trade.js";
+export type { Flow, Market, RouteBook, TradeGraph, TradeLaws } from "./history/trade.js";
 export type {
   Arms,
   Charge,
@@ -206,6 +246,8 @@ export type {
   People,
   Realm,
   Marriage,
+  Route,
+  RouteMode,
   Reign,
   SettlementRole,
   Settlement,

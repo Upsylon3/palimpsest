@@ -113,6 +113,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmAlive).update(s.realmCapital).update(s.realmGovernment);
     h.update(s.warActive).update(s.peopleAlive);
     h.update(s.realmRuler).update(s.realmRegent).update(s.realmLaw);
+    h.update(s.realmWealth).update(s.routeActive);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -148,6 +149,11 @@ function feedSociety(h: Hasher, so: Society): void {
   h.update(hi.marriages.length);
   for (const m of hi.marriages) {
     h.update(m.id).update(m.husband).update(m.wife).update(m.year).update(m.ended).update(m.treaty);
+  }
+  h.update(hi.routes.length);
+  for (const r of hi.routes) {
+    h.update(r.id).update(r.from).update(r.to).update(r.mode).update(ints(r.provinces));
+    h.update(r.goods.join(" ")).update(r.opened).update(r.closed).update(r.volume);
   }
 }
 
@@ -208,7 +214,8 @@ export function geographyDigest(world: World): string {
  *     - reigns: the count, then id, realm, ruler, start, end, how, regent, regencyEnd, dynasty;
  *     - dynasties: the count, then id, nameId, seat, founder, founded, parent, extinct, the
  *       arms as canonical JSON;
- *     - marriages: the count, then id, husband, wife, year, ended, treaty.
+ *     - marriages: the count, then id, husband, wife, year, ended, treaty;
+ *     - routes: the count, then id, from, to, mode, provinces, goods, opened, closed, volume.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */

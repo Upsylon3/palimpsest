@@ -17,6 +17,8 @@ export interface YearState {
   realmRuler: Int32Array;
   realmRegent: Int32Array;
   realmLaw: Uint8Array;
+  realmWealth: Float32Array;
+  routeActive: Uint8Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -59,6 +61,9 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "law":
         state.realmLaw[e.realm] = SUCCESSION_LAWS.indexOf(e.law);
         break;
+      case "route-active":
+        state.routeActive[e.route] = e.active ? 1 : 0;
+        break;
     }
   }
 }
@@ -80,6 +85,8 @@ function copyOf(s: Snapshot, year: number): YearState {
     realmRuler: s.realmRuler.slice(),
     realmRegent: s.realmRegent.slice(),
     realmLaw: s.realmLaw.slice(),
+    realmWealth: s.realmWealth.slice(),
+    routeActive: s.routeActive.slice(),
   };
 }
 
@@ -102,9 +109,10 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
 
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
- * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents, laws) come from the last
+ * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents,
+ * laws, open routes) come from the last
  * snapshot at or before `year` plus the effects of the events after that snapshot, up to and
- * including `year`, applied in id order. Populations are interpolated linearly between the two
+ * including `year`, applied in id order. Populations and wealth are interpolated linearly between the two
  * snapshots around `year`: a display approximation, since they are only recorded at snapshots.
  * Throws a RangeError outside [0, years].
  */
@@ -121,6 +129,7 @@ export function stateAt(history: History, year: number): YearState {
     const t = (year - base.year) / (next.year - base.year);
     lerpInto(state.provincePopulation, base.provincePopulation, next.provincePopulation, t);
     lerpInto(state.settlementPopulation, base.settlementPopulation, next.settlementPopulation, t);
+    lerpInto(state.realmWealth, base.realmWealth, next.realmWealth, t);
   }
 
   // Events are ordered by year: find the first one after the snapshot, then replay up to `year`.

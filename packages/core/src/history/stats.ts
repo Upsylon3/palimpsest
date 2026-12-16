@@ -1,6 +1,6 @@
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
-import type { SuccessionLaw } from "./types";
+import type { RouteMode, Snapshot, SuccessionLaw } from "./types";
 
 /** What a finished history comes to at the present, for the CLI and the calibration tests. */
 export interface HistoryStats {
@@ -55,6 +55,12 @@ export interface HistoryStats {
   royalMarriages: number;
   unions: number;
   partitions: number;
+  /** Trade routes ever opened, those open at the present, and those by mode. */
+  routes: number;
+  routesOpen: number;
+  routesByMode: Record<RouteMode, number>;
+  /** At the present, the wealth per person of the richest living realm over the median one's (0 with no realm). */
+  wealthSpread: number;
 }
 
 const noLaws = (): Record<SuccessionLaw, number> => ({
@@ -96,6 +102,10 @@ export function historyStats(world: World): HistoryStats {
       royalMarriages: 0,
       unions: 0,
       partitions: 0,
+      routes: 0,
+      routesOpen: 0,
+      routesByMode: { land: 0, river: 0, sea: 0 },
+      wealthSpread: 0,
     };
   }
   let settlements = 0;
@@ -174,5 +184,26 @@ export function historyStats(world: World): HistoryStats {
     royalMarriages: history.events.filter((e) => e.type === "royal-marriage").length,
     unions: history.events.filter((e) => e.type === "realm-inherited").length,
     partitions: history.events.filter((e) => e.type === "realm-partitioned").length,
+    routes: history.routes.length,
+    routesOpen: history.routes.filter((r) => r.closed < 0).length,
+    routesByMode: history.routes
+      .filter((r) => r.closed < 0)
+      .reduce((by, r) => ((by[r.mode] += 1), by), { land: 0, river: 0, sea: 0 }),
+    wealthSpread: wealthSpread(last),
   };
+}
+
+/** The wealth per person of the richest living realm over the median one's, at snapshot `s`. */
+function wealthSpread(s: Snapshot): number {
+  const people = new Float64Array(s.realmAlive.length);
+  s.provinceOwner.forEach((o, p) => {
+    if (o >= 0) people[o]! += s.provincePopulation[p]!;
+  });
+  const per: number[] = [];
+  s.realmAlive.forEach((alive, r) => {
+    if (alive === 1 && people[r]! > 0) per.push(s.realmWealth[r]! / people[r]!);
+  });
+  per.sort((a, b) => a - b);
+  const median = per[per.length >> 1] ?? 0;
+  return median > 0 ? per.at(-1)! / median : 0;
 }

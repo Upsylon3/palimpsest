@@ -93,6 +93,12 @@ The two standard 600-year invariant runs take about 8 s together in the default 
 | `packages/core/test/land/land.test.ts`             | 6.1 s  |
 | `packages/core/test/language/morphology.test.ts`   | 5.0 s  |
 
+## Trade (B4)
+
+The plan's budget for trade is 30 % of the history on a standard world. Measured per system on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script, two runs): history 948 and 957 ms, trade 218 and 223 ms (23 %), against settlements 284 ms and expansion 167 to 170 ms.
+
+The first version searched from every market short of a good, and food is short almost everywhere, so each search ran until it had reached every market still holding food: about 150 provinces a search, 16 000 searches a run, and trade took 36 to 39 % of the history. Computing leg costs once an interval, an indexed heap with no stale entries and searching only for amounts of at least 1 % of `ROUTE_MIN` together brought it down only to 35 %. What brought it under the budget is searching from the scarcer side of each want: when supply is short, each seller's search stops once its surplus is spent, usually at the first market or two it reaches.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

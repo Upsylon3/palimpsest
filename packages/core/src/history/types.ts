@@ -1,4 +1,5 @@
 import type { Language } from "../language/lexicon";
+import type { Good } from "./economy";
 import type { Arms } from "./heraldry";
 import type { NameRecord } from "../language/names";
 
@@ -31,7 +32,9 @@ export type EventType =
   | "royal-marriage"
   | "realm-inherited"
   | "realm-partitioned"
-  | "province-transferred";
+  | "province-transferred"
+  | "route-opened"
+  | "route-closed";
 
 export type ConditionCode =
   | "fertile-land"
@@ -62,7 +65,12 @@ export type ConditionCode =
   | "royal-marriage"
   | "dowry"
   | "inheritance"
-  | "partible-law";
+  | "partible-law"
+  | "surplus"
+  | "need"
+  | "trade-ties"
+  | "war-closed-route"
+  | "trade-fell";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -103,7 +111,9 @@ export type Effect =
   /** Who governs for the realm's ruler while the ruler is a minor, -1 for nobody. */
   | { kind: "regent"; realm: number; character: number }
   /** The realm's law of succession from now on. */
-  | { kind: "law"; realm: number; law: SuccessionLaw };
+  | { kind: "law"; realm: number; law: SuccessionLaw }
+  /** Whether the trade route is open from now on. */
+  | { kind: "route-active"; route: number; active: boolean };
 
 /** How a realm chooses its next ruler. */
 export type SuccessionLaw =
@@ -282,6 +292,27 @@ export interface Marriage {
   treaty: number;
 }
 
+/** How goods mostly travel along a route. */
+export type RouteMode = "land" | "river" | "sea";
+
+/** A trade route between two markets, from its opening to its closing. */
+export interface Route {
+  id: number;
+  /** The market settlements at its ends, `from` < `to`. */
+  from: number;
+  to: number;
+  mode: RouteMode;
+  /** The provinces it runs through when it opened, from `from`'s to `to`'s. */
+  provinces: number[];
+  /** What it carried when it opened, the most first. */
+  goods: Good[];
+  opened: number;
+  /** Year it closed, -1 while it is open. */
+  closed: number;
+  /** Units a year carried, per trade interval (`year / TRADE_INTERVAL`); 0 before it opened. */
+  volume: Float32Array;
+}
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -335,6 +366,10 @@ export interface Snapshot {
   realmRegent: Int32Array;
   /** Per realm, its law of succession as an index into `SUCCESSION_LAWS`. */
   realmLaw: Uint8Array;
+  /** Per realm, its wealth (continuous, like the populations: `stateAt` interpolates it). */
+  realmWealth: Float32Array;
+  /** Per route, 1 while it is open. */
+  routeActive: Uint8Array;
 }
 
 export interface History {
@@ -349,6 +384,7 @@ export interface History {
   reigns: Reign[];
   dynasties: Dynasty[];
   marriages: Marriage[];
+  routes: Route[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

@@ -1,3 +1,4 @@
+import { wealthFactor } from "./economy";
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -127,7 +128,8 @@ export function ownedProvinces(ctx: SimContext, realm: number): number[] {
 
 /**
  * A realm's strength in a war: its levy, `LEVY_SHARE` (2 %) of the people living in the provinces
- * it owns. Reads the run's state (ownership and populations).
+ * it owns, times what its wealth adds (`wealthFactor`, up to x1.3). Reads the run's state
+ * (ownership, populations and wealth).
  */
 export function strengthOf(realm: number | Pick<Realm, "id">, ctx: SimContext): number {
   const id = typeof realm === "number" ? realm : realm.id;
@@ -136,7 +138,7 @@ export function strengthOf(realm: number | Pick<Realm, "id">, ctx: SimContext): 
   for (let p = 0; p < provinceOwner.length; p++) {
     if (provinceOwner[p] === id) people += provincePopulation[p]!;
   }
-  return LEVY_SHARE * people;
+  return LEVY_SHARE * people * wealthFactor(ctx.state.realmWealth[id] ?? 0, people);
 }
 
 /** What a government form depends on. */
@@ -265,6 +267,7 @@ export function foundRealm(
   state.realmRuler.push(-1);
   state.realmRegent.push(-1);
   state.realmLaw.push(SUCCESSION_LAWS.indexOf(law));
+  state.realmWealth.push(0);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;

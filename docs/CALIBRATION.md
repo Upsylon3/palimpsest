@@ -309,3 +309,21 @@ The plan's targets were at least 90 % of each kind at 3 syllables or fewer, 2 to
 The 2 % floor on 4-syllable names applies only to the kinds with at least 500 names (settlements, provinces, rivers): a landmass is named from two roots with no suffix, so 1 of 103 has four, and the seas are too few to measure. Realms have no suffix and are named from their capital's and people's concepts, so they reach four syllables less often (4.4 %). Given names (added with the rulers, R99) are coined from one concept half the time and capped at 3 syllables without the keep chance: retried shorter like a people's, they averaged 1.6.
 
 M2's settlement-name targets hold and keep their bounds: the largest share of one head in a people's names (peoples with at least 20 settlements) is 8.7 % on `palimpsest` and 8.0 % on `a` (at most 30 %), and "new" is the modifier of 5.8 % and 3.6 % of the names (at most 8 %). The shared first three letters fell to 10.6 % and 12.1 % at most (from 19.7 % and 13.0 %). The standard history takes 0.76 s on `palimpsest` (0.8 s before; the first draft without caching took 1.7 s).
+
+## History: trade (B4, R102)
+
+`ROUTE_MIN`, the volume a year at which a route opens (it closes below half), was set on the open routes at the present (`npm run gen -- --seed <seed> --stats`; the slow suite checks 10 to 80 on standard `palimpsest`). The units are goods a year: food dominates, since 1.0 per person is needed and most farming provinces fall short of it, so salt, ore, timber and stone mostly ride along on food routes.
+
+| Size     | `ROUTE_MIN` | Seed                | Routes ever | Open at the present | Land / river / sea (open) |
+| -------- | ----------- | ------------------- | ----------- | ------------------- | ------------------------- |
+| standard | 35 000      | `palimpsest`        | 154         | 40                  | 2 / 23 / 15               |
+| standard | 35 000      | `a`                 | 456         | 50                  | 10 / 28 / 12              |
+| standard | 35 000      | `det-0`             | 109         | 29                  | 0 / 20 / 9                |
+| standard | 50 000      | `palimpsest`        | 59          | 20                  | 0 / 13 / 7                |
+| tiny     | 5 000       | `palimpsest-golden` | 1           | 1                   | 0 / 1 / 0                 |
+| tiny     | 5 000       | `a`                 | 19          | 8                   | 0 / 1 / 7                 |
+| tiny     | 5 000       | `b`                 | 6           | 5                   | 0 / 4 / 1                 |
+
+At 50 000 a standard world keeps 12 to 32 routes open, at the low end of the target; 35 000 gives 29 to 50 and the first land routes. Deep worlds take standard's figure times the provinces' target area (6 000 over 8 000 km²), since a market's trade grows with the land it serves. Scaling tiny the same way (x2.5) opened no route at all: a tiny world's 400 years leave few towns, and its largest flows are 27 000 to 74 000 units with the tenth largest under 4 000, so tiny's figure is set on its own.
+
+Realm wealth adds up to 30 % to a realm's strength once it reaches 0.5 per person, which a realm at peace earns in 25 years, so most old realms fight at the full bonus and young ones (after a revolt or a partition) without it. On standard `palimpsest` the richest living realm has 22.7 times the median one's wealth per person.

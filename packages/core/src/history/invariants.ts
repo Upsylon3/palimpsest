@@ -71,6 +71,8 @@ const OVERFED_FACTOR = 1.05;
  *   year.
  * - `bigamy`: a marriage that begins before an earlier one of the same partner has ended.
  * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
+ * - `route-endpoint-dead`: a route open in a year after one of its markets was abandoned.
+ * - `wealth-negative`: a snapshot holding a realm's wealth below 0 (or not a number).
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -94,6 +96,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   const S = settlements.length;
   const W = wars.length;
   const N = peoples.length;
+  const T = h.routes.length;
 
   // snapshot-years
   const wanted: number[] = [];
@@ -233,7 +236,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   });
 
   // The snapshots must have the shape the replay needs before it can be compared.
-  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N));
+  const shapeOk = snapshots.length > 0 && snapshots.every((s) => sized(s, P, S, R, W, N, T));
   if (!shapeOk) {
     add("replay-mismatch", "a snapshot has arrays of the wrong length, or there is no snapshot");
   }
@@ -250,11 +253,20 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkCharacters(world, add);
   checkDynasties(world, add);
   checkMarriages(world, add);
+  checkRoutes(world, add);
   return out;
 }
 
 /** Whether every array of the snapshot has the length the world's entity counts call for. */
-function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: number): boolean {
+function sized(
+  s: Snapshot,
+  P: number,
+  S: number,
+  R: number,
+  W: number,
+  N: number,
+  T: number,
+): boolean {
   return (
     s.provincePopulation.length === P &&
     s.provincePeople.length === P &&
@@ -269,7 +281,9 @@ function sized(s: Snapshot, P: number, S: number, R: number, W: number, N: numbe
     s.peopleAlive.length === N &&
     s.realmRuler.length === R &&
     s.realmRegent.length === R &&
-    s.realmLaw.length === R
+    s.realmLaw.length === R &&
+    s.realmWealth.length === R &&
+    s.routeActive.length === T
   );
 }
 
@@ -335,6 +349,7 @@ const DISCRETE = [
   "realmRuler",
   "realmRegent",
   "realmLaw",
+  "routeActive",
 ] as const;
 
 /**
@@ -581,6 +596,27 @@ function checkDynasties(world: World, add: Add): void {
     const other = arms.get(key);
     if (other !== undefined) add("arms-duplicate", `dynasties ${other} and ${d.id} bear ${key}`);
     else arms.set(key, d.id);
+  }
+}
+
+/** Each route against its markets' lives, and every snapshot's wealth. */
+function checkRoutes(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const r of h.routes) {
+    for (const s of [r.from, r.to]) {
+      const gone = h.settlements[s]?.abandoned ?? -1;
+      if (gone >= 0 && (r.opened > gone || r.closed < 0 || r.closed > gone)) {
+        add(
+          "route-endpoint-dead",
+          `route ${r.id} (${r.opened}-${r.closed}): its market ${s} was abandoned in ${gone}`,
+        );
+      }
+    }
+  }
+  for (const s of h.snapshots) {
+    s.realmWealth.forEach((w, realm) => {
+      if (!(w >= 0)) add("wealth-negative", `year ${s.year}: realm ${realm} has wealth ${w}`);
+    });
   }
 }
 

@@ -4,6 +4,8 @@ import {
   type Character,
   type EventType,
   type HistoryEvent,
+  type Route,
+  type RouteMode,
 } from "../history/types";
 import type { World } from "../world/types";
 import { formPhrase } from "./entity";
@@ -13,6 +15,13 @@ import type { Piece } from "./parts";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
 export { describeCause } from "./causes";
+
+/** How a route of each mode is named. */
+const ROUTE_WORDS: Record<RouteMode, string> = {
+  land: "trade road",
+  river: "river route",
+  sea: "sea lane",
+};
 
 /** Everything a pattern needs to write about one event: links to its own place and participants. */
 class Writer extends Linker {
@@ -78,6 +87,31 @@ class Writer extends Linker {
   lawWords(): string {
     const effect = this.e.effects.find((x) => x.kind === "law");
     return effect === undefined ? "a new law" : LAW_WORDS[effect.law];
+  }
+  /** The trade route that is the event's first subject. */
+  private route(): Route | undefined {
+    const s = this.e.subjects[0];
+    return s?.kind === "route" ? this.world.society.history.routes[s.id] : undefined;
+  }
+  /** What the route is: "trade road", "river route" or "sea lane". */
+  routeWord(): string {
+    return ROUTE_WORDS[this.route()?.mode ?? "land"];
+  }
+  /** What the route carried, the most first: "salt, grain and timber" (at most three). */
+  routeGoods(): string {
+    const goods = this.route()?.goods.slice(0, 3) ?? [];
+    if (goods.length === 0) return "goods";
+    if (goods.length === 1) return goods[0]!;
+    return `${goods.slice(0, -1).join(", ")} and ${goods.at(-1)!}`;
+  }
+  /**
+   * `within` and the realm for a route in one realm, `between` and the two realms for one joining
+   * two ("X and Y"), else nothing.
+   */
+  realmsTail(within = " within ", between = " between "): SentencePart[] {
+    if (this.e.realms.length === 0) return [];
+    if (this.e.realms.length === 1) return parts(within, this.realm(0));
+    return parts(between, this.realm(0), " and ", this.realm(1));
   }
   /** ", with X as regent" when the event's regent effect names one, else nothing. */
   regentClause(): string {
@@ -750,6 +784,60 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
       w.realm(0),
       " were from then on chosen by ",
       w.lawWords(),
+    ],
+  ],
+  // Subjects: the route; settlements: its two markets; realms: their owners.
+  "route-opened": [
+    (w) => [
+      "A ",
+      w.routeWord(),
+      " opened from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      " to ",
+      w.settlement(1),
+      ", carrying ",
+      w.routeGoods(),
+      w.realmsTail(),
+    ],
+    (w) => [
+      "Merchants of ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      " and of ",
+      w.settlement(1),
+      " opened a ",
+      w.routeWord(),
+      " for ",
+      w.routeGoods(),
+      w.realmsTail(),
+    ],
+  ],
+  "route-closed": [
+    (w) => [
+      "The ",
+      w.routeWord(),
+      " from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      " to ",
+      w.settlement(1),
+      " closed",
+      w.realmsTail(),
+    ],
+    (w) => [
+      "Trade in ",
+      w.routeGoods(),
+      " ceased from ",
+      w.settlement(0),
+      " in ",
+      w.place(),
+      " to ",
+      w.settlement(1),
+      w.realmsTail(", in ", ", across the border of "),
     ],
   ],
   // Subjects: the husband, then the wife; realms: the husband's house's, then the wife's.

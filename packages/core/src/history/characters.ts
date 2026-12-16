@@ -581,6 +581,8 @@ function unite(
   const moved = keep === realm ? theirs : mine;
   causes.push(realmCondition(ctx, other, "inheritance", heir));
   for (const p of moved) ctx.state.provinceOwner[p] = keep;
+  ctx.state.realmWealth[keep]! += ctx.state.realmWealth[lost]!;
+  ctx.state.realmWealth[lost] = 0;
   const effects: Effect[] = moved.map((province) => ({ kind: "owner", province, realm: keep }));
   let regent = -1;
   if (keep === realm) {
