@@ -21,7 +21,7 @@ const GOLDEN: Record<string, string> = {
  */
 const GOLDEN_STANDARD: Record<string, string> = {
   "0.2.0": "59a48f0206d7f6ece56787b5ba212dce",
-  "0.3.0-dev": "da13ac66dbfedc36c9ce5580f8499f48",
+  "0.3.0-dev": "1865906b2d00bbf7620e665072ac16ad",
 };
 
 const seeds = (prefix: string, count: number): string[] =>

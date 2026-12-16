@@ -13,7 +13,13 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   alliance: (w, c) => [
     "relations with ",
     w.link("realm", c.realm, "the realm"),
-    c.value < 0 ? " were hostile" : c.value >= 20 ? " were warm" : " had cooled",
+    c.value < 0
+      ? " were hostile"
+      : c.value < 10
+        ? " had cooled"
+        : c.value < 20
+          ? " were good"
+          : " were warm",
   ],
   protection: (w, c) => ["the might of ", w.link("realm", c.realm, "a neighbour"), " loomed"],
   tribute: (w, c) => [

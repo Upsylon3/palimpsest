@@ -162,7 +162,10 @@ const pairKey = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b
  */
 export function relationOf(
   world: Pick<World, "settings" | "provinces">,
-  history: Pick<History, "realms" | "characters" | "marriages" | "wars" | "routes" | "settlements">,
+  history: Pick<
+    History,
+    "realms" | "characters" | "marriages" | "wars" | "routes" | "settlements" | "dynasties"
+  >,
   state: RelationState,
   a: number,
   b: number,
@@ -191,17 +194,22 @@ export function relationOf(
     if ((x === a && y === b) || (x === b && y === a)) ties += r.volume[k] ?? 0;
   }
   const chars = history.characters;
+  // A person's house in `year`: a line moved into a cadet branch belonged to the senior house
+  // before the branch was founded.
+  const houseAt = (id: number): number => {
+    let d = chars[id]?.dynasty ?? -1;
+    while (d >= 0 && history.dynasties[d]!.founded > year) d = history.dynasties[d]!.parent;
+    return d;
+  };
   const ra = chars[state.realmRuler[a] ?? -1];
   const rb = chars[state.realmRuler[b] ?? -1];
-  const da = ra?.dynasty ?? -1;
-  const db = rb?.dynasty ?? -1;
+  const da = ra === undefined ? -1 : houseAt(ra.id);
+  const db = rb === undefined ? -1 : houseAt(rb.id);
   let marriages = 0;
   if (da >= 0 && db >= 0 && da !== db) {
     for (const m of history.marriages) {
       if (m.year > year || (m.ended >= 0 && m.ended <= year)) continue;
-      if (pairKey(chars[m.husband]!.dynasty, chars[m.wife]!.dynasty) === pairKey(da, db)) {
-        marriages++;
-      }
+      if (pairKey(houseAt(m.husband), houseAt(m.wife)) === pairKey(da, db)) marriages++;
     }
   }
   let lost = -Infinity;
@@ -343,7 +351,9 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
   }
   for (const list of neighbours) list.sort((x, y) => x - y);
 
-  const k = Math.floor(year / TRADE_INTERVAL);
+  // In a trade year the diplomacy and war systems run before trade records the new interval,
+  // so the volumes in force are the last interval's.
+  const k = Math.floor(year / TRADE_INTERVAL) - (year % TRADE_INTERVAL === 0 ? 1 : 0);
   const ties = new Map<number, number>();
   for (const route of h.routes) {
     if (state.routeActive[route.id] !== 1) continue;
