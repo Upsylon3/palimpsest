@@ -23,7 +23,7 @@ import type { AtlasScene } from "../map/atlas/scene.js";
 import { screenToWorld, worldToScreen, type Camera, type Viewport } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
-import { drawHighlights as paintHighlights } from "../map/highlight/draw.js";
+import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import { MapView } from "../map/MapView.js";
@@ -46,6 +46,7 @@ import { Compass } from "./Compass.js";
 import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
+import { chipColour } from "./chips.js";
 import { nextHighlight, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
@@ -295,33 +296,40 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
   const highlightedNow = useRef(highlighted);
   highlightedNow.current = highlighted;
+  // The chips read the year being drawn; the reader itself stays the same object across years.
+  const chipState = useRef(state);
+  chipState.current = state;
   const reader = useMemo<Reader>(
     () => ({
       open: (ref) => go(visit(pagesNow.current, ref), true),
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
       goToYear: () => {},
-      chip: () => null,
+      chip: (ref) => chipColour(overlay, chipState.current, ref),
     }),
-    [go],
+    [go, overlay],
   );
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
-  const highlightKey = highlighted === null ? "" : `${highlighted.kind}:${highlighted.id}:${year}`;
+  // The open page's subject stays faintly outlined (followed through the years) under a hover.
+  const subject = openPage(pages);
+  const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
+  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${year}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
-      const items =
-        highlighted === null
-          ? []
-          : [
-              {
-                highlight: highlightOf(world, overlay, yearStates, highlighted, year),
-                strength: "hover" as const,
-              },
-            ];
+      const items: DrawnHighlight[] = [];
+      if (subject !== null && refKey(subject) !== refKey(highlighted)) {
+        const highlight = highlightOf(world, overlay, yearStates, subject, year);
+        items.push({ highlight, strength: "follow" });
+      }
+      if (highlighted !== null) {
+        const highlight = highlightOf(world, overlay, yearStates, highlighted, year);
+        items.push({ highlight, strength: "hover" });
+      }
       highlightDrawn.current = paintHighlights(ctx, items, overlay, camera, vp, inset(), family);
     },
-    [world, overlay, yearStates, highlighted, year, inset],
+    // The key stands for the subject and the hover, which are new objects on every render.
+    [world, overlay, yearStates, highlightKey, inset],
   );
   const cardFor = useCallback(
     (ref: EntityRef) => cardText(world, index, state, ref),

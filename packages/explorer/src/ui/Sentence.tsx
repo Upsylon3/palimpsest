@@ -22,6 +22,28 @@ export function linkHandlers(reader: Reader, ref: EntityRef) {
   };
 }
 
+/** A link, after a chip of the colour its subject has on the map when it has one. */
+function Linked({ reader, part }: { reader: Reader; part: { ref: EntityRef; text: string } }) {
+  const chip = reader.chip(part.ref);
+  const link = (
+    <a
+      className="page-link"
+      href={`#${part.ref.kind}-${part.ref.id}`}
+      {...linkHandlers(reader, part.ref)}
+    >
+      {part.text}
+    </a>
+  );
+  if (chip === null) return link;
+  // The chip and its name stay on one line.
+  return (
+    <span className="chipped">
+      <span className="chip" aria-hidden="true" style={{ backgroundColor: chip }} />
+      {link}
+    </span>
+  );
+}
+
 /**
  * A sentence of text and links, as the core gives it: each linked part is an anchor to the page of
  * the entity it names. A line feed in a text part is a line break.
@@ -34,14 +56,7 @@ export function Sentence({ parts }: Props) {
         typeof part === "string" ? (
           <span key={i}>{part}</span>
         ) : (
-          <a
-            key={i}
-            className="page-link"
-            href={`#${part.ref.kind}-${part.ref.id}`}
-            {...linkHandlers(reader, part.ref)}
-          >
-            {part.text}
-          </a>
+          <Linked key={i} reader={reader} part={part} />
         ),
       )}
     </>
