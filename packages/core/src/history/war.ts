@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { horseLand, innovationEdge, knows } from "./innovations";
 import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
 import type { Prng } from "../rng/prng";
@@ -93,13 +94,15 @@ export const TERRAIN = {
 /**
  * The attacker's chance of winning a battle: `a^1.2 / (a^1.2 + d^1.2 x t)` for the strengths
  * `a` and `d` and the terrain factor `t` (1 on a plain, more where the defender is helped).
- * A side with no strength never wins; two with none are even.
+ * A side with no strength never wins; two with none are even. `edge`, what the two sides know
+ * (`innovationEdge`), is added to the result, which stays in [0, 1].
  */
-export function battleOdds(a: number, d: number, t: number): number {
+export function battleOdds(a: number, d: number, t: number, edge = 0): number {
   const attack = a > 0 ? dpow(a, WAR_RULES.strengthPower) : 0;
   const defence = d > 0 ? dpow(d, WAR_RULES.strengthPower) * t : 0;
-  if (attack + defence === 0) return 0.5;
-  return attack / (attack + defence);
+  const odds = attack + defence === 0 ? 0.5 : attack / (attack + defence);
+  if (edge === 0) return odds;
+  return Math.min(1, Math.max(0, odds + edge));
 }
 
 /**
@@ -562,7 +565,19 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
 
     const a = strengthOfSide(ctx, w.sides[0]);
     const d = strengthOfSide(ctx, w.sides[1]);
-    const attackerWins = rng.chance(battleOdds(a, d, terrainFactor(ctx.world, cell)));
+    const holder = owner === attacker ? attacker : defender;
+    const enemy = holder === attacker ? defender : attacker;
+    const edge = innovationEdge({
+      // Horse lords: a realm that knows mounted warfare and rules from horse country.
+      mountedAttacker:
+        knows(state, attacker, "mounted-warfare") &&
+        horseLand(ctx, society.history.settlements[state.realmCapital[attacker]!]?.province ?? -1),
+      holderAttacks: holder === attacker,
+      castle: knows(state, holder, "stone-castle"),
+      enemyGunpowder: knows(state, enemy, "gunpowder"),
+      bastion: knows(state, holder, "bastion"),
+    });
+    const attackerWins = rng.chance(battleOdds(a, d, terrainFactor(ctx.world, cell), edge));
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
     const lossLoser = WAR_RULES.loserLoss * (attackerWins ? d : a);

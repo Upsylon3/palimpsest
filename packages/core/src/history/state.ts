@@ -26,6 +26,7 @@ export interface YearState {
   epidemicActive: Uint8Array;
   peopleCulture: Float32Array;
   settlementName: Int32Array;
+  realmInnovations: Uint32Array;
 }
 
 /** Applies effects, in order, to the discrete fields of `state`. Populations are not touched. */
@@ -92,6 +93,9 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
       case "settlement-name":
         state.settlementName[e.settlement] = e.name;
         break;
+      case "innovation":
+        state.realmInnovations[e.realm] = state.realmInnovations[e.realm]! | (1 << e.innovation);
+        break;
     }
   }
 }
@@ -122,6 +126,7 @@ function copyOf(s: Snapshot, year: number): YearState {
     epidemicActive: s.epidemicActive.slice(),
     peopleCulture: s.peopleCulture.slice(),
     settlementName: s.settlementName.slice(),
+    realmInnovations: s.realmInnovations.slice(),
   };
 }
 
@@ -145,7 +150,7 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
  * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents,
- * laws, open routes, overlords, treaties in force, religions, epidemics, settlement names) come from the last
+ * laws, open routes, overlords, treaties in force, religions, epidemics, settlement names, innovations) come from the last
  * snapshot at or before `year` plus the effects of the events after that snapshot, up to and
  * including `year`, applied in id order. Populations and wealth are interpolated linearly between the two
  * snapshots around `year`, and so are the peoples' cultures: a display approximation, since they are only recorded at snapshots.

@@ -18,6 +18,7 @@ import { createDiplomacySystem } from "../history/diplomacy";
 import { createPlagueSystem } from "../history/plague";
 import { createReligionSystem } from "../history/religion";
 import { createCultureSystem } from "../history/culture";
+import { createInnovationSystem } from "../history/innovations";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -46,7 +47,7 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * characters, marriage, unrest, war, diplomacy, trade, religion, culture.
+ * characters, marriage, unrest, war, diplomacy, trade, religion, culture, innovations.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -65,6 +66,7 @@ export function createHistorySystems(): HistorySystem[] {
     createTradeSystem(),
     createReligionSystem(),
     createCultureSystem(),
+    createInnovationSystem(),
   ];
 }
 

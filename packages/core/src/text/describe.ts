@@ -1,5 +1,6 @@
 import { hashString128 } from "../hash";
 import { bandAt } from "../history/culture";
+import { INNOVATIONS } from "../history/innovations";
 import type { CultureTrait } from "../history/types";
 import {
   SUCCESSION_LAWS,
@@ -1021,6 +1022,33 @@ const PATTERNS: Record<EventType, readonly Pattern[]> = {
     (w) => [w.realm(0), " took up ", w.faith(w.e.subjects[0]?.id), " at ", w.place()],
     (w) => ["At ", w.place(), ", ", w.realm(0), " converted to ", w.faith(w.e.subjects[0]?.id)],
   ],
+  // Realms: the realm; the effect: the innovation.
+  "innovation-appeared": [
+    (w) => [
+      innovationWords(w).phrase,
+      " was first ",
+      innovationWords(w).done,
+      " in ",
+      w.place(),
+      ", in ",
+      w.realm(0),
+    ],
+    (w) => [
+      "In ",
+      w.place(),
+      ", ",
+      w.realm(0),
+      " was the first to ",
+      innovationWords(w).act,
+      " ",
+      innovationWords(w).phrase,
+    ],
+  ],
+  // Realms: the realm that adopts it (the cause names the realm it came from).
+  "innovation-adopted": [
+    (w) => ["In ", w.place(), ", ", w.realm(0), " took up ", innovationWords(w).phrase],
+    (w) => [w.realm(0), " learned ", innovationWords(w).phrase, ", in ", w.place()],
+  ],
   // Peoples: the people whose trait moved; the effect: the trait and its new value.
   "culture-shifted": [
     (w) => ["From ", w.place(), " to their farthest lands, ", w.people(0), shiftWords(w)],
@@ -1260,6 +1288,27 @@ const nextRegent = (e: HistoryEvent): number => {
 
 /** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
 const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
+
+/** How each innovation is done: "built" and "build" a watermill, "used" and "use" the compass. */
+const INNOVATION_VERBS: Record<string, readonly [string, string]> = {
+  watermill: ["built", "build"],
+  windmill: ["built", "build"],
+  "stone-castle": ["built", "build"],
+  bastion: ["built", "build"],
+  cog: ["built", "build"],
+  carrack: ["built", "build"],
+  "three-field": ["practised", "practise"],
+  "mounted-warfare": ["practised", "practise"],
+};
+
+/** The innovation of the event's `innovation` effect: its phrase, and its verb done and to do. */
+function innovationWords(w: Writer): { phrase: string; done: string; act: string } {
+  const f = w.e.effects.find((x) => x.kind === "innovation");
+  const def = f !== undefined && f.kind === "innovation" ? INNOVATIONS[f.innovation] : undefined;
+  if (def === undefined) return { phrase: "a new craft", done: "used", act: "use" };
+  const [done, act] = INNOVATION_VERBS[def.id] ?? ["used", "use"];
+  return { phrase: def.phrase, done, act };
+}
 
 /** What a people became when a trait moved into its band: little, some or much of it. */
 const SHIFT: Record<CultureTrait, readonly [string, string, string]> = {

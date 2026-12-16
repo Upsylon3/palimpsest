@@ -1,3 +1,4 @@
+import { INNOVATIONS } from "./innovations";
 import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
 import {
@@ -94,6 +95,8 @@ export interface HistoryStats {
   assimilations: number;
   peoplesAssimilated: number;
   renamedSettlements: number;
+  /** Per innovation that appeared, its id, the year and how many realms knew it at the present. */
+  innovations: { id: string; year: number; knownBy: number }[];
 }
 
 const noGoals = (): Record<WarGoalKind, number> =>
@@ -163,6 +166,7 @@ export function historyStats(world: World): HistoryStats {
       assimilations: 0,
       peoplesAssimilated: 0,
       renamedSettlements: 0,
+      innovations: [],
     };
   }
   let settlements = 0;
@@ -274,6 +278,15 @@ export function historyStats(world: World): HistoryStats {
         e.effects.some((f) => f.kind === "people-alive" && !f.alive),
     ).length,
     renamedSettlements: history.settlements.filter((s) => s.names.length > 1).length,
+    innovations: history.innovations
+      .filter((r) => r.year >= 0)
+      .map((r) => ({
+        id: INNOVATIONS[r.innovation]!.id,
+        year: r.year,
+        knownBy: Array.from(last.realmInnovations).filter(
+          (bits, realm) => last.realmAlive[realm] === 1 && (bits & (1 << r.innovation)) !== 0,
+        ).length,
+      })),
   };
 }
 

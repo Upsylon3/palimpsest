@@ -2,6 +2,7 @@ import type { NameBook } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
 import type { World } from "../world/types";
+import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
 import { CULTURE_TRAITS, type History, type People, type Snapshot, type Society } from "./types";
 
@@ -50,6 +51,8 @@ export interface SimState {
   peopleCulture: number[];
   /** Per settlement, the name it goes by now. */
   settlementName: number[];
+  /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
+  realmInnovations: number[];
 }
 
 export interface SimContext {
@@ -102,6 +105,7 @@ export function createSimState(provinceCount: number): SimState {
     epidemicActive: [],
     peopleCulture: [],
     settlementName: [],
+    realmInnovations: [],
   };
 }
 
@@ -121,7 +125,7 @@ export function createSimContext(parts: Omit<SimContext, "rng">): SimContext {
   };
 }
 
-type Typed = Float32Array | Uint8Array | Int32Array;
+type Typed = Float32Array | Uint8Array | Int32Array | Uint32Array;
 
 /** `a` grown to `length` entries, the new ones set to `fill`. */
 function grow<T extends Typed>(a: T, length: number, fill: number): T {
@@ -158,6 +162,7 @@ function takeSnapshot(state: SimState, year: number): Snapshot {
     epidemicActive: Uint8Array.from(state.epidemicActive),
     peopleCulture: Float32Array.from(state.peopleCulture),
     settlementName: Int32Array.from(state.settlementName),
+    realmInnovations: Uint32Array.from(state.realmInnovations),
   };
 }
 
@@ -214,6 +219,7 @@ function padSnapshot(
     epidemicActive: grow(s.epidemicActive, counts.epidemics, 0),
     peopleCulture: culture,
     settlementName: names,
+    realmInnovations: grow(s.realmInnovations, counts.realms, 0),
   };
 }
 
@@ -271,6 +277,7 @@ export function simulateHistory(
     ["epidemic", ctx.state.epidemicActive.length, counts.epidemics],
     ["named settlement", ctx.state.settlementName.length, counts.settlements],
     ["cultured people", ctx.state.peopleCulture.length / CULTURE_TRAITS.length, counts.peoples],
+    ["learned realm", ctx.state.realmInnovations.length, counts.realms],
   ];
   for (const [what, inState, inList] of sizes) {
     if (inState > inList) {
@@ -293,6 +300,7 @@ export function simulateHistory(
     treaties: h.treaties,
     religions: h.religions,
     epidemics: h.epidemics,
+    innovations: h.innovations,
   };
 }
 
@@ -332,6 +340,12 @@ export function createSociety(
       treaties: [],
       religions: [],
       epidemics: [],
+      innovations: INNOVATIONS.map((_, innovation) => ({
+        innovation,
+        year: -1,
+        realm: -1,
+        province: -1,
+      })),
     },
   };
 }

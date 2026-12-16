@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { capacityFactor } from "./innovations";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -63,7 +64,9 @@ const suitability = new WeakMap<ProvinceMap, Int8Array>();
 export function effectiveCapacity(
   province: number,
   people: number,
-  ctx: Pick<SimContext, "world" | "society">,
+  ctx: Pick<SimContext, "world" | "society"> & {
+    state?: { provinceOwner: ArrayLike<number>; realmInnovations: ArrayLike<number> };
+  },
 ): number {
   const pm = ctx.world.provinces;
   let suits = suitability.get(pm);
@@ -74,8 +77,11 @@ export function effectiveCapacity(
   const subsistence = ctx.society.peoples[people]!.culture.subsistence;
   const key = province * 3 + SUBSISTENCE_INDEX[subsistence];
   if (suits[key]! < 0) suits[key] = subsistenceSuits(subsistence, province, ctx.world) ? 1 : 0;
-  const capacity = pm.provinces[province]!.capacity;
-  return suits[key] === 1 ? capacity : capacity * UNSUITED_FACTOR;
+  const base = pm.provinces[province]!.capacity * (suits[key] === 1 ? 1 : UNSUITED_FACTOR);
+  // The owner's innovations: ploughs, mills and rotation (`capacityFactor`).
+  const owner = ctx.state?.provinceOwner[province] ?? -1;
+  const bits = owner >= 0 ? (ctx.state!.realmInnovations[owner] ?? 0) : 0;
+  return bits === 0 ? base : base * capacityFactor(ctx.world, province, subsistence, bits);
 }
 
 /**

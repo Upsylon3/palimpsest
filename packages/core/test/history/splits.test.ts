@@ -427,6 +427,7 @@ describe("the rules on a constructed graph", () => {
         epidemicActive: new Uint8Array(0),
         peopleCulture: new Float32Array(0),
         settlementName: new Int32Array(0),
+        realmInnovations: new Uint32Array(0),
       },
     ];
     const settlement = ctx.society.history.settlements[0]!;

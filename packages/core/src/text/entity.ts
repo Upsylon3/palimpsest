@@ -72,6 +72,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "culture-shifted": "shift of a culture",
   "province-assimilated": "assimilation of a province",
   "settlement-renamed": "renaming of a settlement",
+  "innovation-appeared": "first appearance of an innovation",
+  "innovation-adopted": "adoption of an innovation",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

@@ -1,3 +1,4 @@
+import { eraYear } from "./innovations";
 import { Biome } from "../biomes/biomes";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -331,7 +332,7 @@ const isEnded = (ctx: SimContext, religion: number): boolean =>
 
 /** Each living city in crisis may give rise to a prophet and a new religion. */
 function prophets(ctx: SimContext, w: Work, year: number, prophetChance: number): void {
-  if (year < RELIGION.firstProphet) return;
+  if (eraYear(year, ctx.world.settings.historyYears) < RELIGION.firstProphet) return;
   const { state, society } = ctx;
   const h = society.history;
   const rng = rngOfReligion(ctx);

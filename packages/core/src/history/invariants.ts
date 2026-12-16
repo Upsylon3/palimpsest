@@ -1,4 +1,5 @@
 import { CULTURE } from "./culture";
+import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
@@ -87,6 +88,9 @@ const OVERFED_FACTOR = 1.05;
  *   founding year and then ascend by year, a later name not coined that year, or a snapshot
  *   whose `settlementName` is not the name it went by then.
  * - `assimilated-early`: a province assimilated before its realm had held it `CULTURE.heldYears`.
+ * - `innovation-before-era`: an innovation taken up before its era, or a first appearance that
+ *   does not match the first event of it.
+ * - `innovation-missing-requirement`: a realm taking up an innovation without what it requires.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -278,7 +282,53 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkRoutes(world, add);
   checkEpidemics(world, add);
   checkCulture(world, add);
+  checkInnovations(world, add);
   return out;
+}
+
+/**
+ * `innovation-before-era`: a realm taking up an innovation before its era (`eraYear`), or its
+ * first appearance not recorded as the first event of it. `innovation-missing-requirement`: a
+ * realm taking up an innovation without knowing what it requires, replaying the effects in order.
+ */
+function checkInnovations(world: World, add: Add): void {
+  const h = world.society.history;
+  const years = world.settings.historyYears;
+  const bits = new Map<number, number>();
+  const first = new Map<number, number>();
+  for (const e of h.events) {
+    for (const f of e.effects) {
+      if (f.kind !== "innovation") continue;
+      const def = INNOVATIONS[f.innovation];
+      if (def === undefined) {
+        add("innovation-before-era", `event ${e.id}: innovation ${f.innovation} is unknown`);
+        continue;
+      }
+      if (eraYear(e.year, years) < def.era) {
+        add(
+          "innovation-before-era",
+          `event ${e.id}: realm ${f.realm} took up ${def.id} in year ${e.year}, before era ${def.era}`,
+        );
+      }
+      const known = bits.get(f.realm) ?? 0;
+      if (!requirementsMet(known, f.innovation)) {
+        add(
+          "innovation-missing-requirement",
+          `event ${e.id}: realm ${f.realm} took up ${def.id} without ${def.requires.join(", ")}`,
+        );
+      }
+      bits.set(f.realm, known | (1 << f.innovation));
+      if (!first.has(f.innovation)) first.set(f.innovation, e.year);
+    }
+  }
+  h.innovations.forEach((r, i) => {
+    if ((first.get(i) ?? -1) !== r.year) {
+      add(
+        "innovation-before-era",
+        `innovation ${i} first appeared in ${r.year}, but its first event is in ${first.get(i) ?? -1}`,
+      );
+    }
+  });
 }
 
 /** `name-history-order` and `assimilated-early` (see `checkHistoryInvariants`). */
@@ -404,7 +454,10 @@ function sized(
     s.treatyActive.length === D &&
     s.provinceReligion.length === P &&
     s.realmReligion.length === R &&
-    s.epidemicActive.length === E
+    s.epidemicActive.length === E &&
+    s.peopleCulture.length === 3 * N &&
+    s.settlementName.length === S &&
+    s.realmInnovations.length === R
   );
 }
 
@@ -454,7 +507,8 @@ function checkSnapshot(
   for (let p = 0; p < s.provincePeople.length; p++) {
     const people = s.provincePeople[p]!;
     if (people < 0) continue;
-    const capacity = effectiveCapacity(p, people, ctx);
+    // What it feeds under the owners and innovations of the snapshot.
+    const capacity = effectiveCapacity(p, people, { ...ctx, state: s });
     if (s.provincePopulation[p]! > OVERFED_FACTOR * capacity + 1e-3) {
       add(
         "province-overfed",
@@ -483,6 +537,8 @@ const DISCRETE = [
   "provinceReligion",
   "realmReligion",
   "epidemicActive",
+  "settlementName",
+  "realmInnovations",
 ] as const;
 
 /**

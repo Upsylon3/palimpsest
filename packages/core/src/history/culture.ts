@@ -1,4 +1,4 @@
-import { coinName, withdrawName } from "../language/names";
+import { coinName, foldName, withdrawName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { provinceGraph, type ProvinceGraph } from "../peoples/peoples";
@@ -272,12 +272,13 @@ function assimilate(ctx: SimContext, w: Work, rng: Prng, year: number): void {
     if (from === to || state.peopleAlive[to] !== 1) continue;
     const years = year - Math.max(w.ownerSince[p]!, w.peopleSince[p]!);
     if (years < CULTURE.heldYears || 2 * own[owner]! <= held[owner]!) continue;
+    // The draw first: the checks after it are dearer and seldom needed.
+    const faith = state.provinceReligion[p] === state.realmReligion[owner] ? 2 : 1;
+    if (!rng.chance(CULTURE.assimilation * faith)) continue;
     if (!bordersPeople(ctx, p, to)) continue;
     // The land must feed the new people at least as well, so a province is never overfed by it.
     if (effectiveCapacity(p, to, ctx) < effectiveCapacity(p, from, ctx)) continue;
     if (!(reachOf(ctx, w, to)[p]! <= SPLIT_KM[ctx.world.settings.size])) continue;
-    const faith = state.provinceReligion[p] === state.realmReligion[owner] ? 2 : 1;
-    if (!rng.chance(CULTURE.assimilation * faith)) continue;
 
     state.provincePeople[p] = to;
     w.peopleOf[p] = to;
@@ -315,7 +316,8 @@ function assimilate(ctx: SimContext, w: Work, rng: Prng, year: number): void {
  * Each year, a living settlement whose name is not in the language of the people living in its
  * province, after they have lived there 100 years, takes a new name with chance `renaming`: a
  * calque, coined in their language from the concepts of its name, so the gloss is kept. A calque
- * that could not keep every concept is withdrawn, and the settlement tries again another year.
+ * that could not keep every concept, or whose text another name has, is withdrawn, and the
+ * settlement tries again another year.
  */
 function rename(ctx: SimContext, w: Work, rng: Prng, year: number): void {
   const { state, society, book } = ctx;
@@ -339,7 +341,10 @@ function rename(ctx: SimContext, w: Work, rng: Prng, year: number): void {
       rng,
       { x: mesh.x[s.cell]!, y: mesh.y[s.cell]! },
     );
-    if (record.concepts.join(" ") !== concepts.join(" ")) {
+    // A calque keeps every concept, and shares its text with no other name (place names may
+    // repeat far apart, but a renaming would only add to that).
+    const shared = (book.used[foldName(record.text)]?.length ?? 0) > 1;
+    if (shared || record.concepts.join(" ") !== concepts.join(" ")) {
       withdrawName(book, record);
       continue;
     }

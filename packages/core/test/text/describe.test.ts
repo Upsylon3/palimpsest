@@ -84,6 +84,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "culture-shifted": true,
   "province-assimilated": true,
   "settlement-renamed": true,
+  "innovation-appeared": true,
+  "innovation-adopted": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -137,6 +139,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "long-rule": true,
   coast: true,
   "wars-fought": true,
+  contact: true,
+  "suitable-land": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -784,6 +788,18 @@ function fixture(base: World): {
     causes: [cond("long-rule", { province: p1, people: 1, value: 120 })],
     effects: [{ kind: "settlement-name", settlement: 1, name: name(9) }],
   });
+  add(420, "innovation-appeared", {
+    province: p1,
+    realms: [0],
+    causes: [cond("suitable-land", { province: p1, realm: 0, value: 0 })],
+    effects: [{ kind: "innovation", realm: 0, innovation: 0 }],
+  });
+  add(421, "innovation-adopted", {
+    province: p2,
+    realms: [1],
+    causes: [cond("contact", { province: p2, realm: 0, value: 0 })],
+    effects: [{ kind: "innovation", realm: 1, innovation: 0 }],
+  });
 
   const byType = {} as Record<EventType, HistoryEvent>;
   for (const e of events) byType[e.type] ??= e;
@@ -797,6 +813,7 @@ function fixture(base: World): {
     dynasties,
     routes,
     epidemics,
+    innovations: base.society.history.innovations,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }

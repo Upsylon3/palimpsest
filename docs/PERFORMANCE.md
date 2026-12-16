@@ -115,6 +115,10 @@ The plague system works out the open routes and the outbreak factors each year, 
 
 The culture system scans the provinces once a year for changes of people and owner and for assimilation, and the settlements for renaming; the drift, every 10 years, adds up each people's coasts, trade and recent wars. The distances it checks assimilation against are worked out once per origin province and kept. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): culture 73 ms (2.7 %). The CLI times the history at 1 733 to 1 888 ms, against 1 747 to 1 774 ms for the C2 commit run on the same machine just before; that machine was slower than at C2's measurement, which gave 1 646 ms.
 
+## Innovations (C4)
+
+The innovations system checks each province's facts (towns, cities, ports; a settlement's place on the sea is worked out once) only in the years an innovation can still appear, and its spread step only for the realms that lack an innovation of their era. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): innovations 75 ms (4.9 %). Drawing the assimilation chance before its dearer checks took the culture system from 197 ms to 37 ms in the same run. The CLI times the history at 1 816 to 1 846 ms, against 1 733 to 1 888 ms at C3.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

@@ -6,6 +6,7 @@ import { displayName, glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
 import { NAME_UNIQUENESS, foldName, maxSyllablesOf } from "../../src/language/names";
 import type { NameKind } from "../../src/language/names";
+import { INNOVATION, eraYear } from "../../src/history/innovations";
 import { generateWorld } from "../../src/world/generate";
 import { nameStats } from "./name-stats";
 
@@ -296,7 +297,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
 
 // Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
 describe.skipIf(process.env.HISTORY_SLOW !== "1")(
-  "names, religions and epidemics on eight standard seeds",
+  "names, religions, epidemics and innovations on eight standard seeds",
   () => {
     const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
     const byKind = new Map<NameKind, number[]>();
@@ -309,6 +310,10 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     const intervals: number[] = [];
     const mortality: number[] = [];
     const recovered: boolean[] = [];
+    // Innovations: whether a living realm knows the carrack at the present, and its first year;
+    // the year the heavy plough first appeared.
+    const carracks: { known: boolean; year: number }[] = [];
+    const ploughs: number[] = [];
     beforeAll(() => {
       for (const seed of seeds) {
         const world = generateWorld({ seed, size: "standard" });
@@ -330,6 +335,16 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
             ),
           );
         });
+        const last = h.snapshots.at(-1)!;
+        const bit = 1 << INNOVATION.carrack;
+        carracks.push({
+          known: Array.from(last.realmInnovations).some(
+            (b, r) => last.realmAlive[r] === 1 && (b & bit) !== 0,
+          ),
+          year: h.innovations[INNOVATION.carrack]!.year,
+        });
+        const plough = h.innovations[INNOVATION["heavy-plough"]]!.year;
+        if (plough >= 0) ploughs.push(eraYear(plough, h.years));
         const names = world.society.names;
         const texts = new Map<string, number>();
         for (const r of names) {
@@ -407,6 +422,19 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     it("recovers its people within 200 years after at least 60 % of great epidemics", () => {
       expect(recovered.length).toBeGreaterThanOrEqual(5);
       expect(recovered.filter(Boolean).length / recovered.length).toBeGreaterThanOrEqual(0.6);
+    });
+
+    it("has the carrack known on at least 6 of the 8 seeds, never before era 1 300", () => {
+      expect(carracks.filter((c) => c.known).length).toBeGreaterThanOrEqual(6);
+      for (const c of carracks) if (c.year >= 0) expect(c.year).toBeGreaterThanOrEqual(1300);
+    });
+
+    it("has the first heavy plough at a median era of 250 to 700", () => {
+      expect(ploughs.length).toBeGreaterThanOrEqual(6);
+      const sorted = [...ploughs].sort((a, b) => a - b);
+      const m = sorted[Math.floor(sorted.length / 2)]!;
+      expect(m).toBeGreaterThanOrEqual(250);
+      expect(m).toBeLessThanOrEqual(700);
     });
   },
 );

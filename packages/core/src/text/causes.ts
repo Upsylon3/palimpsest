@@ -1,3 +1,4 @@
+import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/economy";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
@@ -94,6 +95,42 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("people", c.people, "people"),
     ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
   ],
+  contact: (w, c) =>
+    c.value === CONTACT.land
+      ? [
+          w.link("realm", c.realm, "the realm"),
+          " had known it in ",
+          w.link("province", c.province, "the province"),
+          " before the land changed hands",
+        ]
+      : c.value === CONTACT.trade
+        ? [w.link("realm", c.realm, "the realm"), ", a trading partner, already knew it"]
+        : c.value === CONTACT.overlord
+          ? [w.link("realm", c.realm, "the realm"), ", its overlord or vassal, already knew it"]
+          : [w.link("realm", c.realm, "the realm"), ", a neighbour, already knew it"],
+  "suitable-land": (w, c) => {
+    const id = INNOVATIONS[c.value]?.id;
+    const place = w.link("province", c.province, "the province");
+    switch (id) {
+      case "heavy-plough":
+      case "three-field":
+      case "horse-collar":
+        return ["farmers worked the land of ", place];
+      case "watermill":
+        return ["a river ran through ", place, ", where towns stood"];
+      case "windmill":
+        return ["the wind swept the dry, open country of ", place];
+      case "mounted-warfare":
+        return ["warlike herders lived in ", place];
+      case "gunpowder":
+        return ["a city of 10,000 people or more stood in ", place];
+      case "stone-castle":
+      case "bastion":
+        return [w.link("realm", c.realm, "the realm"), " had fought a war in the last 50 years"];
+      default:
+        return ["seafarers kept a port of 5,000 people or more in ", place];
+    }
+  },
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,
     w.link("realm", c.realm, "the realm"),

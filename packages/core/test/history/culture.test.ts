@@ -53,14 +53,15 @@ describe("assimilation and renaming on a standard world", () => {
     expect(renamed.length).toBeGreaterThan(0);
     for (const s of renamed) {
       const first = names[s.nameId]!;
-      for (const n of s.names.slice(1)) {
+      s.names.slice(1).forEach((n, i) => {
         const record = names[n.nameId]!;
+        const before = names[s.names[i]!.nameId]!;
         expect(record.gloss, record.text).toBe(first.gloss);
         expect(record.concepts).toEqual(first.concepts);
-        // Coined in the language of the people who renamed it, not the founders'.
+        // Coined in the language of the people who renamed it, not that of the name before.
         expect(record.languageId).toBe(peoples[record.coinedBy]!.languageId);
-        expect(record.languageId).not.toBe(first.languageId);
-      }
+        expect(record.languageId).not.toBe(before.languageId);
+      });
     }
   });
 

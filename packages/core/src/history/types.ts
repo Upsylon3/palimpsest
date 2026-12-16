@@ -50,7 +50,9 @@ export type EventType =
   | "epidemic-ended"
   | "culture-shifted"
   | "province-assimilated"
-  | "settlement-renamed";
+  | "settlement-renamed"
+  | "innovation-appeared"
+  | "innovation-adopted";
 
 export type ConditionCode =
   | "fertile-land"
@@ -103,7 +105,9 @@ export type ConditionCode =
   | "crowding"
   | "long-rule"
   | "coast"
-  | "wars-fought";
+  | "wars-fought"
+  | "contact"
+  | "suitable-land";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -163,7 +167,9 @@ export type Effect =
    */
   | { kind: "culture"; people: number; trait: CultureTrait; value: number }
   /** The name the settlement goes by from now on. */
-  | { kind: "settlement-name"; settlement: number; name: number };
+  | { kind: "settlement-name"; settlement: number; name: number }
+  /** The realm knows innovation `innovation` (an index into `INNOVATIONS`) from now on. */
+  | { kind: "innovation"; realm: number; innovation: number };
 
 /** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
 export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;
@@ -586,6 +592,17 @@ export interface Snapshot {
   peopleCulture: Float32Array;
   /** Per settlement, the name it goes by (its founding name until it is renamed). */
   settlementName: Int32Array;
+  /** Per realm, the innovations it knows, one bit per index of `INNOVATIONS`. */
+  realmInnovations: Uint32Array;
+}
+
+/** Where and when an innovation first appeared; `year` -1 while it never has. */
+export interface InnovationRecord {
+  /** Its index in `INNOVATIONS`. */
+  innovation: number;
+  year: number;
+  realm: number;
+  province: number;
 }
 
 export interface History {
@@ -604,6 +621,8 @@ export interface History {
   treaties: Treaty[];
   religions: Religion[];
   epidemics: Epidemic[];
+  /** One record per innovation, in catalogue order. */
+  innovations: InnovationRecord[];
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

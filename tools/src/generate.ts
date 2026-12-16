@@ -152,6 +152,9 @@ function printStats(world: World): void {
   console.log(
     `culture: ${history.cultureShifts} shifts, ${history.assimilations} provinces assimilated (${history.peoplesAssimilated} peoples absorbed), ${history.renamedSettlements} settlements renamed`,
   );
+  console.log(
+    `innovations: ${history.innovations.length} appeared: ${history.innovations.map((i) => `${i.id} ${i.year} (${i.knownBy})`).join(", ")}`,
+  );
   const features = featureCounts(world);
   const named = (c: { named: number; qualifying: number }): string =>
     `${c.named} of ${c.qualifying}`;

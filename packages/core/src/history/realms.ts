@@ -1,5 +1,6 @@
 import { wealthFactor } from "./economy";
 import { cultureNow } from "../peoples/culture";
+import { inheritedInnovations, innovationEffects } from "./innovations";
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -226,7 +227,8 @@ function cityStateHolds(
  * Founds a realm over `provinces` (all of one people, `people`) with `capital` as its seat: one
  * notable `realm-founded` event with the given causes and the effects `realm-alive`, `owner`
  * (each province), `capital` and `government` (a city-state when its conditions hold, else a
- * chiefdom), `law`, and `ruler` for its founding ruler (`crownFounder`, who is the event's
+ * chiefdom), `law`, `realm-religion`, an `innovation` for each innovation the owner of its capital's
+ * province knew (`inheritedInnovations`), and `ruler` for its founding ruler (`crownFounder`, who is the event's
  * subject). With `opts`, a share of a partible realm: a `realm-partitioned` event that also
  * names the realm it came `from`, ruled by the younger son `ruler`. The name is coined in the people's language from the capital's concepts, then the
  * people's, from the "realms" stream, and so differs from every other name in the world. The
@@ -282,9 +284,11 @@ export function foundRealm(
   state.realmLaw.push(SUCCESSION_LAWS.indexOf(law));
   state.realmWealth.push(0);
   state.realmOverlord.push(-1);
-  // A realm keeps the faith of its capital's province.
+  // A realm keeps the faith of its capital's province, and knows what its owner knew.
   const faith = state.provinceReligion[seat.province]!;
   state.realmReligion.push(faith);
+  const learned = inheritedInnovations(ctx, seat.province);
+  state.realmInnovations.push(learned);
   for (const p of provinces) {
     state.provinceOwner[p] = id;
     state.provinceUnrest[p] = 0;
@@ -310,6 +314,7 @@ export function foundRealm(
       { kind: "law", realm: id, law },
       { kind: "realm-religion", realm: id, religion: faith },
       ...founder.effects,
+      ...innovationEffects(id, learned),
     ],
     notable: true,
     subjects: founder.subjects,

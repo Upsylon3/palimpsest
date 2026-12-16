@@ -116,7 +116,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(s.realmWealth).update(s.routeActive);
     h.update(s.realmOverlord).update(s.treatyActive);
     h.update(s.provinceReligion).update(s.realmReligion).update(s.epidemicActive);
-    h.update(s.peopleCulture).update(s.settlementName);
+    h.update(s.peopleCulture).update(s.settlementName).update(s.realmInnovations);
   }
   h.update(hi.settlements.length);
   for (const x of hi.settlements) {
@@ -181,6 +181,9 @@ function feedSociety(h: Hasher, so: Society): void {
       .update(ints(e.provinces))
       .update(ints(e.infected));
   }
+  h.update(hi.innovations.length);
+  for (const r of hi.innovations)
+    h.update(r.innovation).update(r.year).update(r.realm).update(r.province);
 }
 
 /**
@@ -231,7 +234,7 @@ export function geographyDigest(world: World): string {
  *       provinceOwner, settlementPopulation, settlementAlive, settlementRole, realmAlive,
  *       realmCapital, realmGovernment, warActive, peopleAlive, realmRuler, realmRegent,
  *       realmLaw, realmWealth, routeActive, realmOverlord, treatyActive, provinceReligion,
- *       realmReligion, epidemicActive, peopleCulture, settlementName;
+ *       realmReligion, epidemicActive, peopleCulture, settlementName, realmInnovations;
  *     - settlements: the count, then id, nameId, province, cell, founded, abandoned, people,
  *       and the count of its names, then the year and nameId of each;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
@@ -249,7 +252,8 @@ export function geographyDigest(world: World): string {
  *     - religions: the count, then id, nameId, people, origin, parent, founder, founded, ended,
  *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array;
  *     - epidemics: the count, then id, kind, origin, began, ended, deaths, population, and realms,
- *       provinces and infected as Int32 arrays.
+ *       provinces and infected as Int32 arrays;
+ *     - innovations: the count, then innovation, year, realm and province of each.
  *
  * `geographyDigest` covers sections 3 to 7 only.
  */
