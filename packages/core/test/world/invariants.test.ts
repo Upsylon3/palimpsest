@@ -19,10 +19,12 @@ describe("checkGeographyInvariants", () => {
   });
 
   // The size users actually get. det-0 has endorheic lakes and dry basins, det-2 has both too.
-  it.each(["det-0", "det-2"])("passes every invariant for the standard seed %s", (seed) => {
-    const world = generateWorld({ seed, size: "standard" });
-    expect(summary(world), `seed ${seed}`).toBe("");
-  });
+  it("passes every invariant for the standard seeds det-0 and det-2", () => {
+    for (const seed of ["det-0", "det-2"]) {
+      const world = generateWorld({ seed, size: "standard" });
+      expect(summary(world), `seed ${seed}`).toBe("");
+    }
+  }, 120_000);
 
   const edges: Partial<WorldSettingsInput>[] = [
     { landFraction: 0.28 },
@@ -30,12 +32,14 @@ describe("checkGeographyInvariants", () => {
     { latitudeCenter: 35, latitudeSpan: 22 },
     { latitudeCenter: 55, latitudeSpan: 34 },
   ];
-  it.each(edges)("passes every invariant at the edges of the parameter ranges %o", (edge) => {
-    for (let i = 0; i < 4; i++) {
-      const world = generateWorld({ seed: `edge-${i}`, size: "tiny", ...edge });
-      expect(summary(world), `seed edge-${i}`).toBe("");
+  it("passes every invariant at the edges of the parameter ranges", () => {
+    for (const edge of edges) {
+      for (let i = 0; i < 4; i++) {
+        const world = generateWorld({ seed: `edge-${i}`, size: "tiny", ...edge });
+        expect(summary(world), `seed edge-${i}`).toBe("");
+      }
     }
-  });
+  }, 120_000);
 
   function withRiver(): World {
     for (let i = 0; i < 30; i++) {

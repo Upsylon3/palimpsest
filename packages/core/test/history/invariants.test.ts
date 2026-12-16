@@ -23,31 +23,29 @@ const TINY_SEEDS = [
 ] as const;
 
 describe("checkHistoryInvariants", () => {
-  it.each(TINY_SEEDS)("passes every invariant on tiny %s", (seed) => {
-    expect(summary(generateWorld({ seed, size: "tiny" })), `seed ${seed}`).toBe("");
-  });
+  it("passes every invariant on every tiny seed", () => {
+    for (const seed of TINY_SEEDS) {
+      expect(summary(generateWorld({ seed, size: "tiny" })), `seed ${seed}`).toBe("");
+    }
+  }, 240_000);
 
-  it.each([100, 3000])(
-    "passes every invariant on tiny with %i years of history",
-    (years) => {
+  it("passes every invariant on tiny with 100 and 3000 years of history", () => {
+    for (const years of [100, 3000]) {
       for (const seed of ["palimpsest", "a", "c"]) {
         const world = generateWorld({ seed, size: "tiny", historyYears: years });
         expect(summary(world), `seed ${seed}, ${years} years`).toBe("");
         expect(world.society.history.snapshots.at(-1)!.year).toBe(years);
       }
-    },
-    120_000,
-  );
+    }
+  }, 240_000);
 
   // The size users actually get, with a long history but not the full 1500 years.
-  it.each(["palimpsest", "a"])(
-    "passes every invariant on standard %s with 600 years",
-    (seed) => {
+  it("passes every invariant on standard palimpsest and a with 600 years", () => {
+    for (const seed of ["palimpsest", "a"]) {
       const world = generateWorld({ seed, size: "standard", historyYears: 600 });
       expect(summary(world), `seed ${seed}`).toBe("");
-    },
-    120_000,
-  );
+    }
+  }, 240_000);
 
   it("passes on a world with one founding people and on a turbulent one", () => {
     const settings: Partial<WorldSettingsInput>[] = [

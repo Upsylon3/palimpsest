@@ -11,17 +11,16 @@ beforeAll(() => {
 });
 
 describe("simulateHistory", () => {
-  it.each([100, 125, 3000])(
-    "snapshots at 0, every 50 and at the last year for %i years",
-    (years) => {
+  it("snapshots at 0, every 50 and at the last year, for 100, 125 and 3000 years", () => {
+    for (const years of [100, 125, 3000]) {
       const history = simulateHistory(contextFor(tiny, years), [flipper]);
       const expected: number[] = [];
       for (let y = 0; y < years; y += SNAPSHOT_INTERVAL) expected.push(y);
       expected.push(years);
       expect(history.snapshots.map((s) => s.year)).toEqual(expected);
       expect(history.years).toBe(years);
-    },
-  );
+    }
+  });
 
   it("runs systems in list order, every `every` years, and never at year 0", () => {
     const calls: string[] = [];

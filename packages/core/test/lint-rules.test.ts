@@ -6,27 +6,29 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const eslint = new ESLint({ cwd: repoRoot });
 
 describe("core determinism lint rules", () => {
-  it.each([
-    "Math.sin(1)",
-    "Math.random()",
-    "Math.pow(2, 3)",
-    "Math.hypot(3, 4)",
-    "2 ** 0.5",
-    "Date.now()",
-    "performance.now()",
-    "crypto.randomUUID()",
-    "globalThis.Date.now()",
-    "globalThis.Math.sin(1)",
-    "globalThis.performance.now()",
-    "globalThis.crypto.randomUUID()",
-    'Reflect.get(Math, "sin")',
-    'globalThis["Date"].now()',
-    'Reflect.get(globalThis, "performance")',
-  ])("rejects %s in packages/core", async (expr) => {
-    const [result] = await eslint.lintText(`export const x = ${expr};\n`, {
-      filePath: "packages/core/src/x.ts",
-    });
-    expect(result?.messages.some((m) => m.severity === 2)).toBe(true);
+  it("rejects every banned call and operator in packages/core", async () => {
+    for (const expr of [
+      "Math.sin(1)",
+      "Math.random()",
+      "Math.pow(2, 3)",
+      "Math.hypot(3, 4)",
+      "2 ** 0.5",
+      "Date.now()",
+      "performance.now()",
+      "crypto.randomUUID()",
+      "globalThis.Date.now()",
+      "globalThis.Math.sin(1)",
+      "globalThis.performance.now()",
+      "globalThis.crypto.randomUUID()",
+      'Reflect.get(Math, "sin")',
+      'globalThis["Date"].now()',
+      'Reflect.get(globalThis, "performance")',
+    ]) {
+      const [result] = await eslint.lintText(`export const x = ${expr};\n`, {
+        filePath: "packages/core/src/x.ts",
+      });
+      expect(result?.messages.some((m) => m.severity === 2)).toBe(true);
+    }
   });
 
   it("rejects the **= operator in packages/core", async () => {

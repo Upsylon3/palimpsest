@@ -19,14 +19,16 @@ describe("history variety across 20 tiny worlds", () => {
     );
   }, 120_000);
 
-  it.each([
-    ["realms", (w: World) => w.society.history.realms.length],
-    ["wars", (w: World) => w.society.history.wars.length],
-    ["peoples", (w: World) => w.society.peoples.length],
-  ] as const)("varies the %s count (coefficient of variation >= 0.2)", (_name, count) => {
-    const counts = worlds.map(count);
-    // The peoples count sits exactly on 0.2 (ten worlds of 2, ten of 3), so allow rounding error.
-    expect(cv(counts)).toBeGreaterThanOrEqual(0.2 - 1e-9);
+  it("varies the realms, wars and peoples counts (coefficient of variation >= 0.2)", () => {
+    for (const [, count] of [
+      ["realms", (w: World) => w.society.history.realms.length],
+      ["wars", (w: World) => w.society.history.wars.length],
+      ["peoples", (w: World) => w.society.peoples.length],
+    ] as const) {
+      const counts = worlds.map(count);
+      // The peoples count sits exactly on 0.2 (ten worlds of 2, ten of 3), so allow rounding error.
+      expect(cv(counts)).toBeGreaterThanOrEqual(0.2 - 1e-9);
+    }
   });
 
   it("repeats at most 2 % of the settlement names in more than one world", () => {
