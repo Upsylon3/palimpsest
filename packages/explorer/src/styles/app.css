@@ -417,6 +417,13 @@ input[aria-invalid="true"] {
   font-style: italic;
 }
 
+.timeline-range {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .timeline-track input[type="range"] {
   flex: 1 1 auto;
   min-width: 0;
@@ -425,15 +432,81 @@ input[aria-invalid="true"] {
   cursor: pointer;
 }
 
+/* The open page's events, as ticks just above the range, clear of the thumb. */
+.timeline-marks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 0.6rem;
+  pointer-events: none;
+}
+
+.timeline-mark {
+  position: absolute;
+  bottom: 0;
+  width: 7px;
+  height: 100%;
+  margin: 0 0 0 -3.5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.timeline-mark::before {
+  content: "";
+  position: absolute;
+  left: 2.5px;
+  bottom: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--ink-soft);
+}
+
+.timeline-mark:hover::before,
+.timeline-mark:focus-visible::before {
+  background: var(--ink);
+}
+
+.timeline-mark:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
 .timeline-year {
   min-width: 5.2rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* The year typed in place of the year's text: as wide, so the range does not jump. */
-.timeline-year-field {
+/* The year reads as text; a click (or Y on the map) swaps it for a field to type a year in. */
+button.timeline-year {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+}
+
+button.timeline-year:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+button.timeline-year:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* The year typed in place of the year's text: as wide, so the range does not jump. The selector
+   outweighs the general rule for text inputs. */
+.timeline-track input.timeline-year-field {
   width: 5.2rem;
+  min-width: 0;
+  padding: 0 0.3rem;
   box-sizing: border-box;
   font: inherit;
   text-align: right;

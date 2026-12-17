@@ -1,5 +1,6 @@
 import {
   GENERATOR_VERSION,
+  describePlain,
   displayName,
   meshFromData,
   stateAt,
@@ -67,7 +68,8 @@ import {
   visit,
   type PageHistory,
 } from "./pages/page-history.js";
-import { Timeline, type TimelineHandle } from "./Timeline.js";
+import { Timeline, type TimelineHandle, type TimelineMark } from "./Timeline.js";
+import { marksFor } from "./pages/marks.js";
 import {
   HOVER_ROWS_MAX,
   cellFigures,
@@ -347,6 +349,18 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const timingCanvas = useRef<HTMLCanvasElement | null>(null);
   // The open page's subject stays faintly outlined (followed through the years) under a hover.
   const subject = openPage(pages);
+  // The open page's events, marked on the timeline in the order of their years.
+  const subjectKey = refKey(subject);
+  const marks = useMemo((): TimelineMark[] => {
+    const events = world.society.history.events;
+    return marksFor(world, index, subject)
+      .map((id) => {
+        const e = events[id]!;
+        return { year: e.year, event: id, label: `Year ${e.year}: ${describePlain(world, e)}` };
+      })
+      .sort((a, b) => a.year - b.year || a.event - b.event);
+    // The key stands for the subject, which a new history may hold as a new object.
+  }, [world, index, subjectKey]);
   const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${year}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
@@ -726,6 +740,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
             years={years}
             year={year}
             onYearTyped={jumpToYear}
+            marks={marks}
+            onMark={jumpToYear}
             onYear={(y) => {
               if (TEST_HOOK) applications.current++;
               setYear(Math.min(years, Math.max(0, y)));
