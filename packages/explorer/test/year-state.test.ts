@@ -245,8 +245,24 @@ describe("the hover panel's history rows", () => {
   });
 });
 
-describe("stateAt on a standard world", () => {
-  it("builds a year's state in 5 ms (median) and a full drag asks the memo for at most one state per year", () => {
+describe("the year-state memo", () => {
+  it("a full drag asks the memo for at most one state per year", () => {
+    const world = generateWorld({ seed: "palimpsest", size: "tiny" });
+    const h = world.society.history;
+    // A drag from the present to year 0 and back, a year at a time: one state per distinct year
+    // on the way down, and the 8 latest are still held on the way back up.
+    const at = createYearStates(world);
+    for (let year = h.years; year >= 0; year--) at(year);
+    for (let year = 0; year <= 7; year++) at(year);
+    expect(at.stats.misses).toBe(h.years + 1);
+    expect(at.stats.size).toBe(8);
+    expect(at.stats.hits).toBe(8);
+  });
+});
+
+// Timing checks run only in the slow suite (HISTORY_SLOW=1): under the parallel unit run they measure the load, not the code.
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("stateAt on a standard world", () => {
+  it("builds a year's state in 5 ms (median)", () => {
     const world = generateWorld({ seed: "palimpsest", size: "standard" });
     const h = world.society.history;
     stateAt(h, h.years); // warm up
@@ -264,15 +280,6 @@ describe("stateAt on a standard world", () => {
     );
     expect(median).toBeLessThanOrEqual(5);
     expect(worst).toBeLessThanOrEqual(25);
-
-    // A drag from the present to year 0 and back, a year at a time: one state per distinct year
-    // on the way down, and the 8 latest are still held on the way back up.
-    const at = createYearStates(world);
-    for (let year = h.years; year >= 0; year--) at(year);
-    for (let year = 0; year <= 7; year++) at(year);
-    expect(at.stats.misses).toBe(h.years + 1);
-    expect(at.stats.size).toBe(8);
-    expect(at.stats.hits).toBe(8);
   });
 });
 

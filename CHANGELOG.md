@@ -14,6 +14,10 @@ All notable changes to Palimpsest are documented here. The format follows
 - Colour chips: a realm's name in text has a small chip of its colour on the map before it.
 - The open page's subject stays faintly outlined on the map as the years change, so a realm can be watched growing and shrinking.
 
+### Changed
+
+- The unit suite is leaner: a check repeated over seeds, levels or inputs is one test that loops over them (986 tests instead of 1,119, about 70 s instead of 78 s on the dev machine). Timing checks run only in the slow suite (`HISTORY_SLOW=1`), so a busy machine no longer fails them; the overlay tile and label placement budgets are still asserted in the browser on every run.
+
 ## [0.3.0] - 2026-12-16
 
 Milestone 3: deepening history. Realms now have rulers, families and houses with coats of arms, laws of succession, marriages and usurpers; they trade, make alliances and swear fealty, follow faiths and found new ones, suffer epidemics, change their ways, learn innovations and raise landmarks. Each has a page and is found by search, and the map draws trade routes, landmarks, vassals and mountain ranges. Coming from 0.2.x, every world is new: the same seed makes a different world.

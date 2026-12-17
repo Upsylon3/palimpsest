@@ -509,27 +509,31 @@ describe("chooseSymbols", () => {
 });
 
 // The real budget (16 ms an overlay tile, rasterised) is checked in the browser, in the e2e
-// "overlay tile budget" test; this one only guards the geometry work against a slow regression.
-describe("the overlay tile geometry on a standard world", () => {
-  it("builds the paths of every fit-zoom tile of a 1280 x 800 window quickly, first draw", () => {
-    const world = generateWorld({ seed: "palimpsest", size: "standard" });
-    const scene = buildOverlayScene(world);
-    const state = stateAt(world.society.history, world.society.history.years);
-    const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
-    const vp = { widthCss: 1280, heightCss: 800, dpr: 1 };
-    const tiles = visibleTiles(fitCamera(dims, vp), vp, dims);
-    expect(tiles.length).toBeGreaterThan(3);
-    let worst = 0;
-    for (const key of tiles) {
-      const { ctx } = recorder();
-      const t0 = performance.now();
-      renderOverlayTile(ctx, scene, world, state, key);
-      worst = Math.max(worst, performance.now() - t0);
-    }
-    expect(TILE_SIZE).toBe(256);
-    // A recording context does no raster work, so a tile takes a few ms. The bound is three
-    // times the browser's budget because the whole suite runs in parallel and a busy machine
-    // stretches a first draw; the 16 ms budget itself is asserted in the browser.
-    expect(worst).toBeLessThanOrEqual(48);
-  }, 120_000);
-});
+// "overlay tile budget" test; this one only guards the geometry work against a slow regression,
+// so it runs only in the slow suite (HISTORY_SLOW=1).
+describe.skipIf(process.env.HISTORY_SLOW !== "1")(
+  "the overlay tile geometry on a standard world",
+  () => {
+    it("builds the paths of every fit-zoom tile of a 1280 x 800 window quickly, first draw", () => {
+      const world = generateWorld({ seed: "palimpsest", size: "standard" });
+      const scene = buildOverlayScene(world);
+      const state = stateAt(world.society.history, world.society.history.years);
+      const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
+      const vp = { widthCss: 1280, heightCss: 800, dpr: 1 };
+      const tiles = visibleTiles(fitCamera(dims, vp), vp, dims);
+      expect(tiles.length).toBeGreaterThan(3);
+      let worst = 0;
+      for (const key of tiles) {
+        const { ctx } = recorder();
+        const t0 = performance.now();
+        renderOverlayTile(ctx, scene, world, state, key);
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      expect(TILE_SIZE).toBe(256);
+      // A recording context does no raster work, so a tile takes a few ms. The bound is three
+      // times the browser's budget because the whole suite runs in parallel and a busy machine
+      // stretches a first draw; the 16 ms budget itself is asserted in the browser.
+      expect(worst).toBeLessThanOrEqual(48);
+    }, 120_000);
+  },
+);

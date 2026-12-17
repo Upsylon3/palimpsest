@@ -86,8 +86,10 @@ describe("governmentGrew", () => {
     [1, 3, false],
     [2, 3, false],
   ];
-  it.each(table)("calls form %i to %i growth: %s", (before, after, grew) => {
-    expect(governmentGrew(before, after)).toBe(grew);
+  it("calls each change of government growth or not", () => {
+    for (const [before, after, grew] of table) {
+      expect(governmentGrew(before, after)).toBe(grew);
+    }
   });
 });
 

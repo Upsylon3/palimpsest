@@ -46,8 +46,10 @@ describe("classifyBiome", () => {
     ["TropicalForest", 28, 2500, 0, false, Biome.TropicalForest],
   ];
 
-  it.each(cases)("%s", (_label, t, p, elevation, wet, expected) => {
-    expect(classifyBiome(t, p, elevation, wet)).toBe(expected);
+  it("classifies every case of the table", () => {
+    for (const [, t, p, elevation, wet, expected] of cases) {
+      expect(classifyBiome(t, p, elevation, wet)).toBe(expected);
+    }
   });
 });
 

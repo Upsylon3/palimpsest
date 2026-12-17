@@ -47,17 +47,19 @@ describe("camera", () => {
     expect(lim.max).toBe(12);
   });
 
-  it.each([1, 1.25, 1.5, 2])("round-trips screen<->world at dpr %d within 1e-9", (dpr) => {
-    const v: Viewport = { ...vp, dpr };
-    const c: Camera = { centerX: 733.3, centerY: 412.9, scale: 3.7 };
-    const next = lcg(7);
-    for (let i = 0; i < 50; i++) {
-      const sx = next() * v.widthCss;
-      const sy = next() * v.heightCss;
-      const w = screenToWorld(c, v, sx, sy);
-      const back = worldToScreen(c, v, w.x, w.y);
-      expect(Math.abs(back.sx - sx)).toBeLessThan(1e-9);
-      expect(Math.abs(back.sy - sy)).toBeLessThan(1e-9);
+  it("round-trips screen<->world at dpr 1, 1.25, 1.5 and 2 within 1e-9", () => {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      const v: Viewport = { ...vp, dpr };
+      const c: Camera = { centerX: 733.3, centerY: 412.9, scale: 3.7 };
+      const next = lcg(7);
+      for (let i = 0; i < 50; i++) {
+        const sx = next() * v.widthCss;
+        const sy = next() * v.heightCss;
+        const w = screenToWorld(c, v, sx, sy);
+        const back = worldToScreen(c, v, w.x, w.y);
+        expect(Math.abs(back.sx - sx)).toBeLessThan(1e-9);
+        expect(Math.abs(back.sy - sy)).toBeLessThan(1e-9);
+      }
     }
   });
 
