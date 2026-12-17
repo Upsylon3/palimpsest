@@ -16,6 +16,7 @@ interface Hook {
   openPage(ref: { kind: string; id: number }): void;
   openedPage(): { kind: string; id: number } | null;
   realmNames(): string[];
+  setView(view: string): void;
 }
 const hook = <
   K extends
@@ -1132,4 +1133,45 @@ test("a year in an event list moves the timeline and Back returns", async ({ pag
   await expect(yearText(page)).toHaveText(present);
   await expect(pageTitle(page)).toHaveText(title);
   expect((await opened(page))?.kind).toBe("realm");
+});
+
+const views = (page: Page) => page.getByRole("radiogroup", { name: "Map view" });
+
+test("the faith view and its legend", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  await map(page).focus();
+  await page.keyboard.press("2");
+  await expect(views(page).getByRole("radio", { name: "Faith" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect.poll(() => page.url()).toMatch(/&view=faith(&|$)/);
+  // The legend lists the faiths, the largest first; hovering one lights its land, with its card.
+  const legend = page.getByRole("group", { name: "Legend: Faiths, by followers" });
+  const first = legend.getByRole("link").first();
+  const name = (await first.innerText()).trim();
+  await first.hover();
+  await expect.poll(async () => (await lit(page)).ref?.kind).toBe("religion");
+  await expect(page.getByRole("tooltip")).toContainText(name);
+  // Back to realms: no legend, and nothing left lit.
+  await map(page).focus();
+  await page.keyboard.press("1");
+  await expect(legend).toHaveCount(0);
+  await expect.poll(async () => (await lit(page)).ref).toBeNull();
+});
+
+test("a shared link reopens the view", async ({ page, context }) => {
+  await generateTiny(page, "e2e-share");
+  await page.evaluate(() =>
+    (window as unknown as { __palimpsest: Hook }).__palimpsest.setView("wealth"),
+  );
+  await expect.poll(() => page.url()).toMatch(/&view=wealth(&|$)/);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(map(other)).toBeVisible();
+  await expect(views(other).getByRole("radio", { name: "Wealth" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(other.getByRole("group", { name: "Legend: Realms, by wealth" })).toBeVisible();
 });
