@@ -1,4 +1,4 @@
-import { applyEffects, stateAt, type World } from "@palimpsest/core";
+import { applyEffects, stateAt, type Effect, type World, type YearState } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
@@ -6,6 +6,7 @@ import { buildBorderChains, type BorderChain } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
+import { densityEdges, type ViewPalettes } from "./views.js";
 
 export interface OverlayScene {
   /** Every province-province and province-coast boundary, smoothed, ends fixed at the junctions. */
@@ -29,40 +30,79 @@ export interface OverlayScene {
   tintConflicts: number;
   /** Every trade route's line, cut to where it may be drawn. */
   routes: RouteLayer;
+  /** The faith and peoples tints and the density steps of the map views. */
+  palettes: ViewPalettes;
 }
 
+/** The fields a grouping reads, which a snapshot and a year's state both have. */
+export type GroupState = Pick<
+  YearState,
+  "provinceOwner" | "realmAlive" | "provinceReligion" | "provincePeople"
+>;
+
+/** A way of splitting the provinces into groups (realms, faiths, peoples). */
+export interface Grouping {
+  /** The group of province `p` in `s`, or -1 for none. */
+  groupOf(s: GroupState, p: number): number;
+  /** How many groups there are. */
+  groups: number;
+  /** The effect that changes a province's group. */
+  effect: Effect["kind"];
+}
+
+/** Realms, as the political layer sees them: a province's living owner. */
+export const REALM_GROUPING = (world: World): Grouping => ({
+  groupOf: (s, p) => {
+    const r = s.provinceOwner[p]!;
+    return r >= 0 && s.realmAlive[r] === 1 ? r : -1;
+  },
+  groups: world.society.history.realms.length,
+  effect: "owner",
+});
+
 /**
- * The pairs of realms that touch while both live, as `a * realms + b` with a < b. Provinces
- * border each other as in `world.provinces`; ownership comes from every snapshot (a full scan) and
- * from the log (after each event that changes an owner, the provinces it changed are checked
- * against their neighbours), so a border that lasted a single event still counts.
+ * Per grouping, the pairs of groups that touch, as `a * groups + b` with a < b. Provinces border
+ * each other as in `world.provinces`; groups come from every snapshot (a full scan) and from the
+ * log (after each event that changes a province's group, that province is checked against its
+ * neighbours), so a border that lasted a single event still counts. One pass serves every grouping.
  */
-export function touchingRealms(world: World): { pairs: Set<number>; realms: number } {
+export function touchingGroups(world: World, groupings: readonly Grouping[]): Set<number>[] {
   const h = world.society.history;
   const p = world.provinces;
-  const realms = h.realms.length;
-  const pairs = new Set<number>();
-  const meet = (ra: number, rb: number, alive: Uint8Array): void => {
-    if (ra < 0 || rb < 0 || ra === rb || alive[ra] !== 1 || alive[rb] !== 1) return;
-    pairs.add(ra < rb ? ra * realms + rb : rb * realms + ra);
-  };
-  const around = (owner: Int32Array, alive: Uint8Array, a: number): void => {
+  const sets = groupings.map(() => new Set<number>());
+  const around = (s: GroupState, a: number, k: number): void => {
+    const g = groupings[k]!;
+    const ga = g.groupOf(s, a);
+    if (ga < 0) return;
     for (let i = p.adjacencyStart[a]!; i < p.adjacencyStart[a + 1]!; i++) {
-      meet(owner[a]!, owner[p.adjacency[i]!]!, alive);
+      const gb = g.groupOf(s, p.adjacency[i]!);
+      if (gb < 0 || gb === ga) continue;
+      sets[k]!.add(ga < gb ? ga * g.groups + gb : gb * g.groups + ga);
     }
   };
   for (const s of h.snapshots) {
-    for (let a = 0; a < p.provinces.length; a++) around(s.provinceOwner, s.realmAlive, a);
+    for (let a = 0; a < p.provinces.length; a++) {
+      for (let k = 0; k < groupings.length; k++) around(s, a, k);
+    }
   }
   const state = stateAt(h, 0);
   for (const e of h.events) {
     if (e.year <= 0) continue;
     applyEffects(state, e.effects);
     for (const x of e.effects) {
-      if (x.kind === "owner") around(state.provinceOwner, state.realmAlive, x.province);
+      if (!("province" in x)) continue;
+      for (let k = 0; k < groupings.length; k++) {
+        if (x.kind === groupings[k]!.effect) around(state, x.province, k);
+      }
     }
   }
-  return { pairs, realms };
+  return sets;
+}
+
+/** The pairs of realms that touch while both live, as `a * realms + b` with a < b (see `touchingGroups`). */
+export function touchingRealms(world: World): { pairs: Set<number>; realms: number } {
+  const grouping = REALM_GROUPING(world);
+  return { pairs: touchingGroups(world, [grouping])[0]!, realms: grouping.groups };
 }
 
 /**
@@ -124,8 +164,8 @@ export function colourRealms(
 
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
- * (in the worker): the border chains, where each settlement stands, a tint per realm and the
- * lines of the trade routes. With
+ * (in the worker): the border chains, where each settlement stands, a tint per realm, the
+ * lines of the trade routes and the map views' palettes. With
  * the atlas scene it also knows the level each river first appears at, for the labels.
  */
 export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers">): OverlayScene {
@@ -137,8 +177,22 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
     settlementXY[2 * i] = mesh.x[s.cell]!;
     settlementXY[2 * i + 1] = mesh.y[s.cell]!;
   });
-  const { pairs, realms } = touchingRealms(world);
-  const { tint, conflicts } = colourRealms(realms, pairs, TINTS.length);
+  const h = world.society.history;
+  const realmGrouping = REALM_GROUPING(world);
+  const [realmPairs, faithPairs, peoplePairs] = touchingGroups(world, [
+    realmGrouping,
+    {
+      groupOf: (s, p) => s.provinceReligion[p]!,
+      groups: h.religions.length,
+      effect: "province-religion",
+    },
+    {
+      groupOf: (s, p) => s.provincePeople[p]!,
+      groups: world.society.peoples.length,
+      effect: "people",
+    },
+  ]);
+  const { tint, conflicts } = colourRealms(realmGrouping.groups, realmPairs!, TINTS.length);
   return {
     chains: set.chains,
     chainBounds: set.bounds,
@@ -152,5 +206,10 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
     realmTint: tint,
     tintConflicts: conflicts,
     routes: buildRouteLayer(world, settlementXY),
+    palettes: {
+      faith: colourRealms(h.religions.length, faithPairs!, TINTS.length).tint,
+      people: colourRealms(world.society.peoples.length, peoplePairs!, TINTS.length).tint,
+      densitySteps: densityEdges(world),
+    },
   };
 }

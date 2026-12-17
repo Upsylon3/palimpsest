@@ -30,6 +30,7 @@ import {
 } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { viewColouring, type MapViewKind } from "../map/overlay/views.js";
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { computeHighlight, highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
@@ -165,11 +166,17 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // drag that revisits a year, cost nothing; the overlay and label caches are keyed by the object.
   const yearStates = useMemo(() => createYearStates(world), [world]);
   const state = useMemo(() => yearStates(year), [yearStates, year]);
+  // What colours the land: the political view unless one is picked.
+  const [view, setView] = useState<MapViewKind>("political");
+  const colouring = useMemo(
+    () => viewColouring(view, world, overlay, state),
+    [view, world, overlay, state],
+  );
   const drawOverlay = useMemo(
     () =>
       (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, state, key, window.devicePixelRatio || 1),
-    [overlay, world, state],
+        renderOverlayTile(ctx, overlay, world, state, key, window.devicePixelRatio || 1, colouring),
+    [overlay, world, state, colouring],
   );
 
   // The names: placed per (year, level, dpr) the first time they are wanted, then kept.
@@ -405,6 +412,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       years,
       year: () => latest.current.year,
       setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+      setView,
       highlighted: () => highlightedNow.current,
       highlightDrawn: () => highlightDrawn.current,
       placedLabels: () => {
