@@ -1,0 +1,45 @@
+import type { Legend as LegendData } from "../map/overlay/legend.js";
+import { useReader } from "./reader.js";
+import { linkHandlers } from "./Sentence.js";
+
+interface Props {
+  title: string;
+  legend: LegendData;
+}
+
+/**
+ * What the colours of the map view mean in the viewed year, in the lower left corner above the
+ * scale bar. An entry that names a faith or a people is a link like any other: it lights its
+ * provinces on the map, shows its card and opens its page.
+ */
+export function Legend({ title, legend }: Props) {
+  const reader = useReader();
+  return (
+    <div className="map-legend" role="group" aria-label={`Legend: ${title}`}>
+      <p className="legend-title">{title}</p>
+      {legend.note !== null ? (
+        <p className="legend-note">{legend.note}</p>
+      ) : (
+        <ul>
+          {legend.entries.map((e, i) => (
+            <li key={`${i}-${e.text}`}>
+              <span className="chip" aria-hidden="true" style={{ backgroundColor: e.colour }} />
+              {e.ref === null ? (
+                <span>{e.text}</span>
+              ) : (
+                <a
+                  className="page-link"
+                  href={`#${e.ref.kind}-${e.ref.id}`}
+                  {...linkHandlers(reader, e.ref)}
+                >
+                  {e.text}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {legend.more > 0 && <p className="legend-more">and {legend.more} more</p>}
+    </div>
+  );
+}

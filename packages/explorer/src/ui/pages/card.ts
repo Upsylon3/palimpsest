@@ -14,15 +14,19 @@ const plain = (parts: readonly SentencePart[]): string =>
 
 const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** The count a provinces fact starts with: "12" (a realm, a people), "12, 34,567 people" (a faith). */
+function provinces(f: Fact): string {
+  const n = Number(/^\d+/.exec(plain(f.value.slice(0, 1)))?.[0] ?? 0);
+  return `${n} ${n === 1 ? "province" : "provinces"}`;
+}
+
 /** How a fact reads on a card, by its label: what each page's key facts say, cut short. */
 const SAYS: Record<string, (f: Fact) => string> = {
   Form: (f) => lower(plain(f.value)),
   Role: (f) => lower(plain(f.value)),
   Kind: (f) => lower(plain(f.value)),
-  Provinces: (f) => {
-    const n = Number(plain(f.value.slice(0, 1)));
-    return `${n} ${n === 1 ? "province" : "provinces"}`;
-  },
+  Provinces: (f) => provinces(f),
+  "Provinces held": (f) => provinces(f),
   Capital: (f) => `capital ${plain(f.value)}`,
   Population: (f) => `${plain(f.value)} people`,
   Realm: (f) => plain(f.value),
@@ -38,7 +42,7 @@ const CARD_FACTS: Partial<Record<EntityKind, readonly string[]>> = {
   realm: ["Form", "Provinces", "Capital"],
   province: ["Realm", "People"],
   settlement: ["Role", "Population", "Realm"],
-  people: ["Language", "Provinces"],
+  people: ["Language", "Provinces held"],
   religion: ["Provinces"],
   dynasty: ["Realm"],
   landmark: ["Kind", "Where"],

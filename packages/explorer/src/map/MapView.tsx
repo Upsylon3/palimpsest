@@ -70,6 +70,8 @@ export interface MapViewProps {
   onPick?: (x: number, y: number) => void;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
+  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
+  onDigit?: (digit: number) => void;
   /**
    * Asks the camera to pan to a point (km) without changing the zoom. A new `key` is a new
    * request. `inset` is read when the pan starts and gives the CSS px of the map a panel covers,
@@ -133,6 +135,7 @@ export function MapView({
   onHover,
   onPick,
   onTypeYear,
+  onDigit,
   flyTo,
   onCameraChange,
   drawHighlights,
@@ -150,6 +153,7 @@ export function MapView({
     onHover,
     onPick,
     onTypeYear,
+    onDigit,
     flyTo,
     onCameraChange,
     drawHighlights,
@@ -164,6 +168,7 @@ export function MapView({
     onHover,
     onPick,
     onTypeYear,
+    onDigit,
     flyTo,
     onCameraChange,
     drawHighlights,
@@ -659,6 +664,10 @@ export function MapView({
           props.current.onTypeYear?.();
           return;
         default:
+          if (/^[1-9]$/.test(e.key) && props.current.onDigit !== undefined) {
+            e.preventDefault();
+            props.current.onDigit(Number(e.key));
+          }
           return;
       }
       setReticle(true);
@@ -737,7 +746,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, and Y types a year."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, and 1 to 6 colour it by realms, faiths, peoples, wealth, population or trade."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls" role="group" aria-label="Zoom">

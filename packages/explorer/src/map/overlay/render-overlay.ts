@@ -1,11 +1,10 @@
-import { GOODS, type World, type YearState } from "@palimpsest/core";
+import type { World, YearState } from "@palimpsest/core";
 import { INK } from "../atlas/palette.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import type { OverlayScene } from "./overlay-scene.js";
 import {
   BAND_ALPHA,
   BAND_STEPS,
-  GOOD_INKS,
   TRADE_ROUTE_ALPHA,
   TRADE_ROUTE_WIDTH_SCALE,
   OVERLAY_MARGIN,
@@ -82,12 +81,6 @@ export function politicalColouring(
     groupOf: (p) => ownerOf(state, p),
     colourOf: (realm) => TINTS[bandTint(scene, state, realm)]!,
   };
-}
-
-/** A route's ink in the trade view: its main good's (the first it carried), ink when it carried none. */
-function goodInk(goods: readonly string[]): string {
-  const i = goods.length > 0 ? GOODS.indexOf(goods[0] as (typeof GOODS)[number]) : -1;
-  return i >= 0 ? GOOD_INKS[i]! : INK;
 }
 
 /** A stretch of a chain near the tile: vertices `from..to` inclusive, `arc` px along the chain at `from`. */
@@ -489,7 +482,7 @@ export function renderOverlayTile(
       const widen = trade ? TRADE_ROUTE_WIDTH_SCALE : 1;
       for (const id of open) {
         const line = scene.routes.lines[id]!;
-        if (trade) ctx.strokeStyle = goodInk(routes[id]!.goods);
+        if (trade) ctx.strokeStyle = colouring.colourOf(id);
         ctx.lineWidth = routeWidth(scene.routes, routes[id]!.volume, state.year) * widen * dpr;
         ctx.setLineDash(line.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
         for (const piece of line.pieces) {

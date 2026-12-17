@@ -1,6 +1,6 @@
-import type { World, YearState } from "@palimpsest/core";
+import { GOODS, type World, type YearState } from "@palimpsest/core";
 import type { OverlayScene } from "./overlay-scene.js";
-import { DENSITY_STEPS, TINTS, WEALTH_STEPS } from "./palette.js";
+import { DENSITY_STEPS, GOOD_INKS, TINTS, WEALTH_STEPS } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
 
 /** What colours the land. */
@@ -16,12 +16,23 @@ export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string
   { kind: "trade", label: "Trade", key: "6" },
 ];
 
-/** How a view colours the land in one year. */
+/**
+ * How a view colours the map in one year. The groups are realms (political, wealth), faiths,
+ * peoples, density steps (population) or, in the trade view, routes: no province belongs to one,
+ * and a route's colour is its main good's ink.
+ */
 export interface ViewColouring {
   kind: MapViewKind;
   /** The group a province belongs to in this view and year, or -1 for none. Bands run where groups differ. */
   groupOf(province: number): number;
   colourOf(group: number): string;
+  /** The population view's density edges (`ViewPalettes.densitySteps`), for its legend. */
+  edges?: readonly number[];
+}
+
+/** The index in `GOODS` of a route's main good (the first it carried), or -1 when it carried none. */
+export function mainGood(goods: readonly string[]): number {
+  return goods.length > 0 ? GOODS.indexOf(goods[0] as (typeof GOODS)[number]) : -1;
 }
 
 /** What the views need that does not depend on the year, built once per world with the overlay scene. */
@@ -127,9 +138,16 @@ export function viewColouring(
           return people > 0 ? densityStep(edges, people / provinces[p]!.areaKm2) : -1;
         },
         colourOf: (s) => DENSITY_STEPS[s]!,
+        edges,
       };
     }
-    case "trade":
-      return { kind, groupOf: () => -1, colourOf: () => TINTS[0]! };
+    case "trade": {
+      const routes = world.society.history.routes;
+      return {
+        kind,
+        groupOf: () => -1,
+        colourOf: (r) => GOOD_INKS[mainGood(routes[r]?.goods ?? [])] ?? GOOD_INKS[0]!,
+      };
+    }
   }
 }

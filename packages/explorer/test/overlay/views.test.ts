@@ -4,6 +4,7 @@ import { fitCamera } from "../../src/map/camera.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { GOOD_INKS, TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
+import { LEGEND_MAX, legendOf } from "../../src/map/overlay/legend.js";
 import { viewColouring } from "../../src/map/overlay/views.js";
 import { visibleTiles } from "../../src/map/tiles.js";
 
@@ -115,5 +116,40 @@ describe("map views", () => {
     expect(trade.ops.some((o) => o.name === "fill" && TINTS.includes(o.fillStyle as string))).toBe(
       false,
     );
+  });
+
+  it("faith legend by followers", () => {
+    const faith = viewColouring("faith", world, scene, present);
+    const followers = new Map<number, number>();
+    present.provinceReligion.forEach((r, p) => {
+      if (r >= 0) followers.set(r, (followers.get(r) ?? 0) + present.provincePopulation[p]!);
+    });
+    expect(followers.size).toBeGreaterThan(1);
+    const legend = legendOf(faith, world, present);
+    expect(legend.note).toBeNull();
+    expect(legend.entries).toHaveLength(Math.min(LEGEND_MAX, followers.size));
+    expect(legend.more).toBe(followers.size - legend.entries.length);
+    const shown = legend.entries.map((e) => {
+      expect(e.ref?.kind).toBe("religion");
+      expect(e.colour).toBe(faith.colourOf(e.ref!.id));
+      return followers.get(e.ref!.id)!;
+    });
+    expect(shown).toEqual([...shown].sort((a, b) => b - a));
+    const fewest = Math.min(...shown);
+    for (const [id, n] of followers) {
+      if (!legend.entries.some((e) => e.ref!.id === id)) expect(n).toBeLessThanOrEqual(fewest);
+    }
+    // Year 0 already has the first peoples' folk faiths; with no faith held, the legend says so
+    // rather than showing an empty box.
+    const start = stateAt(world.society.history, 0);
+    expect(
+      legendOf(viewColouring("faith", world, scene, start), world, start).entries.length,
+    ).toBeGreaterThan(0);
+    const none = {
+      ...start,
+      provinceReligion: new Int32Array(start.provinceReligion.length).fill(-1),
+    };
+    const empty = legendOf(viewColouring("faith", world, scene, none), world, none);
+    expect(empty).toEqual({ entries: [], more: 0, note: "No faith yet" });
   });
 });

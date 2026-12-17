@@ -30,7 +30,8 @@ import {
 } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
-import { viewColouring, type MapViewKind } from "../map/overlay/views.js";
+import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
+import { MAP_VIEWS, viewColouring, type MapViewKind } from "../map/overlay/views.js";
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { computeHighlight, highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
@@ -55,6 +56,8 @@ import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
+import { Legend } from "./Legend.js";
+import { ViewSwitcher } from "./ViewSwitcher.js";
 import { nextHighlight, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
@@ -100,7 +103,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel";
+    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -129,7 +132,7 @@ interface Props {
 }
 
 /** What a link to this world, year and page shares. */
-function viewOf(world: World, year: number, page: EntityRef | null): SharedView {
+function viewOf(world: World, year: number, page: EntityRef | null, view: MapViewKind): SharedView {
   const s = world.settings;
   return {
     seed: s.seed,
@@ -138,6 +141,7 @@ function viewOf(world: World, year: number, page: EntityRef | null): SharedView 
     version: GENERATOR_VERSION,
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
+    ...(view === "political" ? {} : { view }),
   };
 }
 
@@ -166,8 +170,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // drag that revisits a year, cost nothing; the overlay and label caches are keyed by the object.
   const yearStates = useMemo(() => createYearStates(world), [world]);
   const state = useMemo(() => yearStates(year), [yearStates, year]);
-  // What colours the land: the political view unless one is picked.
-  const [view, setView] = useState<MapViewKind>("political");
+  // What colours the land: the shared link's view, else the political view, until one is picked.
+  const [view, setView] = useState<MapViewKind>(() => shared?.view ?? "political");
   const colouring = useMemo(
     () => viewColouring(view, world, overlay, state),
     [view, world, overlay, state],
@@ -239,8 +243,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const applications = useRef(0);
   const scaleNow = useRef<number | null>(null);
   const cameraNow = useRef<Camera | null>(null);
-  const latest = useRef({ year, drawOverlay, labels, state });
-  latest.current = { year, drawOverlay, labels, state };
+  const latest = useRef({ year, drawOverlay, labels, state, view });
+  latest.current = { year, drawOverlay, labels, state, view };
 
   // The pages: what a click or a link opened, as a history. A link to a place also pans the map.
   // A shared link's page opens at once; the map pans to it once it has a camera.
@@ -331,6 +335,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // The chips read the year being drawn; the reader itself stays the same object across years.
   const chipState = useRef(state);
   chipState.current = state;
+  const chipView = useRef(colouring);
+  chipView.current = colouring;
   // A year link followed or a year typed: a jump (the page history records it, with the page).
   const jumpToYear = useCallback(
     (y: number) => {
@@ -347,10 +353,12 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
       goToYear: jumpToYear,
-      chip: (ref) => chipColour(overlay, chipState.current, ref),
+      chip: (ref) => chipColour(overlay, chipState.current, ref, chipView.current),
     }),
-    [go, overlay, jumpToYear],
+    // A new view makes a new reader, so every chip in text takes the view's colour.
+    [go, overlay, jumpToYear, view],
   );
+  const legend = useMemo(() => legendOf(colouring, world, state), [colouring, world, state]);
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
   const timingCanvas = useRef<HTMLCanvasElement | null>(null);
@@ -593,7 +601,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
   const addressWritten = useRef(false);
   useEffect(() => {
-    const hash = encodeView(viewOf(world, year, openPage(pages)));
+    const hash = encodeView(viewOf(world, year, openPage(pages), view));
     if (!addressWritten.current) {
       addressWritten.current = true;
       showInAddress(hash);
@@ -601,7 +609,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
     }
     const timer = window.setTimeout(() => showInAddress(hash), 300);
     return () => window.clearTimeout(timer);
-  }, [world, year, pages]);
+  }, [world, year, pages, view]);
 
   // A link made by another version may not make the same world: say so until dismissed.
   const [notice, setNotice] = useState(
@@ -613,7 +621,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const copyTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const copyLink = useCallback(() => {
-    showInAddress(encodeView(viewOf(world, latest.current.year, openPage(pagesNow.current))));
+    const now = latest.current;
+    showInAddress(encodeView(viewOf(world, now.year, openPage(pagesNow.current), now.view)));
     const say = (text: string): void => {
       setCopyStatus(text);
       window.clearTimeout(copyTimer.current);
@@ -685,6 +694,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           tileSource={tiles ?? null}
           drawOverlay={drawOverlay}
           onTypeYear={() => timeline.current?.typeYear()}
+          onDigit={(d) => {
+            const picked = MAP_VIEWS[d - 1];
+            if (picked !== undefined) setView(picked.kind);
+          }}
           labels={labels}
           labelExclusions={labelExclusions}
           labelRedrawKey={pageOpen}
@@ -696,6 +709,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
+        <ViewSwitcher view={view} onView={setView} />
+        {view !== "political" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>
             New world

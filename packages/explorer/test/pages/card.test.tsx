@@ -36,6 +36,21 @@ test("a ruler's card", () => {
   expect(text.toLowerCase().endsWith(` · ${house.toLowerCase()}`)).toBe(true);
 });
 
+test("a faith's and a people's card count their provinces", () => {
+  const h = world.society.history;
+  const state = stateAt(h, h.years);
+  const count = (of: Int32Array, id: number): string => {
+    const n = of.filter((x) => x === id).length;
+    return `${n} ${n === 1 ? "province" : "provinces"}`;
+  };
+  const faith = state.provinceReligion.find((r) => r >= 0)!;
+  const people = state.provincePeople.find((p) => p >= 0)!;
+  const faithCard = cardText(world, index, state, { kind: "religion", id: faith });
+  const peopleCard = cardText(world, index, state, { kind: "people", id: people });
+  expect(faithCard.endsWith(` · ${count(state.provinceReligion, faith)}`), faithCard).toBe(true);
+  expect(peopleCard.endsWith(` · ${count(state.provincePeople, people)}`), peopleCard).toBe(true);
+});
+
 test("a realm not yet founded", () => {
   const h = world.society.history;
   const r = h.realms.find((x) => x.founded > 0)!;
@@ -55,7 +70,7 @@ test("shows after 400 ms and hides on leave", () => {
     chip: () => null,
   };
   const ref: EntityRef = { kind: "realm", id: 3 };
-  render(
+  const { rerender } = render(
     <CardReader base={base} text={() => "Bomemä · empire"}>
       <Sentence parts={["The realm of ", { ref, text: "Bomemä" }]} />
     </CardReader>,
@@ -73,4 +88,15 @@ test("shows after 400 ms and hides on leave", () => {
   expect(screen.queryByRole("tooltip")).toBeNull();
   expect(link.hasAttribute("aria-describedby")).toBe(false);
   expect(base.unhover).toHaveBeenCalledTimes(1);
+  // A link that goes while the pointer rests on it (a new page, a new legend) lets go too, and its
+  // card never shows.
+  fireEvent.pointerEnter(screen.getByRole("link", { name: "Bomemä" }));
+  rerender(
+    <CardReader base={base} text={() => "Bomemä · empire"}>
+      <Sentence parts={["Nothing here."]} />
+    </CardReader>,
+  );
+  expect(base.unhover).toHaveBeenCalledTimes(2);
+  act(() => vi.advanceTimersByTime(CARD_DELAY_MS));
+  expect(screen.queryByRole("tooltip")).toBeNull();
 });
