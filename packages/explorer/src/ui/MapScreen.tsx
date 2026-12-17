@@ -20,11 +20,17 @@ import {
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, worldToScreen, type Camera, type Viewport } from "../map/camera.js";
+import {
+  fitCamera,
+  screenToWorld,
+  worldToScreen,
+  type Camera,
+  type Viewport,
+} from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
-import { highlightOf } from "../map/highlight/geometry.js";
+import { computeHighlight, highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
@@ -311,6 +317,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   );
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
+  const timingCanvas = useRef<HTMLCanvasElement | null>(null);
   // The open page's subject stays faintly outlined (followed through the years) under a hover.
   const subject = openPage(pages);
   const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
@@ -410,6 +417,30 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
         drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
       tileMode: () => (tiles ? "worker" : "main"),
       atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles ?? null, drawTile, { z, tx, ty }),
+      timeHighlight: (ref) => {
+        // At fit, on a canvas the size of the map that has been drawn on before, as the label
+        // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.
+        const box = document.querySelector(".map-canvas");
+        const vp = { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr: 1 };
+        const t0 = performance.now();
+        const highlight = computeHighlight(world, overlay, yearStates, ref, latest.current.year);
+        const t1 = performance.now();
+        const canvas = (timingCanvas.current ??= document.createElement("canvas"));
+        canvas.width = vp.widthCss;
+        canvas.height = vp.heightCss;
+        const ctx = canvas.getContext("2d")!;
+        const none = { left: 0, top: 0, right: 0, bottom: 0 };
+        const items = [{ highlight, strength: "hover" as const }];
+        const draw = (): void => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          paintHighlights(ctx, items, overlay, fitCamera(size, vp), vp, none, "serif");
+          ctx.getImageData(0, 0, 1, 1);
+        };
+        draw();
+        const t2 = performance.now();
+        draw();
+        return { geometry: t1 - t0, draw: performance.now() - t2 };
+      },
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
       battleWithOneCause: () => {

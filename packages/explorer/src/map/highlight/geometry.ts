@@ -216,7 +216,8 @@ const FEATURES: ReadonlySet<EntityRef["kind"]> = new Set([
   "range",
 ]);
 
-function build(
+/** `highlightOf` without the cache: what the test hook times. */
+export function computeHighlight(
   world: World,
   scene: OverlayScene,
   states: (year: number) => YearState,
@@ -369,7 +370,7 @@ export function highlightOf(
     cache.set(key, known);
     return known;
   }
-  const lit = build(world, scene, states, ref, year);
+  const lit = computeHighlight(world, scene, states, ref, year);
   cache.set(key, lit);
   if (cache.size > HIGHLIGHTS_KEPT) cache.delete(cache.keys().next().value!);
   return lit;

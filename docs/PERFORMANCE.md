@@ -157,6 +157,13 @@ Seed `palimpsest`, standard, the present (year 1 500: 60 routes open, 103 landma
 
 The candidates of the present cost about 2.5 ms more than at 0.2.0 (the range axes, cached per geography after the first call, the realms' tight wordings and the continent's smaller wordings), still under a third of the 30 ms budget. In the full parallel unit run, with every test file loading the machine, the level-4 test once took a median of 32 ms (25, 32 and 68 ms) and passed when run again alone; the margin under load is thinner than at 0.2.0. In Chromium with the real text widths (e2e "label placement budget", full parallel run): cold 34.3, 26.2 and 22.7 ms (best 22.7, 82 names placed), warm median 13.1 ms, slowest single run 34.3 ms, all inside the test's 30 ms (best cold, median warm) and 90 ms (any run) bounds.
 
+## The highlight (0.3.1)
+
+Seed `palimpsest`, standard, the present, the largest realm (Bomemä Empire, 25 % of the land, 121 provinces, 174 border chains of 14 552 points). Headless Chromium on the e2e build, 1280 x 720 at dpr 1, at fit, through the test hook's `timeHighlight` (median of the last seven of nine runs, three page loads): the geometry 1.4 to 1.7 ms (built once per name and year, then kept), the drawing 3.7 to 3.9 ms (on a canvas drawn on before, as the label canvas is, read back).
+
+- The drawing first took 32 ms: every vertex of the outline, stroked twice (a paper halo, then the ink) and filled. Skipping vertices within 1.5 px of the last one drawn (at fit that keeps about one in five), leaving out chains off the map and dropping the halo along outlines (the wash already sets them off; rings, crosses and routes keep theirs) brought it to 3.8 ms. On a canvas used for the first time each run, the same drawing reads 6 to 10 ms: the readback then pays for setting the canvas up.
+- So a hover of the largest realm costs about 5.3 ms in the frame it starts, and 3.8 ms in each later frame (a pan, a new year); the design's 4 ms is met by the redraw, not by that first frame. Smaller realms cost less: the cost follows the outline's length on screen.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

@@ -7,6 +7,13 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Who's who on the map: pointing at a name in a page, a search result or an event list lights it up on the map as of the year shown, and focusing the link with the keyboard does the same. A realm, a province, a faith or a people shows the outline of its land with a soft wash and its name, a war its two sides in two inks and its battles as crosses, a town or a landmark a ring, a route its line in bold, a ruler or a house the realms they hold. Something that does not exist in the year is drawn dashed where it was nearest in time, and something off the map gets an arrow at the edge, with its name, pointing toward it. The map never moves on a hover.
+- A hover card: after the pointer rests on a name for under half a second, a one-line card says who or what it is in that year ("Bomemä Empire · empire · 121 provinces · capital Bometu", or "founded in Year 1044" before it exists).
+- Colour chips: a realm's name in text has a small chip of its colour on the map before it.
+- The open page's subject stays faintly outlined on the map as the years change, so a realm can be watched growing and shrinking.
+
 ## [0.3.0] - 2026-12-16
 
 Milestone 3: deepening history. Realms now have rulers, families and houses with coats of arms, laws of succession, marriages and usurpers; they trade, make alliances and swear fealty, follow faiths and found new ones, suffer epidemics, change their ways, learn innovations and raise landmarks. Each has a page and is found by search, and the map draws trade routes, landmarks, vassals and mountain ranges. Coming from 0.2.x, every world is new: the same seed makes a different world.

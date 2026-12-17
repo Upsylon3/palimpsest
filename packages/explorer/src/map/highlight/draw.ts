@@ -21,6 +21,8 @@ const RING_PX = 10;
 const CROSS_PX = 4;
 const NAME_PX = 14;
 const DASH = [6, 4];
+/** CSS px: a vertex nearer than this to the last one drawn is left out. */
+const MIN_STEP_PX = 1.5;
 
 type Inset = { left: number; top: number; right: number; bottom: number };
 
@@ -65,23 +67,53 @@ export function drawHighlights(
     if (lit.bounds === null) continue;
     const alpha = strength === "hover" ? 1 : FOLLOW_ALPHA;
     // Halo then ink: a line that reads on land, sea and names alike.
-    const inkLine = (path: () => void, width: number, colour: string, dashed: boolean): void => {
+    const inkLine = (
+      path: () => void,
+      width: number,
+      colour: string,
+      dashed: boolean,
+      halo = true,
+    ): void => {
       ctx.setLineDash(dashed ? DASH : []);
       ctx.beginPath();
       path();
-      ctx.globalAlpha = 0.8 * alpha;
-      ctx.strokeStyle = inks.paper;
-      ctx.lineWidth = width + 2.5;
-      ctx.stroke();
+      if (halo) {
+        ctx.globalAlpha = 0.8 * alpha;
+        ctx.strokeStyle = inks.paper;
+        ctx.lineWidth = width + 2.5;
+        ctx.stroke();
+      }
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
       ctx.stroke();
     };
-    const polyline = (pts: Float32Array): void => {
-      ctx.moveTo(sx(pts[0]!), sy(pts[1]!));
-      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(sx(pts[i]!), sy(pts[i + 1]!));
+    // A vertex within MIN_STEP_PX of the last one drawn is skipped (the last vertex never is): at
+    // fit a realm's coast has far more vertices than pixels.
+    const polyline = (pts: Float32Array, join = false): void => {
+      let lx = sx(pts[0]!);
+      let ly = sy(pts[1]!);
+      if (join) ctx.lineTo(lx, ly);
+      else ctx.moveTo(lx, ly);
+      const last = pts.length - 2;
+      for (let i = 2; i <= last; i += 2) {
+        const x = sx(pts[i]!);
+        const y = sy(pts[i + 1]!);
+        if (i < last && Math.abs(x - lx) + Math.abs(y - ly) < MIN_STEP_PX) continue;
+        ctx.lineTo(x, y);
+        lx = x;
+        ly = y;
+      }
     };
+    // Whether a chain's bounds meet the map, with room for the line's width.
+    const cb = scene.chainBounds;
+    const pad = 4 / camera.scale;
+    const x0v = camera.centerX - vp.widthCss / 2 / camera.scale - pad;
+    const x1v = camera.centerX + vp.widthCss / 2 / camera.scale + pad;
+    const y0v = camera.centerY - vp.heightCss / 2 / camera.scale - pad;
+    const y1v = camera.centerY + vp.heightCss / 2 / camera.scale + pad;
+    const onMap = (c: number): boolean =>
+      cb[4 * c]! <= x1v && cb[4 * c + 2]! >= x0v && cb[4 * c + 1]! <= y1v && cb[4 * c + 3]! >= y0v;
 
     for (const o of lit.outlines) {
       const colour = o.ink === 1 ? SECOND_INK : inks.ink;
@@ -97,11 +129,13 @@ export function drawHighlights(
       ctx.fill("nonzero");
       inkLine(
         () => {
-          for (const c of o.chains) polyline(scene.chains[c]!.points);
+          for (const c of o.chains) if (onMap(c)) polyline(scene.chains[c]!.points);
         },
         2.2,
         colour,
         o.dashed,
+        // The wash sets an outline off the map; a halo along a whole realm would double the cost.
+        false,
       );
     }
     for (const r of lit.routes) {

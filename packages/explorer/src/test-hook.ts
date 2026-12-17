@@ -104,6 +104,8 @@ export interface TestHook {
   yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */
   timeFitOverlayTiles(): number[];
+  /** ms to build (uncached) and draw at fit the highlight of `ref` in the year shown. */
+  timeHighlight(ref: { kind: EntityKind; id: number }): { geometry: number; draw: number };
   /**
    * The first battle whose one cause is an earlier event, with that cause, or null: so a test
    * of cause links does not pin event ids, which move whenever the world does.
