@@ -513,7 +513,7 @@ test("the keyboard follows a link, the focus is on the new title, and Escape clo
   await map(page).focus();
   await openWorldPage(page);
   await expect(pageTitle(page)).toBeFocused();
-  const link = panel(page).locator(".page-facts a").first();
+  const link = panel(page).locator(".page-facts a.page-link").first();
   const name = (await link.innerText()).trim();
   await link.focus();
   await page.keyboard.press("Enter");
@@ -1092,4 +1092,44 @@ test("a thing off screen gets an arrow", async ({ page }) => {
   await expect.poll(async () => (await lit(page)).arrows.map((a) => a.text)).toEqual([town]);
   const [arrow] = (await lit(page)).arrows;
   expect(arrow!.x).toBeLessThan(box.width / 2);
+});
+
+test("a typed year moves the map there", async ({ page }) => {
+  await generateTiny(page, "e2e-history");
+  await map(page).focus();
+  await page.keyboard.press("y");
+  const field = page.getByRole("textbox", { name: "Go to year" });
+  await expect(field).toBeFocused();
+  await field.fill("300");
+  await page.keyboard.press("Enter");
+  await expect(yearText(page)).toHaveText("Year 300");
+  await expect(field).toHaveCount(0);
+  await expect(map(page)).toBeFocused();
+  await expect.poll(() => page.url()).toContain("year=300");
+});
+
+test("a year in an event list moves the timeline and Back returns", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  await aTownInARealm(page);
+  await fact(page, "Realm").getByRole("link").click();
+  await expect.poll(async () => (await opened(page))?.kind).toBe("realm");
+  const present = (await yearText(page).innerText()).trim();
+  const title = (await pageTitle(page).innerText()).trim();
+  // An event of an earlier year than the present, so the jump changes the year.
+  const years = panel(page).locator(".event-list .year-link");
+  let link = years.first();
+  for (let i = 0; i < (await years.count()); i++) {
+    if ((await years.nth(i).innerText()).trim() !== present) {
+      link = years.nth(i);
+      break;
+    }
+  }
+  const to = (await link.innerText()).trim();
+  await link.click();
+  await expect(yearText(page)).toHaveText(to);
+  expect((await opened(page))?.kind).toBe("realm");
+  await panel(page).getByRole("button", { name: "Back" }).click();
+  await expect(yearText(page)).toHaveText(present);
+  await expect(pageTitle(page)).toHaveText(title);
+  expect((await opened(page))?.kind).toBe("realm");
 });
