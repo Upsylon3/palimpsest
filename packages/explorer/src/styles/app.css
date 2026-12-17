@@ -1216,7 +1216,9 @@ button.timeline-year:focus-visible {
 }
 
 .page-relations h3,
-.page-volume h3 {
+.page-volume h3,
+.page-summary h3,
+.page-rankings h3 {
   margin: 1.1rem 0 0.3rem;
   font-size: 0.8rem;
   font-weight: normal;
@@ -1312,4 +1314,67 @@ button.timeline-year:focus-visible {
   border: 1px solid rgb(58 44 30 / 45%);
   border-radius: 2px;
   vertical-align: 0.05em;
+}
+
+/* Every living realm, ranked: a compact table whose headers sort it. */
+.rank-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A long realm name wraps (in text a chip keeps its name on one line). */
+.rank-table .chipped {
+  white-space: normal;
+}
+
+.rank-table td {
+  white-space: nowrap;
+}
+
+.rank-table th,
+.rank-table td {
+  padding: 0.15rem 0.2rem;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.rank-table th[scope="row"],
+.rank-table thead th:first-child {
+  text-align: left;
+  font-weight: normal;
+}
+
+.rank-table thead th {
+  font-weight: normal;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.rank-table thead button {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.rank-table thead button:hover {
+  text-decoration: underline dotted;
+}
+
+.rank-table th[aria-sort="descending"] button::after {
+  content: " ▾";
+}
+
+.rank-table th[aria-sort="ascending"] button::after {
+  content: " ▴";
+}
+
+.rank-table th[aria-sort="descending"],
+.rank-table th[aria-sort="ascending"] {
+  color: var(--ink);
 }
