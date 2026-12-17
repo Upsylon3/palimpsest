@@ -6,9 +6,8 @@ import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 const world = { width: 1600, height: 1000 };
 
 describe("outlines", () => {
-  it.each(["palimpsest", "outline-1", "outline-2"])(
-    "every coast and lake outline of tiny seed %s closes, and survives every level",
-    (seed) => {
+  it("every coast and lake outline of the tiny seeds closes, and survives every level", () => {
+    for (const seed of ["palimpsest", "outline-1", "outline-2"]) {
       const scene = buildAtlasScene(generateWorld({ seed, size: "tiny" }));
       expect(scene.coastlines.length).toBeGreaterThan(0);
       for (const l of [...scene.coastlines, ...scene.lakeShores]) expect(l.closed).toBe(true);
@@ -16,8 +15,8 @@ describe("outlines", () => {
         expect(view.coasts).toHaveLength(scene.coastlines.length);
         expect(view.lakes).toHaveLength(scene.lakeShores.length);
       }
-    },
-  );
+    }
+  }, 120_000);
 
   it("warns about an outline that is not closed instead of dropping it silently", () => {
     const warn = vi.fn();

@@ -96,7 +96,9 @@ const SETTINGS: Record<string, object> = {
 };
 
 describe("resolved settings", () => {
-  it.each(Object.keys(SETTINGS))("keeps the milestone 1 values for seed %s", (seed) => {
-    expect(resolveSettings({ seed, size: "standard" })).toMatchObject(SETTINGS[seed]!);
+  it("keeps the milestone 1 values for every seed", () => {
+    for (const seed of Object.keys(SETTINGS)) {
+      expect(resolveSettings({ seed, size: "standard" })).toMatchObject(SETTINGS[seed]!);
+    }
   });
 });

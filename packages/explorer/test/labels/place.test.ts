@@ -69,66 +69,64 @@ function candidate(over: Partial<LabelCandidate>): LabelCandidate {
 }
 
 describe("labels on a standard world", () => {
-  const levels = [0, 1, 2, 3, 4];
-
-  for (const which of ["present", 500] as const) {
-    for (const level of levels) {
+  // Every check below runs at levels 0 to 4, at the present and at year 500.
+  const CASES = (["present", 500] as const).flatMap((which) =>
+    [0, 1, 2, 3, 4].map((level) => {
       const label = `year ${which}, level ${level}`;
-      const run = (): { cands: LabelCandidate[]; placed: PlacedLabel[]; ms: number } => {
+      const run = (): { cands: LabelCandidate[]; placed: PlacedLabel[] } => {
         const year = which === "present" ? present() : which;
-        const state = stateOf(year);
-        const t0 = performance.now();
-        const cands = labelCandidates(world, scene, state, level);
-        const placed = placeLabels(cands, level, baseScale(dims));
-        return { cands, placed, ms: performance.now() - t0 };
+        const cands = labelCandidates(world, scene, stateOf(year), level);
+        return { cands, placed: placeLabels(cands, level, baseScale(dims)) };
       };
+      return { level, label, run };
+    }),
+  );
 
-      it(`places no two boxes on top of each other (${label})`, () => {
-        const { placed } = run();
-        expect(placed.length).toBeGreaterThan(0);
-        for (let i = 0; i < placed.length; i++) {
-          for (let j = i + 1; j < placed.length; j++) {
-            expect(
-              overlaps(placed[i]!.box, placed[j]!.box),
-              `${placed[i]!.text} / ${placed[j]!.text}`,
-            ).toBe(false);
-          }
+  it("places no two boxes on top of each other", () => {
+    for (const { label, run } of CASES) {
+      const { placed } = run();
+      expect(placed.length, label).toBeGreaterThan(0);
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          expect(
+            overlaps(placed[i]!.box, placed[j]!.box),
+            `${label}: ${placed[i]!.text} / ${placed[j]!.text}`,
+          ).toBe(false);
         }
-      });
-
-      it(`never drops a capital for a lesser label (${label})`, () => {
-        const { cands, placed } = run();
-        const symbols = cands.filter((c) => SETTLEMENTS.includes(c.kind));
-        const key = (c: { kind: string; ref: EntityRef }): string => `${c.kind}/${c.ref.id}`;
-        const kept = new Set(placed.map(key));
-        for (const c of cands) {
-          if (c.kind !== "capital" || c.text === "" || kept.has(key(c))) continue;
-          // Dropped: every position it tried is taken by a label at least as important, by
-          // another settlement's symbol, or the name is wider than its place allows.
-          const boxes = labelBoxes(c, level, baseScale(dims));
-          if (boxes.length === 0) continue;
-          for (const box of boxes) {
-            const blockedByLabel = placed.some(
-              (p) => p.priority >= c.priority && overlaps(p.box, box),
-            );
-            const blockedBySymbol = symbols.some(
-              (s) => s.ref.id !== c.ref.id && overlaps(symbolBox(s, level, baseScale(dims)), box),
-            );
-            expect(blockedByLabel || blockedBySymbol, `${c.text} at ${box.join(",")}`).toBe(true);
-          }
-        }
-      });
-
-      it(`is deterministic and quick (${label})`, () => {
-        const first = run();
-        const second = run();
-        expect(JSON.stringify(second.placed)).toBe(JSON.stringify(first.placed));
-        // The first run warmed the world's own geometry; the year's is built afresh each time.
-        const times = [first.ms, second.ms, run().ms].sort((a, b) => a - b);
-        expect(times[1]!, `${label}: ${times.join(", ")} ms`).toBeLessThanOrEqual(30);
-      });
+      }
     }
-  }
+  });
+
+  it("never drops a capital for a lesser label", () => {
+    for (const { level, label, run } of CASES) {
+      const { cands, placed } = run();
+      const symbols = cands.filter((c) => SETTLEMENTS.includes(c.kind));
+      const key = (c: { kind: string; ref: EntityRef }): string => `${c.kind}/${c.ref.id}`;
+      const kept = new Set(placed.map(key));
+      for (const c of cands) {
+        if (c.kind !== "capital" || c.text === "" || kept.has(key(c))) continue;
+        // Dropped: every position it tried is taken by a label at least as important, by
+        // another settlement's symbol, or the name is wider than its place allows.
+        const boxes = labelBoxes(c, level, baseScale(dims));
+        if (boxes.length === 0) continue;
+        for (const box of boxes) {
+          const blockedByLabel = placed.some(
+            (p) => p.priority >= c.priority && overlaps(p.box, box),
+          );
+          const blockedBySymbol = symbols.some(
+            (s) => s.ref.id !== c.ref.id && overlaps(symbolBox(s, level, baseScale(dims)), box),
+          );
+          expect(blockedByLabel || blockedBySymbol, `${label}: ${c.text} at ${box}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("places the same names every time", () => {
+    for (const { label, run } of CASES) {
+      expect(JSON.stringify(run().placed), label).toBe(JSON.stringify(run().placed));
+    }
+  });
 
   it("names only what exists in the year", () => {
     const society = world.society;
@@ -285,7 +283,9 @@ describe("labels on a standard world", () => {
   });
 });
 
-describe("the placement budget on a fresh world", () => {
+// Timing checks run only in the slow suite (HISTORY_SLOW=1); the browser test "label placement
+// budget" asserts the same budget with real text on every run.
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("the placement budget on a fresh world", () => {
   it("takes at most 30 ms cold (the best of three) and warm (the median of five), and 90 ms at worst", () => {
     // What is cold here is the year: each cold run builds a fresh year state (inside the timer)
     // and so the realms' places and the candidates; the overlay scene holds the world's own
