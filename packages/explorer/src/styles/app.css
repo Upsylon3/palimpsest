@@ -1105,3 +1105,34 @@ input[aria-invalid="true"] {
 .volume-list tr.later .volume-bar {
   background: rgba(120, 102, 78, 0.55);
 }
+
+/* The one-line card under a name the pointer rests on (HoverCard.tsx). */
+.hover-card {
+  position: fixed;
+  z-index: 30;
+  max-width: min(32rem, calc(100vw - 1rem));
+  width: max-content;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 3px;
+  background: var(--parchment);
+  color: var(--ink);
+  font: 0.85rem/1.35 var(--serif);
+  box-shadow: 0 2px 6px rgb(58 44 30 / 18%);
+  pointer-events: none;
+}
+
+/* The colour a name has on the map, before the name (Sentence.tsx). */
+.chipped {
+  white-space: nowrap;
+}
+
+.chip {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.25em;
+  border: 1px solid rgb(58 44 30 / 45%);
+  border-radius: 2px;
+  vertical-align: 0.05em;
+}

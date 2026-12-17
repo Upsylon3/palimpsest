@@ -1020,3 +1020,76 @@ test("a 3,000-year tiny world opens and its timeline reaches the end", async ({ 
   await page.keyboard.press("Home");
   await expect(yearText(page)).toHaveText("Year 0");
 });
+
+/** What a name in text has lit up, and what the last frame drew for it (test hook). */
+const lit = (page: Page) =>
+  page.evaluate(() => {
+    const h = (
+      window as unknown as {
+        __palimpsest: {
+          highlighted(): { kind: string; id: number } | null;
+          highlightDrawn(): { names: string[]; arrows: { text: string; x: number; y: number }[] };
+        };
+      }
+    ).__palimpsest;
+    return { ref: h.highlighted(), ...h.highlightDrawn() };
+  });
+
+/** Opens the first settlement page (by id) whose Realm fact is a link; returns the settlement's name. */
+async function aTownInARealm(page: Page): Promise<string> {
+  for (let id = 0; id < 60; id++) {
+    await page.evaluate(
+      (n) =>
+        (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({
+          kind: "settlement",
+          id: n,
+        }),
+      id,
+    );
+    await expect(fact(page, "Role")).toBeVisible();
+    if ((await fact(page, "Realm").getByRole("link").count()) > 0) {
+      return (await pageTitle(page).innerText()).trim();
+    }
+  }
+  throw new Error("no settlement in a realm among the first 60");
+}
+
+test("hovering a realm in a page outlines it on the map", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  await aTownInARealm(page);
+  const realm = fact(page, "Realm").getByRole("link");
+  const name = (await realm.innerText()).trim();
+  await realm.hover();
+  await expect
+    .poll(async () => (await lit(page)).names, { message: "the realm's name on the map" })
+    .toContain(name);
+  expect((await lit(page)).ref?.kind).toBe("realm");
+  // The card follows after a pause, tied to the link.
+  const card = page.getByRole("tooltip");
+  await expect(card).toContainText(name);
+  await expect(realm).toHaveAttribute("aria-describedby", (await card.getAttribute("id"))!);
+  // Off the name, nothing stays lit and the card goes.
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height - 60);
+  await expect.poll(async () => (await lit(page)).ref).toBeNull();
+  await expect(card).toHaveCount(0);
+});
+
+test("a thing off screen gets an arrow", async ({ page }) => {
+  await generateTiny(page, "e2e-pages");
+  const town = await aTownInARealm(page);
+  // Opening the page brought the town to the middle of what is left in view: zoom in, then drag
+  // the map 700 px to the left, which takes the town off the map's left edge.
+  await map(page).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("+");
+  const box = (await map(page).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 760, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, y, { steps: 8 });
+  await page.mouse.up();
+  await panel(page).getByRole("link", { name: town, exact: true }).first().hover();
+  await expect.poll(async () => (await lit(page)).arrows.map((a) => a.text)).toEqual([town]);
+  const [arrow] = (await lit(page)).arrows;
+  expect(arrow!.x).toBeLessThan(box.width / 2);
+});

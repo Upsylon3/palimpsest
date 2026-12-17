@@ -15,6 +15,10 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
+  /** What a name in text has lit up on the map, or null. */
+  highlighted(): { kind: EntityKind; id: number } | null;
+  /** The names and the off-screen arrows (CSS px of the map) the last frame drew for it. */
+  highlightDrawn(): { names: string[]; arrows: { text: string; x: number; y: number }[] };
   /** The names placed at the current zoom and year: their kind and text. Not all of them are drawn. */
   placedLabels(): { kind: string; text: string }[];
   /**
@@ -100,6 +104,8 @@ export interface TestHook {
   yearStateStats(): { hits: number; misses: number; size: number };
   /** Times a draw of every overlay tile of the level the whole map fits at in this window, ms each. */
   timeFitOverlayTiles(): number[];
+  /** ms to build (uncached) and draw at fit the highlight of `ref` in the year shown. */
+  timeHighlight(ref: { kind: EntityKind; id: number }): { geometry: number; draw: number };
   /**
    * The first battle whose one cause is an earlier event, with that cause, or null: so a test
    * of cause links does not pin event ids, which move whenever the world does.

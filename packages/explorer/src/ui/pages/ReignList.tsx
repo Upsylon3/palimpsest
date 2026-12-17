@@ -1,4 +1,4 @@
-import type { EntityRef, Reign, SentencePart, World } from "@palimpsest/core";
+import type { Reign, SentencePart, World } from "@palimpsest/core";
 import { useState } from "react";
 import { Sentence } from "../Sentence.js";
 import { link, reignTitle, yearsText } from "./facts.js";
@@ -20,14 +20,13 @@ interface Props {
   year: number;
   /** What a row adds to the ruler: their house (a realm's list) or their title (a house's). */
   show: "house" | "title";
-  onOpen: (ref: EntityRef) => void;
 }
 
 /**
  * A list of reigns: each ruler with their house or their title and years, the reigns begun by the
  * viewed year first (the latest shown, the earlier behind a button), then those to come, dimmed.
  */
-export function ReignList({ world, reigns, year, show, onOpen }: Props) {
+export function ReignList({ world, reigns, year, show }: Props) {
   const [allPast, setAllPast] = useState(false);
   const past = reigns.filter((r) => r.start <= year);
   const later = reigns.filter((r) => r.start > year);
@@ -54,12 +53,12 @@ export function ReignList({ world, reigns, year, show, onOpen }: Props) {
       <ol className="reign-list">
         {past.slice(hidden).map((r) => (
           <li key={r.id}>
-            <Sentence parts={row(r)} onOpen={onOpen} />
+            <Sentence parts={row(r)} />
           </li>
         ))}
         {later.slice(0, LATER_SHOWN).map((r) => (
           <li key={r.id} className="later">
-            <Sentence parts={row(r)} onOpen={onOpen} />
+            <Sentence parts={row(r)} />
           </li>
         ))}
       </ol>

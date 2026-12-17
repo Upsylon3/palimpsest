@@ -1,4 +1,4 @@
-import { characterName, houseName, reignsOf, type EntityRef, type World } from "@palimpsest/core";
+import { characterName, houseName, reignsOf, type World } from "@palimpsest/core";
 import {
   useEffect,
   useId,
@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { familyTree, type TreeNode } from "./family.js";
+import { useReader } from "./reader.js";
+import { linkHandlers } from "./Sentence.js";
 
 interface Props {
   world: World;
@@ -21,7 +23,6 @@ interface Props {
   /** The viewed year: people born after it are dimmed. */
   year: number;
   label: string;
-  onOpen: (ref: EntityRef) => void;
 }
 
 /** "1204–1261", "born 1480" for someone alive at the present. */
@@ -69,15 +70,9 @@ function visibleOf(root: TreeNode, open: ReadonlySet<number>) {
  * Right opens a person or goes to their first child, Left closes them or goes to their parent,
  * Home and End go to the first and last, and Enter opens the person's page.
  */
-export function FamilyTree({
-  world,
-  focus,
-  house = -1,
-  openAll = false,
-  year,
-  label,
-  onOpen,
-}: Props) {
+export function FamilyTree({ world, focus, house = -1, openAll = false, year, label }: Props) {
+  const reader = useReader();
+  const onOpen = reader.open;
   const h = world.society.history;
   const data = useMemo(() => familyTree(h, focus, house, openAll), [h, focus, house, openAll]);
   const [open, setOpen] = useState<ReadonlySet<number>>(data.open);
@@ -194,10 +189,7 @@ export function FamilyTree({
               className="page-link tree-name"
               href={`#character-${node.id}`}
               tabIndex={-1}
-              onClick={(e) => {
-                e.preventDefault();
-                onOpen({ kind: "character", id: node.id });
-              }}
+              {...linkHandlers(reader, { kind: "character", id: node.id })}
             >
               {treeName(world, node.id, parentHouse)}
             </a>{" "}

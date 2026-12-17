@@ -20,9 +20,17 @@ import {
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, worldToScreen, type Camera } from "../map/camera.js";
+import {
+  fitCamera,
+  screenToWorld,
+  worldToScreen,
+  type Camera,
+  type Viewport,
+} from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
+import { computeHighlight, highlightOf } from "../map/highlight/geometry.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
@@ -42,6 +50,10 @@ import {
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
 import { PagePanel } from "./PagePanel.js";
+import { CardReader } from "./HoverCard.js";
+import { cardText } from "./pages/card.js";
+import { chipColour } from "./chips.js";
+import { nextHighlight, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { placeOf } from "./pages/facts.js";
 import {
@@ -284,6 +296,52 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   // Closing the page: the place in the middle of the map the panel left in view comes to the
   // middle of the whole map, so what the reader was looking at stays in front of them.
+  const onBack = useCallback(() => go(back(pagesNow.current), true), [go]);
+  const onForward = useCallback(() => go(forward(pagesNow.current), true), [go]);
+  // What a name in text points at, lit up on the map while the pointer or the focus is on it.
+  const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
+  const highlightedNow = useRef(highlighted);
+  highlightedNow.current = highlighted;
+  // The chips read the year being drawn; the reader itself stays the same object across years.
+  const chipState = useRef(state);
+  chipState.current = state;
+  const reader = useMemo<Reader>(
+    () => ({
+      open: (ref) => go(visit(pagesNow.current, ref), true),
+      hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
+      unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
+      goToYear: () => {},
+      chip: (ref) => chipColour(overlay, chipState.current, ref),
+    }),
+    [go, overlay],
+  );
+  // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
+  const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
+  const timingCanvas = useRef<HTMLCanvasElement | null>(null);
+  // The open page's subject stays faintly outlined (followed through the years) under a hover.
+  const subject = openPage(pages);
+  const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
+  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${year}`;
+  const drawHighlights = useCallback(
+    (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
+      const items: DrawnHighlight[] = [];
+      if (subject !== null && refKey(subject) !== refKey(highlighted)) {
+        const highlight = highlightOf(world, overlay, yearStates, subject, year);
+        items.push({ highlight, strength: "follow" });
+      }
+      if (highlighted !== null) {
+        const highlight = highlightOf(world, overlay, yearStates, highlighted, year);
+        items.push({ highlight, strength: "hover" });
+      }
+      highlightDrawn.current = paintHighlights(ctx, items, overlay, camera, vp, inset(), family);
+    },
+    // The key stands for the subject and the hover, which are new objects on every render.
+    [world, overlay, yearStates, highlightKey, inset],
+  );
+  const cardFor = useCallback(
+    (ref: EntityRef) => cardText(world, index, state, ref),
+    [world, index, state],
+  );
   const closePage = useCallback(() => {
     const camera = cameraNow.current;
     const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
@@ -307,6 +365,8 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       years,
       year: () => latest.current.year,
       setYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+      highlighted: () => highlightedNow.current,
+      highlightDrawn: () => highlightDrawn.current,
       placedLabels: () => {
         const dpr = window.devicePixelRatio || 1;
         const level = tileLevel(scaleNow.current ?? 0, dpr, size);
@@ -357,6 +417,30 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
         drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
       tileMode: () => (tiles ? "worker" : "main"),
       atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles ?? null, drawTile, { z, tx, ty }),
+      timeHighlight: (ref) => {
+        // At fit, on a canvas the size of the map that has been drawn on before, as the label
+        // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.
+        const box = document.querySelector(".map-canvas");
+        const vp = { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr: 1 };
+        const t0 = performance.now();
+        const highlight = computeHighlight(world, overlay, yearStates, ref, latest.current.year);
+        const t1 = performance.now();
+        const canvas = (timingCanvas.current ??= document.createElement("canvas"));
+        canvas.width = vp.widthCss;
+        canvas.height = vp.heightCss;
+        const ctx = canvas.getContext("2d")!;
+        const none = { left: 0, top: 0, right: 0, bottom: 0 };
+        const items = [{ highlight, strength: "hover" as const }];
+        const draw = (): void => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          paintHighlights(ctx, items, overlay, fitCamera(size, vp), vp, none, "serif");
+          ctx.getImageData(0, 0, 1, 1);
+        };
+        draw();
+        const t2 = performance.now();
+        draw();
+        return { geometry: t1 - t0, draw: performance.now() - t2 };
+      },
       timeFitOverlayTiles: () =>
         fitTiles(size).map((key) => timeTile(latest.current.drawOverlay, key)),
       battleWithOneCause: () => {
@@ -545,104 +629,102 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement, hover.landmark)];
 
   return (
-    <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
-      <MapView
-        world={size}
-        {...(drawTile ? { drawTile } : {})}
-        tileSource={tiles ?? null}
-        drawOverlay={drawOverlay}
-        labels={labels}
-        labelExclusions={labelExclusions}
-        labelRedrawKey={pageOpen}
-        labelInRealm={labelInRealm}
-        onHover={onHover}
-        onPick={onPick}
-        flyTo={mapFlight}
-        onCameraChange={onCameraChange}
-      />
-      <div className="map-top">
-        <button type="button" className="quiet" onClick={onNewWorld}>
-          New world
-        </button>
-        <Search
-          world={world}
-          index={index}
-          year={year}
-          onOpen={(ref) => go(visit(pagesNow.current, ref), true)}
+    <CardReader base={reader} text={cardFor}>
+      <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
+        <MapView
+          world={size}
+          {...(drawTile ? { drawTile } : {})}
+          tileSource={tiles ?? null}
+          drawOverlay={drawOverlay}
+          labels={labels}
+          labelExclusions={labelExclusions}
+          labelRedrawKey={pageOpen}
+          labelInRealm={labelInRealm}
+          onHover={onHover}
+          onPick={onPick}
+          flyTo={mapFlight}
+          onCameraChange={onCameraChange}
+          drawHighlights={drawHighlights}
+          highlightKey={highlightKey}
         />
-      </div>
-      <div className="hover-panel hover-sizer" aria-hidden="true">
-        <p className="hover-title">&nbsp;</p>
-        <dl>
-          {Array.from({ length: HOVER_ROWS_MAX }, (_, i) => (
-            <div key={i}>
-              <dt>&nbsp;</dt>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {figures !== null && (
-        <div className="hover-panel" role="group" aria-label="Cell details">
-          <p className="hover-title">{figures.title}</p>
+        <div className="map-top">
+          <button type="button" className="quiet" onClick={onNewWorld}>
+            New world
+          </button>
+          <Search world={world} index={index} year={year} />
+        </div>
+        <div className="hover-panel hover-sizer" aria-hidden="true">
+          <p className="hover-title">&nbsp;</p>
           <dl>
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd title={value}>{value}</dd>
+            {Array.from({ length: HOVER_ROWS_MAX }, (_, i) => (
+              <div key={i}>
+                <dt>&nbsp;</dt>
               </div>
             ))}
           </dl>
         </div>
-      )}
-      {bar !== null && (
-        <div className="scale-bar" role="group" aria-label="Scale">
-          <span className="scale-label">{bar.label}</span>
-          <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
-        </div>
-      )}
-      <div className="bottom-bar">
-        {notice !== null && (
-          <div className="version-notice" role="status">
-            <p>
-              This link was made with version {notice}. This is version {GENERATOR_VERSION}, so the
-              world may not be the same.
-            </p>
-            <button type="button" className="quiet" onClick={() => setNotice(null)}>
-              Dismiss
-            </button>
+        {figures !== null && (
+          <div className="hover-panel" role="group" aria-label="Cell details">
+            <p className="hover-title">{figures.title}</p>
+            <dl>
+              {rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         )}
-        <Timeline
-          years={years}
-          year={year}
-          onYear={(y) => {
-            if (TEST_HOOK) applications.current++;
-            setYear(Math.min(years, Math.max(0, y)));
-          }}
-        />
-        <div className="seed-row">
-          <p className="seed-chip">
-            Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
-          </p>
-          <button type="button" className="quiet" onClick={copyLink}>
-            Copy link
-          </button>
-          <span className="copy-status" aria-live="polite">
-            {copyStatus}
-          </span>
+        {bar !== null && (
+          <div className="scale-bar" role="group" aria-label="Scale">
+            <span className="scale-label">{bar.label}</span>
+            <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
+          </div>
+        )}
+        <div className="bottom-bar">
+          {notice !== null && (
+            <div className="version-notice" role="status">
+              <p>
+                This link was made with version {notice}. This is version {GENERATOR_VERSION}, so
+                the world may not be the same.
+              </p>
+              <button type="button" className="quiet" onClick={() => setNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          <Timeline
+            years={years}
+            year={year}
+            onYear={(y) => {
+              if (TEST_HOOK) applications.current++;
+              setYear(Math.min(years, Math.max(0, y)));
+            }}
+          />
+          <div className="seed-row">
+            <p className="seed-chip">
+              Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+            </p>
+            <button type="button" className="quiet" onClick={copyLink}>
+              Copy link
+            </button>
+            <span className="copy-status" aria-live="polite">
+              {copyStatus}
+            </span>
+          </div>
         </div>
-      </div>
-      <Compass />
-      <PagePanel
-        world={world}
-        index={index}
-        state={state}
-        history={pages}
-        onOpen={(ref) => go(visit(pages, ref), true)}
-        onBack={() => go(back(pages), true)}
-        onForward={() => go(forward(pages), true)}
-        onClose={closePage}
-      />
-    </main>
+        <Compass />
+        <PagePanel
+          world={world}
+          index={index}
+          state={state}
+          history={pages}
+          onBack={onBack}
+          onForward={onForward}
+          onClose={closePage}
+        />
+      </main>
+    </CardReader>
   );
 }

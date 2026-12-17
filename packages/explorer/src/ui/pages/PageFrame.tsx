@@ -2,7 +2,8 @@ import type { EntityRef, SentencePart, World, YearState } from "@palimpsest/core
 import { describeEvent, placeQualifier } from "@palimpsest/core";
 import { useMemo, useState, type ReactNode } from "react";
 import type { WorldIndex } from "../../worker/index-build.js";
-import { Sentence } from "../Sentence.js";
+import { useReader } from "../reader.js";
+import { linkHandlers, Sentence } from "../Sentence.js";
 import {
   STATUS_LABEL,
   keyFacts,
@@ -20,7 +21,6 @@ export interface PageProps {
   /** The state of the year the map shows. */
   state: YearState;
   entity: EntityRef;
-  onOpen: (ref: EntityRef) => void;
 }
 
 /** The events of the past a page shows at first (the latest), and of the "Later" list. */
@@ -40,14 +40,14 @@ function sentenceOf(world: World, id: number): SentencePart[] {
   return sentence;
 }
 
-function Facts({ facts, onOpen }: { facts: readonly Fact[]; onOpen: PageProps["onOpen"] }) {
+function Facts({ facts }: { facts: readonly Fact[] }) {
   const status = facts.filter((f) => f.label === STATUS_LABEL);
   const rest = facts.filter((f) => f.label !== STATUS_LABEL);
   return (
     <>
       {status.map((f, i) => (
         <p key={i} className="page-status">
-          <Sentence parts={f.value} onOpen={onOpen} />
+          <Sentence parts={f.value} />
         </p>
       ))}
       {rest.length > 0 && (
@@ -56,7 +56,7 @@ function Facts({ facts, onOpen }: { facts: readonly Fact[]; onOpen: PageProps["o
             <div key={i}>
               <dt>{f.label}</dt>
               <dd>
-                <Sentence parts={f.value} onOpen={onOpen} />
+                <Sentence parts={f.value} />
               </dd>
             </div>
           ))}
@@ -70,13 +70,12 @@ function EventRows({
   world,
   ids,
   later,
-  onOpen,
 }: {
   world: World;
   ids: readonly number[];
   later: boolean;
-  onOpen: PageProps["onOpen"];
 }) {
+  const reader = useReader();
   return (
     <ol className={later ? "event-list later" : "event-list"}>
       {ids.map((id) => (
@@ -85,14 +84,11 @@ function EventRows({
             className="page-link event-year"
             href={`#event-${id}`}
             title="Why did this happen?"
-            onClick={(e) => {
-              e.preventDefault();
-              onOpen({ kind: "event", id });
-            }}
+            {...linkHandlers(reader, { kind: "event", id })}
           >
             Year {world.society.history.events[id]!.year}
           </a>{" "}
-          <Sentence parts={sentenceOf(world, id)} onOpen={onOpen} />
+          <Sentence parts={sentenceOf(world, id)} />
         </li>
       ))}
     </ol>
@@ -118,7 +114,6 @@ export function PageFrame({
   index,
   state,
   entity,
-  onOpen,
   eventsTitle,
   emblem,
   children,
@@ -150,7 +145,7 @@ export function PageFrame({
         </div>
         {emblem}
       </header>
-      <Facts facts={facts} onOpen={onOpen} />
+      <Facts facts={facts} />
       {children}
       {eventsTitle !== null && past.length + later.length > 0 && (
         <section className="page-events">
@@ -162,13 +157,13 @@ export function PageFrame({
                   Show {hiddenPast} earlier {hiddenPast === 1 ? "event" : "events"}
                 </button>
               )}
-              <EventRows world={world} ids={past.slice(hiddenPast)} later={false} onOpen={onOpen} />
+              <EventRows world={world} ids={past.slice(hiddenPast)} later={false} />
             </>
           )}
           {later.length > 0 && (
             <>
               <h3 className="later-title">Later</h3>
-              <EventRows world={world} ids={shownLater} later onOpen={onOpen} />
+              <EventRows world={world} ids={shownLater} later />
               {shownLater.length < later.length && (
                 <button type="button" className="quiet-link" onClick={() => setAllLater(true)}>
                   Show {later.length - shownLater.length} more

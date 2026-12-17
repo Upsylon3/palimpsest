@@ -9,7 +9,7 @@ import { ReignList } from "./ReignList.js";
  * realm, and its family tree around the member reigning at the viewed year (or its founder).
  */
 export function DynastyPage(props: PageProps) {
-  const { world, entity, state, onOpen } = props;
+  const { world, entity, state } = props;
   const h = world.society.history;
   const d = h.dynasties[entity.id];
   const year = state.year;
@@ -24,7 +24,7 @@ export function DynastyPage(props: PageProps) {
       {reigns.length > 0 && (
         <section className="page-reigns">
           <h3>Rulers</h3>
-          <ReignList world={world} reigns={reigns} year={year} show="title" onOpen={onOpen} />
+          <ReignList world={world} reigns={reigns} year={year} show="title" />
         </section>
       )}
       <section className="page-family">
@@ -37,7 +37,6 @@ export function DynastyPage(props: PageProps) {
           openAll
           year={year}
           label={`Family tree of ${houseName(world, entity.id)}`}
-          onOpen={onOpen}
         />
       </section>
     </PageFrame>
