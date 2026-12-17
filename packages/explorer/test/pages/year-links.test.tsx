@@ -47,7 +47,7 @@ function renderPage(kind: EntityKind, id: number, year: number, goToYear = vi.fn
       world={world}
       index={index}
       state={stateAt(world.society.history, year)}
-      history={{ stack: [{ kind, id }], at: 0 }}
+      history={{ stack: [{ ref: { kind, id }, year: null }], at: 0 }}
       onBack={() => {}}
       onForward={() => {}}
       onClose={() => {}}

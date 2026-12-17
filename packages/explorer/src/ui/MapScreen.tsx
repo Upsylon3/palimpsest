@@ -61,7 +61,9 @@ import {
   back,
   close,
   forward,
+  jumpYear,
   openPage,
+  stopYear,
   visit,
   type PageHistory,
 } from "./pages/page-history.js";
@@ -135,6 +137,9 @@ function viewOf(world: World, year: number, page: EntityRef | null): SharedView 
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
   };
 }
+
+/** A ref as a key: "realm:3", or "" for none. */
+const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
 
 /**
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
@@ -296,8 +301,20 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   // Closing the page: the place in the middle of the map the panel left in view comes to the
   // middle of the whole map, so what the reader was looking at stays in front of them.
-  const onBack = useCallback(() => go(back(pagesNow.current), true), [go]);
-  const onForward = useCallback(() => go(forward(pagesNow.current), true), [go]);
+  // Back and Forward come to a stop: its page, and the year it sets when it is either side of a
+  // jump. The map flies only when the page changes.
+  const step = useCallback(
+    (next: PageHistory) => {
+      const year = stopYear(next);
+      if (year !== null) setYear(Math.min(years, Math.max(0, year)));
+      const was = openPage(pagesNow.current);
+      const now = openPage(next);
+      go(next, now !== null && (was === null || refKey(was) !== refKey(now)));
+    },
+    [go, years],
+  );
+  const onBack = useCallback(() => step(back(pagesNow.current)), [step]);
+  const onForward = useCallback(() => step(forward(pagesNow.current)), [step]);
   // What a name in text points at, lit up on the map while the pointer or the focus is on it.
   const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
   const highlightedNow = useRef(highlighted);
@@ -307,7 +324,11 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   chipState.current = state;
   // A year link followed or a year typed: a jump (the page history records it, with the page).
   const jumpToYear = useCallback(
-    (y: number) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+    (y: number) => {
+      const to = Math.min(years, Math.max(0, Math.round(y)));
+      setPages(jumpYear(pagesNow.current, latest.current.year, to));
+      setYear(to);
+    },
     [years],
   );
   const timeline = useRef<TimelineHandle>(null);
@@ -326,7 +347,6 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const timingCanvas = useRef<HTMLCanvasElement | null>(null);
   // The open page's subject stays faintly outlined (followed through the years) under a hover.
   const subject = openPage(pages);
-  const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
   const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${year}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
