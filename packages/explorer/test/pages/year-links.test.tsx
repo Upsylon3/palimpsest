@@ -77,8 +77,11 @@ test("every year on every page is a link", () => {
           const own = ownText(el);
           // A year inside a name stays in it: an event's title is its name ("The battle of X in
           // Year N"), as the text of a link to it is. A section's heading names the year the page
-          // is read at ("The world in Year N"), where a link would go nowhere.
-          if (!/\bYear \d+/.test(own) || el.closest(".page-title, h3") !== null) continue;
+          // is read at ("The world in Year N"), where a link would go nowhere, and a chart's
+          // readout names the point it shows, a click on the chart itself going to that year.
+          if (!/\bYear \d+/.test(own) || el.closest(".page-title, h3, .line-chart") !== null) {
+            continue;
+          }
           const yearLink = el.closest("a.year-link");
           const page = el.closest("a.page-link");
           expect(
