@@ -40,7 +40,9 @@ export function ReignList({ world, reigns, year, show }: Props) {
       ruler,
       ...(house >= 0 ? [" of ", link(world, "dynasty", house, Math.max(year, r.start))] : []),
       HOW_WORDS[r.how] ?? "",
-      ` (${yearsText(r.start, r.end, year)})`,
+      " (",
+      ...yearsText(r.start, r.end, year),
+      ")",
     ];
   };
   return (

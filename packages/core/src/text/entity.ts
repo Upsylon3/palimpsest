@@ -33,8 +33,26 @@ export interface EntityRef {
   id: number;
 }
 
-/** A piece of a sentence: plain text, or text that names an entity and can be linked to it. */
-export type SentencePart = string | { ref: EntityRef; text: string };
+/** A year named in a sentence, outside any link: its text ("Year 812", "812") reads as is. */
+export interface YearPart {
+  year: number;
+  text: string;
+}
+
+/**
+ * A piece of a sentence: plain text, text that names an entity and can be linked to it, or a
+ * year, which a reader can follow to that year.
+ */
+export type SentencePart = string | { ref: EntityRef; text: string } | YearPart;
+
+/** A year as a part of a sentence, read as `text` ("Year 812" when none is given). */
+export function yearPart(year: number, text = `Year ${year}`): YearPart {
+  return { year, text };
+}
+
+export function isYearPart(p: SentencePart): p is YearPart {
+  return typeof p !== "string" && "year" in p;
+}
 
 /** What each event type is called when another event or a cause points at it. */
 export const EVENT_LABELS: Record<EventType, string> = {

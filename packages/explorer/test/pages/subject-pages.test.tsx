@@ -37,7 +37,9 @@ const fact = (facts: readonly Fact[], label: string): SentencePart[] | undefined
 const textOf = (parts: readonly SentencePart[] | undefined): string =>
   (parts ?? []).map((p) => (typeof p === "string" ? p : p.text)).join("");
 const linksOf = (parts: readonly SentencePart[] | undefined, kind: EntityKind): number[] =>
-  (parts ?? []).flatMap((p) => (typeof p !== "string" && p.ref.kind === kind ? [p.ref.id] : []));
+  (parts ?? []).flatMap((p) =>
+    typeof p !== "string" && "ref" in p && p.ref.kind === kind ? [p.ref.id] : [],
+  );
 
 test("religion page lists its origin, holy sites and followers", () => {
   const h = world.society.history;
@@ -118,7 +120,7 @@ test("route page lists its ends, goods and trade by decade", () => {
       entity={{ kind: "route", id: r.id }}
     />,
   );
-  const rows = [...html.matchAll(/<th scope="row">Year (\d+)/g)].map((m) => Number(m[1]));
+  const rows = [...html.matchAll(/<th scope="row"><a [^>]*>Year (\d+)/g)].map((m) => Number(m[1]));
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.length).toBeLessThanOrEqual(15);
   expect(rows[0]).toBe(Math.floor(r.opened / 10) * 10);

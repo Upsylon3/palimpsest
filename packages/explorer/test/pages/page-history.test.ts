@@ -6,7 +6,9 @@ import {
   canGoForward,
   close,
   forward,
+  jumpYear,
   openPage,
+  stopYear,
   visit,
 } from "../../src/ui/pages/page-history.js";
 
@@ -35,9 +37,32 @@ describe("page history", () => {
     let h = visit(visit(NO_PAGES, city), realm);
     h = back(h);
     h = visit(h, people);
-    expect(h.stack).toEqual([city, people]);
+    expect(h.stack).toEqual([
+      { ref: city, year: null },
+      { ref: people, year: null },
+    ]);
     expect(canGoForward(h)).toBe(false);
     expect(visit(h, people)).toBe(h);
+  });
+
+  it("a jump and back", () => {
+    let h = visit(NO_PAGES, realm);
+    h = jumpYear(h, 1500, 812);
+    expect(openPage(h)).toEqual(realm);
+    expect(stopYear(h)).toBe(812);
+    h = back(h);
+    expect(openPage(h)).toEqual(realm);
+    expect(stopYear(h)).toBe(1500);
+    h = forward(h);
+    expect(stopYear(h)).toBe(812);
+    // Visiting after a jump drops what was ahead, and the new page sets no year.
+    h = visit(back(h), city);
+    expect(h.stack.map((s) => s.year)).toEqual([1500, null]);
+    expect(stopYear(h)).toBeNull();
+  });
+
+  it("no page open: a jump changes nothing", () => {
+    expect(jumpYear(NO_PAGES, 1500, 812)).toBe(NO_PAGES);
   });
 
   it("forgets everything on close", () => {

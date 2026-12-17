@@ -1,4 +1,4 @@
-import type { EntityRef, SentencePart } from "@palimpsest/core";
+import { isYearPart, type EntityRef, type SentencePart } from "@palimpsest/core";
 import { useReader, type Reader } from "./reader.js";
 
 interface Props {
@@ -20,6 +20,24 @@ export function linkHandlers(reader: Reader, ref: EntityRef) {
     onFocus: (e: { currentTarget: Element }) => reader.hover(ref, e.currentTarget),
     onBlur: () => reader.unhover(ref),
   };
+}
+
+/** A year that moves the timeline there; the page stays open. */
+export function YearLink({ year, text }: { year: number; text: string }) {
+  const reader = useReader();
+  return (
+    <a
+      className="year-link"
+      href={`#year-${year}`}
+      title={`Go to Year ${year}`}
+      onClick={(e) => {
+        e.preventDefault();
+        reader.goToYear(year);
+      }}
+    >
+      {text}
+    </a>
+  );
 }
 
 /** A link, after a chip of the colour its subject has on the map when it has one. */
@@ -55,6 +73,8 @@ export function Sentence({ parts }: Props) {
       {parts.map((part, i) =>
         typeof part === "string" ? (
           <span key={i}>{part}</span>
+        ) : isYearPart(part) ? (
+          <YearLink key={i} year={part.year} text={part.text} />
         ) : (
           <Linked key={i} reader={reader} part={part} />
         ),

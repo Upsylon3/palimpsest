@@ -1,9 +1,9 @@
 import type { EntityRef, SentencePart, World, YearState } from "@palimpsest/core";
-import { describeEvent, placeQualifier } from "@palimpsest/core";
+import { describeEvent, EVENT_LABELS, placeQualifier } from "@palimpsest/core";
 import { useMemo, useState, type ReactNode } from "react";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { useReader } from "../reader.js";
-import { linkHandlers, Sentence } from "../Sentence.js";
+import { linkHandlers, Sentence, YearLink } from "../Sentence.js";
 import {
   STATUS_LABEL,
   keyFacts,
@@ -78,19 +78,26 @@ function EventRows({
   const reader = useReader();
   return (
     <ol className={later ? "event-list later" : "event-list"}>
-      {ids.map((id) => (
-        <li key={id}>
-          <a
-            className="page-link event-year"
-            href={`#event-${id}`}
-            title="Why did this happen?"
-            {...linkHandlers(reader, { kind: "event", id })}
-          >
-            Year {world.society.history.events[id]!.year}
-          </a>{" "}
-          <Sentence parts={sentenceOf(world, id)} />
-        </li>
-      ))}
+      {ids.map((id) => {
+        const e = world.society.history.events[id]!;
+        return (
+          <li key={id}>
+            <span className="event-year">
+              <YearLink year={e.year} text={`Year ${e.year}`} />
+            </span>{" "}
+            <Sentence parts={sentenceOf(world, id)} />{" "}
+            <a
+              className="page-link event-why"
+              href={`#event-${id}`}
+              title="Why did this happen?"
+              aria-label={`Why: the ${EVENT_LABELS[e.type]} in Year ${e.year}`}
+              {...linkHandlers(reader, { kind: "event", id })}
+            >
+              why?
+            </a>
+          </li>
+        );
+      })}
     </ol>
   );
 }

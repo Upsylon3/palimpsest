@@ -1,5 +1,6 @@
 import { TRADE_INTERVAL } from "@palimpsest/core";
 import { PageFrame, type PageProps } from "./PageFrame.js";
+import { YearLink } from "../Sentence.js";
 
 /** The rows the volume list shows at most: longer routes group their decades. */
 const VOLUME_ROWS = 15;
@@ -69,7 +70,8 @@ function VolumeList({
           {rows.map((x) => (
             <tr key={x.from} className={x.from > year ? "later" : undefined}>
               <th scope="row">
-                Year {x.from}–{x.to}
+                <YearLink year={x.from} text={`Year ${x.from}`} />–
+                <YearLink year={x.to} text={String(x.to)} />
               </th>
               <td>
                 <span

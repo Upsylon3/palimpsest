@@ -246,7 +246,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a", "det-
       for (const e of world.society.history.events) {
         const seen = new Set<number>();
         for (const part of describeEvent(world, e)) {
-          if (typeof part === "string" || part.ref.kind !== "realm") continue;
+          if (typeof part === "string" || !("ref" in part) || part.ref.kind !== "realm") continue;
           expect(seen.has(part.ref.id), describePlain(world, e)).toBe(false);
           seen.add(part.ref.id);
         }

@@ -18,6 +18,8 @@ interface Shown {
   text: string;
   left: number;
   top: number;
+  /** The top of the link: a card with no room below it goes above. */
+  above: number;
 }
 
 const same = (a: EntityRef, b: EntityRef): boolean => a.kind === b.kind && a.id === b.id;
@@ -68,7 +70,7 @@ export function CardReader({
           const box = anchor.getBoundingClientRect();
           anchor.setAttribute("aria-describedby", id);
           described.current = anchor;
-          setShown({ ref, text: said, left: box.left, top: box.bottom + 6 });
+          setShown({ ref, text: said, left: box.left, top: box.bottom + 6, above: box.top });
         }, CARD_DELAY_MS);
         pending.current = { ref, anchor, timer };
       },
@@ -91,13 +93,18 @@ export function CardReader({
     [],
   );
 
-  // A card that would run off the window's right edge slides left to fit on one line.
+  // A card that would run off the window's right edge slides left to fit on one line, and one
+  // that would run off the bottom (under a mark on the timeline) goes above its link.
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = card.current;
     if (el === null || shown === null) return;
-    const over = el.getBoundingClientRect().right - (window.innerWidth - 8);
+    const box = el.getBoundingClientRect();
+    const over = box.right - (window.innerWidth - 8);
     if (over > 0) el.style.left = `${Math.max(8, shown.left - over)}px`;
+    if (box.bottom > window.innerHeight - 8) {
+      el.style.top = `${Math.max(8, shown.above - 6 - box.height)}px`;
+    }
   }, [shown]);
 
   return (

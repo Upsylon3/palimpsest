@@ -68,6 +68,8 @@ export interface MapViewProps {
   onHover?: (x: number, y: number) => void;
   /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
   onPick?: (x: number, y: number) => void;
+  /** The `Y` key while the map has the focus: type a year. */
+  onTypeYear?: () => void;
   /**
    * Asks the camera to pan to a point (km) without changing the zoom. A new `key` is a new
    * request. `inset` is read when the pan starts and gives the CSS px of the map a panel covers,
@@ -130,6 +132,7 @@ export function MapView({
   labelInRealm,
   onHover,
   onPick,
+  onTypeYear,
   flyTo,
   onCameraChange,
   drawHighlights,
@@ -146,6 +149,7 @@ export function MapView({
     labelInRealm,
     onHover,
     onPick,
+    onTypeYear,
     flyTo,
     onCameraChange,
     drawHighlights,
@@ -159,6 +163,7 @@ export function MapView({
     labelInRealm,
     onHover,
     onPick,
+    onTypeYear,
     flyTo,
     onCameraChange,
     drawHighlights,
@@ -648,6 +653,11 @@ export function MapView({
         case "ArrowDown":
           setCamera(panBy(camera, 0, -vp.heightCss * step, world));
           break;
+        case "y":
+        case "Y":
+          e.preventDefault();
+          props.current.onTypeYear?.();
+          return;
         default:
           return;
       }
@@ -727,7 +737,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, and Enter opens what is at the centre."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, and Y types a year."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls" role="group" aria-label="Zoom">

@@ -12,7 +12,7 @@ import {
   type War,
 } from "../history/types";
 import type { World } from "../world/types";
-import { displayName, formPhrase, rulerName } from "./entity";
+import { displayName, formPhrase, rulerName, yearPart } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
 import { LAW_WORDS, Linker, joinList, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
@@ -151,9 +151,17 @@ class Writer extends Linker {
     const id = this.e.wars[i];
     if (id === undefined || id < 0) return ["the war"];
     const war = this.world.society.history.wars[id];
-    const span =
-      years && war !== undefined && war.ended >= 0 ? ` (${war.started}-${war.ended})` : "";
-    return [{ ref: { kind: "war", id }, text: `the war${span}` }];
+    const link = { ref: { kind: "war" as const, id }, text: "the war" };
+    if (!years || war === undefined || war.ended < 0) return [link];
+    // The years stay outside the link, so each can be followed to its year.
+    return [
+      link,
+      " (",
+      yearPart(war.started, String(war.started)),
+      "-",
+      yearPart(war.ended, String(war.ended)),
+      ")",
+    ];
   }
   /**
    * A link to the war named by what it was fought for (`warGoalName`), for where its realms were
@@ -1593,7 +1601,7 @@ export function describeEvent(world: World, event: HistoryEvent): SentencePart[]
 
   const linked = new Set(
     sentence
-      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string")
+      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string" && "ref" in p)
       .map((p) => `${p.ref.kind}:${p.ref.id}`),
   );
   const missing: SentencePart[][] = [];

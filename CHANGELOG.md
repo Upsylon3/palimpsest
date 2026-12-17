@@ -9,6 +9,11 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Added
 
+- Year links: every year in a page (its facts, its reigns, its event list, the years of a war in a sentence) is a link that moves the timeline to that year; the page stays open and reads as of then. An event in a list keeps a small "why?" link to its own page.
+- Type a year: click the year beside the timeline, or press Y on the map, type a year and press Enter. Escape cancels.
+- Back and Forward remember years: after following a year link, typing a year or clicking a mark, Back returns to the year and the page you came from.
+- Event marks on the timeline: the open page's events (up to 40, the notable ones first) are ticks above the slider. Pointing at one lights the event on the map and says what it was; a click goes to its year.
+
 - Who's who on the map: pointing at a name in a page, a search result or an event list lights it up on the map as of the year shown, and focusing the link with the keyboard does the same. A realm, a province, a faith or a people shows the outline of its land with a soft wash and its name, a war its two sides in two inks and its battles as crosses, a town or a landmark a ring, a route its line in bold, a ruler or a house the realms they hold. Something that does not exist in the year is drawn dashed where it was nearest in time, and something off the map gets an arrow at the edge, with its name, pointing toward it. The map never moves on a hover.
 - A hover card: after the pointer rests on a name for under half a second, a one-line card says who or what it is in that year ("Bomemä Empire · empire · 121 provinces · capital Bometu", or "founded in Year 1044" before it exists).
 - Colour chips: a realm's name in text has a small chip of its colour on the map before it.
