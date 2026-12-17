@@ -13,6 +13,7 @@ import {
   titleOf,
   type Fact,
 } from "./facts.js";
+import { Charts } from "../charts/Charts.js";
 
 /** What every kind of page is given. */
 export interface PageProps {
@@ -153,6 +154,7 @@ export function PageFrame({
         {emblem}
       </header>
       <Facts facts={facts} />
+      <Charts world={world} entity={entity} year={year} />
       {children}
       {eventsTitle !== null && past.length + later.length > 0 && (
         <section className="page-events">
