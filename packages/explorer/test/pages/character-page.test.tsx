@@ -29,7 +29,16 @@ test("character page says not yet born before birth", () => {
     entity: { kind: "character", id: c.id } as const,
   });
   const { rerender } = render(<CharacterPage {...at(c.born - 1)} />);
-  expect(screen.getByText(`Not yet born — born in Year ${c.born}`)).toBeTruthy();
+  // The year is a link of its own, so the status is matched on the element that holds it all.
+  const status = `Not yet born — born in Year ${c.born}`;
+  expect(
+    screen.getByText(
+      (_, el) =>
+        el !== null &&
+        el.textContent === status &&
+        [...el.children].every((child) => child.textContent !== status),
+    ),
+  ).toBeTruthy();
   // Before the birth no family is drawn and no fact is given.
   expect(screen.queryByRole("tree")).toBeNull();
   expect(screen.queryByText("Father")).toBeNull();

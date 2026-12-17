@@ -28,6 +28,7 @@ import {
   type SuccessionLaw,
   type World,
   type YearState,
+  yearPart,
 } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { createYearStates, type YearStates } from "../../state/year-state.js";
@@ -789,11 +790,33 @@ export function realmBare(world: World, id: number): SentencePart {
   return { ref: { kind: "realm", id }, text: world.society.names[r.nameId]?.text ?? `Realm ${id}` };
 }
 
-/** "Year 1204 to 1261", or "since Year 1204" for what still holds in `year`. */
-/** A span as seen from `year`: "since Year X" while it lasts, "from Year X" ahead, else "Year X to Y". */
-export function yearsText(from: number, end: number, year: number): string {
-  if (from <= year && (end < 0 || end > year)) return `since Year ${from}`;
-  return end < 0 ? `from Year ${from}` : `Year ${from} to ${end}`;
+/**
+ * A span as seen from `year`: "since Year X" while it lasts, "from Year X" ahead, else "Year X to
+ * Y", each year a part of its own.
+ */
+export function yearsText(from: number, end: number, year: number): SentencePart[] {
+  if (from <= year && (end < 0 || end > year)) return ["since ", yearPart(from)];
+  if (end < 0) return ["from ", yearPart(from)];
+  return [yearPart(from), " to ", yearPart(end, String(end))];
+}
+
+/** Every "Year N" in the text parts of `value`, made a year part. Links keep their own text. */
+export function withYears(value: readonly SentencePart[]): SentencePart[] {
+  const out: SentencePart[] = [];
+  for (const part of value) {
+    if (typeof part !== "string") {
+      out.push(part);
+      continue;
+    }
+    let at = 0;
+    for (const m of part.matchAll(/\bYear (\d+)/g)) {
+      if (m.index > at) out.push(part.slice(at, m.index));
+      out.push(yearPart(Number(m[1])));
+      at = m.index + m[0].length;
+    }
+    if (at < part.length) out.push(part.slice(at));
+  }
+  return out;
 }
 
 /** "King of Grogrima (Year 1204 to 1261)", titled as the realm stood in `year` or at the end. */
@@ -803,7 +826,9 @@ export function reignTitle(world: World, reign: Reign, year: number): SentencePa
   return [
     `${throneTitle(h, reign, at)} of `,
     realmBare(world, reign.realm),
-    ` (${yearsText(reign.start, reign.end, year)})`,
+    " (",
+    ...yearsText(reign.start, reign.end, year),
+    ")",
   ];
 }
 
@@ -857,7 +882,9 @@ function characterFacts(world: World, ref: EntityRef, life: Life, s: YearState):
           realmBare(world, r.realm),
           " for ",
           link(world, "character", r.ruler, year),
-          ` (${yearsText(r.start, r.regencyEnd, year)})`,
+          " (",
+          ...yearsText(r.start, r.regencyEnd, year),
+          ")",
         ]),
         "; ",
       ),
@@ -1388,7 +1415,9 @@ export function keyFacts(
   }
   const life = lifeOf(world, ref, state.year);
   const status = statusFact(ref, life);
-  if (life.phase === "unborn") return status === null ? [] : [status];
+  if (life.phase === "unborn") {
+    return status === null ? [] : [{ ...status, value: withYears(status.value) }];
+  }
   // After the end the facts are those of the last year of life.
   const s = life.phase === "ended" ? stateOf(world, Math.max(life.from, life.at - 1)) : state;
   const facts = ((): Fact[] => {
@@ -1434,9 +1463,9 @@ export function keyFacts(
     }
   })();
   const told = facts.map((f) =>
-    f.label === "Sample words" ? f : { ...f, value: capitaliseValue(f.value) },
+    f.label === "Sample words" ? f : { ...f, value: withYears(capitaliseValue(f.value)) },
   );
-  return status === null ? told : [status, ...told];
+  return status === null ? told : [{ ...status, value: withYears(status.value) }, ...told];
 }
 
 /**

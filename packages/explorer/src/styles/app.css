@@ -855,6 +855,30 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
+/* The link to an event's own page, after its sentence: small, so the list still reads as prose. */
+.event-why {
+  font-size: 0.85em;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+/* A year that moves the timeline: dotted, so it reads apart from a link that opens a page. */
+.year-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--ink-soft);
+  text-underline-offset: 2px;
+}
+
+.year-link:hover {
+  background: var(--land);
+}
+
+.year-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
 /*
  * What lies after the viewed year is shown fainter, in a solid lighter ink and not through
  * opacity, which dropped the text under 3:1. rgb(120, 102, 78) on the parchment (#f3ecd8) has a

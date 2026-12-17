@@ -22,6 +22,24 @@ export function linkHandlers(reader: Reader, ref: EntityRef) {
   };
 }
 
+/** A year that moves the timeline there; the page stays open. */
+export function YearLink({ year, text }: { year: number; text: string }) {
+  const reader = useReader();
+  return (
+    <a
+      className="year-link"
+      href={`#year-${year}`}
+      title={`Go to Year ${year}`}
+      onClick={(e) => {
+        e.preventDefault();
+        reader.goToYear(year);
+      }}
+    >
+      {text}
+    </a>
+  );
+}
+
 /** A link, after a chip of the colour its subject has on the map when it has one. */
 function Linked({ reader, part }: { reader: Reader; part: { ref: EntityRef; text: string } }) {
   const chip = reader.chip(part.ref);
@@ -56,7 +74,7 @@ export function Sentence({ parts }: Props) {
         typeof part === "string" ? (
           <span key={i}>{part}</span>
         ) : isYearPart(part) ? (
-          <span key={i}>{part.text}</span>
+          <YearLink key={i} year={part.year} text={part.text} />
         ) : (
           <Linked key={i} reader={reader} part={part} />
         ),

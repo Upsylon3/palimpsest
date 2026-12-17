@@ -39,7 +39,7 @@ const textOf = (parts: readonly SentencePart[]): string =>
 const refsOf = (facts: readonly Fact[]): EntityRef[] =>
   facts.flatMap((f) =>
     f.value
-      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string")
+      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string" && "ref" in p)
       .map((p) => p.ref),
   );
 

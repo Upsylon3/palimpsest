@@ -310,10 +310,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       open: (ref) => go(visit(pagesNow.current, ref), true),
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
-      goToYear: () => {},
+      goToYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
       chip: (ref) => chipColour(overlay, chipState.current, ref),
     }),
-    [go, overlay],
+    [go, overlay, years],
   );
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
