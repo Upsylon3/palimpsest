@@ -1,4 +1,4 @@
-import type { EntityRef, SentencePart } from "@palimpsest/core";
+import { isYearPart, type EntityRef, type SentencePart } from "@palimpsest/core";
 import { useReader, type Reader } from "./reader.js";
 
 interface Props {
@@ -55,6 +55,8 @@ export function Sentence({ parts }: Props) {
       {parts.map((part, i) =>
         typeof part === "string" ? (
           <span key={i}>{part}</span>
+        ) : isYearPart(part) ? (
+          <span key={i}>{part.text}</span>
         ) : (
           <Linked key={i} reader={reader} part={part} />
         ),

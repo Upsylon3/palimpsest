@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { describeCause, describeEvent, describePlain } from "../../src/text/describe";
 import type { SentencePart } from "../../src/text/entity";
-import { displayName, glossLine, rulerName } from "../../src/text/entity";
+import { displayName, glossLine, isYearPart, rulerName } from "../../src/text/entity";
 import type { EntityRef } from "../../src/text/entity";
 import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
@@ -36,7 +37,7 @@ beforeAll(() => {
 const textOf = (parts: readonly SentencePart[]): string =>
   parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
 const linksOf = (parts: readonly SentencePart[]): { ref: EntityRef; text: string }[] =>
-  parts.filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string");
+  parts.filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string" && "ref" in p);
 
 const EVENT_TYPES: Record<EventType, true> = {
   "people-founded": true,
@@ -1125,7 +1126,7 @@ describe("describeEvent", () => {
       for (let id = 0; id < 4; id++) {
         const sentence = describeEvent(w, { ...e, id: e.id + id * 1000 });
         sentence.forEach((part, i) => {
-          if (typeof part === "string" || part.ref.kind !== "realm") return;
+          if (typeof part === "string" || !("ref" in part) || part.ref.kind !== "realm") return;
           const next = sentence[i + 1];
           if (
             typeof next !== "string" ||
@@ -1133,8 +1134,9 @@ describe("describeEvent", () => {
           )
             return;
           const people = sentence[i + 2];
-          expect(typeof people === "string" ? null : people!.ref.kind).toBe("people");
-          const linked = typeof people === "string" ? -1 : people!.ref.id;
+          const link = typeof people === "string" || !("ref" in people!) ? null : people.ref;
+          expect(link?.kind ?? null).toBe("people");
+          const linked = link?.id ?? -1;
           expect(linked, describePlain(w, e)).toBe(w.society.history.realms[part.ref.id]!.people);
           n++;
         });
@@ -1163,7 +1165,7 @@ describe("describeEvent", () => {
         const note = `${e.type} ${withPeople ? "with" : "without"} people: ${text}`;
         expect(text, note).not.toMatch(/, ,|,,| ,| {2}|,\.|,;/);
         sentence.forEach((part, i) => {
-          if (typeof part === "string" || part.ref.kind !== "realm") return;
+          if (typeof part === "string" || !("ref" in part) || part.ref.kind !== "realm") return;
           const next = sentence[i + 1];
           if (typeof next !== "string" || !next.startsWith(", ")) return;
           // A comma right after the realm opens an appositive, never a bare verb.
@@ -1412,6 +1414,38 @@ describe("describeEvent", () => {
         expect(describePlain(w, e), e.type).not.toContain("(also named");
       }
     }
+  });
+
+  it("a war's years are year parts outside its link", () => {
+    let seen = 0;
+    for (const w of worlds) {
+      for (const e of w.society.history.events) {
+        const war = e.type === "peace" ? w.society.history.wars[e.wars[0] ?? -1] : undefined;
+        if (war === undefined || war.ended < 0) continue;
+        const sentence = describeEvent(w, e);
+        const link = linksOf(sentence).find((l) => l.ref.kind === "war" && l.ref.id === war.id);
+        expect(link?.text, describePlain(w, e)).toBe("the war");
+        expect(sentence.filter(isYearPart).map((p) => p.year)).toEqual([war.started, war.ended]);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it("the plain sentence is unchanged", () => {
+    // A digest of every plain sentence of the fixture and the three worlds, taken before years
+    // became parts of their own.
+    const { world, byType, lonePeace } = fixture(worlds[0]!);
+    const hash = createHash("sha256");
+    for (const e of [...Object.values(byType), lonePeace]) {
+      for (let id = 0; id < 12; id++) hash.update(describePlain(world, { ...e, id }) + "\n");
+    }
+    for (const w of worlds) {
+      for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
+    }
+    expect(hash.digest("hex")).toBe(
+      "7295843e5f4de7859968a19b5baf696c91755cf00569033849e07ee7d6ff23b5",
+    );
   });
 
   it("names every participant in the plain sentence", () => {

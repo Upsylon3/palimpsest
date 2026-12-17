@@ -37,7 +37,9 @@ const fact = (facts: readonly Fact[], label: string): SentencePart[] | undefined
 const textOf = (parts: readonly SentencePart[] | undefined): string =>
   (parts ?? []).map((p) => (typeof p === "string" ? p : p.text)).join("");
 const linksOf = (parts: readonly SentencePart[] | undefined, kind: EntityKind): number[] =>
-  (parts ?? []).flatMap((p) => (typeof p !== "string" && p.ref.kind === kind ? [p.ref.id] : []));
+  (parts ?? []).flatMap((p) =>
+    typeof p !== "string" && "ref" in p && p.ref.kind === kind ? [p.ref.id] : [],
+  );
 
 test("religion page lists its origin, holy sites and followers", () => {
   const h = world.society.history;

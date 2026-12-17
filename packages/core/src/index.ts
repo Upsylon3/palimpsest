@@ -186,9 +186,11 @@ export {
   settlementNameAt,
   governmentAt,
   governmentBefore,
+  isYearPart,
+  yearPart,
 } from "./text/entity.js";
 export { EPITHET_RULES, epithet, regnalNumber, roman } from "./text/rulers.js";
-export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
+export type { EntityKind, EntityRef, SentencePart, YearPart } from "./text/entity.js";
 export { describeCause, describeEvent, describePlain } from "./text/describe.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
 export { checkHistoryInvariants } from "./history/invariants.js";
