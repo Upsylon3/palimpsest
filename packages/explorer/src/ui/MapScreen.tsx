@@ -57,6 +57,7 @@ import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
 import { Legend } from "./Legend.js";
+import { Shortcuts } from "./Shortcuts.js";
 import { ViewSwitcher } from "./ViewSwitcher.js";
 import { nextHighlight, type Reader } from "./reader.js";
 import { Search } from "./Search.js";
@@ -783,6 +784,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           </div>
         </div>
         <Compass />
+        <Shortcuts />
         <PagePanel
           world={world}
           index={index}

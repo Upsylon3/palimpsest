@@ -3,7 +3,14 @@ import { memo, useEffect, useId, useMemo, useState, type KeyboardEvent } from "r
 import type { WorldIndex } from "../worker/index-build.js";
 import { lifeOf } from "./pages/facts.js";
 import { useReader } from "./reader.js";
-import { SEARCH_LIMIT, search, searchAnnouncement } from "./search-index.js";
+import { RadioRow } from "./RadioRow.js";
+import {
+  SEARCH_FILTERS,
+  SEARCH_LIMIT,
+  search,
+  searchAnnouncement,
+  type SearchFilter,
+} from "./search-index.js";
 
 interface Props {
   world: World;
@@ -26,11 +33,12 @@ export const Search = memo(function Search({ world, index, year }: Props) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [listed, setListed] = useState(true);
+  const [filter, setFilter] = useState<SearchFilter>("all");
   const id = useId();
   // One name more than the list holds is asked for, to know whether the list was cut.
   const found = useMemo(
-    () => search(index, world, query, year, SEARCH_LIMIT + 1),
-    [index, world, query, year],
+    () => search(index, world, query, year, SEARCH_LIMIT + 1, filter),
+    [index, world, query, year, filter],
   );
   const hits = useMemo(() => found.slice(0, SEARCH_LIMIT), [found]);
   const shown = listed && hits.length > 0;
@@ -111,39 +119,52 @@ export const Search = memo(function Search({ world, index, year }: Props) {
         onFocus={() => setListed(true)}
         onKeyDown={onKeyDown}
       />
-      {shown && (
-        <ul
-          id={`${id}-list`}
-          className="search-list"
-          role="listbox"
-          aria-label="Search results"
-          // A click must not take the focus off the box: the list would close before it landed.
+      {listed && query.trim() !== "" && (
+        <div
+          className="search-drop"
+          // A click must not take the focus off the box: the list would close before it landed,
+          // and a chosen filter would leave the box no longer taking what is typed.
           onMouseDown={(e) => e.preventDefault()}
         >
-          {hits.map((hit, i) => {
-            const phase = lifeOf(world, hit.ref, year).phase;
-            const later = phase === "unborn" || phase === "ended";
-            return (
-              <li
-                key={`${hit.ref.kind}:${hit.ref.id}`}
-                id={optionId(i)}
-                role="option"
-                aria-selected={i === current}
-                className={later ? "search-option search-later" : "search-option"}
-                onClick={() => choose(i)}
-                onMouseMove={() => i !== current && setActive(i)}
-              >
-                <span className="search-text">{hit.text}</span>
-                <span className="search-kind">{hit.kindLabel}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {listed && query.trim() !== "" && hits.length === 0 && (
-        <p className="search-empty" aria-hidden="true">
-          No name matches.
-        </p>
+          <RadioRow
+            label="Search for"
+            className="search-filters"
+            options={SEARCH_FILTERS}
+            value={filter}
+            onChange={setFilter}
+          />
+          {hits.length > 0 ? (
+            <ul
+              id={`${id}-list`}
+              className="search-list"
+              role="listbox"
+              aria-label="Search results"
+            >
+              {hits.map((hit, i) => {
+                const phase = lifeOf(world, hit.ref, year).phase;
+                const later = phase === "unborn" || phase === "ended";
+                return (
+                  <li
+                    key={`${hit.ref.kind}:${hit.ref.id}`}
+                    id={optionId(i)}
+                    role="option"
+                    aria-selected={i === current}
+                    className={later ? "search-option search-later" : "search-option"}
+                    onClick={() => choose(i)}
+                    onMouseMove={() => i !== current && setActive(i)}
+                  >
+                    <span className="search-text">{hit.text}</span>
+                    <span className="search-kind">{hit.kindLabel}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="search-empty" aria-hidden="true">
+              No name matches.
+            </p>
+          )}
+        </div>
       )}
       <span className="visually-hidden" role="status">
         {!listed || query.trim() === "" ? "" : searchAnnouncement(found.length)}
