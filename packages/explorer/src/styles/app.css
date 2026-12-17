@@ -431,6 +431,15 @@ input[aria-invalid="true"] {
   font-variant-numeric: tabular-nums;
 }
 
+/* The year typed in place of the year's text: as wide, so the range does not jump. */
+.timeline-year-field {
+  width: 5.2rem;
+  box-sizing: border-box;
+  font: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .timeline-buttons {
   display: flex;
   justify-content: center;

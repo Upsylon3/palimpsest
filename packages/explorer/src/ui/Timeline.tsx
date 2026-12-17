@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
 
 export interface TimelineProps {
   /** The present: years run from 0 to this. */
@@ -6,6 +14,20 @@ export interface TimelineProps {
   /** The year the map shows. */
   year: number;
   onYear(year: number): void;
+  /** A year typed into the field and entered: a jump, which the page history records. */
+  onYearTyped?(year: number): void;
+  ref?: Ref<TimelineHandle>;
+}
+
+/** What the map screen can ask of the timeline: open the year field (the map's `Y` key). */
+export interface TimelineHandle {
+  typeYear(): void;
+}
+
+/** The year typed, clamped to 0..years, or null when it is not a whole number. */
+export function parseYear(text: string, years: number): number | null {
+  if (!/^\s*-?\d+\s*$/.test(text)) return null;
+  return Math.min(years, Math.max(0, Number(text)));
 }
 
 /** The steps of the buttons and of Page Up and Page Down. */
@@ -27,7 +49,7 @@ const clamp = (year: number, years: number): number =>
  * of a drag); a hidden status line says the year once a drag or a key press ends, or a button is
  * pressed.
  */
-export function Timeline({ years, year, onYear }: TimelineProps) {
+export function Timeline({ years, year, onYear, onYearTyped, ref }: TimelineProps) {
   // The value the range shows while a change waits for its frame; null once it is applied.
   const [pending, setPending] = useState<number | null>(null);
   const wanted = useRef<number | null>(null);
@@ -61,6 +83,38 @@ export function Timeline({ years, year, onYear }: TimelineProps) {
 
   const shown = pending ?? year;
   const say = (value: number): void => setAnnounced(`Year ${value}`);
+
+  // The year field, in place of the year's text while it is open; the focus goes back on close.
+  const [draft, setDraft] = useState<string | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const yearButton = useRef<HTMLButtonElement>(null);
+  const openField = useCallback(() => {
+    const active = document.activeElement;
+    returnTo.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    setDraft(String(wanted.current ?? year));
+  }, [year]);
+  useImperativeHandle(ref, () => ({ typeYear: openField }), [openField]);
+  const closeField = (refocus: boolean): void => {
+    setDraft(null);
+    if (!refocus) return;
+    const back = returnTo.current?.isConnected ? returnTo.current : null;
+    // After React puts the button back.
+    requestAnimationFrame(() => (back ?? yearButton.current)?.focus());
+  };
+  const onFieldKey = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeField(true);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const typed = parseYear(e.currentTarget.value, years);
+      if (typed === null) return;
+      closeField(true);
+      say(typed);
+      onYearTyped?.(typed);
+    }
+  };
   const press = (target: number): void => {
     const next = clamp(target, years);
     request(next);
@@ -95,7 +149,30 @@ export function Timeline({ years, year, onYear }: TimelineProps) {
           onPointerUp={settled}
           onBlur={() => setAnnounced("")}
         />
-        <span className="timeline-year">Year {shown}</span>
+        {draft === null ? (
+          <button
+            ref={yearButton}
+            type="button"
+            className="timeline-year quiet"
+            title="Type a year (Y)"
+            onClick={openField}
+          >
+            Year {shown}
+          </button>
+        ) : (
+          <input
+            className="timeline-year-field"
+            type="text"
+            inputMode="numeric"
+            aria-label="Go to year"
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={onFieldKey}
+            onBlur={() => closeField(false)}
+          />
+        )}
       </div>
       <div className="timeline-buttons">
         {STEPS.map(({ by, label, text }) => (

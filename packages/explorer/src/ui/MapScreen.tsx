@@ -65,7 +65,7 @@ import {
   visit,
   type PageHistory,
 } from "./pages/page-history.js";
-import { Timeline } from "./Timeline.js";
+import { Timeline, type TimelineHandle } from "./Timeline.js";
 import {
   HOVER_ROWS_MAX,
   cellFigures,
@@ -305,15 +305,21 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   // The chips read the year being drawn; the reader itself stays the same object across years.
   const chipState = useRef(state);
   chipState.current = state;
+  // A year link followed or a year typed: a jump (the page history records it, with the page).
+  const jumpToYear = useCallback(
+    (y: number) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+    [years],
+  );
+  const timeline = useRef<TimelineHandle>(null);
   const reader = useMemo<Reader>(
     () => ({
       open: (ref) => go(visit(pagesNow.current, ref), true),
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
-      goToYear: (y) => setYear(Math.min(years, Math.max(0, Math.round(y)))),
+      goToYear: jumpToYear,
       chip: (ref) => chipColour(overlay, chipState.current, ref),
     }),
-    [go, overlay, years],
+    [go, overlay, jumpToYear],
   );
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
@@ -636,6 +642,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           {...(drawTile ? { drawTile } : {})}
           tileSource={tiles ?? null}
           drawOverlay={drawOverlay}
+          onTypeYear={() => timeline.current?.typeYear()}
           labels={labels}
           labelExclusions={labelExclusions}
           labelRedrawKey={pageOpen}
@@ -695,8 +702,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
             </div>
           )}
           <Timeline
+            ref={timeline}
             years={years}
             year={year}
+            onYearTyped={jumpToYear}
             onYear={(y) => {
               if (TEST_HOOK) applications.current++;
               setYear(Math.min(years, Math.max(0, y)));
