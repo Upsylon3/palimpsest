@@ -15,6 +15,7 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 
 ### Fixed
 
+- About one seed in 500 made no world at all and showed an error: it gave a people a name from which no name for its language could be made. Such a name is no longer given. Worlds that could be made have not changed.
 - A large realm half hidden by a control or by the hover card's corner shows its name further along its own land. Before, the opening map could leave out the name of one of the world's largest realms.
 
 ### Changed

@@ -409,6 +409,17 @@ function adjectiveFits(peopleName: string): boolean {
   );
 }
 
+/**
+ * True if the language of a people called `peopleName` can be named after it: one of the forms is
+ * free, and is not taken by the people's own name.
+ */
+function languageCanBeNamed(book: NameBook, peopleName: string): boolean {
+  const own = nameSkeleton(peopleName);
+  return languageForms(peopleName).some(
+    (text) => nameSkeleton(text) !== own && isNameFree(book, text, "language"),
+  );
+}
+
 /** `coinName`, also telling which stage found the name. */
 export function coinNameTraced(
   book: NameBook,
@@ -453,6 +464,7 @@ export function coinNameTraced(
     if (letterCount(c.text) > NAME_LENGTH.maxLetters || c.syllables > maxSyllables) return "long";
     if (kind === "people" && !adjectiveFits(c.text)) return "long";
     if (c.syllables < 1 || !isNameFree(book, c.text, kind, place)) return null;
+    if (kind === "people" && !languageCanBeNamed(book, c.text)) return null;
     // Once the fixed order is spent, a people's name of 3 syllables is kept: a daughter people
     // whose name could not be shorter would lose the concept it shares with its parent's.
     const keep = stage === "substitution" && maxSyllables < NAME_LENGTH.maxSyllables;
@@ -643,3 +655,7 @@ export function languageAdjective(peopleName: string, variant = 0): string {
   const n = ADJECTIVE_SUFFIXES.length;
   return stem + ADJECTIVE_SUFFIXES[(((start + variant) % n) + n) % n]!;
 }
+
+/** Every form of `languageAdjective`, the most natural first. */
+export const languageForms = (peopleName: string): string[] =>
+  ADJECTIVE_SUFFIXES.map((_, variant) => languageAdjective(peopleName, variant));

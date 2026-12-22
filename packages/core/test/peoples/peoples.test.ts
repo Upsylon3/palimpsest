@@ -186,6 +186,17 @@ describe("on standard palimpsest", () => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });
   }, 60_000);
 
+  it("never coins a people's name that leaves none for its language", () => {
+    // The first name this seed gives a people is "Yayau", which no ending of a language's name fits.
+    const { peoples, languages, names } = generateWorld({
+      seed: "baseline-223",
+      size: "tiny",
+    }).society;
+    for (const p of peoples) {
+      expect(names[languages[p.languageId]!.nameId]!.kind).toBe("language");
+    }
+  });
+
   it("chooseCradles is a prefix-stable, distinct selection that grows with the count", () => {
     const rng = () => createStreams("cc")("peoples");
     const few = chooseCradles(world, 4, rng());
