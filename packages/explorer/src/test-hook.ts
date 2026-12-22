@@ -1,4 +1,5 @@
 import type { EntityKind } from "@palimpsest/core";
+import type { MapViewKind } from "./map/overlay/views.js";
 
 /**
  * A hook for the tests and the look check, never part of the user's interface: `window.__palimpsest`
@@ -15,6 +16,8 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
+  /** Colours the map by a view ("political", "faith", "peoples", "wealth", "population", "trade"). */
+  setView(view: MapViewKind): void;
   /** What a name in text has lit up on the map, or null. */
   highlighted(): { kind: EntityKind; id: number } | null;
   /** The names and the off-screen arrows (CSS px of the map) the last frame drew for it. */

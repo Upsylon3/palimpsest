@@ -164,6 +164,27 @@ Seed `palimpsest`, standard, the present, the largest realm (Bomemä Empire, 25 
 - The drawing first took 32 ms: every vertex of the outline, stroked twice (a paper halo, then the ink) and filled. Skipping vertices within 1.5 px of the last one drawn (at fit that keeps about one in five), leaving out chains off the map and dropping the halo along outlines (the wash already sets them off; rings, crosses and routes keep theirs) brought it to 3.8 ms. On a canvas used for the first time each run, the same drawing reads 6 to 10 ms: the readback then pays for setting the canvas up.
 - So a hover of the largest realm costs about 5.3 ms in the frame it starts, and 3.8 ms in each later frame (a pan, a new year); the design's 4 ms is met by the redraw, not by that first frame. Smaller realms cost less: the cost follows the outline's length on screen.
 
+## Map views and charts (0.3.1)
+
+Seed `palimpsest`, standard, the present, on the machine above.
+
+**The overlay scene.** `buildOverlayScene` now also works out which faiths and which peoples touch (one scan of the snapshots and one replay of the log for realms, faiths and peoples together, `touchingGroups`) and the density steps: in Node, 125 to 148 ms over a few runs, against 105 to 144 ms for the same build before. It runs once per world, in the worker.
+
+**Overlay tiles in every view.** The e2e test "overlay tile budget … in every view" (Playwright's 1280 x 720 window, dpr 1, fit level 3, 48 tiles, first draw, read back), run alone:
+
+| View       | Median, ms | p95, ms | Max, ms |
+| ---------- | ---------- | ------- | ------- |
+| Political  | 0.3        | 10.7    | 12.5    |
+| Faith      | 0.7        | 11.3    | 18.9    |
+| Peoples    | 0.6        | 7.4     | 9.2     |
+| Wealth     | 0.3        | 8.0     | 10.2    |
+| Population | 0.7        | 13.3    | 16.1    |
+| Trade      | 0.3        | 3.1     | 4.3     |
+
+Every view keeps the 16 ms median budget and the 48 ms ceiling. In the full parallel Playwright run the medians were 0.5 to 1.1 ms and the 95th percentiles 9.3 to 16.2 ms, but one population tile once took 55 ms: a pause of the loaded machine (the same view's slowest tile was 16 ms alone). Over six views' 288 draws the ceiling therefore holds each view's 95th percentile, no longer the single slowest draw. A view's bands cost about what the realm bands do (one comparison of groups per chain); the trade view draws no bands, only the open routes, from level 0.
+
+**Charts.** `seriesOf` in Node, first call: 1.5 ms for the largest realm (provinces and people, 28 points each), 1.1 ms for the world (31 points each), under 1 ms for a faith or a people; later calls are a lookup. A page with charts opens well inside the 50 ms the design allows for them.
+
 ## Drawing the map
 
 After the last core stage the worker builds the atlas scene (`buildAtlasScene`: coastlines, rivers, glyphs and the simplified view of every tile level), the thirteenth step, "Drawing the map". It is on the explorer side and not part of the core total above, but it is part of the wait.

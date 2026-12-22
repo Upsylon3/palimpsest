@@ -5,6 +5,8 @@ import type { OverlayScene } from "./overlay-scene.js";
 import {
   BAND_ALPHA,
   BAND_STEPS,
+  TRADE_ROUTE_ALPHA,
+  TRADE_ROUTE_WIDTH_SCALE,
   OVERLAY_MARGIN,
   PROVINCE_BORDER_ALPHA,
   PROVINCE_BORDER_DASH,
@@ -18,6 +20,7 @@ import {
   VASSAL_HATCH_GAP,
   VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
+  VIEW_BORDER_SCALE,
 } from "./palette.js";
 import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
 import {
@@ -28,6 +31,7 @@ import {
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
+import type { ViewColouring } from "./views.js";
 
 export { TINTS };
 
@@ -65,6 +69,18 @@ export function bandTint(
 function ownerOf(state: YearState, province: number): number {
   const r = state.provinceOwner[province]!;
   return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
+}
+
+/** The political view: a province's group is its living owner, and a realm's band wears its sphere's tint. */
+export function politicalColouring(
+  scene: Pick<OverlayScene, "realmTint">,
+  state: YearState,
+): ViewColouring {
+  return {
+    kind: "political",
+    groupOf: (p) => ownerOf(state, p),
+    colourOf: (realm) => TINTS[bandTint(scene, state, realm)]!,
+  };
 }
 
 /** A stretch of a chain near the tile: vertices `from..to` inclusive, `arc` px along the chain at `from`. */
@@ -312,6 +328,11 @@ function strokeDotted(
  * (the atlas below still draws in tile px). Returns false when the
  * tile came out empty (open sea, a stretch of unowned land with no symbol), so the caller can
  * share one blank tile instead of keeping a canvas.
+ *
+ * `view` (the political view when left out) picks what the bands follow: they run inside each
+ * group's edge where two groups meet, in the group's colour. In any view but the political one
+ * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
+ * trade view has no bands and draws every open route from the first level, in its main good's ink.
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -320,8 +341,12 @@ export function renderOverlayTile(
   state: YearState,
   key: TileKey,
   dpr = 1,
+  view?: ViewColouring,
 ): boolean {
   let drew = false;
+  const colouring = view ?? politicalColouring(scene, state);
+  const political = colouring.kind === "political";
+  const trade = colouring.kind === "trade";
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
@@ -355,27 +380,31 @@ export function renderOverlayTile(
       continue;
     const chain = scene.chains[id]!;
     const ra = ownerOf(state, chain.a);
-    const addBand = (realm: number, side: number): void => {
-      let list = bands.get(realm);
-      if (!list) bands.set(realm, (list = []));
+    const ga = political ? ra : colouring.groupOf(chain.a);
+    const addBand = (group: number, side: number): void => {
+      let list = bands.get(group);
+      if (!list) bands.set(group, (list = []));
       list.push({ id, side });
     };
     if (chain.b < 0) {
-      if (ra >= 0) addBand(ra, 1);
+      if (ga >= 0) addBand(ga, 1);
       continue;
     }
     const rb = ownerOf(state, chain.b);
+    const gb = political ? rb : colouring.groupOf(chain.b);
+    if (ga !== gb) {
+      if (ga >= 0) addBand(ga, 1);
+      if (gb >= 0) addBand(gb, -1);
+    }
     if (ra === rb) {
       if (ra >= 0 && key.z >= PROVINCE_BORDER_LEVEL) provinceBorders.push(id);
       continue;
     }
     realmBorders.push(id);
-    if (ra >= 0) addBand(ra, 1);
-    if (rb >= 0) addBand(rb, -1);
   }
 
-  // Tint bands: per realm, nested strips along its edges, strongest at the edge.
-  for (const [realm, items] of bands) {
+  // Tint bands: per group, nested strips along its edges, strongest at the edge.
+  for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
       const points = scene.chains[id]!.points;
@@ -386,7 +415,7 @@ export function renderOverlayTile(
     }
     if (strips.length === 0) continue;
     drew = true;
-    const colour = TINTS[bandTint(scene, state, realm)]!;
+    const colour = colouring.colourOf(group);
     ctx.fillStyle = colour;
     ctx.globalAlpha = BAND_ALPHA;
     for (const d of BAND_STEPS) {
@@ -394,7 +423,7 @@ export function renderOverlayTile(
       for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
     }
-    if (sphereOf(state, realm) !== realm) {
+    if (political && sphereOf(state, group) !== group) {
       // A vassal: diagonal hatching along the inner edge of the band, in the overlord's tint,
       // lines x + y = c in the map's px so that they join across tiles.
       ctx.save();
@@ -426,7 +455,7 @@ export function renderOverlayTile(
   }
   if (realmBorders.length > 0) {
     ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH * dpr;
+    ctx.lineWidth = REALM_BORDER_WIDTH * (political ? 1 : VIEW_BORDER_SCALE) * dpr;
     ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
     drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }
@@ -434,9 +463,9 @@ export function renderOverlayTile(
   ctx.lineDashOffset = 0;
   ctx.globalAlpha = 1;
 
-  // Trade routes open in the year, from the second level: ink lines as wide as their trade, a
-  // sea route dotted.
-  if (key.z >= ROUTE_LEVEL) {
+  // Trade routes open in the year, from the second level (the first in the trade view): ink lines
+  // (in the trade view, their main good's ink) as wide as their trade, a sea route dotted.
+  if (key.z >= (trade ? 0 : ROUTE_LEVEL)) {
     const routes = world.society.history.routes;
     const open = openRoutesIn(
       scene.routes,
@@ -449,10 +478,12 @@ export function renderOverlayTile(
     );
     if (open.length > 0) {
       ctx.strokeStyle = INK;
-      ctx.globalAlpha = ROUTE_ALPHA;
+      ctx.globalAlpha = trade ? TRADE_ROUTE_ALPHA : ROUTE_ALPHA;
+      const widen = trade ? TRADE_ROUTE_WIDTH_SCALE : 1;
       for (const id of open) {
         const line = scene.routes.lines[id]!;
-        ctx.lineWidth = routeWidth(scene.routes, routes[id]!.volume, state.year) * dpr;
+        if (trade) ctx.strokeStyle = colouring.colourOf(id);
+        ctx.lineWidth = routeWidth(scene.routes, routes[id]!.volume, state.year) * widen * dpr;
         ctx.setLineDash(line.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
         for (const piece of line.pieces) {
           for (const run of runsOf(piece, f, margin)) {

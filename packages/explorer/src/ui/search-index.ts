@@ -10,6 +10,7 @@ import {
   reignsOf,
   settlementNameAt,
   stateAt,
+  type EntityKind,
   type EntityRef,
   type World,
   type YearState,
@@ -255,6 +256,43 @@ export interface SearchHit {
 
 /** The most hits `search` returns unless told otherwise. */
 export const SEARCH_LIMIT = 12;
+
+/** What the search can be cut down to. */
+export type SearchFilter = "all" | "realms" | "rulers" | "places" | "faiths" | "others";
+
+/** The filters in their order, with their labels. */
+export const SEARCH_FILTERS: readonly { value: SearchFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "realms", label: "Realms" },
+  { value: "rulers", label: "Rulers" },
+  { value: "places", label: "Places" },
+  { value: "faiths", label: "Faiths" },
+  { value: "others", label: "Others" },
+];
+
+/** The one filter each kind of hit is under: rulers are characters and their houses. */
+export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> = {
+  realm: "realms",
+  character: "rulers",
+  dynasty: "rulers",
+  province: "places",
+  settlement: "places",
+  landmass: "places",
+  water: "places",
+  lake: "places",
+  river: "places",
+  range: "places",
+  landmark: "places",
+  route: "places",
+  religion: "faiths",
+  world: "others",
+  people: "others",
+  language: "others",
+  war: "others",
+  event: "others",
+  epidemic: "others",
+  innovation: "others",
+};
 
 const ROLE_LABELS = ["village", "town", "city"] as const;
 
@@ -831,6 +869,7 @@ export function search(
   query: string,
   year: number,
   limit: number = SEARCH_LIMIT,
+  filter: SearchFilter = "all",
 ): SearchHit[] {
   const q = foldName(query.trim());
   if (q === "" || limit <= 0) return [];
@@ -856,6 +895,8 @@ export function search(
       if (foldName(c.text).includes(text)) candidates.push({ ...c, match: 1 });
     }
   }
+  if (filter !== "all")
+    candidates = candidates.filter((c) => SEARCH_FILTER_OF[c.ref.kind] === filter);
   candidates.sort(byRank);
   return candidates.slice(0, limit).map((c) => ({
     ref: c.ref,

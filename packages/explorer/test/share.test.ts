@@ -22,6 +22,24 @@ describe("share links", () => {
     );
   });
 
+  it("the view rides in the link", () => {
+    const base: SharedView = {
+      seed: "palimpsest",
+      size: "standard",
+      years: 1500,
+      version: "0.3.0",
+    };
+    const faith: SharedView = { ...base, year: 812, view: "faith" };
+    expect(encodeView(faith)).toMatch(/&year=812&view=faith$/);
+    expect(decodeView(encodeView(faith))).toEqual(faith);
+    // The political view is the default: never written, and what a link with no view, or a view
+    // this version does not know, opens in (the rest of the link still holds).
+    expect(encodeView({ ...base, view: "political" })).not.toContain("view=");
+    expect(decodeView(encodeView(base))?.view).toBeUndefined();
+    const odd = decodeView(`${encodeView(base)}&view=nonsense`);
+    expect(odd).toEqual(base);
+  });
+
   it("rejects out-of-range years and unknown sizes", () => {
     const ok = "seed=s&size=tiny&years=400&v=0.2.0";
     expect(decodeView(`#${ok}`)).not.toBeNull();

@@ -27,7 +27,9 @@ const same = (a: EntityRef, b: EntityRef): boolean => a.kind === b.kind && a.id 
 /**
  * Gives the links inside it a reader that also shows a one-line card under a name the pointer or
  * the focus rests on for CARD_DELAY_MS, tied to the link by `aria-describedby`, and hides it as
- * soon as the name is left or opened. Everything else goes to `base`.
+ * soon as the name is left or opened. A link that leaves the page while it is hovered (a new page,
+ * a new legend) is unhovered after the render that took it away, since it never says it was left.
+ * Everything else goes to `base`.
  */
 export function CardReader({
   base,
@@ -42,6 +44,8 @@ export function CardReader({
   const [shown, setShown] = useState<Shown | null>(null);
   const pending = useRef<{ ref: EntityRef; anchor: Element; timer: number } | null>(null);
   const described = useRef<Element | null>(null);
+  /** The link the pointer or the focus is on, while it is. */
+  const hovered = useRef<{ ref: EntityRef; anchor: Element } | null>(null);
   const textNow = useRef(text);
   textNow.current = text;
 
@@ -62,6 +66,7 @@ export function CardReader({
       hover: (ref, anchor) => {
         base.hover(ref, anchor);
         hide();
+        hovered.current = anchor === undefined ? null : { ref, anchor };
         // Only a link gets a card: a search hit lit from the keyboard has nothing to sit under.
         if (anchor === undefined) return;
         const timer = window.setTimeout(() => {
@@ -75,12 +80,18 @@ export function CardReader({
         pending.current = { ref, anchor, timer };
       },
       unhover: (ref) => {
+        if (hovered.current !== null && same(hovered.current.ref, ref)) hovered.current = null;
         base.unhover(ref);
         if (pending.current !== null && same(pending.current.ref, ref)) hide();
         else setShown((was) => (was !== null && same(was.ref, ref) ? null : was));
       },
     };
   }, [base, id]);
+
+  useEffect(() => {
+    const was = hovered.current;
+    if (was !== null && !was.anchor.isConnected) reader.unhover(was.ref);
+  });
 
   // The card says the viewed year's facts: a new year while it shows rewrites it.
   useEffect(() => {

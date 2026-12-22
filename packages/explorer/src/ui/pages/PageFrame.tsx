@@ -13,6 +13,9 @@ import {
   titleOf,
   type Fact,
 } from "./facts.js";
+import { Charts } from "../charts/Charts.js";
+import { RadioRow } from "../RadioRow.js";
+import { EVENT_FILTER_OF, EVENT_FILTERS, keeps, type EventFilter } from "./event-filters.js";
 
 /** What every kind of page is given. */
 export interface PageProps {
@@ -127,9 +130,26 @@ export function PageFrame({
 }: FrameProps) {
   const year = state.year;
   const facts = useMemo(() => keyFacts(world, index, entity, state), [world, index, entity, state]);
+  const all = useMemo(
+    () => (eventsTitle === null ? [] : subjectEvents(index, entity)),
+    [index, entity, eventsTitle],
+  );
+  // The filters this page's events fall under; a filter none of them is under reads as "all".
+  const events = world.society.history.events;
+  const under = useMemo(
+    () => new Set(all.map((id) => EVENT_FILTER_OF[events[id]!.type])),
+    [all, events],
+  );
+  const [chosen, setChosen] = useState<EventFilter>("all");
+  const filter = chosen !== "all" && !under.has(chosen) ? "all" : chosen;
   const { past, later } = useMemo(
-    () => splitEvents(world, eventsTitle === null ? [] : subjectEvents(index, entity), year),
-    [world, index, entity, year, eventsTitle],
+    () =>
+      splitEvents(
+        world,
+        filter === "all" ? all : all.filter((id) => keeps(filter, events[id]!.type)),
+        year,
+      ),
+    [world, all, events, filter, year],
   );
   const [allPast, setAllPast] = useState(false);
   const [allLater, setAllLater] = useState(false);
@@ -153,10 +173,22 @@ export function PageFrame({
         {emblem}
       </header>
       <Facts facts={facts} />
+      <Charts world={world} entity={entity} year={year} />
       {children}
       {eventsTitle !== null && past.length + later.length > 0 && (
         <section className="page-events">
           <h3>{eventsTitle}</h3>
+          {under.size > 1 && (
+            <RadioRow
+              label="Show events"
+              className="event-filters"
+              options={EVENT_FILTERS.filter((f) => f.filter === "all" || under.has(f.filter)).map(
+                (f) => ({ value: f.filter, label: f.label }),
+              )}
+              value={filter}
+              onChange={setChosen}
+            />
+          )}
           {past.length > 0 && (
             <>
               {hiddenPast > 0 && (

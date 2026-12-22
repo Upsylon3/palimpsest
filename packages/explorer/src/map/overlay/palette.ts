@@ -43,3 +43,39 @@ export const VASSAL_HATCH_ALPHA = 0.45;
 
 /** Lines and symbols reach this far (px) into a tile, so tiles draw what lies this near. */
 export const OVERLAY_MARGIN = 20;
+
+/** In every view but the political one, realm borders are drawn this much thinner, under the view's own colours. */
+export const VIEW_BORDER_SCALE = 0.6;
+
+/** The wealth view's five steps of a realm's wealth rank, the richest first: deep gold down to slate. */
+export const WEALTH_STEPS: readonly string[] = [
+  "rgb(170,118,18)",
+  "rgb(192,154,58)",
+  "rgb(160,150,108)",
+  "rgb(128,124,118)",
+  "rgb(98,100,112)",
+];
+
+/** The population view's five steps of people per km², the sparsest first: pale sage up to deep madder. */
+export const DENSITY_STEPS: readonly string[] = [
+  "rgb(146,158,116)",
+  "rgb(188,158,86)",
+  "rgb(198,118,68)",
+  "rgb(166,70,58)",
+  "rgb(118,40,52)",
+];
+
+/** In the trade view the routes are the subject: this much wider, and this strong. */
+export const TRADE_ROUTE_WIDTH_SCALE = 1.6;
+export const TRADE_ROUTE_ALPHA = 0.9;
+
+/** The trade view's route inks, by the main good a route carries, in `GOODS` order. */
+export const GOOD_INKS: readonly string[] = [
+  "rgb(178,130,28)", // grain
+  "rgb(132,86,48)", // livestock
+  "rgb(48,94,140)", // fish
+  "rgb(112,124,138)", // salt
+  "rgb(158,58,48)", // ore
+  "rgb(58,108,58)", // timber
+  "rgb(104,88,112)", // stone
+];

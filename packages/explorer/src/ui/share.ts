@@ -7,8 +7,9 @@ import {
   type WorldSize,
   type WorldSettingsInput,
 } from "@palimpsest/core";
+import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
 
-/** What a link shares: the world's settings, the generator version, and the year and page shown. */
+/** What a link shares: the world's settings, the generator version, and the year, page and map view shown. */
 export interface SharedView {
   seed: string;
   size: WorldSize;
@@ -16,6 +17,8 @@ export interface SharedView {
   version: string;
   year?: number;
   page?: EntityRef;
+  /** The map view; left out (and never written) for the political view, the default. */
+  view?: MapViewKind;
 }
 
 const PAGE_KINDS: readonly EntityKind[] = [
@@ -44,7 +47,7 @@ const PAGE_KINDS: readonly EntityKind[] = [
 const WHOLE = /^(0|[1-9]\d{0,8})$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
-/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12". */
+/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith". */
 export function encodeView(v: SharedView): string {
   const p = new URLSearchParams();
   p.set("seed", v.seed);
@@ -53,6 +56,7 @@ export function encodeView(v: SharedView): string {
   p.set("v", v.version);
   if (v.year !== undefined) p.set("year", String(v.year));
   if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
+  if (v.view !== undefined && v.view !== "political") p.set("view", v.view);
   return `#${p.toString()}`;
 }
 
@@ -60,7 +64,8 @@ export function encodeView(v: SharedView): string {
  * The view an address hash shares, or null when it shares none: a missing or invalid field (a
  * seed, size or history length the settings refuse, a year outside the history, an unknown page
  * kind) makes the whole link invalid. Whether the page exists is only known once the world is
- * made (`pageExists`).
+ * made (`pageExists`). A map view this version does not know is dropped, and the link opens in
+ * the political view.
  */
 export function decodeView(hash: string): SharedView | null {
   const p = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -89,6 +94,8 @@ export function decodeView(hash: string): SharedView | null {
     if (m === null || !PAGE_KINDS.includes(m[1] as EntityKind)) return null;
     view.page = { kind: m[1] as EntityKind, id: Number(m[2]) };
   }
+  const kind = MAP_VIEWS.find((x) => x.kind === p.get("view"))?.kind;
+  if (kind !== undefined && kind !== "political") view.view = kind;
   return view;
 }
 
