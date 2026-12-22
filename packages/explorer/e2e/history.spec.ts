@@ -824,7 +824,8 @@ test("a standard world: a ruler from search, the house, its tree and a cadet bra
   page,
 }) => {
   test.setTimeout(120_000);
-  await generate(page, "palimpsest");
+  // A world where several of today's rulers are of a house with a cadet branch.
+  await generate(page, "look-2");
 
   // The first ruler listed whose house has a cadet branch by now.
   let ruler = "";
