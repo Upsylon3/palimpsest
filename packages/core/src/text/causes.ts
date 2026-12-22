@@ -62,6 +62,12 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.person(c.value, "the ruler"),
     ", held that faith",
   ],
+  // A holy war; the value is the attacker's faith, which its pious ruler's preachers carry.
+  zeal: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    " had a pious ruler who wanted to spread ",
+    w.faith(c.value),
+  ],
   "distance-from-holy-site": (w, c) => [
     w.link("realm", c.realm, "the realm"),
     ` lay ${group(c.value)} km from the faith's holy site`,
@@ -415,6 +421,15 @@ function rulerRole(w: Linker, realm: number, character: number): string {
       r.realm === realm && r.start <= year && (r.end < 0 || r.end >= year) && r.ruler === character,
   );
   if (ruler !== undefined) return "the ruler of ";
+  // Before the spouse: a ruler's widow may be the regent in the very year the ruler died.
+  const regent = h.reigns.some(
+    (r) =>
+      r.realm === realm &&
+      r.regent === character &&
+      r.start <= year &&
+      (r.regencyEnd < 0 || r.regencyEnd >= year),
+  );
+  if (regent) return "the regent of ";
   const wed = h.marriages.some(
     (m) =>
       (m.husband === character || m.wife === character) &&

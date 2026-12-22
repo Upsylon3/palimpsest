@@ -152,7 +152,8 @@ class Writer extends Linker {
     const id = this.e.wars[i];
     if (id === undefined || id < 0) return ["the war"];
     const war = this.world.society.history.wars[id];
-    const link = { ref: { kind: "war" as const, id }, text: "the war" };
+    const text = war?.goalKind === "holy-war" ? "the holy war" : "the war";
+    const link = { ref: { kind: "war" as const, id }, text };
     if (!years || war === undefined || war.ended < 0) return [link];
     // The years stay outside the link, so each can be followed to its year.
     return [

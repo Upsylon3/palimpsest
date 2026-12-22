@@ -7,6 +7,16 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+Every world is different from 0.3 for the same seed (the generator version is 0.4.0). A link made with an earlier version still opens, and says that the world may not be the same.
+
+### Added
+
+- Holy wars. A pious ruler can take up a missionary faith that part of the realm already follows, and the realm follows its ruler. A prophet's faith can now leave the city it was born in, win realms and spread with their conquests, and its rulers may go to war for it. About two worlds in three see at least one holy war; before, one in five did, and most of those saw a single one. Such a war is called a holy war wherever it is named, and the "why?" of its declaration says which faith it was for.
+
+### Fixed
+
+- A large realm half hidden by a control or by the hover card's corner shows its name further along its own land. Before, the opening map could leave out the name of one of the world's largest realms.
+
 ### Changed
 
 - The tests are steadier and shorter. The unit suite has 764 tests instead of 1,026 and takes about 60 s instead of 83 s: worlds are generated once and shared, and a test that repeated another is gone. The slow suite generates each standard world once. In the browser tests, WebKit no longer compares tiles pixel by pixel (it checks that the map is drawn), a test that pressed a key while the map was still moving waits for it, and the label placement budget is looser on CI.

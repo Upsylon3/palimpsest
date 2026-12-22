@@ -11,7 +11,7 @@ import {
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Camera, Viewport } from "../../src/map/camera.js";
-import { drawLabels, visibleLabels } from "../../src/map/labels/draw-labels.js";
+import { drawLabels, drawnBox, visibleLabels } from "../../src/map/labels/draw-labels.js";
 import {
   labelCandidates,
   realmWordings,
@@ -623,6 +623,21 @@ describe("drawLabels", () => {
       expect(visibleLabels([p], camera, control, vp)[0]!.lines).toEqual(placed.lines);
       // A realm too small for any wording there drops the name.
       expect(visibleLabels([p], camera, control, vp, () => false)).toEqual([]);
+    });
+
+    it("moves a realm's name along its own land, past a control that covers half the realm", () => {
+      // World x is screen x less 100: the realm runs from screen x 40 to 260, and all of it right
+      // of 150 is under the control.
+      const control = [rect(150, 60, 400, 240)];
+      const inRealm = (_realm: number, x: number): boolean => x >= -60 && x <= 160;
+      const drawn = visibleLabels([placed], camera, control, vp, inRealm);
+      expect(drawn).toHaveLength(1);
+      const box = drawnBox(drawn[0]!);
+      expect(box.right).toBeLessThan(150);
+      expect(box.left).toBeGreaterThanOrEqual(40);
+      expect(drawn[0]!.size).toBe(placed.size);
+      // A realm with too little land beside the control stays unnamed.
+      expect(visibleLabels([placed], camera, control, vp, (_r, x) => x >= 20)).toEqual([]);
     });
 
     it("does not move a name onto the place of another realm's name", () => {

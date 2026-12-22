@@ -117,6 +117,31 @@ describe("religion", () => {
     }
   });
 
+  it("a pious ruler takes up a missionary faith held in the realm", () => {
+    // The ruler's own faith is the cause: a spouse's is another character's.
+    const taken = h.events.filter(
+      (e) =>
+        e.type === "realm-converted" &&
+        e.causes.some(
+          (c) => c.kind === "condition" && c.code === "ruler-faith" && c.value === e.actor,
+        ),
+    );
+    expect(taken.length).toBeGreaterThan(0);
+    for (const e of taken) {
+      const realm = e.realms[0]!;
+      const faith = e.subjects[0]!.id;
+      const before = stateBefore(e);
+      expect(h.characters[e.actor]!.traits).toContain("pious");
+      expect(h.religions[faith]!.proselytizing).toBe(true);
+      const holds = before.provinceReligion.some(
+        (r, p) => r === faith && before.provinceOwner[p] === realm,
+      );
+      expect(holds, `event ${e.id}: no province of realm ${realm} holds faith ${faith}`).toBe(true);
+      const founding = e.causes.find((c) => c.kind === "event");
+      expect(h.events[founding!.event]!.subjects[0]).toEqual({ kind: "religion", id: faith });
+    }
+  });
+
   it("conversion never targets an ended religion", () => {
     let conversions = 0;
     for (const e of h.events) {

@@ -212,11 +212,11 @@ Files: `history/religion.ts`.
 
 **Conversion**: a province takes its owner's faith with chance 0.01 a year (doubled for a proselytizing one, times the actor's `convert` trait factor; `ruler-faith`), else a neighbouring proselytizing faith with chance 0.003 x its share of the province's neighbours + 0.002 x its share of the province's trade (`mission`); both are `province-converted` events, not notable.
 
-A realm takes the faith most of its provinces hold once its own has been held by fewer for 50 years (`faith-majority`), or its ruler's pious spouse's (the faith of the spouse's birth province, chance 0.01 a year; `ruler-faith`): a notable `realm-converted`.
+A realm takes the faith most of its provinces hold once its own has been held by fewer for 50 years (`faith-majority`), or a missionary faith its pious ruler takes up (one that some province of the realm holds, the most held first; chance `courtChance` 0.05 a year, never for a realm that already follows a missionary faith; causes the faith's founding and `ruler-faith`), or its ruler's pious spouse's (the faith of the spouse's birth province, chance 0.01 a year; `ruler-faith`): a notable `realm-converted`. The ruler's choice is how a prophet's faith outgrows its city.
 
 **Schisms**: a religion held in at least 3 realms whose provinces lie at least 1,200 km apart splits with chance 0.002 a year: the realm whose capital is farthest from its first holy site (else its people's cradle) takes its provinces of it, and its own faith if it held it, into a new religion with one aspect changed (`religion-schism`, `distance-from-holy-site`). A religion that no province and no living realm holds ends that year.
 
-**Elsewhere**: a pious ruler of a proselytizing faith adds 2 to the motives against a realm of another faith, and such a war is a `holy-war`; two ruling houses whose realms share a faith score 1 more as a match.
+**Elsewhere**: a pious ruler of a proselytizing faith adds 2 to the motives against a realm of another faith, and such a war is a `holy-war` (cause `zeal`, with the faith), named as one in every sentence; two ruling houses whose realms share a faith score 1 more as a match.
 
 ## Culture
 
