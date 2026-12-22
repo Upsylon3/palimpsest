@@ -82,39 +82,39 @@ The slowest files of a run (a file's time includes waiting for a free worker, so
 | `packages/core/test/world/generate.test.ts`            | 12.0 s |
 | `packages/core/test/peoples/peoples.test.ts`           | 11.8 s |
 
-## Trade (B4)
+## Trade
 
 The plan's budget for trade is 30 % of the history on a standard world. Measured per system on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script, two runs): history 948 and 957 ms, trade 218 and 223 ms (23 %), against settlements 284 ms and expansion 167 to 170 ms.
 
 The first version searched from every market short of a good, and food is short almost everywhere, so each search ran until it had reached every market still holding food: about 150 provinces a search, 16 000 searches a run, and trade took 36 to 39 % of the history. Computing leg costs once an interval, an indexed heap with no stale entries and searching only for amounts of at least 1 % of `ROUTE_MIN` together brought it down only to 35 %. What brought it under the budget is searching from the scarcer side of each want: when supply is short, each seller's search stops once its surplus is spent, usually at the first market or two it reaches.
 
-## Diplomacy (B5)
+## Diplomacy
 
-The diplomacy system works each year's relations out once from the state, and caches the score of each pair asked. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 086 ms, diplomacy 59 ms (5.4 %) and war 82 ms (7.5 %), against trade 204 ms and settlements 316 ms. In the CLI the history takes 1 272 ms (1 123 ms at B4).
+The diplomacy system works each year's relations out once from the state, and caches the score of each pair asked. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 086 ms, diplomacy 59 ms (5.4 %) and war 82 ms (7.5 %), against trade 204 ms and settlements 316 ms. In the CLI the history takes 1 272 ms (1 123 ms before it).
 
-## Religion (C1)
+## Religion
 
-The religion system reads the new crises from the log since its last step, and works each year's trade partners out from the open routes. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 107 ms, religion 83 ms (7.5 %), against trade 210 ms and settlements 275 ms. In the CLI the history takes 1 272 ms, as at B5.
+The religion system reads the new crises from the log since its last step, and works each year's trade partners out from the open routes. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 107 ms, religion 83 ms (7.5 %), against trade 210 ms and settlements 275 ms. In the CLI the history takes 1 272 ms, as before it.
 
-## Epidemics (C2)
+## Epidemics
 
-The plague system works out the open routes and the outbreak factors each year, and the spread only while an epidemic rages. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 433 ms, plague 21 ms (1.5 %). The history is longer than at C1 because epidemics change the world it makes: 102 realms ever against 66, so every realm-driven system does more work (characters 101 ms against 68, war 99 against 68). In the CLI the history takes 1 646 ms.
+The plague system works out the open routes and the outbreak factors each year, and the spread only while an epidemic rages. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): history 1 433 ms, plague 21 ms (1.5 %). The history is longer than before because epidemics change the world it makes: 102 realms ever against 66, so every realm-driven system does more work (characters 101 ms against 68, war 99 against 68). In the CLI the history takes 1 646 ms.
 
-## Culture (C3)
+## Culture
 
-The culture system scans the provinces once a year for changes of people and owner and for assimilation, and the settlements for renaming; the drift, every 10 years, adds up each people's coasts, trade and recent wars. The distances it checks assimilation against are worked out once per origin province and kept. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): culture 73 ms (2.7 %). The CLI times the history at 1 733 to 1 888 ms, against 1 747 to 1 774 ms for the C2 commit run on the same machine just before; that machine was slower than at C2's measurement, which gave 1 646 ms.
+The culture system scans the provinces once a year for changes of people and owner and for assimilation, and the settlements for renaming; the drift, every 10 years, adds up each people's coasts, trade and recent wars. The distances it checks assimilation against are worked out once per origin province and kept. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): culture 73 ms (2.7 %). The CLI times the history at 1 733 to 1 888 ms, against 1 747 to 1 774 ms without it, run on the same machine just before; that machine was slower than when epidemics were measured, at 1 646 ms.
 
-## Innovations (C4)
+## Innovations
 
-The innovations system checks each province's facts (towns, cities, ports; a settlement's place on the sea is worked out once) only in the years an innovation can still appear, and its spread step only for the realms that lack an innovation of their era. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): innovations 75 ms (4.9 %). Drawing the assimilation chance before its dearer checks took the culture system from 197 ms to 37 ms in the same run. The CLI times the history at 1 816 to 1 846 ms, against 1 733 to 1 888 ms at C3.
+The innovations system checks each province's facts (towns, cities, ports; a settlement's place on the sea is worked out once) only in the years an innovation can still appear, and its spread step only for the realms that lack an innovation of their era. Measured on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script): innovations 75 ms (4.9 %). Drawing the assimilation chance before its dearer checks took the culture system from 197 ms to 37 ms in the same run. The CLI times the history at 1 816 to 1 846 ms, against 1 733 to 1 888 ms before them.
 
-## Landmarks (C5)
+## Landmarks
 
-The landmarks system reads each year's battles from the log (scanned backwards to the year's start) and works out the land it needs (rugged provinces, river provinces, each province's highest cell) once per geography. Measured on standard `palimpsest`: landmarks 33 ms (2.2 %). The CLI times the history at 1 760 to 1 794 ms, against 1 816 to 1 846 ms at C4.
+The landmarks system reads each year's battles from the log (scanned backwards to the year's start) and works out the land it needs (rugged provinces, river provinces, each province's highest cell) once per geography. Measured on standard `palimpsest`: landmarks 33 ms (2.2 %). The CLI times the history at 1 760 to 1 794 ms, against 1 816 to 1 846 ms before them.
 
-## The deeper history at every length (C6)
+## The deeper history at every length
 
-The budgets of Phase C, measured on seed `palimpsest` (`npm run gen -- --time`, one run each; the payload and `stateAt` with a throwaway script in Node 26):
+The budgets of the deeper history (0.3.0), measured on seed `palimpsest` (`npm run gen -- --time`, one run each; the payload and `stateAt` with a throwaway script in Node 26):
 
 | What                                  | Measured                       | Budget |
 | ------------------------------------- | ------------------------------ | ------ |
@@ -128,7 +128,7 @@ The payload is the length of `v8.serialize({ world, scene, index })`, which coun
 
 ## The map's new layers (0.3.0)
 
-Seed `palimpsest`, standard, the present (year 1 500: 60 routes open, 103 landmarks standing, 7 named ranges), on the machine above. Phase D added routes (from level 1), landmarks (from level 2), vassal hatching and range names to the overlay and the labels; none of them changed a world.
+Seed `palimpsest`, standard, the present (year 1 500: 60 routes open, 103 landmarks standing, 7 named ranges), on the machine above. 0.3.0 added routes (from level 1), landmarks (from level 2), vassal hatching and range names to the overlay and the labels; none of them changed a world.
 
 **Overlay tiles.** The e2e test "overlay tile budget" (Playwright's 1280 x 720 window, dpr 1, fit level 3, 48 tiles, first draw, read back), in the full parallel Playwright run: median 0.7 ms, p95 11.2 ms, max 13.1 ms, against 0.2 / 3.8 to 4.0 / 5.9 to 6.4 ms run alone at 0.2.0. The 16 ms median budget and the 48 ms ceiling hold. The route lines are built once per world (`buildRouteLayer`: smoothed, resampled and cut at the coast in the scene) and a tile only strokes the open routes whose bounds reach it, so the added cost is the strokes themselves.
 
@@ -276,9 +276,9 @@ Seed `palimpsest`, standard (1 500 years, 2 091 name records), on the machine ab
 
 The cost is one pass over the folded names, one `lifeOf` and one `displayName` per match, a sort of the matches and the labels of the twelve hits; the `YearState` it needs for populations and roles comes from one `stateAt` (about 0.01 ms, see above) built once per search that has a hit. The slowest runs are the first of each query (cold code). The listbox renders at most twelve rows.
 
-**With the characters and the other new kinds (0.3.0, Task D1).** The search also walks the index's `others` (5 617 entries on `palimpsest`: its 5 541 characters by given name, the houses named after their seat, the innovations) and lists rulers, houses, faiths, landmarks, routes, epidemics, ranges and innovations by kind word. Over 101 runs of each query at the present: "a" median 1.7 ms (p95 2.4 ms), "ar" and "el" 0.3 ms, "house of a" 1.1 ms (p95 1.9 ms), "route" 0.8 ms (p95 1.2 ms), the other new kind words ("king", "ruler", "house", "faith", "temple", "plague", "range") 0.1 to 0.2 ms, "aldric ii" 0.07 ms. A character's full name (its epithet and regnal number) is built only for the hits shown, ranked until then by its given name, and only the hits shown are told apart from the places that share their name (`placeQualifier` replays the year). Without those two, "a" took 5.7 ms.
+**With the characters and the other new kinds (0.3.0).** The search also walks the index's `others` (5 617 entries on `palimpsest`: its 5 541 characters by given name, the houses named after their seat, the innovations) and lists rulers, houses, faiths, landmarks, routes, epidemics, ranges and innovations by kind word. Over 101 runs of each query at the present: "a" median 1.7 ms (p95 2.4 ms), "ar" and "el" 0.3 ms, "house of a" 1.1 ms (p95 1.9 ms), "route" 0.8 ms (p95 1.2 ms), the other new kind words ("king", "ruler", "house", "faith", "temple", "plague", "range") 0.1 to 0.2 ms, "aldric ii" 0.07 ms. A character's full name (its epithet and regnal number) is built only for the hits shown, ranked until then by its given name, and only the hits shown are told apart from the places that share their name (`placeQualifier` replays the year). Without those two, "a" took 5.7 ms.
 
-**The index with the new kinds (Task D1).** `buildWorldIndex` now also fills the rows of the events by character, house, faith, landmark, route, epidemic and innovation (one walk of the events' subjects for all seven) and the `others` table: median 8.1 ms on `palimpsest` (10 061 events) and 16.1 ms on `a` (19 151 events, 11 428 characters), against 5.3 and 11.0 ms before, once per world in the worker.
+**The index with the new kinds (0.3.0).** `buildWorldIndex` now also fills the rows of the events by character, house, faith, landmark, route, epidemic and innovation (one walk of the events' subjects for all seven) and the `others` table: median 8.1 ms on `palimpsest` (10 061 events) and 16.1 ms on `a` (19 151 events, 11 428 characters), against 5.3 and 11.0 ms before, once per world in the worker.
 
 ## The determinism check with history (0.2.0)
 
@@ -290,4 +290,4 @@ The cost is one pass over the folded names, one `lifeOf` and one `displayName` p
 | Firefox  | 3.0 s      | 4.1 s          | 4.6 s          | 7.1 s              |
 | WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
 
-The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own. The exception is the WebKit run of `tiles.spec.ts`, which generates two tiny worlds and draws eight tiles. On the Linux CI runner it took 41 s before Phase C and more than 60 s after it (2.4 s on the desktop), so it is marked slow in WebKit, which triples its timeout.
+The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own. The exception is the WebKit run of `tiles.spec.ts`, which generates two tiny worlds and draws eight tiles. On the Linux CI runner it took 41 s before the deeper history of 0.3.0 and more than 60 s after it (2.4 s on the desktop), so it is marked slow in WebKit, which triples its timeout.

@@ -1147,7 +1147,7 @@ describe("describeEvent", () => {
     let phrases = 0;
     for (const w of worlds) for (const e of w.society.history.events) phrases += checkEvent(w, e);
     for (const e of Object.values(byType)) phrases += checkEvent(world, e);
-    // Battles no longer carry the appositive (C15), so fewer events do.
+    // Battles no longer carry the appositive, so fewer events do.
     expect(phrases).toBeGreaterThan(20);
   });
 
