@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Biome } from "../../src/biomes/biomes";
 import { computeLand, Resource, type Land } from "../../src/land/land";
-import { meshFromData } from "../../src/geometry/flat-mesh";
 import { createStreams } from "../../src/rng/streams";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -97,14 +96,6 @@ describe("computeLand on constructed terrain", () => {
     expect(land.siteQuality[sea]).toBe(0);
     expect(land.resources[sea]).toBe(0);
   });
-
-  it("takes the same stream to the same result", () => {
-    const { mesh, g } = landTerrain({ biome: Biome.Savanna, elevation: () => 800 });
-    const a = computeLand(mesh, g, rng());
-    const b = computeLand(mesh, g, rng());
-    expect(b).toEqual(a);
-    expect(a.resources.some((r) => (r & Resource.Ore) !== 0)).toBe(true);
-  });
 });
 
 describe("computeLand on standard 'palimpsest'", () => {
@@ -151,14 +142,5 @@ describe("computeLand on standard 'palimpsest'", () => {
       expect(Number.isFinite(land.capacity[c]!)).toBe(true);
       expect(land.capacity[c]!).toBeGreaterThanOrEqual(0);
     }
-  });
-
-  it("gives the same Land for the same seed", () => {
-    const again = computeLand(
-      meshFromData(world.geography.mesh),
-      world.geography,
-      createStreams("palimpsest")("land"),
-    );
-    expect(again).toEqual(world.land);
   });
 });

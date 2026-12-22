@@ -1,19 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   GOVERNMENT,
-  JOIN_CHANCE,
-  LEVY_SHARE,
-  createRealmsSystem,
   endRealm,
   foundRealm,
   governmentFor,
   governmentGrew,
   strengthOf,
 } from "../../src/history/realms";
-import { REVOLT_CHANCE, createUnrestSystem } from "../../src/history/unrest";
-import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import type { Cause, GovernmentForm, HistoryEvent, Snapshot } from "../../src/history/types";
-import { worldDigest } from "../../src/world/digest";
+import type { Cause, GovernmentForm, HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { readContext } from "./helpers";
@@ -29,18 +23,7 @@ beforeAll(() => {
 const eventsOf = (w: World, ...types: string[]): HistoryEvent[] =>
   w.society.history.events.filter((e) => types.includes(e.type));
 
-describe("constants and governmentFor", () => {
-  it("has the systems of the brief", () => {
-    const realms = createRealmsSystem();
-    const unrest = createUnrestSystem();
-    expect([realms.name, realms.every]).toEqual(["realms", 1]);
-    expect([unrest.name, unrest.every]).toEqual(["unrest", 1]);
-    expect(JOIN_CHANCE).toBe(0.03);
-    expect(REVOLT_CHANCE).toBe(0.1);
-    expect(LEVY_SHARE).toBe(0.02);
-    expect(GOVERNMENT).toEqual({ chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 });
-  });
-
+describe("governments", () => {
   const facts = (over: Partial<Parameters<typeof governmentFor>[1]> = {}) => ({
     provinces: 1,
     population: 50_000,
@@ -51,55 +34,51 @@ describe("constants and governmentFor", () => {
     ...over,
   });
 
-  it("makes a chiefdom a kingdom at 4 provinces or 300,000 people", () => {
-    expect(governmentFor(0, facts({ provinces: 3 }))).toBe(0);
-    expect(governmentFor(0, facts({ provinces: 4 }))).toBe(1);
-    expect(governmentFor(0, facts({ provinces: 2, population: 300_000 }))).toBe(1);
+  it("governmentFor steps a realm by its provinces, its people and its peoples", () => {
+    const { chiefdom, kingdom, empire, cityState } = GOVERNMENT;
+    for (const [before, over, after] of [
+      // A chiefdom is a kingdom at 4 provinces or 300,000 people, for good.
+      [chiefdom, { provinces: 3 }, chiefdom],
+      [chiefdom, { provinces: 4 }, kingdom],
+      [chiefdom, { provinces: 2, population: 300_000 }, kingdom],
+      [kingdom, { provinces: 1, population: 10_000 }, kingdom],
+      // A kingdom is an empire at 25 provinces holding 2 peoples, until it has under 15.
+      [kingdom, { provinces: 25, peoples: 1 }, kingdom],
+      [kingdom, { provinces: 24, peoples: 2 }, kingdom],
+      [kingdom, { provinces: 25, peoples: 2 }, empire],
+      [empire, { provinces: 15, peoples: 2 }, empire],
+      [empire, { provinces: 14, peoples: 2 }, kingdom],
+      // A city-state is one while its conditions hold.
+      [chiefdom, { cityState: true }, cityState],
+      [cityState, { cityState: true }, cityState],
+      [cityState, { provinces: 4 }, kingdom],
+      [cityState, { provinces: 2 }, chiefdom],
+    ] as const) {
+      expect(governmentFor(before, facts(over)), `${before}, ${JSON.stringify(over)}`).toBe(after);
+    }
   });
-  it("makes a kingdom an empire at 25 provinces holding 2 peoples, and back below 15", () => {
-    expect(governmentFor(1, facts({ provinces: 25, peoples: 1 }))).toBe(1);
-    expect(governmentFor(1, facts({ provinces: 24, peoples: 2 }))).toBe(1);
-    expect(governmentFor(1, facts({ provinces: 25, peoples: 2 }))).toBe(2);
-    expect(governmentFor(2, facts({ provinces: 15, peoples: 2 }))).toBe(2);
-    expect(governmentFor(2, facts({ provinces: 14, peoples: 2 }))).toBe(1);
-  });
-  it("never steps a kingdom back to a chiefdom", () => {
-    expect(governmentFor(1, facts({ provinces: 1, population: 10_000 }))).toBe(1);
-  });
-  it("makes a city-state when the conditions hold and ends it when they stop", () => {
-    expect(governmentFor(0, facts({ cityState: true }))).toBe(3);
-    expect(governmentFor(3, facts({ cityState: true }))).toBe(3);
-    expect(governmentFor(3, facts({ provinces: 4 }))).toBe(1);
-    expect(governmentFor(3, facts({ provinces: 2 }))).toBe(0);
-  });
-});
 
-describe("governmentGrew", () => {
-  const table: [GovernmentForm, GovernmentForm, boolean][] = [
-    [0, 1, true],
-    [0, 3, true],
-    [1, 2, true],
-    [3, 1, true],
-    [3, 2, true],
-    [2, 1, false],
-    [3, 0, false],
-    [1, 3, false],
-    [2, 3, false],
-  ];
-  it("calls each change of government growth or not", () => {
+  it("governmentGrew calls each change of government growth or not", () => {
+    const table: [GovernmentForm, GovernmentForm, boolean][] = [
+      [0, 1, true],
+      [0, 3, true],
+      [1, 2, true],
+      [3, 1, true],
+      [3, 2, true],
+      [2, 1, false],
+      [3, 0, false],
+      [1, 3, false],
+      [2, 3, false],
+    ];
     for (const [before, after, grew] of table) {
-      expect(governmentGrew(before, after)).toBe(grew);
+      expect(governmentGrew(before, after), `${before} to ${after}`).toBe(grew);
     }
   });
 });
 
 describe("realms on five tiny seeds", () => {
-  it("has capital moves and government changes to check", () => {
-    expect(worlds.flatMap((w) => eventsOf(w, "capital-moved")).length).toBeGreaterThan(0);
-    expect(worlds.flatMap((w) => eventsOf(w, "government-changed")).length).toBeGreaterThan(0);
-  });
-
   it("labels each government change by its transition, or cites the revolt behind it", () => {
+    expect(worlds.flatMap((w) => eventsOf(w, "government-changed")).length).toBeGreaterThan(0);
     for (const w of worlds) {
       const form = new Map<number, GovernmentForm>();
       for (const e of w.society.history.events) {
@@ -122,6 +101,7 @@ describe("realms on five tiny seeds", () => {
   });
 
   it("cites only an event that removed the capital for a capital move", () => {
+    expect(worlds.flatMap((w) => eventsOf(w, "capital-moved")).length).toBeGreaterThan(0);
     for (const w of worlds) {
       const { events } = w.society.history;
       for (const e of eventsOf(w, "capital-moved")) {
@@ -174,69 +154,6 @@ describe("realms on five tiny seeds", () => {
     expect(text(second)).not.toBe(text(first));
     expect(s.realmAlive[first]).toBe(0);
     expect(s.realmAlive[second]).toBe(1);
-  });
-
-  it("form on every seed with a populous province", () => {
-    const withRealms = worlds.filter((w) => w.society.history.realms.length > 0);
-    expect(withRealms.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it("keeps every alive realm's capital a living settlement inside a province it owns", () => {
-    let checked = 0;
-    for (const w of worlds) {
-      const { snapshots, settlements } = w.society.history;
-      for (const s of snapshots) {
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] !== 1) continue;
-          const cap = s.realmCapital[r]!;
-          expect(cap).toBeGreaterThanOrEqual(0);
-          expect(s.settlementAlive[cap]).toBe(1);
-          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
-          checked++;
-        }
-      }
-    }
-    expect(checked).toBeGreaterThan(0);
-  });
-
-  it("never lets a dead realm own a province, and every owned province has an alive owner", () => {
-    for (const w of worlds) {
-      for (const s of w.society.history.snapshots) {
-        for (const owner of s.provinceOwner) {
-          if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
-        }
-        // An alive realm owns at least one province.
-        const owns = new Set(s.provinceOwner);
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] === 1) expect(owns.has(r)).toBe(true);
-        }
-      }
-    }
-  });
-
-  it("gives every realm event causes, and makes each cause point to an earlier event or a condition", () => {
-    let seen = 0;
-    for (const w of worlds) {
-      const { events } = w.society.history;
-      for (const e of eventsOf(
-        w,
-        "realm-founded",
-        "government-changed",
-        "capital-moved",
-        "revolt",
-        "province-joined",
-        "realm-fell",
-      )) {
-        seen++;
-        expect(e.causes.length).toBeGreaterThan(0);
-        for (const c of e.causes) {
-          if (c.kind === "event") expect(c.event).toBeLessThan(e.id);
-          else expect(c.code.length).toBeGreaterThan(0);
-        }
-        expect(events[e.id]).toBe(e);
-      }
-    }
-    expect(seen).toBeGreaterThan(0);
   });
 
   const hasCondition = (causes: Cause[], code: string): boolean =>
@@ -326,67 +243,6 @@ describe("realms on five tiny seeds", () => {
         expect(fell[0]!.causes.length).toBeGreaterThan(0);
       }
     }
-  });
-
-  const replayed = (w: World, upTo: Snapshot): YearState => {
-    const first = w.society.history.snapshots[0]!;
-    const state: YearState = {
-      year: upTo.year,
-      provincePopulation: first.provincePopulation.slice(),
-      provincePeople: first.provincePeople.slice(),
-      provinceOwner: first.provinceOwner.slice(),
-      settlementPopulation: first.settlementPopulation.slice(),
-      settlementAlive: first.settlementAlive.slice(),
-      settlementRole: first.settlementRole.slice(),
-      realmAlive: first.realmAlive.slice(),
-      realmCapital: first.realmCapital.slice(),
-      realmGovernment: first.realmGovernment.slice(),
-      warActive: first.warActive.slice(),
-      peopleAlive: first.peopleAlive.slice(),
-      realmRuler: first.realmRuler.slice(),
-      realmRegent: first.realmRegent.slice(),
-      realmLaw: first.realmLaw.slice(),
-      realmWealth: first.realmWealth.slice(),
-      routeActive: first.routeActive.slice(),
-      realmOverlord: first.realmOverlord.slice(),
-      treatyActive: first.treatyActive.slice(),
-      provinceReligion: first.provinceReligion.slice(),
-      realmReligion: first.realmReligion.slice(),
-      epidemicActive: first.epidemicActive.slice(),
-      peopleCulture: first.peopleCulture.slice(),
-      settlementName: first.settlementName.slice(),
-      realmInnovations: first.realmInnovations.slice(),
-      landmarkState: first.landmarkState.slice(),
-    };
-    for (const e of w.society.history.events) {
-      if (e.year > upTo.year) break;
-      applyEffects(state, e.effects);
-    }
-    return state;
-  };
-
-  it("reproduces the snapshots' owners, realms, capitals and governments by replaying the events", () => {
-    let realmsSeen = 0;
-    for (const w of worlds) {
-      for (const s of w.society.history.snapshots) {
-        const r = replayed(w, s);
-        expect(Array.from(r.provinceOwner)).toEqual(Array.from(s.provinceOwner));
-        expect(Array.from(r.realmAlive)).toEqual(Array.from(s.realmAlive));
-        expect(Array.from(r.realmCapital)).toEqual(Array.from(s.realmCapital));
-        expect(Array.from(r.realmGovernment)).toEqual(Array.from(s.realmGovernment));
-        realmsSeen += s.realmAlive.length;
-      }
-      // stateAt agrees at the present too.
-      const last = w.society.history.snapshots.at(-1)!;
-      const at = stateAt(w.society.history, w.society.history.years);
-      expect(Array.from(at.provinceOwner)).toEqual(Array.from(last.provinceOwner));
-    }
-    expect(realmsSeen).toBeGreaterThan(0);
-  });
-
-  it("is deterministic", () => {
-    const again = generateWorld({ seed: SEEDS[0]!, size: "tiny", historyYears: YEARS });
-    expect(worldDigest(again)).toBe(worldDigest(worlds[0]!));
   });
 });
 

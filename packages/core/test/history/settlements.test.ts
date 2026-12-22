@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  PEOPLE_PER_SETTLEMENT,
   ROLE_THRESHOLDS,
   createSettlementIndex,
   createSettlementsSystem,
@@ -21,14 +20,6 @@ beforeAll(() => {
 
 const eventsOf = (world: World, type: string): HistoryEvent[] =>
   world.society.history.events.filter((e) => e.type === type);
-
-describe("constants", () => {
-  it("has the thresholds and per-size settlement populations of the brief", () => {
-    expect(ROLE_THRESHOLDS).toEqual({ town: 2000, city: 10000 });
-    expect(Object.keys(PEOPLE_PER_SETTLEMENT).sort()).toEqual(["deep", "standard", "tiny"]);
-    expect(PEOPLE_PER_SETTLEMENT.tiny).toBe(20000);
-  });
-});
 
 describe("founding", () => {
   it("founds the first settlement of each cradle at year 5 with the cause growth", () => {
@@ -269,13 +260,6 @@ describe("roles", () => {
         if (role === 0) expect(pop).toBeLessThan(1.15 * ROLE_THRESHOLDS.town);
       }
     }
-  });
-});
-
-describe("determinism", () => {
-  it("gives the same settlements for the same input", () => {
-    const again = generateWorld({ seed: HISTORY_SEEDS[1], size: "tiny", historyYears: 400 });
-    expect(again.society.history.settlements).toEqual(worlds[1]!.society.history.settlements);
   });
 });
 

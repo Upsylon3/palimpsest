@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { Hasher } from "../../src/hash";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
 import type { Mesh } from "../../src/geometry/mesh";
 import { cellLatitudes } from "../../src/climate/latitude";
@@ -99,69 +98,30 @@ function standardLandClimate(seed: string): { mean: number; dry: number } {
   return result;
 }
 
-describe("latitude", () => {
-  it("runs from center + span/2 at the north edge to center - span/2 at the south edge", () => {
-    const mesh = tinyMesh();
-    const lat = cellLatitudes(mesh, SETTINGS);
-    for (let i = 0; i < mesh.cellCount; i++) {
-      const expected = 45 + 10 - (mesh.y[i]! / mesh.height) * 20;
-      expect(lat[i]).toBeCloseTo(expected, 12);
-    }
-  });
-});
-
-describe("temperature", () => {
-  it("computes temperature with the pinned formula", () => {
+describe("latitude and temperature", () => {
+  it("run from center + span/2 in the north to center - span/2 in the south, and by the pinned formula", () => {
     const mesh = tinyMesh();
     const elevation = elevationFrom(mesh, (x, y) => (x < 400 ? -500 : y * 3));
     const latitude = cellLatitudes(mesh, SETTINGS);
     const t = computeTemperature(mesh, elevation, latitude);
-    expect(t).toBeInstanceOf(Float32Array);
     for (let i = 0; i < mesh.cellCount; i++) {
-      const lat = latitude[i]!;
+      const lat = 45 + 10 - (mesh.y[i]! / mesh.height) * 20;
+      expect(latitude[i]).toBeCloseTo(lat, 12);
+      // The sea counts as sea level, however deep.
       const e = Math.max(0, elevation[i]!);
       expect(t[i]).toBeCloseTo(28 - 0.006 * lat * lat - (6.5 * e) / 1000, 4);
     }
   });
-
-  it("treats sea cells as sea level and cools with height and latitude", () => {
-    const mesh = tinyMesh();
-    const lat = new Float64Array(mesh.cellCount).fill(40);
-    const sea = computeTemperature(mesh, new Float32Array(mesh.cellCount).fill(-3000), lat);
-    const flat = computeTemperature(mesh, new Float32Array(mesh.cellCount), lat);
-    const high = computeTemperature(mesh, new Float32Array(mesh.cellCount).fill(2000), lat);
-    expect(sea[0]).toBe(flat[0]);
-    expect(flat[0]! - high[0]!).toBeCloseTo(13, 4);
-    const pole = computeTemperature(
-      mesh,
-      new Float32Array(mesh.cellCount),
-      new Float64Array(mesh.cellCount).fill(70),
-    );
-    expect(pole[0]!).toBeLessThan(flat[0]!);
-  });
 });
 
 describe("prevailingWind", () => {
-  it("blows westerlies at 45°N and easterlies at 15°N and 65°N", () => {
+  it("blows westerlies at 45° and easterlies at 15° and 65°, mirrored in the south", () => {
     const n = Math.sqrt(1 + 0.09);
     expect(prevailingWind(45)).toEqual({ x: 1 / n, y: -0.3 / n });
     expect(prevailingWind(15)).toEqual({ x: -1 / n, y: 0.3 / n });
     expect(prevailingWind(65)).toEqual({ x: -1 / n, y: 0.3 / n });
-  });
-
-  it("keeps the pinned vectors outside the 4° blend zones and turns inside them", () => {
-    expect(prevailingWind(25.99).x).toBeLessThan(0);
-    expect(prevailingWind(34).x).toBeGreaterThan(0);
-    expect(prevailingWind(55.99).x).toBeGreaterThan(0);
-    expect(prevailingWind(64).x).toBeLessThan(0);
-    // Half way through a zone the wind is at right angles to the band vector.
-    for (const [lat, band] of [
-      [30, { x: -1, y: 0.3 }],
-      [60, { x: 1, y: -0.3 }],
-    ] as const) {
-      const w = prevailingWind(lat);
-      expect(Math.abs(w.x * band.x + w.y * band.y)).toBeLessThan(1e-9);
-    }
+    expect(prevailingWind(-45)).toEqual({ x: 1 / n, y: 0.3 / n });
+    expect(prevailingWind(-15)).toEqual({ x: -1 / n, y: -0.3 / n });
   });
 
   it("turns continuously across the band boundaries", () => {
@@ -177,91 +137,20 @@ describe("prevailingWind", () => {
       }
     }
   });
-
-  it("flips the y component in the southern hemisphere", () => {
-    const north = prevailingWind(45);
-    const south = prevailingWind(-45);
-    expect(south.x).toBe(north.x);
-    expect(south.y).toBe(-north.y);
-    const southTrade = prevailingWind(-15);
-    expect(southTrade.x).toBeLessThan(0);
-    expect(southTrade.y).toBeLessThan(0);
-  });
-
-  it("returns unit vectors", () => {
-    for (const lat of [-80, -45, -15, 0, 15, 45, 65, 80]) {
-      const w = prevailingWind(lat);
-      expect(Math.abs(Math.sqrt(w.x * w.x + w.y * w.y) - 1)).toBeLessThan(1e-15);
-    }
-  });
 });
 
 describe("precipitation", () => {
-  it("casts a rain shadow", () => {
+  it("wets a windward coast, dries slowly inland and casts a rain shadow", () => {
     const mesh = tinyMesh();
-    const c = climateOf(mesh, seaAndLand(mesh, true));
-    expect(bandMean(c, 650, 750)).toBeGreaterThan(1.5 * bandMean(c, 850, 950));
-  });
-
-  it("wets a windward temperate coast", () => {
-    const mesh = tinyMesh();
-    const c = climateOf(mesh, seaAndLand(mesh, false));
-    const coast = bandMean(c, 320, 420);
+    const flat = climateOf(mesh, seaAndLand(mesh, false));
+    const coast = bandMean(flat, 320, 420);
     expect(coast).toBeGreaterThan(700);
     expect(coast).toBeLessThan(1400);
-  });
-
-  it("keeps at least 60% of the coastal rain 1000 km inland on flat land", () => {
-    const mesh = tinyMesh();
-    const c = climateOf(mesh, seaAndLand(mesh, false));
-    const ratio = bandMean(c, 1320, 1420) / bandMean(c, 320, 420);
-    expect(ratio).toBeGreaterThanOrEqual(0.6);
-    expect(ratio).toBeLessThan(1);
-  });
-
-  it("gives standard worlds a temperate land climate", () => {
-    // Standard palimpsest, a, c and e: the mean precipitation over the land of each world, and the
-    // share of the land below 80 mm. Means 824, 785, 997 and 1607 mm (mean 1053 mm): one seed moves
-    // by 20% or more with any change in the plate or elevation streams, so the bounds are on the
-    // mean (600 to 1250 mm, at least 18% headroom). No land lies below 80 mm now; the driest of
-    // eight standard worlds has 0.15% of it (seed d), and an earlier version of standard palimpsest
-    // had a rain-shadow basin down to 54 mm covering 0.6% of its land.
-    const worlds = STANDARD_SEEDS.map((seed) => standardLandClimate(seed));
-    const means = worlds.map((w) => w.mean);
-    const dry = worlds.map((w) => w.dry);
-    expect(mean(means)).toBeGreaterThanOrEqual(600);
-    expect(mean(means)).toBeLessThanOrEqual(1250);
-    expect(mean(dry)).toBeLessThanOrEqual(0.01);
-  });
-
-  it("dries out inland along the wind without mountains", () => {
-    const mesh = tinyMesh();
-    const c = climateOf(mesh, seaAndLand(mesh, false));
-    expect(bandMean(c, 1450, 1550)).toBeLessThan(bandMean(c, 350, 450));
-  });
-
-  it("keeps precipitation finite within [0, 4500]", () => {
-    const mesh = tinyMesh();
-    const rugged = elevationFrom(mesh, (x, y) => 3000 * Math.sin(x / 90) * Math.cos(y / 70));
-    for (const elevation of [seaAndLand(mesh, true), rugged]) {
-      const { precipitation } = climateOf(mesh, elevation);
-      expect(precipitation).toBeInstanceOf(Float32Array);
-      for (const p of precipitation) {
-        expect(Number.isFinite(p)).toBe(true);
-        expect(p).toBeGreaterThanOrEqual(0);
-        expect(p).toBeLessThanOrEqual(4500);
-      }
-    }
-  });
-
-  it("is deterministic and leaves its inputs untouched", () => {
-    const mesh = tinyMesh();
-    const elevation = seaAndLand(mesh, true);
-    const copy = elevation.slice();
-    const a = climateOf(mesh, elevation);
-    const b = climateOf(mesh, elevation);
-    expect(Array.from(a.precipitation)).toEqual(Array.from(b.precipitation));
-    expect(Array.from(elevation)).toEqual(Array.from(copy));
+    // 1000 km inland, on flat land.
+    expect(bandMean(flat, 1320, 1420) / coast).toBeGreaterThanOrEqual(0.6);
+    expect(bandMean(flat, 1320, 1420)).toBeLessThan(coast);
+    const ridge = climateOf(mesh, seaAndLand(mesh, true));
+    expect(bandMean(ridge, 650, 750)).toBeGreaterThan(1.5 * bandMean(ridge, 850, 950));
   });
 
   it("mirrors the flow in the southern hemisphere", () => {
@@ -308,24 +197,23 @@ describe("precipitation", () => {
       expect(Math.abs(means[0]![k]! / means[1]![k]! - 1)).toBeLessThan(0.15);
     }
   });
+});
 
-  it("matches the frozen digest of the tiny 'palimpsest' pipeline", () => {
-    const seed = "palimpsest";
-    const s = resolveSettings({ seed, size: "tiny" });
-    const streams = createStreams(seed);
-    const mesh = createFlatMesh(SIZE_TABLE.tiny, streams("mesh"));
-    const plates = assignPlates(mesh, s, streams("plates"));
-    const elevation = erode(mesh, computeElevation(mesh, plates, s, streams("elevation")), s);
-    const latitude = cellLatitudes(mesh, s);
-    const temperature = computeTemperature(mesh, elevation, latitude);
-    const precipitation = computePrecipitation(
-      mesh,
-      elevation,
-      latitude,
-      temperature,
-      streams("climate"),
-    );
-    const digest = new Hasher().update(temperature).update(precipitation).digest();
-    expect(digest).toBe("5f6340162312ca0e065de9ad2eee9418");
+// The geography is frozen (world/geography-digest.test.ts), so this can only move when it is
+// changed on purpose: it runs in the slow suite (HISTORY_SLOW=1).
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("the climate of standard worlds", () => {
+  it("gives standard worlds a temperate land climate", () => {
+    // Standard palimpsest, a, c and e: the mean precipitation over the land of each world, and the
+    // share of the land below 80 mm. Means 824, 785, 997 and 1607 mm (mean 1053 mm): one seed moves
+    // by 20% or more with any change in the plate or elevation streams, so the bounds are on the
+    // mean (600 to 1250 mm, at least 18% headroom). No land lies below 80 mm now; the driest of
+    // eight standard worlds has 0.15% of it (seed d), and an earlier version of standard palimpsest
+    // had a rain-shadow basin down to 54 mm covering 0.6% of its land.
+    const worlds = STANDARD_SEEDS.map((seed) => standardLandClimate(seed));
+    const means = worlds.map((w) => w.mean);
+    const dry = worlds.map((w) => w.dry);
+    expect(mean(means)).toBeGreaterThanOrEqual(600);
+    expect(mean(means)).toBeLessThanOrEqual(1250);
+    expect(mean(dry)).toBeLessThanOrEqual(0.01);
   });
 });

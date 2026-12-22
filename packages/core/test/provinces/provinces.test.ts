@@ -3,7 +3,6 @@ import { Biome } from "../../src/biomes/biomes";
 import { createStreams } from "../../src/rng/streams";
 import { meshFromData } from "../../src/geometry/flat-mesh";
 import {
-  MAX_SEA_LINK_KM,
   PROVINCE_TARGET_KM2,
   computeProvinces,
   travelCost,
@@ -14,10 +13,7 @@ import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { worldDigest } from "../../src/world/digest";
 import { landTerrain } from "../fixtures/synthetic";
-
-function rowOf(start: Int32Array, list: Int32Array, p: number): number[] {
-  return Array.from(list.subarray(start[p]!, start[p + 1]!));
-}
+import { checkProvinces } from "./structure";
 
 /**
  * The area of each land cell's land component: cells joined through land only, never through
@@ -48,75 +44,6 @@ function landComponentAreas(world: World): Float64Array {
     for (const c of cells) out[c] = area;
   }
   return out;
-}
-
-/** Checks the structure every ProvinceMap must have, whatever the world. */
-function checkStructure(world: World): void {
-  const g = world.geography;
-  const mesh = meshFromData(g.mesh);
-  const pm = world.provinces;
-  const total = pm.provinces.length;
-  const seenLandmass = new Set<number>();
-
-  for (let c = 0; c < mesh.cellCount; c++) {
-    if (g.isLand[c] === 1) expect(pm.provinceOf[c]!).toBeGreaterThanOrEqual(0);
-    else expect(pm.provinceOf[c]).toBe(-1);
-  }
-  pm.provinces.forEach((p, i) => {
-    expect(p.id).toBe(i);
-    expect(p.cells.length).toBeGreaterThan(0);
-    expect(p.cells).toContain(p.seat);
-    for (let k = 0; k < p.cells.length; k++) {
-      if (k > 0) expect(p.cells[k]!).toBeGreaterThan(p.cells[k - 1]!);
-      expect(pm.provinceOf[p.cells[k]!]).toBe(i);
-      expect(g.landmassOf[p.cells[k]!]).toBe(p.landmass);
-    }
-    if (i > 0) expect(p.seat).toBeGreaterThan(pm.provinces[i - 1]!.seat);
-    seenLandmass.add(p.landmass);
-    // Contiguity: BFS inside the province reaches every cell.
-    const seen = new Set<number>([p.seat]);
-    const queue = [p.seat];
-    while (queue.length > 0) {
-      const c = queue.pop()!;
-      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-        const nb = mesh.neighborList[k]!;
-        if (pm.provinceOf[nb] === i && !seen.has(nb)) {
-          seen.add(nb);
-          queue.push(nb);
-        }
-      }
-    }
-    expect(seen.size).toBe(p.cells.length);
-  });
-  for (const lm of g.landmasses) if (lm.cellCount > 0) expect(seenLandmass.has(lm.id)).toBe(true);
-
-  const max = MAX_SEA_LINK_KM[world.settings.size];
-  for (let p = 0; p < total; p++) {
-    const adj = rowOf(pm.adjacencyStart, pm.adjacency, p);
-    const sea = rowOf(pm.seaLinkStart, pm.seaLinks, p);
-    for (const list of [adj, sea]) {
-      expect(list).toEqual([...list].sort((a, b) => a - b));
-      expect(new Set(list).size).toBe(list.length);
-      expect(list).not.toContain(p);
-    }
-    adj.forEach((q, k) => {
-      const i = pm.adjacencyStart[p]! + k;
-      expect(pm.borderKm[i]!).toBeGreaterThan(0);
-      const j = rowOf(pm.adjacencyStart, pm.adjacency, q).indexOf(p);
-      expect(j).toBeGreaterThanOrEqual(0);
-      expect(pm.borderKm[pm.adjacencyStart[q]! + j]).toBe(pm.borderKm[i]);
-      expect(pm.provinces[q]!.landmass).toBe(pm.provinces[p]!.landmass);
-    });
-    sea.forEach((q, k) => {
-      const i = pm.seaLinkStart[p]! + k;
-      expect(pm.seaKm[i]!).toBeGreaterThan(0);
-      expect(pm.seaKm[i]!).toBeLessThanOrEqual(max);
-      expect(pm.provinces[p]!.coastal).toBe(true);
-      const j = rowOf(pm.seaLinkStart, pm.seaLinks, q).indexOf(p);
-      expect(j).toBeGreaterThanOrEqual(0);
-      expect(pm.seaKm[pm.seaLinkStart[q]! + j]).toBe(pm.seaKm[i]);
-    });
-  }
 }
 
 describe("travelCost", () => {
@@ -230,36 +157,13 @@ describe("computeProvinces when a lake splits a landmass", () => {
   });
 });
 
-describe("province structure over many worlds", () => {
-  it("holds for 30 tiny inv-* seeds and standard det-0 and det-2", () => {
-    for (let i = 0; i < 30; i++) {
-      checkStructure(generateWorld({ seed: `inv-${i}`, size: "tiny" }));
-    }
-    for (const seed of ["det-0", "det-2"]) {
-      checkStructure(generateWorld({ seed, size: "standard" }));
-    }
-  }, 120_000);
-});
-
 describe("computeProvinces on tiny 'palimpsest-golden'", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest-golden", size: "tiny" });
   }, 60_000);
 
-  it("has the structure of a province map", () => checkStructure(world));
-
-  it("is deterministic and has plain data", () => {
-    const again = computeProvinces(
-      meshFromData(world.geography.mesh),
-      world.geography,
-      world.land,
-      world.settings,
-      createStreams(world.settings.seed)("provinces"),
-    );
-    expect(again).toEqual(world.provinces);
-    expect(structuredClone(world.provinces)).toEqual(world.provinces);
-  });
+  it("has the structure of a province map", () => checkProvinces(world));
 
   it("is part of the world digest", () => {
     const before = worldDigest(world);
@@ -285,7 +189,7 @@ describe("computeProvinces on standard 'palimpsest'", () => {
     pm = world.provinces;
   }, 120_000);
 
-  it("has the structure of a province map", () => checkStructure(world), 60_000);
+  it("has the structure of a province map", () => checkProvinces(world), 60_000);
 
   it("has a median area of 0.5 to 1.6 times the target", () => {
     const areas = pm.provinces.map((p) => p.areaKm2).sort((a, b) => a - b);
@@ -351,16 +255,5 @@ describe("computeProvinces on standard 'palimpsest'", () => {
       expect(linked, `island ${lm.id}`).toBe(true);
     }
     expect(checked).toBeGreaterThan(0);
-  });
-
-  it("is deterministic", () => {
-    const mesh = meshFromData(world.geography.mesh);
-    const rng = () => createStreams(world.settings.seed)("provinces");
-    const t0 = performance.now();
-    const again = computeProvinces(mesh, world.geography, world.land, world.settings, rng());
-    const ms = performance.now() - t0;
-    // Timed only in the slow suite (HISTORY_SLOW=1).
-    if (process.env.HISTORY_SLOW === "1") expect(ms).toBeLessThan(3000);
-    expect(again).toEqual(pm);
   });
 });

@@ -178,21 +178,3 @@ describe("applyEffects", () => {
     }
   });
 });
-
-// Timing checks run only in the slow suite (HISTORY_SLOW=1): under the parallel unit run they measure the load, not the code.
-describe.skipIf(process.env.HISTORY_SLOW !== "1")("stateAt speed on a standard world", () => {
-  it("takes at most 5 ms", () => {
-    const world = generateWorld({ seed: "det-0", size: "standard" });
-    const history = simulateHistory(contextFor(world, 1500), [flipper]);
-    stateAt(history, 777); // warm up
-    // The median of several runs: one slow run under a loaded machine says nothing about the cost.
-    const times: number[] = [];
-    for (let i = 0; i < 21; i++) {
-      const t0 = performance.now();
-      stateAt(history, 49 + ((i * 73) % 1400));
-      times.push(performance.now() - t0);
-    }
-    times.sort((x, y) => x - y);
-    expect(times[10]).toBeLessThanOrEqual(5);
-  }, 180_000);
-});

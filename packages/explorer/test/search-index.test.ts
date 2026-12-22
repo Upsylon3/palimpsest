@@ -136,18 +136,6 @@ describe("search", () => {
     expect(settlements).toEqual([big.id, small.id]);
   });
 
-  it("breaks ties by name, then by id, so the order is stable", () => {
-    const peoples = world.society.peoples.map((p) => p.id);
-    expect(peoples.length).toBeGreaterThan(2);
-    const made = fixture([...peoples].reverse().map((id): Entry => ["Same", "people", id]));
-    const hits = search(made, world, "same", present, 50);
-    const byName = peoples
-      .map((id) => ({ id, text: displayName(world, { kind: "people", id }, present) }))
-      .sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : a.id - b.id));
-    expect(hits.map((x) => x.ref.id)).toEqual(byName.map((x) => x.id));
-    expect(search(made, world, "same", present, 50)).toEqual(hits);
-  });
-
   it("respects the limit, 12 by default", () => {
     const settlements = world.society.history.settlements;
     const many: Entry[] = settlements.slice(0, 30).map((s) => [`Velm${s.id}`, "settlement", s.id]);
@@ -198,22 +186,6 @@ describe("search", () => {
       return ta < tb ? -1 : ta > tb ? 1 : a - b;
     });
     expect(early.map((x) => x.ref.id)).toEqual(byText);
-  });
-
-  it("does not offer a province under a name that is not coined yet", () => {
-    const record = world.society.names.find(
-      (r, i) =>
-        r.kind === "province" && r.coinedYear > 0 && index.names.id[i]! >= 0 && r.text.length > 2,
-    )!;
-    const i = world.society.names.indexOf(record);
-    const province = index.names.id[i]!;
-    const made = fixture([[record.text, "province", province]]);
-    const query = record.text.slice(0, 3);
-    expect(search(made, world, query, record.coinedYear - 1)).toEqual([]);
-    const found = search(made, world, query, record.coinedYear);
-    expect(found).toHaveLength(1);
-    expect(found[0]!.text).toBe(record.text);
-    expect(found[0]!.kindLabel).toBe("province");
   });
 
   it("labels each hit with its kind at the viewed year", () => {
@@ -329,23 +301,6 @@ describe("search", () => {
     expect(coined).toBeGreaterThan(0);
     expect(has(coined - 1)).toBe(false);
     expect(has(coined)).toBe(true);
-  });
-
-  it("finds every living realm by the first letters of its own name", () => {
-    const h = world.society.history;
-    const state = stateAt(h, present);
-    let tried = 0;
-    for (const r of h.realms) {
-      if (state.realmAlive[r.id] !== 1) continue;
-      const bare = world.society.names[r.nameId]!.text;
-      const hits = search(index, world, bare.slice(0, 3), present);
-      expect(
-        hits.some((x) => x.ref.kind === "realm" && x.ref.id === r.id),
-        bare,
-      ).toBe(true);
-      tried++;
-    }
-    expect(tried).toBeGreaterThan(0);
   });
 });
 

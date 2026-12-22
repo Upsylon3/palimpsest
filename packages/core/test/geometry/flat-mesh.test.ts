@@ -215,12 +215,7 @@ describe("createFlatMesh", () => {
   });
 });
 
-describe("mesh determinism and transfer", () => {
-  it("is deterministic for the same seed and differs for another", () => {
-    expect(meshDigest(build())).toBe(meshDigest(build()));
-    expect(meshDigest(build("other"))).not.toBe(meshDigest(build()));
-  });
-
+describe("mesh transfer", () => {
   it("survives meshToData/meshFromData with identical digests and cellAt", () => {
     const a = build();
     const data = meshToData(a);
@@ -252,9 +247,5 @@ describe("mesh determinism and transfer", () => {
       expect(b.cellAt(px, py)).toBe(a.cellAt(px, py));
     }
     expect(b.distance(1, 2)).toBe(a.distance(1, 2));
-  });
-
-  it("matches the frozen digest of the tiny world", () => {
-    expect(meshDigest(build())).toBe("91a5d484be406ced67391f05b7dbd32b");
   });
 });

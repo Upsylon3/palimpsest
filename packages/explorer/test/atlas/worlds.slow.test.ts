@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import { buildAtlasScene, type Polyline } from "../../src/map/atlas/scene.js";
 
 /**
- * Slow check on whole worlds, skipped unless ATLAS_SLOW=1:
- *   ATLAS_SLOW=1 npx vitest run --project explorer packages/explorer/test/atlas/worlds.slow.test.ts
- * Every river ends on the final coast, on a lake shore or on the river it joins, and no coast or
- * lake loop crosses itself or another.
+ * Checks on whole worlds, in the slow suite only (HISTORY_SLOW=1): every river ends on the final
+ * coast, on a lake shore or on the river it joins, and no coast or lake loop crosses itself or
+ * another.
  */
-const slow = process.env["ATLAS_SLOW"] === "1";
+const slow = process.env["HISTORY_SLOW"] === "1";
 
 function distToLines(
   x: number,

@@ -9,6 +9,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // One browser for every two cores starves a desktop with many: pages then miss their timeouts.
+  // The CI runner's four cores give two.
+  ...(process.env.CI ? {} : { workers: 5 }),
   reporter: process.env.CI
     ? [["list"], ["html", { outputFolder: "../../playwright-report", open: "never" }]]
     : "list",

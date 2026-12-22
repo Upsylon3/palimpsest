@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { Hasher } from "../../src/hash";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
 import type { Mesh } from "../../src/geometry/mesh";
 import { createStreams } from "../../src/rng/streams";
@@ -284,31 +283,15 @@ function median(sorted: number[]): number {
 }
 
 describe("elevation", () => {
-  for (const seed of ["a", "b", "c"]) {
-    it(`keeps land within 0.015 of landFraction of the known world (tiny, seed ${seed})`, () => {
+  it("keeps land within 0.015 of landFraction, the map's edge under water and heights in range", () => {
+    for (const seed of ["a", "b", "c"]) {
       const b = built(seed);
-      const err = Math.abs(landShare(b) - b.s.landFraction);
-      expect(err).toBeLessThanOrEqual(0.015);
-    });
-  }
-
-  it("makes every map-edge cell water", () => {
-    for (const seed of ["a", "b", "c"]) {
-      const { mesh, elevation } = built(seed);
-      for (let c = 0; c < mesh.cellCount; c++) {
-        if (mesh.isMapEdge[c] === 1) expect(elevation[c]!).toBeLessThanOrEqual(-50);
-      }
-    }
-  });
-
-  it("keeps elevation within [-maxDepth, maxPeak] with no NaN", () => {
-    for (const seed of ["a", "b", "c"]) {
-      const { s, elevation } = built(seed);
-      for (let c = 0; c < elevation.length; c++) {
-        const e = elevation[c]!;
-        expect(Number.isNaN(e)).toBe(false);
-        expect(e).toBeGreaterThanOrEqual(-s.maxDepth - 1e-3);
-        expect(e).toBeLessThanOrEqual(s.maxPeak + 1e-3);
+      expect(Math.abs(landShare(b) - b.s.landFraction), seed).toBeLessThanOrEqual(0.015);
+      for (let c = 0; c < b.mesh.cellCount; c++) {
+        const e = b.elevation[c]!;
+        if (b.mesh.isMapEdge[c] === 1) expect(e).toBeLessThanOrEqual(-50);
+        expect(e).toBeGreaterThanOrEqual(-b.s.maxDepth - 1e-3);
+        expect(e).toBeLessThanOrEqual(b.s.maxPeak + 1e-3);
       }
     }
   });
@@ -385,21 +368,11 @@ describe("elevation", () => {
     const margin = near / nearN - far / farN;
     expect(margin).toBeGreaterThan(500);
   });
+});
 
-  it("is deterministic", () => {
-    const digest = (b: Built): string =>
-      new Hasher().update(b.plates.plateOf).update(b.elevation).digest();
-    expect(digest(build("palimpsest"))).toBe(digest(build("palimpsest")));
-    expect(digest(build("a"))).not.toBe(digest(build("b")));
-  });
-
-  it("keeps neighbouring land cells smooth (tiny)", () => {
-    // First version: 3030 m; second: 2429 m; v3: 2017 m; v4: 2193 m; narrow ranges and inland
-    // relief: 2527 m. Threshold: 1.5 x v4.
-    // On tiny this no longer separates the first version from the current one; the standard test is the strong one.
-    expect(landStepP99(built("palimpsest"))).toBeLessThan(3290);
-  });
-
+// How the land of standard worlds looks. The geography is frozen (world/geography-digest.test.ts), so these can only move when it is
+// changed on purpose: they run in the slow suite (HISTORY_SLOW=1).
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("the relief of standard worlds", () => {
   it("keeps neighbouring land cells smooth (standard)", () => {
     // Mean over standard palimpsest, a, c and e of the 99th percentile of the land step. First
     // version (palimpsest): 1417 m; second: 592 m; v3: 278 m; v4: 311 m; narrow ranges and inland
@@ -411,17 +384,17 @@ describe("elevation", () => {
     expect(mean(steps)).toBeLessThan(650);
   });
 
-  for (const seed of ["palimpsest", "a"]) {
-    it(`keeps coasts off the map frame (standard, seed ${seed})`, () => {
+  it("keeps coasts off the map frame (standard)", () => {
+    for (const seed of ["palimpsest", "a"]) {
       // Longest stretch of a map side along which the land closest to it stays within a 100 km
       // strip. Before the open-ocean frame (coasts cut along the edge falloff): 1800 and 1710 km;
       // with it: 420 and 600 km; with a broad frame noise and no pockets: 390 and 780 km; land from
       // continental crust: 600 and 750 km; land over the known world in a few continents from bent
       // plates: 600 and 450 km. The bound is 1.3 x the largest of the last two.
       const strip = frameStrip(built(seed, "standard"), 100);
-      expect(strip).toBeLessThan(780);
-    });
-  }
+      expect(strip, seed).toBeLessThan(780);
+    }
+  });
 
   it("raises elongated mountain ranges (standard)", () => {
     // Elongation of the mountain regions of standard palimpsest, a, c and e: the median of each
@@ -449,18 +422,18 @@ describe("elevation", () => {
     expect(Math.max(...shares)).toBeLessThanOrEqual(0.04);
   });
 
-  // The number of continents drawn for these seeds (weights 0.10, 0.35, 0.35, 0.20 for 1 to 4).
-  for (const [seed, k] of [
-    ["c", 3],
-    ["e", 4],
-    ["g", 3],
-  ] as const) {
-    it(`gathers continental crust into ${k} separate continents (standard, seed ${seed})`, () => {
+  it("gathers continental crust into separate continents (standard)", () => {
+    // The number of continents drawn for these seeds (weights 0.10, 0.35, 0.35, 0.20 for 1 to 4).
+    for (const [seed, k] of [
+      ["c", 3],
+      ["e", 4],
+      ["g", 3],
+    ] as const) {
       // Before: continental plates were picked one by one and touched each other, one continent per
       // world (seeds c, e and g: 1, 1 and 2 groups of adjacent continental plates).
       const { mesh, plates, elevation } = built(seed, "standard");
       const continents = components(mesh, (c) => plates.plates[plates.plateOf[c]!]!.continental);
-      expect(continents.length).toBe(k);
+      expect(continents.length, seed).toBe(k);
       // The sea stays open between them: no landmass reaches the crust of two continents.
       const continentOf = new Int32Array(mesh.cellCount).fill(-1);
       continents.forEach((cells, i) => {
@@ -469,10 +442,10 @@ describe("elevation", () => {
       for (const land of components(mesh, (c) => elevation[c]! >= 0)) {
         const reached = new Set<number>();
         for (const c of land) if (continentOf[c]! >= 0) reached.add(continentOf[c]!);
-        expect(reached.size).toBeLessThanOrEqual(1);
+        expect(reached.size, seed).toBeLessThanOrEqual(1);
       }
-    });
-  }
+    }
+  });
 
   it("shapes continents with gulfs and peninsulas, not pillows (standard)", () => {
     // Solidity (area over convex-hull area) of landmasses of at least 2% of the land, standard
@@ -487,11 +460,5 @@ describe("elevation", () => {
     const medians = worlds.map((sol) => median([...sol].sort((p, q) => p - q)));
     expect(mean(largest)).toBeLessThanOrEqual(0.75);
     expect(mean(medians)).toBeLessThanOrEqual(0.8);
-  });
-
-  it("matches the frozen digest for the tiny palimpsest world", () => {
-    const b = build("palimpsest");
-    const d = new Hasher().update(b.elevation).digest();
-    expect(d).toBe("ad96ee2e3c7ca39f789b97e3929a9735");
   });
 });

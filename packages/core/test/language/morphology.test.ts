@@ -33,11 +33,6 @@ describe("generateMorphology", () => {
     }
   });
 
-  it("is deterministic and plain", () => {
-    expect(language(3).m).toEqual(language(3).m);
-    expect(structuredClone(language(3).m)).toEqual(language(3).m);
-  });
-
   it("spells cleanly when appended to a root", () => {
     for (let i = 0; i < 20; i++) {
       const { p, o, m, rng } = language(i);

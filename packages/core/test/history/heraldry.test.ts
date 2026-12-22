@@ -8,7 +8,6 @@ import {
   type Arms,
 } from "../../src/history/heraldry";
 import { createStreams } from "../../src/rng/streams";
-import { generateWorld } from "../../src/world/generate";
 
 const metal = (t: Arms["field"][number]): boolean => METALS.includes(t);
 
@@ -90,12 +89,5 @@ describe("arms", () => {
       expect(cadet.difference).not.toBeNull();
       expect({ ...cadet, difference: null }).toEqual({ ...senior, difference: null });
     }
-  });
-
-  it.skipIf(process.env.HISTORY_SLOW !== "1")("arms are unique within a standard world", () => {
-    const h = generateWorld({ seed: "palimpsest", size: "standard" }).society.history;
-    const keys = h.dynasties.map((d) => armsKey(d.arms));
-    expect(h.dynasties.length).toBeGreaterThan(20);
-    expect(new Set(keys).size).toBe(keys.length);
   });
 });

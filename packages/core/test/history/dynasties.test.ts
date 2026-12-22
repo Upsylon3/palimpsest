@@ -47,7 +47,7 @@ const culture = (c: Partial<Culture>): Culture => ({
 });
 
 describe("laws of succession", () => {
-  it.each<[string, Culture, number, number, SuccessionLaw]>([
+  const laws: [string, Culture, number, number, SuccessionLaw][] = [
     ["a city-state", culture({}), GOVERNMENT.cityState, 0, "elective"],
     ["an empire with 3 vassals", culture({}), GOVERNMENT.empire, 3, "elective"],
     ["an empire with fewer", culture({}), GOVERNMENT.empire, 2, "agnatic-primogeniture"],
@@ -81,8 +81,11 @@ describe("laws of succession", () => {
       0,
       "agnatic-primogeniture",
     ],
-  ])("lawFor covers each branch: %s", (_, c, government, vassals, law) => {
-    expect(lawFor(c, government as 0 | 1 | 2 | 3, vassals)).toBe(law);
+  ];
+  it("lawFor gives each kind of realm its law", () => {
+    for (const [who, c, government, vassals, law] of laws) {
+      expect(lawFor(c, government as 0 | 1 | 2 | 3, vassals), who).toBe(law);
+    }
   });
 
   it("divides a warlike farming kingdom that rules from horse country", () => {

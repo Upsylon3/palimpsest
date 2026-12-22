@@ -10,22 +10,8 @@ function summary(world: World): string {
     .join("\n");
 }
 
+// Default settings are checked over 30 tiny worlds and two standard ones in sweep.test.ts.
 describe("checkGeographyInvariants", () => {
-  it("passes every invariant for 30 tiny seeds", () => {
-    for (let i = 0; i < 30; i++) {
-      const world = generateWorld({ seed: `inv-${i}`, size: "tiny" });
-      expect(summary(world), `seed inv-${i}`).toBe("");
-    }
-  });
-
-  // The size users actually get. det-0 has endorheic lakes and dry basins, det-2 has both too.
-  it("passes every invariant for the standard seeds det-0 and det-2", () => {
-    for (const seed of ["det-0", "det-2"]) {
-      const world = generateWorld({ seed, size: "standard" });
-      expect(summary(world), `seed ${seed}`).toBe("");
-    }
-  }, 120_000);
-
   const edges: Partial<WorldSettingsInput>[] = [
     { landFraction: 0.28 },
     { landFraction: 0.45 },
@@ -41,49 +27,34 @@ describe("checkGeographyInvariants", () => {
     }
   }, 120_000);
 
-  function withRiver(): World {
-    for (let i = 0; i < 30; i++) {
-      const world = generateWorld({ seed: `inv-${i}`, size: "tiny" });
-      if (world.geography.hydrology.rivers.some((r) => r.cells.length >= 3)) return world;
+  it("names what is wrong", () => {
+    const corruptions: [code: string, corrupt: (g: World["geography"]) => void][] = [
+      [
+        "river-broken",
+        (g) => {
+          const river = g.hydrology.rivers.find((r) => r.cells.length >= 3)!;
+          river.cells[1] = river.cells[0]!;
+        },
+      ],
+      ["land-fraction", (g) => g.elevation.fill(-10)],
+      ["nan", (g) => (g.temperature[3] = Number.NaN)],
+      ["biome-mismatch", (g) => (g.biome[g.isLand.indexOf(1)] = 0)],
+      ["temperature-range", (g) => (g.temperature[g.isLand.indexOf(1)] = 80)],
+      [
+        "drainage-cycle",
+        (g) => {
+          const { downhill } = g.hydrology;
+          const c = g.isLand.findIndex((land, i) => land === 1 && downhill[i]! >= 0);
+          downhill[downhill[c]!] = c;
+        },
+      ],
+    ];
+    const sound = generateWorld({ seed: "inv-0", size: "tiny" });
+    expect(summary(sound)).toBe("");
+    for (const [code, corrupt] of corruptions) {
+      const world = structuredClone(sound);
+      corrupt(world.geography);
+      expect(checkGeographyInvariants(world).map((v) => v.code)).toContain(code);
     }
-    throw new Error("no tiny seed has a river of three cells");
-  }
-
-  it("reports a violation when a river is broken", () => {
-    const world = withRiver();
-    const river = world.geography.hydrology.rivers.find((r) => r.cells.length >= 3)!;
-    river.cells[1] = river.cells[0]!;
-    expect(checkGeographyInvariants(world).map((v) => v.code)).toContain("river-broken");
-  });
-
-  it("reports a violation when the land fraction is off", () => {
-    const world = generateWorld({ seed: "inv-0", size: "tiny" });
-    world.geography.elevation.fill(-10);
-    expect(checkGeographyInvariants(world).map((v) => v.code)).toContain("land-fraction");
-  });
-
-  it("reports a non-finite value", () => {
-    const world = generateWorld({ seed: "inv-0", size: "tiny" });
-    world.geography.temperature[3] = Number.NaN;
-    expect(checkGeographyInvariants(world).map((v) => v.code)).toContain("nan");
-  });
-
-  it("reports a wrong biome and an out-of-range temperature", () => {
-    const world = generateWorld({ seed: "inv-0", size: "tiny" });
-    const land = world.geography.isLand.indexOf(1);
-    world.geography.biome[land] = 0;
-    world.geography.temperature[land] = 80;
-    const codes = checkGeographyInvariants(world).map((v) => v.code);
-    expect(codes).toContain("biome-mismatch");
-    expect(codes).toContain("temperature-range");
-  });
-
-  it("reports a drainage cycle", () => {
-    const world = generateWorld({ seed: "inv-0", size: "tiny" });
-    const { downhill } = world.geography.hydrology;
-    const c = world.geography.isLand.indexOf(1);
-    const d = downhill[c]!;
-    if (d >= 0) downhill[d] = c;
-    expect(checkGeographyInvariants(world).map((v) => v.code)).toContain("drainage-cycle");
   });
 });

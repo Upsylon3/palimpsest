@@ -1,0 +1,61 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import type { TestHook } from "../src/test-hook.js";
+
+// What the browser tests share. Importing the hook's type also declares `window.__palimpsest`, so
+// a call to a method the app no longer has does not compile.
+
+/** The methods of the app's test hook that take no argument. */
+type Reading = {
+  [K in keyof TestHook]: TestHook[K] extends () => unknown ? K : never;
+}[keyof TestHook];
+
+/** Calls a method of the test hook that takes no argument. */
+export const hook = <K extends Reading>(page: Page, name: K): Promise<ReturnType<TestHook[K]>> =>
+  page.evaluate(
+    (n) => (window.__palimpsest as unknown as Record<string, () => unknown>)[n]!(),
+    name as string,
+  ) as Promise<ReturnType<TestHook[K]>>;
+
+export const map = (page: Page): Locator => page.getByLabel(/^Map of the world/);
+export const details = (page: Page): Locator => page.getByRole("group", { name: "Cell details" });
+
+/** Two animation frames: React has committed whatever the last event asked for. */
+export const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+
+/** The hover panel's text with the pointer at a fraction of the map, or null off the cells. */
+export async function hoverText(page: Page, fx: number, fy: number): Promise<string | null> {
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await nextFrames(page);
+  if (!(await details(page).isVisible())) return null;
+  return (await details(page).innerText()).replace(/\s+/g, " ");
+}
+
+/** The dark pixels on the label canvas, which holds nothing but names in ink and paper halos. */
+export const labelInk = (page: Page): Promise<number> =>
+  page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200 && data[i]! < 110) ink++;
+    return ink;
+  });
+
+/**
+ * Makes the world of `seed` from the start screen, opened with `query`, and waits for its map and
+ * for the test hook. Without a query the world is a standard one.
+ */
+export async function generate(page: Page, seed: string, query = ""): Promise<void> {
+  await page.goto(query);
+  await page.getByLabel("Seed").fill(seed);
+  await page.getByRole("button", { name: "New world" }).click();
+  // A standard world takes a few seconds, and many more on a loaded machine.
+  await expect(map(page)).toBeVisible({ timeout: 60_000 });
+  await page.waitForFunction(() => window.__palimpsest !== undefined);
+}
+
+export const generateTiny = (page: Page, seed: string, query = ""): Promise<void> =>
+  generate(page, seed, `?size=tiny${query}`);

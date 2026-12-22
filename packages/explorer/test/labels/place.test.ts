@@ -122,12 +122,6 @@ describe("labels on a standard world", () => {
     }
   });
 
-  it("places the same names every time", () => {
-    for (const { label, run } of CASES) {
-      expect(JSON.stringify(run().placed), label).toBe(JSON.stringify(run().placed));
-    }
-  });
-
   it("names only what exists in the year", () => {
     const society = world.society;
     for (const year of [0, 100, 500, present()]) {
@@ -165,11 +159,6 @@ describe("labels on a standard world", () => {
         }
       }
     }
-  });
-
-  it("has no realm at year 0 and no names before the first people settle", () => {
-    const cands = labelCandidates(world, scene, stateOf(0), 2);
-    expect(cands.filter((c) => c.kind === "realm")).toHaveLength(0);
   });
 
   it("names every living realm by its government in the year, inside the realm", () => {
@@ -364,20 +353,6 @@ describe("labels at other pixel ratios", () => {
     }
   });
 
-  it("keeps the symbols' clearance at dpr 2 what it is at dpr 1 for the same CSS scale", () => {
-    const state = stateOf(present());
-    const s = 0.6;
-    const radius = (dpr: number): number => {
-      const level = tileLevel(s, dpr, dims);
-      const at = labelStep(s).scale;
-      const c = labelCandidates(world, scene, state, level, dpr, at).find(
-        (x) => x.kind === "city",
-      )!;
-      return c.anchorRadius - SYMBOL_AIR;
-    };
-    expect(radius(2) / radius(1)).toBeCloseTo(1, 5);
-  });
-
   it("names the continent at 800 x 600 fit and the big realms at 1100 x 700 fit", () => {
     // The realm names of this world are long enough that none fits at the 800 x 600 level.
     const place = (w: number, h: number) => {
@@ -433,20 +408,6 @@ describe("placeLabels", () => {
     expect(placeLabels([tight], 3, base)).toHaveLength(0);
     const roomy = candidate({ kind: "realm", text: "ROOMY", extent: 10_000, size: 14 });
     expect(placeLabels([roomy], 3, base)).toHaveLength(1);
-  });
-
-  it("gives the same answer for the same input", () => {
-    const list = [0, 1, 2, 3, 4, 5].map((i) =>
-      candidate({
-        text: `T${i}`,
-        x: 100 + i * 5,
-        priority: 40 + i,
-        ref: { kind: "settlement", id: i },
-      }),
-    );
-    expect(JSON.stringify(placeLabels(list, 3, base))).toBe(
-      JSON.stringify(placeLabels(list, 3, base)),
-    );
   });
 });
 

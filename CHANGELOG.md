@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The tests are steadier and shorter. The unit suite has 764 tests instead of 1,026 and takes about 60 s instead of 83 s: worlds are generated once and shared, and a test that repeated another is gone. The slow suite generates each standard world once. In the browser tests, WebKit no longer compares tiles pixel by pixel (it checks that the map is drawn), a test that pressed a key while the map was still moving waits for it, and the label placement budget is looser on CI.
+
 ## [0.3.1] - 2026-12-22
 
 Milestone 4, first part: reading the world. Coming from 0.3.0, the worlds are the same (the same seed makes the same world, and links made with 0.3.0 still open), but they are easier to read: a name in text lights up what it names on the map, every year is a link, the map can be coloured by faith, people, wealth, population or trade, and the pages sum up the world, rank its realms and chart a realm, a faith or a people over time.

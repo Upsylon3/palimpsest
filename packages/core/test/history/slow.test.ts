@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { checkHistoryInvariants } from "../../src/history/invariants";
 import { historyStats, type HistoryStats } from "../../src/history/stats";
 import { landmassQualifies, namedLakeIds, namedRiverIds } from "../../src/history/features";
 import { describeEvent, describePlain } from "../../src/text/describe";
-import { displayName, glossLine } from "../../src/text/entity";
+import { glossLine } from "../../src/text/entity";
 import { lexiconDistance } from "../../src/language/sound-change";
 import { NAME_UNIQUENESS, foldName, maxSyllablesOf } from "../../src/language/names";
 import type { NameKind } from "../../src/language/names";
@@ -10,308 +11,216 @@ import { INNOVATION, eraYear } from "../../src/history/innovations";
 import { LANDMARK_KINDS } from "../../src/history/landmarks";
 import { SUCCESSION_LAWS } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
+import type { World } from "../../src/world/types";
 import { nameStats } from "./name-stats";
 import { TONE } from "../text/tone";
 
-// Opt in with HISTORY_SLOW=1: each seed generates a standard world with 1500 years of history.
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
-  "history targets on standard %s (1500 years)",
-  (seed) => {
-    let stats: HistoryStats;
-    beforeAll(() => {
-      stats = historyStats(generateWorld({ seed, size: "standard", historyYears: 1500 }));
-      console.log(
-        `${seed}: ${stats.settlements} settlements, largest ${Math.round(stats.largestSettlement)}, settled ${stats.settledProvinces}/${stats.cradleProvinces}`,
+// The targets of docs/CALIBRATION.md, on standard worlds with their default 1 500 years of
+// history. Opt in with HISTORY_SLOW=1.
+const slow = process.env.HISTORY_SLOW === "1";
+
+/** The eight standard seeds of CALIBRATION.md. */
+const SEEDS = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
+
+const worlds = new Map<string, World>();
+/** The standard world of a seed, built once for every check below. */
+function worldOf(seed: string): World {
+  let world = worlds.get(seed);
+  if (world === undefined) worlds.set(seed, (world = generateWorld({ seed, size: "standard" })));
+  return world;
+}
+
+describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s", (seed) => {
+  let world: World;
+  let stats: HistoryStats;
+  beforeAll(() => {
+    world = worldOf(seed);
+    stats = historyStats(world);
+    console.log(
+      `${seed}: ${stats.settlements} settlements, largest ${Math.round(stats.largestSettlement)}, settled ${stats.settledProvinces}/${stats.cradleProvinces}; ` +
+        `${stats.realmsEver} realms ever, ${stats.realmsAlive} alive, median lifespan ${stats.medianRealmLifespan}; ` +
+        `${stats.peoplesAlive} peoples alive, ${stats.peoplesTotal} in all; ` +
+        `${stats.wars} wars (${stats.warsPerRealmCentury.toFixed(2)} per realm per century), ${stats.battles} battles, median length ${stats.medianWarLength}, ${Math.round(100 * stats.warsWithBattle)} % fought`,
+    );
+  }, 300_000);
+
+  it("has 700 to 2,500 settlements at the present, the largest of 30,000 to 400,000 people", () => {
+    expect(stats.settlements).toBeGreaterThanOrEqual(700);
+    expect(stats.settlements).toBeLessThanOrEqual(2500);
+    expect(stats.largestSettlement).toBeGreaterThanOrEqual(30_000);
+    expect(stats.largestSettlement).toBeLessThanOrEqual(400_000);
+  });
+  // 80 % before epidemics; they set the frontier back, and on palimpsest's large continents
+  // colonists still go out in the last years (R109).
+  it("has at least 75 % of the continents' provinces settled", () => {
+    expect(stats.settledProvinces / stats.cradleProvinces).toBeGreaterThanOrEqual(0.75);
+  });
+
+  // 250, not 150, since unions of crowns (R103): see CALIBRATION.md.
+  it("has realms by year 300, 10 to 250 ever and at least 3 alive at the present", () => {
+    const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
+    expect(first).toBeLessThanOrEqual(300);
+    expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
+    expect(stats.realmsEver).toBeLessThanOrEqual(250);
+    expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
+  });
+  it("has a median realm lifespan of 80 to 500 years", () => {
+    expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(80);
+    expect(stats.medianRealmLifespan).toBeLessThanOrEqual(500);
+  });
+
+  // SPLIT_KM is calibrated in CALIBRATION.md.
+  it("splits peoples, each daughter language 0.1 to 0.5 from its parent's", () => {
+    const { peoples, languages, history } = world.society;
+    const founded = history.events.filter((e) => e.type === "people-founded");
+    expect(peoples.length).toBeGreaterThan(founded.length);
+    for (const p of peoples.filter((q) => q.parent >= 0)) {
+      const d = lexiconDistance(
+        languages[peoples[p.parent]!.languageId]!,
+        languages[p.languageId]!,
       );
-    }, 300_000);
+      expect(d).toBeGreaterThanOrEqual(0.1);
+      expect(d).toBeLessThanOrEqual(0.5);
+    }
+  });
 
-    it("has 700 to 2,500 settlements at the present", () => {
-      expect(stats.settlements).toBeGreaterThanOrEqual(700);
-      expect(stats.settlements).toBeLessThanOrEqual(2500);
-    });
-    it("has a largest city of 30,000 to 400,000 people", () => {
-      expect(stats.largestSettlement).toBeGreaterThanOrEqual(30_000);
-      expect(stats.largestSettlement).toBeLessThanOrEqual(400_000);
-    });
-    // 80 % before epidemics; they set the frontier back, and on palimpsest's large continents
-    // colonists still go out in the last years (R109).
-    it("has at least 75 % of the continents' provinces settled", () => {
-      expect(stats.settledProvinces / stats.cradleProvinces).toBeGreaterThanOrEqual(0.75);
-    });
-  },
-);
+  it("has 0.3 to 4 wars per realm per century, of a median 1 to 8 years, at least 90 % with a battle", () => {
+    expect(stats.warsPerRealmCentury).toBeGreaterThanOrEqual(0.3);
+    expect(stats.warsPerRealmCentury).toBeLessThanOrEqual(4);
+    expect(stats.medianWarLength).toBeGreaterThanOrEqual(1);
+    expect(stats.medianWarLength).toBeLessThanOrEqual(8);
+    expect(stats.warsWithBattle).toBeGreaterThanOrEqual(0.9);
+  });
 
-// Realms: formation, growth and revolt (the constants are calibrated in CALIBRATION.md).
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
-  "realms on standard %s (1500 years)",
-  (seed) => {
-    let world: ReturnType<typeof generateWorld>;
-    let stats: HistoryStats;
-    beforeAll(() => {
-      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
-      stats = historyStats(world);
-      console.log(
-        `${seed}: ${stats.realmsEver} realms ever, ${stats.realmsAlive} alive, median lifespan ${stats.medianRealmLifespan}`,
-      );
-    }, 300_000);
+  it("has 10 to 80 open trade routes at the present", () => {
+    const open = world.society.history.routes.filter((r) => r.closed < 0).length;
+    expect(open).toBeGreaterThanOrEqual(10);
+    expect(open).toBeLessThanOrEqual(80);
+  });
 
-    it("has realms by year 300", () => {
-      const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
-      expect(first).toBeLessThanOrEqual(300);
-    });
-    // 250, not 150, since unions of crowns (R103): see CALIBRATION.md.
-    it("has 10 to 250 realms ever", () => {
-      expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
-      expect(stats.realmsEver).toBeLessThanOrEqual(250);
-    });
-    it("has at least 3 realms alive at the present", () => {
-      expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
-    });
-    it("has a median realm lifespan of 80 to 500 years", () => {
-      expect(stats.medianRealmLifespan).toBeGreaterThanOrEqual(80);
-      expect(stats.medianRealmLifespan).toBeLessThanOrEqual(500);
-    });
-    it("keeps every alive realm's capital a living settlement inside a province it owns", () => {
-      const { snapshots, settlements } = world.society.history;
-      for (const s of snapshots) {
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] !== 1) continue;
-          const cap = s.realmCapital[r]!;
-          expect(s.settlementAlive[cap]).toBe(1);
-          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
-        }
-        for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
+  // R68: measured on each people's own names.
+  it('spreads settlement names: a head concept in 30 % or less of a people\'s, "new" in 8 % or less', () => {
+    const names = nameStats(world);
+    const big = names.peoples.filter((p) => p.settlements >= 20);
+    expect(big.length).toBeGreaterThan(0);
+    for (const p of big) {
+      expect(p.topHeadShare, `people ${p.people}: ${p.topHead}`).toBeLessThanOrEqual(0.3);
+    }
+    expect(names.newCount / names.names).toBeLessThanOrEqual(0.08);
+  });
+});
+
+// Names for the land, on the standard seed the docs quote.
+describe.skipIf(!slow)("names of the land on standard palimpsest", () => {
+  let world: World;
+  beforeAll(() => {
+    world = worldOf("palimpsest");
+    const f = world.society.features;
+    const lines: string[] = [];
+    for (const [kind, ids] of [
+      ["landmass", f.landmass],
+      ["sea", f.waterBody],
+      ["lake", f.lake],
+      ["river", f.river],
+    ] as const) {
+      for (const id of [...ids].filter((n) => n >= 0).slice(0, 3)) {
+        lines.push(`${kind}: ${world.society.names[id]!.text}, ${glossLine(world, id, 1500)}`);
       }
-    });
-  },
-);
+    }
+    console.log(lines.join(", "));
+  }, 300_000);
 
-// Splits are an ordinary part of a standard world (SPLIT_KM is calibrated in CALIBRATION.md).
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
-  "people splits on standard %s (1500 years)",
-  (seed) => {
-    let world: ReturnType<typeof generateWorld>;
-    beforeAll(() => {
-      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
-      const stats = historyStats(world);
-      console.log(`${seed}: ${stats.peoplesAlive} peoples alive, ${stats.peoplesTotal} in all`);
-    }, 300_000);
+  /** The provinces a people ever settled, by the log. */
+  const settled = (): Set<number> => {
+    const out = new Set<number>();
+    for (const e of world.society.history.events) {
+      if (e.type === "people-founded" || e.type === "province-settled") out.add(e.province);
+    }
+    return out;
+  };
 
-    it("has more peoples than it was founded with", () => {
-      const founded = world.society.history.events.filter((e) => e.type === "people-founded");
-      expect(world.society.peoples.length).toBeGreaterThan(founded.length);
-    });
-    it("derives every daughter language 0.1 to 0.5 from its parent's", () => {
-      const { peoples, languages } = world.society;
-      for (const p of peoples.filter((q) => q.parent >= 0)) {
-        const d = lexiconDistance(
-          languages[peoples[p.parent]!.languageId]!,
-          languages[p.languageId]!,
-        );
-        expect(d).toBeGreaterThanOrEqual(0.1);
-        expect(d).toBeLessThanOrEqual(0.5);
+  it("names every continent and island of 1 000 km² or more that was settled", () => {
+    const reached = new Set([...settled()].map((p) => world.provinces.provinces[p]!.landmass));
+    for (const id of reached) {
+      if (landmassQualifies(world.geography.landmasses[id]!)) {
+        expect(world.society.features.landmass[id]).toBeGreaterThanOrEqual(0);
       }
-    });
-  },
-);
+    }
+  });
 
-// Wars: how many, how long and whether they are fought (the constants are calibrated in CALIBRATION.md).
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
-  "wars on standard %s (1500 years)",
-  (seed) => {
-    let world: ReturnType<typeof generateWorld>;
-    let stats: HistoryStats;
-    beforeAll(() => {
-      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
-      stats = historyStats(world);
-      console.log(
-        `${seed}: ${stats.wars} wars (${stats.warsPerRealmCentury.toFixed(2)} per realm per century), ${stats.battles} battles, median length ${stats.medianWarLength}, ${Math.round(100 * stats.warsWithBattle)} % fought`,
-      );
-    }, 300_000);
-
-    it("has 0.3 to 4 wars per realm per century", () => {
-      expect(stats.warsPerRealmCentury).toBeGreaterThanOrEqual(0.3);
-      expect(stats.warsPerRealmCentury).toBeLessThanOrEqual(4);
-    });
-    it("has a median war length of 1 to 8 years", () => {
-      expect(stats.medianWarLength).toBeGreaterThanOrEqual(1);
-      expect(stats.medianWarLength).toBeLessThanOrEqual(8);
-    });
-    it("fights at least one battle in at least 90 % of the wars", () => {
-      expect(stats.warsWithBattle).toBeGreaterThanOrEqual(0.9);
-    });
-    it("keeps ownership and capitals consistent at every snapshot", () => {
-      const { snapshots, settlements } = world.society.history;
-      for (const s of snapshots) {
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] !== 1) continue;
-          const cap = s.realmCapital[r]!;
-          expect(s.settlementAlive[cap]).toBe(1);
-          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
-        }
-        for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
+  it("names every qualifying river and lake beside a settled province", () => {
+    const g = world.geography;
+    const provinces = settled();
+    const f = world.society.features;
+    for (const id of namedRiverIds(world)) {
+      if (
+        [...g.hydrology.rivers[id]!.cells].some((c) =>
+          provinces.has(world.provinces.provinceOf[c]!),
+        )
+      ) {
+        expect(f.river[id], `river ${id}`).toBeGreaterThanOrEqual(0);
       }
-    });
-  },
-);
-
-// Names for the land and sentences for the events, on the standard seed the docs quote.
-describe.skipIf(process.env.HISTORY_SLOW !== "1")(
-  "names and sentences on standard palimpsest (1500 years)",
-  () => {
-    let world: ReturnType<typeof generateWorld>;
-    beforeAll(() => {
-      world = generateWorld({ seed: "palimpsest", size: "standard", historyYears: 1500 });
-      const f = world.society.features;
-      const lines: string[] = [];
-      for (const [kind, ids] of [
-        ["landmass", f.landmass],
-        ["sea", f.waterBody],
-        ["lake", f.lake],
-        ["river", f.river],
-      ] as const) {
-        for (const id of [...ids].filter((n) => n >= 0).slice(0, 3)) {
-          lines.push(`${kind}: ${world.society.names[id]!.text}, ${glossLine(world, id, 1500)}`);
+    }
+    const mesh = g.mesh;
+    for (const id of namedLakeIds(world)) {
+      let beside = false;
+      for (const c of g.hydrology.lakes[id]!.cells) {
+        for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+          if (provinces.has(world.provinces.provinceOf[mesh.neighborList[k]!]!)) beside = true;
         }
       }
-      console.log(lines.join(", "));
-    }, 300_000);
-
-    /** The provinces a people ever settled, by the log. */
-    const settled = (): Set<number> => {
-      const out = new Set<number>();
-      for (const e of world.society.history.events) {
-        if (e.type === "people-founded" || e.type === "province-settled") out.add(e.province);
-      }
-      return out;
-    };
-
-    it("names every continent and island of 1 000 km² or more that was settled", () => {
-      const reached = new Set([...settled()].map((p) => world.provinces.provinces[p]!.landmass));
-      for (const id of reached) {
-        if (landmassQualifies(world.geography.landmasses[id]!)) {
-          expect(world.society.features.landmass[id]).toBeGreaterThanOrEqual(0);
-        }
-      }
-    });
-
-    it("names every qualifying river and lake beside a settled province", () => {
-      const g = world.geography;
-      const provinces = settled();
-      const f = world.society.features;
-      for (const id of namedRiverIds(world)) {
-        if (
-          [...g.hydrology.rivers[id]!.cells].some((c) =>
-            provinces.has(world.provinces.provinceOf[c]!),
-          )
-        ) {
-          expect(f.river[id], `river ${id}`).toBeGreaterThanOrEqual(0);
-        }
-      }
-      const mesh = g.mesh;
-      for (const id of namedLakeIds(world)) {
-        let beside = false;
-        for (const c of g.hydrology.lakes[id]!.cells) {
-          for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-            if (provinces.has(world.provinces.provinceOf[mesh.neighborList[k]!]!)) beside = true;
-          }
-        }
-        if (beside) expect(f.lake[id], `lake ${id}`).toBeGreaterThanOrEqual(0);
-      }
-    });
-
-    it("describes every event of the log with links to its own entities only", () => {
-      const names = new Set<string>();
-      for (const e of world.society.history.events) {
-        const text = describePlain(world, e);
-        expect(text).toMatch(/^[A-Z].*\.$/);
-        expect(text).not.toContain("(also named");
-        names.add(displayName(world, { kind: "world", id: 0 }, e.year));
-      }
-      expect(names.size).toBe(1);
-    });
-  },
-);
+      if (beside) expect(f.lake[id], `lake ${id}`).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
 
 // The chronicles read plainly: no realm named twice, no long war sentence, few city lines.
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a", "det-0"])(
-  "sentences on standard %s (1500 years)",
-  (seed) => {
-    let world: ReturnType<typeof generateWorld>;
-    beforeAll(() => {
-      world = generateWorld({ seed, size: "standard", historyYears: 1500 });
-    }, 300_000);
+describe.skipIf(!slow).each(SEEDS)("standard %s", (seed) => {
+  let world: World;
+  beforeAll(() => {
+    world = worldOf(seed);
+  }, 300_000);
 
-    it("names no realm twice in one sentence", () => {
-      for (const e of world.society.history.events) {
-        const seen = new Set<number>();
-        for (const part of describeEvent(world, e)) {
-          if (typeof part === "string" || !("ref" in part) || part.ref.kind !== "realm") continue;
-          expect(seen.has(part.ref.id), describePlain(world, e)).toBe(false);
-          seen.add(part.ref.id);
-        }
+  it("keeps every rule of its history", () => {
+    expect(checkHistoryInvariants(world).map((v) => `${v.code}: ${v.message}`)).toEqual([]);
+  });
+
+  it("tells every event in a plain sentence that names no realm twice, and wars in at most 220 characters", () => {
+    const wars = ["war-declared", "peace", "battle", "province-conquered"];
+    for (const e of world.society.history.events) {
+      const text = describePlain(world, e);
+      expect(text).toMatch(/^\p{Lu}.*\.$/u);
+      expect(text).not.toContain("(also named");
+      expect(text).not.toMatch(TONE);
+      if (wars.includes(e.type)) expect(text.length, text).toBeLessThanOrEqual(220);
+      const seen = new Set<number>();
+      for (const part of describeEvent(world, e)) {
+        if (typeof part === "string" || !("ref" in part) || part.ref.kind !== "realm") continue;
+        expect(seen.has(part.ref.id), text).toBe(false);
+        seen.add(part.ref.id);
       }
-    });
+    }
+  });
 
-    it("uses no word of the tone blocklist", () => {
-      for (const e of world.society.history.events) {
-        const text = describePlain(world, e);
-        expect(text, text).not.toMatch(TONE);
-      }
-    });
+  it("marks few cities and few conquests as notable", () => {
+    const notable = world.society.history.events.filter((e) => e.notable);
+    const cities = notable.filter((e) => e.type === "settlement-grew");
+    expect(cities.length).toBeLessThanOrEqual(notable.length * 0.25);
+    // One peace passes on its provinces in one year: at most two of them are notable.
+    const byPeace = new Map<string, number>();
+    for (const e of notable) {
+      if (e.type !== "province-conquered") continue;
+      const key = `${e.year}:${e.wars[0]}`;
+      byPeace.set(key, (byPeace.get(key) ?? 0) + 1);
+    }
+    for (const n of byPeace.values()) expect(n).toBeLessThanOrEqual(2);
+  });
+});
 
-    it("tells wars in at most 220 characters", () => {
-      const types = ["war-declared", "peace", "battle", "province-conquered"];
-      for (const e of world.society.history.events) {
-        if (!types.includes(e.type)) continue;
-        expect(describePlain(world, e).length, describePlain(world, e)).toBeLessThanOrEqual(220);
-      }
-    });
-
-    it("marks few cities and few conquests as notable", () => {
-      const h = world.society.history;
-      const notable = h.events.filter((e) => e.notable);
-      const cities = notable.filter((e) => e.type === "settlement-grew");
-      expect(cities.length).toBeLessThanOrEqual(notable.length * 0.25);
-      // One peace passes on its provinces in one year: at most two of them are notable.
-      const byPeace = new Map<string, number>();
-      for (const e of notable) {
-        if (e.type !== "province-conquered") continue;
-        const key = `${e.year}:${e.wars[0]}`;
-        byPeace.set(key, (byPeace.get(key) ?? 0) + 1);
-      }
-      for (const n of byPeace.values()) expect(n).toBeLessThanOrEqual(2);
-    });
-  },
-);
-
-// Settlement names (R68): the heads and the "new" modifier are spread, measured on each people's own names.
-describe.skipIf(process.env.HISTORY_SLOW !== "1").each(["palimpsest", "a"])(
-  "settlement names on standard %s",
-  (seed) => {
-    let stats: ReturnType<typeof nameStats>;
-    beforeAll(() => {
-      stats = nameStats(generateWorld({ seed, size: "standard" }));
-    }, 300_000);
-
-    it("keeps any head concept at 30 % or less of a people's names, for peoples with 20 settlements", () => {
-      const big = stats.peoples.filter((p) => p.settlements >= 20);
-      expect(big.length).toBeGreaterThan(0);
-      for (const p of big) {
-        expect(p.topHeadShare, `people ${p.people}: ${p.topHead}`).toBeLessThanOrEqual(0.3);
-      }
-    });
-    it('uses "new" as the modifier of at most 8 % of the names', () => {
-      expect(stats.newCount / stats.names).toBeLessThanOrEqual(0.08);
-    });
-  },
-);
-
-// Name lengths (B0, R98) and religions (C1): the eight standard seeds of CALIBRATION.md, default history.
-describe.skipIf(process.env.HISTORY_SLOW !== "1")(
+// Name lengths (B0, R98), religions (C1) and the rest of the deeper history.
+describe.skipIf(!slow)(
   "names, religions, epidemics, innovations, landmarks, reigns, laws and arms on eight standard seeds",
   () => {
-    const seeds = ["palimpsest", "a", "b", "x1", "perf-1", "seed-1", "det-0", "hello"];
     const byKind = new Map<NameKind, number[]>();
     let places = 0;
     let shared = 0;
@@ -343,8 +252,8 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
     const folkPairs = new Map<string, number>();
     let folk = 0;
     beforeAll(() => {
-      for (const seed of seeds) {
-        const world = generateWorld({ seed, size: "standard" });
+      for (const seed of SEEDS) {
+        const world = worldOf(seed);
         const stats = historyStats(world);
         living.push(stats.religionsNow);
         prophetic.push(stats.prophetic);

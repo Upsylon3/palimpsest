@@ -2,13 +2,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createDemographySystem, createExpansionSystem } from "../../src/history/demography";
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
-import { SPLIT_KM, createSplitsSystem } from "../../src/history/splits";
+import { createSplitsSystem } from "../../src/history/splits";
 import { stateAt } from "../../src/history/state";
 import type { HistoryEvent } from "../../src/history/types";
 import { NoSoundChangeError, lexiconDistance } from "../../src/language/sound-change";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
-import { worldDigest } from "../../src/world/digest";
 import { registerName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -52,15 +51,6 @@ function run(base: World, years: number, splitKm: number | undefined): SimContex
 
 const splitsOf = (ctx: SimContext): HistoryEvent[] =>
   ctx.society.history.events.filter((e) => e.type === "people-split");
-
-describe("constants", () => {
-  it("has the distances of the brief and runs every 25 years", () => {
-    expect(SPLIT_KM).toEqual({ tiny: 300, standard: 750, deep: 900 });
-    const system = createSplitsSystem();
-    expect(system.name).toBe("splits");
-    expect(system.every).toBe(25);
-  });
-});
 
 describe("splits on tiny worlds with a short distance", () => {
   let runs: SimContext[];
@@ -187,21 +177,6 @@ describe("splits on tiny worlds with a short distance", () => {
     expect(seen).toBeGreaterThan(0);
   });
 
-  it("leaves the final state equal to the replayed log", () => {
-    for (const ctx of runs) {
-      const last = stateAt(ctx.society.history, YEARS);
-      expect(Array.from(last.provincePeople)).toEqual(Array.from(ctx.state.provincePeople));
-      expect(Array.from(last.peopleAlive)).toEqual(ctx.state.peopleAlive);
-      for (const p of ctx.society.peoples) {
-        expect(p.ended >= 0).toBe(ctx.state.peopleAlive[p.id] === 0);
-      }
-      // Every province a living people holds belongs to a living people.
-      for (const owner of ctx.state.provincePeople) {
-        if (owner >= 0) expect(ctx.state.peopleAlive[owner]).toBe(1);
-      }
-    }
-  });
-
   it("draws only from its own stream: earlier events are those of a run without splits", () => {
     const withSplits = runs[0]!;
     const first = splitsOf(withSplits)[0];
@@ -211,21 +186,6 @@ describe("splits on tiny worlds with a short distance", () => {
     expect(withSplits.society.history.events.slice(0, upTo)).toEqual(
       without.society.history.events.slice(0, upTo),
     );
-  }, 60_000);
-
-  it("is deterministic", () => {
-    const again = run(bases[1]!, YEARS, LOW_KM);
-    expect(again.society.history.events).toEqual(runs[1]!.society.history.events);
-    expect(again.society.peoples).toEqual(runs[1]!.society.peoples);
-    expect(again.society.languages).toEqual(runs[1]!.society.languages);
-  }, 60_000);
-});
-
-describe("a generated world", () => {
-  it("is deterministic with the default distance", () => {
-    const a = generateWorld({ seed: "history-5", size: "tiny", historyYears: 600 });
-    const b = generateWorld({ seed: "history-5", size: "tiny", historyYears: 600 });
-    expect(worldDigest(a)).toBe(worldDigest(b));
   }, 60_000);
 });
 

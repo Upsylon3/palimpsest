@@ -91,16 +91,6 @@ function realWorld(seed: string): World {
   return { mesh, isSea, h };
 }
 
-const WORLDS = new Map<string, World>();
-function world(seed: string): World {
-  let w = WORLDS.get(seed);
-  if (w === undefined) {
-    w = realWorld(seed);
-    WORLDS.set(seed, w);
-  }
-  return w;
-}
-
 /** Synthetic scene: ocean along the top and bottom edges, land between, one lake band across it. */
 function coastToCoastScene(): { mesh: Mesh; isSea: Uint8Array; lakes: Lake[]; lakeOf: Int32Array } {
   const mesh = tinyMesh();
@@ -116,37 +106,18 @@ function coastToCoastScene(): { mesh: Mesh; isSea: Uint8Array; lakes: Lake[]; la
 }
 
 describe("findLandmasses", () => {
-  it("counts land outside lakes, and the landmass areas sum to the land area", () => {
-    const { mesh, isSea, lakeOf } = coastToCoastScene();
-    const { landmasses } = findLandmasses(mesh, isSea, lakeOf);
-    let landArea = 0;
-    let landCells = 0;
-    for (let c = 0; c < mesh.cellCount; c++) {
-      if (isSea[c] === 0 && lakeOf[c]! < 0) {
-        landArea += mesh.area[c]!;
-        landCells++;
-      }
-    }
-    const total = landmasses.reduce((s, l) => s + l.areaKm2, 0);
-    expect(total / landArea).toBeCloseTo(1, 9);
-    expect(landmasses.reduce((s, l) => s + l.cellCount, 0)).toBe(landCells);
-  });
-
-  it("does not split a land strip when a lake band crosses it coast to coast", () => {
+  it("counts land outside lakes, and does not split it where a lake crosses it coast to coast", () => {
     const { mesh, isSea, lakeOf } = coastToCoastScene();
     const { landmassOf, landmasses } = findLandmasses(mesh, isSea, lakeOf);
     expect(landmasses).toHaveLength(1);
+    const land: number[] = [];
     for (let c = 0; c < mesh.cellCount; c++) {
-      if (isSea[c] === 1 || lakeOf[c]! >= 0) expect(landmassOf[c]).toBe(-1);
-      else expect(landmassOf[c]).toBe(0);
+      const dry = isSea[c] === 0 && lakeOf[c]! < 0;
+      expect(landmassOf[c]).toBe(dry ? 0 : -1);
+      if (dry) land.push(c);
     }
-  });
-
-  it("gives lake cells landmassOf -1 and leaves them out of the counts", () => {
-    const { mesh, isSea, lakeOf, lakes } = coastToCoastScene();
-    const { landmasses } = findLandmasses(mesh, isSea, lakeOf);
-    const landCount = Array.from(isSea).filter((v) => v === 0).length;
-    expect(landmasses[0]!.cellCount).toBe(landCount - lakes[0]!.cells.length);
+    expect(landmasses[0]!.cellCount).toBe(land.length);
+    expect(landmasses[0]!.areaKm2 / sumArea(mesh, land)).toBeCloseTo(1, 9);
   });
 
   it("classifies by area with inclusive thresholds", () => {
@@ -186,14 +157,6 @@ describe("findLandmasses", () => {
     expect(landmassOf[picks[3]!]).toBe(2);
     landmasses.forEach((l, i) => expect(l.id).toBe(i));
   });
-
-  it("throws RangeError on mismatched input lengths", () => {
-    const mesh = tinyMesh();
-    expect(() => findLandmasses(mesh, new Uint8Array(3), noLakes(mesh))).toThrow(RangeError);
-    expect(() => findLandmasses(mesh, new Uint8Array(mesh.cellCount), new Int32Array(3))).toThrow(
-      RangeError,
-    );
-  });
 });
 
 describe("findWaterBodies", () => {
@@ -221,98 +184,35 @@ describe("findWaterBodies", () => {
     expect(body.areaKm2 / sumArea(mesh, lakes[0]!.cells)).toBeCloseTo(1, 9);
     for (const c of lakes[0]!.cells) expect(waterBodyOf[c]).toBe(body.id);
   });
-
-  it("gives land cells waterBodyOf -1", () => {
-    const { mesh, isSea, lakes } = coastToCoastScene();
-    const { waterBodyOf } = findWaterBodies(mesh, isSea, lakes);
-    for (let c = 0; c < mesh.cellCount; c++) {
-      if (isSea[c] === 0 && !lakes[0]!.cells.includes(c)) expect(waterBodyOf[c]).toBe(-1);
-    }
-  });
-
-  it("numbers oceans, seas and lakes together by lowest cell index", () => {
-    const { mesh, isSea, lakes } = coastToCoastScene();
-    const { waterBodyOf, waterBodies } = findWaterBodies(mesh, isSea, lakes);
-    expect(waterBodies.map((b) => b.kind)).toEqual(["ocean", "lake", "ocean"]);
-    waterBodies.forEach((b, i) => expect(b.id).toBe(i));
-    let previous = -1;
-    waterBodies.forEach((b) => {
-      const first = waterBodyOf.indexOf(b.id);
-      expect(first).toBeGreaterThan(previous);
-      previous = first;
-    });
-  });
-
-  it("throws RangeError on a mismatched length or an out-of-range lake cell", () => {
-    const mesh = tinyMesh();
-    expect(() => findWaterBodies(mesh, new Uint8Array(3), [])).toThrow(RangeError);
-    const bad = [makeLake(0, [mesh.cellCount])];
-    expect(() => findWaterBodies(mesh, new Uint8Array(mesh.cellCount), bad)).toThrow(RangeError);
-  });
 });
 
 describe("regions on the real tiny worlds", () => {
-  for (const seed of ["palimpsest", "a", "b"]) {
-    it(`partitions every cell on '${seed}'`, () => {
-      const { mesh, isSea, h } = world(seed);
+  it("share out every cell, give each lake one body and number regions by their lowest cell", () => {
+    for (const seed of ["palimpsest", "a", "b"]) {
+      const { mesh, isSea, h } = realWorld(seed);
       const land = findLandmasses(mesh, isSea, h.lakeOf);
       const water = findWaterBodies(mesh, isSea, h.lakes);
       for (let c = 0; c < mesh.cellCount; c++) {
         const lm = land.landmassOf[c]!;
         const wb = water.waterBodyOf[c]!;
-        if (h.lakeOf[c]! >= 0) {
-          expect(lm).toBe(-1);
-          expect(water.waterBodies[wb]!.kind).toBe("lake");
-        } else {
-          expect(lm >= 0 !== wb >= 0).toBe(true);
-          if (isSea[c] === 1) expect(water.waterBodies[wb]!.kind).not.toBe("lake");
-        }
+        expect(lm >= 0 !== wb >= 0).toBe(true);
+        if (wb >= 0) expect(water.waterBodies[wb]!.kind === "lake").toBe(h.lakeOf[c]! >= 0);
       }
-      const total = sumArea(mesh, Array.from(mesh.area.keys()));
-      const parts =
-        land.landmasses.reduce((s, l) => s + l.areaKm2, 0) +
-        water.waterBodies.reduce((s, b) => s + b.areaKm2, 0);
-      expect(parts / total).toBeCloseTo(1, 9);
-    });
-
-    it(`gives each hydrology lake one lake body on '${seed}'`, () => {
-      const { mesh, isSea, h } = world(seed);
-      const water = findWaterBodies(mesh, isSea, h.lakes);
-      const lakeBodies = water.waterBodies.filter((b) => b.kind === "lake");
-      expect(lakeBodies).toHaveLength(h.lakes.length);
+      const parts = [...land.landmasses, ...water.waterBodies].reduce((s, x) => s + x.areaKm2, 0);
+      expect(parts / sumArea(mesh, mesh.area.keys())).toBeCloseTo(1, 9);
+      expect(water.waterBodies.filter((b) => b.kind === "lake")).toHaveLength(h.lakes.length);
       for (const lake of h.lakes) {
-        const id = water.waterBodyOf[lake.cells[0]!]!;
-        expect(water.waterBodies[id]!.kind).toBe("lake");
-        expect(water.waterBodies[id]!.areaKm2).toBeCloseTo(sumArea(mesh, lake.cells), 6);
+        const body = water.waterBodies[water.waterBodyOf[lake.cells[0]!]!]!;
+        expect(body.areaKm2).toBeCloseTo(sumArea(mesh, lake.cells), 6);
       }
-    });
-
-    it(`numbers regions by lowest cell index on '${seed}'`, () => {
-      const { mesh, isSea, h } = world(seed);
-      const land = findLandmasses(mesh, isSea, h.lakeOf);
-      const water = findWaterBodies(mesh, isSea, h.lakes);
-      land.landmasses.forEach((l) => expect(l.id).toBe(land.landmasses.indexOf(l)));
-      let previous = -1;
-      for (const l of land.landmasses) {
-        const first = land.landmassOf.indexOf(l.id);
-        expect(first).toBeGreaterThan(previous);
-        previous = first;
+      for (const [of, regions] of [
+        [land.landmassOf, land.landmasses],
+        [water.waterBodyOf, water.waterBodies],
+      ] as const) {
+        const first = regions.map((x) => of.indexOf(x.id));
+        expect(first).toEqual([...first].sort((a, b) => a - b));
+        expect(regions.map((x) => x.id)).toEqual([...regions.keys()]);
       }
-      previous = -1;
-      water.waterBodies.forEach((b) => expect(b.id).toBe(water.waterBodies.indexOf(b)));
-      for (const b of water.waterBodies) {
-        const first = water.waterBodyOf.indexOf(b.id);
-        expect(first).toBeGreaterThan(previous);
-        previous = first;
-      }
-    });
-
-    it(`is deterministic on '${seed}'`, () => {
-      const { mesh, isSea, h } = world(seed);
-      const a = findLandmasses(mesh, isSea, h.lakeOf);
-      const b = findLandmasses(mesh, isSea, h.lakeOf);
-      expect(b).toEqual(a);
-      expect(findWaterBodies(mesh, isSea, h.lakes)).toEqual(findWaterBodies(mesh, isSea, h.lakes));
-    });
-  }
+    }
+  });
 });

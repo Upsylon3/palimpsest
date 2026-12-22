@@ -45,19 +45,10 @@ function isValidRoot(
 }
 
 describe("phoneme pools", () => {
-  it("has at least 28 consonants and the five vowel system sizes", () => {
-    expect(CONSONANT_POOL.length).toBeGreaterThanOrEqual(28);
-    expect(new Set(CONSONANT_POOL).size).toBe(CONSONANT_POOL.length);
-    expect(VOWEL_SYSTEMS.map((s) => s.length)).toEqual([3, 5, 6, 7, 9]);
-  });
-
-  it("spells every pool phoneme, within the name alphabet and never longer than its symbol", () => {
-    const all = [...CONSONANT_POOL, ...new Set(VOWEL_SYSTEMS.flat())];
-    for (const ph of all) {
-      const alts = SPELLINGS[ph];
-      expect(alts, ph).toBeDefined();
-      expect(alts!.length, ph).toBeGreaterThan(0);
-      for (const a of alts!) {
+  it("spell every phoneme within the name alphabet and never longer than its symbol", () => {
+    for (const ph of [...CONSONANT_POOL, ...new Set(VOWEL_SYSTEMS.flat())]) {
+      expect(SPELLINGS[ph]?.length, ph).toBeGreaterThan(0);
+      for (const a of SPELLINGS[ph]!) {
         expect(a, ph).toMatch(ALPHABET);
         expect(a.length, ph).toBeLessThanOrEqual(ph.length);
       }
@@ -87,18 +78,6 @@ describe("generatePhonology", () => {
     }
   });
 
-  it("is deterministic and survives structuredClone", () => {
-    const a = language(7);
-    const b = language(7);
-    expect(a.p).toEqual(b.p);
-    expect(a.o).toEqual(b.o);
-    expect(structuredClone(a.p)).toEqual(a.p);
-    expect(structuredClone(a.o)).toEqual(a.o);
-    const r1 = Array.from({ length: 20 }, () => makeRoot(a.p, a.rng));
-    const r2 = Array.from({ length: 20 }, () => makeRoot(b.p, b.rng));
-    expect(r1).toEqual(r2);
-  });
-
   it("spells every inventory phoneme, with different phonemes spelled differently", () => {
     for (let i = 0; i < 50; i++) {
       const { p, o } = language(i);
@@ -110,15 +89,18 @@ describe("generatePhonology", () => {
 });
 
 describe("makeRoot and spell", () => {
-  it("builds roots from allowed clusters, spelled in 2-10 letters with no triple", () => {
-    for (let i = 0; i < 10; i++) {
+  it("builds readable roots from allowed clusters, spelled in 2-10 letters with no triple", () => {
+    for (let i = 0; i < 50; i++) {
       const { p, o, rng } = language(i);
       const cons = new Set(p.consonants);
       const onsets = new Set(p.onsets);
       const codas = new Set(p.codas);
-      for (let k = 0; k < 1000; k++) {
+      for (let k = 0; k < 400; k++) {
         const root = makeRoot(p, rng);
         expect(isValidRoot(root, cons, onsets, codas), root.join("+")).toBe(true);
+        // At most three consonants or two vowels in a row.
+        const shape = root.map((ph) => (cons.has(ph) ? "C" : "V")).join("");
+        expect(shape, root.join("+")).toMatch(/^(?!.*CCCC)(?!.*VVV).*C/);
         const w = spell(root, o);
         expect(w).toMatch(ALPHABET);
         expect(w.length).toBeGreaterThanOrEqual(2);
@@ -244,48 +226,6 @@ describe("readable codas and joins", () => {
           expect(["h", "w", "kw", "ny", "y", "zh", "gh", "dh"], `lang-${i}: ${coda}`).not.toContain(
             coda,
           );
-      }
-    }
-  });
-
-  it("keeps every join of coda and onset within three consonants, over 1000 roots each", () => {
-    for (let i = 0; i < 50; i++) {
-      const { p, rng } = language(i);
-      const cons = new Set(p.consonants);
-      for (let k = 0; k < 1000; k++) {
-        const root = makeRoot(p, rng);
-        let run = 0;
-        root.forEach((ph, at) => {
-          run = cons.has(ph) ? run + 1 : 0;
-          const next = root[at + 1];
-          if (next === undefined || !cons.has(next)) {
-            const medial = at !== root.length - 1 && run > 0;
-            if (medial) expect(run, `lang-${i}: ${root.join("+")}`).toBeLessThanOrEqual(3);
-            expect(run, `lang-${i}: ${root.join("+")}`).toBeLessThanOrEqual(3);
-          }
-        });
-      }
-    }
-  });
-});
-
-describe("thin roots", () => {
-  it("gives every root a consonant and at most two vowels in a row, over 1000 roots each", () => {
-    for (let i = 0; i < 50; i++) {
-      const { p, rng } = language(i);
-      const cons = new Set(p.consonants);
-      for (let k = 0; k < 1000; k++) {
-        const root = makeRoot(p, rng);
-        const label = `lang-${i}: ${root.join("+")}`;
-        expect(
-          root.some((ph) => cons.has(ph)),
-          label,
-        ).toBe(true);
-        let run = 0;
-        for (const ph of root) {
-          run = cons.has(ph) ? 0 : run + 1;
-          expect(run, label).toBeLessThanOrEqual(2);
-        }
       }
     }
   });

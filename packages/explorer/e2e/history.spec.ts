@@ -1,68 +1,18 @@
+import type { EntityKind } from "@palimpsest/core";
 import { expect, test, type Page } from "@playwright/test";
+import {
+  details,
+  generate,
+  generateTiny,
+  hook,
+  hoverText,
+  labelInk,
+  map,
+  nextFrames,
+} from "./helpers.js";
 
-// The map screen's test hook (src/test-hook.ts), which the e2e build installs. Typed here with a
-// cast, so this file does not redeclare the global of smoke.spec.ts.
-interface Hook {
-  years: number;
-  year(): number;
-  setYear(year: number): void;
-  tintPixels(): number;
-  routePixels(): number;
-  drawnSettlements(): { name: string; role: string; x: number; y: number }[];
-  yearStateStats(): { hits: number; misses: number; size: number };
-  symbolInkAt(x: number, y: number): number;
-  yearApplications(): number;
-  resetYearApplications(): void;
-  openPage(ref: { kind: string; id: number }): void;
-  openedPage(): { kind: string; id: number } | null;
-  realmNames(): string[];
-  setView(view: string): void;
-}
-const hook = <
-  K extends
-    | "year"
-    | "tintPixels"
-    | "routePixels"
-    | "drawnSettlements"
-    | "yearStateStats"
-    | "yearApplications",
->(
-  page: Page,
-  name: K,
-): Promise<ReturnType<Hook[K]>> =>
-  page.evaluate(
-    (n) =>
-      (window as unknown as { __palimpsest: Record<string, () => unknown> }).__palimpsest[n]!(),
-    name,
-  ) as Promise<ReturnType<Hook[K]>>;
-
-const map = (page: Page) => page.getByLabel(/^Map of the world/);
-const details = (page: Page) => page.getByRole("group", { name: "Cell details" });
 const slider = (page: Page) => page.getByRole("slider", { name: "Year" });
 const yearText = (page: Page) => page.locator(".timeline-year");
-
-const nextFrames = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
-
-async function generateTiny(page: Page, seed: string): Promise<void> {
-  await page.goto("?size=tiny");
-  await page.getByLabel("Seed").fill(seed);
-  await page.getByRole("button", { name: "New world" }).click();
-  await expect(map(page)).toBeVisible();
-  await page.waitForFunction(() => window.__palimpsest !== undefined);
-}
-
-/** The hover panel's text with the pointer at a fraction of the map, or null off the cells. */
-async function hoverText(page: Page, fx: number, fy: number): Promise<string | null> {
-  const box = (await map(page).boundingBox())!;
-  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
-  await nextFrames(page);
-  if (!(await details(page).isVisible())) return null;
-  return (await details(page).innerText()).replace(/\s+/g, " ");
-}
 
 test("year 0 has no realm tint and names the people with No realm; the present has tint", async ({
   page,
@@ -103,11 +53,7 @@ test("route pixels appear at the present on a standard world and not at year 0",
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto("");
-  await page.getByLabel("Seed").fill("palimpsest");
-  await page.getByRole("button", { name: "New world" }).click();
-  await expect(map(page)).toBeVisible();
-  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  await generate(page, "palimpsest");
   // The present has routes open (60 on this world), drawn from the second zoom level.
   expect(await hook(page, "routePixels")).toBeGreaterThan(500);
   await page.evaluate(() => window.__palimpsest!.setYear(0));
@@ -256,11 +202,7 @@ test("the hover panel names the settlement under the pointer, the province, the 
   // The overlay tile drawn with and without the symbols differs under this symbol (borders,
   // coasts and rivers are in both and cancel), and not on open ground far from every symbol.
   const probe = (x: number, y: number): Promise<number> =>
-    page.evaluate(
-      ([px, py]) =>
-        (window as unknown as { __palimpsest: Hook }).__palimpsest.symbolInkAt(px!, py!),
-      [x, y] as const,
-    );
+    page.evaluate(([px, py]) => window.__palimpsest!.symbolInkAt(px, py), [x, y] as const);
   expect(await probe(town!.x, town!.y)).toBeGreaterThan(5);
   const open = [];
   for (let gx = 160; gx < box.width - 300; gx += 40) {
@@ -290,9 +232,7 @@ test("a fast burst of range input events within one frame applies the latest yea
 }) => {
   await generateTiny(page, "e2e-throttle");
   await nextFrames(page);
-  await page.evaluate(() =>
-    (window as unknown as { __palimpsest: Hook }).__palimpsest.resetYearApplications(),
-  );
+  await hook(page, "resetYearApplications");
   // Fifty input events inside one animation frame, from 399 down to 350.
   await page.evaluate(
     () =>
@@ -319,16 +259,9 @@ test("the corner of the info panel is clear of names from the start: the first h
   page,
 }) => {
   await generateTiny(page, "e2e-corner");
-  const ink = (): Promise<number> =>
-    page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement) => {
-      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-      let n = 0;
-      for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200 && data[i]! < 110) n++;
-      return n;
-    });
-  await expect.poll(ink).toBeGreaterThan(500);
+  await expect.poll(() => labelInk(page)).toBeGreaterThan(500);
   await nextFrames(page);
-  const before = await ink();
+  const before = await labelInk(page);
   // None of it is in the corner the panel will take.
   const panel = (await page.locator(".hover-sizer").boundingBox())!;
   const inCorner = await page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement, r) => {
@@ -344,25 +277,18 @@ test("the corner of the info panel is clear of names from the start: the first h
   // The hover shows the panel at its tallest, and the names stay as they were.
   expect(await hoverText(page, 0.5, 0.5)).not.toBeNull();
   await nextFrames(page);
-  expect(await ink()).toBe(before);
+  expect(await labelInk(page)).toBe(before);
   const shown = (await details(page).boundingBox())!;
   expect(shown.x).toBeCloseTo(panel.x, 0);
   expect(shown.width).toBeCloseTo(panel.width, 0);
   expect(shown.height).toBeLessThanOrEqual(panel.height + 0.5);
 });
 
-const openWorldPage = (page: Page): Promise<void> =>
-  page.evaluate(() =>
-    (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({ kind: "world", id: 0 }),
-  );
-const openEventPage = (page: Page, id: number): Promise<void> =>
-  page.evaluate(
-    (n) =>
-      (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({ kind: "event", id: n }),
-    id,
-  );
-const opened = (page: Page): Promise<{ kind: string; id: number } | null> =>
-  page.evaluate(() => (window as unknown as { __palimpsest: Hook }).__palimpsest.openedPage());
+type Ref = { kind: EntityKind; id: number };
+const open = (page: Page, kind: EntityKind, id: number): Promise<void> =>
+  page.evaluate((ref) => window.__palimpsest!.openPage(ref), { kind, id });
+const openWorldPage = (page: Page): Promise<void> => open(page, "world", 0);
+const opened = (page: Page): Promise<Ref | null> => hook(page, "openedPage");
 const panel = (page: Page) => page.getByRole("complementary", { name: "Page" });
 const pageTitle = (page: Page) => panel(page).getByRole("heading", { level: 2 });
 /** The value cell of a key fact on the open page. */
@@ -430,20 +356,11 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
 
 test("from a realm page to its ruler, dynasty and back", async ({ page }) => {
   await generateTiny(page, "e2e-pages");
-  const open = (id: number) =>
-    page.evaluate(
-      (n) =>
-        (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({
-          kind: "realm",
-          id: n,
-        }),
-      id,
-    );
   const arms = panel(page).getByRole("img", { name: /^Arms of / });
   // The first realm with a ruler of a house at the present: its page shows that house's arms.
   let realm = "";
   for (let id = 0; id < 40 && realm === ""; id++) {
-    await open(id);
+    await open(page, "realm", id);
     await expect(fact(page, "Form")).toBeVisible();
     if ((await fact(page, "Ruler").count()) > 0 && (await arms.count()) > 0) {
       realm = (await pageTitle(page).innerText()).trim();
@@ -481,15 +398,9 @@ test("an event's page tells why: a cause that is an earlier event is a link that
 }) => {
   await generateTiny(page, "e2e-why");
   // A battle whose one cause is an earlier event (the war it belongs to), found by the hook.
-  const battle = (await page.evaluate(() =>
-    (
-      window as unknown as {
-        __palimpsest: { battleWithOneCause(): { id: number; year: number; cause: number } | null };
-      }
-    ).__palimpsest.battleWithOneCause(),
-  ))!;
+  const battle = (await hook(page, "battleWithOneCause"))!;
   expect(battle, "the world has such a battle").not.toBeNull();
-  await openEventPage(page, battle.id);
+  await open(page, "event", battle.id);
   await expect(pageTitle(page)).toHaveText(new RegExp(`^The .+ in Year ${battle.year}$`));
   await expect(fact(page, "Year")).toHaveText(`Year ${battle.year}`);
   const cause = fact(page, "Because").getByRole("link");
@@ -642,9 +553,7 @@ const hits = (page: Page) => page.getByRole("listbox", { name: "Search results" 
  * first of more than 3 letters, so that its first three letters are not the whole name.
  */
 async function aRealmName(page: Page): Promise<string> {
-  const names = await page.evaluate(() =>
-    (window as unknown as { __palimpsest: Hook }).__palimpsest.realmNames(),
-  );
+  const names = await hook(page, "realmNames");
   expect(names.length).toBeGreaterThan(0);
   const bare = names
     .map((n) => n.replace(/^(Kingdom|Chiefdom|City) of /, "").replace(/ Empire$/, ""))
@@ -673,16 +582,29 @@ test("the first three letters of a realm and Enter open that realm's page; closi
 });
 
 /** Where an entity's place is on the map now, CSS px from its top-left corner. */
-const placeOnScreen = (page: Page, ref: { kind: string; id: number }) =>
-  page.evaluate(
-    (r) =>
-      (
-        window as unknown as {
-          __palimpsest: { placeOnScreen(ref: unknown): { x: number; y: number } | null };
-        }
-      ).__palimpsest.placeOnScreen(r),
-    ref,
-  );
+const placeOnScreen = (page: Page, ref: Ref) =>
+  page.evaluate((r) => window.__palimpsest!.placeOnScreen(r), ref);
+
+/**
+ * Where an entity's place is once the map has stopped moving. Opening or closing a page pans the
+ * map for a third of a second, and a key pressed before the pan ends stops it half way.
+ */
+async function placeAtRest(page: Page, ref: Ref): Promise<{ x: number; y: number }> {
+  await nextFrames(page); // the pan has begun
+  let at = (await placeOnScreen(page, ref))!;
+  await expect
+    .poll(
+      async () => {
+        const before = at;
+        await nextFrames(page);
+        at = (await placeOnScreen(page, ref))!;
+        return Math.hypot(at.x - before.x, at.y - before.y);
+      },
+      { intervals: [100] },
+    )
+    .toBe(0);
+  return at;
+}
 
 test("closing a page recentres the map on what was in the middle of the part left in view", async ({
   page,
@@ -811,12 +733,10 @@ test("keyboard picks a place: the reticle names what is at the middle and Enter 
   await search(page).fill(await aRealmName(page));
   await search(page).press("Enter");
   const realm = (await opened(page))!;
-  const side = (await panel(page).boundingBox())!;
-  await expect
-    .poll(async () => Math.abs((await placeOnScreen(page, realm))!.x - side.x / 2))
-    .toBeLessThan(4);
+  await placeAtRest(page, realm);
   await panel(page).getByRole("button", { name: "Close page" }).click();
   await expect(panel(page)).toHaveCount(0);
+  await placeAtRest(page, realm);
   await tabToMap(page);
   await expect(map(page)).toHaveAttribute("data-reticle", "on");
   await expect(details(page)).toContainText("Settlement");
@@ -848,7 +768,7 @@ test("a shared link opens the same world, year and page", async ({ page, context
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await generateTiny(page, "e2e-share");
   await page.evaluate(() => {
-    const h = (window as unknown as { __palimpsest: Hook }).__palimpsest;
+    const h = window.__palimpsest!;
     h.setYear(250);
     h.openPage({ kind: "realm", id: 0 });
   });
@@ -903,12 +823,8 @@ async function openHit(page: Page, words: string, i: number): Promise<boolean> {
 test("a standard world: a ruler from search, the house, its tree and a cadet branch; Year 0 says not yet born; a faith and a landmark open", async ({
   page,
 }) => {
-  test.setTimeout(240_000);
-  await page.goto("");
-  await page.getByLabel("Seed").fill("palimpsest");
-  await page.getByRole("button", { name: "New world" }).click();
-  await expect(map(page)).toBeVisible({ timeout: 180_000 });
-  await page.waitForFunction(() => window.__palimpsest !== undefined);
+  test.setTimeout(120_000);
+  await generate(page, "palimpsest");
 
   // The first ruler listed whose house has a cadet branch by now.
   let ruler = "";
@@ -981,16 +897,18 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
   const landmarkRow = details(page).locator("div", {
     has: page.locator("dt", { hasText: /^Landmark$/ }),
   });
+  const box = (await map(page).boundingBox())!;
   let name = "";
   for (let i = 0; i < 12 && name === ""; i++) {
     if (!(await openHit(page, "landmark", i))) break;
     const ref = (await opened(page))!;
-    // The page flies the map to the landmark; closing it brings it to the middle.
-    const side = (await panel(page).boundingBox())!;
-    await expect
-      .poll(async () => Math.abs((await placeOnScreen(page, ref))!.x - side.x / 2))
-      .toBeLessThan(4);
+    // The page pans the map to the landmark, and closing it brings it to the middle, where it
+    // stays as the map zooms in: but for one so near the map's edge that it cannot come there.
+    await placeAtRest(page, ref);
     await panel(page).getByRole("button", { name: "Close page" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    const at = await placeAtRest(page, ref);
+    if (Math.hypot(at.x - box.width / 2, at.y - box.height / 2) > 1) continue;
     await tabToMap(page);
     for (let z = 0; z < 8 && (await landmarkRow.count()) === 0; z++) {
       await page.keyboard.press("+");
@@ -1025,28 +943,14 @@ test("a 3,000-year tiny world opens and its timeline reaches the end", async ({ 
 /** What a name in text has lit up, and what the last frame drew for it (test hook). */
 const lit = (page: Page) =>
   page.evaluate(() => {
-    const h = (
-      window as unknown as {
-        __palimpsest: {
-          highlighted(): { kind: string; id: number } | null;
-          highlightDrawn(): { names: string[]; arrows: { text: string; x: number; y: number }[] };
-        };
-      }
-    ).__palimpsest;
+    const h = window.__palimpsest!;
     return { ref: h.highlighted(), ...h.highlightDrawn() };
   });
 
 /** Opens the first settlement page (by id) whose Realm fact is a link; returns the settlement's name. */
 async function aTownInARealm(page: Page): Promise<string> {
   for (let id = 0; id < 60; id++) {
-    await page.evaluate(
-      (n) =>
-        (window as unknown as { __palimpsest: Hook }).__palimpsest.openPage({
-          kind: "settlement",
-          id: n,
-        }),
-      id,
-    );
+    await open(page, "settlement", id);
     await expect(fact(page, "Role")).toBeVisible();
     if ((await fact(page, "Realm").getByRole("link").count()) > 0) {
       return (await pageTitle(page).innerText()).trim();
@@ -1168,9 +1072,7 @@ test("the faith view and its legend", async ({ page }) => {
 
 test("a shared link reopens the view", async ({ page, context }) => {
   await generateTiny(page, "e2e-share");
-  await page.evaluate(() =>
-    (window as unknown as { __palimpsest: Hook }).__palimpsest.setView("wealth"),
-  );
+  await page.evaluate(() => window.__palimpsest!.setView("wealth"));
   await expect.poll(() => page.url()).toMatch(/&view=wealth(&|$)/);
   const other = await context.newPage();
   await other.goto(page.url());
