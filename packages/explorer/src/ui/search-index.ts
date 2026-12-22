@@ -18,6 +18,8 @@ import {
 import { INDEX_KINDS, type WorldIndex } from "../worker/index-build.js";
 import { lifeOf, titleOf } from "./pages/facts.js";
 import { provinceNameAt } from "./map-info.js";
+import { refKey } from "./refs.js";
+import { plural } from "./text.js";
 
 /**
  * What a kind word lists, by the kind a hit shows (`SearchHit.kindLabel` without its years): a
@@ -355,8 +357,6 @@ interface Candidate {
   shown?: (() => string) | undefined;
 }
 
-const refKey = (ref: EntityRef): string => `${ref.kind}:${ref.id}`;
-
 /**
  * The role a settlement had at the end of the year it was founded, as `stateAt` gives it, read from
  * its own events of that year (no settlement exists before its founding, so no earlier event
@@ -474,7 +474,7 @@ function kindLabelOf(world: World, index: WorldIndex, c: Candidate, state: YearS
 export function searchAnnouncement(found: number, limit: number = SEARCH_LIMIT): string {
   if (found === 0) return "No name matches.";
   if (found > limit) return `First ${limit} names shown.`;
-  return `${found} ${found === 1 ? "name" : "names"} found.`;
+  return `${plural(found, "name", "names")} found.`;
 }
 
 /** Orders candidates: names before a kind's list, prefix first, then what exists, then by group, size, name and id. */

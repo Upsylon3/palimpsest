@@ -62,7 +62,8 @@ export function worldToScreen(
   };
 }
 
-function clamp(v: number, lo: number, hi: number): number {
+/** `v` held within [`lo`, `hi`]. */
+export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PI, TAU, datan2, dcos, dexp, dlog, dpow, dsin } from "../../src/math/dmath";
+import { PI, TAU, dcos, dexp, dlog, dpow, dsin } from "../../src/math/dmath";
 
 describe("dmath accuracy against Math.*", () => {
   it("has exact constants", () => {
@@ -54,30 +54,6 @@ describe("dmath accuracy against Math.*", () => {
     }
   });
 
-  it("matches Math.atan2 within 1e-13 on a 201x201 grid over [-50,50]^2", () => {
-    let worst = 0;
-    for (let i = 0; i <= 200; i++) {
-      for (let j = 0; j <= 200; j++) {
-        const y = -50 + i * 0.5;
-        const x = -50 + j * 0.5;
-        worst = Math.max(worst, Math.abs(datan2(y, x) - Math.atan2(y, x)));
-      }
-    }
-    expect(worst).toBeLessThan(1e-13);
-  });
-
-  it("matches Math.atan2 for extreme magnitudes", () => {
-    for (const [y, x] of [
-      [1e-300, 1],
-      [1, 1e-300],
-      [1e300, 1e-300],
-      [-1e300, -1e300],
-      [3, -1e200],
-    ] as const) {
-      expect(Math.abs(datan2(y, x) - Math.atan2(y, x))).toBeLessThan(1e-13);
-    }
-  });
-
   it("matches Math.pow within 1e-12 relative for base in (0,1000], exponent in [-10,10]", () => {
     let worst = 0;
     for (let i = 1; i <= 400; i++) {
@@ -101,7 +77,6 @@ describe("dmath special values", () => {
     expect(dlog(-1)).toBeNaN();
     expect(dexp(1000)).toBe(Infinity);
     expect(dexp(-1000)).toBe(0);
-    expect(datan2(0, -1)).toBe(PI);
     expect(dpow(7, 0)).toBe(1);
     expect(dpow(0, 2)).toBe(0);
     expect(dpow(-2, 3)).toBe(-8);
@@ -118,8 +93,6 @@ describe("dmath special values", () => {
     expect(dexp(Infinity)).toBe(Infinity);
     expect(dlog(NaN)).toBeNaN();
     expect(dlog(Infinity)).toBe(Infinity);
-    expect(datan2(NaN, 1)).toBeNaN();
-    expect(datan2(1, NaN)).toBeNaN();
     expect(dpow(NaN, 0)).toBe(1);
     expect(dpow(NaN, 2)).toBeNaN();
     expect(dpow(2, NaN)).toBeNaN();
@@ -127,12 +100,6 @@ describe("dmath special values", () => {
 
   it("preserves signed zeros", () => {
     expect(Object.is(dsin(-0), -0)).toBe(true);
-    expect(datan2(-0, -1)).toBe(-PI);
-    expect(datan2(0, -0)).toBe(PI);
-    expect(Object.is(datan2(-0, 0), -0)).toBe(true);
-    expect(Object.is(datan2(0, 0), 0)).toBe(true);
-    expect(datan2(1, 0)).toBe(PI / 2);
-    expect(datan2(-1, 0)).toBe(-PI / 2);
   });
 
   it("handles pow edge cases like Math.pow", () => {

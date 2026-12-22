@@ -258,16 +258,6 @@ export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
   return glyphs.filter((gl) => gl.level <= maxLevel);
 }
 
-/** The glyphs drawn at tile level z: those whose first level is z or less. */
-export function glyphsForLevel(
-  glyphs: Glyph[],
-  z: number,
-  world: { width: number; height: number },
-): Glyph[] {
-  const level = Math.min(z, maxTileLevel(world));
-  return glyphs.filter((g) => g.level <= level);
-}
-
 /** Back to front: by y, then x and rank, so that every tile stacks the same glyphs the same way. */
 export function compareGlyphs(a: Glyph, b: Glyph): number {
   return a.y - b.y || a.x - b.x || a.rank - b.rank;

@@ -1,5 +1,6 @@
 import type { EntityRef } from "@palimpsest/core";
 import { createContext, useContext } from "react";
+import { sameRef } from "./refs.js";
 
 /**
  * What a link in text can do, given to every link by one context: open the page it names, light
@@ -32,8 +33,6 @@ export function useReader(): Reader {
   return useContext(ReaderContext);
 }
 
-const same = (a: EntityRef, b: EntityRef): boolean => a.kind === b.kind && a.id === b.id;
-
 /**
  * The thing lit up after a hover or an unhover. The last hover wins, and an unhover clears only its
  * own highlight: a pointer that leaves one name after it entered the next keeps the next lit.
@@ -43,7 +42,7 @@ export function nextHighlight(
   event: { type: "hover" | "unhover"; ref: EntityRef },
 ): EntityRef | null {
   if (event.type === "hover") {
-    return current !== null && same(current, event.ref) ? current : event.ref;
+    return current !== null && sameRef(current, event.ref) ? current : event.ref;
   }
-  return current !== null && same(current, event.ref) ? null : current;
+  return current !== null && sameRef(current, event.ref) ? null : current;
 }

@@ -10,6 +10,7 @@ import {
 import { landmarksFor, symbolsFor } from "../map/overlay/render-overlay.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { baseScale } from "../map/tiles.js";
+import { capitalise, grouped } from "./text.js";
 
 /** The scale bar is at most this wide, CSS px. */
 export const SCALE_BAR_MAX_PX = 120;
@@ -23,7 +24,6 @@ export interface ScaleBar {
   label: string;
 }
 
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const grouped1 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 /**
@@ -110,9 +110,6 @@ export const SETTLEMENT_REACH_PX = 10;
 export const HOVER_ROWS_MAX = 12;
 
 const ROLE_NAMES = ["Village", "Town", "City"] as const;
-
-/** A name as a panel value: its first letter in capitals ("the House of X" reads "The House of X"). */
-const capitalised = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * The settlement whose symbol is drawn at tile level `level` in `state` and lies within
@@ -230,7 +227,7 @@ export function hoverRows(
     if (faith >= 0) {
       rows.push([
         "Faith",
-        capitalised(displayName(world, { kind: "religion", id: faith }, state.year)),
+        capitalise(displayName(world, { kind: "religion", id: faith }, state.year)),
       ]);
     }
   }
@@ -248,7 +245,7 @@ export function hoverRows(
   const shown = rows.some(([label]) => label === "Settlement");
   const mark = landmark >= 0 && !shown ? (state.landmarkState[landmark] ?? LANDMARK_STATE.none) : 0;
   if (mark >= LANDMARK_STATE.standing) {
-    const name = capitalised(displayName(world, { kind: "landmark", id: landmark }, state.year));
+    const name = capitalise(displayName(world, { kind: "landmark", id: landmark }, state.year));
     const word =
       mark === LANDMARK_STATE.ruined ? "ruined" : mark === LANDMARK_STATE.damaged ? "damaged" : "";
     rows.push(["Landmark", word === "" ? name : `${name} (${word})`]);

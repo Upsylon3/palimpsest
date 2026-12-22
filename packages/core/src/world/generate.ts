@@ -48,7 +48,7 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * characters, marriage, unrest, war, diplomacy, trade, religion, culture, innovations.
+ * characters, marriage, unrest, war, diplomacy, trade, religion, culture, innovations, landmarks.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();

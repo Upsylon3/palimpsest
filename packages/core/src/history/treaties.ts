@@ -7,6 +7,10 @@ import type { Cause, Effect, Treaty, TreatyKind } from "./types";
  * any of them can use it.
  */
 
+/** Two ids in either order as one number. */
+export const pairKey = (a: number, b: number): number =>
+  a < b ? a * 1_000_000 + b : b * 1_000_000 + a;
+
 /** The kinds that stay in force until ended; the others are made at once. */
 const LASTING: ReadonlySet<TreatyKind> = new Set(["alliance", "vassalage", "tribute"]);
 
@@ -82,11 +86,6 @@ export function treatiesInForce(ctx: SimContext, kind?: TreatyKind, realm = -1):
     out.push(t);
   }
   return out.sort((a, b) => a.id - b.id);
-}
-
-/** The alliance in force between `a` and `b`, undefined for none. */
-export function allianceOf(ctx: SimContext, a: number, b: number): Treaty | undefined {
-  return treatiesInForce(ctx, "alliance", a).find((t) => t.parties.includes(b));
 }
 
 /** `realm`'s allies now, ascending. */

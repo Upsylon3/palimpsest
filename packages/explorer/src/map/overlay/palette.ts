@@ -17,7 +17,6 @@ export const TINTS: readonly string[] = [
 ];
 
 /** The tint band inside a realm's edge: nested strips, so the colour is strongest at the edge and fades inwards. */
-export const BAND_WIDTH = 6;
 export const BAND_STEPS: readonly number[] = [6, 4.5, 3, 1.5];
 export const BAND_ALPHA = 0.2;
 

@@ -3,16 +3,16 @@ import { useMemo, useState } from "react";
 import { Sentence } from "../Sentence.js";
 import { link } from "./facts.js";
 import { sortRows, type RankColumn, type RankRow } from "./summary.js";
+import { grouped } from "../text.js";
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 const COLUMNS: readonly { key: RankColumn; label: string; format: (n: number) => string }[] = [
-  { key: "land", label: "Provinces", format: (n) => whole.format(n) },
+  { key: "land", label: "Provinces", format: (n) => grouped.format(n) },
   { key: "area", label: "km²", format: (n) => compact.format(n) },
   { key: "people", label: "People", format: (n) => compact.format(n) },
   { key: "wealth", label: "Wealth", format: (n) => compact.format(n) },
-  { key: "age", label: "Age", format: (n) => whole.format(n) },
+  { key: "age", label: "Age", format: (n) => grouped.format(n) },
 ];
 
 /**

@@ -32,6 +32,7 @@ import {
   type PlacedSymbol,
 } from "./symbols.js";
 import type { ViewColouring } from "./views.js";
+import { ownerOf } from "../../state/year-state.js";
 
 export { TINTS };
 
@@ -63,12 +64,6 @@ export function bandTint(
   realm: number,
 ): number {
   return scene.realmTint[sphereOf(state, realm)]! % TINTS.length;
-}
-
-/** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
-function ownerOf(state: YearState, province: number): number {
-  const r = state.provinceOwner[province]!;
-  return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
 }
 
 /** The political view: a province's group is its living owner, and a realm's band wears its sphere's tint. */

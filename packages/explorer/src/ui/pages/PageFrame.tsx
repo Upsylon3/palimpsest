@@ -16,6 +16,7 @@ import {
 import { Charts } from "../charts/Charts.js";
 import { RadioRow } from "../RadioRow.js";
 import { EVENT_FILTER_OF, EVENT_FILTERS, keeps, type EventFilter } from "./event-filters.js";
+import { capitalise } from "../text.js";
 
 /** What every kind of page is given. */
 export interface PageProps {
@@ -165,9 +166,7 @@ export function PageFrame({
           <h2 className="page-title" tabIndex={-1}>
             {titleOf(world, entity, year)}
           </h2>
-          {where !== null && (
-            <p className="page-subtitle">{where.charAt(0).toUpperCase() + where.slice(1)}</p>
-          )}
+          {where !== null && <p className="page-subtitle">{capitalise(where)}</p>}
           {line !== null && <p className="page-name-line">{line}</p>}
         </div>
         {emblem}

@@ -262,8 +262,6 @@ export const LANDMARK_LEVEL = 2;
 export const LANDMARK_THIN_PX = 14;
 /** A landmark in a settlement sits this far right of and below the settlement's symbol, CSS px. */
 export const LANDMARK_OFFSET_PX = 8;
-/** How far a landmark's symbol reaches from its centre, CSS px. */
-export const LANDMARK_RADIUS = 4;
 
 /** The atlas symbol a landmark is drawn with. */
 export type LandmarkSymbol = "stones" | "temple" | "castle" | "tower" | "bridge";

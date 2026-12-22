@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { ReaderContext, type Reader } from "./reader.js";
+import { sameRef } from "./refs.js";
 
 /** How long the pointer (or the focus) rests on a name before its card shows, ms. */
 export const CARD_DELAY_MS = 400;
@@ -21,8 +22,6 @@ interface Shown {
   /** The top of the link: a card with no room below it goes above. */
   above: number;
 }
-
-const same = (a: EntityRef, b: EntityRef): boolean => a.kind === b.kind && a.id === b.id;
 
 /**
  * Gives the links inside it a reader that also shows a one-line card under a name the pointer or
@@ -80,10 +79,10 @@ export function CardReader({
         pending.current = { ref, anchor, timer };
       },
       unhover: (ref) => {
-        if (hovered.current !== null && same(hovered.current.ref, ref)) hovered.current = null;
+        if (hovered.current !== null && sameRef(hovered.current.ref, ref)) hovered.current = null;
         base.unhover(ref);
-        if (pending.current !== null && same(pending.current.ref, ref)) hide();
-        else setShown((was) => (was !== null && same(was.ref, ref) ? null : was));
+        if (pending.current !== null && sameRef(pending.current.ref, ref)) hide();
+        else setShown((was) => (was !== null && sameRef(was.ref, ref) ? null : was));
       },
     };
   }, [base, id]);

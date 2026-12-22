@@ -16,6 +16,7 @@ import { displayName, formPhrase, rulerName, yearPart } from "./entity";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
 import { LAW_WORDS, Linker, joinList, parts, plural, roughly } from "./parts";
 import type { Piece } from "./parts";
+import { capitalise } from "./capitalise";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
 export { describeCause } from "./causes";
@@ -1539,7 +1540,6 @@ function formerName(w: Writer): string {
   return w.world.society.names[before]?.text ?? "the town";
 }
 
-/** An epidemic's toll: "about 120,000 people in 4 realms". */
 /** Shares of the known world's people an epidemic killed, in words, the largest first. */
 const SHARES: readonly (readonly [number, string])[] = [
   [3 / 4, "three quarters"],
@@ -1597,7 +1597,7 @@ export function describeEvent(world: World, event: HistoryEvent): SentencePart[]
   const pattern = choices[hashString128(String(event.id))[0] % choices.length]!;
   let sentence = parts(...pattern(w));
   const first = sentence[0];
-  if (typeof first === "string") sentence[0] = first.charAt(0).toUpperCase() + first.slice(1);
+  if (typeof first === "string") sentence[0] = capitalise(first);
 
   const linked = new Set(
     sentence

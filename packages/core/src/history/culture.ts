@@ -12,6 +12,7 @@ import {
   type CultureTrait,
   type Effect,
 } from "./types";
+import { clamp01 } from "../math/clamp";
 
 /** The culture knobs (docs/CALIBRATION.md). */
 export const CULTURE = {
@@ -38,8 +39,6 @@ export const CULTURE = {
   /** ...once they have lived in its province this long. */
   renameYears: 100,
 } as const;
-
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** One drift of a trait: a normal draw (spread `sigma`) plus a pull of `pull` toward `target`, in [0, 1]. */
 export function driftStep(value: number, target: number, rng: Prng): number {

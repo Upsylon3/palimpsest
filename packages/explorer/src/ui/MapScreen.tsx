@@ -85,6 +85,7 @@ import {
 } from "./map-info.js";
 import { encodeView, pageExists, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
+import { refKey } from "./refs.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -145,9 +146,6 @@ function viewOf(world: World, year: number, page: EntityRef | null, view: MapVie
     ...(view === "political" ? {} : { view }),
   };
 }
-
-/** A ref as a key: "realm:3", or "" for none. */
-const refKey = (r: EntityRef | null): string => (r === null ? "" : `${r.kind}:${r.id}`);
 
 /**
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New

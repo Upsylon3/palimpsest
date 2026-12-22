@@ -3,6 +3,7 @@ import type { SimState } from "../history/simulate";
 import { CULTURE_TRAITS, type Culture, type People } from "../history/types";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
+import { clamp01 } from "../math/clamp";
 
 export type { Culture } from "../history/types";
 
@@ -32,8 +33,6 @@ const MARTIAL_BIOMES: readonly number[] = [
   Biome.Savanna,
   Biome.Shrubland,
 ];
-
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** People per km² the province's land can feed. */
 export function provinceDensity(province: number, world: FoundingWorld): number {

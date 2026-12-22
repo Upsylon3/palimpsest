@@ -62,7 +62,6 @@ export function joinList(items: readonly SentencePart[][]): SentencePart[] {
   return parts(...out);
 }
 
-/** Makes links to entities, with the names they have in `year`. */
 /**
  * An event's subject as plain text, named as in `year`: a character's given name, a house, a
  * faith, an epidemic or a landmark as `Linker` names them, a route by the markets at its ends,
@@ -93,6 +92,7 @@ export function subjectText(world: World, subject: Subject, year: number): strin
   }
 }
 
+/** Makes links to entities, with the names they have in `year`. */
 export class Linker {
   constructor(
     readonly world: World,
@@ -126,7 +126,7 @@ export class Linker {
     return landmarkName(this.world, id ?? -1, fallback);
   }
 
-  /** A character's given name as plain text (characters get pages later), or `fallback`. */
+  /** A character's given name as plain text, or `fallback`. */
   person(id: number | undefined, fallback = "a ruler"): string {
     const c = id === undefined || id < 0 ? undefined : this.world.society.history.characters[id];
     return (c === undefined ? undefined : this.world.society.names[c.nameId]?.text) ?? fallback;

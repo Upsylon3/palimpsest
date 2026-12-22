@@ -1,13 +1,12 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Series } from "./series.js";
+import { grouped } from "../text.js";
 
 /** The chart's drawing box (it scales to its column) and its inner margins. */
 const W = 300;
 const H = 72;
 const PAD_X = 6;
 const PAD_Y = 6;
-
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 /** "Year 850: 41 provinces". */
 function pointText(series: Series, p: { year: number; value: number }): string {

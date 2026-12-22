@@ -34,6 +34,8 @@ import type { WorldIndex } from "../../worker/index-build.js";
 import { createYearStates, type YearStates } from "../../state/year-state.js";
 import { childrenOf, marriagesOf, regenciesOf, spouseIn } from "../family.js";
 import { provinceNameAt } from "../map-info.js";
+import { ownerOf } from "../../state/year-state.js";
+import { capitalise, grouped, plural } from "../text.js";
 
 /** One line of a page's key facts: a label and its value, a sentence whose links open pages. */
 export interface Fact {
@@ -43,8 +45,6 @@ export interface Fact {
 
 /** The label of the fact that says an entity does not exist yet or no longer does. */
 export const STATUS_LABEL = "Status";
-
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 const ROLE_NAMES = ["Village", "Town", "City"] as const;
 const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state"] as const;
@@ -130,11 +130,6 @@ function coinedYearOf(world: World, ref: EntityRef, year = -1): number | null {
  */
 export function titleOf(world: World, ref: EntityRef, year: number): string {
   return capitalise(plainTitle(world, ref, year));
-}
-
-/** The text with its first letter in capitals ("the founding of a realm" is a page's title as "The founding ..."). */
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Capitalises the start of a fact's value, the start of a cell, whether it is text or a link. */
@@ -394,12 +389,6 @@ function provincesOf(state: YearState, test: (p: number) => boolean): number[] {
   return out;
 }
 
-/** The realm that rules a province in `state` (alive), or -1. */
-function rulerOf(state: YearState, province: number): number {
-  const owner = state.provinceOwner[province] ?? -1;
-  return owner >= 0 && state.realmAlive[owner] === 1 ? owner : -1;
-}
-
 /** "a, b and c". */
 function andList(words: readonly string[]): string {
   if (words.length <= 1) return words[0] ?? "";
@@ -645,7 +634,7 @@ function innovationFacts(world: World, index: WorldIndex, ref: EntityRef, s: Yea
   }
   out.push({
     label: "Known in",
-    value: [`${known.length} ${known.length === 1 ? "realm" : "realms"}`],
+    value: [plural(known.length, "realm", "realms")],
   });
   return out;
 }
@@ -1020,9 +1009,7 @@ function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
     { label: "Population", value: [grouped.format(sum(s.provincePopulation, owned))] },
     {
       label: "Wealth",
-      value: [
-        `${ordinal(wealthRank)} of ${living.length} ${living.length === 1 ? "realm" : "realms"}`,
-      ],
+      value: [`${ordinal(wealthRank)} of ${plural(living.length, "realm", "realms")}`],
     },
     { label: "Peoples ruled", value: linkList(world, "people", peoples, year) },
     {
@@ -1065,7 +1052,7 @@ function provinceFacts(world: World, index: WorldIndex, ref: EntityRef, s: YearS
   else if (coined > year)
     facts.push({ label: "Name", value: [`Unnamed — named in Year ${coined}`] });
   const people = s.provincePeople[ref.id]!;
-  const ruler = rulerOf(s, ref.id);
+  const ruler = ownerOf(s, ref.id);
   const settlements = world.society.history.settlements
     .filter((x) => x.province === ref.id && x.founded <= year && s.settlementAlive[x.id] === 1)
     .sort((a, b) => s.settlementPopulation[b.id]! - s.settlementPopulation[a.id]! || a.id - b.id)
@@ -1132,7 +1119,7 @@ function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life)
   const x = world.society.history.settlements[ref.id]!;
   const year = s.year;
   const living = life.phase === "alive";
-  const ruler = rulerOf(s, x.province);
+  const ruler = ownerOf(s, x.province);
   const here = s.provincePeople[x.province] ?? -1;
   const facts: Fact[] = [];
   if (living) {

@@ -17,6 +17,7 @@ import {
   type Effect,
   type Religion,
 } from "./types";
+import { clamp01 } from "../math/clamp";
 
 /** The numbers of the religion rules. */
 export const RELIGION = {
@@ -73,8 +74,6 @@ export interface Cradle {
   precipitation: number;
   subsistence: Culture["subsistence"];
 }
-
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
  * How much a cradle suggests each aspect, in `ASPECTS` order: sea from the coast, river from the
