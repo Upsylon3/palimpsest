@@ -1,30 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-
-// The part of the map screen's test hook (src/test-hook.ts) these tests use.
-interface Hook {
-  tileMode(): "worker" | "main";
-  atlasTileDigest(z: number, tx: number, ty: number): Promise<string>;
-}
-const hook = (page: Page) =>
-  page.waitForFunction(() => (window as unknown as { __palimpsest?: Hook }).__palimpsest);
-
-const map = (page: Page) => page.getByLabel(/^Map of the world/);
-
-async function generateTiny(page: Page, seed: string, query = ""): Promise<void> {
-  await page.goto(`?size=tiny${query}`);
-  await page.getByLabel("Seed").fill(seed);
-  await page.getByRole("button", { name: "New world" }).click();
-  await expect(map(page)).toBeVisible();
-  await hook(page);
-}
-
-const tileMode = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __palimpsest: Hook }).__palimpsest.tileMode());
+import { generate, generateTiny, hook, map } from "./helpers.js";
 
 /** The digests of the four middle tiles of level 2. */
 const digests = (page: Page) =>
   page.evaluate(async () => {
-    const h = (window as unknown as { __palimpsest: Hook }).__palimpsest;
     const out: string[] = [];
     for (const [tx, ty] of [
       [1, 1],
@@ -32,39 +11,54 @@ const digests = (page: Page) =>
       [1, 2],
       [2, 2],
     ] as const) {
-      out.push(await h.atlasTileDigest(2, tx, ty));
+      out.push(await window.__palimpsest!.atlasTileDigest(2, tx, ty));
     }
     return out;
   });
 
 test("worker and main thread draw identical tiles", async ({ page, context, browserName }) => {
-  // WebKit on the Linux CI runner takes 40 s or more for the two worlds and eight tiles.
-  test.slow(browserName === "webkit", "WebKit draws slowly on the CI runner");
+  // Playwright's WebKit draws on the main thread, for want of OffscreenCanvas, so both pages would
+  // draw the same way; and eight tiles more at its two pixels per CSS px are too much for it on
+  // the CI runner, where the page died in 4 runs of 11.
+  test.skip(browserName === "webkit", "Playwright's WebKit has no tile worker");
   await generateTiny(page, "e2e-tiles");
-  // A browser without OffscreenCanvas draws on the main thread, and both pages then do.
-  const offscreen = await page.evaluate(
-    () =>
-      typeof OffscreenCanvas === "function" &&
-      typeof OffscreenCanvas.prototype.transferToImageBitmap === "function",
-  );
-  expect(await tileMode(page)).toBe(offscreen ? "worker" : "main");
+  expect(await hook(page, "tileMode")).toBe("worker");
   const fromWorker = await digests(page);
 
   const main = await context.newPage();
   await generateTiny(main, "e2e-tiles", "&tiles=main");
-  expect(await tileMode(main)).toBe("main");
+  expect(await hook(main, "tileMode")).toBe("main");
   expect(await digests(main)).toEqual(fromWorker);
+});
+
+test.describe("in a small window", () => {
+  // A few tiles at one pixel per CSS px: light enough for every engine on the CI runner.
+  test.use({ viewport: { width: 480, height: 360 }, deviceScaleFactor: 1 });
+
+  test("the map is drawn, not blank: land, sea and ink", async ({ page }) => {
+    await generateTiny(page, "e2e-tiles");
+    const paint = () =>
+      map(page).evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+        const near = (i: number, colour: readonly number[]): boolean =>
+          colour.every((v, k) => Math.abs(data[i + k]! - v) <= 12);
+        const seen = { land: 0, sea: 0, ink: 0 };
+        for (let i = 0; i < data.length; i += 4) {
+          if (near(i, [239, 228, 198])) seen.land++;
+          else if (near(i, [224, 212, 182])) seen.sea++;
+          else if (data[i]! + data[i + 1]! + data[i + 2]! < 330) seen.ink++;
+        }
+        return Math.min(seen.land, seen.sea, 10 * seen.ink);
+      });
+    await expect.poll(paint).toBeGreaterThan(1000);
+  });
 });
 
 test("main thread stays free while panning", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "only Chromium reports long tasks");
-  await page.goto("?size=standard");
-  await page.getByLabel("Seed").fill("e2e-pan");
-  await page.getByRole("button", { name: "New world" }).click();
-  await expect(map(page)).toBeVisible({ timeout: 60_000 });
-  await hook(page);
+  await generate(page, "e2e-pan");
   // Chromium draws tiles in the worker: the test is about that path.
-  expect(await tileMode(page)).toBe("worker");
+  expect(await hook(page, "tileMode")).toBe("worker");
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
   await page.waitForTimeout(1500);
 
