@@ -70,28 +70,17 @@ Doubling the length from 1 500 to 3 000 years takes 2.5 times as long on a stand
 
 ### The test suite
 
-`npm test` runs 99 files and 996 tests (73 more run only in the slow suite) in about 70 s on the dev machine. Timing checks are not part of it: under the parallel run they measure the load as much as the code, and one of them failed the v0.3.0 release run. They run in the slow suite (`HISTORY_SLOW=1`), once per phase, and the budgets that matter most are asserted in the browser on every run (overlay tiles and label placement). With one worker per thread (20 on the dev machine) the standard-world tests starved each other and three of them timed out under the full suite, though each passes alone in under 12 s: the climate test "gives standard worlds a temperate land climate", the morphology test "keeps vowel runs to 2 and consonant runs to 3" and the 30-seed digest test in `generate.test.ts`. The core project now runs on at most 6 workers (`maxWorkers: 6` in `vitest.config.ts`, with its own `sequence.groupOrder` because vitest wants one per worker limit). The bound limits the contention but does not remove it: several standard-world tests of 5 to 11 s each remain, and over the runs measured the slowest single test took between 7.5 s and 15.2 s (the province structure test) against its 30 s timeout, so the margin is about 2 times at worst.
+`npm test` runs 107 files and 764 tests (73 more run only in the slow suite) in about 60 s on the dev machine, from 1,026 tests in 83 s: thirty tiny worlds and two standard ones are generated once and shared by every check that holds for any world (`packages/core/test/world/sweep.test.ts`), and a test that repeated another is gone. Timing checks are not part of it: under the parallel run they measure the load as much as the code, and one of them failed the v0.3.0 release run. They run in the slow suite (`HISTORY_SLOW=1`, about 45 s for the core's part, which generates each of its eight standard worlds once), and the budgets that matter most are asserted in the browser on every run (overlay tiles and label placement). With one worker per thread (20 on the dev machine) the standard-world tests starved each other and three of them timed out, so the core project runs on at most 6 workers (`maxWorkers: 6` in `vitest.config.ts`, with its own `sequence.groupOrder` because vitest wants one per worker limit).
 
-| Full `npm test`     | Before                     | After                       |
-| ------------------- | -------------------------- | --------------------------- |
-| Wall time           | 56 s                       | 46 s and 48 s (two runs)    |
-| Tests timed out     | 3                          | 0                           |
-| Slowest single test | 47.6 s (provinces, loaded) | 7.5 s and 15.2 s (two runs) |
+The slowest files of a run (a file's time includes waiting for a free worker, so it is more than its own work, and the order changes a little from run to run):
 
-The two standard 600-year invariant runs take about 8 s together in the default suite (the limit that would move them to the slow suite is 20 s), so they stay in it. The ten slowest files of one run after the change (a file's time includes waiting for a free worker, so it is more than its own work, and the order changes a little from run to run):
-
-| File                                               | Time   |
-| -------------------------------------------------- | ------ |
-| `packages/core/test/peoples/peoples.test.ts`       | 29.9 s |
-| `packages/core/test/language/sound-change.test.ts` | 28.6 s |
-| `packages/core/test/provinces/provinces.test.ts`   | 28.4 s |
-| `packages/core/test/world/invariants.test.ts`      | 22.8 s |
-| `packages/core/test/language/names.test.ts`        | 15.4 s |
-| `packages/core/test/history/invariants.test.ts`    | 11.6 s |
-| `packages/core/test/world/generate.test.ts`        | 10.5 s |
-| `packages/core/test/climate/climate.test.ts`       | 7.7 s  |
-| `packages/core/test/land/land.test.ts`             | 6.1 s  |
-| `packages/core/test/language/morphology.test.ts`   | 5.0 s  |
+| File                                                   | Time   |
+| ------------------------------------------------------ | ------ |
+| `packages/core/test/language/sound-change.test.ts`     | 21.9 s |
+| `packages/explorer/test/overlay/overlay-scene.test.ts` | 18.0 s |
+| `packages/core/test/world/sweep.test.ts`               | 15.6 s |
+| `packages/core/test/world/generate.test.ts`            | 12.0 s |
+| `packages/core/test/peoples/peoples.test.ts`           | 11.8 s |
 
 ## Trade (B4)
 
@@ -262,7 +251,7 @@ The busiest levels take 8 to 9 ms, a third of the budget (these rows were measur
 
 **Cold and warm.** The places that do not depend on the year (the farthest-from-the-edge cell of every landmass, province, lake and sea, by breadth-first search over the cells) are built in the worker with the overlay scene (`buildLabelSites`: 10 to 16 ms on standard, inside the scene's 66 ms) and travel in `done` as 13 typed arrays, so the first placement on the main thread no longer pays for them (it used to take 35 ms). A realm's interior point depends on the year and is built for each year (about 1.5 to 2 ms). Placing the names for the fit level of a 1280 x 800 window from a fresh `YearState`: in Node, 9.0 ms for the very first call of the process (cold code), then 3.8 to 5.2 ms. In Chromium with the real text widths (the e2e test "label placement budget", `timeLabelPlacement` in the test hook: a fresh year state, candidates and placement, no cache; cold also measures every word afresh): cold 9.8 to 12.9 ms (69 names placed), warm 5.4 to 6.7 ms when run alone. In the full parallel Playwright run, with four browsers loading the machine, the best of three cold runs was 15.5 to 26.4 ms and the median of five warm runs 10.0 to 13.4 ms, and a single cold run reached 42.1 ms, which is why the test takes the best of three cold runs and the median of five warm ones, with 90 ms as a ceiling for any one run (the margin under load is real: 26.4 ms against the 30 ms budget). The words' widths are measured once per text in the browser (`canvasMeasure`) and cached. Drawing a frame's labels (about 90 at fit, up to a few hundred in view when zoomed in) costs a few milliseconds of canvas text on top.
 
-The slow suite (`HISTORY_SLOW=1`) times the first placement on a fresh world and year (with `stateAt` inside the timer) against 30 ms; the e2e test asserts both cold and warm in the browser on every run. The unit tests check that placement is the same every time, at levels 0 to 4 at the present and at year 500.
+The slow suite (`HISTORY_SLOW=1`) times the first placement on a fresh world and year (with `stateAt` inside the timer) against 30 ms; the e2e test asserts both cold and warm in the browser on every run. On CI, whose machines are slower and vary more, the browser test allows 45 ms (and 135 ms for the slowest run) instead of 30 ms (and 90 ms).
 
 ## The timeline and `stateAt` (0.2.0)
 

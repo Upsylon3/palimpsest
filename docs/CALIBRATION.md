@@ -272,16 +272,16 @@ Every target of the sections above holds on `palimpsest` and `a`, the slow-suite
 
 ### Variety across tiny worlds
 
-`packages/core/test/history/variety.test.ts` generates 20 tiny worlds (`variety-0` to `variety-19`, the default 400 years) and measures the spread of their histories as the coefficient of variation (the standard deviation over the mean, population form).
+`packages/core/test/world/sweep.test.ts` generates 30 tiny worlds (`inv-0` to `inv-29`, the default 400 years) and measures the spread of their histories as the coefficient of variation (the standard deviation over the mean, population form).
 
 | What                                          | Wanted       | Measured   |
 | --------------------------------------------- | ------------ | ---------- |
-| Realms ever (cv)                              | at least 0.2 | 0.32       |
-| Wars (cv)                                     | at least 0.2 | 0.60       |
-| Peoples (cv)                                  | at least 0.2 | 0.20       |
-| Settlement names found in more than one world | at most 2 %  | 0 of 1 041 |
+| Realms ever (cv)                              | at least 0.2 | 0.26       |
+| Wars (cv)                                     | at least 0.2 | 0.67       |
+| Peoples (cv)                                  | at least 0.2 | 0.22       |
+| Settlement names found in more than one world | at most 2 %  | 1 of 1 401 |
 
-The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 in half the worlds and 3 in the other half (exactly 0.200). It passes, but it is the figure to watch if the settings or the splits change.
+The peoples count is at the limit: a tiny world draws 2 or 3 founding peoples and 400 years is too short for most to split, so it is 2 or 3 in nearly every world. It passes, but it is the figure to watch if the settings or the splits change.
 
 ## Names at 0.3.0 (R98)
 

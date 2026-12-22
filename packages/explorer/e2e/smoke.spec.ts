@@ -152,7 +152,7 @@ test("the generation screen shows the history year and its ticker", async ({ pag
   expect(seen.years.length).toBeGreaterThan(0);
   for (const y of seen.years) expect(y).toMatch(/^Year \d+ of 400$/);
   expect(seen.lines.length).toBeGreaterThan(0);
-  for (const line of seen.lines) expect(line).toMatch(/^[A-Z].*\.$/);
+  for (const line of seen.lines) expect(line).toMatch(/^\p{Lu}.*\.$/u);
   // Never more than the last 5 on show.
   expect(seen.lastShown).toBeLessThanOrEqual(5);
   // Cancel stays where it is from the first step to the last, before and after the ticker fills.
