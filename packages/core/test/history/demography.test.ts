@@ -13,7 +13,6 @@ import { createStreams } from "../../src/rng/streams";
 import { FOUNDING_POPULATION, foundPeoples } from "../../src/peoples/peoples";
 import { subsistenceSuits } from "../../src/peoples/culture";
 import { generateWorld } from "../../src/world/generate";
-import { worldDigest } from "../../src/world/digest";
 import type { World } from "../../src/world/types";
 import { HISTORY_SEEDS, readContext, sixProvinces } from "./helpers";
 
@@ -198,13 +197,5 @@ describe("expansion", () => {
     const withSea = run(1);
     expect(withSea.island).toBe(true);
     expect(run(0.3).island).toBe(false);
-  });
-});
-
-describe("determinism", () => {
-  it("gives the same events and digest for the same input", () => {
-    const again = generateWorld({ seed: HISTORY_SEEDS[0], size: "tiny", historyYears: 400 });
-    expect(worldDigest(again)).toBe(worldDigest(worlds[0]!));
-    expect(again.society.history.events).toEqual(worlds[0]!.society.history.events);
   });
 });

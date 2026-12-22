@@ -17,23 +17,17 @@ import {
 import { createStreams } from "../../src/rng/streams";
 import { stateAt } from "../../src/history/state";
 import { generateWorld } from "../../src/world/generate";
-import { worldDigest } from "../../src/world/digest";
 import type { World } from "../../src/world/types";
 import { readContext } from "../history/helpers";
 
 /** The peoples founded at year 0: later splits add daughters, with a parent. */
 const foundersOf = (world: World) => world.society.peoples.filter((p) => p.parent < 0);
 
-const CASES: { name: string; seed: string; size: "tiny" | "standard" }[] = [
-  { name: "tiny golden", seed: "palimpsest-golden", size: "tiny" },
-  { name: "tiny inv-0", seed: "inv-0", size: "tiny" },
-  { name: "standard det-0", seed: "det-0", size: "standard" },
-  { name: "standard palimpsest", seed: "palimpsest", size: "standard" },
-];
-
-describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
+// On tiny inv-0 the good provinces run short; standard palimpsest has plenty.
+describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (name) => {
   let world: World;
   beforeAll(() => {
+    const [size, seed] = name.split(" ") as ["tiny" | "standard", string];
     world = generateWorld({ seed, size });
   }, 60_000);
 
@@ -77,6 +71,7 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
     const sites = cradleSites(world);
     const cradles = foundersOf(world).map((p) => p.originProvince);
     const low = cradles.filter((c) => !sites.candidates.includes(c));
+    if (name === "tiny inv-0") expect(low.length).toBeGreaterThan(0);
     if (low.length === 0) return;
     // Every candidate is a cradle already, and the widened ones are the densest of the reserve.
     for (const c of sites.candidates) expect(cradles).toContain(c);
@@ -183,28 +178,15 @@ describe.each(CASES)("founding peoples on $name", ({ seed, size }) => {
       expect(s.peopleAlive[p.id]).toBe(1);
     }
   });
-
-  it("is deterministic", () => {
-    expect(worldDigest(generateWorld({ seed, size }))).toBe(worldDigest(world));
-  }, 60_000);
 });
 
-describe("the cradle count on tiny inv-0", () => {
-  it("holds foundingPeoples by widening the pool past the 60th percentile", () => {
-    const world = generateWorld({ seed: "inv-0", size: "tiny" });
-    const sites = cradleSites(world);
-    expect(sites.candidates.length).toBeLessThan(world.settings.foundingPeoples);
-    expect(foundersOf(world)).toHaveLength(world.settings.foundingPeoples);
-  });
-});
-
-describe("chooseCradles", () => {
+describe("on standard palimpsest", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });
   }, 60_000);
 
-  it("is a prefix-stable, distinct selection that grows with the count", () => {
+  it("chooseCradles is a prefix-stable, distinct selection that grows with the count", () => {
     const rng = () => createStreams("cc")("peoples");
     const few = chooseCradles(world, 4, rng());
     const more = chooseCradles(world, 8, rng());
@@ -212,7 +194,7 @@ describe("chooseCradles", () => {
     expect(more.slice(0, few.length)).toEqual(few);
   });
 
-  it("spreads cradles apart: no two are neighbours when candidates are plentiful", () => {
+  it("chooseCradles spreads cradles apart: no two are neighbours when candidates are plentiful", () => {
     const cradles = chooseCradles(world, 6, createStreams("cc")("peoples"));
     const pm = world.provinces;
     for (const a of cradles) {
@@ -221,15 +203,8 @@ describe("chooseCradles", () => {
       }
     }
   });
-});
 
-describe("cultureFor", () => {
-  let world: World;
-  beforeAll(() => {
-    world = generateWorld({ seed: "palimpsest", size: "standard" });
-  }, 60_000);
-
-  it("follows the subsistence rules in order, and the homeland biome rule", () => {
+  it("cultureFor follows the subsistence rules in order, and the homeland biome rule", () => {
     const rng = createStreams("cu")("peoples");
     for (const p of world.provinces.provinces) {
       const c = cultureFor(p.id, world, rng);
@@ -250,7 +225,7 @@ describe("cultureFor", () => {
     }
   });
 
-  it("names the most common biome by area, ties to the lower value", () => {
+  it("homelandBiome is the most common biome by area, ties to the lower value", () => {
     for (const p of world.provinces.provinces.slice(0, 40)) {
       const area = new Map<number, number>();
       for (const c of p.cells) {

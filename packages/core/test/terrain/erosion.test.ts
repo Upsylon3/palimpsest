@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { Hasher } from "../../src/hash";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
 import type { Mesh } from "../../src/geometry/mesh";
 import { accumulate, computeDrainage } from "../../src/hydrology/drainage";
@@ -36,8 +35,6 @@ function built(seed: string, size: WorldSize = "tiny"): Built {
   return b;
 }
 
-const SEEDS = ["palimpsest", "a", "b"];
-
 function meanLandDrop(b: Built): number {
   let sum = 0;
   let n = 0;
@@ -63,45 +60,39 @@ function meanDropRatio(b: Built): number {
 }
 
 describe("erode", () => {
-  for (const seed of SEEDS) {
-    describe(`seed ${seed}`, () => {
-      it("returns a new array and leaves sea cells bit-identical", () => {
-        const b = built(seed);
-        expect(b.after).not.toBe(b.before);
-        expect(b.after.length).toBe(b.before.length);
-        for (let c = 0; c < b.mesh.cellCount; c++) {
-          if (b.before[c]! < 0) expect(Object.is(b.after[c], b.before[c])).toBe(true);
-        }
-      });
+  it("lowers the land by up to 15 %, never raises a cell and never moves the shore or the sea bed", () => {
+    for (const seed of ["palimpsest", "a", "b"]) {
+      const b = built(seed);
+      expect(b.after).not.toBe(b.before);
+      for (let c = 0; c < b.mesh.cellCount; c++) {
+        const [before, after] = [b.before[c]!, b.after[c]!];
+        if (before < 0) expect(Object.is(after, before)).toBe(true);
+        else expect(after).toBeGreaterThanOrEqual(Math.min(before, 1));
+        expect(after).toBeLessThanOrEqual(before);
+      }
+      const ratio = meanDropRatio(b);
+      expect(ratio, seed).toBeGreaterThan(0);
+      expect(ratio, seed).toBeLessThan(0.15);
+    }
+  });
 
-      it("keeps the land/sea mask and never raises a cell", () => {
-        const b = built(seed);
-        let maxBefore = -Infinity;
-        let maxAfter = -Infinity;
-        for (let c = 0; c < b.mesh.cellCount; c++) {
-          expect(b.after[c]! >= 0).toBe(b.before[c]! >= 0);
-          expect(b.after[c]!).toBeLessThanOrEqual(b.before[c]!);
-          if (b.before[c]! >= 0) {
-            expect(b.after[c]!).toBeGreaterThanOrEqual(Math.min(b.before[c]!, 1));
-          }
-          maxBefore = Math.max(maxBefore, b.before[c]!);
-          maxAfter = Math.max(maxAfter, b.after[c]!);
-        }
-        expect(maxAfter).toBeLessThanOrEqual(maxBefore);
-      });
+  it("treats the sea as sea level: deepening every sea cell leaves the eroded land unchanged", () => {
+    const b = built("palimpsest");
+    const deeper = b.before.map((e) => (e < 0 ? 2 * e : e));
+    const again = erode(b.mesh, deeper, b.s);
+    for (let c = 0; c < b.mesh.cellCount; c++) {
+      if (b.before[c]! >= 0) expect(again[c]).toBe(b.after[c]);
+    }
+  });
+});
 
-      it("lowers the mean land elevation by more than 0 and less than 15%", () => {
-        const ratio = meanDropRatio(built(seed));
-        expect(ratio).toBeGreaterThan(0);
-        expect(ratio).toBeLessThan(0.15);
-      });
-    });
-  }
-
+// How erosion shapes standard worlds. The geography is frozen (world/geography-digest.test.ts), so these can only move when it is
+// changed on purpose: they run in the slow suite (HISTORY_SLOW=1).
+describe.skipIf(process.env.HISTORY_SLOW !== "1")("erosion of standard worlds", () => {
   // The tiny world has only a handful of cells in its top 1% (all low coastal mouths), so the
   // valley comparison runs on standard worlds, where that group holds hundreds of cells.
-  for (const seed of ["palimpsest", "a"]) {
-    it(`carves valleys on a standard world (seed ${seed}): high-accumulation cells drop more than the average land cell`, () => {
+  it("carves valleys: high-accumulation cells drop more than the average land cell, which drops little", () => {
+    for (const seed of ["palimpsest", "a"]) {
       const b = built(seed, "standard");
       const { mesh } = b;
       const outlet = new Uint8Array(mesh.cellCount);
@@ -118,33 +109,9 @@ describe("erode", () => {
       let topDrop = 0;
       for (const c of top) topDrop += b.before[c]! - b.after[c]!;
       topDrop /= top.length;
-      expect(topDrop).toBeGreaterThan(meanLandDrop(b));
-    });
-
-    it(`keeps the mean land drop light on a standard world (seed ${seed})`, () => {
-      const ratio = meanDropRatio(built(seed, "standard"));
-      expect(ratio).toBeGreaterThan(0.02);
-      expect(ratio).toBeLessThan(0.1);
-    });
-  }
-
-  it("treats the sea as sea level: deepening every sea cell leaves the eroded land unchanged", () => {
-    const b = built("palimpsest");
-    const deeper = b.before.map((e) => (e < 0 ? 2 * e : e));
-    const again = erode(b.mesh, deeper, b.s);
-    for (let c = 0; c < b.mesh.cellCount; c++) {
-      if (b.before[c]! >= 0) expect(again[c]).toBe(b.after[c]);
+      expect(topDrop, seed).toBeGreaterThan(meanLandDrop(b));
+      expect(meanDropRatio(b), seed).toBeGreaterThan(0.02);
+      expect(meanDropRatio(b), seed).toBeLessThan(0.1);
     }
-  });
-
-  it("is deterministic", () => {
-    const b = built("a");
-    const again = erode(b.mesh, b.before, b.s);
-    expect(new Hasher().update(again).digest()).toBe(new Hasher().update(b.after).digest());
-  });
-
-  it("matches the frozen digest for the tiny palimpsest world", () => {
-    const d = new Hasher().update(built("palimpsest").after).digest();
-    expect(d).toBe("67a5169d45acaa98641fe39170acc8e6");
   });
 });

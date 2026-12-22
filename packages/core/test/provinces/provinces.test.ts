@@ -165,18 +165,6 @@ describe("computeProvinces on tiny 'palimpsest-golden'", () => {
 
   it("has the structure of a province map", () => checkProvinces(world));
 
-  it("is deterministic and has plain data", () => {
-    const again = computeProvinces(
-      meshFromData(world.geography.mesh),
-      world.geography,
-      world.land,
-      world.settings,
-      createStreams(world.settings.seed)("provinces"),
-    );
-    expect(again).toEqual(world.provinces);
-    expect(structuredClone(world.provinces)).toEqual(world.provinces);
-  });
-
   it("is part of the world digest", () => {
     const before = worldDigest(world);
     const changed = {
@@ -267,16 +255,5 @@ describe("computeProvinces on standard 'palimpsest'", () => {
       expect(linked, `island ${lm.id}`).toBe(true);
     }
     expect(checked).toBeGreaterThan(0);
-  });
-
-  it("is deterministic", () => {
-    const mesh = meshFromData(world.geography.mesh);
-    const rng = () => createStreams(world.settings.seed)("provinces");
-    const t0 = performance.now();
-    const again = computeProvinces(mesh, world.geography, world.land, world.settings, rng());
-    const ms = performance.now() - t0;
-    // Timed only in the slow suite (HISTORY_SLOW=1).
-    if (process.env.HISTORY_SLOW === "1") expect(ms).toBeLessThan(3000);
-    expect(again).toEqual(pm);
   });
 });

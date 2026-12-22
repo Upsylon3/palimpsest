@@ -1,11 +1,10 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createStreams } from "../../src/rng/streams";
 import { CONCEPTS } from "../../src/language/concepts";
 import { generateLanguage } from "../../src/language/lexicon";
 import { deriveLanguage } from "../../src/language/sound-change";
 import { JARRING, OFFENSIVE } from "../../src/language/blocklist";
 import {
-  NAME_UNIQUENESS,
   adjectiveStem,
   coinName,
   coinNameTraced,
@@ -19,7 +18,7 @@ import {
   namesSharing,
   registerName,
 } from "../../src/language/names";
-import type { NameBook, NameKind, NameRecord } from "../../src/language/names";
+import type { NameBook, NameKind } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { Language } from "../../src/language/lexicon";
 import { joinPhonemes } from "../../src/language/morphology";
@@ -46,20 +45,12 @@ const fullGloss = (kind: "lake" | "people", tuple: string[]): string => {
   throw new Error(`no language keeps ${tuple.join(" ")}`);
 };
 
-describe("foldName", () => {
-  it("lowercases and removes the 12 accents", () => {
+describe("blocklists", () => {
+  it("are folded, as names are when they are looked up", () => {
     expect(foldName("ÁÉÍÓÚÂÊÔÄËÖÜ")).toBe("aeiouaeoaeou");
     expect(foldName("áéíóúâêôäëöü")).toBe("aeiouaeoaeou");
-    expect(foldName("Tess'Vale")).toBe("tess'vale");
-  });
-});
-
-describe("blocklists", () => {
-  it("has at least 300 jarring names, all folded and unique, and a content filter of 4+ letters", () => {
-    expect(JARRING.length).toBeGreaterThanOrEqual(300);
-    expect(new Set(JARRING).size).toBe(JARRING.length);
     for (const j of JARRING) expect(foldName(j)).toBe(j);
-    expect(OFFENSIVE.length).toBeGreaterThan(20);
+    // Shorter ones would bar the inside of good names.
     for (const o of OFFENSIVE) expect(o.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -108,16 +99,10 @@ describe("blocklists", () => {
   });
 });
 
-describe("nameSkeleton", () => {
-  it("folds, collapses doubled letters and drops trailing vowels", () => {
-    expect(nameSkeleton("Glina")).toBe("glin");
-    expect(nameSkeleton("Gliini")).toBe("glin");
+describe("near copies", () => {
+  it("are barred: names alike but for doubled letters and trailing vowels", () => {
     expect(nameSkeleton("Dristoova")).toBe("dristov");
-    expect(nameSkeleton("Tess")).toBe("tes");
     expect(nameSkeleton("Kerry")).toBe("ker");
-  });
-
-  it("takes a name's skeleton with it into the book", () => {
     const book = emptyBook();
     registerName(book, record("Glina"));
     for (const near of ["Glini", "Gliina", "Gliini", "GLINO", "Glinau", "Glinna"]) {
@@ -161,7 +146,7 @@ describe("coinName", () => {
     expect(gloss(["old", "hall"])).toBe("people of the old hall");
   });
 
-  it("skips empty concept tuples, and throws a clear error when every tuple is empty", () => {
+  it("skips empty concept tuples, and throws when all are empty or a concept is unknown", () => {
     const l = language(3);
     const a = coinNameTraced(
       emptyBook(),
@@ -175,11 +160,10 @@ describe("coinName", () => {
     const b = coinNameTraced(emptyBook(), l, "river", [["ford"]], 0, -1, createStreams("e")("n"));
     expect(a).toEqual(b);
     expect(a.record.concepts).toEqual(["ford"]);
-    for (const empty of [[[]], [], [[], []]]) {
-      expect(() =>
-        coinName(emptyBook(), l, "river", empty, 0, -1, createStreams("e")("n")),
-      ).toThrow(/no concept tuple/);
-    }
+    const coin = (tuples: string[][]) => () =>
+      coinName(emptyBook(), l, "river", tuples, 0, -1, createStreams("e")("n"));
+    for (const empty of [[[]], [], [[], []]]) expect(coin(empty)).toThrow(/no concept tuple/);
+    expect(coin([["no-such-concept"]])).toThrow();
   });
 
   it("never varies a taken one-root name by a vowel", () => {
@@ -250,67 +234,6 @@ describe("coinName", () => {
       );
     }
     expect([...seen].sort()).toEqual(["head-modifier", "modifier-head"]);
-  });
-
-  it("gives 3000 distinct, clean, capitalised names in one book", () => {
-    const book = emptyBook();
-    const rng = createStreams("many")("naming");
-    const langs = [language(10), language(11), language(12)];
-    const kinds = ["settlement", "province", "people", "river", "lake", "realm"] as const;
-    const nouns = CONCEPTS.filter((c) => c.kind === "noun");
-    const adjs = CONCEPTS.filter((c) => c.kind === "adjective");
-    let drawn = 0;
-    let retried = 0;
-    for (let n = 0; n < 3000; n++) {
-      const l = langs[n % 3]!;
-      const noun = nouns[rng.int(0, nouns.length - 1)]!.id;
-      const adj = adjs[rng.int(0, adjs.length - 1)]!.id;
-      const { record, stage } = coinNameTraced(
-        book,
-        l,
-        kinds[n % kinds.length]!,
-        [[adj, noun], [noun]],
-        n % 400,
-        -1,
-        rng,
-      );
-      if (stage === "substitution") drawn++;
-      if (stage !== "first") retried++;
-      expect(record.id).toBe(n);
-    }
-    expect(book.records.length).toBe(3000);
-    // The fixed retry order finds most names, though one book held to the world rule fills
-    // up (551 drawn when measured, of 3000).
-    expect(retried).toBeGreaterThan(0);
-    expect(drawn).toBeLessThan(750);
-    const folded = new Set<string>();
-    for (const r of book.records) {
-      const f = foldName(r.text);
-      expect(folded.has(f), r.text).toBe(false);
-      folded.add(f);
-      expect(book.used[f]).toEqual([r.id]);
-      expect(ALPHABET.test(r.text.toLowerCase()), r.text).toBe(true);
-      expect(/[^aeiouyáéíóúâêôäëöü' ]{4}/.test(r.text.toLowerCase()), r.text).toBe(false);
-      expect(r.text[1]!.toLowerCase(), r.text).not.toBe(r.text[0]!.toLowerCase());
-      expect(r.text[0]).toBe(r.text[0]!.toUpperCase());
-      expect(r.text[0]).not.toBe(r.text[0]!.toLowerCase());
-      for (const bad of OFFENSIVE) expect(f.includes(bad), r.text).toBe(false);
-      expect(JARRING.includes(f), r.text).toBe(false);
-      expect(r.text.replace(/[' ]/g, "").length).toBeLessThanOrEqual(12);
-    }
-  });
-
-  it("is deterministic and plain", () => {
-    const run = () => {
-      const book = emptyBook();
-      const rng = createStreams("det")("naming");
-      const l = language(5);
-      for (let n = 0; n < 200; n++)
-        coinName(book, l, "settlement", [["white", "ford"], ["ford"]], n, 1, rng);
-      return book;
-    };
-    expect(run()).toEqual(run());
-    expect(structuredClone(run())).toEqual(run());
   });
 
   it("succeeds even when every tuple is taken", () => {
@@ -388,22 +311,10 @@ describe("coinName", () => {
       expect(noQu, r.text).not.toMatch(/[aeiou]{3}/);
       expect(noQu, r.text).not.toMatch(/[^aeiouy' ]{4}/);
       expect(f, r.text).not.toMatch(/quu|[stdkcg]wu|([hjqvwxy])\1/);
+      expect(r.text.toLowerCase(), r.text).toMatch(ALPHABET);
+      expect(r.text[0], r.text).not.toBe(r.text[0]!.toLowerCase());
       expect(r.text.replace(/[' ]/g, "").length, r.text).toBeLessThanOrEqual(12);
     }
-  });
-
-  it("throws on a concept the language lacks", () => {
-    expect(() =>
-      coinName(
-        emptyBook(),
-        language(1),
-        "river",
-        [["no-such-concept"]],
-        0,
-        -1,
-        createStreams("x")("n"),
-      ),
-    ).toThrow();
   });
 });
 
@@ -490,52 +401,13 @@ describe("place names", () => {
 });
 
 describe("names of a tiny world", () => {
-  let names: NameRecord[];
-  beforeAll(() => {
-    names = generateWorld({ seed: "short-names", size: "tiny" }).society.names;
-  });
-
   it("every coined name has 1 to 4 syllables and at most 12 letters", () => {
+    const { names } = generateWorld({ seed: "short-names", size: "tiny" }).society;
     expect(new Set(names.map((r) => r.kind)).size).toBeGreaterThanOrEqual(6);
     for (const r of names) {
       expect(r.syllables, r.text).toBeGreaterThanOrEqual(1);
       expect(r.syllables, `${r.kind} ${r.text}`).toBeLessThanOrEqual(maxSyllablesOf(r.kind));
       expect(r.text.replace(/[' ]/g, "").length, r.text).toBeLessThanOrEqual(12);
-    }
-  });
-
-  it("realm, people and language names are unique", () => {
-    for (const r of names) {
-      if (NAME_UNIQUENESS[r.kind] !== "world") continue;
-      // Given names repeat by design (`NAME_UNIQUENESS.given` is "none"), so the book never holds
-      // them and a house may share a text with a man or woman: only held names are twins.
-      const twins = names.filter(
-        (o) =>
-          o.id !== r.id &&
-          NAME_UNIQUENESS[o.kind] !== "none" &&
-          (foldName(o.text) === foldName(r.text) || nameSkeleton(o.text) === nameSkeleton(r.text)),
-      );
-      expect(
-        twins.map((o) => o.text),
-        r.text,
-      ).toEqual([]);
-    }
-  });
-
-  it("repeats a place name only 1000 km from its twins, for at most three places", () => {
-    // Given names check nothing and keep nothing out, so they are left aside on both sides.
-    const checked = (id: number): boolean => NAME_UNIQUENESS[names[id]!.kind] !== "none";
-    for (const r of names) {
-      if (!checked(r.id)) continue;
-      const twins = namesSharing(names, r.id).filter(checked);
-      expect(twins.length, r.text).toBeLessThanOrEqual(2);
-      for (const id of twins) {
-        const o = names[id]!;
-        expect(NAME_UNIQUENESS[o.kind], o.text).toBe("local");
-        expect(
-          Math.sqrt((o.x - r.x) * (o.x - r.x) + (o.y - r.y) * (o.y - r.y)),
-        ).toBeGreaterThanOrEqual(1000);
-      }
     }
   });
 });

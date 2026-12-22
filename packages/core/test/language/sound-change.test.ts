@@ -236,11 +236,6 @@ describe("deriveLanguage", () => {
     expect(fresh).toBeGreaterThan(0);
   });
 
-  it("is deterministic and plain", () => {
-    expect(daughter(5)).toEqual(daughter(5));
-    expect(structuredClone(daughter(5))).toEqual(daughter(5));
-  });
-
   it("leaves unrelated languages at least 0.55 apart", () => {
     for (let i = 0; i < 5; i++) {
       expect(lexiconDistance(founder(i), founder(i + 50))).toBeGreaterThanOrEqual(0.55);

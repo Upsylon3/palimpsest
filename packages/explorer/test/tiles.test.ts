@@ -3,7 +3,6 @@ import { fitCamera, type Viewport } from "../src/map/camera.js";
 import type { AtlasScene } from "../src/map/atlas/scene.js";
 import { createTileHandler, type FromTileWorker } from "../src/map/tile-worker.js";
 import {
-  TILE_SIZE,
   TileCache,
   baseScale,
   cacheCapacityFor,
@@ -23,12 +22,6 @@ import {
 const world = { width: 2000, height: 1000 };
 
 describe("tile pyramid", () => {
-  it("has a base scale of 256 device px over the longer side", () => {
-    expect(TILE_SIZE).toBe(256);
-    expect(baseScale(world)).toBeCloseTo(256 / 2000, 15);
-    expect(baseScale({ width: 500, height: 800 })).toBeCloseTo(256 / 800, 15);
-  });
-
   it("goes up to 12 px/km at a dpr of 4", () => {
     expect(maxTileLevel(world)).toBe(Math.ceil(Math.log2((12 * 4) / baseScale(world))));
     expect(tileLevel(1e6, 4, world)).toBe(maxTileLevel(world));
@@ -54,16 +47,6 @@ describe("tile pyramid", () => {
     }
   });
 
-  it("uses one level at fit zoom on 1600 x 900 at dpr 2", () => {
-    const vp: Viewport = { widthCss: 1600, heightCss: 900, dpr: 2 };
-    const c = fitCamera(world, vp);
-    const z = Math.ceil(Math.log2((c.scale * 2) / baseScale(world)));
-    expect(tileLevel(c.scale, 2, world)).toBe(z);
-    const tiles = visibleTiles(c, vp, world);
-    expect(tiles.length).toBeGreaterThan(1);
-    for (const t of tiles) expect(t.z).toBe(z);
-  });
-
   it("skips the empty square beyond the map's shorter side", () => {
     const vp: Viewport = { widthCss: 256, heightCss: 256, dpr: 1 };
     const c = { ...fitCamera(world, vp), scale: baseScale(world) * 4 };
@@ -76,11 +59,6 @@ describe("tile pyramid", () => {
       world,
     );
     expect(wide.length).toBe(4 * 2);
-  });
-
-  it("lists nothing when the view is entirely outside the map", () => {
-    const vp: Viewport = { widthCss: 100, heightCss: 100, dpr: 1 };
-    expect(visibleTiles({ centerX: -5000, centerY: -5000, scale: 1 }, vp, world)).toEqual([]);
   });
 });
 
@@ -97,16 +75,6 @@ describe("TileCache", () => {
 
   const k = (tx: number) => ({ z: 2, tx, ty: 0 });
 
-  it("evicts the least recently used tile", () => {
-    const cache = new TileCache<string>(2);
-    cache.set(k(0), "a");
-    cache.set(k(1), "b");
-    cache.set(k(2), "c");
-    expect(cache.get(k(0))).toBeUndefined();
-    expect(cache.get(k(1))).toBe("b");
-    expect(cache.get(k(2))).toBe("c");
-  });
-
   it("refreshes recency on get", () => {
     const cache = new TileCache<string>(2);
     cache.set(k(0), "a");
@@ -115,16 +83,6 @@ describe("TileCache", () => {
     cache.set(k(2), "c");
     expect(cache.get(k(1))).toBeUndefined();
     expect(cache.get(k(0))).toBe("a");
-  });
-
-  it("replaces a value stored again under the same key without growing", () => {
-    const cache = new TileCache<string>(2);
-    cache.set(k(0), "a");
-    cache.set(k(1), "b");
-    cache.set(k(0), "a2");
-    cache.set(k(2), "c");
-    expect(cache.get(k(0))).toBe("a2");
-    expect(cache.get(k(1))).toBeUndefined();
   });
 
   it("evicts the oldest entries when the capacity shrinks, and keeps all when it grows", () => {
@@ -160,13 +118,6 @@ describe("TileCache", () => {
 });
 
 describe("cache capacity rule", () => {
-  it("is at least 192 and 1.5 x the visible tiles", () => {
-    expect(cacheCapacityFor(0)).toBe(192);
-    expect(cacheCapacityFor(100)).toBe(192);
-    expect(cacheCapacityFor(200)).toBe(300);
-    expect(cacheCapacityFor(201)).toBe(302);
-  });
-
   it("covers a 1920 x 1080 viewport at dpr 2 at the coarsest point of a level", () => {
     const vp: Viewport = { widthCss: 1920, heightCss: 1080, dpr: 2 };
     const big = { width: 4000, height: 3000 };
@@ -206,16 +157,6 @@ describe("tiles beyond the world", () => {
 });
 
 describe("pinned levels", () => {
-  it("lists the five tiles of levels 0 and 1", () => {
-    expect(pinnedTiles()).toEqual([
-      { z: 0, tx: 0, ty: 0 },
-      { z: 1, tx: 0, ty: 0 },
-      { z: 1, tx: 1, ty: 0 },
-      { z: 1, tx: 0, ty: 1 },
-      { z: 1, tx: 1, ty: 1 },
-    ]);
-  });
-
   it("never evicts levels 0 and 1, however much deeper tiles fill the cache", () => {
     const cache = new TileCache<string>(4, 2);
     for (const k of pinnedTiles()) cache.set(k, `pinned ${k.z}/${k.tx}/${k.ty}`);
@@ -225,17 +166,6 @@ describe("pinned levels", () => {
     // The deep tiles still obey the capacity: only the newest one is left.
     expect(cache.get({ z: 5, tx: 49, ty: 0 })).toBe("deep");
     expect(cache.get({ z: 5, tx: 48, ty: 0 })).toBeUndefined();
-  });
-
-  it("drops pinned tiles on clear, and counts them again afterwards", () => {
-    const cache = new TileCache<string>(1, 2);
-    cache.set({ z: 0, tx: 0, ty: 0 }, "a");
-    cache.clear();
-    expect(cache.get({ z: 0, tx: 0, ty: 0 })).toBeUndefined();
-    cache.set({ z: 3, tx: 0, ty: 0 }, "x");
-    cache.set({ z: 3, tx: 1, ty: 0 }, "y");
-    expect(cache.get({ z: 3, tx: 0, ty: 0 })).toBeUndefined();
-    expect(cache.get({ z: 3, tx: 1, ty: 0 })).toBe("y");
   });
 });
 

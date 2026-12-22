@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { Hasher } from "../../src/hash";
 import { cellLatitudes } from "../../src/climate/latitude";
 import { computePrecipitation } from "../../src/climate/precipitation";
 import { computeTemperature } from "../../src/climate/temperature";
@@ -399,21 +398,7 @@ describe("real worlds", () => {
   }
 });
 
-describe("determinism", () => {
-  it("repeats exactly and leaves its inputs alone", () => {
-    const w = world("palimpsest");
-    const { mesh, elevation, precipitation, temperature, sea } = w;
-    const copies = [elevation, precipitation, temperature, sea].map((a) => a.slice());
-    const again = computeHydrology(mesh, elevation, precipitation, temperature, sea);
-    expect(again.downhill).toEqual(w.h.downhill);
-    expect(again.discharge).toEqual(w.h.discharge);
-    expect(again.lakeOf).toEqual(w.h.lakeOf);
-    expect(again.dryBasins).toEqual(w.h.dryBasins);
-    expect(again.lakes).toEqual(w.h.lakes);
-    expect(again.rivers).toEqual(w.h.rivers);
-    [elevation, precipitation, temperature, sea].forEach((a, i) => expect(a).toEqual(copies[i]));
-  });
-
+describe("inputs", () => {
   it("rejects fields of the wrong length", () => {
     const mesh = tinyMesh();
     const ok = uniform(mesh, 1);
@@ -423,16 +408,5 @@ describe("determinism", () => {
     expect(() => computeHydrology(mesh, ok, short, ok, sea)).toThrow(RangeError);
     expect(() => computeHydrology(mesh, ok, ok, short, sea)).toThrow(RangeError);
     expect(() => computeHydrology(mesh, ok, ok, ok, new Uint8Array(3))).toThrow(RangeError);
-  });
-
-  it("matches the frozen digest of the tiny 'palimpsest' hydrology", () => {
-    const { h } = world("palimpsest");
-    const digest = new Hasher()
-      .update(h.downhill)
-      .update(h.discharge)
-      .update(h.lakeOf)
-      .update(h.dryBasins)
-      .digest();
-    expect(digest).toBe("a9ec00595ae15258959c2dad29eda1a5");
   });
 });

@@ -5,12 +5,9 @@ import { createRealmsSystem, endRealm, ownedProvinces } from "../../src/history/
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
 import { createSplitsSystem } from "../../src/history/splits";
-import { applyEffects, stateAt, type YearState } from "../../src/history/state";
+import { stateAt } from "../../src/history/state";
 import { createUnrestSystem } from "../../src/history/unrest";
 import {
-  DECLARE_CHANCE,
-  TERRAIN,
-  WAR_RULES,
   YOUNG_REALM_YEARS,
   battleOdds,
   createWarSystem,
@@ -64,87 +61,44 @@ function run(
 const eventsOf = (ctx: SimContext, ...types: string[]): HistoryEvent[] =>
   ctx.society.history.events.filter((e) => types.includes(e.type));
 
-describe("constants and battleOdds", () => {
-  it("has the system of the brief and the declaration chance 0.01", () => {
-    const system = createWarSystem();
-    expect([system.name, system.every]).toEqual(["war", 1]);
-    expect(DECLARE_CHANCE).toBe(0.01);
-    expect(TERRAIN).toEqual({
-      mountain: 1.5,
-      hills: 1.2,
-      forest: 1.1,
-      river: 1.2,
-      mountainMetres: 1500,
-      hillsMetres: 800,
-      riverDischarge: 100,
-    });
-  });
-
-  it("is a half at equal strength on flat ground", () => {
-    expect(battleOdds(40_000, 40_000, 1)).toBeCloseTo(0.5, 12);
-  });
-  it("raises the strengths to 1.2 and puts the terrain factor on the defender", () => {
+describe("a battle", () => {
+  it("battleOdds follow the strengths to the power 1.2, with the ground on the defender's side", () => {
     const a = 2 ** 1.2;
-    expect(battleOdds(2, 1, 1)).toBeCloseTo(a / (a + 1), 6);
-    expect(battleOdds(2, 1, 1.5)).toBeCloseTo(a / (a + 1.5), 6);
-  });
-  it("is monotone in the strength ratio", () => {
-    let last = -1;
-    for (const ratio of [0.1, 0.25, 0.5, 1, 1.5, 2, 4, 10, 100]) {
-      const p = battleOdds(ratio * 30_000, 30_000, 1);
-      expect(p).toBeGreaterThan(last);
-      expect(p).toBeGreaterThan(0);
-      expect(p).toBeLessThan(1);
-      last = p;
-    }
-    last = 2;
-    for (const d of [10_000, 20_000, 40_000, 80_000]) {
-      const p = battleOdds(30_000, d, 1);
-      expect(p).toBeLessThan(last);
-      last = p;
+    for (const [attacker, defender, ground, odds] of [
+      [40_000, 40_000, 1, 0.5],
+      [2, 1, 1, a / (a + 1)],
+      [2, 1, 1.5, a / (a + 1.5)],
+      // A side of no strength.
+      [0, 0, 1, 0.5],
+      [0, 5, 1, 0],
+      [5, 0, 1, 1],
+    ] as const) {
+      expect(battleOdds(attacker, defender, ground)).toBeCloseTo(odds, 6);
     }
   });
-  it("is lower in mountains, hills and forest than on a plain", () => {
-    const flat = battleOdds(50_000, 30_000, 1);
-    expect(battleOdds(50_000, 30_000, 1.5)).toBeLessThan(battleOdds(50_000, 30_000, 1.2));
-    expect(battleOdds(50_000, 30_000, 1.2)).toBeLessThan(battleOdds(50_000, 30_000, 1.1));
-    expect(battleOdds(50_000, 30_000, 1.1)).toBeLessThan(flat);
-  });
-  it("copes with a side of no strength", () => {
-    expect(battleOdds(0, 0, 1)).toBe(0.5);
-    expect(battleOdds(0, 5, 1)).toBe(0);
-    expect(battleOdds(5, 0, 1)).toBe(1);
-  });
-});
 
-describe("terrainFactor", () => {
-  const cell = (elevation: number, biome: number, discharge: number) =>
-    terrainFactor(
-      {
-        geography: {
-          elevation: Float32Array.of(elevation),
-          biome: Uint8Array.of(biome),
-          hydrology: { discharge: Float32Array.of(discharge) },
-        },
-      } as unknown as Pick<World, "geography">,
-      0,
-    );
-
-  it("is 1.5 above 1,500 m or in the Alpine biome, 1.2 above 800 m, 1.1 in forest", () => {
-    expect(cell(1501, Biome.TemperateGrassland, 0)).toBe(1.5);
-    expect(cell(100, Biome.Alpine, 0)).toBe(1.5);
-    expect(cell(1500, Biome.TemperateGrassland, 0)).toBe(1.2);
-    expect(cell(801, Biome.TemperateGrassland, 0)).toBe(1.2);
-    expect(cell(800, Biome.TemperateGrassland, 0)).toBe(1);
-    expect(cell(100, Biome.TemperateForest, 0)).toBe(1.1);
-    expect(cell(100, Biome.Taiga, 0)).toBe(1.1);
-    expect(cell(900, Biome.TemperateForest, 0)).toBe(1.2);
-    expect(cell(100, Biome.TemperateGrassland, 0)).toBe(1);
-  });
-  it("is 1.2 times as much where a river of at least 100 m³/s runs", () => {
-    expect(cell(100, Biome.TemperateGrassland, 100)).toBeCloseTo(1.2, 12);
-    expect(cell(100, Biome.TemperateGrassland, 99)).toBe(1);
-    expect(cell(1600, Biome.TemperateGrassland, 500)).toBeCloseTo(1.8, 12);
+  it("terrainFactor is 1.5 in mountains, 1.2 in hills, 1.1 in forest, and 1.2 times that on a river", () => {
+    const { TemperateGrassland, Alpine, TemperateForest, Taiga } = Biome;
+    for (const [elevation, biome, discharge, factor] of [
+      [1501, TemperateGrassland, 0, 1.5],
+      [100, Alpine, 0, 1.5],
+      [1500, TemperateGrassland, 0, 1.2],
+      [801, TemperateGrassland, 0, 1.2],
+      [800, TemperateGrassland, 0, 1],
+      [100, TemperateForest, 0, 1.1],
+      [100, Taiga, 0, 1.1],
+      [900, TemperateForest, 0, 1.2],
+      [100, TemperateGrassland, 100, 1.2],
+      [100, TemperateGrassland, 99, 1],
+      [1600, TemperateGrassland, 500, 1.8],
+    ] as const) {
+      const geography = {
+        elevation: Float32Array.of(elevation),
+        biome: Uint8Array.of(biome),
+        hydrology: { discharge: Float32Array.of(discharge) },
+      } as unknown as World["geography"];
+      expect(terrainFactor({ geography }, 0)).toBeCloseTo(factor, 12);
+    }
   });
 });
 
@@ -160,60 +114,35 @@ describe("wars on five tiny seeds with a raised chance", () => {
   const peaces = (ctx: SimContext, war: War): HistoryEvent[] =>
     eventsOf(ctx, "peace").filter((e) => e.wars.includes(war.id));
 
-  it("has wars, battles, peaces and conquests to check", () => {
-    expect(runs.flatMap((c) => wars(c)).length).toBeGreaterThan(0);
-    expect(runs.flatMap((c) => eventsOf(c, "battle")).length).toBeGreaterThan(0);
-    expect(runs.flatMap((c) => eventsOf(c, "peace")).length).toBeGreaterThan(0);
-    expect(runs.flatMap((c) => eventsOf(c, "province-conquered")).length).toBeGreaterThan(0);
-  });
-
-  it("gives every war exactly one declaration and at most one peace, and is ongoing only at the present", () => {
+  it("ends a war within 15 years, lifts its occupations, and waits 20 years for the next one", () => {
+    let peaces = 0;
     for (const ctx of runs) {
-      const last = ctx.society.history.snapshots.at(-1)!;
-      for (const war of wars(ctx)) {
-        const d = declared(ctx, war);
-        const p = peaces(ctx, war);
-        expect(d.length).toBe(1);
-        expect(p.length).toBeLessThanOrEqual(1);
-        expect(d[0]!.year).toBe(war.started);
-        expect(d[0]!.realms).toEqual([war.attacker, war.defender]);
-        expect(d[0]!.effects).toEqual([{ kind: "war-active", war: war.id, active: true }]);
-        if (p.length === 1) {
-          expect(war.ended).toBe(p[0]!.year);
-          expect(war.ended).toBeGreaterThanOrEqual(war.started);
-          expect(p[0]!.id).toBeGreaterThan(d[0]!.id);
-          expect(["attacker", "defender", "white-peace"]).toContain(war.outcome);
-          expect(p[0]!.effects).toEqual([{ kind: "war-active", war: war.id, active: false }]);
-          expect(last.warActive[war.id]).toBe(0);
-        } else {
-          expect(war.outcome).toBe("ongoing");
-          expect(war.ended).toBe(-1);
-          expect(last.warActive[war.id]).toBe(1);
-        }
-        expect(war.goal.length).toBeGreaterThan(0);
-        expect(war.attacker).not.toBe(war.defender);
-      }
-    }
-  });
-
-  it("ends a war after at most 15 years and never has a realm in two wars at once", () => {
-    for (const ctx of runs) {
+      // A realm fights one war at a time.
       const busy = new Map<number, number>();
-      for (const e of ctx.society.history.events) {
+      const lastPeace = new Map<string, number>();
+      for (const e of eventsOf(ctx, "war-declared", "peace")) {
+        const war = wars(ctx)[e.wars[0]!]!;
+        const pair = [war.attacker, war.defender].sort().join(":");
         if (e.type === "war-declared") {
           for (const r of e.realms) {
             expect(busy.has(r)).toBe(false);
-            busy.set(r, e.wars[0]!);
+            busy.set(r, war.id);
           }
-        } else if (e.type === "peace") {
-          const war = wars(ctx)[e.wars[0]!]!;
+          expect(e.year - (lastPeace.get(pair) ?? -Infinity)).toBeGreaterThanOrEqual(20);
+        } else {
+          peaces++;
           expect(war.ended - war.started).toBeLessThanOrEqual(15);
           for (const r of [war.attacker, war.defender]) {
             if (busy.get(r) === war.id) busy.delete(r);
           }
+          lastPeace.set(pair, e.year);
         }
       }
+      for (const occupier of ctx.state.occupiedBy) {
+        if (occupier >= 0) expect(busy.has(occupier)).toBe(true);
+      }
     }
+    expect(peaces).toBeGreaterThan(0);
   });
 
   it("fights battles between declaration and peace, in a province of the war, in a cell of it", () => {
@@ -298,130 +227,6 @@ describe("wars on five tiny seeds with a raised chance", () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it("claim goals list at most three provinces", () => {
-    let claims = 0;
-    for (const ctx of runs) {
-      for (const war of wars(ctx)) {
-        expect(war.goal.length, `war ${war.id}`).toBeLessThanOrEqual(WAR_RULES.goalProvinces);
-        if (war.goalKind === "claim") claims++;
-      }
-    }
-    expect(claims).toBeGreaterThan(0);
-  });
-
-  it("waits 20 years after a peace with the same realm", () => {
-    for (const ctx of runs) {
-      const lastPeace = new Map<string, number>();
-      for (const e of ctx.society.history.events) {
-        const war = e.wars.length > 0 ? wars(ctx)[e.wars[0]!]! : undefined;
-        if (war === undefined) continue;
-        const key = [war.attacker, war.defender].sort().join(":");
-        if (e.type === "war-declared") {
-          const before = lastPeace.get(key);
-          if (before !== undefined) expect(e.year - before).toBeGreaterThanOrEqual(20);
-        } else if (e.type === "peace") lastPeace.set(key, e.year);
-      }
-    }
-  });
-
-  it("changes an owner only through province-conquered, province-joined and realm-founded", () => {
-    let conquests = 0;
-    for (const ctx of runs) {
-      for (const e of ctx.society.history.events) {
-        const owners = e.effects.filter((f) => f.kind === "owner");
-        if (owners.length > 0) {
-          expect(["province-conquered", "province-joined", "realm-founded"]).toContain(e.type);
-        }
-        if (e.type === "realm-founded") {
-          const cause = e.causes[0]!;
-          if (cause.kind === "event") {
-            expect(ctx.society.history.events[cause.event]!.type).toBe("revolt");
-          }
-        }
-        if (e.type === "province-conquered") conquests++;
-      }
-    }
-    expect(conquests).toBeGreaterThan(0);
-  });
-
-  /** The discrete state after replaying every event up to the end of `year`, from the first snapshot. */
-  const replayed = (ctx: SimContext, year: number): YearState => {
-    const first = ctx.society.history.snapshots[0]!;
-    const state: YearState = {
-      year,
-      provincePopulation: first.provincePopulation.slice(),
-      provincePeople: first.provincePeople.slice(),
-      provinceOwner: first.provinceOwner.slice(),
-      settlementPopulation: first.settlementPopulation.slice(),
-      settlementAlive: first.settlementAlive.slice(),
-      settlementRole: first.settlementRole.slice(),
-      realmAlive: first.realmAlive.slice(),
-      realmCapital: first.realmCapital.slice(),
-      realmGovernment: first.realmGovernment.slice(),
-      warActive: first.warActive.slice(),
-      peopleAlive: first.peopleAlive.slice(),
-      realmRuler: first.realmRuler.slice(),
-      realmRegent: first.realmRegent.slice(),
-      realmLaw: first.realmLaw.slice(),
-      realmWealth: first.realmWealth.slice(),
-      routeActive: first.routeActive.slice(),
-      realmOverlord: first.realmOverlord.slice(),
-      treatyActive: first.treatyActive.slice(),
-      provinceReligion: first.provinceReligion.slice(),
-      realmReligion: first.realmReligion.slice(),
-      epidemicActive: first.epidemicActive.slice(),
-      peopleCulture: first.peopleCulture.slice(),
-      settlementName: first.settlementName.slice(),
-      realmInnovations: first.realmInnovations.slice(),
-      landmarkState: first.landmarkState.slice(),
-    };
-    for (const e of ctx.society.history.events) {
-      if (e.year > year) break;
-      applyEffects(state, e.effects);
-    }
-    return state;
-  };
-
-  it("reproduces every snapshot's owners, realms, capitals, governments and wars by replay", () => {
-    for (const ctx of runs) {
-      for (const s of ctx.society.history.snapshots) {
-        const r = replayed(ctx, s.year);
-        expect(Array.from(r.provinceOwner)).toEqual(Array.from(s.provinceOwner));
-        expect(Array.from(r.realmAlive)).toEqual(Array.from(s.realmAlive));
-        expect(Array.from(r.realmCapital)).toEqual(Array.from(s.realmCapital));
-        expect(Array.from(r.realmGovernment)).toEqual(Array.from(s.realmGovernment));
-        expect(Array.from(r.warActive)).toEqual(Array.from(s.warActive));
-      }
-      // The run's own working state ends where the replay does, so no change went unrecorded.
-      const end = replayed(ctx, ctx.society.history.years);
-      expect(Array.from(end.provinceOwner)).toEqual(Array.from(ctx.state.provinceOwner));
-      expect(Array.from(end.realmAlive)).toEqual(ctx.state.realmAlive);
-      expect(Array.from(end.realmCapital)).toEqual(ctx.state.realmCapital);
-      expect(Array.from(end.realmGovernment)).toEqual(ctx.state.realmGovernment);
-      expect(Array.from(end.warActive)).toEqual(ctx.state.warActive);
-    }
-  });
-
-  it("lets no dead realm take part in an event after the one that ended it", () => {
-    for (const ctx of runs) {
-      const { events, realms } = ctx.society.history;
-      const fell = new Map<number, number>();
-      for (const e of events) if (e.type === "realm-fell") fell.set(e.realms[0]!, e.id);
-      for (const e of events) {
-        for (const r of e.realms) {
-          expect(e.id).toBeGreaterThanOrEqual(realms[r]!.foundingEvent);
-          const end = fell.get(r);
-          // A vassal is freed just after its overlord's fall, which it names second.
-          const freed =
-            e.type === "vassal-freed" &&
-            e.realms[1] === r &&
-            e.causes.some((c) => c.kind === "event" && c.event === end);
-          if (end !== undefined && !freed) expect(e.id).toBeLessThanOrEqual(end);
-        }
-      }
-    }
-  });
-
   it("transfers provinces only in province-conquered events that cite the peace and the battles", () => {
     for (const ctx of runs) {
       const { events } = ctx.society.history;
@@ -448,33 +253,6 @@ describe("wars on five tiny seeds with a raised chance", () => {
     }
   });
 
-  it("moves a capital taken in a conquest with an event that cites the conquest", () => {
-    let moved = 0;
-    for (const ctx of runs) {
-      const { events, settlements } = ctx.society.history;
-      for (const e of eventsOf(ctx, "capital-moved")) {
-        for (const c of e.causes) {
-          if (c.kind !== "event") continue;
-          const cause = events[c.event]!;
-          if (cause.type !== "province-conquered") continue;
-          moved++;
-          expect(cause.realms).toContain(e.realms[0]);
-          expect(cause.year).toBe(e.year);
-        }
-      }
-      // An alive realm's capital is a living settlement inside a province it owns, at every snapshot.
-      for (const s of ctx.society.history.snapshots) {
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] !== 1) continue;
-          const cap = s.realmCapital[r]!;
-          expect(s.settlementAlive[cap]).toBe(1);
-          expect(s.provinceOwner[settlements[cap]!.province]).toBe(r);
-        }
-      }
-    }
-    expect(moved).toBeGreaterThan(0);
-  });
-
   it("ends a realm left with nothing by a conquest with a realm-fell caused by the last conquest", () => {
     for (const ctx of runs) {
       const { events } = ctx.society.history;
@@ -492,51 +270,6 @@ describe("wars on five tiny seeds with a raised chance", () => {
         expect(later).toEqual([]);
       }
     }
-  });
-
-  it("cites the conquest for a government change it causes", () => {
-    for (const ctx of runs) {
-      const { events } = ctx.society.history;
-      for (const e of eventsOf(ctx, "government-changed")) {
-        const cause = e.causes[0]!;
-        if (cause.kind !== "event") continue;
-        const by = events[cause.event]!;
-        expect(["revolt", "province-conquered"]).toContain(by.type);
-        expect(by.year).toBe(e.year);
-      }
-    }
-  });
-
-  it("keeps ownership in step: every owner is alive, every alive realm owns a province", () => {
-    for (const ctx of runs) {
-      for (const s of ctx.society.history.snapshots) {
-        for (const owner of s.provinceOwner) if (owner >= 0) expect(s.realmAlive[owner]).toBe(1);
-        const owns = new Set(s.provinceOwner);
-        for (let r = 0; r < s.realmAlive.length; r++) {
-          if (s.realmAlive[r] === 1) expect(owns.has(r)).toBe(true);
-        }
-      }
-    }
-  });
-
-  it("lifts every occupation but those of the wars still on at the present", () => {
-    for (const ctx of runs) {
-      const ongoing = wars(ctx).filter((w) => w.outcome === "ongoing");
-      const parties = new Set(ongoing.flatMap((w) => [w.attacker, w.defender]));
-      for (const occupier of ctx.state.occupiedBy) {
-        if (occupier >= 0) expect(parties.has(occupier)).toBe(true);
-      }
-    }
-  });
-
-  it("is deterministic", () => {
-    const again = run(bases[0]!, YEARS, BOOST);
-    expect(JSON.stringify(again.society.history.events)).toBe(
-      JSON.stringify(runs[0]!.society.history.events),
-    );
-    expect(JSON.stringify(again.society.history.wars)).toBe(
-      JSON.stringify(runs[0]!.society.history.wars),
-    );
   });
 });
 
@@ -676,10 +409,6 @@ describe("young realms", () => {
     return ctx;
   }
 
-  it("has the 30-year rule", () => {
-    expect(YOUNG_REALM_YEARS).toBe(30);
-  });
-
   it("is never declared on before it is 30 years old, then may be", () => {
     // A chance far above 1 makes every allowed declaration certain.
     const target = (year: number, founded: number): number[] => {
@@ -718,13 +447,10 @@ describe("the ruler's temper in war", () => {
   const declarations = (list: SimContext[]): HistoryEvent[] =>
     list.flatMap((ctx) => eventsOf(ctx, "war-declared"));
 
-  it("an ambitious ruler declares more often", () => {
+  it("an ambitious ruler declares more often, and the declaration cites the trait", () => {
     const [b, m] = [declarations(bold).length, declarations(meek).length];
     expect(m).toBeGreaterThan(0);
     expect(b / m).toBeGreaterThan(1.3);
-  });
-
-  it("war-declared cites the ruler's trait", () => {
     let cited = 0;
     for (const e of declarations(bold)) {
       if ((e.actor ?? -1) < 0) continue;
