@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
+Milestone 4, first part: reading the world. Coming from 0.3.0, the worlds are the same (the same seed makes the same world, and links made with 0.3.0 still open), but they are easier to read: a name in text lights up what it names on the map, every year is a link, the map can be coloured by faith, people, wealth, population or trade, and the pages sum up the world, rank its realms and chart a realm, a faith or a people over time.
+
 ### Added
 
 - Year links: every year in a page (its facts, its reigns, its event list, the years of a war in a sentence) is a link that moves the timeline to that year; the page stays open and reads as of then. An event in a list keeps a small "why?" link to its own page.
@@ -18,10 +22,23 @@ All notable changes to Palimpsest are documented here. The format follows
 - A hover card: after the pointer rests on a name for under half a second, a one-line card says who or what it is in that year ("Bomemä Empire · empire · 121 provinces · capital Bometu", or "founded in Year 1044" before it exists).
 - Colour chips: a realm's name in text has a small chip of its colour on the map before it.
 - The open page's subject stays faintly outlined on the map as the years change, so a realm can be watched growing and shrinking.
+- Map views: the map can be coloured by realms (as before), faiths, peoples, wealth, population or trade, from the view button under the zoom buttons or with the keys 1 to 6 on the map. The colours are muted bands in the atlas style, and realm borders stay, thinner, in every view. In the trade view the open routes are drawn from the first level in the ink of their main good.
+- A legend for each view: the faiths by followers, the peoples by number, the realms by fifths of wealth, the people per km² in five steps, or the goods by open routes, at the year shown. A faith, a people or a realm in it is a link like any name in text, so pointing at it lights its land.
+- The view rides in a shared link (`view=faith`), so a link reopens the map as it was coloured. Links without it open in the realms' colours, as before.
+- Colour chips follow the view: in the faith view a faith's name has its colour, in the wealth view a realm's name has its fifth's, and so on.
+- The world's page sums up the year shown ("The world in Year N"): the largest realms, the most peopled, the faiths, the wars and epidemics under way, and how many realms, peoples and settlements there are. Below it, every living realm is ranked in a table by provinces, area, people, wealth or age; a click on a column sorts by it, a second reverses it.
+- Charts over time: the pages of a realm (provinces and people), a faith (followers), a people (population) and the world (population and realms) chart the figure at every 50 years and the present, with a mark at the year shown. Pointing at a chart says the nearest point ("Year 850: 41 provinces"); a click goes to that year, and Back returns. From the keyboard a chart is a slider: the arrow keys move between points and Enter goes.
+- Event filters: a page's events can be cut down to wars, rulers, faith, plague or places, and the search to realms, rulers, places, faiths or others. Only the filters that keep something are offered.
+- A list of the keyboard shortcuts: press ? anywhere but in a text field. Escape closes it.
 
 ### Changed
 
 - The unit suite is leaner: a check repeated over seeds, levels or inputs is one test that loops over them (986 tests instead of 1,119, about 70 s instead of 78 s on the dev machine). Timing checks run only in the slow suite (`HISTORY_SLOW=1`), so a busy machine no longer fails them; the overlay tile and label placement budgets are still asserted in the browser on every run.
+
+### Fixed
+
+- A faith's hover card said "NaN provinces", and a people's card gave no count of provinces; both now count them.
+- A name that went away while the pointer was on it (a legend entry after a change of view, a link on a page that closed) kept its highlight and card on the map.
 
 ## [0.3.0] - 2026-12-16
 
