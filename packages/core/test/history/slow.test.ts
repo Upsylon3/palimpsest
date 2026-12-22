@@ -51,12 +51,12 @@ describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s
     expect(stats.largestSettlement).toBeLessThanOrEqual(400_000);
   });
   // 80 % before epidemics; they set the frontier back, and on palimpsest's large continents
-  // colonists still go out in the last years (R109).
+  // colonists still go out in the last years.
   it("has at least 75 % of the continents' provinces settled", () => {
     expect(stats.settledProvinces / stats.cradleProvinces).toBeGreaterThanOrEqual(0.75);
   });
 
-  // 250, not 150, since unions of crowns (R103): see CALIBRATION.md.
+  // 250, not 150, since unions of crowns: see CALIBRATION.md.
   it("has realms by year 300, 10 to 250 ever and at least 3 alive at the present", () => {
     const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
     expect(first).toBeLessThanOrEqual(300);
@@ -98,7 +98,7 @@ describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s
     expect(open).toBeLessThanOrEqual(80);
   });
 
-  // R68: measured on each people's own names.
+  // Measured on each people's own names.
   it('spreads settlement names: a head concept in 30 % or less of a people\'s, "new" in 8 % or less', () => {
     const names = nameStats(world);
     const big = names.peoples.filter((p) => p.settlements >= 20);
@@ -217,7 +217,7 @@ describe.skipIf(!slow).each(SEEDS)("standard %s", (seed) => {
   });
 });
 
-// Name lengths (B0, R98), religions (C1) and the rest of the deeper history.
+// Name lengths, religions and the rest of the deeper history.
 describe.skipIf(!slow)(
   "names, religions, epidemics, innovations, landmarks, reigns, laws and arms on eight standard seeds",
   () => {
@@ -341,7 +341,7 @@ describe.skipIf(!slow)(
           share((n) => n === 4),
           kind,
         ).toBeLessThanOrEqual(0.1);
-        // The floor needs many names (R98): settlements, provinces and rivers. Landmasses, lakes
+        // The floor needs many names: settlements, provinces and rivers. Landmasses, lakes
         // and seas have a few dozen to a hundred, and peoples at most 3 syllables.
         if (maxSyllablesOf(kind) === 4 && syllables.length >= 500) {
           expect(
@@ -353,7 +353,7 @@ describe.skipIf(!slow)(
     });
     it("has a mean of 1.8 to 2.8 syllables for each kind of 500 names or more", () => {
       for (const [kind, syllables] of byKind) {
-        // As for the floor above (R98, R109): a kind of a hundred names, such as lakes, takes its
+        // As for the floor above: a kind of a hundred names, such as lakes, takes its
         // head word from the few languages that named one, so its mean rests on a few dozen roots.
         if (syllables.length < 500) continue;
         const mean = syllables.reduce((a, b) => a + b, 0) / syllables.length;

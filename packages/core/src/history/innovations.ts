@@ -36,7 +36,7 @@ export interface InnovationDef {
 
 /**
  * The catalogue, append-only: the order is the bit index. Gunpowder serves siege and ships' guns
- * only; there are no hand firearms (D4).
+ * only; there are no hand firearms.
  */
 export const INNOVATIONS: readonly InnovationDef[] = [
   { id: "heavy-plough", name: "Heavy plough", phrase: "the heavy plough", era: 250, requires: [] },
@@ -113,7 +113,7 @@ export const INNOVATION_RULES = {
 } as const;
 
 /**
- * The era clock (D3): the year, slowed down for histories longer than 1 500 years so the age of
+ * The era clock: the year, slowed down for histories longer than 1 500 years so the age of
  * sail still comes near their present (`year x min(1, 1500 / historyYears)`).
  */
 export function eraYear(year: number, historyYears: number): number {
