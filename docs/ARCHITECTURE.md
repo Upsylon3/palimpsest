@@ -6,7 +6,7 @@ Palimpsest is an npm workspaces monorepo.
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core`     | The world generator. Pure TypeScript with no DOM access, so it runs in a Web Worker in the browser and in Node for tests and tools. Deterministic: see the rules in [CONTRIBUTING.md](../CONTRIBUTING.md). |
 | `packages/explorer` | The web app (Vite, React, TypeScript), deployed to GitHub Pages under `/palimpsest/`.                                                                                                                      |
-| `tools`             | Node scripts for generating worlds headlessly (`npm run gen`).                                                                                                                                             |
+| `tools`             | Node scripts for generating worlds headlessly (`npm run gen`) and for the table the stories are weighed against (`npm run baseline`).                                                                      |
 
 The design is in [design/2026-12-05-palimpsest-design.md](design/2026-12-05-palimpsest-design.md). The look of the map is defined by [design/atlas-style-reference.html](design/atlas-style-reference.html).
 
@@ -20,6 +20,7 @@ This page holds what every change needs. Read it, then the guide of the area you
 | [History](architecture/history.md)                       | The event log, causes and effects, the year loop, `stateAt`, the digests, the rules every history keeps, the command line            |
 | [History systems](architecture/history-systems.md)       | What each system does in a year: peoples, realms, rulers, wars, trade, diplomacy, faiths, epidemics, culture, innovations, landmarks |
 | [Languages and text](architecture/languages-and-text.md) | How languages and names are made, and how events and causes are put into words                                                       |
+| [Stories](architecture/stories.md)                       | How the unusual things of a history are found, weighed against 500 other worlds and told                                             |
 | [Worker and tiles](architecture/worker-and-tiles.md)     | Generation off the main thread, the world index, the camera and the tile pyramid                                                     |
 | [Map drawing](architecture/map-drawing.md)               | The atlas, the political overlay and its views, the labels, the highlight                                                            |
 | [Pages and search](architecture/pages-and-search.md)     | The timeline, shared links, the page panel, charts, family trees, search                                                             |

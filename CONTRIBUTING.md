@@ -36,6 +36,8 @@ Other rules for `core`: no DOM access (its `tsconfig` uses `lib: ["ES2022"]` onl
 
 `GENERATOR_VERSION` (in `packages/core/src/version.ts`) is stored with every saved world and shared seed. It starts at `0.1.0`. **Bump it whenever the same settings produce a different world**: a changed algorithm, constant, noise parameter or order of random draws. Bump the minor version for a change to the world, the patch version for a fix that changes results only in rare edge cases. A refactor that leaves every world identical does not bump it. The golden digest test enforces this rule, so a forgotten bump fails CI. The pinned digests are keyed by `GENERATOR_VERSION` (`GOLDEN` for a tiny world and `GOLDEN_STANDARD` for a standard one, in `packages/core/test/world/generate.test.ts`): when you bump the version, add an entry to both for the new version; never edit an existing one. The one exception is a `-dev` version (such as `0.3.0-dev`, used while a milestone is built): each change to the world updates its entries, and the release version gets its own. A version with no entry fails with a message that says so.
 
+Then run `npm run baseline`. It generates 500 worlds in about ten minutes and counts how rare each kind of story is among them; a test fails while that table belongs to another version.
+
 ## Units
 
 Distance km, area km², elevation m (sea level 0), temperature in degrees Celsius (annual mean), precipitation mm/year, discharge m³/s. On the map, y = 0 is the north edge.

@@ -20,6 +20,7 @@
     "build": "tsc -b && npm run build --workspace @palimpsest/explorer",
     "e2e": "playwright test -c packages/explorer/playwright.config.ts",
     "gen": "tsx tools/src/generate.ts",
+    "baseline": "tsx tools/src/baseline.ts",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check"
   },

@@ -64,3 +64,14 @@ export {
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
 export { regnalNumber } from "./text/rulers.js";
+export {
+  BASELINE,
+  SUBJECT_SHARES,
+  WORLD_SHARES,
+  measure as measureStories,
+} from "./stories/baseline.js";
+export type { Baseline, BaselineRow } from "./stories/baseline.js";
+export { DETECTORS } from "./stories/detectors/index.js";
+export { findStories } from "./stories/find.js";
+export { rarityLine, storyTitle, tellFinding, tellStory } from "./stories/tell.js";
+export type { Finding, Stories, Story } from "./stories/types.js";

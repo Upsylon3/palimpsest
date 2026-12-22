@@ -5,8 +5,10 @@ import { geographyDigest, worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
 import { checkGeographyInvariants } from "../../src/world/invariants";
 import type { World } from "../../src/world/types";
+import { findStories } from "../../src/stories/find";
 import { nameStats } from "../history/name-stats";
 import { checkProvinces } from "../provinces/structure";
+import { storyProblems } from "../stories/check";
 
 // Every check that needs many worlds, on worlds built once: building one takes twenty times as
 // long as checking it.
@@ -36,6 +38,10 @@ describe("30 tiny worlds", () => {
 
   it("keep every rule of the geography, the history and the provinces", () => {
     for (const world of worlds) checkWorld(world);
+  });
+
+  it("tell stories that hold in the record", () => {
+    for (const world of worlds) expect(storyProblems(world), world.settings.seed).toEqual([]);
   });
 
   it("are all different: in digest, in shape and in history", () => {
@@ -81,11 +87,21 @@ describe("30 tiny worlds", () => {
 
 describe("the standard worlds det-0 and det-2", () => {
   // The size users get. Both have endorheic lakes and dry basins.
-  it("keep every rule, and det-0 its milestone 1 geography", () => {
-    const world = generateWorld({ seed: "det-0", size: "standard" });
-    checkWorld(world);
-    // Captured at milestone 1 and never edited, like the values of geography-digest.test.ts.
-    expect(geographyDigest(world)).toBe("25aa20fd737cc059dc4959979bee2ca7");
-    checkWorld(generateWorld({ seed: "det-2", size: "standard" }));
+  let worlds: World[];
+  beforeAll(() => {
+    worlds = ["det-0", "det-2"].map((seed) => generateWorld({ seed, size: "standard" }));
   }, 120_000);
+
+  it("keep every rule, and det-0 its milestone 1 geography", () => {
+    for (const world of worlds) checkWorld(world);
+    // Captured at milestone 1 and never edited, like the values of geography-digest.test.ts.
+    expect(geographyDigest(worlds[0]!)).toBe("25aa20fd737cc059dc4959979bee2ca7");
+  });
+
+  it("tell stories that hold in the record, a full tour of them", () => {
+    for (const world of worlds) {
+      expect(storyProblems(world), world.settings.seed).toEqual([]);
+      expect(findStories(world).tour.length, world.settings.seed).toBeGreaterThanOrEqual(4);
+    }
+  });
 });
