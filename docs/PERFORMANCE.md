@@ -181,7 +181,7 @@ Seed `palimpsest`, standard, the present, on the machine above.
 | Population | 0.7        | 13.3    | 16.1    |
 | Trade      | 0.3        | 3.1     | 4.3     |
 
-Every view keeps the 16 ms median budget and the 48 ms ceiling. A view's bands cost about what the realm bands do (one comparison of groups per chain); the trade view draws no bands, only the open routes, from level 0.
+Every view keeps the 16 ms median budget and the 48 ms ceiling. In the full parallel Playwright run the medians were 0.5 to 1.1 ms and the 95th percentiles 9.3 to 16.2 ms, but one population tile once took 55 ms: a pause of the loaded machine (the same view's slowest tile was 16 ms alone). Over six views' 288 draws the ceiling therefore holds each view's 95th percentile, no longer the single slowest draw. A view's bands cost about what the realm bands do (one comparison of groups per chain); the trade view draws no bands, only the open routes, from level 0.
 
 **Charts.** `seriesOf` in Node, first call: 1.5 ms for the largest realm (provinces and people, 28 points each), 1.1 ms for the world (31 points each), under 1 ms for a faith or a people; later calls are a lookup. A page with charts opens well inside the 50 ms the design allows for them.
 
