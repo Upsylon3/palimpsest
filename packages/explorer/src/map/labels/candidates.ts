@@ -10,6 +10,7 @@ import { STAR_RADIUS, STAR_UP, SYMBOL_RADIUS, chooseSymbols } from "../overlay/s
 import { baseScale } from "../tiles.js";
 import { LABEL_SLACK, modelMeasure, type TextMeasure } from "./measure.js";
 import { realmSitesOf, type Sites } from "./sites.js";
+import { clamp } from "../camera.js";
 
 export type LabelKind =
   | "realm"
@@ -157,10 +158,6 @@ function tie(v: number, half: number): number {
  */
 function roomFor(chord: number, radius: number, size: number, pxPerKm: number): number {
   return (size * 1.15) / pxPerKm > 2.2 * radius ? 0 : chord;
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v));
 }
 
 /** The spots of group `g` (see `Sites.spotStart`), nearest the name's own place (`x`, `y`) first. */

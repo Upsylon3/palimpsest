@@ -1,5 +1,14 @@
 import { stateAt, type World, type YearState } from "@palimpsest/core";
 
+/** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
+export function ownerOf(
+  state: Pick<YearState, "provinceOwner" | "realmAlive">,
+  province: number,
+): number {
+  const r = state.provinceOwner[province] ?? -1;
+  return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
+}
+
 /** How many years `createYearStates` keeps by default. */
 export const YEAR_STATES_KEPT = 8;
 

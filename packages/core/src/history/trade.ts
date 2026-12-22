@@ -23,12 +23,12 @@ import {
 import { LEVY_SHARE } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
 import { treatiesInForce } from "./treaties";
-import { warSides, type Cause, type History, type Route, type RouteMode } from "./types";
+import { warSides, type Cause, type Route, type RouteMode } from "./types";
 
 /** Trade is worked out every this many years; `Route.volume` has one entry per interval. */
 export const TRADE_INTERVAL = 10;
 
-/** Path costs, per km (`pathCost`). */
+/** Path costs, per km (`legCost`). */
 export const PATH = {
   /** Over land, times the mean terrain factor of the two provinces. */
   land: 1.0,
@@ -83,7 +83,6 @@ export const NOTABLE_ROUTES = 20;
 
 /** Leg modes, as `TradeGraph.mode` stores them. */
 export const MODE = { land: 0, river: 1, sea: 2 } as const;
-export const ROUTE_MODES: readonly RouteMode[] = ["land", "river", "sea"];
 
 /** A shortfall or surplus below this is nothing (floating-point dust). */
 const EPS = 1e-6;
@@ -395,17 +394,6 @@ export function legCosts(g: TradeGraph, laws: TradeLaws): Float64Array {
   const out = new Float64Array(g.to.length);
   for (let leg = 0; leg < out.length; leg++) out[leg] = legCost(g, laws, leg);
   return out;
-}
-
-/** The cost now of the cheapest leg between neighbouring provinces `a` and `b`, Infinity for none. */
-export function pathCost(ctx: SimContext, a: number, b: number): number {
-  const g = tradeGraph(ctx.world);
-  const laws = lawsOf(ctx);
-  let best = Infinity;
-  for (let leg = g.start[a]!; leg < g.start[a + 1]!; leg++) {
-    if (g.to[leg] === b) best = Math.min(best, legCost(g, laws, leg));
-  }
-  return best;
 }
 
 /** Work arrays for `explore`, reused from one search to the next. */
@@ -814,27 +802,6 @@ export function settleRoutes(
   book.top = new Set(ranked.slice(0, NOTABLE_ROUTES));
   for (const id of closed) if (wasTop.has(id)) book.top.add(id);
   return { opened, closed };
-}
-
-/**
- * The volume a year of the routes open in `state` that join realms `a` and `b` (one end in each),
- * at the interval of `state.year`.
- */
-export function tradeTies(
-  state: { year: number; provinceOwner: ArrayLike<number>; routeActive: ArrayLike<number> },
-  history: Pick<History, "routes" | "settlements">,
-  a: number,
-  b: number,
-): number {
-  const k = Math.floor(state.year / TRADE_INTERVAL);
-  let total = 0;
-  for (const r of history.routes) {
-    if (state.routeActive[r.id] !== 1) continue;
-    const x = state.provinceOwner[history.settlements[r.from]!.province];
-    const y = state.provinceOwner[history.settlements[r.to]!.province];
-    if ((x === a && y === b) || (x === b && y === a)) total += r.volume[k] ?? 0;
-  }
-  return total;
 }
 
 /** The owners now of a route's two ends, each once, skipping unowned ones. */

@@ -21,8 +21,6 @@ export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };
 export const SETTLEMENT_INTERVAL = 5;
 /** A cell below this site quality is never settled. */
 export const MIN_SITE_QUALITY = 0.3;
-/** No new settlement next to a living one (within this many cells). */
-export const EXCLUSION_STEPS = 1;
 /** A cell stays a ruin, and cannot be settled again, for this many years. */
 export const RUIN_YEARS = 100;
 /** A province is thinned out when its population is below this share of what its settlements need. */
@@ -115,7 +113,7 @@ function noteHead(index: SettlementIndex, people: number, head: string | undefin
   heads.set(head, (heads.get(head) ?? 0) + 1);
 }
 
-/** True when a living settlement stands on `cell` or on a cell next to it (`EXCLUSION_STEPS` = 1). */
+/** True when a living settlement stands on `cell` or on a cell next to it. */
 function nearLiving(ctx: SimContext, index: SettlementIndex, cell: number): boolean {
   const mesh = ctx.world.geography.mesh;
   if (isOccupied(ctx, index, cell)) return true;

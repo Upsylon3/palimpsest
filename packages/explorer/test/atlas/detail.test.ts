@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  detailLoops,
-  hasSelfCrossing,
-  loopsInCrossing,
-  roughen,
-} from "../../src/map/atlas/detail.js";
+import { detailLoops, loopsInCrossing, roughen } from "../../src/map/atlas/detail.js";
 import { signedArea } from "./grid-mesh.js";
 
 const loop = Float64Array.from([0, 0, 100, 0, 100, 60, 40, 90, 0, 60]);
@@ -113,13 +108,6 @@ describe("roughen", () => {
     const out = roughen(data, 3, false, 0.1, 1);
     expect(out.length).toBe(9);
     expect(out[5]!).toBeCloseTo(0.5, 12);
-  });
-});
-
-describe("hasSelfCrossing", () => {
-  it("is false for a simple loop and true for a bow tie", () => {
-    expect(hasSelfCrossing(loop)).toBe(false);
-    expect(hasSelfCrossing(Float64Array.from([0, 0, 10, 10, 10, 0, 0, 10]))).toBe(true);
   });
 });
 

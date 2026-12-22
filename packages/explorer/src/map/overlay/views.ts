@@ -2,6 +2,7 @@ import { GOODS, type World, type YearState } from "@palimpsest/core";
 import type { OverlayScene } from "./overlay-scene.js";
 import { DENSITY_STEPS, GOOD_INKS, TINTS, WEALTH_STEPS } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
+import { ownerOf } from "../../state/year-state.js";
 
 /** What colours the land. */
 export type MapViewKind = "political" | "faith" | "peoples" | "wealth" | "population" | "trade";
@@ -90,12 +91,6 @@ export function wealthSteps(state: YearState): Int8Array {
     steps[r] = Math.floor((rank * STEPS) / living.length);
   });
   return steps;
-}
-
-/** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
-function ownerOf(state: YearState, province: number): number {
-  const r = state.provinceOwner[province]!;
-  return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
 }
 
 /** How `kind` colours the land in the year of `state`. */

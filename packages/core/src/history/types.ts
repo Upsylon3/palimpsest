@@ -382,7 +382,7 @@ export interface Marriage {
 /** How goods mostly travel along a route. */
 export type RouteMode = "land" | "river" | "sea";
 
-/** A trade route between two markets, from its opening to its closing. */
+/** What a war is fought for. */
 export const WAR_GOAL_KINDS = [
   "claim",
   "conquest",
@@ -450,6 +450,7 @@ export interface Relation {
   drivers: { code: DriverCode; value: number }[];
 }
 
+/** A trade route between two markets, from its opening to its closing. */
 export interface Route {
   id: number;
   /** The market settlements at its ends, `from` < `to`. */
@@ -509,7 +510,7 @@ export interface Religion {
   aspects: Aspect[];
   /** Whether it seeks converts beyond its own realms. */
   proselytizing: boolean;
-  /** The settlements it holds sacred, the first where it began (landmarks from Task C5). */
+  /** The settlements it holds sacred: the first where it began, then those of its great temples. */
   holySites: number[];
 }
 

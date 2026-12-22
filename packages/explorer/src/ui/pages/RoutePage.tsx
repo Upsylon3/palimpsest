@@ -1,11 +1,10 @@
 import { TRADE_INTERVAL } from "@palimpsest/core";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 import { YearLink } from "../Sentence.js";
+import { grouped } from "../text.js";
 
 /** The rows the volume list shows at most: longer routes group their decades. */
 const VOLUME_ROWS = 15;
-
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 /**
  * The page of a trade route: its ends, mode, goods and the provinces it runs through, its trade by

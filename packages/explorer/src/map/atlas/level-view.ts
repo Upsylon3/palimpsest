@@ -181,8 +181,3 @@ export function buildLevelViews(
   }
   return views;
 }
-
-/** How many rivers are drawn at each tile level 0..maxTileLevel. */
-export function riverCountsByLevel(scene: { levels: LevelView[] }): number[] {
-  return scene.levels.map((v) => v.rivers.length);
-}

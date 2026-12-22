@@ -1,6 +1,7 @@
 import { displayName, GOODS, type EntityRef, type World, type YearState } from "@palimpsest/core";
 import { GOOD_INKS, WEALTH_STEPS } from "./palette.js";
 import { mainGood, STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
+import { capitalise } from "../../ui/text.js";
 
 /** The most entries a legend lists; the rest are counted. */
 export const LEGEND_MAX = 8;
@@ -84,7 +85,7 @@ export function legendOf(view: ViewColouring, world: World, state: YearState): L
         const name = displayName(world, ref, year);
         return {
           colour: view.colourOf(id),
-          text: name.charAt(0).toUpperCase() + name.slice(1),
+          text: capitalise(name),
           ref,
         };
       });
@@ -130,7 +131,7 @@ export function legendOf(view: ViewColouring, world: World, state: YearState): L
         .sort((a, b) => count[b.g]! - count[a.g]! || a.g - b.g)
         .map(({ good, g }) => ({
           colour: GOOD_INKS[g]!,
-          text: good.charAt(0).toUpperCase() + good.slice(1),
+          text: capitalise(good),
           ref: null,
         }));
       return capped(entries, "No trade yet");

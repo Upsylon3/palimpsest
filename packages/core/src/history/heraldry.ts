@@ -1,4 +1,5 @@
 import type { Prng } from "../rng/prng";
+import { capitalise } from "../text/capitalise";
 
 export type Tincture = "or" | "argent" | "gules" | "azure" | "vert" | "sable" | "purpure";
 export type Ordinary =
@@ -244,7 +245,7 @@ const PARTITION_WORDS: Record<Partition, string> = {
 export function blazon(a: Arms): string {
   const field =
     a.partition === "plain"
-      ? a.field[0].charAt(0).toUpperCase() + a.field[0].slice(1)
+      ? capitalise(a.field[0])
       : `${PARTITION_WORDS[a.partition]} ${a.field[0]} and ${a.field[1]}`;
   const ordinary = a.ordinary === null ? null : `a ${a.ordinary} ${a.ordinaryTincture}`;
   const charges = a.charge === null ? null : chargePhrase(a);

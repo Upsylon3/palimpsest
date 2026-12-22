@@ -1,4 +1,5 @@
 import type { EntityRef } from "@palimpsest/core";
+import { sameRef } from "../refs.js";
 
 /**
  * A page in the history, and the year it sets when Back or Forward comes to it: null for a page
@@ -18,8 +19,6 @@ export interface PageHistory {
 
 export const NO_PAGES: PageHistory = { stack: [], at: -1 };
 
-const same = (a: EntityRef, b: EntityRef): boolean => a.kind === b.kind && a.id === b.id;
-
 /** The page that is open, or null. */
 export function openPage(h: PageHistory): EntityRef | null {
   return h.stack[h.at]?.ref ?? null;
@@ -33,7 +32,7 @@ export function stopYear(h: PageHistory): number | null {
 /** Opens a page after the current one, dropping any pages that were ahead of it. Opening the open page changes nothing. */
 export function visit(h: PageHistory, ref: EntityRef): PageHistory {
   const current = openPage(h);
-  if (current !== null && same(current, ref)) return h;
+  if (current !== null && sameRef(current, ref)) return h;
   const stop = { ref: { kind: ref.kind, id: ref.id }, year: null };
   return { stack: [...h.stack.slice(0, h.at + 1), stop], at: h.at + 1 };
 }

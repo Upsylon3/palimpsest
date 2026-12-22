@@ -6,6 +6,7 @@ import type { Language } from "./lexicon";
 import { joinPhonemes } from "./morphology";
 import { spell } from "./orthography";
 import { lettersReadable, split, startReadable } from "./readability";
+import { capitalise } from "../text/capitalise";
 
 export type NameKind =
   | "people"
@@ -295,14 +296,6 @@ export function withdrawName(book: NameBook, record: NameRecord): void {
   }
 }
 
-/** The other names with the same text as `nameId` (places far apart), ascending. */
-export function namesSharing(records: readonly NameRecord[], nameId: number): number[] {
-  const folded = foldName(records[nameId]!.text);
-  const out: number[] = [];
-  for (const r of records) if (r.id !== nameId && foldName(r.text) === folded) out.push(r.id);
-  return out;
-}
-
 /** Concepts in English order: adjectives first, otherwise as given. */
 function englishOrder(ids: readonly string[]): Concept[] {
   const all = ids.map(conceptById);
@@ -321,7 +314,6 @@ function glossOf(ordered: readonly Concept[], kind: NameKind): string {
   return head.tags.includes("people") ? `the ${words}` : `people of the ${words}`;
 }
 
-const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const letterCount = (s: string): number => s.replace(/[' ]/g, "").length;
 
 /**

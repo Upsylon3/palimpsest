@@ -12,8 +12,7 @@
  * operations are correctly rounded).
  *
  * Accuracy contract:
- * - `dexp`, `dlog`, `datan2`: about 1e-15 relative (absolute for `datan2`)
- *   over the whole double range.
+ * - `dexp`, `dlog`: about 1e-15 relative over the whole double range.
  * - `dpow`: about 1e-12 relative for results of moderate magnitude (the error
  *   of `dexp(e * dlog(b))` grows with |e * ln b|); exact for small integers.
  *   Integer exponents go by repeated squaring, whose error grows with the
@@ -27,7 +26,6 @@
 export const PI = 3.141592653589793;
 export const TAU = 6.283185307179586;
 
-const HALF_PI = 1.5707963267948966;
 const TWO_OVER_PI = 0.6366197723675814;
 const INV_LN2 = 1.4426950408889634;
 // ln 2 split in two so that k * LN2_HI is exact for |k| < 2^20.
@@ -39,9 +37,6 @@ const PIO2_2 = 6.077100506303966e-11;
 const PIO2_3 = 2.0222662487111665e-21;
 const PIO2_3T = 8.4784276603689e-32;
 const SQRT2 = 1.4142135623730951;
-const SQRT3 = 1.7320508075688772;
-const TAN_PI_12 = 0.2679491924311227;
-const PI_6 = 0.5235987755982988;
 const TWO_POW_54 = 18014398509481984;
 
 const bits = new DataView(new ArrayBuffer(8));
@@ -71,9 +66,6 @@ const SIN_COEF: number[] = [];
 for (let i = 0; i <= 11; i++) SIN_COEF.push((i % 2 === 0 ? 1 : -1) * FACT_INV[2 * i + 1]!);
 const COS_COEF: number[] = [];
 for (let i = 0; i <= 11; i++) COS_COEF.push((i % 2 === 0 ? 1 : -1) * FACT_INV[2 * i]!);
-// atan t = t * sum ATAN_COEF[i] * (t^2)^i
-const ATAN_COEF: number[] = [];
-for (let i = 0; i <= 17; i++) ATAN_COEF.push((i % 2 === 0 ? 1 : -1) / (2 * i + 1));
 
 /** e^x. */
 export function dexp(x: number): number {
@@ -173,42 +165,6 @@ export function dcos(x: number): number {
     default:
       return sinPoly(r);
   }
-}
-
-/** Arctangent for t >= 0 (including Infinity). */
-function atanPositive(t: number): number {
-  if (t > 1) return HALF_PI - atanPositive(1 / t);
-  let shift = 0;
-  if (t > TAN_PI_12) {
-    t = (SQRT3 * t - 1) / (SQRT3 + t);
-    shift = PI_6;
-  }
-  const t2 = t * t;
-  let p = ATAN_COEF[17]!;
-  for (let i = 16; i >= 0; i--) p = p * t2 + ATAN_COEF[i]!;
-  return shift + t * p;
-}
-
-/** Angle of the point (x, y) from the positive x axis, in [-pi, pi]. */
-export function datan2(y: number, x: number): number {
-  if (y !== y || x !== x) return NaN;
-  const yNeg = y < 0 || Object.is(y, -0);
-  if (y === 0) {
-    if (x > 0 || Object.is(x, 0)) return y;
-    return yNeg ? -PI : PI;
-  }
-  if (x === 0) return y > 0 ? HALF_PI : -HALF_PI;
-  const yInf = y === Infinity || y === -Infinity;
-  const xInf = x === Infinity || x === -Infinity;
-  let a: number;
-  if (yInf && xInf) a = x > 0 ? PI / 4 : (3 * PI) / 4;
-  else if (yInf) a = HALF_PI;
-  else if (xInf) a = x > 0 ? 0 : PI;
-  else {
-    a = atanPositive(Math.abs(y) / Math.abs(x));
-    if (x < 0) a = PI - a;
-  }
-  return yNeg ? -a : a;
 }
 
 /** base^exponent. Integer exponents use repeated squaring, others exp(e * ln b). */

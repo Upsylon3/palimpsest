@@ -7,6 +7,7 @@ import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { densityEdges, type ViewPalettes } from "./views.js";
+import { ownerOf } from "../../state/year-state.js";
 
 export interface OverlayScene {
   /** Every province-province and province-coast boundary, smoothed, ends fixed at the junctions. */
@@ -52,10 +53,7 @@ export interface Grouping {
 
 /** Realms, as the political layer sees them: a province's living owner. */
 export const REALM_GROUPING = (world: World): Grouping => ({
-  groupOf: (s, p) => {
-    const r = s.provinceOwner[p]!;
-    return r >= 0 && s.realmAlive[r] === 1 ? r : -1;
-  },
+  groupOf: ownerOf,
   groups: world.society.history.realms.length,
   effect: "owner",
 });
@@ -97,12 +95,6 @@ export function touchingGroups(world: World, groupings: readonly Grouping[]): Se
     }
   }
   return sets;
-}
-
-/** The pairs of realms that touch while both live, as `a * realms + b` with a < b (see `touchingGroups`). */
-export function touchingRealms(world: World): { pairs: Set<number>; realms: number } {
-  const grouping = REALM_GROUPING(world);
-  return { pairs: touchingGroups(world, [grouping])[0]!, realms: grouping.groups };
 }
 
 /**

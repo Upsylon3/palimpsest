@@ -13,6 +13,7 @@ import { MinHeap } from "../util/min-heap";
 import type { WorldSize } from "../world/settings";
 import type { HistorySystem, SimContext } from "./simulate";
 import type { Cause, Culture, Effect } from "./types";
+import { clamp01 } from "../math/clamp";
 
 /** The farthest (km of travel cost from its origin) a group of a people's provinces can lie before it splits off; calibrated in docs/CALIBRATION.md. */
 export const SPLIT_KM: Record<WorldSize, number> = { tiny: 300, standard: 750, deep: 900 };
@@ -68,8 +69,6 @@ interface Group {
   /** Years cut off, or the km from the origin of the group's oldest province. */
   value: (oldest: number) => number;
 }
-
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
  * People splits, every 25 years. A people (alive) splits when a connected group of its provinces

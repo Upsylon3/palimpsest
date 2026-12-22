@@ -5,8 +5,7 @@ import { link } from "./facts.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 import { RealmRankings } from "./RealmRankings.js";
 import { rankRows, worldSummary, type WorldSummary } from "./summary.js";
-
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+import { grouped, plural } from "../text.js";
 
 /** How many faiths the summary names; the rest are counted. */
 const FAITHS_SHOWN = 5;
@@ -27,10 +26,6 @@ function lines(
     if (figure !== undefined) out.push(` (${figure})`);
   });
   return out;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${grouped.format(n)} ${n === 1 ? one : many}`;
 }
 
 /** The world in the viewed year: its largest realms, faiths, wars, epidemics and counts. */

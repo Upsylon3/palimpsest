@@ -166,11 +166,6 @@ export function loopsInCrossing(loops: readonly Float64Array[]): Set<number> {
   return found;
 }
 
-/** Does a closed line of x,y points cross itself? */
-export function hasSelfCrossing(points: Float64Array): boolean {
-  return loopsInCrossing([points]).size > 0;
-}
-
 /**
  * Natural detail for a set of closed loops that must not cross each other or themselves: each
  * loop gets `levels` of midpoint displacement at `amplitude` and then `smoothing` Chaikin passes;

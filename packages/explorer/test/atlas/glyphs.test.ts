@@ -4,7 +4,6 @@ import {
   GLYPH_SPACING_PX,
   GlyphIndex,
   glyphExtent,
-  glyphsForLevel,
   placeGlyphs,
 } from "../../src/map/atlas/glyphs.js";
 import { buildAtlasScene, type AtlasScene } from "../../src/map/atlas/scene.js";
@@ -168,24 +167,17 @@ describe("terrain glyphs on a tiny world", () => {
     expect(buildAtlasScene(world).glyphs).toEqual(scene.glyphs);
   });
 
-  it("is monotone: every glyph kept at a level is kept at the next", () => {
-    const top = maxTileLevel(dims);
-    let previous = glyphsForLevel(scene.glyphs, 0, dims);
-    for (let z = 1; z <= top; z++) {
-      const here = glyphsForLevel(scene.glyphs, z, dims);
-      const set = new Set(here);
-      for (const g of previous) expect(set.has(g)).toBe(true);
-      expect(here.length).toBeGreaterThanOrEqual(previous.length);
-      previous = here;
-    }
-    expect(previous.length).toBe(scene.glyphs.length);
-    expect(glyphsForLevel(scene.glyphs, 0, dims).length).toBeLessThan(scene.glyphs.length);
+  it("keeps some glyphs for the closer levels, and draws them all at the last", () => {
+    const levels = scene.glyphs.map((g) => g.level);
+    expect(Math.min(...levels)).toBe(0);
+    expect(Math.max(...levels)).toBeGreaterThan(0);
+    expect(Math.max(...levels)).toBeLessThanOrEqual(maxTileLevel(dims));
   });
 
   it("keeps every pair of glyphs the level's spacing apart, at every level", () => {
     for (let z = 0; z <= maxTileLevel(dims); z++) {
       const spacing = GLYPH_SPACING_PX / (baseScale(dims) * 2 ** z);
-      const kept = glyphsForLevel(scene.glyphs, z, dims).sort((a, b) => a.x - b.x);
+      const kept = scene.glyphs.filter((g) => g.level <= z).sort((a, b) => a.x - b.x);
       let closest = Infinity;
       for (let i = 0; i < kept.length; i++) {
         for (let j = i + 1; j < kept.length && kept[j]!.x - kept[i]!.x < spacing; j++) {

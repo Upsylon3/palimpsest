@@ -160,7 +160,7 @@ const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
  *    next to a control).
  *
  * A slide is tried in the wording the name was placed in, then in each shorter wording after it
- * (R82's order), before the name moves. A new place must clear every exclusion and every label
+ * (the order of `LabelCandidate.wordings`), before the name moves. A new place must clear every exclusion and every label
  * already drawn. A slide must also keep clear of the places of all the labels after it, so it
  * never takes a lesser name's place, while a moved name keeps clear of the other realm, continent
  * and water names only and a lesser name it covers is not drawn (a realm's name outranks the

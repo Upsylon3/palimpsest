@@ -8,6 +8,7 @@ import {
 } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { keyFacts, lifeOf, reignTitle, STATUS_LABEL, titleOf, type Fact } from "./facts.js";
+import { plural } from "../text.js";
 
 const plain = (parts: readonly SentencePart[]): string =>
   parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
@@ -17,7 +18,7 @@ const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slic
 /** The count a provinces fact starts with: "12" (a realm, a people), "12, 34,567 people" (a faith). */
 function provinces(f: Fact): string {
   const n = Number(/^\d+/.exec(plain(f.value.slice(0, 1)))?.[0] ?? 0);
-  return `${n} ${n === 1 ? "province" : "provinces"}`;
+  return plural(n, "province", "provinces");
 }
 
 /** How a fact reads on a card, by its label: what each page's key facts say, cut short. */

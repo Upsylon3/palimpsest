@@ -8,6 +8,7 @@ import {
   closeTreaty,
   isAbove,
   logSworn,
+  pairKey,
   recordTreaty,
   startEffect,
   swear,
@@ -185,9 +186,6 @@ function faithsOf(
     proselytizing: religions[fa]?.proselytizing === true || religions[fb]?.proselytizing === true,
   };
 }
-
-/** An unordered pair of ids as one number. */
-const pairKey = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b * 1_000_000 + a);
 
 /**
  * How realms `a` and `b` stand towards each other in `state`'s year: the drivers of

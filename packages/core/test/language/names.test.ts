@@ -15,7 +15,6 @@ import {
   languageAdjective,
   maxSyllablesOf,
   nameSkeleton,
-  namesSharing,
   registerName,
 } from "../../src/language/names";
 import type { NameBook, NameKind } from "../../src/language/names";
@@ -396,7 +395,6 @@ describe("place names", () => {
     const book = emptyBook();
     for (const x of [0, 1500, 3000]) registerName(book, at("Tessar", "settlement", x));
     expect(isNameFree(book, "Tessar", "settlement", { x: 4500, y: 0 })).toBe(false);
-    expect(namesSharing(book.records, 0)).toEqual([1, 2]);
   });
 });
 

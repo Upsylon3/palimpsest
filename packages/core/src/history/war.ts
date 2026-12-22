@@ -27,6 +27,7 @@ import {
   freeVassal,
   isAbove,
   logSworn,
+  pairKey,
   recordTreaty,
   swear,
   vassalsOf,
@@ -169,9 +170,6 @@ const RATIO_CAP = 1000;
 
 /** The key of "`loser` lost to `winner`". */
 const defeatKey = (loser: number, winner: number): number => loser * 1_000_000 + winner;
-
-/** An ordered pair of realms as one number. */
-const pairKey = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b * 1_000_000 + a);
 
 /** The squared distance between the sites of two cells. */
 function distance2(ctx: SimContext, a: number, b: number): number {

@@ -385,18 +385,6 @@ export function throneTitle(history: History, reign: Reign, year: number): strin
   return history.characters[reign.ruler]?.sex === "female" ? female : male;
 }
 
-/**
- * A ruler named with the throne of `reign` as their realm stood in `year`: "Aldric II, King of
- * Grogrima", "Mira, Empress of Velm" (chief, king or queen, emperor or empress, lord or lady of a
- * city-state).
- */
-export function rulerTitle(history: History, society: Society, reign: Reign, year: number): string {
-  const title = throneTitle(history, reign, year);
-  const realm =
-    society.names[history.realms[reign.realm]?.nameId ?? -1]?.text ?? `Realm ${reign.realm}`;
-  return `${numberedName({ names: society.names, history }, reign)}, ${title} of ${realm}`;
-}
-
 function realmName(world: World, id: number, year: number, beforeEvent?: number): string {
   const realm = world.society.history.realms[id];
   if (realm === undefined) return `Realm ${id}`;
