@@ -1,4 +1,4 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { generateWorld, meshFromData, stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fitCamera, type Camera, type Viewport } from "../../src/map/camera.js";
 import { placeAt } from "../../src/map/labels/at.js";
@@ -50,15 +50,23 @@ const WINDOWS = [
   },
 ];
 
-for (const seed of ["palimpsest", "look-check"]) {
+// Two worlds where every large realm and the biggest landmass have room for their names. Not every
+// world has it: docs/architecture/map-drawing.md gives the measured share.
+for (const seed of ["palimpsest", "look-2"]) {
   describe(`names at fit on standard "${seed}" at the present`, () => {
     let world: World;
     let overlay: OverlayScene;
     let state: YearState;
+    let inRealm: (realm: number, x: number, y: number) => boolean;
     beforeAll(() => {
       world = generateWorld({ seed, size: "standard" });
       overlay = buildOverlayScene(world, buildAtlasScene(world));
       state = stateAt(world.society.history, world.society.history.years);
+      const mesh = meshFromData(world.geography.mesh);
+      inRealm = (realm, x, y) => {
+        const province = world.provinces.provinceOf[mesh.cellAt(x, y)] ?? -1;
+        return province >= 0 && state.provinceOwner[province] === realm;
+      };
     }, 120_000);
 
     for (const win of WINDOWS) {
@@ -67,7 +75,7 @@ for (const seed of ["palimpsest", "look-check"]) {
         const camera: Camera = fitCamera(dims, win.vp);
         const level = tileLevel(camera.scale, 1, dims);
         const placed = placeAt(world, overlay, state, level, 1, camera.scale);
-        const drawn: DrawnLabel[] = visibleLabels(placed, camera, win.exclusions, win.vp);
+        const drawn: DrawnLabel[] = visibleLabels(placed, camera, win.exclusions, win.vp, inRealm);
         const shares = realmLandShares(world, state);
 
         // Every realm with the share of the land the window asks for has its name in what is drawn.

@@ -85,6 +85,17 @@ const SLIDES: readonly { dx: number; dy: number }[] = (() => {
 /** Each smaller size a hidden name tries where it stands, as a share of the one before (see `visibleLabels`). */
 export const SHRINK = 0.85;
 
+/** The points a realm's name may move to along its own land, CSS px from its place, nearest first. */
+const ALONG: readonly { dx: number; dy: number }[] = (() => {
+  const out: { dx: number; dy: number }[] = [];
+  for (let dx = -240; dx <= 240; dx += 12) {
+    for (let dy = -48; dy <= 48; dy += 12) out.push({ dx, dy });
+  }
+  return out.sort(
+    (p, q) => p.dx * p.dx + p.dy * p.dy - (q.dx * q.dx + q.dy * q.dy) || p.dx - q.dx || p.dy - q.dy,
+  );
+})();
+
 /** The offsets, in lines, a name moved to a spot tries: at the spot, then a little above or below. */
 const MOVES: readonly number[] = [0, 0.5, -0.5, 1, -1];
 
@@ -157,7 +168,9 @@ const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
  *    as far as the kind's smallest size (`NAME_FLOOR`) allows;
  * 3. to stay where it is set smaller: each wording in turn, `SHRINK` times smaller at each step
  *    down to `NAME_FLOOR`, where it stands and at every slide (a realm crowded by its neighbours
- *    next to a control).
+ *    next to a control);
+ * 4. with `inRealm`, a realm's name to move along its own land, up to `ALONG` from its place, as
+ *    large as it fits there (a wide realm half under a control).
  *
  * A slide is tried in the wording the name was placed in, then in each shorter wording after it
  * (the order of `LabelCandidate.wordings`), before the name moves. A new place must clear every exclusion and every label
@@ -273,6 +286,36 @@ export function visibleLabels(
     }
     return null;
   };
+  // Label `i`, a realm's, at another point of its realm. The points where even its smallest setting
+  // is not free are left out first, so a realm with no room costs one look at each.
+  const along = (i: number): DrawnLabel | null => {
+    const p = placed[i]!;
+    if (inRealm === undefined || p.kind !== "realm" || p.ref.kind !== "realm") return null;
+    const realm = p.ref.id;
+    const { sx, sy } = geos[i]!;
+    const f = Math.min(1, camera.scale / p.scale);
+    const floor = NAME_FLOOR.realm!;
+    const set = (o: PlacedLabel["options"][number], k: number): Geometry =>
+      boxOf(sx, sy, o.size * f * k, o.width * f * k, o.lines.length, p.angle);
+    const least = p.options
+      .map((o) => set(o, Math.min(1, floor / (o.size * f))))
+      .reduce((a, b) => (b.hw * b.hh < a.hw * a.hh ? b : a));
+    const points = ALONG.filter(({ dx, dy }) => {
+      const at = screenToWorld(camera, vp, sx + dx, sy + dy);
+      return inRealm(realm, at.x, at.y) && free(i, least, dx, dy, false);
+    });
+    if (points.length === 0) return null;
+    for (const o of p.options) {
+      for (let k = 1; o.size * f * k >= floor - 1e-9; k *= SHRINK) {
+        const g = set(o, k);
+        const at = points.find(({ dx, dy }) => free(i, g, dx, dy, false));
+        if (at === undefined) continue;
+        const { size, width } = g;
+        return { label: p, sx: sx + at.dx, sy: sy + at.dy, size, width, lines: o.lines };
+      }
+    }
+    return null;
+  };
   for (let i = 0; i < placed.length; i++) {
     const p = placed[i]!;
     const g = geos[i]!;
@@ -312,7 +355,7 @@ export function visibleLabels(
       }
     }
     if (shown === null && slides(p.kind)) {
-      shown = relocated(i) ?? shrunk(i);
+      shown = relocated(i) ?? shrunk(i) ?? along(i);
       if (shown !== null) {
         covered.push(
           around(
