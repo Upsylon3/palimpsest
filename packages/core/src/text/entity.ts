@@ -431,12 +431,13 @@ function warName(world: World, id: number, year: number): string {
 }
 
 /**
- * The words that name an entity as it was called in `year`. Realms follow their government at
- * that year ("Kingdom of X", "X Empire", "Chiefdom of X", "City of X"); a language is "Old X"
- * once a daughter language's people exists; a war is "the war between the A and the B (812-815)"
- * ("the holy war" for one of faith, and "from 812" until it has ended). Every name comes from the world's name records. With
- * `beforeEvent` a realm is named by the government it had just before that event, not by the one
- * it had at the end of `year`, which is how a sentence about an event names it.
+ * The words that name an entity as it was called in `year`. Realms follow their government at that
+ * year ("Kingdom of X", "X Empire", "Chiefdom of X", "City of X"); a language is "Old X" once a
+ * daughter language's people exists; a war is "the war between the A and the B (812-815)" ("the
+ * holy war" for one of faith, and "from 812" until it has ended). Every name comes from the world's
+ * name records. With `beforeEvent` a realm is named by the government it had just before that
+ * event, not by the one it had at the end of `year`, which is how a sentence about an event names
+ * it.
  */
 export function displayName(
   world: World,

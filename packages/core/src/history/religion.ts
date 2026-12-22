@@ -288,8 +288,8 @@ function workOf(ctx: SimContext): Work {
 
 /**
  * Records the crises: the famines and conquests logged since the last read (and the foundings of
- * religions among those events), then the provinces sick this year (the plague system runs earlier in the year), caused by the event that brought
- * the sickness there.
+ * religions among those events), then the provinces sick this year (the plague system runs earlier
+ * in the year), caused by the event that brought the sickness there.
  */
 function readCrises(ctx: SimContext, w: Work, year: number): void {
   const events = ctx.log.events;
