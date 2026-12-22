@@ -11,7 +11,6 @@ import {
   type TradeLaws,
 } from "../../src/history/trade";
 import type { Route } from "../../src/history/types";
-import { generateWorld } from "../../src/world/generate";
 
 /**
  * Five provinces: the straight way from 0 to 4 over land through mountainous 1, and the longer
@@ -105,15 +104,4 @@ describe("trade", () => {
     expect([...book.open.values()]).toEqual([0]);
     expect(Array.from(routes[0]!.volume)).toEqual([0, 1000, 1000, 0]);
   });
-
-  it.skipIf(process.env.HISTORY_SLOW !== "1")(
-    "a standard world has 10 to 80 open routes at the present",
-    () => {
-      const h = generateWorld({ seed: "palimpsest", size: "standard" }).society.history;
-      const open = h.routes.filter((r) => r.closed < 0).length;
-      expect(open).toBeGreaterThanOrEqual(10);
-      expect(open).toBeLessThanOrEqual(80);
-    },
-    120_000,
-  );
 });

@@ -5,7 +5,8 @@ import { resolveSettings } from "../../src/world/settings";
 
 /**
  * The geography must never change after milestone 1: later milestones add layers on top of it.
- * These values were captured at milestone 1 and are never edited.
+ * This value was captured at milestone 1 and is never edited, like the one of standard det-0 in
+ * sweep.test.ts.
  */
 describe("geography digest", () => {
   it("is unchanged for tiny 'palimpsest-golden'", () => {
@@ -13,12 +14,6 @@ describe("geography digest", () => {
       "5e677261dc9e319900ba10eeb08abcc4",
     );
   });
-
-  it("is unchanged for standard 'det-0'", () => {
-    expect(geographyDigest(generateWorld({ seed: "det-0", size: "standard" }))).toBe(
-      "25aa20fd737cc059dc4959979bee2ca7",
-    );
-  }, 120_000);
 });
 
 /** The milestone 1 settings. Later versions may add fields; these must keep their values. */
