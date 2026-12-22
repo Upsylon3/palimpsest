@@ -425,13 +425,18 @@ input[aria-invalid="true"] {
 }
 
 /* The map views, a column of small buttons under the zoom buttons; the one shown reads as pressed. */
+/* One button naming the view, under the zoom buttons; it opens the views as a list below it. */
 .view-switcher {
   position: absolute;
   top: 8rem;
   left: 0.75rem;
+}
+
+.view-list {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+  margin-top: 0.2rem;
 }
 
 .view-switcher button {
@@ -454,11 +459,10 @@ input[aria-invalid="true"] {
   font-style: italic;
 }
 
-/* What the view's colours mean, above the scale bar. */
+/* What the view's colours mean, under the view button. */
 .map-legend {
-  position: absolute;
-  left: 0.75rem;
-  bottom: 3.6rem;
+  box-sizing: border-box;
+  margin-top: 0.4rem;
   max-width: 15rem;
   padding: 0.4rem 0.75rem;
   font-size: 0.85rem;

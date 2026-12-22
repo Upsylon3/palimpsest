@@ -424,7 +424,6 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
   await page.waitForFunction(() => window.__palimpsest !== undefined);
   // Let the base map's own tiles finish, so the draws are not competing with them.
   await settledSnapshot(page, "idle");
-  const views = page.getByRole("radiogroup", { name: "Map view" });
   for (const [kind, label] of [
     ["political", "Political"],
     ["faith", "Faith"],
@@ -434,7 +433,7 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
     ["trade", "Trade"],
   ] as const) {
     await page.evaluate((k) => window.__palimpsest!.setView(k), kind);
-    await expect(views.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("button", { name: `Map view: ${label}` })).toBeVisible();
     // Every tile of the level the whole map fits at, drawn into a scratch canvas and read back,
     // so the browser has really rasterised it. The first draw of each is timed.
     const times = await page.evaluate(() => window.__palimpsest!.timeFitOverlayTiles());

@@ -710,8 +710,9 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
-        <ViewSwitcher view={view} onView={setView} />
-        {view !== "political" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
+        <ViewSwitcher view={view} onView={setView}>
+          {view !== "political" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
+        </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>
             New world
