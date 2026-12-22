@@ -964,11 +964,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             goalKind = "holy-war";
             causes.push({
               kind: "condition",
-              code: "ruler-faith",
+              code: "zeal",
               province: -1,
               realm: attacker,
               people,
-              value: actor,
+              value: faith,
             });
           }
           const revolt = revoltOf(ctx, target);

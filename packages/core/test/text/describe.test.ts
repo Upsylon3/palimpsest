@@ -140,6 +140,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   conquest: true,
   mission: true,
   "ruler-faith": true,
+  zeal: true,
   "distance-from-holy-site": true,
   "faith-majority": true,
   "trade-route": true,

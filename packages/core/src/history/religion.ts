@@ -48,6 +48,8 @@ export const RELIGION = {
   convertByTrade: 0.002,
   /** A realm whose faith is held by fewer of its provinces than another's this long converts. */
   minorityYears: 50,
+  /** A pious ruler's yearly chance to take up a missionary faith some province of the realm holds. */
+  courtChance: 0.05,
   /** A realm's yearly chance to take the faith of its ruler's pious spouse. */
   spouseChance: 0.01,
   /** A religion's yearly chance to split, once its provinces lie in enough realms over enough km. */
@@ -259,6 +261,8 @@ interface Work {
   crisisYear: Int32Array;
   crisisKind: Crisis[];
   crisisEvent: Int32Array;
+  /** Per religion a prophet or a schism began, the event that founded it. */
+  founding: Map<number, number>;
   /** Per realm, the year its faith became a minority among its provinces, -1 while it is not. */
   minoritySince: Map<number, number>;
 }
@@ -274,6 +278,7 @@ function workOf(ctx: SimContext): Work {
       crisisYear: new Int32Array(n).fill(-1),
       crisisKind: new Array<Crisis>(n).fill("famine"),
       crisisEvent: new Int32Array(n).fill(-1),
+      founding: new Map(),
       minoritySince: new Map(),
     };
     works.set(ctx.state, w);
@@ -282,14 +287,18 @@ function workOf(ctx: SimContext): Work {
 }
 
 /**
- * Records the crises: the famines and conquests logged since the last read, then the provinces
- * sick this year (the plague system runs earlier in the year), caused by the event that brought
+ * Records the crises: the famines and conquests logged since the last read (and the foundings of
+ * religions among those events), then the provinces sick this year (the plague system runs earlier in the year), caused by the event that brought
  * the sickness there.
  */
 function readCrises(ctx: SimContext, w: Work, year: number): void {
   const events = ctx.log.events;
   for (; w.cursor < events.length; w.cursor++) {
     const e = events[w.cursor]!;
+    if (e.type === "religion-founded" || e.type === "religion-schism") {
+      w.founding.set(e.subjects[0]!.id, e.id);
+      continue;
+    }
     const kind: Crisis | undefined =
       e.type === "famine" ? "famine" : e.type === "province-conquered" ? "conquest" : undefined;
     if (kind === undefined) continue;
@@ -606,7 +615,8 @@ function logRealmConversion(
 
 /**
  * A realm takes the faith most of its provinces hold once its own has been held by fewer for 50
- * years (`faith-majority`), or the faith of its ruler's pious spouse (`ruler-faith`).
+ * years (`faith-majority`), a missionary faith its pious ruler takes up (`ruler-faith` and the
+ * founding of that faith), or the faith of its ruler's pious spouse (`ruler-faith`).
  */
 function convertRealms(ctx: SimContext, w: Work, year: number): void {
   const { state, world, society } = ctx;
@@ -656,6 +666,25 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
       }
     } else w.minoritySince.delete(realm);
 
+    const preached = faithAtCourt(ctx, realm, counts, year);
+    if (preached >= 0 && rng.chance(RELIGION.courtChance)) {
+      w.minoritySince.delete(realm);
+      const seat = h.settlements[state.realmCapital[realm]!]!;
+      const founding = w.founding.get(preached);
+      logRealmConversion(ctx, year, realm, preached, [
+        ...(founding === undefined ? [] : [{ kind: "event" as const, event: founding }]),
+        {
+          kind: "condition",
+          code: "ruler-faith",
+          province: seat.province,
+          realm,
+          people: h.realms[realm]!.people,
+          value: actorOf(state, realm),
+        },
+      ]);
+      continue;
+    }
+
     const ruler = h.characters[state.realmRuler[realm]!];
     if (ruler === undefined) continue;
     const spouse = spouseNow(ctx, ruler.id, year);
@@ -678,6 +707,33 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
       },
     ]);
   }
+}
+
+/**
+ * The missionary faith a realm's pious ruler may take up, -1 for none: of those its provinces hold,
+ * the one most of them do (ties: the older). A realm that already follows a missionary faith keeps
+ * it, and a faith founded this year has not reached the court yet.
+ */
+function faithAtCourt(
+  ctx: SimContext,
+  realm: number,
+  counts: ReadonlyMap<number, number> | undefined,
+  year: number,
+): number {
+  const { state, society } = ctx;
+  const { religions, characters } = society.history;
+  if (counts === undefined) return -1;
+  if (religions[state.realmReligion[realm]!]?.proselytizing === true) return -1;
+  if (characters[actorOf(state, realm)]?.traits.includes("pious") !== true) return -1;
+  let best = -1;
+  let most = 0;
+  for (const [f, n] of [...counts].sort((a, b) => a[0] - b[0])) {
+    const r = religions[f]!;
+    if (!r.proselytizing || r.founded >= year || isEnded(ctx, f) || n <= most) continue;
+    best = f;
+    most = n;
+  }
+  return best;
 }
 
 /** The living spouse of `id` in `year`, -1 for none. */

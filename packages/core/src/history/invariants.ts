@@ -832,6 +832,8 @@ function checkDynasties(world: World, add: Add): void {
     const late = e.subjects[1]?.id ?? -1;
     const next = reignAt.get(`${realm} ${heir} start ${e.year}`);
     const before = reignAt.get(`${realm} ${late} end ${e.year}`);
+    // The late ruler's own house, not his reign's: a parent who founds a branch takes the whole
+    // line along, a reigning child too. The heir's reign began only now, so it has the right one.
     if (
       law === undefined ||
       chars[heir] === undefined ||
@@ -841,7 +843,7 @@ function checkDynasties(world: World, add: Add): void {
         law,
         chars[heir],
         next.dynasty,
-        before.dynasty,
+        chars[late]!.dynasty,
         e.year,
         chars[heir].father === late || chars[heir].mother === late,
       )

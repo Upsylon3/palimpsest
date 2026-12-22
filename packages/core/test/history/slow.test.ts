@@ -226,6 +226,8 @@ describe.skipIf(!slow)(
     let shared = 0;
     const living: number[] = [];
     const prophetic: number[] = [];
+    // Per seed: its wars, and those of them fought to spread a faith.
+    const wars: { all: number; holy: number }[] = [];
     // Great epidemics: the years between outbreaks, the share of the world each killed, and
     // whether the world was back to its people at the outbreak within 200 years (by snapshot).
     const intervals: number[] = [];
@@ -258,6 +260,8 @@ describe.skipIf(!slow)(
         living.push(stats.religionsNow);
         prophetic.push(stats.prophetic);
         const h = world.society.history;
+        const holy = h.wars.filter((w) => w.goalKind === "holy-war").length;
+        wars.push({ all: h.wars.length, holy });
         const great = h.epidemics.filter((e) => e.kind === "great");
         great.forEach((e, i) => {
           if (i > 0) intervals.push(e.began - great[i - 1]!.began);
@@ -341,9 +345,10 @@ describe.skipIf(!slow)(
           share((n) => n === 4),
           kind,
         ).toBeLessThanOrEqual(0.1);
-        // The floor needs many names: settlements, provinces and rivers. Landmasses, lakes
-        // and seas have a few dozen to a hundred, and peoples at most 3 syllables.
-        if (maxSyllablesOf(kind) === 4 && syllables.length >= 500) {
+        // The floor needs many names: settlements, provinces, rivers and landmarks. Dynasties
+        // have about 1,000, of which 2.0 % reach 4 (of 5,500 on 40 worlds), so a floor of 2 % would
+        // hold or fail by luck. Landmasses, lakes and seas have a few dozen to a hundred.
+        if (maxSyllablesOf(kind) === 4 && syllables.length >= 1500) {
           expect(
             share((n) => n === 4),
             kind,
@@ -375,6 +380,15 @@ describe.skipIf(!slow)(
 
     it("has a prophetic religion on at least 6 of the 8 seeds", () => {
       expect(prophetic.filter((n) => n >= 1).length).toBeGreaterThanOrEqual(6);
+    });
+
+    it("fights holy wars on at least 5 of the 8 seeds, 1 to 10 % of all wars", () => {
+      console.log(`holy wars: ${wars.map((w) => `${w.holy} of ${w.all}`).join(", ")}`);
+      expect(wars.filter((w) => w.holy > 0).length).toBeGreaterThanOrEqual(5);
+      const total = (f: (w: (typeof wars)[number]) => number) => wars.reduce((n, w) => n + f(w), 0);
+      const share = total((w) => w.holy) / total((w) => w.all);
+      expect(share).toBeGreaterThanOrEqual(0.01);
+      expect(share).toBeLessThanOrEqual(0.1);
     });
 
     const median = (a: readonly number[]): number =>

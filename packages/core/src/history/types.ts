@@ -104,6 +104,7 @@ export type ConditionCode =
   | "conquest"
   | "mission"
   | "ruler-faith"
+  | "zeal"
   | "distance-from-holy-site"
   | "faith-majority"
   | "trade-route"
