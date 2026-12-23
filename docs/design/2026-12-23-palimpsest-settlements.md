@@ -66,7 +66,7 @@ Each settlement also gets **ups and downs of its own**. Today all the towns of a
 
 **A loss falls in its own year.** Populations are recorded every 50 years, and the years between them lie on a straight line. Each event that costs a town people therefore records how many lived there before and after it, or the town would start to shrink years before its sack.
 
-**The great events stay in front.** All of these events stand on the pages of their settlement and province. Only the great ones, where a city or a realm's seat is struck or several places at once, are marked as notable and stand among a realm's events, so that fires in small places never push its wars off its page.
+**The great events stay in front.** All of these events stand on the pages of their settlement and province. Only the great ones, where a city or a realm's seat is struck hard or an earthquake reaches a town, are marked as notable and stand among a realm's events, so that fires in small places never push its wars off its page. (Floods of several places at once were to be notable too; at some 500 a world they are not rare enough.)
 
 Worlds kept from earlier versions open as they are. They have none of these events, so their plans are plainer, with no walls or fires that were never recorded.
 
