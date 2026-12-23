@@ -126,7 +126,11 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await button(page, "New world").click();
   await expect(listed(page).first()).toContainText('seed "second"');
   const second = listed(page).filter({ hasText: 'seed "second"' });
-  await second.getByRole("button", { name: /^Delete:/ }).click();
+  await second.getByRole("button", { name: /^Delete:/ }).focus();
+  // Pressed for a while: that does not also answer the question.
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await second.getByRole("button", { name: /^Delete for good:/ }).click();
   await expect(listed(page)).toHaveCount(1);
   await expect(listed(page).getByRole("button", { name: /^Open/ })).toBeFocused();

@@ -12,7 +12,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - The last five worlds you opened are kept in the browser. Reloading the page, or opening a link to one of them, brings back that very world in about two seconds, even after an update that makes other worlds from the same seed. Its history stays as it was; the wording and the look of the map are the current version's.
 - **Save**, beside Copy link, keeps a world in this browser until you delete it.
 - **Your worlds** on the start page lists the worlds kept in this browser, each with a small picture of its map. You can open, save, rename, download and delete them. A world has the name of its largest land until you give it another.
-- **Download** saves a world as a file, and **Open a file** on the start page opens one, from this version or an earlier one: a copy for safety, or a way to give someone the very world you are looking at. A world of about 1,500 years takes 9 MB, a deep one 33 MB.
+- **Download** saves a world as a file, and **Open a file** on the start page opens one, from this version or an earlier one: a copy for safety, or a way to give someone the very world you are looking at. A standard world takes 9 MB, a deep one 33 MB.
 - `npm run gen -- --seed <seed> --save <file>` writes the whole world to a file.
 
 ### Fixed

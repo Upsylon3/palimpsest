@@ -136,6 +136,8 @@ function Entry({ world, onOpen, onDelete, run }: EntryProps) {
       className="world"
       onKeyDown={(e) => {
         if (e.key === "Escape" && asking !== null) close();
+        // A key held down on Delete would also answer the question.
+        if (e.key === "Enter" && e.repeat) e.preventDefault();
       }}
     >
       {picture === null ? (
