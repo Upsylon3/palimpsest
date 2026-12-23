@@ -9,7 +9,13 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Added
 
+- The last five worlds you opened are kept in the browser. Reloading the page, or opening a link to one of them, brings back that very world in about two seconds, even after an update that makes other worlds from the same seed. Its history stays as it was; the wording and the look of the map are the current version's.
+- **Save**, beside Copy link, keeps a world in this browser until you delete it.
 - `npm run gen -- --seed <seed> --save <file>` writes the whole world to a file.
+
+### Fixed
+
+- On a phone the timeline and the buttons around it have the whole width of the screen. They were squeezed into a strip a few letters wide.
 
 ## [0.4.0] - 2026-12-23
 

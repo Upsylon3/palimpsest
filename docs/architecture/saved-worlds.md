@@ -12,6 +12,18 @@ A seed gives its world only to the generator version that made it. To keep a wor
 
 Bytes that give no world throw a `SaveError`, whose `problem` is `foreign` (never a world), `damaged` or `newer` (a format this code does not know).
 
+## Kept in the browser
+
+`packages/explorer/src/saves/` keeps worlds in IndexedDB.
+
+- **Store** (`store.ts`). The database `palimpsest-worlds` has two stores: `worlds`, with one `KeptWorld` for each (`kept-world.ts`: its name, settings, version and small picture, whether it is saved, when it was last opened), and `records`, with the packed bytes under the same key, so that a list never reads the worlds themselves. The key is `worldId`: the version, size, length and seed, which is what a link holds. A change runs in one transaction over both stores. The database is opened for each and closed again, so an open tab never keeps a later version from changing its layout. `onWorldsChange` hears of the changes of every page and worker.
+- **What is kept.** Every world that is opened. Beyond the five opened last (`KEPT_UNSAVED`), those that are not saved are dropped (`surplus`). When there is no room for a new one, the unsaved worlds make way, the one opened longest ago first.
+- **Who stores it.** The worker that made the world, after it has sent it to the page (see [worker-and-tiles.md](worker-and-tiles.md)), so the map never waits for it. It draws the picture (`picture.ts`: the map's own tiles in the present; none in a browser without `OffscreenCanvas`), then writes the record, packs it with the browser's gzip (`pack.ts`) and stores both. If any of it fails, the map is there all the same.
+- **Opening one.** `App` looks for the world of a link by its id, for 1.5 s at most. If it is there, `OpeningScreen` shows its picture while a worker reads it; if not, it is made from its seed. Worlds of a version in the making (`-dev`) are always made again, since they change from day to day. A world that cannot be opened says why, and offers to make one from its seed.
+- **Save** (`ui/use-save.ts`). The button beside Copy link marks the world as saved, once the worker has stored it. If it is not in the store (there was no room, or another tab has dropped it since), the page stores it from memory. If that fails too, a notice says whether there is no room or the browser keeps nothing at all. The first save also asks the browser not to clear the site's data by itself (`navigator.storage.persist`).
+
+The history of a kept world never changes. Its pages, its map and its tour are made by the current code. The version it shows, and puts in its links, is the one that made it (`world.generatorVersion`).
+
 ## The guard
 
 `packages/core/test/fixtures/worlds/` keeps a small world of every format, made when that format was new; `format-1` comes from generator 0.3.0. `test/save/files.test.ts` opens each with today's code. It compares it with worlds made on the spot, place by place: a field that every new war (or realm, or language) has must be in every war of the old world, with a type that new ones have too. Then it puts every event and cause into words and looks for the stories, which catches a kind of event or cause that was renamed.

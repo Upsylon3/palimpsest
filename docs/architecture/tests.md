@@ -35,6 +35,11 @@
 
   On tiny worlds a shared link reopens a ruler's page and a landmark's page in a fresh tab, the keyboard picks a landmark (each landmark from search is brought to the middle, the map is zoomed in with "+" until the reticle's panel has a Landmark row, and Enter opens that landmark's page), and a 3,000-year world opens with a timeline that runs from Year 0 to Year 3000.
 
+  In a window as narrow as a phone the timeline and its buttons have the whole width, below the scale bar and the compass.
+
   The key 2 colours a tiny world by faith, with the view in the address; pointing at the legend's first faith lights it with its card, and 1 takes the legend away and leaves nothing lit; a link made in the wealth view reopens in it, with its legend.
 
 - `tour.spec.ts` (the project `tour-chromium`) opens a new standard world: the tour starts by itself, Next shows another story and its years play, dragging the map stops them and leaves the story, Escape ends the tour on the whole map in the present, and a reload opens the same world without it. The other files start their worlds with `?tour=off` (`generate` adds it).
+
+- `saves.spec.ts` (the projects `saves-chromium` and `saves-firefox`) covers the kept worlds on tiny ones. The link to a world made by generator 0.3.0, stored beforehand from the file the guard uses, opens that world and not a new one, also after a reload. A saved world comes back after a reload with the same realms, still saved, and the list of generation steps never shows. In Chromium, whose tools can take a site's room away, Save says that there is none and the map goes on.
+- `store.spec.ts` (`store-chromium`, `store-firefox`, `store-webkit`) drives the store alone, on the harness page (`window.harnessStore`), with random bytes for worlds: the saved ones and the last five of the others are kept, and without room the unsaved ones make way. Firefox gets its limit from its project's settings; WebKit has none, and skips that one.
