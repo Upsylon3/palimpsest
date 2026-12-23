@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Sentence } from "../Sentence.js";
 import { ArmsFigure } from "../heraldry/ArmsFigure.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
-import { link, relationReasons, relationsOf } from "./facts.js";
+import { link, relationReasons, relationsOf } from "./facts/index.js";
 import { ReignList } from "./ReignList.js";
 
 /**

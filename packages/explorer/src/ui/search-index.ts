@@ -16,7 +16,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { INDEX_KINDS, type WorldIndex } from "../worker/index-build.js";
-import { lifeOf, titleOf } from "./pages/facts.js";
+import { lifeOf, titleOf } from "./pages/facts/index.js";
 import { provinceNameAt } from "./map-info.js";
 import { refKey } from "./refs.js";
 import { plural } from "./text.js";

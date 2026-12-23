@@ -1,0 +1,106 @@
+import {
+  reignsOf,
+  throneTitle,
+  type EntityRef,
+  type Reign,
+  type SentencePart,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
+import { childrenOf, marriagesOf, regenciesOf, spouseIn } from "../../family.js";
+import { joined, yearsText, type Fact } from "./common.js";
+import { existsAt, type Life } from "./life.js";
+import { link, linkList, realmBare } from "./names.js";
+
+/** "King of Grogrima (Year 1204 to 1261)", titled as the realm stood in `year` or at the end. */
+export function reignTitle(world: World, reign: Reign, year: number): SentencePart[] {
+  const h = world.society.history;
+  const at = reign.end >= 0 && reign.end < year ? reign.end : year;
+  return [
+    `${throneTitle(h, reign, at)} of `,
+    realmBare(world, reign.realm),
+    " (",
+    ...yearsText(reign.start, reign.end, year),
+    ")",
+  ];
+}
+
+export function characterFacts(world: World, ref: EntityRef, life: Life, s: YearState): Fact[] {
+  const h = world.society.history;
+  const c = h.characters[ref.id]!;
+  const year = s.year;
+  const out: Fact[] = [];
+  const born: SentencePart[] = [c.born < 0 ? "Before Year 0" : `Year ${c.born}`];
+  if (c.birthProvince >= 0) {
+    born.push(", in ", link(world, "province", c.birthProvince, Math.max(0, c.born)));
+  }
+  out.push({ label: "Born", value: born });
+  if (life.phase === "ended") out.push({ label: "Age at death", value: [`${c.died - c.born}`] });
+  else out.push({ label: "Age", value: [`${year - c.born}`] });
+  if (c.dynasty >= 0 && existsAt(world, { kind: "dynasty", id: c.dynasty }, year)) {
+    out.push({ label: "House", value: [link(world, "dynasty", c.dynasty, year)] });
+  }
+  if (c.people >= 0) out.push({ label: "People", value: [link(world, "people", c.people, year)] });
+  const reigns = reignsOf(h, ref.id).filter((r) => r.start <= year);
+  if (reigns.length > 0) {
+    out.push({
+      label: reigns.length === 1 ? "Title" : "Titles",
+      value: joined(
+        reigns.map((r) => [
+          ...reignTitle(world, r, year),
+          ...(r.regent >= 0 && r.start <= year
+            ? [
+                ", under the regency of ",
+                link(world, "character", r.regent, year),
+                r.regencyEnd >= 0 && r.regencyEnd <= year ? ` until Year ${r.regencyEnd}` : "",
+              ]
+            : []),
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const regencies = regenciesOf(h, ref.id).filter((r) => r.start <= year);
+  if (regencies.length > 0) {
+    out.push({
+      label: "Regent",
+      value: joined(
+        regencies.map((r) => [
+          "of ",
+          realmBare(world, r.realm),
+          " for ",
+          link(world, "character", r.ruler, year),
+          " (",
+          ...yearsText(r.start, r.regencyEnd, year),
+          ")",
+        ]),
+        "; ",
+      ),
+    });
+  }
+  for (const [label, id] of [
+    ["Father", c.father],
+    ["Mother", c.mother],
+  ] as const) {
+    if (id >= 0) out.push({ label, value: [link(world, "character", id, year)] });
+  }
+  const marriages = marriagesOf(h, ref.id).filter((m) => m.year <= year);
+  if (marriages.length > 0) {
+    out.push({
+      label: marriages.length === 1 ? "Consort" : "Consorts",
+      value: joined(
+        marriages.map((m) => [
+          link(world, "character", spouseIn(m, ref.id), year),
+          ` (married Year ${m.year})`,
+        ]),
+        ", ",
+      ),
+    });
+  }
+  const children = childrenOf(h, ref.id).filter((k) => h.characters[k]!.born <= year);
+  if (children.length > 0) {
+    out.push({ label: "Children", value: linkList(world, "character", children, year) });
+  }
+  if (c.traits.length > 0) out.push({ label: "Traits", value: [c.traits.join(", ")] });
+  return out;
+}

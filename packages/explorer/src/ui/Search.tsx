@@ -1,7 +1,7 @@
 import type { World } from "@palimpsest/core";
 import { memo, useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { WorldIndex } from "../worker/index-build.js";
-import { lifeOf } from "./pages/facts.js";
+import { lifeOf } from "./pages/facts/index.js";
 import { useReader } from "./reader.js";
 import { RadioRow } from "./RadioRow.js";
 import {

@@ -1,0 +1,65 @@
+import type { EntityRef, World, YearState } from "@palimpsest/core";
+import { ownerOf } from "../../../state/year-state.js";
+import { grouped } from "../../text.js";
+import { ROLE_NAMES, type Fact } from "./common.js";
+import type { Life } from "./life.js";
+import { link, linkList } from "./names.js";
+
+export function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life): Fact[] {
+  const x = world.society.history.settlements[ref.id]!;
+  const year = s.year;
+  const living = life.phase === "alive";
+  const ruler = ownerOf(s, x.province);
+  const here = s.provincePeople[x.province] ?? -1;
+  const facts: Fact[] = [];
+  if (living) {
+    facts.push(
+      { label: "Role", value: [ROLE_NAMES[s.settlementRole[ref.id]!] ?? "Village"] },
+      { label: "Population", value: [grouped.format(s.settlementPopulation[ref.id]!)] },
+    );
+  } else {
+    facts.push({
+      label: "Role",
+      value: [`Ruins of a ${(ROLE_NAMES[s.settlementRole[ref.id]!] ?? "Village").toLowerCase()}`],
+    });
+  }
+  // The names it went by before the one it has in `year`, each until the year it was dropped.
+  const before = x.names.filter((_, i) => i + 1 < x.names.length && x.names[i + 1]!.year <= year);
+  if (before.length > 0) {
+    const text = before
+      .map(
+        (n, i) =>
+          `${world.society.names[n.nameId]?.text ?? "?"} (until Year ${x.names[i + 1]!.year})`,
+      )
+      .join(", ");
+    facts.push({ label: "Formerly", value: [text] });
+  }
+  facts.push(
+    { label: "Province", value: [link(world, "province", x.province, year)] },
+    {
+      label: "Realm",
+      value: ruler >= 0 ? [link(world, "realm", ruler, year)] : [here >= 0 ? "No realm" : "None"],
+    },
+    { label: "People", value: [link(world, "people", here >= 0 ? here : x.people, year)] },
+    { label: "Founded", value: [`Year ${x.founded}`] },
+  );
+  const h = world.society.history;
+  const faith = s.provinceReligion[x.province] ?? -1;
+  if (faith >= 0) facts.push({ label: "Faith", value: [link(world, "religion", faith, year)] });
+  const landmarks = h.landmarks
+    .filter((l) => l.settlement === ref.id && l.begun <= year)
+    .map((l) => l.id);
+  if (landmarks.length > 0) {
+    facts.push({ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) });
+  }
+  const routes = h.routes
+    .filter((r) => (r.from === ref.id || r.to === ref.id) && r.opened <= year)
+    .map((r) => r.id);
+  if (routes.length > 0) {
+    facts.push({ label: "Routes", value: linkList(world, "route", routes, year) });
+  }
+  if (life.phase === "ended") {
+    facts.push({ label: "Abandoned", value: [`Year ${x.abandoned}`] });
+  }
+  return facts;
+}

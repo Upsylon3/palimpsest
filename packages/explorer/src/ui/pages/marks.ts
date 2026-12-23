@@ -1,6 +1,6 @@
 import type { EntityRef, World } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
-import { subjectEvents } from "./facts.js";
+import { subjectEvents } from "./subject-events.js";
 
 /** The most events the timeline marks for one page. */
 export const MARKS_MAX = 40;

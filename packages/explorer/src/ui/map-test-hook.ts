@@ -36,7 +36,7 @@ import {
 } from "../test-hook-tools.js";
 import type { TestHook } from "../test-hook.js";
 import { openPage } from "./pages/page-history.js";
-import { placeOf } from "./pages/facts.js";
+import { placeOf } from "./pages/place-of.js";
 import type { MapControls } from "./use-map-state.js";
 
 /** What the map screen draws with, renewed on every render. */

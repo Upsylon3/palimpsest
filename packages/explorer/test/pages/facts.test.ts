@@ -13,12 +13,11 @@ import {
   existsAt,
   keyFacts,
   nameLine,
-  placeOf,
-  splitEvents,
-  subjectEvents,
   titleOf,
   type Fact,
-} from "../../src/ui/pages/facts.js";
+} from "../../src/ui/pages/facts/index.js";
+import { placeOf } from "../../src/ui/pages/place-of.js";
+import { splitEvents, subjectEvents } from "../../src/ui/pages/subject-events.js";
 
 let world: World;
 let index: WorldIndex;

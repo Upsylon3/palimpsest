@@ -1,7 +1,7 @@
 import type { SentencePart, World } from "@palimpsest/core";
 import { useId, useMemo } from "react";
 import { Sentence } from "../Sentence.js";
-import { link } from "./facts.js";
+import { link } from "./facts/index.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 import { RealmRankings } from "./RealmRankings.js";
 import { rankRows, worldSummary, type WorldSummary } from "./summary.js";

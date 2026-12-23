@@ -1,7 +1,7 @@
 import type { Reign, SentencePart, World } from "@palimpsest/core";
 import { useState } from "react";
 import { Sentence } from "../Sentence.js";
-import { link, reignTitle, yearsText } from "./facts.js";
+import { link, reignTitle, yearsText } from "./facts/index.js";
 
 /** The reigns a list shows at first: the latest begun by the viewed year, then a few to come. */
 const PAST_SHOWN = 8;

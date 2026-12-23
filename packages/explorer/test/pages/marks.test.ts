@@ -1,6 +1,6 @@
 import { generateWorld, type World } from "@palimpsest/core";
 import { beforeAll, expect, test } from "vitest";
-import { subjectEvents } from "../../src/ui/pages/facts.js";
+import { subjectEvents } from "../../src/ui/pages/subject-events.js";
 import { MARKS_MAX, marksFor } from "../../src/ui/pages/marks.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
 

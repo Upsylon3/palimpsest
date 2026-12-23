@@ -1,0 +1,121 @@
+import {
+  INNOVATIONS,
+  LANDMARK_STATE,
+  LAW_WORDS,
+  SUCCESSION_LAWS,
+  type EntityRef,
+  type SuccessionLaw,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
+import { grouped, plural } from "../../text.js";
+import { LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
+import { link, linkList } from "./names.js";
+
+const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state"] as const;
+
+/** "1st", "2nd", "3rd", "11th". */
+function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const end = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${end}`;
+}
+
+/** A law of succession in plain words, after its name. */
+const LAW_PLAIN: Record<SuccessionLaw, string> = {
+  "agnatic-seniority": "the eldest man of the house inherits",
+  "agnatic-primogeniture": "the eldest son inherits",
+  "male-preference": "the eldest son inherits, or else the eldest daughter",
+  partible: "the realm is shared among the sons",
+  elective: "the great families choose the next ruler",
+};
+
+export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
+  const r = world.society.history.realms[ref.id]!;
+  const year = s.year;
+  const owned = provincesOf(s, (p) => s.provinceOwner[p] === ref.id);
+  const capital = s.realmCapital[ref.id] ?? -1;
+  const peoples = [...new Set(owned.map((p) => s.provincePeople[p]!).filter((p) => p >= 0))];
+  const ruler = s.realmRuler[ref.id] ?? -1;
+  const regent = s.realmRegent[ref.id] ?? -1;
+  const law = SUCCESSION_LAWS[s.realmLaw[ref.id] ?? -1];
+  const h = world.society.history;
+  const overlord = s.realmOverlord[ref.id] ?? -1;
+  const living = h.realms.map((_, i) => i).filter((i) => s.realmAlive[i] === 1);
+  const vassals = living.filter((i) => s.realmOverlord[i] === ref.id);
+  const allies = h.treaties
+    .filter(
+      (t) => t.kind === "alliance" && s.treatyActive[t.id] === 1 && t.parties.includes(ref.id),
+    )
+    .map((t) => (t.parties[0] === ref.id ? t.parties[1] : t.parties[0]));
+  const faith = s.realmReligion[ref.id] ?? -1;
+  const wealth = s.realmWealth[ref.id] ?? 0;
+  const wealthRank = 1 + living.filter((i) => (s.realmWealth[i] ?? 0) > wealth).length;
+  const bits = s.realmInnovations[ref.id] ?? 0;
+  const known = INNOVATIONS.map((_, i) => i).filter((i) => ((bits >>> i) & 1) === 1);
+  const mine = new Set(owned);
+  const landmarks = h.landmarks
+    .filter(
+      (l) =>
+        mine.has(l.province) &&
+        s.landmarkState[l.id] !== LANDMARK_STATE.none &&
+        s.landmarkState[l.id] !== LANDMARK_STATE.ruined,
+    )
+    .map((l) => l.id);
+  return [
+    { label: "Form", value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"] },
+    ...(ruler >= 0 ? [{ label: "Ruler", value: [link(world, "character", ruler, year)] }] : []),
+    ...(regent >= 0 ? [{ label: "Regent", value: [link(world, "character", regent, year)] }] : []),
+    ...(law === undefined
+      ? []
+      : [{ label: "Succession", value: [`${LAW_WORDS[law]}: ${LAW_PLAIN[law]}`] }]),
+    {
+      label: "Capital",
+      value: capital >= 0 ? [link(world, "settlement", capital, year)] : ["None"],
+    },
+    {
+      label: "Provinces",
+      value: [
+        `${owned.length}`,
+        ...(owned.length > 0 ? [": "] : []),
+        ...linkList(world, "province", owned, year, ""),
+      ],
+    },
+    ...(overlord >= 0
+      ? [{ label: "Overlord", value: [link(world, "realm", overlord, year)] }]
+      : []),
+    ...(vassals.length > 0
+      ? [{ label: "Vassals", value: linkList(world, "realm", vassals, year) }]
+      : []),
+    ...(allies.length > 0
+      ? [{ label: "Allies", value: linkList(world, "realm", allies, year) }]
+      : []),
+    ...(faith >= 0 ? [{ label: "Faith", value: [link(world, "religion", faith, year)] }] : []),
+    { label: "Population", value: [grouped.format(sum(s.provincePopulation, owned))] },
+    {
+      label: "Wealth",
+      value: [`${ordinal(wealthRank)} of ${plural(living.length, "realm", "realms")}`],
+    },
+    { label: "Peoples ruled", value: linkList(world, "people", peoples, year) },
+    {
+      label: "Innovations",
+      value: [
+        `${known.length}`,
+        ...(known.length > 0
+          ? [
+              ": ",
+              known
+                .slice(0, LIST_MAX)
+                .map((i) => INNOVATIONS[i]!.name.toLowerCase())
+                .join(", "),
+            ]
+          : []),
+        known.length > LIST_MAX ? ` and ${known.length - LIST_MAX} more` : "",
+      ],
+    },
+    ...(landmarks.length > 0
+      ? [{ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) }]
+      : []),
+    { label: "Founded", value: [`Year ${r.founded}`] },
+  ];
+}
