@@ -4,12 +4,15 @@ import { endOf, type Chronicle } from "../chronicle";
 import { counted, crowd, inWords, shareOf, times, years } from "../teller";
 import { define, refs, type Detector } from "./define";
 
-/** The people of a settlement in the snapshot nearest to `year`. */
-function peopleIn(c: Chronicle, settlement: number, year: number): number {
+/** The people of a settlement in the last snapshot before `year`, and `later` years after that. */
+function peopleAround(c: Chronicle, settlement: number, year: number, later: number) {
   const { snapshots } = c.history;
   const step = snapshots[1]!.year - snapshots[0]!.year;
-  const s = snapshots[Math.min(snapshots.length - 1, Math.round(year / step))]!;
-  return s.settlementPopulation[settlement]!;
+  const i = Math.max(0, Math.ceil(year / step) - 1);
+  const [first, last] = [snapshots[i]!, snapshots[i + later / step]];
+  if (last === undefined) return undefined;
+  const [before, after] = [first, last].map((s) => s.settlementPopulation[settlement]!);
+  return { from: first.year, to: last.year, before: before!, after: after! };
 }
 
 /** What a new trade route is called, and the town it made. */
@@ -52,21 +55,22 @@ export const TIMES: readonly Detector[] = [
     least: 2.5,
     find: (c) =>
       c.history.routes.flatMap((r) => {
-        if (endOf(c, r.closed) - r.opened < 100 || r.opened + 150 > c.years) return [];
+        if (endOf(c, r.closed) - r.opened < 100) return [];
         return [r.from, r.to].flatMap((id) => {
-          const [before, after] = [peopleIn(c, id, r.opened), peopleIn(c, id, r.opened + 150)];
-          if (before < 500 || after < 5000) return [];
+          const people = peopleAround(c, id, r.opened, 150);
+          if (people === undefined || people.before < 500 || people.after < 5000) return [];
+          const { from, to, before, after } = people;
           return [
             {
               id,
               value: after / before,
-              from: r.opened,
-              to: r.opened + 150,
+              from,
+              to,
               others: [
                 ...refs("route", [r.id]),
                 ...refs("settlement", [id === r.from ? r.to : r.from]),
               ],
-              facts: { before, after },
+              facts: { before, after, year: r.opened },
             },
           ];
         });
@@ -75,10 +79,15 @@ export const TIMES: readonly Detector[] = [
       `first ${ROUTES[t.c.history.routes[f.others[0]!.id]!.mode]}, then the ${t.townWord(f.subject.id)}`,
     tell: (t, f, s) => {
       const { mode } = t.c.history.routes[f.others[0]!.id]!;
+      const { before, after, year } = f.facts;
       return [
-        ...[s.it, ` got a ${mode} route to `, t.place(f.others[1]!.id, f.from), " in "],
-        ...[t.year(f.from), `. About ${roughly(f.facts.before)} people lived there then, and `],
-        ...[`${roughly(f.facts.after)} by `, t.year(f.to)],
+        ...["in ", t.year(f.from), `, about ${roughly(before)} people lived in `, s.them, ". In "],
+        ...[
+          t.year(year),
+          `, ${s.again.it} got a ${mode} route to `,
+          t.place(f.others[1]!.id, year),
+        ],
+        ...[", and by ", t.year(f.to), ` ${s.again.it} had ${roughly(after)}`],
       ];
     },
   }),
@@ -90,21 +99,22 @@ export const TIMES: readonly Detector[] = [
     least: 3,
     find: (c) =>
       c.history.routes.flatMap((r) => {
-        if (r.closed < 0 || r.closed + 100 > c.years) return [];
+        if (r.closed < 0) return [];
         return [r.from, r.to].flatMap((id) => {
-          const [before, after] = [peopleIn(c, id, r.closed), peopleIn(c, id, r.closed + 100)];
-          if (before < 6000 || after < 1) return [];
+          const people = peopleAround(c, id, r.closed, 100);
+          if (people === undefined || people.before < 6000 || people.after < 1) return [];
+          const { from, to, before, after } = people;
           return [
             {
               id,
               value: before / after,
-              from: r.closed,
-              to: r.closed + 100,
+              from,
+              to,
               others: [
                 ...refs("route", [r.id]),
                 ...refs("settlement", [id === r.from ? r.to : r.from]),
               ],
-              facts: { before, after },
+              facts: { before, after, year: r.closed },
             },
           ];
         });
@@ -112,10 +122,15 @@ export const TIMES: readonly Detector[] = [
     title: (t, f) => [t.place(f.subject.id, f.to), " after the traders left"],
     tell: (t, f, s) => {
       const { mode } = t.c.history.routes[f.others[0]!.id]!;
+      const { before, after, year } = f.facts;
       return [
-        ...[s.it, ` lost its ${mode} route to `, t.place(f.others[1]!.id, f.from), " in "],
-        ...[t.year(f.from), `. About ${roughly(f.facts.before)} people lived there then, and `],
-        `${roughly(f.facts.after)} a century later`,
+        ...["in ", t.year(f.from), `, about ${roughly(before)} people lived in `, s.them, ". In "],
+        ...[
+          t.year(year),
+          `, ${s.again.it} lost its ${mode} route to `,
+          t.place(f.others[1]!.id, year),
+        ],
+        ...[", and by ", t.year(f.to), ` only ${roughly(after)} were left`],
       ];
     },
   }),

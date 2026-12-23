@@ -6,6 +6,9 @@ import { define, refs, type Detector } from "./define";
 
 const person = (c: Chronicle, id: number): Character => c.history.characters[id]!;
 
+/** To outlive fewer children than this is no story. */
+const MANY = 4;
+
 /** The living at the end of a reign say how it ended: a ruler who died on the throne did not lose it. */
 const diedOnThrone = (c: Chronicle, r: Reign): boolean => person(c, r.ruler).died === r.end;
 
@@ -474,14 +477,16 @@ export const RULERS: readonly Detector[] = [
     id: "ruler.outlived",
     family: "rulers",
     kind: "character",
-    least: 4,
+    least: MANY,
     ends: true,
     find: (c) =>
       c.history.reigns.flatMap((r, i) => {
         const who = person(c, r.ruler);
         if (who.died < 0 || !diedOnThrone(c, r)) return [];
         const children = childrenOf(c, r.ruler);
-        if (children.some((id) => person(c, id).died < 0 || person(c, id).died > who.died))
+        if (children.length < MANY) return [];
+        // A child who died in the same year may have died after.
+        if (children.some((id) => person(c, id).died < 0 || person(c, id).died >= who.died))
           return [];
         const next = c.reigns[r.realm]!.find((x) => x.id !== i && x.start === r.end);
         const union = c.history.events.find(
