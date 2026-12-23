@@ -272,7 +272,9 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
     const room = R.quarters.filter((n) => n <= state.settlementPopulation[settlement]!).length;
     if (mine.length >= room || like.length >= R.most[kind]) return;
     if (kind === "craft" && like.some((q) => q.of === of)) return;
-    if (kind === "court" && state.realmCapital[of] !== settlement) return;
+    // The seat may have moved on by now, or the realm fallen with it.
+    if (kind === "court" && (state.realmAlive[of] !== 1 || state.realmCapital[of] !== settlement))
+      return;
     // The place at the other end of the road, or the one they left, unless it fell long ago.
     const other = kind !== "court" && kind !== "craft" && of >= 0 ? of : -1;
     if (other >= 0) {
