@@ -34,9 +34,12 @@ describe("gen CLI", () => {
     expect(run(["--seed", "cli-1", "--history-years", "50"]).status).toBe(2);
   }, 60_000);
 
-  it("prints stats and timings", () => {
-    const r = run(["--seed", "cli-1", "--size", "tiny", "--stats", "--time"]);
+  it("prints stats, stories and timings", () => {
+    // A small world has stories to tell once its history is long enough.
+    const world = ["--seed", "cli-1", "--size", "tiny", "--history-years", "1500"];
+    const r = run([...world, "--stats", "--stories", "--time"]);
     expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^1\. \S.*\n {3}\S.*\.\n {3}(About 1 world in|None of) \d+/m);
     expect(r.stdout).toContain("land share");
     expect(r.stdout).toMatch(
       /land: capacity \d+ people, mean density [\d.]+\/km², ore on [\d.]+ % of land cells/,

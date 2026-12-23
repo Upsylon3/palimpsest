@@ -8,20 +8,26 @@ import {
   checkGeographyInvariants,
   checkHistoryInvariants,
   featureCounts,
+  findStories,
   generateWorld,
   historyStats,
   knownWorldArea,
   describeCause,
   describePlain,
+  rarityLine,
+  storyTitle,
   subjectText,
+  tellFinding,
+  tellStory,
   worldDigest,
+  type SentencePart,
   type StageId,
   type World,
   type WorldSize,
 } from "@palimpsest/core";
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
-  [--chronicle [N]] [--events]
+  [--chronicle [N]] [--events] [--stories]
   --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
@@ -35,6 +41,8 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
             its causes on an indented line, and the character who decided it and what it is
             about on another
   --events  print every event as a plain sentence with its causes
+  --stories  print the stories the world opens with, each with how rare it is, and the rarest
+            things that found no place among them
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
@@ -215,6 +223,33 @@ function printEvents(world: World, notableOnly: boolean, limit: number): void {
   }
 }
 
+/** The number of findings `--stories` prints after the stories. */
+const MORE = 10;
+
+const textOf = (parts: readonly SentencePart[]): string =>
+  parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
+
+/** Prints the stories of a world as the guided opening tells them, and the rarest of the rest. */
+function printStories(world: World): void {
+  const { tour, findings } = findStories(world);
+  if (tour.length === 0) console.log("Nothing in this history is rare enough to tell.");
+  tour.forEach((story, i) => {
+    console.log(`${i + 1}. ${storyTitle(world, story)}`);
+    console.log(`   ${tellStory(world, story).map(textOf).join(" ")}`);
+    console.log(`   ${rarityLine(story)}`);
+  });
+  // One of each kind, about others than the stories.
+  const told = new Set(tour.map((s) => `${s.subject.kind} ${s.subject.id}`));
+  const more: string[] = [];
+  for (const f of findings) {
+    const subject = `${f.subject.kind} ${f.subject.id}`;
+    if (more.length >= MORE || told.has(subject) || told.has(f.detector)) continue;
+    told.add(subject).add(f.detector);
+    more.push(textOf(tellFinding(world, f)));
+  }
+  if (more.length > 0) console.log(["also:", ...more].join("\n   "));
+}
+
 function main(): void {
   let values;
   try {
@@ -229,6 +264,7 @@ function main(): void {
         time: { type: "boolean", default: false },
         chronicle: { type: "string" },
         events: { type: "boolean", default: false },
+        stories: { type: "boolean", default: false },
         help: { type: "boolean", default: false },
       },
     }).values;
@@ -283,6 +319,7 @@ function main(): void {
   if (values.stats) printStats(world);
   if (chronicle !== undefined) printEvents(world, true, chronicle);
   if (values.events) printEvents(world, false, Infinity);
+  if (values.stories) printStories(world);
   if (values.time) {
     for (const stage of STAGES) {
       // A stage may report several times (the history reports every 10 years): sum them.

@@ -7,7 +7,7 @@ import {
   coinName,
   countLetterSyllables,
   isNameFree,
-  languageAdjective,
+  languageForms,
   registerName,
 } from "../language/names";
 import { effectiveCapacity } from "../history/demography";
@@ -229,8 +229,7 @@ function tuplesFrom(heads: readonly Concept[], mods: readonly Concept[], rng: Pr
  * form of any length.
  */
 function languageNameText(book: SimContext["book"], peopleName: string): string {
-  const forms = Array.from({ length: 6 }, (_, variant) => languageAdjective(peopleName, variant));
-  const free = forms.filter((text) => isNameFree(book, text, "language"));
+  const free = languageForms(peopleName).filter((text) => isNameFree(book, text, "language"));
   const short = free.find(
     (text) =>
       countLetterSyllables(text) <= NAME_LENGTH.usualMaxSyllables &&

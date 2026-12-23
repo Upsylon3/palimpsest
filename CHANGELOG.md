@@ -12,9 +12,11 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 ### Added
 
 - Holy wars. A pious ruler can take up a missionary faith that part of the realm already follows, and the realm follows its ruler. A prophet's faith can now leave the city it was born in, win realms and spread with their conquests, and its rulers may go to war for it. About two worlds in three see at least one holy war; before, one in five did, and most of those saw a single one. Such a war is called a holy war wherever it is named, and the "why?" of its declaration says which faith it was for.
+- The program finds what is unusual in a history: 79 rules look for things like a town taken ten times in war, a throne regained after three centuries or a people that lives nowhere near its homeland, and each find is weighed against 500 other worlds. For now `npm run gen -- --seed <seed> --stories` prints a world's stories; the app will show them.
 
 ### Fixed
 
+- About one seed in 500 made no world at all and showed an error: it gave a people a name from which no name for its language could be made. Such a name is no longer given. Worlds that could be made have not changed.
 - A large realm half hidden by a control or by the hover card's corner shows its name further along its own land. Before, the opening map could leave out the name of one of the world's largest realms.
 
 ### Changed
