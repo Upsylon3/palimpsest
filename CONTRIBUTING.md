@@ -46,6 +46,8 @@ Readers keep their worlds, so a world outlives the generator that made it. A cha
 2. Keep a world of the new format: `npm run gen -- --seed fen --size tiny --history-years 800 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`.
 3. Run `npx vitest run --project core packages/core/test/save`. It opens the kept world of every format, and fails while one lacks a field that new worlds have, or has an event that cannot be put into words.
 
+The same goes for the words a world holds (the kinds of events, causes, effects, landmarks and so on) and for the lists its numbers point into (the laws of succession, the innovations, the biomes): a word renamed or removed, or an entry moved, needs a migration, and a new entry goes at the end of its list. `packages/core/test/save/lists.test.ts` holds them as released worlds do. `npm run typecheck` fails there at a word that is gone, and the test at a number that has changed its meaning.
+
 An older history cannot know what was not recorded: give it the empty value the code already takes for "none" (`-1`, an empty list), never a guess. Once released, a migration and a kept file are not changed. The format has nothing to do with `GENERATOR_VERSION`: a new generator that fills the same fields needs no migration. How it works is in [docs/architecture/saved-worlds.md](docs/architecture/saved-worlds.md).
 
 ## Units

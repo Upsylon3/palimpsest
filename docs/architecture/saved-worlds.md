@@ -29,3 +29,5 @@ The history of a kept world never changes. Its pages, its map and its tour are m
 ## The guard
 
 `packages/core/test/fixtures/worlds/` keeps a small world of every format, made when that format was new; `format-1` comes from generator 0.3.0. `test/save/files.test.ts` opens each with today's code. It compares it with worlds made on the spot, place by place: a field that every new war (or realm, or language) has must be in every war of the old world, with a type that new ones have too. Then it puts every event and cause into words and looks for the stories, which catches a renamed kind of event or cause if the small world has one.
+
+`test/save/lists.test.ts` covers what the small worlds do not contain. It lists every word that worlds saved by 0.4.2 can hold (kinds of events, causes, effects, landmarks and so on), so that the type check fails at one that has been renamed or removed. It also compares the lists that saved numbers point into, such as the laws of succession, the innovations and the biomes, with what they were: they may only grow at their end.
