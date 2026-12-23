@@ -259,7 +259,7 @@ Each milestone ends in something explorable.
 3. **Deepening history:** dynasties and characters, diplomacy, economy and trade, demography and plague, religion, culture drift, innovations, landmarks.
 4. **Narrative layer:** first, reading the world (hover-to-highlight, year links and a typed year, map views, summaries and charts; released on its own as v0.3.1); then the text grammar, "why?" links, story detectors, the baseline, the guided tour and the sameness check (released as v0.4.0).
 5. **Settlements up close:** on-demand town plans and local detail.
-6. **Polish:** generation as a show, the political view, settings, performance for deep worlds, saved worlds.
+6. **Polish:** generation as a show, the political view, settings, performance for deep worlds, saved worlds (released early, as v0.4.1, before the next change to the generator).
 
 ## 11. Left to the builder
 
