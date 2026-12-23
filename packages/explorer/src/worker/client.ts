@@ -1,4 +1,4 @@
-import type { WorldSettingsInput, World } from "@palimpsest/core";
+import type { Stories, World, WorldSettingsInput } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { WorldIndex } from "./index-build.js";
@@ -16,6 +16,7 @@ export interface GenerationResult {
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
+  stories: Stories;
 }
 
 export interface GenerationHandle {
@@ -77,6 +78,7 @@ export function startGeneration(
             scene: message.scene,
             overlay: message.overlay,
             index: message.index,
+            stories: message.stories,
           }),
         );
       } else {

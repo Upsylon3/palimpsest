@@ -1,4 +1,4 @@
-import type { World, WorldSettingsInput } from "@palimpsest/core";
+import type { Stories, World, WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
 import type { AtlasScene } from "./map/atlas/scene.js";
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
@@ -19,6 +19,7 @@ type Screen =
       scene: AtlasScene;
       overlay: OverlayScene;
       index: WorldIndex;
+      stories: Stories;
       shared?: SharedView;
       /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
       tiles: WorkerTiles | null;
@@ -63,7 +64,7 @@ export function App() {
       <GenerationScreen
         input={screen.input}
         onCancel={toStart}
-        onDone={({ world, scene, overlay, index }) => {
+        onDone={({ world, scene, overlay, index, stories }) => {
           // Started here, once per world (an event, not a render): the scene's buffers move to
           // the worker, so it must never be handed over twice.
           const mesh = world.geography.mesh;
@@ -73,6 +74,7 @@ export function App() {
             scene,
             overlay,
             index,
+            stories,
             tiles: null,
             ...(shared ? { shared } : {}),
           };
@@ -93,6 +95,7 @@ export function App() {
         scene={screen.scene}
         overlay={screen.overlay}
         index={screen.index}
+        stories={screen.stories}
         {...(screen.shared ? { shared: screen.shared } : {})}
         tiles={screen.tiles}
         onNewWorld={toStart}

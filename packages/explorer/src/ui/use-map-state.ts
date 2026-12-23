@@ -1,5 +1,7 @@
 import type { EntityRef, World, YearState } from "@palimpsest/core";
 import { useMemo, useRef, useState } from "react";
+import type { Bounds } from "../map/camera.js";
+import type { Flight } from "../map/MapView.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
 import { placeOf } from "./pages/facts.js";
@@ -17,13 +19,6 @@ import {
 import { nextHighlight } from "./reader.js";
 import { refKey } from "./refs.js";
 import { pageExists, type SharedView } from "./share.js";
-
-/** A pan of the map to a point, km. A new key is a new request. */
-export interface Flight {
-  x: number;
-  y: number;
-  key: number;
-}
 
 /** What the map shows. */
 export interface MapShown {
@@ -54,6 +49,8 @@ export interface MapControls {
   open(ref: EntityRef, pan: boolean): void;
   back(): void;
   forward(): void;
+  /** Flies to a part of the map (km) and zooms to fit it; null is the whole map. */
+  show(bounds: Bounds | null): void;
   /** Closes the page, and pans to `at`. */
   closePage(at: { x: number; y: number } | null): void;
   /** The map has a camera: it goes to the page a shared link opened. */
@@ -92,8 +89,10 @@ export function useMapState(
 
   const map = useMemo<MapControls>(() => {
     const within = (y: number): number => Math.min(years, Math.max(0, Math.round(y)));
+    const fly = (to: { x: number; y: number } | { bounds: Bounds | null }): void =>
+      setFlight((was) => ({ ...to, key: (was?.key ?? 0) + 1 }));
     const flyTo = (at: { x: number; y: number } | null): void => {
-      if (at !== null) setFlight((was) => ({ ...at, key: (was?.key ?? 0) + 1 }));
+      if (at !== null) fly({ x: at.x, y: at.y });
     };
     const flyToPlace = (ref: EntityRef | null): void =>
       flyTo(ref === null ? null : placeOf(world, ref, now.current.state));
@@ -122,6 +121,7 @@ export function useMapState(
       open: (ref, pan) => go(visit(now.current.pages, ref), pan),
       back: () => step(back(now.current.pages)),
       forward: () => step(forward(now.current.pages)),
+      show: (bounds) => fly({ bounds }),
       closePage: (at) => {
         go(close(), false);
         // The pan starts once the panel is gone, so it covers nothing by then.

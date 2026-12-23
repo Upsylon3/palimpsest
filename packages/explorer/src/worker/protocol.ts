@@ -1,4 +1,4 @@
-import type { ProgressEvent, World, WorldSettingsInput } from "@palimpsest/core";
+import type { ProgressEvent, Stories, World, WorldSettingsInput } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { WorldIndex } from "./index-build.js";
@@ -27,5 +27,6 @@ export type FromWorker =
       scene: AtlasScene;
       overlay: OverlayScene;
       index: WorldIndex;
+      stories: Stories;
     }
   | { type: "error"; runId: number; message: string };

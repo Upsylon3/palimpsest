@@ -12,7 +12,8 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 ### Added
 
 - Holy wars. A pious ruler can take up a missionary faith that part of the realm already follows, and the realm follows its ruler. A prophet's faith can now leave the city it was born in, win realms and spread with their conquests, and its rulers may go to war for it. About two worlds in three see at least one holy war; before, one in five did, and most of those saw a single one. Such a war is called a holy war wherever it is named, and the "why?" of its declaration says which faith it was for.
-- The program finds what is unusual in a history: 79 rules look for things like a town taken ten times in war, a throne regained after three centuries or a people that lives nowhere near its homeland, and each find is weighed against 500 other worlds. For now `npm run gen -- --seed <seed> --stories` prints a world's stories; the app will show them.
+- A new world opens with a guided tour of its stories. The map flies to a place, plays the years of the story and says in a few sentences what happened there and how rare it is. Next, Back and Play again move through the four to six stories, and Skip or Escape ends the tour on the whole map in the present. The reader comes first: dragging the map, opening a page or changing the year stops the playing and leaves the story on screen. A shared link opens without the tour. Where the system asks for less motion, the map jumps instead of flying and the years play only on request.
+- The stories are what is unusual in that one history: 79 rules look for things like a town taken ten times in war, a throne regained after three centuries or a people that lives nowhere near its homeland, and each find is weighed against 500 other worlds. `npm run gen -- --seed <seed> --stories` prints them.
 
 ### Fixed
 

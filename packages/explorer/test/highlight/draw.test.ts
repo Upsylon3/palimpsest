@@ -62,3 +62,20 @@ test("draws an arrow toward a thing off screen", () => {
   expect(under.arrows.map((a) => a.text)).toEqual([town.name!.text]);
   expect(under.arrows[0]!.x).toBeLessThanOrEqual(vp.widthCss - panel.right - ARROW_EDGE_PX);
 });
+
+test("names a story's place only when the map does not name it itself", () => {
+  const vp: Viewport = { widthCss: 800, heightCss: 600, dpr: 1 };
+  const none = { left: 0, top: 0, right: 0, bottom: 0 };
+  const { id, founded } = world.society.history.settlements.find((s) => s.founded > 1)!;
+  const named = (year: number): string[] => {
+    const states = createYearStates(world);
+    const highlight = highlightOf(world, scene, states, { kind: "settlement", id }, year);
+    const at = highlight.rings[0]!;
+    const camera = { centerX: at.x, centerY: at.y, scale: 1 };
+    const items = [{ highlight, strength: "story" as const }];
+    return drawHighlights(quiet, items, scene, camera, vp, none, "serif").names;
+  };
+  expect(named(founded)).toEqual([]);
+  // The map of a year without the town has no name for it.
+  expect(named(founded - 1)).toHaveLength(1);
+});

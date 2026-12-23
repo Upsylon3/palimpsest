@@ -897,6 +897,11 @@ button.timeline-year:focus-visible {
     display: none;
   }
 
+  /* The sheet takes the card's place until it closes. */
+  .page-open .tour-card {
+    display: none;
+  }
+
   .page-panel {
     left: 0;
     right: 0;
@@ -1482,6 +1487,112 @@ button.timeline-year:focus-visible {
 
 .chart-dot {
   fill: var(--ink);
+}
+
+/* The tour's card (ui/tour/TourCard.tsx): on the left above the timeline, so a page opened from
+   it fits beside it. Its text scrolls when the window is low; its buttons always show. */
+.tour-card {
+  position: absolute;
+  bottom: 7.75rem;
+  left: 0.75rem;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(22rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 7.75rem - 10.25rem);
+  padding: 0.6rem 0.9rem 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+  background: rgba(243, 236, 216, 0.97);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgb(58 44 30 / 18%);
+}
+
+.tour-count {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.tour-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: normal;
+  font-style: italic;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* It takes the focus only so that the keys and screen readers start from the card. */
+.tour-title:focus {
+  outline: none;
+}
+
+.tour-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tour-body p {
+  margin: 0.4rem 0 0;
+}
+
+.tour-body .line-chart {
+  margin: 0.6rem 0 0;
+}
+
+.tour-body .tour-rarity {
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.tour-buttons {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+}
+
+.tour-buttons button {
+  padding: 0.15rem 0.7rem;
+  font-size: 0.85rem;
+  border-color: var(--ink-soft);
+}
+
+.tour-buttons button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tour-buttons .tour-next {
+  border-color: var(--ink);
+}
+
+.tour-buttons .tour-skip {
+  margin-left: auto;
+}
+
+/* On a narrow window the card spans the map, and leaves more than half of its height. */
+@media (max-width: 599.98px) {
+  .tour-card {
+    max-height: 42%;
+  }
+}
+
+/* The legend moves up beside the zoom buttons, out of the card's way. */
+.tour-open .map-legend {
+  position: absolute;
+  top: -4.75rem;
+  left: 6.75rem;
+  width: max-content;
+  margin-top: 0;
 }
 
 /* The keyboard shortcuts, over the map. */
