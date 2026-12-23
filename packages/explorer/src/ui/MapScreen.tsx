@@ -100,6 +100,8 @@ interface Props {
   opensTour: boolean;
   /** The world's entry among the kept worlds, once it has been stored. */
   kept: Promise<KeptWorld | null>;
+  /** Whether it was already saved when it was opened. */
+  wasSaved: boolean;
   /** The view a shared link asked for: its year and page are shown first. */
   shared?: SharedView;
   /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
@@ -136,6 +138,7 @@ export function MapScreen({
   stories,
   opensTour,
   kept,
+  wasSaved,
   shared,
   tiles,
   onNewWorld,
@@ -399,7 +402,7 @@ export function MapScreen({
   const [notice, setNotice] = useState(
     shared !== undefined && shared.version !== world.generatorVersion ? shared.version : null,
   );
-  const saving = useSave(world, kept);
+  const saving = useSave(world, kept, wasSaved);
 
   // Copy link: the address of what is shown now, confirmed (or not) in a live region.
   const [copyStatus, setCopyStatus] = useState("");
@@ -567,7 +570,7 @@ export function MapScreen({
             <button
               type="button"
               className="quiet save"
-              title="Keep this world in this browser until you delete it"
+              title="Keep this world in this browser"
               aria-disabled={saving.state !== "unsaved"}
               onClick={() => {
                 if (saving.state === "unsaved") saving.save();

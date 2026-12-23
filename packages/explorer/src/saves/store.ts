@@ -92,18 +92,14 @@ export async function changeWorld(id: string, change: Partial<KeptWorld>): Promi
 }
 
 /**
- * Keeps a world, and gives its entry: one that was kept before is still saved and has the name its
- * reader gave it. Without room for it, the unsaved worlds make way, the one opened longest ago first.
+ * Keeps a world, and gives its entry: one that was saved before still is, under the same name.
+ * Without room for it, the unsaved worlds make way, the one opened longest ago first.
  */
 export async function keepWorld(world: KeptWorld, packed: ArrayBuffer): Promise<KeptWorld> {
   const write = (): Promise<KeptWorld> =>
     transact("readwrite", async (stores) => {
       const before = await entryOf(stores, world.id);
-      const entry = {
-        ...world,
-        name: before?.name ?? world.name,
-        saved: before?.saved || world.saved,
-      };
+      const entry = before?.saved ? { ...world, name: before.name, saved: true } : world;
       stores.records.put(packed, world.id);
       stores.worlds.put(entry);
       await dropSurplus(stores);
@@ -150,7 +146,12 @@ function announce(): void {
 /** Calls `listener` when a page or a worker, in this tab or another, has changed what is kept. */
 export function onWorldsChange(listener: () => void): () => void {
   if (!canAnnounce) return () => {};
-  const channel = new BroadcastChannel(NAME);
-  channel.onmessage = listener;
-  return () => channel.close();
+  try {
+    const channel = new BroadcastChannel(NAME);
+    channel.onmessage = listener;
+    return () => channel.close();
+  } catch {
+    // Firefox refuses it to a site whose data it blocks. Nothing is kept then, so nothing changes.
+    return () => {};
+  }
 }

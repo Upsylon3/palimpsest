@@ -6,7 +6,7 @@ import { findWorld } from "./saves/store.js";
 import type { MadeWorld, WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
-import { OpeningScreen } from "./ui/OpeningScreen.js";
+import { OpeningScreen, type Opened } from "./ui/OpeningScreen.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import { decodeView, settingsOf, showInAddress, type SharedView } from "./ui/share.js";
 import type { OnWorld } from "./ui/use-world-run.js";
@@ -17,9 +17,11 @@ type Screen =
   /** A link is looked up among the kept worlds. */
   | { name: "finding"; shared: SharedView }
   | { name: "generating"; source: WorldSource; shared?: SharedView }
-  | { name: "opening"; source: WorldSource; world: KeptWorld; shared: SharedView }
+  | { name: "opening"; source: WorldSource; what: Opened; shared?: SharedView }
   | (MadeWorld & {
       name: "ready";
+      /** The entry of the kept world it was opened from; null for a new world and one from a file. */
+      from: KeptWorld | null;
       kept: Promise<KeptWorld | null>;
       shared?: SharedView;
       /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
@@ -36,6 +38,19 @@ const generating = (input: WorldSettingsInput, shared?: SharedView): Screen => (
   name: "generating",
   source: { from: "seed", input },
   ...(shared ? { shared } : {}),
+});
+
+const opening = (world: KeptWorld, shared?: SharedView): Screen => ({
+  name: "opening",
+  source: { from: "kept", id: world.id },
+  what: world,
+  ...(shared ? { shared } : {}),
+});
+
+const openingFile = (file: File): Screen => ({
+  name: "opening",
+  source: { from: "file", file },
+  what: { name: file.name, picture: null },
 });
 
 /** How long the kept worlds are looked through before the app goes on without them, ms. */
@@ -83,12 +98,7 @@ export function App() {
     let shown = true;
     void findKept(shared).then((world) => {
       if (!shown) return;
-      const source: WorldSource = { from: "kept", id: worldId(shared) };
-      setScreen(
-        world === null
-          ? generating(settingsOf(shared), shared)
-          : { name: "opening", source, world, shared },
-      );
+      setScreen(world ? opening(world, shared) : generating(settingsOf(shared), shared));
     });
     return () => {
       shown = false;
@@ -96,7 +106,7 @@ export function App() {
   }, [screen]);
 
   const toMap =
-    (shared?: SharedView): OnWorld =>
+    (from: KeptWorld | null, shared?: SharedView): OnWorld =>
     (made, kept) => {
       // The tile worker is started here, once per world (an event, not a render): the scene's
       // buffers move to it, so it must never be handed over twice.
@@ -104,6 +114,7 @@ export function App() {
       const ready: Screen = {
         ...made,
         name: "ready",
+        from,
         kept,
         tiles: null,
         ...(shared ? { shared } : {}),
@@ -118,7 +129,13 @@ export function App() {
 
   switch (screen.name) {
     case "start":
-      return <StartScreen onStart={(input) => setScreen(generating(input))} />;
+      return (
+        <StartScreen
+          onStart={(input) => setScreen(generating(input))}
+          onOpen={(world) => setScreen(opening(world))}
+          onFile={(file) => setScreen(openingFile(file))}
+        />
+      );
     case "finding":
       return (
         <main className="screen">
@@ -130,21 +147,19 @@ export function App() {
         <GenerationScreen
           source={screen.source}
           onCancel={toStart}
-          onWorld={toMap(screen.shared)}
+          onWorld={toMap(null, screen.shared)}
         />
       );
-    case "opening": {
-      const { shared } = screen;
+    case "opening":
       return (
         <OpeningScreen
           source={screen.source}
-          world={screen.world}
+          what={screen.what}
           onCancel={toStart}
-          onWorld={toMap(shared)}
-          onMakeAgain={() => setScreen(generating(settingsOf(shared), shared))}
+          onWorld={toMap("id" in screen.what ? screen.what : null, screen.shared)}
+          onMakeAgain={(world) => setScreen(generating(settingsOf(world), screen.shared))}
         />
       );
-    }
     case "ready":
       return (
         <MapScreen
@@ -153,8 +168,10 @@ export function App() {
           overlay={screen.overlay}
           index={screen.index}
           stories={screen.stories}
-          opensTour={screen.shared === undefined}
+          // The reader of a kept world has seen its tour.
+          opensTour={screen.shared === undefined && screen.from === null}
           kept={screen.kept}
+          wasSaved={screen.from?.saved ?? false}
           {...(screen.shared ? { shared: screen.shared } : {})}
           tiles={screen.tiles}
           onNewWorld={toStart}

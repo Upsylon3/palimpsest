@@ -12,18 +12,24 @@ export interface Saving {
   dismiss(): void;
 }
 
+// In another tab, since leaving the map would lose the world.
 const NO_ROOM =
-  "There is no room left for this world in this browser. Delete a saved one on the start page, then save this one again.";
+  "This browser has no room left for this world. Free some space, or delete a saved world on the start page in another tab, then save again.";
 const REFUSED =
   "This browser does not let Palimpsest keep worlds. A private window or a setting that blocks site data can be the cause.";
+
+/** Asks the browser not to clear the saved worlds by itself when its disk runs short. */
+export function askToPersist(): void {
+  void navigator.storage?.persist?.().catch(() => false);
+}
 
 /**
  * Whether the world on screen is saved, and Save. `kept` gives the world's entry once the worker
  * has stored it: a save waits for that. When it is not in the store (no room, or another tab let
- * go of it since) it is stored again from memory.
+ * go of it since) it is stored again from memory. `wasSaved` is what the button says until then.
  */
-export function useSave(world: World, kept: Promise<KeptWorld | null>): Saving {
-  const [state, setState] = useState<Saving["state"]>("unsaved");
+export function useSave(world: World, kept: Promise<KeptWorld | null>, wasSaved: boolean): Saving {
+  const [state, setState] = useState<Saving["state"]>(wasSaved ? "saved" : "unsaved");
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,8 +59,7 @@ export function useSave(world: World, kept: Promise<KeptWorld | null>): Saving {
     store().then(
       () => {
         setState("saved");
-        // Asks the browser not to clear the saved worlds when its disk runs short.
-        void navigator.storage?.persist?.().catch(() => false);
+        askToPersist();
       },
       (error: unknown) => {
         console.warn("Palimpsest: this world could not be saved", error);

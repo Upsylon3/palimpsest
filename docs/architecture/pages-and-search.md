@@ -54,7 +54,7 @@ The screen around the map: the hover panel, the timeline and the shared links, t
 
 ## The tour
 
-A new world opens with a guided tour of its stories. [stories.md](stories.md) says how they are found and told; the worker finds them once the world is done, in under 0.1 s, and sends them along. `MapScreen` opens the tour unless the world comes from a link (a reload is one too), or the address says `?tour=off`, as the browser tests do.
+A new world opens with a guided tour of its stories. [stories.md](stories.md) says how they are found and told; the worker finds them once the world is done, in under 0.1 s, and sends them along. `MapScreen` opens the tour unless the world comes from a link (a reload is one too) or from the list of kept worlds, or the address says `?tour=off`, as the browser tests do.
 
 - **The steps** (`ui/tour/tour-state.ts`). `nextTour(was, event, stops)` is the whole order of things, without React or a map. At each stop the map flies to the story's place, then its years play, then it rests. Whatever the reader does to the map, the year or the pages stops the playing (`interrupted`) and leaves the story where it is; Next, Back and Play again carry on from there. Next on the last story is Finish, which does what Skip does.
 - **What a stop shows** (`ui/tour/tour-view.ts`). `viewOfStory` picks the map's view by the family of the story (a faith in the faith view, a plague in the population view, most in the political one), `boundsOfStory` the box round its provinces, `yearAt` the year for a share of the 3 s its years play in, in 30 steps at most, and `houseOfStory` and `isCharted` whether the card has arms or a chart.

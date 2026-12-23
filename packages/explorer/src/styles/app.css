@@ -27,9 +27,8 @@ body {
   padding: 3rem 1.5rem;
 }
 
-.start,
-.ready {
-  max-width: 34rem;
+.start {
+  max-width: 38rem;
   text-align: center;
 }
 
@@ -124,13 +123,142 @@ input[aria-invalid="true"] {
   font-size: 0.9rem;
 }
 
-/* A kept world being opened. */
-.opening {
-  max-width: 34rem;
-  text-align: center;
+/* The kept worlds on the start page. */
+.worlds {
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.worlds-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.worlds h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: normal;
+  font-style: italic;
+}
+
+.worlds-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.worlds button,
+.file-button {
+  padding: 0.15rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+/* The label of a hidden file input, which takes the focus and the click, made to look a button. */
+.file-button {
+  position: relative;
+  background: var(--land);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+/* Alone on the page as long as no world is kept. */
+.file-button:only-child {
+  margin: 0 auto;
+}
+
+.file-button:hover {
+  background: var(--sea);
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.worlds ul {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.4rem 1rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--ink-soft);
 }
 
 .world-picture {
+  grid-row: span 2;
+  display: block;
+  width: 100%;
+  aspect-ratio: 25 / 16;
+  background: var(--sea);
+  border: 1px solid var(--ink-soft);
+}
+
+img.world-picture {
+  cursor: pointer;
+}
+
+.world h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  font-weight: normal;
+  line-height: 1.3;
+}
+
+.world-facts {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.world-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.world-buttons input[type="text"] {
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.95rem;
+}
+
+/* A phone: a smaller picture, with the buttons under it. */
+@media (max-width: 479.98px) {
+  .world {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .world-picture {
+    grid-row: auto;
+  }
+
+  .world-buttons {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A kept world, or a file, being opened. */
+.opening {
+  max-width: 34rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.opening-picture {
   display: block;
   max-width: 100%;
   margin: 0 auto;

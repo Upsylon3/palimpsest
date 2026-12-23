@@ -26,11 +26,19 @@ export function worldId(w: Pick<KeptWorld, "version" | "size" | "years" | "seed"
   return `${w.version}/${w.size}/${w.years}/${w.seed}`;
 }
 
+/** The longest name a reader can give a world, in characters. */
+export const NAME_LIMIT = 80;
+
+/** A name on one line and not too long; empty when there is nothing in it. */
+export const cleanName = (name: string): string =>
+  [...name.replace(/\s+/g, " ").trim()].slice(0, NAME_LIMIT).join("");
+
 /** The entry of a world opened just now, not saved and without a picture. */
-export function keptWorldOf(world: World, name = worldName(world)): KeptWorld {
+export function keptWorldOf(world: World, called = ""): KeptWorld {
   const { seed, size, historyYears: years } = world.settings;
   const version = world.generatorVersion;
   const id = worldId({ version, size, years, seed });
+  const name = cleanName(called) || worldName(world);
   const opened = Date.now();
   return { id, name, seed, size, years, version, saved: false, opened, picture: null };
 }

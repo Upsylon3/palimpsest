@@ -10,6 +10,7 @@ import {
 import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
 import { buildOverlayScene } from "../map/overlay/overlay-scene.js";
+import { readWorldFile } from "../saves/files.js";
 import { keptWorldOf, type KeptWorld } from "../saves/kept-world.js";
 import { pack, unpack } from "../saves/pack.js";
 import { drawPicture } from "../saves/picture.js";
@@ -20,6 +21,7 @@ import type {
   PreviewRaster,
   StageProgress,
   ToWorker,
+  WorldSource,
 } from "./protocol.js";
 import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
 import { transferablesOf } from "./transfer.js";
@@ -32,8 +34,15 @@ export type WorldStore = Pick<
   "findWorld" | "readRecord" | "changeWorld" | "keepWorld"
 >;
 
-/** A world that is not among those kept. */
-class GoneError extends Error {}
+/** Why a world that was once made could not be opened. */
+class OpenError extends Error {
+  constructor(
+    readonly problem: OpenProblem,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * The worker's message handler, separate from the worker global so tests can drive it.
@@ -46,21 +55,24 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
     let made: MadeWorld;
     let entry: KeptWorld;
     try {
-      const world =
-        source.from === "seed"
-          ? generate(source.input, (event, preview) =>
-              preview
-                ? post({ type: "progress", runId, event, preview }, [preview.elevation.buffer])
-                : post({ type: "progress", runId, event }, []),
-            )
-          : await readKept(source.id, store);
-      made = prepare(world);
-      entry = keptWorldOf(world);
+      if (source.from === "seed") {
+        const world = generate(source.input, (event, preview) =>
+          preview
+            ? post({ type: "progress", runId, event, preview }, [preview.elevation.buffer])
+            : post({ type: "progress", runId, event }, []),
+        );
+        made = prepare(world);
+        entry = keptWorldOf(world);
+      } else {
+        const { name, packed } = await read(source, store);
+        made = await open(packed);
+        entry = keptWorldOf(made.world, name);
+      }
       post({ type: "done", runId, ...made }, transferablesOf(made.index));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const problem = problemOf(error);
-      post({ type: "error", runId, message, ...(problem ? { problem } : {}) }, []);
+      const told = error instanceof SaveError || error instanceof OpenError;
+      post({ type: "error", runId, message, ...(told ? { problem: error.problem } : {}) }, []);
       return;
     }
     try {
@@ -102,10 +114,25 @@ function generate(input: WorldSettingsInput, onProgress: Progress): World {
   });
 }
 
-async function readKept(id: string, store: WorldStore): Promise<World> {
-  const record = await store.readRecord(id);
-  if (record === null) throw new GoneError("The world is no longer kept in this browser");
-  return decodeWorld(await unpack(record));
+/** The packed record of a world that was made before, and the name a file gives it. */
+async function read(
+  source: Exclude<WorldSource, { from: "seed" }>,
+  store: WorldStore,
+): Promise<{ name?: string; packed: BlobPart }> {
+  if (source.from === "file") return readWorldFile(source.file);
+  const packed = await store.readRecord(source.id);
+  if (packed === null) throw new OpenError("gone", "The world is no longer kept");
+  return { packed };
+}
+
+async function open(packed: BlobPart): Promise<MadeWorld> {
+  const world = decodeWorld(await unpack(packed));
+  try {
+    return prepare(world);
+  } catch (error) {
+    console.error(error);
+    throw new OpenError("unreadable", "This version cannot show the world");
+  }
 }
 
 /** The last step: the screen shows "Drawing the map" once the core stages are done. */
@@ -113,9 +140,4 @@ function prepare(world: World): MadeWorld {
   const scene = buildAtlasScene(world);
   const overlay = buildOverlayScene(world, scene);
   return { world, scene, overlay, index: buildWorldIndex(world), stories: findStories(world) };
-}
-
-function problemOf(error: unknown): OpenProblem | undefined {
-  if (error instanceof SaveError) return error.problem;
-  return error instanceof GoneError ? "gone" : undefined;
 }
