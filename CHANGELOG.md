@@ -12,6 +12,10 @@ Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator ver
 ### Fixed
 
 - Nobody marries a brother, a sister, a parent or a child any more. Only people of two different houses marry, and a prince who founded a house of his own counted as a stranger to his sisters: a standard world saw about a dozen such matches.
+- An ocean's name is no longer printed twice in nearly the same place, as it was in 8 of the 20 worlds looked at.
+- Copy link answers on its own button, so on a phone Save no longer moves away under your finger. When the link cannot be copied, a note above the timeline says so in full.
+- Dismissing a note above the timeline gives the keyboard focus to the button it was about, or to the map.
+- The start page tells a screen reader when a world is saved, renamed or deleted. Its title and Open a file no longer jump while the page loads.
 
 ## [0.4.1] - 2026-12-23
 

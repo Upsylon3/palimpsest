@@ -101,6 +101,7 @@ test("Save says when the browser has no room, and the map goes on", async ({ pag
   await expect(button(page, "Save")).toBeVisible();
   await button(page, "Dismiss").click();
   await expect(page.getByText(/no room left/)).toBeHidden();
+  await expect(button(page, "Save")).toBeFocused();
 });
 
 test("a browser that blocks a site's data shows the app all the same", async ({ page }) => {
@@ -135,6 +136,9 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await page.keyboard.press("Enter");
   await expect(first.getByRole("heading")).toHaveText(NAME);
   await expect(first).toContainText("· saved");
+  // The list changes in silence: this line is for those who cannot see it.
+  const said = page.locator(".worlds").getByRole("status");
+  await expect(said).toHaveText(/ is now called Île d'"Or" <b>$/);
   await first.getByRole("button", { name: /^Open/ }).click();
   await expect(seedLine(page)).toHaveText(/^Seed "first"/);
   await expect(button(page, "Saved")).toBeVisible();
@@ -159,6 +163,7 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await second.getByRole("button", { name: /^Delete for good:/ }).click();
   await expect(listed(page)).toHaveCount(1);
   await expect(listed(page).getByRole("button", { name: /^Open/ })).toBeFocused();
+  await expect(said).toHaveText(/ is deleted$/);
   await button(other, "Save").click();
   await expect(listed(page).first()).toContainText(/seed "second" .* saved/);
 });

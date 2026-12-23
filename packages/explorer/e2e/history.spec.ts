@@ -1075,7 +1075,8 @@ test("a shared link reopens the view", async ({ page, context }) => {
   await expect(other.getByRole("group", { name: "Legend: Realms, by wealth" })).toBeVisible();
 });
 
-test("on a phone the timeline and its buttons have the whole width", async ({ page }) => {
+test("on a phone the timeline and its buttons have the whole width", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 375, height: 700 });
   await generateTiny(page, "phone");
   const box = async (at: Locator) => (await at.boundingBox())!;
@@ -1090,4 +1091,18 @@ test("on a phone the timeline and its buttons have the whole width", async ({ pa
     const { y, height } = await box(page.locator(above));
     expect(y + height, above).toBeLessThanOrEqual(bar.y);
   }
+
+  // Copy link answers on its own button, so the one beside it stays under the finger.
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const before = await box(save);
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  expect(await box(save)).toEqual(before);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+  });
+  await page.getByRole("button", { name: /^Cop(y link|ied)$/ }).click();
+  const sentence = await box(page.getByText(/could not be copied/));
+  expect(sentence.x).toBeGreaterThanOrEqual(bar.x);
+  expect(sentence.x + sentence.width).toBeLessThanOrEqual(bar.x + bar.width);
 });
