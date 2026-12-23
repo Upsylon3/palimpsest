@@ -58,7 +58,11 @@ test("a reload brings the world back without making it again, still saved", asyn
   expect(await page.locator("html").getAttribute("data-made")).toBeNull();
 });
 
-test("Save says when the browser has no room, and the map goes on", async ({ page }) => {
+test("Save says when the browser has no room, and the map goes on", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only its tools can take the room away");
   await page.goto("");
   const { origin } = new URL(page.url());
   const devtools = await page.context().newCDPSession(page);

@@ -522,7 +522,8 @@ input[aria-invalid="true"] {
 
 /* The bottom bar sits between the scale bar (left) and the compass (right), narrower than the free
    space: the timeline, and under it the seed chip, which a long seed cuts short on screen but
-   keeps whole for copying and reading. The bar lets the pointer through; its parts do not. */
+   keeps whole for copying and reading. The bar lets the pointer through; its parts do not. It is
+   above the tour's card, so that a notice can always be read, and under an open page's sheet. */
 .bottom-bar {
   position: absolute;
   left: 50%;
@@ -530,6 +531,7 @@ input[aria-invalid="true"] {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  z-index: 5;
   width: min(36rem, calc(100% - 22rem));
   transform: translateX(-50%);
   pointer-events: none;
@@ -733,7 +735,17 @@ button.timeline-year:focus-visible {
 }
 
 /* Above the timeline: a link made by another version of the generator, or a world not saved. */
-.version-notice {
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.notices:empty {
+  display: none;
+}
+
+.notice {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -747,12 +759,12 @@ button.timeline-year:focus-visible {
   pointer-events: auto;
 }
 
-.version-notice p {
+.notice p {
   flex: 1 1 auto;
   margin: 0;
 }
 
-.map-screen .version-notice button.quiet {
+.map-screen .notice button.quiet {
   position: static;
   flex: none;
   padding: 0.1rem 0.6rem;
@@ -940,9 +952,9 @@ button.timeline-year:focus-visible {
     border-width: 1px 0;
   }
 
-  /* The sheet covers the top of the bottom bar, so the version notice goes above the sheet (the
-     bar's bottom is 7rem below the sheet's). */
-  .page-open .version-notice {
+  /* The sheet covers the top of the bottom bar, so the notices go above the sheet (the bar's
+     bottom is 7rem below the sheet's). */
+  .page-open .notices {
     position: absolute;
     left: 0;
     right: 0;
@@ -1644,6 +1656,24 @@ button.timeline-year:focus-visible {
 @media (max-width: 599.98px) {
   .tour-card {
     max-height: 42%;
+  }
+}
+
+/* A phone: the bottom bar has the whole width, with the scale bar and the compass above it, where
+   an open page's sheet covers them. */
+@media (max-width: 639.98px) {
+  .bottom-bar {
+    width: calc(100% - 1.5rem);
+  }
+
+  .scale-bar,
+  .compass {
+    bottom: 7.75rem;
+  }
+
+  /* A notice takes their place until it is dismissed. */
+  .map-screen:has(.notice) :is(.scale-bar, .compass) {
+    display: none;
   }
 }
 

@@ -1,10 +1,16 @@
 // The end-to-end tests' page: it generates a world in a worker and returns the world's digest, so
-// the browsers' digests can be compared with Node's. Not part of the production build.
+// the browsers' digests can be compared with Node's, and hands out the store of kept worlds. Not
+// part of the production build.
+import * as store from "./saves/store.js";
+
 declare global {
   interface Window {
     harnessDigest(seed: string, size: string, historyYears?: number): Promise<string>;
+    harnessStore: typeof store;
   }
 }
+
+window.harnessStore = store;
 
 let nextId = 1;
 

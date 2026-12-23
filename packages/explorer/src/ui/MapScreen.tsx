@@ -25,6 +25,7 @@ import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import type { KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
+import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
@@ -72,7 +73,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel, .tour-card";
+    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .notice, .compass, .hover-sizer, .page-panel, .tour-card";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -530,25 +531,19 @@ export function MapScreen({
           </div>
         )}
         <div className="bottom-bar">
-          {notice !== null && (
-            <div className="version-notice" role="status">
-              <p>
+          <div className="notices">
+            {notice !== null && (
+              <Notice role="status" onDismiss={() => setNotice(null)}>
                 This link was made with version {notice}. This is version {world.generatorVersion},
                 so the world may not be the same.
-              </p>
-              <button type="button" className="quiet" onClick={() => setNotice(null)}>
-                Dismiss
-              </button>
-            </div>
-          )}
-          {saving.problem !== null && (
-            <div className="version-notice" role="alert">
-              <p>{saving.problem}</p>
-              <button type="button" className="quiet" onClick={saving.dismiss}>
-                Dismiss
-              </button>
-            </div>
-          )}
+              </Notice>
+            )}
+            {saving.problem !== null && (
+              <Notice role="alert" onDismiss={saving.dismiss}>
+                {saving.problem}
+              </Notice>
+            )}
+          </div>
           <Timeline
             ref={timeline}
             years={years}

@@ -68,7 +68,8 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         await store.changeWorld(entry.id, { opened: entry.opened });
         entry = (await store.findWorld(entry.id)) ?? entry;
       } else {
-        entry.picture = await drawPicture(made.world, made.scene, made.overlay);
+        // A world without its picture is better than no world.
+        entry.picture = await drawPicture(made.world, made.scene, made.overlay).catch(() => null);
         entry = await store.keepWorld(entry, await pack(encodeWorld(made.world)));
       }
     } catch (error) {

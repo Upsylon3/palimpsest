@@ -36,7 +36,10 @@ async function transact<T>(
       t.onabort = () => reject(t.error ?? new Error("The browser's storage failed"));
     });
     const stores = { worlds: t.objectStore("worlds"), records: t.objectStore("records") };
-    const [result] = await Promise.all([work(stores), stored]);
+    const [result] = await Promise.all([work(stores), stored]).catch((error: unknown) => {
+      // The requests still waiting only say that they were aborted; the transaction says why.
+      throw t.error ?? error;
+    });
     return result;
   } finally {
     // Never held open, so that a later version of the app can always upgrade it.
@@ -101,8 +104,8 @@ export async function keepWorld(world: KeptWorld, packed: ArrayBuffer): Promise<
         name: before?.name ?? world.name,
         saved: before?.saved || world.saved,
       };
-      stores.worlds.put(entry);
       stores.records.put(packed, world.id);
+      stores.worlds.put(entry);
       await dropSurplus(stores);
       return entry;
     });

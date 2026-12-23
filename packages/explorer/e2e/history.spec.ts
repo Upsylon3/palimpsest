@@ -1,5 +1,5 @@
 import type { EntityKind } from "@palimpsest/core";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   details,
   generate,
@@ -1073,4 +1073,21 @@ test("a shared link reopens the view", async ({ page, context }) => {
   await expect(map(other)).toBeVisible();
   await expect(viewButton(other, "Wealth")).toBeVisible();
   await expect(other.getByRole("group", { name: "Legend: Realms, by wealth" })).toBeVisible();
+});
+
+test("on a phone the timeline and its buttons have the whole width", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await generateTiny(page, "phone");
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  const bar = await box(page.locator(".bottom-bar"));
+  expect((await box(slider(page))).width).toBeGreaterThan(180);
+  for (const name of ["Back 10 years", "Present", "Copy link", "Save"]) {
+    const button = await box(page.getByRole("button", { name, exact: true }));
+    expect(button.x, name).toBeGreaterThanOrEqual(bar.x);
+    expect(button.x + button.width, name).toBeLessThanOrEqual(bar.x + bar.width);
+  }
+  for (const above of [".scale-bar", ".compass"]) {
+    const { y, height } = await box(page.locator(above));
+    expect(y + height, above).toBeLessThanOrEqual(bar.y);
+  }
 });
