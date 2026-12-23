@@ -12,8 +12,9 @@ export interface Saving {
   dismiss(): void;
 }
 
+// In another tab, since leaving the map would lose the world.
 const NO_ROOM =
-  "There is no room left for this world in this browser. Delete a saved one on the start page, then save this one again.";
+  "This browser has no room left for this world. Free some space, or delete a saved world on the start page in another tab, then save again.";
 const REFUSED =
   "This browser does not let Palimpsest keep worlds. A private window or a setting that blocks site data can be the cause.";
 
