@@ -6,6 +6,7 @@ import type {
   SuccessionLaw,
   War,
 } from "../history/types";
+import { PLACE_EVENTS, placesStruck } from "../history/places";
 import { chronicleOf, idAt, type Chronicle, type Hold } from "../stories/chronicle";
 import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
@@ -35,6 +36,8 @@ function keysOf(c: Chronicle, e: HistoryEvent): string[] {
   else if (e.type === "usurpation") keys.push(`seized ${e.realms[0]!}`);
   else if (e.type === "famine") for (const p of e.provinces) keys.push(`famine at ${p}`);
   else if (e.type === "landmark-damaged") keys.push(`damaged ${e.subjects[0]!.id}`);
+  else if (PLACE_EVENTS.has(e.type))
+    for (const s of placesStruck(e)) keys.push(`${e.type} at ${s}`);
   else if (e.type === "route-opened") {
     const { mode } = c.history.routes[e.subjects[0]!.id]!;
     keys.push(`route ${pair(e.settlements[0]!, e.settlements[1]!)}`, `route by ${mode}`);
@@ -114,6 +117,15 @@ const inCentury =
     const n = p.inCentury(e, key(e));
     return n < from ? null : told(p, e, ...ways.map((way) => capitalise(way(n))));
   };
+
+/** That the same had struck a place of the event before, within a century: the worst struck counts. */
+const again = (what: string): Fact =>
+  inCentury(
+    (e) => `${e.type} at ${e.settlements[0]!}`,
+    2,
+    (n) => `it was the ${nth(n)} ${what} in a century`,
+    (n) => `it was the ${nth(n)} ${what} in the space of a hundred years`,
+  );
 
 /** Whether a war sets `a` and `b` against each other, as its first two realms. */
 const between = (w: War, a: number, b: number): boolean =>
@@ -620,6 +632,11 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     ),
   ],
   "landmark-damaged": [stoodFor],
+  siege: [again("siege of the place")],
+  "settlement-sacked": [again("sack of the place")],
+  fire: [again("great fire there")],
+  flood: [again("flood there")],
+  earthquake: [again("earthquake there")],
   "landmark-ruined": [stoodFor],
   "landmark-rebuilt": [
     (p, e) => {

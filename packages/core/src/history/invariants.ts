@@ -97,6 +97,9 @@ const OVERFED_FACTOR = 1.05;
  * - `landmark-transition`: a landmark changing state other than building → standing ⇄ damaged →
  *   ruined, or whose years or final state disagree with its events.
  * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
+ * - `place-event`: a siege or a sack that is not by one side of its war against the other, holding
+ *   the place; or damage to a settlement not standing, to none or more than all of its houses, or
+ *   that left more people than there were.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -679,6 +682,7 @@ function replay(world: World, add: Add): void {
     const snap = snapshots[k]!;
     while (next < events.length && events[next]!.year <= snap.year) {
       const e = events[next++]!;
+      checkPlaces(world, e, state, add);
       applyEffects(state, e.effects);
       note(e);
     }
@@ -714,6 +718,28 @@ function replay(world: World, add: Add): void {
         `name ${n.id} "${n.text}" is in language ${n.languageId}, not that of its coiner ${n.coinedBy}`,
       );
     }
+  }
+}
+
+/** Checks what an event did to single settlements, `state` being the world just before it. */
+function checkPlaces(world: World, e: HistoryEvent, state: YearState, add: Add): void {
+  const bad = (why: string): void => add("place-event", `${e.type} event ${e.id} ${why}`);
+  if (e.type === "siege" || e.type === "settlement-sacked") {
+    const w = world.society.history.wars[e.wars[0] ?? -1];
+    const [army, holder] = e.realms;
+    const sides = w === undefined ? [] : [w.attacker, w.defender];
+    if (army === holder || !sides.includes(army!) || !sides.includes(holder!))
+      bad(`is not between the two realms of war ${w?.id}`);
+    else if (state.warActive[w!.id] !== 1) bad(`belongs to war ${w!.id}, which is not on`);
+    if (state.provinceOwner[e.province] !== holder)
+      bad(`names realm ${holder} as the holder of province ${e.province}`);
+  }
+  for (const f of e.effects) {
+    if (f.kind !== "damage") continue;
+    if (state.settlementAlive[f.settlement] !== 1)
+      bad(`struck settlement ${f.settlement}, which did not stand`);
+    if (!(f.share > 0 && f.share <= 1 && f.after >= 0 && f.after <= f.before))
+      bad(`destroyed ${f.share} of settlement ${f.settlement}: ${f.before} to ${f.after} people`);
   }
 }
 

@@ -166,6 +166,13 @@ export class Linker {
     return (c === undefined ? undefined : this.world.society.names[c.nameId]?.text) ?? fallback;
   }
 
+  /** "the <river>", linked, or "the river" while it has no name. */
+  river(id: number): SentencePart[] {
+    const name = this.world.society.features.river[id] ?? -1;
+    const coined = this.world.society.names[name]?.coinedYear ?? Infinity;
+    return coined > this.year ? ["the river"] : parts("the ", this.link("river", id, "river"));
+  }
+
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */
   link(kind: EntityKind, id: number | undefined, fallback: string): SentencePart[] {
     if (id === undefined || id < 0) return [fallback];

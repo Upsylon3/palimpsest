@@ -1,5 +1,7 @@
 import {
+  PLACE_EVENTS,
   foldName,
+  placesStruck,
   reignsOf,
   regnalNumber,
   settlementNameAt,
@@ -190,7 +192,9 @@ export function buildWorldIndex(world: World): WorldIndex {
   const h = s.history;
 
   const byRealm = eventsBy(h.events, h.realms.length, (e) => e.realms);
-  const bySettlement = eventsBy(h.events, h.settlements.length, (e) => e.settlements);
+  const bySettlement = eventsBy(h.events, h.settlements.length, (e) =>
+    PLACE_EVENTS.has(e.type) ? placesStruck(e) : e.settlements,
+  );
   const byProvince = eventsBy(h.events, world.provinces.provinces.length, (e) => [
     e.province,
     ...e.provinces,

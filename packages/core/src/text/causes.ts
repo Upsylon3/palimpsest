@@ -188,6 +188,23 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
             : " had fallen",
         ]
       : [`it had stood in disrepair for ${counted(c.value, "year", "years")}`],
+  "timber-houses": (w, c) => [
+    "the houses were built of timber from the forests of ",
+    w.link("province", c.province, "the province"),
+  ],
+  "dry-season": (w, c) => [
+    "the summer was dry in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "crowded-streets": (_, c) => [
+    `about ${roughly(c.value)} people lived crowded together in its streets`,
+  ],
+  "high-water": (w, c) => ["long rains had swollen ", w.river(c.value)],
+  storm: () => ["a storm drove the sea over the shore"],
+  "restless-ground": (w, c) => [
+    "the ground is restless in ",
+    w.link("province", c.province, "the province"),
+  ],
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,
     w.link("realm", c.realm, "the realm"),

@@ -57,7 +57,12 @@ export type EventType =
   | "landmark-built"
   | "landmark-damaged"
   | "landmark-rebuilt"
-  | "landmark-ruined";
+  | "landmark-ruined"
+  | "siege"
+  | "settlement-sacked"
+  | "fire"
+  | "flood"
+  | "earthquake";
 
 export type ConditionCode =
   | "fertile-land"
@@ -122,7 +127,13 @@ export type ConditionCode =
   | "great-reign"
   | "remote-piety"
   | "sacked"
-  | "neglect";
+  | "neglect"
+  | "timber-houses"
+  | "dry-season"
+  | "crowded-streets"
+  | "high-water"
+  | "storm"
+  | "restless-ground";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -185,7 +196,15 @@ export type Effect =
   | { kind: "settlement-name"; settlement: number; name: number }
   /** The realm knows innovation `innovation` (an index into `INNOVATIONS`) from now on. */
   | { kind: "innovation"; realm: number; innovation: number }
-  | { kind: "landmark"; landmark: number; state: LandmarkStateCode };
+  | { kind: "landmark"; landmark: number; state: LandmarkStateCode }
+  /**
+   * What an event destroyed of a settlement: the share of its houses, and how many people lived
+   * there just before and just after. Populations are only recorded at snapshots, so `stateAt`
+   * reads the two numbers here: the loss falls in its own year.
+   */
+  | { kind: "damage"; settlement: number; share: number; before: number; after: number }
+  /** How a siege went: whether the settlement held out, and after how many months it ended. */
+  | { kind: "siege"; settlement: number; held: boolean; months: number };
 
 /** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
 export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;

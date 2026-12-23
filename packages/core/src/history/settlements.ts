@@ -39,6 +39,15 @@ export const FERTILE_NAME = 0.6;
 const HILL_RISE = 50;
 /** A river cell falling this far (m) to the cell it drains into has falls (about the steepest tenth). */
 const FALLS_DROP = 300;
+/** How a settlement's people follow its luck, as a factor of what its site gives it. */
+export const VIGOUR = {
+  /** A new settlement: the first farms. */
+  founded: 0.3,
+  /** What a realm's seat comes to; any other settlement comes to 1. */
+  seat: 1.2,
+  /** The share of the way back it goes at each step of the system: half in some 40 years. */
+  lean: 0.08,
+};
 /** Chance of "new" as the modifier when every head the site allows is already used by the people. */
 export const NEW_CHANCE = 0.1;
 /** Chance of the site's own adjective (high on a hill, green on fertile land) as the first modifier. */
@@ -65,6 +74,13 @@ export interface SettlementIndex {
   heads: Map<number, Map<string, number>>;
   /** The peoples that have had a city: the next one is not their first. */
   cities: Set<number>;
+  /**
+   * Per settlement, its people as a factor of what its site gives it (`VIGOUR`): small when it is
+   * founded, cut by what strikes it (`places.ts`), and always on its way back.
+   */
+  vigour: number[];
+  /** Per settlement, the last event that destroyed part of it, -1 for none. */
+  struck: number[];
 }
 
 /** An empty index for one run. */
@@ -76,6 +92,8 @@ export function createSettlementIndex(): SettlementIndex {
     living: [],
     heads: new Map(),
     cities: new Set(),
+    vigour: [],
+    struck: [],
   };
 }
 
@@ -87,6 +105,8 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
   index.ruined = new Int32Array(cells).fill(-1);
   index.living = ctx.world.provinces.provinces.map(() => []);
   for (const s of ctx.society.history.settlements) {
+    index.vigour.push(1);
+    index.struck.push(-1);
     if (ctx.state.settlementAlive[s.id] === 1) {
       index.occupant[s.cell] = s.id;
       index.living[s.province]!.push(s.id);
@@ -99,6 +119,13 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
   index.ready = true;
   return index;
 }
+
+/** The living settlements of `province`, ascending by id (oldest first). */
+export const livingSettlements = (
+  ctx: SimContext,
+  index: SettlementIndex,
+  province: number,
+): readonly number[] => ensureIndex(ctx, index).living[province]!;
 
 /** True when a living settlement stands on `cell`. */
 function isOccupied(ctx: SimContext, index: SettlementIndex, cell: number): boolean {
@@ -319,6 +346,8 @@ export function foundSettlement(
   state.settlementRole.push(0);
   index.occupant[cell] = id;
   index.living[province]!.push(id);
+  index.vigour.push(VIGOUR.founded);
+  index.struck.push(-1);
   noteHead(index, people, name.concepts[name.concepts.length - 1]);
 
   ctx.log.add({
@@ -336,6 +365,17 @@ export function foundSettlement(
     notable: false,
   });
   return id;
+}
+
+/** The event that struck `settlement` last, if that was at most `ABANDON_LOOKBACK` years ago, else -1. */
+function recentBlow(
+  ctx: SimContext,
+  index: SettlementIndex,
+  settlement: number,
+  year: number,
+): number {
+  const id = index.struck[settlement]!;
+  return id >= 0 && year - ctx.log.events[id]!.year <= ABANDON_LOOKBACK ? id : -1;
 }
 
 /** The event that most plausibly emptied `province` in the last 20 years: its latest famine or conquest, or -1. */
@@ -361,8 +401,9 @@ function capitalSet(state: SimState): Set<number> {
 
 /**
  * Abandons the smallest settlement of `province` that is neither its seat (the oldest living
- * one) nor a realm capital: one `settlement-abandoned` event, caused by the province's latest
- * famine or conquest within 20 years, else by `decline`. Returns the id, or -1 if none qualifies.
+ * one) nor a realm capital: one `settlement-abandoned` event, caused by what struck it within 20
+ * years, else by the province's latest famine or conquest in that time, else by `decline`. Returns
+ * the id, or -1 if none qualifies.
  */
 export function abandonSettlement(
   ctx: SimContext,
@@ -384,7 +425,8 @@ export function abandonSettlement(
   if (victim < 0) return -1;
 
   const settlement = society.history.settlements[victim]!;
-  const calamity = recentCalamity(ctx, province, year);
+  const blow = recentBlow(ctx, index, victim, year);
+  const calamity = blow >= 0 ? blow : recentCalamity(ctx, province, year);
   const cause: Cause =
     calamity >= 0
       ? { kind: "event", event: calamity }
@@ -430,9 +472,10 @@ function roleFor(current: number, population: number): SettlementRole {
 /**
  * Sets the population of every living settlement of `province`: the province's people times its
  * urban share (0.12, +0.08 when a realm capital stands in it, +0.04 when it is coastal and its
- * people are at least 0.6 mercantile) split by `siteQuality^2 / rank`, rank 1 being the oldest.
+ * people are at least 0.6 mercantile) split by `siteQuality^2 / rank`, rank 1 being the oldest,
+ * times the settlement's own vigour (`VIGOUR`): who is missing in one lives in the country around.
  * A settlement that crosses a role threshold gets a `settlement-grew` or `settlement-declined`
- * event (effect `settlement-role`).
+ * event (effect `settlement-role`), caused by what struck it when that made it decline.
  */
 export function refreshPopulations(
   ctx: SimContext,
@@ -469,7 +512,8 @@ export function refreshPopulations(
   const total = weights.reduce((a, b) => a + b, 0);
   const urban = state.provincePopulation[province]! * share;
   living.forEach((id, i) => {
-    const population = total > 0 ? (urban * weights[i]!) / total : urban / living.length;
+    const site = total > 0 ? (urban * weights[i]!) / total : urban / living.length;
+    const population = site * index.vigour[id]!;
     state.settlementPopulation[id] = population;
     const before = state.settlementRole[id]!;
     const role = roleFor(before, population);
@@ -481,6 +525,7 @@ export function refreshPopulations(
     const firstCity = grew && role === 2 && !index.cities.has(s.people);
     if (grew && role === 2) index.cities.add(s.people);
     const capital = grew && role === 2 && capitalSet(state).has(id);
+    const blow = grew ? -1 : recentBlow(ctx, index, id, year);
     ctx.log.add({
       year,
       type: grew ? "settlement-grew" : "settlement-declined",
@@ -492,14 +537,16 @@ export function refreshPopulations(
       wars: [],
       provinces: [province],
       causes: [
-        {
-          kind: "condition",
-          code: grew ? "growth" : "decline",
-          province,
-          realm: -1,
-          people: s.people,
-          value: population,
-        },
+        blow >= 0
+          ? { kind: "event", event: blow }
+          : {
+              kind: "condition",
+              code: grew ? "growth" : "decline",
+              province,
+              realm: -1,
+              people: s.people,
+              value: population,
+            },
       ],
       effects: [{ kind: "settlement-role", settlement: id, role }],
       notable: firstCity || capital,
@@ -507,11 +554,25 @@ export function refreshPopulations(
   });
 }
 
+/** Every living settlement of `province` goes a step of the way back to what it usually is. */
+function recover(
+  ctx: SimContext,
+  index: SettlementIndex,
+  province: number,
+  seats: ReadonlySet<number>,
+): void {
+  for (const id of ensureIndex(ctx, index).living[province]!) {
+    const usual = seats.has(id) ? VIGOUR.seat : 1;
+    index.vigour[id] = index.vigour[id]! + (usual - index.vigour[id]!) * VIGOUR.lean;
+  }
+}
+
 /**
  * The settlements system, every 5 years, for each province with people in id order: found a
  * settlement when it has fewer than `1 + floor(P / PEOPLE_PER_SETTLEMENT)` (the best free site,
  * cause `growth`; the first in a cradle comes at year 5), else abandon the smallest when P is
- * below `(count - 1) x PEOPLE_PER_SETTLEMENT x 0.6`; then refresh the populations and roles.
+ * below `(count - 1) x PEOPLE_PER_SETTLEMENT x 0.6`; then let each one recover a little of what it
+ * lost, and refresh the populations and roles.
  * Names are coined with the system's own stream, `ctx.rng("settlements")`.
  */
 export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
@@ -522,6 +583,7 @@ export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
       const rng = ctx.rng("settlements");
       const perSettlement = PEOPLE_PER_SETTLEMENT[ctx.world.settings.size];
       const { state } = ctx;
+      const seats = capitalSet(state);
       for (let province = 0; province < state.provincePeople.length; province++) {
         const people = state.provincePeople[province]!;
         if (people < 0) continue;
@@ -540,6 +602,7 @@ export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
         } else if (count > 1 && population < (count - 1) * perSettlement * ABANDON_SHARE) {
           abandonSettlement(ctx, index, province, year);
         }
+        recover(ctx, index, province, seats);
         refreshPopulations(ctx, index, province, year);
       }
     },

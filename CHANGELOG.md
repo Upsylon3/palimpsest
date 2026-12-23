@@ -7,6 +7,15 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- What befalls single places: sieges and sacks in the wars, great fires, floods and earthquakes, each with its cause. A standard world has some 4,400 of them. The great ones, those that struck a city or the seat of a realm hard, stand among the events of its realm; every one stands on the page of each place it struck.
+
+### Changed
+
+- Towns have ups and downs of their own. A new one starts small, one that was sacked or burned takes a few generations to recover, and what a disaster cost it shows in the year it happened.
+- A landmark in a town comes to harm when the town does, in a sack, a siege, a fire or an earthquake, and its page says in which.
+
 ## [0.4.2] - 2026-12-23
 
 Record holders, and the bugs found since 0.4.1. Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.

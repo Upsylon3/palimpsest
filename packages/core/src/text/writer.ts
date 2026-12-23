@@ -165,6 +165,18 @@ export class Writer extends Linker {
   settlement(i: number): SentencePart[] {
     return this.link("settlement", this.e.settlements[i], "a settlement");
   }
+  /**
+   * The places a disaster struck, the worst first: "A in <province>", "A in <province>, B and
+   * five other places". The event names three at most; its effects have them all.
+   */
+  struckPlaces(): SentencePart[] {
+    const shown = this.e.settlements.map((_, i) =>
+      i === 0 ? parts(this.settlement(0), " in ", this.place()) : this.settlement(i),
+    );
+    const others = this.e.effects.filter((f) => f.kind === "damage").length - shown.length;
+    if (others > 0) shown.push([counted(others, "other place", "other places")]);
+    return joinList(shown);
+  }
   /** The meaning of the `i`th settlement's name, in the language of its founders: "green stream". */
   meaning(i: number): string {
     const s = this.world.society.history.settlements[this.e.settlements[i] ?? -1];

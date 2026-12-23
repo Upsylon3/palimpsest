@@ -27,6 +27,7 @@ export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/hera
 export { INNOVATIONS } from "./history/innovations.js";
 export { checkHistoryInvariants } from "./history/invariants.js";
 export { LANDMARK_STATE, LANDMARK_TITLE } from "./history/landmarks.js";
+export { PLACE_EVENTS, placesStruck } from "./history/places.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
