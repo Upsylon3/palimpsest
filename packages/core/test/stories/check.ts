@@ -54,7 +54,8 @@ export function storyProblems(world: World): string[] {
       const events = raw.events.map((id) => history.events[id]!);
       const about = [raw.subject, ...raw.others];
       check(about.every(exists), `${d.id}: someone who does not exist`);
-      check(0 <= raw.from && raw.from <= raw.to && raw.to <= history.years, `${d.id}: its years`);
+      const { from, to, known } = raw;
+      check(0 <= from && from <= to && to <= known && known <= history.years, `${d.id}: its years`);
       check(
         events.every((e, i) => i === 0 || events[i - 1]!.id < e.id),
         `${d.id}: events out of order`,
@@ -76,10 +77,15 @@ export function storyProblems(world: World): string[] {
         subjects: 0,
         most: false,
       };
-      for (const parts of [tellFinding(world, f), tellFinding(world, f, true)]) {
+      for (const as of ["name", "noun", "it"] as const) {
+        const parts = tellFinding(world, f, { as });
         reads(d.id, textOf(parts));
         for (const p of parts) {
-          if (typeof p === "string" || isYearPart(p)) continue;
+          if (typeof p === "string") continue;
+          if (isYearPart(p)) {
+            check(p.year <= f.known, `${d.id}: speaks of ${p.year}, known by ${f.known}`);
+            continue;
+          }
           const known =
             about.some((ref) => same(ref, p.ref)) || events.some((e) => concerns(world, e, p.ref));
           check(known, `${d.id}: names ${p.ref.kind} ${p.text}, who has no part in it`);

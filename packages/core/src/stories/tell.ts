@@ -6,7 +6,7 @@ import { BASELINE, type Baseline } from "./baseline";
 import { chronicleOf } from "./chronicle";
 import { closing } from "./closing";
 import { detectorOf } from "./find";
-import { Teller, sentence } from "./teller";
+import { Teller, sentence, type Naming } from "./teller";
 import type { Finding, Story } from "./types";
 
 /** A story's title, for its first finding: "Ashford, taken fourteen times". */
@@ -17,18 +17,24 @@ export function storyTitle(world: World, story: Story): string {
   return capitalise(text.join(""));
 }
 
-/**
- * A finding in one to three sentences. With `named`, its subject is "the town": it is known.
- * `last` is what the story told right before, which it need not repeat.
- */
+/** How a finding is told: by itself, after another, or on the page of its subject. */
+interface Telling {
+  /** What its subject is called: by its name, unless what comes before has named it. */
+  as?: Naming;
+  /** What was told right before, which it need not repeat. */
+  last?: Finding | undefined;
+  /** The year the reader looks at the world: the present when not given. */
+  now?: number;
+}
+
+/** A finding in one to three sentences. */
 export function tellFinding(
   world: World,
   finding: Finding,
-  named = false,
-  last?: Finding,
+  { as = "name", last, now }: Telling = {},
 ): SentencePart[] {
-  const t = new Teller(chronicleOf(world));
-  const told = t.told(finding.subject, finding.to, named, last);
+  const t = new Teller(chronicleOf(world), now);
+  const told = t.told(finding.subject, finding.to, as, last);
   return sentence(detectorOf(finding).tell(t, finding, told));
 }
 
@@ -56,7 +62,7 @@ export function tellStory(world: World, story: Story): SentencePart[][] {
   /** Whether "the realm" can only be the subject: it was named last, and no other after it. */
   let clear = false;
   const told = [...before, lead, ...after].map((f, i, all) => {
-    const text = tellFinding(world, f, clear, all[i - 1]);
+    const text = tellFinding(world, f, { as: clear ? "noun" : "name", last: all[i - 1] });
     const named = text.flatMap((p) =>
       typeof p !== "string" && !isYearPart(p) && p.ref.kind === kind ? [p.ref.id] : [],
     );

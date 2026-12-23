@@ -1,3 +1,4 @@
+import type { YearState } from "../history/state";
 import { displayName, type SentencePart } from "../text/entity";
 import { roughly, type Piece } from "../text/parts";
 import { countAt, idAt, type Chronicle } from "./chronicle";
@@ -26,6 +27,7 @@ export function closing(
   const { id } = subject;
   const now = c.years;
   const current = findings.some((f) => f.to > now - LATELY);
+  const today = h.snapshots.at(-1)!;
   switch (subject.kind) {
     case "settlement": {
       const { abandoned } = h.settlements[id]!;
@@ -35,9 +37,9 @@ export function closing(
         return null;
       const name = displayName(c.world, subject, now);
       if (findings.every((f) => displayName(c.world, subject, f.to) === name))
-        return sentence("today ", clear ? "it" : t.place(id), " is ", townToday(t, id));
+        return sentence("today ", clear ? "it" : t.place(id), " is ", townIn(t, id, today));
       const old = clear ? "it" : `the ${t.townWord(id)}`;
-      return sentence("today ", old, " is called ", t.place(id), ", ", townToday(t, id));
+      return sentence("today ", old, " is called ", t.place(id), ", ", townIn(t, id, today));
     }
     case "realm": {
       const throne = THRONES.includes(findings[0]!.family);
@@ -83,19 +85,22 @@ export function closing(
 }
 
 /** "the capital of the Kingdom of X, with 58,000 people", "a town of 4,500 people in the Y Empire". */
-function townToday(t: Teller, id: number): Piece {
+export function townIn(
+  t: Teller,
+  id: number,
+  s: Pick<YearState, "settlementPopulation" | "settlementRole" | "provinceOwner">,
+): Piece {
   const { c } = t;
-  const end = c.history.snapshots.at(-1)!;
-  const people = end.settlementPopulation[id]!;
-  const owner = end.provinceOwner[c.history.settlements[id]!.province]!;
+  const people = s.settlementPopulation[id]!;
+  const owner = s.provinceOwner[c.history.settlements[id]!.province]!;
+  const word = ["village", "town", "city"][s.settlementRole[id]!]!;
   const with_ = `, with ${roughly(people)} people`;
-  if (end.settlementPopulation.every((n) => n <= people)) {
-    return ["the largest city in the world", with_];
+  if (s.settlementPopulation.every((n) => n <= people)) {
+    return [`the largest ${word === "city" ? word : "settlement"} in the world`, with_];
   }
-  if (owner >= 0 && idAt(c.capitals[owner]!, c.years) === id) {
+  if (owner >= 0 && idAt(c.capitals[owner]!, t.now) === id) {
     return ["the capital of ", t.realm(owner), with_];
   }
-  const word = ["village", "town", "city"][end.settlementRole[id]!]!;
   return [`a ${word} of ${roughly(people)} people`, owner < 0 ? "" : [" in ", t.realm(owner)]];
 }
 

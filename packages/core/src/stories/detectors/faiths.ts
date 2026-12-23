@@ -34,6 +34,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.share",
     family: "faiths",
+    topic: "faith-size",
     kind: "religion",
     perHistory: true,
     least: 0.15,
@@ -100,6 +101,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.outgrew",
     family: "faiths",
+    topic: "faith-size",
     kind: "religion",
     perHistory: true,
     least: 6,
@@ -177,6 +179,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.lost",
     family: "lost-faiths",
+    topic: "faith-size",
     kind: "religion",
     perHistory: true,
     least: 4,
@@ -211,6 +214,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.old-lost",
     family: "lost-faiths",
+    topic: "faith-size",
     kind: "religion",
     perHistory: true,
     least: 8,
@@ -237,6 +241,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.refuge",
     family: "lost-faiths",
+    topic: "faith-size",
     kind: "religion",
     least: 8,
     ends: true,
@@ -260,13 +265,15 @@ export const FAITHS: readonly Detector[] = [
     title: (t, f) => ["the last who keep ", t.faith(f.subject.id)],
     tell: (t, f, s) => {
       const left = f.others.filter((o) => o.kind === "province");
+      const to = f.others.find((o) => o.kind === "religion");
       return [
         "in ",
         t.year(f.from),
         `, ${provinces(f.value)} followed `,
         s.them,
-        turned(t, f.others),
-        ". Today only ",
+        to === undefined
+          ? ". Today only "
+          : [". Most of the land has since turned to ", t.faith(to.id), ", and only "],
         t.list(
           left.map((o) => t.name("province", o.id)),
           "province",
@@ -279,6 +286,7 @@ export const FAITHS: readonly Detector[] = [
   define({
     id: "faith.comeback",
     family: "lost-faiths",
+    topic: "faith-size",
     kind: "religion",
     least: 8,
     find: (c) =>

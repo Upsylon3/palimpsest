@@ -175,6 +175,7 @@ export const PLACES: readonly Detector[] = [
             value: years.size,
             from: Math.max(place.from, holds[0]!.year),
             to: holds.at(-1)!.year,
+            known: longest[0] === holds.at(-1)!.id ? place.to : holds.at(-1)!.year,
             events: holds.filter((h) => h.year >= place.from).map((h) => h.event),
             others: refs("realm", [longest[0]]),
             facts: { longest: longest[1] },
@@ -583,17 +584,32 @@ export const PLACES: readonly Detector[] = [
     topic: "town-size",
     kind: "settlement",
     least: 8000,
-    find: (c) =>
-      c.heights.flatMap(({ people, year }, id) =>
-        people > 0 ? [{ id, value: people, from: year, to: year, facts: {} }] : [],
-      ),
+    find: (c) => {
+      const all = c.heights.map((h) => h.people).sort((a, b) => b - a);
+      return c.heights.flatMap(({ people, year }, id) =>
+        people > 0
+          ? [
+              {
+                id,
+                value: people,
+                from: year,
+                to: year,
+                facts: { others: all.lastIndexOf(people) },
+              },
+            ]
+          : [],
+      );
+    },
+    plain: (f) => f.facts.others > 20,
     title: (t, f) => [t.place(f.subject.id, f.to), `, a city of ${roughly(f.value)}`],
     tell: (t, f, s) => [
       "in ",
       t.year(f.to),
       `, about ${roughly(f.value)} people lived in `,
       s.them,
-      f.most ? ". No other city of this world has ever been as large" : "",
+      f.facts.others === 0
+        ? ". No other city of this world has ever been as large"
+        : `. Only ${counted(f.facts.others, "other city", "other cities")} of this world ever grew as large`,
     ],
   }),
   define({
@@ -705,13 +721,15 @@ export const PLACES: readonly Detector[] = [
       }
       return [...byTown].map(([id, list]) => {
         const built = list.map((l) => c.history.landmarks[l]!.built).sort((a, b) => a - b);
+        const ruined = list.map((l) => c.history.landmarks[l]!.ruined);
         return {
           id,
           value: list.length,
           from: built[0]!,
           to: built.at(-1)!,
+          known: Math.max(built.at(-1)!, ...ruined),
           others: refs("landmark", list),
-          facts: { standing: list.filter((l) => c.history.landmarks[l]!.ruined < 0).length },
+          facts: { standing: ruined.filter((year) => year < 0).length },
         };
       });
     },

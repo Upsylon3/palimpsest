@@ -179,7 +179,7 @@ export const TIMES: readonly Detector[] = [
       s.them,
       ". They came from ",
       t.list(
-        f.others.slice(0, f.value).map((o) => t.place(o.id, f.to)),
+        [...new Set(f.others.slice(0, f.value).map((o) => o.id))].map((id) => t.place(id, f.to)),
         "town",
         "towns",
       ),
@@ -203,6 +203,7 @@ export const TIMES: readonly Detector[] = [
         value: events.length,
         from: c.history.events[events[0]!]!.year,
         to: c.history.events[events.at(-1)!]!.year,
+        known: Math.max(c.history.events[events.at(-1)!]!.year, c.history.landmarks[id]!.ruined),
         events,
         facts: { ruined: c.history.landmarks[id]!.ruined },
       }));
