@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+Milestone 4, second part: the stories of a world. A new world opens with a guided tour of what happened there and hardly anywhere else, its pages lead with what is unusual about their subject, and it tells its history in its own words.
+
 Every world is different from 0.3 for the same seed (the generator version is 0.4.0). A link made with an earlier version still opens, and says that the world may not be the same.
 
 ### Added
@@ -29,7 +33,7 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 ### Changed
 
 - A sentence names at most three places. A war, a revolt or a famine that touches more says "Aro, Bel and 20 other provinces".
-- The tests are steadier and shorter. The unit suite has 764 tests instead of 1,026 and takes about 60 s instead of 83 s: worlds are generated once and shared, and a test that repeated another is gone. The slow suite generates each standard world once. In the browser tests, WebKit no longer compares tiles pixel by pixel (it checks that the map is drawn), a test that pressed a key while the map was still moving waits for it, and the label placement budget is looser on CI.
+- The tests are steadier and shorter. The unit suite has about a quarter fewer tests and takes about 60 s instead of 83 s: worlds are generated once and shared, and a test that repeated another is gone. The slow suite generates each standard world once. In the browser tests, WebKit no longer compares tiles pixel by pixel (it checks that the map is drawn), a test that pressed a key while the map was still moving waits for it, and the label placement budget is looser on CI.
 
 ## [0.3.1] - 2026-12-22
 
