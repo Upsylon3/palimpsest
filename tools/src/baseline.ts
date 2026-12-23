@@ -1,7 +1,4 @@
-import { fork } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { constants, setPriority, tmpdir } from "node:os";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
@@ -15,6 +12,7 @@ import {
   type BaselineRow,
   type World,
 } from "@palimpsest/core";
+import { sampleWorlds } from "./jobs";
 
 const USAGE = `Usage: npm run baseline -- [--worlds 500] [--jobs 5]
 Generates standard worlds and writes how rare each kind of story is among them to
@@ -95,53 +93,21 @@ ${rows.join("")}  },
 `;
 }
 
-/** Samples every `jobs`-th world from `first` on, and writes them to `out`. */
-function work(first: number, jobs: number, worlds: number, out: string): void {
-  const samples: Sample[] = [];
-  for (let i = first; i < worlds; i += jobs) {
-    samples.push(sampleOf(generateWorld({ seed: `baseline-${i}`, size: "standard" })));
-    process.send?.("done");
-  }
-  writeFileSync(out, JSON.stringify(samples));
-}
-
 async function main(): Promise<void> {
   const { values: args } = parseArgs({
     options: {
       worlds: { type: "string", default: "500" },
       jobs: { type: "string", default: "5" },
-      part: { type: "string" },
-      out: { type: "string" },
       help: { type: "boolean", default: false },
     },
   });
   if (args.help) return console.log(USAGE);
   const [worlds, jobs] = [Number(args.worlds), Number(args.jobs)];
   if (!(worlds >= 1) || !(jobs >= 1)) throw new RangeError(USAGE);
-  // The computer stays usable meanwhile.
-  setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
-  if (args.part !== undefined) return work(Number(args.part), jobs, worlds, args.out!);
-
-  const dir = mkdtempSync(join(tmpdir(), "palimpsest-baseline-"));
-  let done = 0;
-  const outs = await Promise.all(
-    Array.from({ length: jobs }, (_, part) => {
-      const out = join(dir, `${part}.json`);
-      const child = fork(fileURLToPath(import.meta.url), [
-        ...["--part", `${part}`, "--out", out, "--worlds", `${worlds}`, "--jobs", `${jobs}`],
-      ]);
-      child.on("message", () => {
-        if (++done % 50 === 0) console.log(`${done} of ${worlds} worlds`);
-      });
-      return new Promise<string>((resolve, reject) =>
-        child.on("exit", (code) =>
-          code === 0 ? resolve(out) : reject(new Error(`job ${part} ended with ${code}`)),
-        ),
-      );
-    }),
+  const samples = await sampleWorlds(import.meta.url, worlds, jobs, (i) =>
+    sampleOf(generateWorld({ seed: `baseline-${i}`, size: "standard" })),
   );
-  const samples = outs.flatMap((out) => JSON.parse(readFileSync(out, "utf8")) as Sample[]);
-  rmSync(dir, { recursive: true });
+  if (samples === null) return;
   writeFileSync(FILE, sourceOf(tabulate(samples)));
   console.log(`wrote ${FILE}`);
 }

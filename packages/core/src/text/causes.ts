@@ -4,14 +4,14 @@ import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { LAW_WORDS, Linker, group, parts, plural, roughly } from "./parts";
+import { LAW_WORDS, Linker, group, parts, counted, inWords, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
 
 /** ", that year" or ", N years before". */
 const since = (years: number): string =>
-  years <= 0 ? " that year" : ` ${plural(years, "year", "years")} before`;
+  years <= 0 ? " that year" : ` ${counted(years, "year", "years")} before`;
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
   // The value is the relation score in tenths.
@@ -29,7 +29,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   protection: (w, c) => ["the might of ", w.link("realm", c.realm, "a neighbour"), " loomed"],
   tribute: (w, c) => [
     w.link("realm", c.realm, "the realm"),
-    ` owed tribute for ${plural(c.value, "year", "years")}`,
+    ` owed tribute for ${counted(c.value, "year", "years")}`,
   ],
   debt: (w, c) => ["the treasury of ", w.link("realm", c.realm, "the realm"), " was empty"],
   // The value is the years since the crisis.
@@ -88,14 +88,14 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
           w.link("realm", c.realm, "the realm"),
           " had ruled ",
           w.link("province", c.province, "the province"),
-          ` for ${plural(c.value, "year", "years")}`,
+          ` for ${counted(c.value, "year", "years")}`,
         ]
       : [
           "the ",
           w.link("people", c.people, "people"),
           " had lived in ",
           w.link("province", c.province, "the province"),
-          ` for ${plural(c.value, "year", "years")}`,
+          ` for ${counted(c.value, "year", "years")}`,
         ],
   coast: (w, c) => [
     c.value === 0 ? "none of the provinces of the " : `${c.value} % of the provinces of the `,
@@ -107,7 +107,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("people", c.people, "people"),
     c.value === 0
       ? " had fought no wars in 50 years"
-      : ` had fought ${plural(c.value, "war", "wars")} in 50 years`,
+      : ` had fought ${counted(c.value, "war", "wars")} in 50 years`,
   ],
   contact: (w, c) =>
     c.value === CONTACT.land
@@ -154,7 +154,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   "border-threat": (w, c) => [
     w.link("realm", c.realm, "a foe"),
     c.value > 1
-      ? ` and others had attacked ${plural(c.value, "time", "times")} in the last 30 years`
+      ? ` and others had attacked ${counted(c.value, "time", "times")} in the last 30 years`
       : " had attacked in the last 30 years",
   ],
   prestige: (w, c) => [w.link("realm", c.realm, "the realm"), " had a ruler who sought glory"],
@@ -168,7 +168,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   ],
   "great-reign": (w, c) => [
     w.link("realm", c.realm, "the realm"),
-    ` had lost a ruler who reigned ${plural(c.value, "year", "years")}`,
+    ` had lost a ruler who reigned ${counted(c.value, "year", "years")}`,
   ],
   "remote-piety": (w, c) => [
     "the faithful sought the hills and forests of ",
@@ -184,10 +184,10 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
       ? [
           w.link("realm", c.realm, "its builders"),
           c.value > 0
-            ? ` had fallen and no one kept it for ${plural(c.value, "year", "years")}`
+            ? ` had fallen and no one kept it for ${counted(c.value, "year", "years")}`
             : " had fallen",
         ]
-      : [`it had stood in disrepair for ${plural(c.value, "year", "years")}`],
+      : [`it had stood in disrepair for ${counted(c.value, "year", "years")}`],
   "faith-majority": (w, c) => [
     `${c.value} % of the provinces of `,
     w.link("realm", c.realm, "the realm"),
@@ -222,7 +222,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     c.value < 1
       ? " had lost a war that year"
-      : ` had lost a war ${plural(c.value, "year", "years")} before`,
+      : ` had lost a war ${counted(c.value, "year", "years")} before`,
   ],
   ambition: (w, c) => [w.person(c.value, "a pretender"), " was ambitious"],
   "royal-marriage": (w, c) => [
@@ -277,7 +277,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   "minor-ruler": (w, c) => [
     "the new ruler of ",
     w.link("realm", c.realm, "the realm"),
-    c.value < 1 ? " was not yet a year old" : ` was ${plural(c.value, "year", "years")} old`,
+    c.value < 1 ? " was not yet a year old" : ` was ${counted(c.value, "year", "years")} old`,
   ],
   "fertile-land": (w, c) => [
     "the land of ",
@@ -320,7 +320,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("province", c.province, "the new lands"),
     ` had been cut off by the sea from the rest of the `,
     w.link("people", c.people, "people"),
-    ` for ${plural(Math.round(c.value), "year", "years")}`,
+    ` for ${counted(Math.round(c.value), "year", "years")}`,
   ],
   kinship: (w, c) => [
     "the ",
@@ -330,13 +330,14 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " were also found in ",
     w.link("realm", c.realm, "the realm"),
   ],
-  "claim-on-kin": (w, c) => [
-    w.link("realm", c.realm, "the rival"),
-    ` held ${plural(Math.round(c.value), "province", "provinces")} of the `,
-    w.link("people", c.people, "people"),
-    ", among them ",
-    w.link("province", c.province, "one"),
-  ],
+  "claim-on-kin": (w, c) => {
+    const n = Math.round(c.value);
+    const realm = w.link("realm", c.realm, "the rival");
+    const province = w.link("province", c.province, "a province");
+    const people = w.link("people", c.people, "people");
+    if (n === 1) return [realm, " held ", province, ", home of the ", people];
+    return [realm, ` held ${inWords(n)} provinces of the `, people, ", among them ", province];
+  },
   "border-dispute": (w, c) => [
     w.link("province", c.province, "the border lands"),
     ` shared ${Math.round(c.value)} km of border with `,
@@ -360,7 +361,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
           w.link("people", c.people, "people"),
           " remembered a defeat by ",
           w.link("realm", c.realm, "the realm"),
-          ` ${plural(Math.round(c.value), "year", "years")} before`,
+          ` ${counted(Math.round(c.value), "year", "years")} before`,
         ],
   "foreign-rule": (w, c) => [
     w.link("province", c.province, "the province"),
@@ -372,7 +373,7 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   ],
   overextension: (w, c) => [
     w.link("province", c.province, "the province"),
-    ` lay ${plural(Math.round(c.value), "step", "steps")} from the capital of `,
+    ` lay ${counted(Math.round(c.value), "step", "steps")} from the capital of `,
     w.link("realm", c.realm, "the realm"),
   ],
   "lost-capital": (w, c) => [

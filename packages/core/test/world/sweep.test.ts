@@ -9,6 +9,7 @@ import { findStories } from "../../src/stories/find";
 import { nameStats } from "../history/name-stats";
 import { checkProvinces } from "../provinces/structure";
 import { storyProblems } from "../stories/check";
+import { readSentences } from "../text/check";
 
 // Every check that needs many worlds, on worlds built once: building one takes twenty times as
 // long as checking it.
@@ -42,6 +43,11 @@ describe("30 tiny worlds", () => {
 
   it("tell stories that hold in the record", () => {
     for (const world of worlds) expect(storyProblems(world), world.settings.seed).toEqual([]);
+  });
+
+  it("add to a sentence only what the log holds by then, and never name more than three places", () => {
+    for (const world of worlds)
+      expect(readSentences(world).problems, world.settings.seed).toEqual([]);
   });
 
   it("are all different: in digest, in shape and in history", () => {
@@ -96,6 +102,14 @@ describe("the standard worlds det-0 and det-2", () => {
     for (const world of worlds) checkWorld(world);
     // Captured at milestone 1 and never edited, like the values of geography-digest.test.ts.
     expect(geographyDigest(worlds[0]!)).toBe("25aa20fd737cc059dc4959979bee2ca7");
+  });
+
+  it("add to their sentences many kinds of facts, all of them in the log", () => {
+    for (const world of worlds) {
+      const { problems, added } = readSentences(world);
+      expect(problems, world.settings.seed).toEqual([]);
+      expect(added.size, world.settings.seed).toBeGreaterThan(25);
+    }
   });
 
   it("tell stories that hold in the record, a full tour of them", () => {

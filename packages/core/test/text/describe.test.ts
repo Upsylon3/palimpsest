@@ -29,6 +29,10 @@ import type { World } from "../../src/world/types";
 const BANNED = /gore|slaughter|butcher|rape|torture|mutilat|bloodbath/i;
 const SEEDS = ["palimpsest-golden", "history-5", "det-0"] as const;
 
+/** Enough event ids for every wording of a kind to come up. */
+const IDS = 200;
+const ids = Array.from({ length: IDS }, (_, id) => id);
+
 let worlds: World[];
 beforeAll(() => {
   worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
@@ -1104,7 +1108,7 @@ describe("describeEvent", () => {
 
   it("reads a peace with one realm as a realm left alone, and one with two as realms", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
-    for (let id = 0; id < 12; id++) {
+    for (let id = 0; id < IDS; id++) {
       const lone = describePlain(world, { ...lonePeace, id });
       expect(lone).not.toMatch(/realms of|laid down their arms/);
       expect(lone).toMatch(/other side (had fallen|gone)/);
@@ -1160,7 +1164,7 @@ describe("describeEvent", () => {
       // Without the people, the realms' own peoples are not among the participants.
       const own = new Set(world.society.history.realms.map((r) => r.people));
       const v = withPeople ? e : { ...e, peoples: e.peoples.filter((p) => !own.has(p)) };
-      for (let id = 0; id < 12; id++) {
+      for (let id = 0; id < IDS; id++) {
         const sentence = describeEvent(world, { ...v, id });
         const text = textOf(sentence);
         const note = `${e.type} ${withPeople ? "with" : "without"} people: ${text}`;
@@ -1182,16 +1186,14 @@ describe("describeEvent", () => {
     // A few exact sentences: the people clause comes with both its commas, or not at all.
     const k = (id: number): string => displayName(world, { kind: "realm", id: 0 }, 150, id);
     const people = world.society.names[world.society.peoples[0]!.nameId]!.text;
-    const moved = [0, 1, 2, 3, 4, 5].map((id) =>
-      describePlain(world, { ...byType["capital-moved"], id }),
-    );
+    const moved = ids.map((id) => describePlain(world, { ...byType["capital-moved"], id }));
     expect(
       moved.some((t, id) =>
         t.startsWith(`The ${k(id)}, the realm of the ${people}, moved its capital`),
       ),
     ).toBe(true);
     const bare = { ...byType["capital-moved"], peoples: [] };
-    const movedBare = [0, 1, 2, 3, 4, 5].map((id) => describePlain(world, { ...bare, id }));
+    const movedBare = ids.map((id) => describePlain(world, { ...bare, id }));
     expect(movedBare.some((t, id) => t.startsWith(`The ${k(id)} moved its capital`))).toBe(true);
     expect(movedBare.some((t, id) => t.startsWith(`The seat of the ${k(id)} passed to`))).toBe(
       true,
@@ -1266,7 +1268,7 @@ describe("describeEvent", () => {
     };
     let short = 0;
     for (const e of [...WAR_TYPES.map((t) => byType[t]), lonePeace]) {
-      for (let id = 0; id < 12; id++) short += check(world, { ...e, id });
+      for (let id = 0; id < IDS; id++) short += check(world, { ...e, id });
     }
     for (const w of worlds) {
       for (const e of w.society.history.events) {
@@ -1279,7 +1281,7 @@ describe("describeEvent", () => {
   it('names the realms of a battle, never "a realm of the" either', () => {
     const { world, byType } = fixture(worlds[0]!);
     const battles = [
-      ...Array.from({ length: 12 }, (_, id) => ({ w: world, e: { ...byType.battle, id } })),
+      ...Array.from({ length: IDS }, (_, id) => ({ w: world, e: { ...byType.battle, id } })),
       ...worlds.flatMap((w) =>
         w.society.history.events.filter((e) => e.type === "battle").map((e) => ({ w, e })),
       ),
@@ -1298,7 +1300,7 @@ describe("describeEvent", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     const all = [
       ...[...Object.values(byType), lonePeace].flatMap((e) =>
-        Array.from({ length: 12 }, (_, id) => ({ w: world, e: { ...e, id } })),
+        Array.from({ length: IDS }, (_, id) => ({ w: world, e: { ...e, id } })),
       ),
       ...worlds.flatMap((w) => w.society.history.events.map((e) => ({ w, e }))),
     ];
@@ -1368,12 +1370,12 @@ describe("describeEvent", () => {
       [700_000, "about a third of the people of the known world"],
       [400_000, "about a fifth of the people of the known world"],
       [123_456, "about one in twenty of the people of the known world"],
-      [3_000, "about 3,000 people in 2 realms"],
+      [3_000, "about 3,000 people in two realms"],
     ];
     for (const [deaths, words] of cases) {
       const epidemics = [{ ...h.epidemics[0]!, deaths }];
       const w = { ...world, society: { ...world.society, history: { ...h, epidemics } } };
-      for (let id = 0; id < 12; id++) {
+      for (let id = 0; id < IDS; id++) {
         expect(describePlain(w, { ...byType["epidemic-ended"], id })).toContain(words);
       }
     }
@@ -1383,7 +1385,7 @@ describe("describeEvent", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     let checked = 0;
     for (const e of [...WAR_TYPES.map((t) => byType[t]), lonePeace]) {
-      for (let id = 0; id < 12; id++) {
+      for (let id = 0; id < IDS; id++) {
         const text = describePlain(world, { ...e, id });
         expect(text.length, text).toBeLessThanOrEqual(220);
         checked++;
@@ -1406,7 +1408,7 @@ describe("describeEvent", () => {
   it("never needs the '(also named' safeguard on a real world or the fixture", () => {
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     for (const e of [...Object.values(byType), lonePeace]) {
-      for (let id = 0; id < 12; id++) {
+      for (let id = 0; id < IDS; id++) {
         expect(describePlain(world, { ...e, id })).not.toContain("(also named");
       }
     }
@@ -1434,18 +1436,18 @@ describe("describeEvent", () => {
   });
 
   it("the plain sentence is unchanged", () => {
-    // A digest of every plain sentence of the fixture and the three worlds, taken before years
-    // became parts of their own.
+    // A digest of every plain sentence of the fixture and the three worlds. Only a change that is
+    // meant to reword them updates it.
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     const hash = createHash("sha256");
     for (const e of [...Object.values(byType), lonePeace]) {
-      for (let id = 0; id < 12; id++) hash.update(describePlain(world, { ...e, id }) + "\n");
+      for (let id = 0; id < IDS; id++) hash.update(describePlain(world, { ...e, id }) + "\n");
     }
     for (const w of worlds) {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "7295843e5f4de7859968a19b5baf696c91755cf00569033849e07ee7d6ff23b5",
+      "943f373c37e33afbeaf83d528ad786e21f69de1cc1781cdbd79ea6b6cbeb9f47",
     );
   });
 
@@ -1468,14 +1470,14 @@ describe("describeEvent", () => {
     }
   });
 
-  it("has 2 or 3 patterns per type, picked by the event id, and the same words for the same event", () => {
+  it("has 2 to 7 wordings per type, picked by the event id, and the same words for the same event", () => {
     const { world, byType } = fixture(worlds[0]!);
     for (const type of Object.keys(EVENT_TYPES) as EventType[]) {
       const e = byType[type];
       const variants = new Set<string>();
-      for (let id = 100; id < 160; id++) variants.add(describePlain(world, { ...e, id }));
+      for (let id = 100; id < 300; id++) variants.add(describePlain(world, { ...e, id }));
       expect(variants.size, type).toBeGreaterThanOrEqual(2);
-      expect(variants.size, type).toBeLessThanOrEqual(3);
+      expect(variants.size, type).toBeLessThanOrEqual(7);
       expect(describePlain(world, e)).toBe(describePlain(world, e));
     }
   });
@@ -1483,7 +1485,7 @@ describe("describeEvent", () => {
   it("uses none of the banned words, in the sentences or in the source", () => {
     const { world, byType } = fixture(worlds[0]!);
     for (const e of Object.values(byType)) {
-      for (let id = 0; id < 12; id++) {
+      for (let id = 0; id < IDS; id++) {
         const variant = { ...e, id };
         expect(describePlain(world, variant)).not.toMatch(BANNED);
         for (const c of e.causes)
@@ -1509,7 +1511,7 @@ describe("describeEvent", () => {
     const declined = describePlain(world, byType["settlement-declined"]);
     expect(declined).toMatch(/village/);
     const peace = describePlain(world, byType.peace);
-    expect(peace).toMatch(/victory for the attacker/);
+    expect(peace).toMatch(/victory for the attacker|the former had won|won the war/);
   });
 });
 

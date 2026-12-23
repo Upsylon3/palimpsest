@@ -111,7 +111,7 @@ describe("generateWorld", () => {
     expect(worldDigest(watched)).toBe(worldDigest(plain));
 
     const yearly = all.filter((e) => e.year !== undefined);
-    // Every ticker line words a notable event of the finished log.
+    // Every ticker line words a notable event of the finished log, without what the log adds.
     const lines = yearly.flatMap((e) => e.ticker ?? []);
     expect(lines.length).toBeGreaterThan(0);
     for (const e of all) {
@@ -121,7 +121,7 @@ describe("generateWorld", () => {
     const words = new Set(
       watched.society.history.events
         .filter((ev) => ev.notable)
-        .map((ev) => describePlain(watched, ev)),
+        .map((ev) => describePlain(watched, ev, true)),
     );
     for (const line of lines) expect(words.has(line)).toBe(true);
     // A decade without a notable event reports an empty ticker, not a missing one.

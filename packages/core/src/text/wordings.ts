@@ -7,23 +7,16 @@ import {
   type HistoryEvent,
 } from "../history/types";
 import { formPhrase } from "./entity";
-import { plural, roughly, say } from "./parts";
+import { counted, roughly, say, years } from "./parts";
 import type { Piece } from "./parts";
-import type { Writer } from "./writer";
+import { pluralLandmark, type Writer } from "./writer";
 
-export type Pattern = (w: Writer) => Piece[];
+/** One way to word a kind of event, null when it needs something the event lacks. */
+export type Wording = (w: Writer) => Piece[] | null;
 
 /** The government effect of an event: the form its realm took. */
 function formTaken(e: HistoryEvent): number | undefined {
   for (const effect of e.effects) if (effect.kind === "government") return effect.form;
-  return undefined;
-}
-
-/** The role an event set on its settlement. */
-function roleOf(e: HistoryEvent): string | undefined {
-  for (const effect of e.effects) {
-    if (effect.kind === "settlement-role") return ["village", "town", "city"][effect.role];
-  }
   return undefined;
 }
 
@@ -40,61 +33,82 @@ const OUTCOME: Record<string, string> = {
 };
 
 /**
- * Two or three authored patterns per event type. A pattern writes the sentence without its final
- * full stop, linking only the event's own place and participants (never anything else), and
- * stating only what the record holds.
+ * The authored wordings of each kind of event: about six for the commonest kinds, two or three for
+ * the rarest. A wording writes the sentence without its final full stop, linking only the event's
+ * own place, participants and causes, and stating only what the record holds. One that needs
+ * something the event may lack gives null without it, and another tells the event; the first two of
+ * each kind always can.
  */
-export const WORDINGS: Record<EventType, readonly Pattern[]> = {
+export const WORDINGS: Record<EventType, readonly Wording[]> = {
   "people-founded": [
     (w) => say`${w.people(0)} first appeared in ${w.place()}`,
     (w) => say`${w.people(0)} lived in ${w.place()} from the start`,
     (w) => say`${w.place()} became the first home of ${w.people(0)}`,
   ],
+  // Provinces: the one settled, then the one the settlers left.
   "province-settled": [
     (w) => say`Settlers of ${w.people(0)} left ${w.province(1)} and settled ${w.place()}`,
     (w) => say`${w.place()} was settled by ${w.people(0)}, who came from ${w.province(1)}`,
     (w) => say`Colonists from ${w.province(1)} made a new home for ${w.people(0)} in ${w.place()}`,
+    (w) => say`${w.people(0)} spread from ${w.province(1)} to ${w.place()}`,
+    (w) => say`From ${w.province(1)}, ${w.people(0)} moved on into ${w.place()}`,
   ],
   "settlement-founded": [
     (w) => say`${w.people(0)} founded ${w.settlement(0)} in ${w.place()}`,
     (w) => say`${w.settlement(0)} was founded in ${w.place()} by ${w.people(0)}`,
     (w) => say`In ${w.place()}, ${w.people(0)} built the settlement of ${w.settlement(0)}`,
+    (w) => say`${w.settlement(0)} in ${w.place()} began as a settlement of ${w.people(0)}`,
+    (w) => say`A new settlement of ${w.people(0)} rose in ${w.place()}: ${w.settlement(0)}`,
+    (w) =>
+      say`${w.people(0)} of ${w.place()} founded ${w.settlement(0)}, whose name means '${w.meaning(0)}'`,
+    (w) =>
+      say`${w.people(0)} founded ${w.settlement(0)}, '${w.meaning(0)}' in their tongue, in ${w.place()}`,
   ],
   "settlement-grew": [
     (w) =>
-      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, grew into a ${roleOf(w.e) ?? "larger place"}`,
+      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, grew into a ${w.size()}`,
     (w) =>
-      say`Growing in numbers, ${w.settlement(0)} in ${w.place()} became a ${roleOf(w.e) ?? "larger place"} of ${w.people(0)}`,
+      say`Growing in numbers, ${w.settlement(0)} in ${w.place()} became a ${w.size()} of ${w.people(0)}`,
+    (w) => say`${w.people(0)} of ${w.place()} now had a ${w.size()} at ${w.settlement(0)}`,
+    (w) => say`${w.settlement(0)}, home to ${w.people(0)} in ${w.place()}, became a ${w.size()}`,
+    (w) =>
+      say`Enough of ${w.people(0)} lived at ${w.settlement(0)} in ${w.place()} to make it a ${w.size()}`,
+    (w) =>
+      say`A ${w.size(-1)} until then, ${w.settlement(0)} in ${w.place()} was now a ${w.size()} of ${w.people(0)}`,
+    (w) => say`In ${w.place()}, ${w.people(0)} saw ${w.settlement(0)} grow into a ${w.size()}`,
   ],
   "settlement-declined": [
     (w) =>
-      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, shrank to a ${roleOf(w.e) ?? "smaller place"}`,
+      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, shrank to a ${w.size()}`,
     (w) =>
-      say`Fewer people lived in ${w.settlement(0)} in ${w.place()}, and it fell back to a ${roleOf(w.e) ?? "smaller place"} of ${w.people(0)}`,
+      say`Fewer people lived in ${w.settlement(0)} in ${w.place()}, and it fell back to a ${w.size()} of ${w.people(0)}`,
+    (w) =>
+      say`${w.people(0)} of ${w.place()} had no more than a ${w.size()} left at ${w.settlement(0)}`,
+    (w) =>
+      say`${w.settlement(0)}, home to ${w.people(0)} in ${w.place()}, was a ${w.size()} once more`,
+    (w) =>
+      say`Too few of ${w.people(0)} lived at ${w.settlement(0)} in ${w.place()} for more than a ${w.size()}`,
   ],
   "settlement-abandoned": [
     (w) => say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, was abandoned`,
     (w) =>
       say`The people left ${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, and it stood empty`,
+    (w) => say`The last of ${w.people(0)} left ${w.settlement(0)} in ${w.place()}`,
   ],
   famine: [
-    (w) =>
-      say`Famine struck ${w.place()}${w.others(" and ")}, and ${w.peopleList()} lost people to hunger`,
-    (w) =>
-      say`The harvest failed around ${w.place()}${w.others(" and in ")}, where ${w.peopleList()} lived`,
+    (w) => say`Famine struck ${w.provinces()}, and ${w.peopleList()} lost people to hunger`,
+    (w) => say`The harvest failed in ${w.provinces()}, where ${w.peopleList()} lived`,
+    (w) => say`${w.peopleList()} of ${w.provinces()} went hungry in a famine`,
+    (w) => say`There was famine in ${w.provinces()}, among ${w.peopleList()}`,
   ],
   "people-split": [
     (w) =>
       say`In ${w.provinces()}, ${w.people(1)} broke away from ${w.people(0)} and became a people of their own${
-        w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
-          ? ", and nobody was left to call themselves by the old name"
-          : ""
+        lastOfPeople(w) ? ", and nobody was left to call themselves by the old name" : ""
       }`,
     (w) =>
       say`${w.people(1)} of ${w.provinces()} parted from ${w.people(0)} and took a speech of their own${
-        w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
-          ? ". The older people was heard of no more"
-          : ""
+        lastOfPeople(w) ? ". The older people was heard of no more" : ""
       }`,
     (w) => say`${w.people(0)} divided: ${w.provinces()} went with ${w.people(1)}`,
   ],
@@ -110,28 +124,42 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
     (w) => say`${w.place()}, home of ${w.people(0)}, joined ${w.realm(0)}`,
     (w) => say`${w.realm(0)} took in ${w.place()}, where ${w.people(0)} lived`,
     (w) => say`${w.people(0)} of ${w.place()} came under ${w.realm(0)}`,
+    (w) => say`${w.realm(0)} grew to include ${w.place()} and ${w.people(0)} who lived there`,
+    (w) => say`${w.people(0)} of ${w.place()} accepted the rule of ${w.realm(0)}`,
   ],
   "government-changed": [
     (w) =>
       say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")}${becoming(w.e)}, ruled from ${w.settlement(0)} in ${w.place()}`,
     (w) =>
       say`Under ${w.realmPeople(0)}, ${w.realm(0)}${becoming(w.e)} and ruled from ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`At its capital, ${w.settlement(0)} in ${w.place()}, ${w.realm(0)}${w.ofPeople(0, ", the realm of ")}${becoming(w.e)}`,
   ],
   "capital-moved": [
     (w) =>
       say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} moved its capital to ${w.settlement(0)} in ${w.place()}`,
     (w) =>
       say`The seat of ${w.realm(0)}${w.ofPeople(0, ", the realm of ")} passed to ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} became the capital of ${w.realm(0)}${w.ofPeople(0, ", the realm of ", false)}`,
   ],
   "war-declared": [
     (w) =>
-      say`${w.realm(0)} went to war with ${w.realm(1)} over ${w.goal()}, and ${w.warShort(0)} began${w.amongPeoples()}`,
+      say`${w.realm(0)} went to war with ${w.realm(1)}${w.aim()}, and ${w.warShort(0)} began${w.front()}`,
     (w) =>
-      say`${w.realm(0)} declared war on ${w.realm(1)} over ${w.goal()}, opening ${w.warShort(0)}${w.amongPeoples()}`,
+      say`${w.realm(0)} declared war on ${w.realm(1)}${w.aim()}, opening ${w.warShort(0)}${w.front()}`,
     (w) =>
-      say`Over ${w.goal()}, ${w.realm(0)} moved against ${w.realm(1)}, and ${w.warShort(0)} began${w.amongPeoples()}`,
+      w.overLand()
+        ? say`Over ${w.goal()}, ${w.realm(0)} moved against ${w.realm(1)}, and ${w.warShort(0)} began${w.front()}`
+        : null,
+    (w) =>
+      w.overLand()
+        ? say`${w.realm(0)} set out to take ${w.goal()} from ${w.realm(1)}, and ${w.warShort(0)} began${w.front()}`
+        : null,
+    (w) =>
+      say`${w.realm(0)} sent its armies against ${w.realm(1)}${w.aim()}, and ${w.warShort(0)} began${w.front()}`,
   ],
-  // Realms: the winner, then the loser; peoples: theirs.
+  // Realms: the winner, then the loser; peoples: theirs; subjects: their commanders.
   battle: [
     (w) =>
       say`${w.realm(0)} defeated ${w.realm(1)} in battle at ${w.place()}${w.amongPeoples()}, in ${w.warFor(0)}`,
@@ -139,7 +167,16 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`Battle was joined at ${w.place()}${w.amongPeoples()}, and ${w.realm(0)} held the field against ${w.realm(1)} in ${w.warFor(0)}`,
     (w) =>
       say`The armies of ${w.peopleList()} met at ${w.place()}, where ${w.realm(0)} prevailed over ${w.realm(1)} in ${w.warFor(0)}`,
+    (w) =>
+      w.e.subjects.length < 2
+        ? null
+        : say`Led by ${w.commander(0)}, ${w.realm(0)} beat ${w.realm(1)} under ${w.commander(1)} at ${w.place()}${w.amongPeoples()}, in ${w.warFor(0)}`,
+    (w) =>
+      say`At ${w.place()}${w.amongPeoples()}, ${w.realm(0)} won a battle against ${w.realm(1)} in ${w.warFor(0)}`,
+    (w) =>
+      say`${w.realm(1)} lost a battle to ${w.realm(0)} at ${w.place()}${w.amongPeoples()}, in ${w.warFor(0)}`,
   ],
+  // Realms: the attacker, then the defender, or the one of them that is left.
   peace: [
     (w) =>
       w.e.realms.length === 1
@@ -149,7 +186,20 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       w.e.realms.length === 1
         ? say`With the other side gone, ${w.realm(0)}${w.ofPeople(0, ", a realm of ")} made peace over ${w.place()} after ${w.warShort(0, true)}, which ended in ${outcomeOf(w)}`
         : say`${w.realmList()}, realms of ${w.peopleList()}, made peace over ${w.place()} after ${w.warShort(0, true)}, which ended in ${outcomeOf(w)}`,
+    (w) => {
+      const won = winnerOf(w);
+      return won < 0
+        ? null
+        : say`${w.realmList()}, realms of ${w.peopleList()}, made peace over ${w.place()} after ${w.warShort(0, true)}, which the ${won === 0 ? "former" : "latter"} had won`;
+    },
+    (w) => {
+      const won = winnerOf(w);
+      return won < 0
+        ? null
+        : say`${w.realm(won)} won ${w.warShort(0, true)} over ${w.place()} against ${w.realm(1 - won)}, and the two realms of ${w.peopleList()} made peace`;
+    },
   ],
+  // Realms: the taker, then the loser.
   "province-conquered": [
     (w) =>
       say`${w.realm(0)} took ${w.place()} from ${w.realm(1)} in ${w.warFor(0)}, and ${w.peopleList()} came under its rule`,
@@ -157,32 +207,72 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`${w.place()}, where ${w.peopleList()} lived, passed from ${w.realm(1)} to ${w.realm(0)} in ${w.warFor(0)}`,
     (w) =>
       say`${w.realm(0)} conquered ${w.place()} from ${w.realm(1)} in ${w.warFor(0)}; ${w.peopleList()} there gained new rulers`,
+    (w) =>
+      say`${w.place()} fell to ${w.realm(0)} in ${w.warFor(0)}, and ${w.realm(1)} lost ${w.peopleList()} who lived there`,
+    (w) =>
+      say`${w.realm(1)} lost ${w.place()}, home of ${w.peopleList()}, to ${w.realm(0)} in ${w.warFor(0)}`,
   ],
   revolt: [
+    (w) => say`${w.peopleList()} of ${w.provinces()} rose against ${w.realm(0)}${startOf(w)}`,
+    (w) => say`Revolt broke out against ${w.realm(0)} in ${w.provinces()}, among ${w.peopleList()}`,
     (w) =>
-      say`${w.peopleList()} of ${w.provinces()} rose against ${w.realm(0)}, starting from ${w.place()}`,
-    (w) =>
-      say`Revolt broke out in ${w.place()} against ${w.realm(0)}, and ${w.peopleList()} of ${w.provinces()} refused its rule`,
+      say`In ${w.provinces()}, ${w.peopleList()} refused the rule of ${w.realm(0)} and rose up`,
   ],
   // Subjects: the new ruler, the late ruler, then the regent if there is one.
   succession: [
+    (w) =>
+      succeeding(w, {
+        chosen: () =>
+          say`In ${w.place()}, ${w.ruler(1)} died with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
+        elected: () =>
+          say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} was elected to rule ${w.realm(0)}`,
+        born: () =>
+          say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} succeeded to ${w.realm(0)}`,
+      }),
+    (w) =>
+      succeeding(w, {
+        chosen: () =>
+          say`When ${w.ruler(1)} died in ${w.place()} with no heir by law, ${w.realm(0)} passed to ${w.heir()}`,
+        elected: () =>
+          say`On the death of ${w.ruler(1)} in ${w.place()}, the notables of ${w.realm(0)} elected ${w.heir()}`,
+        born: () =>
+          say`On the death of ${w.ruler(1)} in ${w.place()}, ${w.heir()} came to rule ${w.realm(0)}`,
+      }),
+    (w) =>
+      succeeding(w, {
+        chosen: () =>
+          say`${w.realm(0)} had no heir by law when ${w.ruler(1)} died in ${w.place()}, and ${w.heir()} was chosen`,
+        elected: () =>
+          say`${w.realm(0)} elected ${w.heir()} in ${w.place()} when ${w.ruler(1)} died`,
+        born: () =>
+          say`${w.ruler(1)} died in ${w.place()}, and ${w.realm(0)} passed to ${w.heir()}`,
+      }),
+    (w) =>
+      succeeding(w, {
+        chosen: () =>
+          say`${w.ruler(0)} was chosen in ${w.place()} to follow ${w.late()}, who had no heir by law, as ruler of ${w.realm(0)}`,
+        elected: () =>
+          say`${w.ruler(0)} was elected in ${w.place()} to follow ${w.late()} as ruler of ${w.realm(0)}`,
+        born: () =>
+          say`At ${w.place()}, ${w.ruler(0)} followed ${w.late()} as ruler of ${w.realm(0)}`,
+      }),
     (w) => {
-      if (noHeir(w.e)) {
-        return say`In ${w.place()}, ${w.ruler(1)} died with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}${w.regentClause()}`;
-      }
-      if (electedByLaw(w.e)) {
-        return say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} was elected to rule ${w.realm(0)}${w.regentClause()}`;
-      }
-      return say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} succeeded to ${w.realm(0)}${w.regentClause()}`;
+      const n = w.reignYears(1);
+      if (n < 2) return null;
+      return succeeding(w, {
+        chosen: () =>
+          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()} with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
+        elected: () =>
+          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()}, and ${w.realm(0)} elected ${w.heir()}`,
+        born: () =>
+          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()}, and ${w.heir()} inherited ${w.realm(0)}`,
+      });
     },
     (w) => {
-      if (noHeir(w.e)) {
-        return say`When ${w.ruler(1)} died in ${w.place()} with no heir by law, ${w.realm(0)} passed to ${w.heir()}${w.regentClause()}`;
-      }
-      if (electedByLaw(w.e)) {
-        return say`On the death of ${w.ruler(1)} in ${w.place()}, the notables of ${w.realm(0)} elected ${w.heir()}${w.regentClause()}`;
-      }
-      return say`On the death of ${w.ruler(1)} in ${w.place()}, ${w.heir()} came to rule ${w.realm(0)}${w.regentClause()}`;
+      const n = w.reignYears(1);
+      return n < 2
+        ? null
+        : say`${w.realm(0)} had a new ruler at ${w.place()}, ${w.ruler(0)}, after ${years(n)} under ${w.late()}${w.regentClause()}`;
     },
   ],
   // Subjects: the usurper, the deposed ruler, then the regent if there was one other than the usurper.
@@ -191,6 +281,8 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
     (w) =>
       say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
+    (w) =>
+      say`${w.ruler(1)} lost the throne of ${w.realm(0)} to ${w.ruler(0)}, who seized it in ${w.place()}`,
   ],
   // Subjects: the founder, then the dynasty.
   "dynasty-founded": [
@@ -198,6 +290,10 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`In ${w.place()}, ${w.subject(0)} founded ${w.subjectHouse(1)} as ruler of ${w.realm(0)}`,
     (w) =>
       say`${w.subjectHouse(1)} began with ${w.subject(0)}, ruler of ${w.realm(0)}, in ${w.place()}`,
+    (w) =>
+      say`${w.subject(0)}, who ruled ${w.realm(0)} from ${w.place()}, was the first of ${w.subjectHouse(1)}`,
+    (w) =>
+      say`${w.realm(0)} came under a new house at ${w.place()}: ${w.subjectHouse(1)}, founded by ${w.subject(0)}`,
   ],
   // Subjects: the founder, the branch, then the senior dynasty.
   "cadet-branch-founded": [
@@ -205,16 +301,21 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`In ${w.place()}, ${w.subject(0)} founded ${w.subjectHouse(1)}, a cadet branch of ${w.subjectHouse(2)}, to rule ${w.realm(0)}`,
     (w) =>
       say`${w.subjectHouse(1)} branched from ${w.subjectHouse(2)} when ${w.subject(0)} took ${w.realm(0)} in ${w.place()}`,
+    (w) =>
+      say`${w.subject(0)} of ${w.subjectHouse(2)} came to rule ${w.realm(0)} at ${w.place()} and founded a cadet branch, ${w.subjectHouse(1)}`,
   ],
   // Subjects: the dynasty, then its last member.
   "dynasty-extinct": [
     (w) => say`With the death of ${w.subject(1)} in ${w.place()}, ${w.subjectHouse(0)} died out`,
     (w) => say`${w.subjectHouse(0)} ended with the death of ${w.subject(1)} in ${w.place()}`,
+    (w) => say`${w.subject(1)} died in ${w.place()}, the last of ${w.subjectHouse(0)}`,
+    (w) => say`Nobody was left of ${w.subjectHouse(0)} after ${w.subject(1)} died in ${w.place()}`,
   ],
   "law-changed": [
     (w) => say`In ${w.place()}, ${w.realm(0)} changed its law of succession to ${w.lawWords()}`,
     (w) =>
       say`In ${w.place()} the rulers of ${w.realm(0)} were from then on chosen by ${w.lawWords()}`,
+    (w) => say`${w.realm(0)} made ${w.lawWords()} its law of succession, in ${w.place()}`,
   ],
   // Subjects: the route; settlements: its two markets; realms: their owners.
   "route-opened": [
@@ -222,12 +323,20 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`A ${w.routeWord()} opened from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}, carrying ${w.routeGoods()}${w.realmsTail()}`,
     (w) =>
       say`Merchants of ${w.settlement(0)} in ${w.place()} and of ${w.settlement(1)} opened a ${w.routeWord()} for ${w.routeGoods()}${w.realmsTail()}`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} and ${w.settlement(1)} began to trade in ${w.routeGoods()} by a new ${w.routeWord()}${w.realmsTail()}`,
+    (w) =>
+      say`A new ${w.routeWord()} brought ${w.routeGoods()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ")}`,
   ],
   "route-closed": [
     (w) =>
-      say`The ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} closed${w.realmsTail()}`,
+      say`${w.realmsTail("Within ", "Between ", ", ")}the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} closed`,
     (w) =>
       say`Trade in ${w.routeGoods()} ceased from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", across the border of ")}`,
+    (w) =>
+      say`No more ${w.routeGoods()} went by ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", between ")}`,
+    (w) =>
+      say`Merchants no longer used the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ")}`,
   ],
   // Subjects: the husband, then the wife; realms: the husband's house's, then the wife's.
   "royal-marriage": [
@@ -235,9 +344,20 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`In ${w.place()}, ${w.subject(0)} of ${w.realm(0)} married ${w.subject(1)} of ${w.realm(1)}`,
     (w) =>
       say`${w.subject(1)} of ${w.realm(1)} was wed to ${w.subject(0)} of ${w.realm(0)} in ${w.place()}`,
+    (w) =>
+      say`A marriage in ${w.place()} joined ${w.subject(0)} of ${w.realm(0)} and ${w.subject(1)} of ${w.realm(1)}`,
+    (w) =>
+      say`${w.realm(0)} and ${w.realm(1)} made a match in ${w.place()}: ${w.subject(0)} married ${w.subject(1)}`,
+    (w) =>
+      say`${w.subject(1)} of ${w.realm(1)} became the wife of ${w.subject(0)} of ${w.realm(0)} in ${w.place()}`,
+    (w) => {
+      const [his, hers] = [w.houseOf(0), w.houseOf(1)];
+      return his === null || hers === null
+        ? null
+        : say`${w.subject(0)} of ${his} and ${w.subject(1)} of ${hers} were married in ${w.place()}, a tie between ${w.realm(0)} and ${w.realm(1)}`;
+    },
   ],
-  // Subjects: the bride, then the husband; realms: the receiver, then the giver.
-  // Subjects: the bride and the groom of a dowry, or the treaty of a sale.
+  // Realms: the receiver, then the giver. Subjects: the bride and the groom of a dowry, or the treaty of a sale.
   "province-transferred": [
     (w) =>
       sold(w)
@@ -252,6 +372,7 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
   "alliance-formed": [
     (w) => say`${w.realm(0)} and ${w.realm(1)} made an alliance at ${w.place()}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} swore an alliance with ${w.realm(1)}`,
+    (w) => say`${w.realm(0)} became the ally of ${w.realm(1)} at ${w.place()}`,
   ],
   "alliance-ended": [
     (w) => say`${w.realm(0)} and ${w.realm(1)} ended their alliance at ${w.place()}`,
@@ -261,6 +382,7 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
   "vassal-sworn": [
     (w) => say`${w.realm(0)} swore fealty to ${w.realm(1)} at ${w.place()}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} became a vassal of ${w.realm(1)}`,
+    (w) => say`${w.realm(1)} became the overlord of ${w.realm(0)} at ${w.place()}`,
   ],
   "vassal-freed": [
     (w) => say`${w.realm(0)} was freed of its fealty to ${w.realm(1)} at ${w.place()}`,
@@ -270,21 +392,29 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
   "treaty-signed": [
     (w) => say`${w.realm(0)} agreed at ${w.place()} to pay tribute to ${w.realm(1)}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} bound itself to pay tribute to ${w.realm(1)}`,
+    (w) =>
+      say`By a treaty made at ${w.place()}, ${w.realm(1)} was to have tribute from ${w.realm(0)}`,
+    (w) => say`${w.realm(0)} had to pay tribute to ${w.realm(1)}, as agreed at ${w.place()}`,
   ],
   "treaty-ended": [
     (w) => say`${w.realm(0)} paid its last tribute to ${w.realm(1)} at ${w.place()}`,
     (w) => say`At ${w.place()}, the tribute of ${w.realm(0)} to ${w.realm(1)} came to an end`,
+    (w) => say`${w.realm(1)} received the last tribute of ${w.realm(0)} at ${w.place()}`,
   ],
   // Subjects: the epidemic; settlements: the market where it broke out.
   "epidemic-began": [
     (w) => say`${w.epidemic(w.e.subjects[0]?.id)} broke out at ${w.settlement(0)} in ${w.place()}`,
     (w) =>
       say`At ${w.settlement(0)} in ${w.place()}, the first fell sick with ${w.epidemic(w.e.subjects[0]?.id)}`,
+    (w) => say`${w.epidemic(w.e.subjects[0]?.id)} began at ${w.settlement(0)}, in ${w.place()}`,
   ],
   // Subjects: the epidemic; realms: the realm it reached, at the event's province.
   "epidemic-reached": [
     (w) => say`${w.epidemic(w.e.subjects[0]?.id)} reached ${w.realm(0)} at ${w.place()}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} was struck by ${w.epidemic(w.e.subjects[0]?.id)}`,
+    (w) => say`${w.epidemic(w.e.subjects[0]?.id)} spread to ${w.place()} and so to ${w.realm(0)}`,
+    (w) =>
+      say`In ${w.place()}, people of ${w.realm(0)} began to fall sick with ${w.epidemic(w.e.subjects[0]?.id)}`,
   ],
   // Subjects: the epidemic; settlements: the market where it broke out.
   "epidemic-ended": [
@@ -311,6 +441,7 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
   "realm-converted": [
     (w) => say`${w.realm(0)} took up ${w.faith(w.e.subjects[0]?.id)} at ${w.place()}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} converted to ${w.faith(w.e.subjects[0]?.id)}`,
+    (w) => say`${w.realm(0)} made ${w.faith(w.e.subjects[0]?.id)} its own at ${w.place()}`,
   ],
   // Realms: the realm; the effect: the innovation.
   "innovation-appeared": [
@@ -319,10 +450,19 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
     (w) =>
       say`In ${w.place()}, ${w.realm(0)} was the first to ${innovationWords(w).act} ${innovationWords(w).phrase}`,
   ],
-  // Realms: the realm that adopts it (the cause names the realm it came from).
+  // Realms: the realm that adopts it; the cause names the realm it came from.
   "innovation-adopted": [
     (w) => say`In ${w.place()}, ${w.realm(0)} took up ${innovationWords(w).phrase}`,
     (w) => say`${w.realm(0)} learned ${innovationWords(w).phrase}, in ${w.place()}`,
+    (w) => say`${innovationWords(w).phrase} reached ${w.realm(0)} in ${w.place()}`,
+    (w) =>
+      say`In ${w.place()}, people of ${w.realm(0)} began to ${innovationWords(w).act} ${innovationWords(w).phrase}`,
+    (w) => {
+      const from = teacherOf(w);
+      return from < 0
+        ? null
+        : say`${w.realm(0)} learned ${innovationWords(w).phrase} from ${w.link("realm", from, "a realm")}, in ${w.place()}`;
+    },
   ],
   // Landmarks. Subjects: the landmark, then for a tomb the ruler it honours or for a palace the
   // ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the owner (rebuilt).
@@ -330,6 +470,7 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
     (w) => say`${w.realm(0)} began ${landmarkName(w)}${landmarkSite(w)}${inMemory(w)}`,
     (w) =>
       say`In ${w.place()}, ${w.realm(0)} set to work on ${landmarkName(w)}${atTown(w)}${inMemory(w)}`,
+    (w) => say`Work began on ${landmarkName(w)}${landmarkSite(w)}, for ${w.realm(0)}${inMemory(w)}`,
   ],
   "landmark-built": [
     (w) =>
@@ -340,6 +481,14 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       w.e.realms.length > 0
         ? say`In ${w.place()}, the builders of ${w.realm(0)} finished ${landmarkName(w)}${atTown(w)}`
         : say`In ${w.place()}, the builders finished ${landmarkName(w)}${atTown(w)}`,
+    (w) =>
+      w.e.realms.length > 0
+        ? say`${landmarkName(w)}${landmarkAside(w)}${landmarkWas(w, "finished")} by ${w.realm(0)}`
+        : null,
+    (w) =>
+      w.e.realms.length > 0
+        ? say`${w.realm(0)} now had ${landmarkName(w)}${landmarkSite(w)}: the work was done`
+        : null,
   ],
   "landmark-damaged": [
     (w) =>
@@ -383,6 +532,10 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
   "province-converted": [
     (w) => say`${w.people(0)} of ${w.place()} turned to ${w.faith(w.e.subjects[0]?.id)}`,
     (w) => say`In ${w.place()}, ${w.people(0)} took up ${w.faith(w.e.subjects[0]?.id)}`,
+    (w) =>
+      say`${w.faith(w.e.subjects[0]?.id)} spread to ${w.place()}, where ${w.people(0)} took it up`,
+    (w) => say`${w.people(0)} of ${w.place()} made ${w.faith(w.e.subjects[0]?.id)} their own`,
+    (w) => say`${w.people(0)} of ${w.place()} became followers of ${w.faith(w.e.subjects[0]?.id)}`,
   ],
   // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
   "realm-inherited": [
@@ -418,6 +571,34 @@ export const WORDINGS: Record<EventType, readonly Pattern[]> = {
       say`${w.realm(0)} fell, and ${w.realmPeople(0)} no longer ruled from ${w.settlement(0)} in ${w.place()}`,
   ],
 };
+
+/** Whether nobody was left of the people that another one broke away from. */
+const lastOfPeople = (w: Writer): boolean =>
+  w.e.effects.some((x) => x.kind === "people-alive" && !x.alive);
+
+/** ", starting from X" for a revolt in several provinces. */
+const startOf = (w: Writer): Piece[] =>
+  w.e.provinces.length > 1 ? [", starting from ", w.place()] : [];
+
+/** Which of a peace's two realms had won the war, -1 when neither had or only one is left. */
+function winnerOf(w: Writer): number {
+  const war = w.world.society.history.wars[w.e.wars[0] ?? -1];
+  if (war === undefined || w.e.realms.length < 2) return -1;
+  if (war.outcome === "attacker") return w.e.realms.indexOf(war.attacker);
+  return war.outcome === "defender" ? w.e.realms.indexOf(war.defender) : -1;
+}
+
+/** The realm that a realm learned an innovation from, -1 when the record does not say. */
+function teacherOf(w: Writer): number {
+  for (const c of w.e.causes) if (c.kind === "condition" && c.code === "contact") return c.realm;
+  return -1;
+}
+
+/** A succession in the words for how the new ruler came to it, with the regent if there is one. */
+function succeeding(w: Writer, by: Record<"chosen" | "elected" | "born", () => Piece[]>): Piece[] {
+  const told = noHeir(w.e) ? by.chosen() : electedByLaw(w.e) ? by.elected() : by.born();
+  return [...told, w.regentClause()];
+}
 
 /** Whether a succession found no heir and the realm took a new ruler. */
 const noHeir = (e: HistoryEvent): boolean =>
@@ -495,7 +676,7 @@ function atTown(w: Writer): Piece[] {
 /** The verb for the landmark: `plural` for Standing Stones and Walls, `one` for the rest. */
 function landmarkVerb(w: Writer, one: string, plural: string): string {
   const kind = landmarkOf(w)?.kind;
-  return kind === "standing-stones" || kind === "walls" ? plural : one;
+  return kind !== undefined && pluralLandmark(kind) ? plural : one;
 }
 
 /** " was <done>" or " were <done>", as the landmark's name agrees. */
@@ -587,7 +768,7 @@ function tollOf(w: Writer): string {
     }
     return `about ${best[1]} of the people of the known world`;
   }
-  const where = e.realms.length > 0 ? ` in ${plural(e.realms.length, "realm", "realms")}` : "";
+  const where = e.realms.length > 0 ? ` in ${counted(e.realms.length, "realm", "realms")}` : "";
   return `about ${roughly(e.deaths)} people${where}`;
 }
 

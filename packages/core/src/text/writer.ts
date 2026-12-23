@@ -1,18 +1,31 @@
-import type { Character, HistoryEvent, Route, RouteMode, War } from "../history/types";
+import type {
+  Character,
+  HistoryEvent,
+  LandmarkKind,
+  Route,
+  RouteMode,
+  War,
+} from "../history/types";
 import type { World } from "../world/types";
-import { displayName, rulerName, yearPart } from "./entity";
+import { displayName, reignsOf, rulerName, yearPart } from "./entity";
 import type { SentencePart } from "./entity";
-import { LAW_WORDS, Linker, joinList, parts, plural } from "./parts";
-import type { Piece } from "./parts";
+import { LAW_WORDS, Linker, counted, joinList, parts } from "./parts";
 
 /** How a route of each mode is named. */
-const ROUTE_WORDS: Record<RouteMode, string> = {
+export const ROUTE_WORDS: Record<RouteMode, string> = {
   land: "trade road",
   river: "river route",
   sea: "sea lane",
 };
 
-/** Everything a pattern needs to write about one event: links to its own place and participants. */
+/** Whether a landmark of a kind is named in the plural: Standing Stones, Walls. */
+export const pluralLandmark = (kind: LandmarkKind): boolean =>
+  kind === "standing-stones" || kind === "walls";
+
+/** What a settlement of each role is called. */
+export const TOWN_WORDS = ["village", "town", "city"] as const;
+
+/** Everything a wording needs to write about one event: links to its own place and participants. */
 export class Writer extends Linker {
   constructor(
     world: World,
@@ -35,7 +48,7 @@ export class Writer extends Linker {
   /**
    * The appositive of the `i`th realm, as one unit with both its commas: ", a realm of the Y,"
    * (`closing` false drops the last comma, for a sentence that ends on it). Nothing at all when
-   * the realm's people is not a participant, so a pattern carries no comma of its own around it.
+   * the realm's people is not a participant, so a wording carries no comma of its own around it.
    */
   ofPeople(i: number, lead: string, closing = true): SentencePart[] {
     return this.realmPeopleId(i) < 0 ? [] : parts(lead, this.realmPeople(i), closing ? "," : "");
@@ -71,6 +84,33 @@ export class Writer extends Linker {
     const tie = kinTie(chars, heir, late);
     return tie === null ? name : `${late.sex === "male" ? "his" : "her"} ${tie} ${name}`;
   }
+  /** The late ruler of a succession with the tie to the new one: "his father Shirau III". */
+  late(): string {
+    const chars = this.world.society.history.characters;
+    const heir = chars[this.e.subjects[0]?.id ?? -1];
+    const late = chars[this.e.subjects[1]?.id ?? -1];
+    const name = this.ruler(1);
+    if (heir === undefined || late === undefined) return name;
+    const tie = kinTie(chars, late, heir);
+    return tie === null ? name : `${heir.sex === "male" ? "his" : "her"} ${tie} ${name}`;
+  }
+  /** How many years the event's `i`th subject had ruled the event's realm, 0 when they had not. */
+  reignYears(i: number): number {
+    const { year, realms, subjects } = this.e;
+    const reign = reignsOf(this.world.society.history, subjects[i]?.id ?? -1)
+      .filter((r) => r.realm === realms[0] && r.start <= year)
+      .at(-1);
+    return reign === undefined ? 0 : year - reign.start;
+  }
+  /** Who led the `i`th realm of a battle: its ruler by regnal name, or a commander by name. */
+  commander(i: number): string {
+    return rulerName(this.world, this.e.subjects[i]?.id ?? -1, this.e.realms[i] ?? -1, this.e.year);
+  }
+  /** The house of the event's `i`th subject, a character, by name; null when they have none. */
+  houseOf(i: number): string | null {
+    const c = this.world.society.history.characters[this.e.subjects[i]?.id ?? -1];
+    return c === undefined || c.dynasty < 0 ? null : this.house(c.dynasty);
+  }
   /** The dynasty that is the event's `i`th subject, by name (`Linker.house`). */
   subjectHouse(i: number): string {
     const s = this.e.subjects[i];
@@ -104,12 +144,12 @@ export class Writer extends Linker {
   }
   /**
    * `within` and the realm for a route in one realm, `between` and the two realms for one joining
-   * two ("X and Y"), else nothing.
+   * two ("X and Y"), then `closing`; else nothing.
    */
-  realmsTail(within = " within ", between = " between "): SentencePart[] {
+  realmsTail(within = " within ", between = " between ", closing = ""): SentencePart[] {
     if (this.e.realms.length === 0) return [];
-    if (this.e.realms.length === 1) return parts(within, this.realm(0));
-    return parts(between, this.realm(0), " and ", this.realm(1));
+    if (this.e.realms.length === 1) return parts(within, this.realm(0), closing);
+    return parts(between, this.realm(0), " and ", this.realm(1), closing);
   }
   /** ", with X as regent" when the event's regent effect names one, else nothing. */
   regentClause(): string {
@@ -124,6 +164,17 @@ export class Writer extends Linker {
   }
   settlement(i: number): SentencePart[] {
     return this.link("settlement", this.e.settlements[i], "a settlement");
+  }
+  /** The meaning of the `i`th settlement's name, in the language of its founders: "green stream". */
+  meaning(i: number): string {
+    const s = this.world.society.history.settlements[this.e.settlements[i] ?? -1];
+    return this.world.society.names[s?.nameId ?? -1]?.gloss ?? "home";
+  }
+  /** What the event made of its settlement: "town"; `step` sizes away with -1 for the one before. */
+  size(step = 0): string {
+    for (const x of this.e.effects)
+      if (x.kind === "settlement-role") return TOWN_WORDS[x.role + step] ?? TOWN_WORDS[x.role];
+    return "settlement";
   }
   war(i: number): SentencePart[] {
     return this.link("war", this.e.wars[i], "the war");
@@ -167,6 +218,26 @@ export class Writer extends Linker {
     const ids = new Set(this.e.provinces.filter((p) => p >= 0));
     return ids.size <= GOAL_NAMES ? this.provinces() : parts("the borderlands of ", this.place());
   }
+  /** What the event's war is about. */
+  private goalKind(): War["goalKind"] | undefined {
+    return this.world.society.history.wars[this.e.wars[0] ?? -1]?.goalKind;
+  }
+  /** Whether the war is over land, and not for a throne or for freedom. */
+  overLand(): boolean {
+    const kind = this.goalKind();
+    return kind !== "succession" && kind !== "independence";
+  }
+  /** Why a realm went to war: " over X and Y", " to put Z on its throne", " for its independence". */
+  aim(): SentencePart[] {
+    if (this.overLand()) return parts(" over ", this.goal());
+    if (this.goalKind() === "independence") return [" for its independence"];
+    const { claimant } = this.world.society.history.wars[this.e.wars[0]!]!;
+    return [claimant < 0 ? " over its throne" : ` to put ${this.person(claimant)} on its throne`];
+  }
+  /** Where a war began: among its peoples, and at its place when the aim does not name it. */
+  front(): SentencePart[] {
+    return parts(this.amongPeoples(), this.overLand() ? [] : [" in ", this.place()]);
+  }
   /** Where a war was fought: "among the X" for one people, "between the X and the Y" for two. */
   amongPeoples(): SentencePart[] {
     const ids = [...new Set(this.e.peoples.filter((p) => p >= 0))];
@@ -181,25 +252,26 @@ export class Writer extends Linker {
   province(i: number): SentencePart[] {
     return this.link("province", this.e.provinces[i], "a province");
   }
-  /** The event's provinces, its place first and then the first few others by name. */
-  provinces(cap = 3): SentencePart[] {
-    const ids = [...new Set(this.e.provinces.filter((p) => p >= 0))];
-    if (ids.length === 0) return this.place();
-    if (ids.includes(this.e.province)) ids.unshift(...ids.splice(ids.indexOf(this.e.province), 1));
-    return this.namedList(ids, cap);
+  /** The event's provinces, its place first: "A, B and C", "A, B and 20 other provinces". */
+  provinces(): SentencePart[] {
+    const ids = [...new Set([this.e.province, ...this.e.provinces].filter((p) => p >= 0))];
+    return ids.length === 0 ? this.place() : this.namedList(ids, 3);
   }
-  /** `lead` and the event's provinces other than its place, or nothing when it has none: ", and held A and B". */
+  /**
+   * `lead` and the event's provinces other than its place, or nothing when it has none: ", and held
+   * A and B". The place is named beside them, so there are at most two.
+   */
   others(lead: string): SentencePart[] {
     const ids = [...new Set(this.e.provinces.filter((p) => p >= 0 && p !== this.e.province))];
-    return ids.length === 0 ? [] : parts(lead, this.namedList(ids, 3));
+    return ids.length === 0 ? [] : parts(lead, this.namedList(ids, 2));
   }
-  /** "A, B and C", or "A, B, C and 2 other provinces" past `cap`. */
-  private namedList(ids: readonly number[], cap: number): SentencePart[] {
-    const shown = ids.slice(0, cap).map((id) => this.link("province", id, "a province"));
-    if (ids.length <= cap) return joinList(shown);
-    const lead: Piece[] = [];
-    shown.forEach((p, i) => lead.push(i > 0 ? [", ", p] : p));
-    return parts(lead, ` and ${plural(ids.length - cap, "other province", "other provinces")}`);
+  /** "A, B and C"; past `most` items the last one counts the rest: "A, B and four other provinces". */
+  private namedList(ids: readonly number[], most: number): SentencePart[] {
+    const named = ids.length > most ? most - 1 : most;
+    const shown = ids.slice(0, named).map((id) => this.link("province", id, "a province"));
+    if (ids.length > most)
+      shown.push([counted(ids.length - named, "other province", "other provinces")]);
+    return joinList(shown);
   }
   /** Every people of the event, "the A and the B". */
   peopleList(): SentencePart[] {
@@ -234,7 +306,11 @@ function warGoalName(world: World, war: War, year: number): string {
  * What `heir` is to `late` when they are close kin, by `heir`'s sex: son, brother, father,
  * grandson, nephew or cousin (and the female words); null otherwise.
  */
-function kinTie(chars: readonly Character[], heir: Character, late: Character): string | null {
+export function kinTie(
+  chars: readonly Character[],
+  heir: Character,
+  late: Character,
+): string | null {
   const male = heir.sex === "male";
   const word = (m: string, f: string): string => (male ? m : f);
   const parentsOf = (c: Character | undefined): number[] =>

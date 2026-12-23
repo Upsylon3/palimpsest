@@ -294,6 +294,8 @@ The first test of a run also pays for the page load and the worker's start. Noth
 
 ## The stories and the tour (0.4.0)
 
+The first sentence of a world files its log for the facts a sentence can add, on the main thread: 7 to 13 ms on standard worlds and 17 ms on a deep one. After that a sentence takes about 0.04 ms.
+
 `findStories` runs in the worker after the history. It takes 23 to 85 ms on ten standard worlds (34 ms in the middle) and 14 to 90 ms on five deep ones, each world's first run, so it is not a part of the wait anyone would notice.
 
 The production build in Chromium (headless, 1280 x 800, the machine above) shows a new standard world 3.6 s after the click on "New world", and its tour opens 1.4 s later. A stop takes 4.4 s: 1.2 s of flight, 3 s of years, and the drawing in between. On that machine 18 to 27 of the 30 steps of a story's years are shown.

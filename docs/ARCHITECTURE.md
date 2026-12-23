@@ -6,7 +6,7 @@ Palimpsest is an npm workspaces monorepo.
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core`     | The world generator. Pure TypeScript with no DOM access, so it runs in a Web Worker in the browser and in Node for tests and tools. Deterministic: see the rules in [CONTRIBUTING.md](../CONTRIBUTING.md). |
 | `packages/explorer` | The web app (Vite, React, TypeScript), deployed to GitHub Pages under `/palimpsest/`.                                                                                                                      |
-| `tools`             | Node scripts for generating worlds headlessly (`npm run gen`) and for the table the stories are weighed against (`npm run baseline`).                                                                      |
+| `tools`             | Node scripts for generating worlds headlessly (`npm run gen`) for the table the stories are weighed against (`npm run baseline`) and for checking that worlds stay different (`npm run sameness`).         |
 
 The design is in [design/2026-12-05-palimpsest-design.md](design/2026-12-05-palimpsest-design.md). The look of the map is defined by [design/atlas-style-reference.html](design/atlas-style-reference.html).
 

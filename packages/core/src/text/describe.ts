@@ -1,26 +1,40 @@
-import { hashString128 } from "../hash";
 import type { HistoryEvent } from "../history/types";
 import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
-import { joinList, parts } from "./parts";
+import { factAbout } from "./context";
+import { joinList, parts, plainText } from "./parts";
+import { wordingOrder } from "./voice";
 import { WORDINGS } from "./wordings";
 import { Writer } from "./writer";
 
 export type { EntityKind, EntityRef, SentencePart } from "./entity";
 export { describeCause } from "./causes";
 
+/** A sentence and the fact that follows it are no longer than this together. */
+const LONGEST = 220;
+
+/** The sentence of the first wording that suits the event, in the order of the world's voice. */
+function worded(world: World, event: HistoryEvent, w: Writer): SentencePart[] {
+  const wordings = WORDINGS[event.type];
+  for (const i of wordingOrder(world.settings.seed, event.type, event.id, wordings.length)) {
+    const said = wordings[i]!(w);
+    if (said !== null) return parts(...said);
+  }
+  return [];
+}
+
 /**
- * The sentence for an event, built only from the record. The pattern is one of the event type's
- * two or three, picked by the hash of the event id. Every link refers to the event's own place,
- * participants or causes; any participant a pattern leaves out is added at the end, so the
- * sentence always names them all.
+ * The sentence for an event, built only from the record, in one of the wordings of its kind that
+ * the world's voice favours (`wordingOrder`). Every link refers to the event's own place,
+ * participants or causes; any participant a wording leaves out is added at the end, so the sentence
+ * always names them all. When the rest of the record knows something worth a word about it
+ * (`factAbout`), a short second sentence says so, unless `alone`: while a history still runs, there
+ * is no record yet.
  */
-export function describeEvent(world: World, event: HistoryEvent): SentencePart[] {
-  const choices = WORDINGS[event.type];
+export function describeEvent(world: World, event: HistoryEvent, alone = false): SentencePart[] {
   const w = new Writer(world, event);
-  const pattern = choices[hashString128(String(event.id))[0] % choices.length]!;
-  let sentence = parts(...pattern(w));
+  let sentence = worded(world, event, w);
   const first = sentence[0];
   if (typeof first === "string") sentence[0] = capitalise(first);
 
@@ -41,12 +55,12 @@ export function describeEvent(world: World, event: HistoryEvent): SentencePart[]
   event.settlements.forEach((id) => need("settlement", id));
   event.wars.forEach((id) => need("war", id));
   if (missing.length > 0) sentence = parts(sentence, " (also named: ", joinList(missing), ")");
-  return parts(sentence, ".");
+  const fact = alone ? null : factAbout(world, event, plainText(sentence));
+  if (fact === null) return parts(sentence, ".");
+  const both = parts(sentence, ". ", fact, ".");
+  return plainText(both).length > LONGEST ? parts(sentence, ".") : both;
 }
 
 /** The sentence of `describeEvent` as plain text. */
-export function describePlain(world: World, event: HistoryEvent): string {
-  return describeEvent(world, event)
-    .map((p) => (typeof p === "string" ? p : p.text))
-    .join("");
-}
+export const describePlain = (world: World, event: HistoryEvent, alone = false): string =>
+  plainText(describeEvent(world, event, alone));

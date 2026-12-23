@@ -1,0 +1,18 @@
+{
+  "tiny": {
+    "sentence shapes two worlds share": 0.456,
+    "ten commonest shapes of a world": 0.402
+  },
+  "standard": {
+    "sentence shapes two worlds share": 0.55,
+    "ten commonest shapes of a world": 0.3,
+    "tours led by the same rule": 0.22,
+    "stops two tours have in common": 0.715,
+    "settlement names two worlds share": 0.01,
+    "spread of realms": 0.236,
+    "spread of peoples": 0.258,
+    "spread of wars": 0.297,
+    "spread of faiths": 0.188,
+    "spread of the largest city": 0.277
+  }
+}
