@@ -1,6 +1,6 @@
 # Palimpsest: stories (milestone 4, phases B to E)
 
-The owner approved this design on 2026-12-22. It fills in §5.3, §5.5 and §7 of the main design (`2026-12-05-palimpsest-design.md`). Phase A, reading the world, was released as v0.3.1.
+The owner approved this design on 2026-12-22. It fills in §5.3, §5.5 and §7 of the main design (`2026-12-05-palimpsest-design.md`). Phase A, reading the world, was released as v0.3.1, and phases B to E as v0.4.0.
 
 ## 1. Intent
 
