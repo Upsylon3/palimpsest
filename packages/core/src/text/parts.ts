@@ -31,6 +31,10 @@ export function parts(...pieces: Piece[]): SentencePart[] {
   return out;
 }
 
+/** A sentence as it reads, with its links in place: say`${w.people(0)} founded ${w.settlement(0)}`. */
+export const say = (text: TemplateStringsArray, ...pieces: Piece[]): Piece[] =>
+  text.flatMap((words, i) => (i < pieces.length ? [words, pieces[i]!] : [words]));
+
 /** How a law of succession reads in a sentence: "by agnatic seniority". */
 export const LAW_WORDS: Record<SuccessionLaw, string> = {
   "agnatic-seniority": "agnatic seniority",

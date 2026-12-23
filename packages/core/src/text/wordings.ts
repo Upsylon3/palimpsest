@@ -1,0 +1,598 @@
+import { bandAt } from "../history/culture";
+import { INNOVATIONS } from "../history/innovations";
+import {
+  SUCCESSION_LAWS,
+  type CultureTrait,
+  type EventType,
+  type HistoryEvent,
+} from "../history/types";
+import { formPhrase } from "./entity";
+import { plural, roughly, say } from "./parts";
+import type { Piece } from "./parts";
+import type { Writer } from "./writer";
+
+export type Pattern = (w: Writer) => Piece[];
+
+/** The government effect of an event: the form its realm took. */
+function formTaken(e: HistoryEvent): number | undefined {
+  for (const effect of e.effects) if (effect.kind === "government") return effect.form;
+  return undefined;
+}
+
+/** The role an event set on its settlement. */
+function roleOf(e: HistoryEvent): string | undefined {
+  for (const effect of e.effects) {
+    if (effect.kind === "settlement-role") return ["village", "town", "city"][effect.role];
+  }
+  return undefined;
+}
+
+/** What a `government-changed` event did, after the realm's name: " became a kingdom". */
+function becoming(e: HistoryEvent): string {
+  const form = formTaken(e);
+  return form === undefined ? " changed its government" : ` became ${formPhrase(form)}`;
+}
+
+const OUTCOME: Record<string, string> = {
+  attacker: "a victory for the attacker",
+  defender: "a victory for the defender",
+  "white-peace": "a white peace",
+};
+
+/**
+ * Two or three authored patterns per event type. A pattern writes the sentence without its final
+ * full stop, linking only the event's own place and participants (never anything else), and
+ * stating only what the record holds.
+ */
+export const WORDINGS: Record<EventType, readonly Pattern[]> = {
+  "people-founded": [
+    (w) => say`${w.people(0)} first appeared in ${w.place()}`,
+    (w) => say`${w.people(0)} lived in ${w.place()} from the start`,
+    (w) => say`${w.place()} became the first home of ${w.people(0)}`,
+  ],
+  "province-settled": [
+    (w) => say`Settlers of ${w.people(0)} left ${w.province(1)} and settled ${w.place()}`,
+    (w) => say`${w.place()} was settled by ${w.people(0)}, who came from ${w.province(1)}`,
+    (w) => say`Colonists from ${w.province(1)} made a new home for ${w.people(0)} in ${w.place()}`,
+  ],
+  "settlement-founded": [
+    (w) => say`${w.people(0)} founded ${w.settlement(0)} in ${w.place()}`,
+    (w) => say`${w.settlement(0)} was founded in ${w.place()} by ${w.people(0)}`,
+    (w) => say`In ${w.place()}, ${w.people(0)} built the settlement of ${w.settlement(0)}`,
+  ],
+  "settlement-grew": [
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, grew into a ${roleOf(w.e) ?? "larger place"}`,
+    (w) =>
+      say`Growing in numbers, ${w.settlement(0)} in ${w.place()} became a ${roleOf(w.e) ?? "larger place"} of ${w.people(0)}`,
+  ],
+  "settlement-declined": [
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, shrank to a ${roleOf(w.e) ?? "smaller place"}`,
+    (w) =>
+      say`Fewer people lived in ${w.settlement(0)} in ${w.place()}, and it fell back to a ${roleOf(w.e) ?? "smaller place"} of ${w.people(0)}`,
+  ],
+  "settlement-abandoned": [
+    (w) => say`${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, was abandoned`,
+    (w) =>
+      say`The people left ${w.settlement(0)} in ${w.place()}, a settlement of ${w.people(0)}, and it stood empty`,
+  ],
+  famine: [
+    (w) =>
+      say`Famine struck ${w.place()}${w.others(" and ")}, and ${w.peopleList()} lost people to hunger`,
+    (w) =>
+      say`The harvest failed around ${w.place()}${w.others(" and in ")}, where ${w.peopleList()} lived`,
+  ],
+  "people-split": [
+    (w) =>
+      say`In ${w.provinces()}, ${w.people(1)} broke away from ${w.people(0)} and became a people of their own${
+        w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
+          ? ", and nobody was left to call themselves by the old name"
+          : ""
+      }`,
+    (w) =>
+      say`${w.people(1)} of ${w.provinces()} parted from ${w.people(0)} and took a speech of their own${
+        w.e.effects.some((x) => x.kind === "people-alive" && !x.alive)
+          ? ". The older people was heard of no more"
+          : ""
+      }`,
+    (w) => say`${w.people(0)} divided: ${w.provinces()} went with ${w.people(1)}`,
+  ],
+  "realm-founded": [
+    (w) =>
+      say`${w.realm(0)} was founded by ${w.people(0)}, with its capital at ${w.settlement(0)} in ${w.place()}${w.others(", and held ")}`,
+    (w) =>
+      say`${w.people(0)} formed ${w.realm(0)} over ${w.provinces()}, ruling from ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`At ${w.settlement(0)} in ${w.place()}, ${w.people(0)} proclaimed ${w.realm(0)}${w.others(", which began with ")}`,
+  ],
+  "province-joined": [
+    (w) => say`${w.place()}, home of ${w.people(0)}, joined ${w.realm(0)}`,
+    (w) => say`${w.realm(0)} took in ${w.place()}, where ${w.people(0)} lived`,
+    (w) => say`${w.people(0)} of ${w.place()} came under ${w.realm(0)}`,
+  ],
+  "government-changed": [
+    (w) =>
+      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")}${becoming(w.e)}, ruled from ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`Under ${w.realmPeople(0)}, ${w.realm(0)}${becoming(w.e)} and ruled from ${w.settlement(0)} in ${w.place()}`,
+  ],
+  "capital-moved": [
+    (w) =>
+      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} moved its capital to ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`The seat of ${w.realm(0)}${w.ofPeople(0, ", the realm of ")} passed to ${w.settlement(0)} in ${w.place()}`,
+  ],
+  "war-declared": [
+    (w) =>
+      say`${w.realm(0)} went to war with ${w.realm(1)} over ${w.goal()}, and ${w.warShort(0)} began${w.amongPeoples()}`,
+    (w) =>
+      say`${w.realm(0)} declared war on ${w.realm(1)} over ${w.goal()}, opening ${w.warShort(0)}${w.amongPeoples()}`,
+    (w) =>
+      say`Over ${w.goal()}, ${w.realm(0)} moved against ${w.realm(1)}, and ${w.warShort(0)} began${w.amongPeoples()}`,
+  ],
+  // Realms: the winner, then the loser; peoples: theirs.
+  battle: [
+    (w) =>
+      say`${w.realm(0)} defeated ${w.realm(1)} in battle at ${w.place()}${w.amongPeoples()}, in ${w.warFor(0)}`,
+    (w) =>
+      say`Battle was joined at ${w.place()}${w.amongPeoples()}, and ${w.realm(0)} held the field against ${w.realm(1)} in ${w.warFor(0)}`,
+    (w) =>
+      say`The armies of ${w.peopleList()} met at ${w.place()}, where ${w.realm(0)} prevailed over ${w.realm(1)} in ${w.warFor(0)}`,
+  ],
+  peace: [
+    (w) =>
+      w.e.realms.length === 1
+        ? say`${w.realm(0)}${w.ofPeople(0, ", a realm of ")} had no rival left when peace ended ${w.warShort(0, true)} over ${w.place()}, with ${outcomeOf(w)}: the other side had fallen`
+        : say`${w.realmList()}, realms of ${w.peopleList()}, laid down their arms and ended ${w.warShort(0, true)} over ${w.place()}, with ${outcomeOf(w)}`,
+    (w) =>
+      w.e.realms.length === 1
+        ? say`With the other side gone, ${w.realm(0)}${w.ofPeople(0, ", a realm of ")} made peace over ${w.place()} after ${w.warShort(0, true)}, which ended in ${outcomeOf(w)}`
+        : say`${w.realmList()}, realms of ${w.peopleList()}, made peace over ${w.place()} after ${w.warShort(0, true)}, which ended in ${outcomeOf(w)}`,
+  ],
+  "province-conquered": [
+    (w) =>
+      say`${w.realm(0)} took ${w.place()} from ${w.realm(1)} in ${w.warFor(0)}, and ${w.peopleList()} came under its rule`,
+    (w) =>
+      say`${w.place()}, where ${w.peopleList()} lived, passed from ${w.realm(1)} to ${w.realm(0)} in ${w.warFor(0)}`,
+    (w) =>
+      say`${w.realm(0)} conquered ${w.place()} from ${w.realm(1)} in ${w.warFor(0)}; ${w.peopleList()} there gained new rulers`,
+  ],
+  revolt: [
+    (w) =>
+      say`${w.peopleList()} of ${w.provinces()} rose against ${w.realm(0)}, starting from ${w.place()}`,
+    (w) =>
+      say`Revolt broke out in ${w.place()} against ${w.realm(0)}, and ${w.peopleList()} of ${w.provinces()} refused its rule`,
+  ],
+  // Subjects: the new ruler, the late ruler, then the regent if there is one.
+  succession: [
+    (w) => {
+      if (noHeir(w.e)) {
+        return say`In ${w.place()}, ${w.ruler(1)} died with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}${w.regentClause()}`;
+      }
+      if (electedByLaw(w.e)) {
+        return say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} was elected to rule ${w.realm(0)}${w.regentClause()}`;
+      }
+      return say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} succeeded to ${w.realm(0)}${w.regentClause()}`;
+    },
+    (w) => {
+      if (noHeir(w.e)) {
+        return say`When ${w.ruler(1)} died in ${w.place()} with no heir by law, ${w.realm(0)} passed to ${w.heir()}${w.regentClause()}`;
+      }
+      if (electedByLaw(w.e)) {
+        return say`On the death of ${w.ruler(1)} in ${w.place()}, the notables of ${w.realm(0)} elected ${w.heir()}${w.regentClause()}`;
+      }
+      return say`On the death of ${w.ruler(1)} in ${w.place()}, ${w.heir()} came to rule ${w.realm(0)}${w.regentClause()}`;
+    },
+  ],
+  // Subjects: the usurper, the deposed ruler, then the regent if there was one other than the usurper.
+  usurpation: [
+    (w) =>
+      say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
+    (w) =>
+      say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
+  ],
+  // Subjects: the founder, then the dynasty.
+  "dynasty-founded": [
+    (w) =>
+      say`In ${w.place()}, ${w.subject(0)} founded ${w.subjectHouse(1)} as ruler of ${w.realm(0)}`,
+    (w) =>
+      say`${w.subjectHouse(1)} began with ${w.subject(0)}, ruler of ${w.realm(0)}, in ${w.place()}`,
+  ],
+  // Subjects: the founder, the branch, then the senior dynasty.
+  "cadet-branch-founded": [
+    (w) =>
+      say`In ${w.place()}, ${w.subject(0)} founded ${w.subjectHouse(1)}, a cadet branch of ${w.subjectHouse(2)}, to rule ${w.realm(0)}`,
+    (w) =>
+      say`${w.subjectHouse(1)} branched from ${w.subjectHouse(2)} when ${w.subject(0)} took ${w.realm(0)} in ${w.place()}`,
+  ],
+  // Subjects: the dynasty, then its last member.
+  "dynasty-extinct": [
+    (w) => say`With the death of ${w.subject(1)} in ${w.place()}, ${w.subjectHouse(0)} died out`,
+    (w) => say`${w.subjectHouse(0)} ended with the death of ${w.subject(1)} in ${w.place()}`,
+  ],
+  "law-changed": [
+    (w) => say`In ${w.place()}, ${w.realm(0)} changed its law of succession to ${w.lawWords()}`,
+    (w) =>
+      say`In ${w.place()} the rulers of ${w.realm(0)} were from then on chosen by ${w.lawWords()}`,
+  ],
+  // Subjects: the route; settlements: its two markets; realms: their owners.
+  "route-opened": [
+    (w) =>
+      say`A ${w.routeWord()} opened from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}, carrying ${w.routeGoods()}${w.realmsTail()}`,
+    (w) =>
+      say`Merchants of ${w.settlement(0)} in ${w.place()} and of ${w.settlement(1)} opened a ${w.routeWord()} for ${w.routeGoods()}${w.realmsTail()}`,
+  ],
+  "route-closed": [
+    (w) =>
+      say`The ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} closed${w.realmsTail()}`,
+    (w) =>
+      say`Trade in ${w.routeGoods()} ceased from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", across the border of ")}`,
+  ],
+  // Subjects: the husband, then the wife; realms: the husband's house's, then the wife's.
+  "royal-marriage": [
+    (w) =>
+      say`In ${w.place()}, ${w.subject(0)} of ${w.realm(0)} married ${w.subject(1)} of ${w.realm(1)}`,
+    (w) =>
+      say`${w.subject(1)} of ${w.realm(1)} was wed to ${w.subject(0)} of ${w.realm(0)} in ${w.place()}`,
+  ],
+  // Subjects: the bride, then the husband; realms: the receiver, then the giver.
+  // Subjects: the bride and the groom of a dowry, or the treaty of a sale.
+  "province-transferred": [
+    (w) =>
+      sold(w)
+        ? say`${w.realm(1)} sold ${w.place()} to ${w.realm(0)}`
+        : say`${w.realm(1)} gave ${w.place()} to ${w.realm(0)} as the dowry of ${w.subject(0)}`,
+    (w) =>
+      sold(w)
+        ? say`${w.place()} was sold by ${w.realm(1)} to ${w.realm(0)}`
+        : say`${w.place()} passed from ${w.realm(1)} to ${w.realm(0)} with ${w.subject(0)}, the bride of ${w.subject(1)}`,
+  ],
+  // Realms: the two allies.
+  "alliance-formed": [
+    (w) => say`${w.realm(0)} and ${w.realm(1)} made an alliance at ${w.place()}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} swore an alliance with ${w.realm(1)}`,
+  ],
+  "alliance-ended": [
+    (w) => say`${w.realm(0)} and ${w.realm(1)} ended their alliance at ${w.place()}`,
+    (w) => say`At ${w.place()}, the alliance of ${w.realm(0)} and ${w.realm(1)} was dissolved`,
+  ],
+  // Realms: the vassal, then the overlord.
+  "vassal-sworn": [
+    (w) => say`${w.realm(0)} swore fealty to ${w.realm(1)} at ${w.place()}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} became a vassal of ${w.realm(1)}`,
+  ],
+  "vassal-freed": [
+    (w) => say`${w.realm(0)} was freed of its fealty to ${w.realm(1)} at ${w.place()}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} was no longer a vassal of ${w.realm(1)}`,
+  ],
+  // Realms: the payer, then the receiver of a tribute.
+  "treaty-signed": [
+    (w) => say`${w.realm(0)} agreed at ${w.place()} to pay tribute to ${w.realm(1)}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} bound itself to pay tribute to ${w.realm(1)}`,
+  ],
+  "treaty-ended": [
+    (w) => say`${w.realm(0)} paid its last tribute to ${w.realm(1)} at ${w.place()}`,
+    (w) => say`At ${w.place()}, the tribute of ${w.realm(0)} to ${w.realm(1)} came to an end`,
+  ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-began": [
+    (w) => say`${w.epidemic(w.e.subjects[0]?.id)} broke out at ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`At ${w.settlement(0)} in ${w.place()}, the first fell sick with ${w.epidemic(w.e.subjects[0]?.id)}`,
+  ],
+  // Subjects: the epidemic; realms: the realm it reached, at the event's province.
+  "epidemic-reached": [
+    (w) => say`${w.epidemic(w.e.subjects[0]?.id)} reached ${w.realm(0)} at ${w.place()}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} was struck by ${w.epidemic(w.e.subjects[0]?.id)}`,
+  ],
+  // Subjects: the epidemic; settlements: the market where it broke out.
+  "epidemic-ended": [
+    (w) =>
+      say`${w.epidemic(w.e.subjects[0]?.id)}, which broke out at ${w.settlement(0)}, died out, having killed ${tollOf(w)}`,
+    (w) =>
+      say`The last of the sick recovered from ${w.epidemic(w.e.subjects[0]?.id)}, which had killed ${tollOf(w)} since it broke out at ${w.settlement(0)}`,
+  ],
+  // Subjects: the religion, then its prophet; peoples: the prophet's; settlements: the city where it began.
+  "religion-founded": [
+    (w) =>
+      say`${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} began to preach ${w.faith(w.e.subjects[0]?.id)} at ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`At ${w.settlement(0)} in ${w.place()}, the prophet ${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} founded ${w.faith(w.e.subjects[0]?.id)}`,
+  ],
+  // Subjects: the new religion, then the one it broke from; realms: the realm that took it up.
+  "religion-schism": [
+    (w) =>
+      say`At ${w.place()}, ${w.faith(w.e.subjects[0]?.id)} broke away from ${w.faith(w.e.subjects[1]?.id)} and spread through ${w.realm(0)}`,
+    (w) =>
+      say`${w.realm(0)} split from ${w.faith(w.e.subjects[1]?.id)} at ${w.place()} to follow ${w.faith(w.e.subjects[0]?.id)}`,
+  ],
+  // Subjects: the religion taken up.
+  "realm-converted": [
+    (w) => say`${w.realm(0)} took up ${w.faith(w.e.subjects[0]?.id)} at ${w.place()}`,
+    (w) => say`At ${w.place()}, ${w.realm(0)} converted to ${w.faith(w.e.subjects[0]?.id)}`,
+  ],
+  // Realms: the realm; the effect: the innovation.
+  "innovation-appeared": [
+    (w) =>
+      say`${innovationWords(w).phrase} was first ${innovationWords(w).done} in ${w.place()}, in ${w.realm(0)}`,
+    (w) =>
+      say`In ${w.place()}, ${w.realm(0)} was the first to ${innovationWords(w).act} ${innovationWords(w).phrase}`,
+  ],
+  // Realms: the realm that adopts it (the cause names the realm it came from).
+  "innovation-adopted": [
+    (w) => say`In ${w.place()}, ${w.realm(0)} took up ${innovationWords(w).phrase}`,
+    (w) => say`${w.realm(0)} learned ${innovationWords(w).phrase}, in ${w.place()}`,
+  ],
+  // Landmarks. Subjects: the landmark, then for a tomb the ruler it honours or for a palace the
+  // ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the owner (rebuilt).
+  "landmark-begun": [
+    (w) => say`${w.realm(0)} began ${landmarkName(w)}${landmarkSite(w)}${inMemory(w)}`,
+    (w) =>
+      say`In ${w.place()}, ${w.realm(0)} set to work on ${landmarkName(w)}${atTown(w)}${inMemory(w)}`,
+  ],
+  "landmark-built": [
+    (w) =>
+      w.e.realms.length > 0
+        ? say`${w.realm(0)} finished ${landmarkName(w)}${landmarkSite(w)}`
+        : say`${landmarkName(w)}${landmarkWas(w, "finished")}${landmarkSite(w)}`,
+    (w) =>
+      w.e.realms.length > 0
+        ? say`In ${w.place()}, the builders of ${w.realm(0)} finished ${landmarkName(w)}${atTown(w)}`
+        : say`In ${w.place()}, the builders finished ${landmarkName(w)}${atTown(w)}`,
+  ],
+  "landmark-damaged": [
+    (w) =>
+      w.e.realms.length > 0
+        ? say`${landmarkName(w)}${landmarkAside(w)}${landmarkWas(w, "damaged")} when ${w.realm(0)} took the province`
+        : say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`,
+    (w) =>
+      w.e.realms.length > 0
+        ? say`In ${w.place()}, ${w.realm(0)} damaged ${landmarkName(w)}${atTown(w)} in the fighting`
+        : say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`,
+  ],
+  "landmark-rebuilt": [
+    (w) => say`${w.realm(0)} rebuilt ${landmarkName(w)}${landmarkSite(w)}`,
+    (w) =>
+      say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "rebuilt")} by ${w.realm(0)}`,
+  ],
+  "landmark-ruined": [
+    (w) => say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " lay", " lay")} in ruins`,
+    (w) => say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "left to ruin")}`,
+  ],
+  // Peoples: the people whose trait moved; the effect: the trait and its new value.
+  "culture-shifted": [
+    (w) => say`From ${w.place()} to their farthest lands, ${w.people(0)}${shiftWords(w)}`,
+    (w) => say`Around ${w.place()}, ${w.people(0)}${shiftWords(w)}`,
+  ],
+  // Peoples: the province's people, then its rulers'; realms: the realm that held it.
+  "province-assimilated": [
+    (w) =>
+      say`In ${w.place()}, ${w.people(0)} took up the ways of ${w.people(1)} under ${w.realm(0)}${lastOfWords(w)}`,
+    (w) =>
+      say`${w.people(0)} of ${w.place()} became ${w.people(1)}, the people of ${w.realm(0)}${lastOfWords(w)}`,
+  ],
+  // Settlements: the settlement, under its new name; peoples: who named it.
+  "settlement-renamed": [
+    (w) =>
+      say`${formerName(w)} in ${w.place()} came to be called ${w.settlement(0)} by ${w.people(0)}`,
+    (w) =>
+      say`In ${w.place()}, ${w.people(0)} renamed ${formerName(w)} as ${w.settlement(0)}, the same name in their own tongue`,
+  ],
+  // Peoples: the people of the province.
+  "province-converted": [
+    (w) => say`${w.people(0)} of ${w.place()} turned to ${w.faith(w.e.subjects[0]?.id)}`,
+    (w) => say`In ${w.place()}, ${w.people(0)} took up ${w.faith(w.e.subjects[0]?.id)}`,
+  ],
+  // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
+  "realm-inherited": [
+    (w) =>
+      say`On the death of ${w.subject(1)} in ${w.place()}, ${w.subject(0)} inherited the crown, and ${w.realm(1)} was joined to ${w.realm(0)}${w.regentClause()}`,
+    (w) =>
+      say`In ${w.place()}, ${w.realm(1)} and ${w.realm(0)} came under one crown when ${w.subject(0)} succeeded ${w.subject(1)}${w.regentClause()}`,
+  ],
+  // Subjects: the younger son; realms: the new realm, then the one it was carved from.
+  "realm-partitioned": [
+    (w) =>
+      say`In ${w.place()}, ${w.subject(0)}, a younger son, took his share of ${w.realm(1)} as ${w.realm(0)}, ruled from ${w.settlement(0)}${w.ofPeople(0, ", a realm of ", false)}`,
+    (w) =>
+      say`${w.realm(1)} was divided among the sons of its ruler, and ${w.subject(0)} took ${w.realm(0)} from it, with its seat at ${w.settlement(0)} in ${w.place()}${w.ofPeople(0, ", a realm of ", false)}`,
+  ],
+  // Subjects: the ruler, the regent until now, then the new regent if there is one.
+  regency: [
+    (w) =>
+      nextRegent(w.e) < 0
+        ? say`In ${w.place()}, ${w.subject(0)} came of age and ruled ${w.realm(0)} without a regent`
+        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the young ${w.subject(0)} after ${w.subject(1)} died`,
+    (w) =>
+      nextRegent(w.e) < 0
+        ? say`The regency of ${w.subject(1)} over ${w.realm(0)} ended in ${w.place()} as ${w.subject(0)} came of age`
+        : say`On the death of the regent ${w.subject(1)} in ${w.place()}, ${w.subject(2)} took up the regency of ${w.realm(0)}`,
+  ],
+  "realm-fell": [
+    (w) =>
+      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} came to an end; its last capital was ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`${w.realmPeople(0)} lost ${w.realm(0)}, whose capital had been ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`${w.realm(0)} fell, and ${w.realmPeople(0)} no longer ruled from ${w.settlement(0)} in ${w.place()}`,
+  ],
+};
+
+/** Whether a succession found no heir and the realm took a new ruler. */
+const noHeir = (e: HistoryEvent): boolean =>
+  e.causes.some((c) => c.kind === "condition" && c.code === "no-heir");
+
+/** Whether a succession followed an elective law. */
+const electedByLaw = (e: HistoryEvent): boolean =>
+  e.causes.some(
+    (c) => c.kind === "condition" && c.code === "law" && SUCCESSION_LAWS[c.value] === "elective",
+  );
+
+/** The regent a `regency` event hands over to, -1 when the regency ends. */
+const nextRegent = (e: HistoryEvent): number => {
+  for (const effect of e.effects) if (effect.kind === "regent") return effect.character;
+  return -1;
+};
+
+/** Whether a `province-transferred` event is a sale (its subject is the treaty), not a dowry. */
+const sold = (w: Writer): boolean => w.e.subjects[0]?.kind === "treaty";
+
+/** How each innovation is done: "built" and "build" a watermill, "used" and "use" the compass. */
+const INNOVATION_VERBS: Record<string, readonly [string, string]> = {
+  watermill: ["built", "build"],
+  windmill: ["built", "build"],
+  "stone-castle": ["built", "build"],
+  bastion: ["built", "build"],
+  cog: ["built", "build"],
+  carrack: ["built", "build"],
+  "three-field": ["practised", "practise"],
+  "mounted-warfare": ["practised", "practise"],
+};
+
+/** The innovation of the event's `innovation` effect: its phrase, and its verb done and to do. */
+function innovationWords(w: Writer): { phrase: string; done: string; act: string } {
+  const f = w.e.effects.find((x) => x.kind === "innovation");
+  const def = f !== undefined && f.kind === "innovation" ? INNOVATIONS[f.innovation] : undefined;
+  if (def === undefined) return { phrase: "a new craft", done: "used", act: "use" };
+  const [done, act] = INNOVATION_VERBS[def.id] ?? ["used", "use"];
+  return { phrase: def.phrase, done, act };
+}
+
+/** The landmark that is the event's first subject, by name. */
+function landmarkName(w: Writer): string {
+  return w.landmark(w.e.subjects[0]?.kind === "landmark" ? w.e.subjects[0].id : undefined);
+}
+
+/** The landmark that is the event's first subject. */
+function landmarkOf(w: Writer) {
+  const s = w.e.subjects[0];
+  return s?.kind === "landmark" ? w.world.society.history.landmarks[s.id] : undefined;
+}
+
+/** " at <town>, in <province>" for a landmark in a settlement, " in <province>" for one in open country. */
+function landmarkSite(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [" at ", w.settlement(0), ", in ", w.place()]
+    : [" in ", w.place()];
+}
+
+/**
+ * The site between a landmark's name and its verb: ", at <town> in <province>," for one in a
+ * settlement, " in <province>" for one in open country.
+ */
+function landmarkAside(w: Writer): Piece[] {
+  return w.e.settlements.length > 0
+    ? [", at ", w.settlement(0), " in ", w.place(), ","]
+    : [" in ", w.place()];
+}
+
+/** ", at <town>" for a landmark in a settlement, else nothing (the province is named already). */
+function atTown(w: Writer): Piece[] {
+  return w.e.settlements.length > 0 ? [" at ", w.settlement(0)] : [];
+}
+
+/** The verb for the landmark: `plural` for Standing Stones and Walls, `one` for the rest. */
+function landmarkVerb(w: Writer, one: string, plural: string): string {
+  const kind = landmarkOf(w)?.kind;
+  return kind === "standing-stones" || kind === "walls" ? plural : one;
+}
+
+/** " was <done>" or " were <done>", as the landmark's name agrees. */
+function landmarkWas(w: Writer, done: string): string {
+  return `${landmarkVerb(w, " was", " were")} ${done}`;
+}
+
+/** ", in memory of <ruler>" for a tomb, else nothing. */
+function inMemory(w: Writer): string {
+  const l = w.world.society.history.landmarks[w.e.subjects[0]?.id ?? -1];
+  const ruler = w.e.subjects[1];
+  return l?.kind === "tomb" && ruler?.kind === "character"
+    ? `, in memory of ${w.person(ruler.id)}`
+    : "";
+}
+
+/** What a people became when a trait moved into its band: little, some or much of it. */
+const SHIFT: Record<CultureTrait, readonly [string, string, string]> = {
+  // The middle band reads the same whichever way the trait moved into it.
+  seafaring: [
+    " kept away from the sea",
+    " put to sea only now and then",
+    " became a seafaring people",
+  ],
+  martial: [" turned away from war", " fought only when they had to", " became a warlike people"],
+  mercantile: [
+    " gave up most of their trade",
+    " traded only now and then",
+    " became a people of traders",
+  ],
+};
+
+function shiftWords(w: Writer): string {
+  const f = w.e.effects.find((x) => x.kind === "culture");
+  return f === undefined || f.kind !== "culture"
+    ? " changed their ways"
+    : SHIFT[f.trait][bandAt(f.value) as 0 | 1 | 2];
+}
+
+/** ", and no province of theirs was left" when the event ended the first people. */
+function lastOfWords(w: Writer): string {
+  const ended = w.e.effects.some((x) => x.kind === "people-alive" && !x.alive);
+  return ended ? ", and no province of theirs was left" : "";
+}
+
+/** The name a renamed settlement went by before the event, as plain text. */
+function formerName(w: Writer): string {
+  const s = w.world.society.history.settlements[w.e.settlements[0] ?? -1];
+  const f = w.e.effects.find((x) => x.kind === "settlement-name");
+  if (s === undefined || f === undefined || f.kind !== "settlement-name") return "the town";
+  const i = s.names.findIndex((n) => n.nameId === f.name);
+  const before = i > 0 ? s.names[i - 1]!.nameId : s.nameId;
+  return w.world.society.names[before]?.text ?? "the town";
+}
+
+/** Shares of the known world's people an epidemic killed, in words, the largest first. */
+const SHARES: readonly (readonly [number, string])[] = [
+  [3 / 4, "three quarters"],
+  [2 / 3, "two thirds"],
+  [1 / 2, "half"],
+  [2 / 5, "two fifths"],
+  [1 / 3, "a third"],
+  [1 / 4, "a quarter"],
+  [1 / 5, "a fifth"],
+  [1 / 6, "a sixth"],
+  [1 / 8, "an eighth"],
+  [1 / 10, "a tenth"],
+  [1 / 20, "one in twenty"],
+];
+
+/** Below this share of the known world, a toll is told as a count of people. */
+const SHARE_FLOOR = 0.045;
+
+/**
+ * What an epidemic killed: the nearest share of the known world's people when it took at least
+ * `SHARE_FLOOR` of them ("about a third of the people of the known world"), else a rounded count
+ * and the realms it reached ("about 3,000 people in 2 realms").
+ */
+function tollOf(w: Writer): string {
+  const e = w.world.society.history.epidemics[w.e.subjects[0]?.id ?? -1];
+  if (e === undefined) return "many people";
+  const share = e.population > 0 ? e.deaths / e.population : 0;
+  if (share >= SHARE_FLOOR) {
+    let best = SHARES[0]!;
+    let off = Infinity;
+    for (const s of SHARES) {
+      const ratio = share > s[0] ? share / s[0] : s[0] / share;
+      if (ratio < off) [best, off] = [s, ratio];
+    }
+    return `about ${best[1]} of the people of the known world`;
+  }
+  const where = e.realms.length > 0 ? ` in ${plural(e.realms.length, "realm", "realms")}` : "";
+  return `about ${roughly(e.deaths)} people${where}`;
+}
+
+/** The outcome of the war of a peace event, as the war's record gives it. */
+function outcomeOf(w: Writer): string {
+  const war = w.world.society.history.wars[w.e.wars[0] ?? -1];
+  return (war === undefined ? undefined : OUTCOME[war.outcome]) ?? "an agreed peace";
+}

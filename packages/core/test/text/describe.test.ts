@@ -1493,11 +1493,10 @@ describe("describeEvent", () => {
     for (const w of worlds) {
       for (const e of w.society.history.events) expect(describePlain(w, e)).not.toMatch(BANNED);
     }
-    const source = readFileSync(
-      fileURLToPath(new URL("../../src/text/describe.ts", import.meta.url)),
-      "utf8",
-    );
-    expect(source).not.toMatch(BANNED);
+    for (const file of ["describe", "wordings", "writer"]) {
+      const url = new URL(`../../src/text/${file}.ts`, import.meta.url);
+      expect(readFileSync(fileURLToPath(url), "utf8"), file).not.toMatch(BANNED);
+    }
   });
 
   it("states only what the record holds: the new form of a government, the outcome of a war", () => {
