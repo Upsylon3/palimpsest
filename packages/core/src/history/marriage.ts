@@ -1,7 +1,17 @@
 import { marryNewcomer } from "./characters";
 import { heirUnder, kinOf } from "./dynasties";
-import { addRole, alive, circleOf, familyOf, marry, seatOf, spouseOf, widowed } from "./family";
-import type { Family } from "./family";
+import {
+  addRole,
+  alive,
+  circleOf,
+  closeKin,
+  familyOf,
+  marry,
+  seatOf,
+  spouseOf,
+  widowed,
+  type Family,
+} from "./family";
 import { ownedProvinces } from "./realms";
 import { recordTreaty } from "./treaties";
 import type { Prng } from "../rng/prng";
@@ -226,9 +236,11 @@ function royalMarriage(
  * The marriage system, every year after the characters: in the circle's order, each unmarried
  * adult under 55 marries with chance 0.3 (0.2 after a spouse's death). The candidates are the
  * circle's unmarried adults of the other sex and of a dynasty other than theirs, at most 15
- * years apart in age; the best `matchScore` of up to 12 of them, drawn at random, is taken (the
- * first on a tie), else a spouse new to the history (`marryNewcomer`). A match between two
- * ruling houses is a royal marriage (`royalMarriage`). Draws from the "marriage" stream.
+ * years apart in age and not their `closeKin` (who can be of another house: a brother who
+ * founded a cadet branch, the children of a queen's second husband); the best `matchScore` of up
+ * to 12 of them, drawn at random, is taken (the first on a tie), else a spouse new to the history
+ * (`marryNewcomer`). A match between two ruling houses is a royal marriage (`royalMarriage`).
+ * Draws from the "marriage" stream.
  */
 export function createMarriageSystem(): HistorySystem {
   return {
@@ -258,7 +270,8 @@ export function createMarriageSystem(): HistorySystem {
             !wed.has(o) &&
             x.sex !== c.sex &&
             x.dynasty !== c.dynasty &&
-            Math.abs(ageAt(x, year) - age) <= MARKET.ageGap
+            Math.abs(ageAt(x, year) - age) <= MARKET.ageGap &&
+            !closeKin(x, c)
           );
         });
         wed.add(id);
@@ -303,9 +316,9 @@ export const PEACE_MARRIAGE_CHANCE = 0.2;
 /**
  * At the peace `event` that ended war `war` between realms `a` and `b` (both alive): with chance
  * 0.2 (from `rng`, the war's stream), an unmarried adult of each realm's ruling house under 55,
- * of opposite sexes and at most 15 years apart (the closest in age, then the lowest ids), marry
- * at once in a royal marriage caused by the peace, whose treaty has the war. Nothing when either
- * house has no such partner.
+ * of opposite sexes, at most 15 years apart and not close kin (the closest in age, then the
+ * lowest ids), marry at once in a royal marriage caused by the peace, whose treaty has the war.
+ * Nothing when either house has no such partner.
  */
 export function peaceMarriage(
   ctx: SimContext,
@@ -336,7 +349,7 @@ export function peaceMarriage(
   let gap = Infinity;
   for (const x of ours) {
     for (const z of theirs) {
-      if (chars[x]!.sex === chars[z]!.sex) continue;
+      if (chars[x]!.sex === chars[z]!.sex || closeKin(chars[x]!, chars[z]!)) continue;
       const d = Math.abs(chars[x]!.born - chars[z]!.born);
       if (d <= MARKET.ageGap && d < gap) {
         gap = d;

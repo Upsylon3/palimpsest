@@ -387,6 +387,15 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       },
     ],
     [
+      "marriage-kin",
+      (w) => {
+        const h = w.society.history;
+        const m = h.marriages[0]!;
+        const mother = h.characters.find((c) => c.sex === "female" && c.id !== m.wife)!;
+        for (const id of [m.husband, m.wife]) h.characters[id]!.mother = mother.id;
+      },
+    ],
+    [
       "union-cycle",
       (w) => {
         const h = w.society.history;

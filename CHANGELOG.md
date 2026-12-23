@@ -7,6 +7,12 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.
+
+### Fixed
+
+- Nobody marries a brother, a sister, a parent or a child any more. Only people of two different houses marry, and a prince who founded a house of his own counted as a stranger to his sisters: a standard world saw about a dozen such matches.
+
 ## [0.4.1] - 2026-12-23
 
 Saved worlds. The last five worlds you open stay in the browser as they are, through reloads and updates, and you can save others, name them and give them away as files.
