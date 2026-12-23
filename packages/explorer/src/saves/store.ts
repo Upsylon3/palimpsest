@@ -92,18 +92,14 @@ export async function changeWorld(id: string, change: Partial<KeptWorld>): Promi
 }
 
 /**
- * Keeps a world, and gives its entry: one that was kept before is still saved and has the name its
- * reader gave it. Without room for it, the unsaved worlds make way, the one opened longest ago first.
+ * Keeps a world, and gives its entry: one that was saved before still is, under the same name.
+ * Without room for it, the unsaved worlds make way, the one opened longest ago first.
  */
 export async function keepWorld(world: KeptWorld, packed: ArrayBuffer): Promise<KeptWorld> {
   const write = (): Promise<KeptWorld> =>
     transact("readwrite", async (stores) => {
       const before = await entryOf(stores, world.id);
-      const entry = {
-        ...world,
-        name: before?.name ?? world.name,
-        saved: before?.saved || world.saved,
-      };
+      const entry = before?.saved ? { ...world, name: before.name, saved: true } : world;
       stores.records.put(packed, world.id);
       stores.worlds.put(entry);
       await dropSurplus(stores);

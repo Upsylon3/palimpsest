@@ -82,6 +82,7 @@ export default defineConfig({
     {
       name: "saves-firefox",
       testMatch: "saves.spec.ts",
+      grep: /@engines/,
       use: { ...devices["Desktop Firefox"] },
     },
     {

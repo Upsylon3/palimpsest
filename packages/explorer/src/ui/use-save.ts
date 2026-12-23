@@ -17,6 +17,11 @@ const NO_ROOM =
 const REFUSED =
   "This browser does not let Palimpsest keep worlds. A private window or a setting that blocks site data can be the cause.";
 
+/** Asks the browser not to clear the saved worlds by itself when its disk runs short. */
+export function askToPersist(): void {
+  void navigator.storage?.persist?.().catch(() => false);
+}
+
 /**
  * Whether the world on screen is saved, and Save. `kept` gives the world's entry once the worker
  * has stored it: a save waits for that. When it is not in the store (no room, or another tab let
@@ -53,8 +58,7 @@ export function useSave(world: World, kept: Promise<KeptWorld | null>): Saving {
     store().then(
       () => {
         setState("saved");
-        // Asks the browser not to clear the saved worlds when its disk runs short.
-        void navigator.storage?.persist?.().catch(() => false);
+        askToPersist();
       },
       (error: unknown) => {
         console.warn("Palimpsest: this world could not be saved", error);

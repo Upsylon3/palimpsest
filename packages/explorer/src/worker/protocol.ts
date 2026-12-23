@@ -23,9 +23,11 @@ export interface PreviewRaster {
   elevation: Float32Array;
 }
 
-/** What a world is made from: its seed, or its record among the worlds kept in this browser. */
+/** What a world comes from: its seed, its record among the worlds kept in this browser, or a file. */
 export type WorldSource =
-  { from: "seed"; input: WorldSettingsInput } | { from: "kept"; id: string };
+  | { from: "seed"; input: WorldSettingsInput }
+  | { from: "kept"; id: string }
+  | { from: "file"; file: Blob };
 
 export type ToWorker = { runId: number; source: WorldSource };
 
@@ -38,8 +40,11 @@ export interface MadeWorld {
   stories: Stories;
 }
 
-/** Why a world cannot be opened: its record is unusable, or it is no longer kept (`gone`). */
-export type OpenProblem = SaveProblem | "gone";
+/**
+ * Why a world cannot be opened: its record is unusable, it is no longer kept (`gone`), or it reads
+ * well and this version still cannot show it (`unreadable`).
+ */
+export type OpenProblem = SaveProblem | "gone" | "unreadable";
 
 /**
  * From the worker: progress, then the world (`done`), then its entry once the worker has stored it

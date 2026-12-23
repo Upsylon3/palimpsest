@@ -4,51 +4,58 @@ import type { WorldError } from "../worker/client.js";
 import type { OpenProblem, WorldSource } from "../worker/protocol.js";
 import { useWorldRun, type OnWorld } from "./use-world-run.js";
 
+/** What is being opened: a kept world, or a file, of which only the name is known. */
+export type Opened = KeptWorld | { name: string; picture: null };
+
 interface Props {
   source: WorldSource;
-  world: KeptWorld;
+  what: Opened;
   onCancel: () => void;
   onWorld: OnWorld;
-  /** Makes a world from the seed of this one instead, after it could not be opened. */
-  onMakeAgain: () => void;
+  /** Makes a world from the seed of a kept one instead, after that could not be opened. */
+  onMakeAgain: (world: KeptWorld) => void;
 }
 
-const REASONS: Partial<Record<OpenProblem, string>> = {
+const REASONS: Record<OpenProblem, string> = {
   gone: "It is no longer kept in this browser.",
-  damaged: "What this browser kept of it is damaged.",
-  newer: "A newer version of Palimpsest kept it. Reload the page to get that version.",
+  foreign: "It is not a Palimpsest world.",
+  damaged: "Its data is damaged.",
+  newer:
+    "A newer version of Palimpsest made it. Reload the page to get that version, then open it again.",
+  unreadable: "This version of Palimpsest cannot show it.",
 };
 
-/** Why a world did not open, in one sentence. */
-const reasonOf = (failure: WorldError): string =>
-  (failure.problem && REASONS[failure.problem]) ?? `${failure.message}.`;
+/** Why a world did not open, in a sentence or two. */
+const reasonOf = ({ problem, message }: WorldError): string =>
+  problem ? REASONS[problem] : `${message.replace(/\.$/, "")}.`;
 
-/** A kept world being opened: its picture and its name, or why it cannot be. */
-export function OpeningScreen({ source, world, onCancel, onWorld, onMakeAgain }: Props) {
+/** A world being opened: its picture and its name, or why it cannot be. */
+export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: Props) {
   const failure = useWorldRun(source, onWorld);
+  const kept = "id" in what ? what : null;
   return (
     <main className="screen opening">
       <h1>Palimpsest</h1>
       <p className="lede" role="status">
-        {failure === null ? `Opening ${world.name}` : ""}
+        {failure === null ? `Opening ${what.name}` : ""}
       </p>
-      {world.picture !== null && <img className="world-picture" src={world.picture} alt="" />}
+      {what.picture !== null && <img className="opening-picture" src={what.picture} alt="" />}
       {failure !== null && (
         <>
           <p className="error" role="alert">
-            {world.name} could not be opened. {reasonOf(failure)}
+            {what.name} could not be opened. {reasonOf(failure)}
           </p>
-          {world.version !== GENERATOR_VERSION && (
+          {kept !== null && kept.version !== GENERATOR_VERSION && (
             <p>
               Its seed makes a different world in this version ({GENERATOR_VERSION}) than in version{" "}
-              {world.version}.
+              {kept.version}.
             </p>
           )}
         </>
       )}
       <div className="choices">
-        {failure !== null && (
-          <button type="button" onClick={onMakeAgain}>
+        {failure !== null && kept !== null && (
+          <button type="button" onClick={() => onMakeAgain(kept)}>
             Make a world from its seed
           </button>
         )}

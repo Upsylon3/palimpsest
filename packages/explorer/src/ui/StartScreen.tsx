@@ -1,13 +1,21 @@
 import { SettingsError, resolveSettings, type WorldSettingsInput } from "@palimpsest/core";
 import { useState, type FormEvent } from "react";
 import { newSeed } from "../worker/transfer.js";
+import type { KeptWorld } from "../saves/kept-world.js";
+import { WorldList } from "./WorldList.js";
 
 /** Tests add `?size=tiny` to the address to get a small, quick world. */
 function sizeOverride(): "tiny" | null {
   return new URLSearchParams(window.location.search).get("size") === "tiny" ? "tiny" : null;
 }
 
-export function StartScreen({ onStart }: { onStart: (input: WorldSettingsInput) => void }) {
+interface Props {
+  onStart: (input: WorldSettingsInput) => void;
+  onOpen: (world: KeptWorld) => void;
+  onFile: (file: File) => void;
+}
+
+export function StartScreen({ onStart, onOpen, onFile }: Props) {
   const [size, setSize] = useState<"standard" | "deep">("standard");
   const [seedText, setSeedText] = useState("");
   const [historyYears, setHistoryYears] = useState<number | null>(null);
@@ -86,6 +94,7 @@ export function StartScreen({ onStart }: { onStart: (input: WorldSettingsInput) 
           {error}
         </p>
       </form>
+      <WorldList onOpen={onOpen} onFile={onFile} />
     </main>
   );
 }

@@ -85,7 +85,7 @@ The last five you opened are kept in this browser, and every one you save.
 
 - The one opened last comes first. A saved world says "saved" at the end of its line and has no Save button.
 - A world is named after its largest land. **Rename** changes that, and saves the world: a name means it matters.
-- **Delete** asks once more ("Delete for good"), on the same button.
+- **Delete** asks once more: "Delete for good" or Cancel.
 - **Download** gives `Uztuli.palimpsest`. **Open a file** opens one, from any version up to this one.
 - With no world kept yet, only Open a file is there.
 
