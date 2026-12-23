@@ -303,15 +303,15 @@ export function MapScreen({
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
   }, [world, index, subjectKey]);
-  // The open page's subject is followed through the years, or else the one of the tour's story.
-  const followed = subject ?? tourAt?.story.subject ?? null;
-  const highlightKey = `${refKey(highlighted)}|${refKey(followed)}|${year}`;
+  // The open page's subject is followed through the years, or else the tour's story stands out.
+  const lit = subject ?? tourAt?.story.subject ?? null;
+  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
       const items: DrawnHighlight[] = [];
-      if (followed !== null && refKey(followed) !== refKey(highlighted)) {
-        const highlight = highlightOf(world, overlay, yearStates, followed, year);
-        items.push({ highlight, strength: "follow" });
+      if (lit !== null && refKey(lit) !== refKey(highlighted)) {
+        const highlight = highlightOf(world, overlay, yearStates, lit, year);
+        items.push({ highlight, strength: subject === null ? "story" : "follow" });
       }
       if (highlighted !== null) {
         const highlight = highlightOf(world, overlay, yearStates, highlighted, year);

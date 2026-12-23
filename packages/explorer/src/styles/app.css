@@ -1528,13 +1528,9 @@ button.timeline-year:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* It takes the focus only so that the keys and screen readers start from the card. */
 .tour-title:focus {
   outline: none;
-}
-
-.tour-title:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
 }
 
 .tour-body {
@@ -1581,6 +1577,13 @@ button.timeline-year:focus-visible {
 
 .tour-buttons .tour-skip {
   margin-left: auto;
+}
+
+/* On a narrow window the card spans the map, and leaves more than half of its height. */
+@media (max-width: 599.98px) {
+  .tour-card {
+    max-height: 42%;
+  }
 }
 
 /* The legend moves up beside the zoom buttons, out of the card's way. */

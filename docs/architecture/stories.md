@@ -2,7 +2,7 @@
 
 What is unusual in a finished history, how unusual it is, and the words that tell it. All of it lives in `packages/core/src/stories`. It reads the history and changes nothing, so it needs no `GENERATOR_VERSION` bump. The design is in [design/2026-12-22-palimpsest-m4b-stories.md](../design/2026-12-22-palimpsest-m4b-stories.md).
 
-`findStories(world)` gives a `Stories`: the `tour` (4 to 6 stories, from the earliest to the latest) and the `findings` (everything rare enough for the page of its subject, the rarest first). `storyTitle`, `tellStory`, `tellFinding` and `rarityLine` put them into words. `npm run gen -- --seed <seed> --stories` prints them.
+`findStories(world)` gives a `Stories`: the `tour` (4 to 6 stories, from the earliest to the latest) and the `findings` (everything rare enough for the page of its subject, the rarest first). `storyTitle`, `tellStory`, `tellFinding` and `rarityLine` put them into words. `npm run gen -- --seed <seed> --stories` prints them, and the app opens a new world with the tour (see [pages-and-search.md](pages-and-search.md)).
 
 ## From the event log to a story
 

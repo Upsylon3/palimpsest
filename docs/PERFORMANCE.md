@@ -291,3 +291,9 @@ The cost is one pass over the folded names, one `lifeOf` and one `displayName` p
 | WebKit   | 0.7 s      | 2.0 s          | 1.3 s          | 4.6 s              |
 
 The first test of a run also pays for the page load and the worker's start. Nothing came near the project's 60 s timeout, so no test sets its own. The exception is the WebKit run of `tiles.spec.ts`, which generates two tiny worlds and draws eight tiles. On the Linux CI runner it took 41 s before the deeper history of 0.3.0 and more than 60 s after it (2.4 s on the desktop), so it is marked slow in WebKit, which triples its timeout.
+
+## The stories and the tour (0.4.0)
+
+`findStories` runs in the worker after the history. It takes 23 to 85 ms on ten standard worlds (34 ms in the middle) and 14 to 90 ms on five deep ones, each world's first run, so it is not a part of the wait anyone would notice.
+
+The production build in Chromium (headless, 1280 x 800, the machine above) shows a new standard world 3.6 s after the click on "New world", and its tour opens 1.4 s later. A stop takes 4.4 s: 1.2 s of flight, 3 s of years, and the drawing in between. On that machine 18 to 27 of the 30 steps of a story's years are shown.

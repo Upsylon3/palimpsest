@@ -1,5 +1,6 @@
 import type { Stories, Story } from "@palimpsest/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lessMotion } from "../../map/motion.js";
 import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { openPage } from "../pages/page-history.js";
 import { refKey } from "../refs.js";
@@ -76,8 +77,7 @@ export function useTour(
         set.current.page = refKey(null);
         map.setView(viewOfStory(story));
         // Where less motion is asked for, the years play only when the reader asks.
-        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        setYear(still && event.type !== "again" ? story.to : story.from);
+        setYear(lessMotion() && event.type !== "again" ? story.to : story.from);
         map.show(boundsOfStory(overlay, story));
       }
     };

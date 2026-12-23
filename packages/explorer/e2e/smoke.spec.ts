@@ -78,7 +78,7 @@ test("history length defaults to 1,500 years and can be set up to 3,000", async 
 });
 
 test("generates a world and shows the atlas", async ({ page }) => {
-  await page.goto("?size=tiny");
+  await page.goto("?size=tiny&tour=off");
   await page.getByLabel("Seed").fill("e2e-atlas");
   await page.getByRole("button", { name: "New world" }).click();
 
@@ -285,7 +285,7 @@ test("cancel returns to the start screen and a second run then completes", async
   await expect(map(page)).toHaveCount(0);
 
   // The second run is a tiny one (the address changes without a reload).
-  await page.evaluate(() => history.replaceState(null, "", "?size=tiny"));
+  await page.evaluate(() => history.replaceState(null, "", "?size=tiny&tour=off"));
   await page.getByLabel("Seed").fill("e2e-second");
   await page.getByRole("button", { name: "New world" }).click();
   await expect(map(page)).toBeVisible();

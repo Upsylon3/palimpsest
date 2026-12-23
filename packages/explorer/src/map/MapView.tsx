@@ -15,6 +15,7 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
+import { lessMotion } from "./motion.js";
 import { drawLabels, LABEL_FONT_FAMILY, type InRealm } from "./labels/draw-labels.js";
 import type { PlacedLabel } from "./labels/place.js";
 import {
@@ -664,7 +665,7 @@ export function MapView({
       const [a, b] = [worldToScreen(from, vp, goal.centerX, goal.centerY), goal.scale / from.scale];
       const there =
         Math.hypot(a.sx - vp.widthCss / 2, a.sy - vp.heightCss / 2) < 1 && Math.abs(b - 1) < 0.01;
-      if (there || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (there || lessMotion()) {
         land();
         return;
       }

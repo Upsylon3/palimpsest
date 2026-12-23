@@ -1,5 +1,6 @@
 import { houseName, rarityLine, storyTitle, tellStory, type World } from "@palimpsest/core";
 import { Fragment, memo, useEffect, useMemo, useRef } from "react";
+import { lessMotion } from "../../map/motion.js";
 import { LineChart } from "../charts/LineChart.js";
 import { seriesOf } from "../charts/series.js";
 import { ArmsFigure } from "../heraldry/ArmsFigure.js";
@@ -94,7 +95,7 @@ export const TourCard = memo(function TourCard({ world, at, year, tour }: Props)
           {stop === stops - 1 ? "Finish" : "Next"}
         </button>
         <button type="button" onClick={tour.again}>
-          Play again
+          {lessMotion() ? "Play the years" : "Play again"}
         </button>
         <button type="button" className="tour-skip" onClick={tour.skip}>
           Skip

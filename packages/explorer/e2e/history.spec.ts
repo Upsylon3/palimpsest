@@ -9,6 +9,9 @@ import {
   labelInk,
   map,
   nextFrames,
+  placeAtRest,
+  placeOnScreen,
+  type Ref,
 } from "./helpers.js";
 
 const slider = (page: Page) => page.getByRole("slider", { name: "Year" });
@@ -284,7 +287,6 @@ test("the corner of the info panel is clear of names from the start: the first h
   expect(shown.height).toBeLessThanOrEqual(panel.height + 0.5);
 });
 
-type Ref = { kind: EntityKind; id: number };
 const open = (page: Page, kind: EntityKind, id: number): Promise<void> =>
   page.evaluate((ref) => window.__palimpsest!.openPage(ref), { kind, id });
 const openWorldPage = (page: Page): Promise<void> => open(page, "world", 0);
@@ -582,30 +584,6 @@ test("the first three letters of a realm and Enter open that realm's page; closi
 });
 
 /** Where an entity's place is on the map now, CSS px from its top-left corner. */
-const placeOnScreen = (page: Page, ref: Ref) =>
-  page.evaluate((r) => window.__palimpsest!.placeOnScreen(r), ref);
-
-/**
- * Where an entity's place is once the map has stopped moving. Opening or closing a page pans the
- * map for a third of a second, and a key pressed before the pan ends stops it half way.
- */
-async function placeAtRest(page: Page, ref: Ref): Promise<{ x: number; y: number }> {
-  await nextFrames(page); // the pan has begun
-  let at = (await placeOnScreen(page, ref))!;
-  await expect
-    .poll(
-      async () => {
-        const before = at;
-        await nextFrames(page);
-        at = (await placeOnScreen(page, ref))!;
-        return Math.hypot(at.x - before.x, at.y - before.y);
-      },
-      { intervals: [100] },
-    )
-    .toBe(0);
-  return at;
-}
-
 test("closing a page recentres the map on what was in the middle of the part left in view", async ({
   page,
 }) => {
@@ -926,7 +904,7 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
 
 test("a 3,000-year tiny world opens and its timeline reaches the end", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("?size=tiny");
+  await page.goto("?size=tiny&tour=off");
   await page.getByLabel("Seed").fill("e2e-long");
   const length = page.getByRole("slider", { name: "History length in years" });
   await length.focus();

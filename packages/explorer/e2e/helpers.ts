@@ -1,3 +1,4 @@
+import type { EntityKind } from "@palimpsest/core";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { TestHook } from "../src/test-hook.js";
 
@@ -26,6 +27,33 @@ export const nextFrames = (page: Page): Promise<void> =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
 
+export type Ref = { kind: EntityKind; id: number };
+
+export const placeOnScreen = (page: Page, ref: Ref) =>
+  page.evaluate((r) => window.__palimpsest!.placeOnScreen(r), ref);
+
+/**
+ * Where an entity's place is once the map has stopped moving. Opening or closing a page pans the
+ * map for a third of a second, and a key pressed before the pan ends stops it half way; the tour
+ * flies for 1.2 s.
+ */
+export async function placeAtRest(page: Page, ref: Ref): Promise<{ x: number; y: number }> {
+  await nextFrames(page); // the pan has begun
+  let at = (await placeOnScreen(page, ref))!;
+  await expect
+    .poll(
+      async () => {
+        const before = at;
+        await nextFrames(page);
+        at = (await placeOnScreen(page, ref))!;
+        return Math.hypot(at.x - before.x, at.y - before.y);
+      },
+      { intervals: [100] },
+    )
+    .toBe(0);
+  return at;
+}
+
 /** The hover panel's text with the pointer at a fraction of the map, or null off the cells. */
 export async function hoverText(page: Page, fx: number, fy: number): Promise<string | null> {
   const box = (await map(page).boundingBox())!;
@@ -46,10 +74,13 @@ export const labelInk = (page: Page): Promise<number> =>
 
 /**
  * Makes the world of `seed` from the start screen, opened with `query`, and waits for its map and
- * for the test hook. Without a query the world is a standard one.
+ * for the test hook. Without a query the world is a standard one. Its tour would move the map
+ * under the tests, so it stays closed unless the query says otherwise.
  */
 export async function generate(page: Page, seed: string, query = ""): Promise<void> {
-  await page.goto(query);
+  const params = new URLSearchParams(query);
+  if (!params.has("tour")) params.set("tour", "off");
+  await page.goto(`?${params}`);
   await page.getByLabel("Seed").fill(seed);
   await page.getByRole("button", { name: "New world" }).click();
   // A standard world takes a few seconds, and many more on a loaded machine.
