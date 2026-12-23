@@ -72,7 +72,9 @@ test(
     const realms = await hook(page, "realmNames");
     await page.addInitScript(() => {
       const look = (): void => {
-        if (document.querySelector(".stages")) document.documentElement.dataset.made = "yes";
+        const { dataset } = document.documentElement;
+        if (document.querySelector(".stages")) dataset.made = "yes";
+        if (document.querySelector("button.save")?.textContent === "Save") dataset.unsaved = "yes";
       };
       new MutationObserver(look).observe(document, { childList: true, subtree: true });
     });
@@ -80,7 +82,9 @@ test(
     await expect(map(page)).toBeVisible();
     await expect(button(page, "Saved")).toBeVisible();
     expect(await hook(page, "realmNames")).toEqual(realms);
+    // Not even for a moment did it look like a new world, or like one not saved.
     expect(await page.locator("html").getAttribute("data-made")).toBeNull();
+    expect(await page.locator("html").getAttribute("data-unsaved")).toBeNull();
   },
 );
 

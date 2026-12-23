@@ -26,10 +26,10 @@ export function askToPersist(): void {
 /**
  * Whether the world on screen is saved, and Save. `kept` gives the world's entry once the worker
  * has stored it: a save waits for that. When it is not in the store (no room, or another tab let
- * go of it since) it is stored again from memory.
+ * go of it since) it is stored again from memory. `wasSaved` is what the button says until then.
  */
-export function useSave(world: World, kept: Promise<KeptWorld | null>): Saving {
-  const [state, setState] = useState<Saving["state"]>("unsaved");
+export function useSave(world: World, kept: Promise<KeptWorld | null>, wasSaved: boolean): Saving {
+  const [state, setState] = useState<Saving["state"]>(wasSaved ? "saved" : "unsaved");
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {

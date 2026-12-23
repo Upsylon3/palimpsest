@@ -20,7 +20,8 @@ type Screen =
   | { name: "opening"; source: WorldSource; what: Opened; shared?: SharedView }
   | (MadeWorld & {
       name: "ready";
-      source: WorldSource;
+      /** The entry of the kept world it was opened from; null for a new world and one from a file. */
+      from: KeptWorld | null;
       kept: Promise<KeptWorld | null>;
       shared?: SharedView;
       /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
@@ -105,7 +106,7 @@ export function App() {
   }, [screen]);
 
   const toMap =
-    (source: WorldSource, shared?: SharedView): OnWorld =>
+    (from: KeptWorld | null, shared?: SharedView): OnWorld =>
     (made, kept) => {
       // The tile worker is started here, once per world (an event, not a render): the scene's
       // buffers move to it, so it must never be handed over twice.
@@ -113,7 +114,7 @@ export function App() {
       const ready: Screen = {
         ...made,
         name: "ready",
-        source,
+        from,
         kept,
         tiles: null,
         ...(shared ? { shared } : {}),
@@ -146,7 +147,7 @@ export function App() {
         <GenerationScreen
           source={screen.source}
           onCancel={toStart}
-          onWorld={toMap(screen.source, screen.shared)}
+          onWorld={toMap(null, screen.shared)}
         />
       );
     case "opening":
@@ -155,7 +156,7 @@ export function App() {
           source={screen.source}
           what={screen.what}
           onCancel={toStart}
-          onWorld={toMap(screen.source, screen.shared)}
+          onWorld={toMap("id" in screen.what ? screen.what : null, screen.shared)}
           onMakeAgain={(world) => setScreen(generating(settingsOf(world), screen.shared))}
         />
       );
@@ -168,8 +169,9 @@ export function App() {
           index={screen.index}
           stories={screen.stories}
           // The reader of a kept world has seen its tour.
-          opensTour={screen.shared === undefined && screen.source.from !== "kept"}
+          opensTour={screen.shared === undefined && screen.from === null}
           kept={screen.kept}
+          wasSaved={screen.from?.saved ?? false}
           {...(screen.shared ? { shared: screen.shared } : {})}
           tiles={screen.tiles}
           onNewWorld={toStart}
