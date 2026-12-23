@@ -254,6 +254,7 @@ img.world-picture {
 /* A kept world, or a file, being opened. */
 .opening {
   max-width: 34rem;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 

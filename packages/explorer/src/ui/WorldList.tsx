@@ -13,6 +13,8 @@ interface Props {
 /** The worlds kept in this browser, the one opened last first, and a way to open one from a file. */
 export function WorldList({ onOpen, onFile }: Props) {
   const [worlds, setWorlds] = useState<KeptWorld[]>([]);
+  /** Only one world asks at a time, so that an answer never lands on another. */
+  const [asked, setAsked] = useState<{ id: string; asking: Asking } | null>(null);
   const [failed, setFailed] = useState(false);
   const section = useRef<HTMLElement>(null);
 
@@ -72,13 +74,16 @@ export function WorldList({ onOpen, onFile }: Props) {
       {worlds.length > 0 && (
         <>
           <p className="worlds-note">
-            The last five you opened are kept in this browser, and every one you save.
+            The last five you opened are kept in this browser, and every one you save. Browsers can
+            clear such data, so download the worlds you care about.
           </p>
           <ul aria-labelledby="worlds-title">
             {worlds.map((world, at) => (
               <Entry
                 key={world.id}
                 world={world}
+                asking={asked?.id === world.id ? asked.asking : null}
+                onAsk={(asking) => setAsked({ id: world.id, asking })}
                 onOpen={() => onOpen(world)}
                 onDelete={() => remove(at)}
                 run={run}
@@ -96,16 +101,19 @@ export function WorldList({ onOpen, onFile }: Props) {
   );
 }
 
+/** What stands in the place of a world's buttons: the form for a new name, or the question before deleting. */
+type Asking = "name" | "delete" | null;
+
 interface EntryProps {
   world: KeptWorld;
+  asking: Asking;
+  onAsk: (asking: Asking) => void;
   onOpen: () => void;
   onDelete: () => void;
   run: (work: Promise<unknown>) => void;
 }
 
-function Entry({ world, onOpen, onDelete, run }: EntryProps) {
-  /** What stands in the buttons' place: the form for a new name, or the question before deleting. */
-  const [asking, setAsking] = useState<"name" | "delete" | null>(null);
+function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
   const buttons = useRef<HTMLDivElement>(null);
   const { id, name, seed, size, years, version, saved, picture } = world;
 
@@ -114,7 +122,7 @@ function Entry({ world, onOpen, onDelete, run }: EntryProps) {
   /** Puts the buttons back, with the focus on the one that was pressed. */
   const close = (): void => {
     const pressed = asking;
-    flushSync(() => setAsking(null));
+    flushSync(() => onAsk(null));
     if (pressed !== null) focus(pressed);
   };
   const rename = (event: FormEvent<HTMLFormElement>): void => {
@@ -185,14 +193,14 @@ function Entry({ world, onOpen, onDelete, run }: EntryProps) {
           <button
             type="button"
             className="world-name"
-            onClick={() => setAsking("name")}
+            onClick={() => onAsk("name")}
             {...label("Rename")}
           />
           <button type="button" onClick={() => run(downloadWorld(world))} {...label("Download")} />
           <button
             type="button"
             className="world-delete"
-            onClick={() => setAsking("delete")}
+            onClick={() => onAsk("delete")}
             {...label("Delete")}
           />
         </div>

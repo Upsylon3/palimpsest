@@ -570,7 +570,7 @@ export function MapScreen({
             <button
               type="button"
               className="quiet save"
-              title="Keep this world in this browser until you delete it"
+              title="Keep this world in this browser"
               aria-disabled={saving.state !== "unsaved"}
               onClick={() => {
                 if (saving.state === "unsaved") saving.save();

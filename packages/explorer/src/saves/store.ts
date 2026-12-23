@@ -146,7 +146,12 @@ function announce(): void {
 /** Calls `listener` when a page or a worker, in this tab or another, has changed what is kept. */
 export function onWorldsChange(listener: () => void): () => void {
   if (!canAnnounce) return () => {};
-  const channel = new BroadcastChannel(NAME);
-  channel.onmessage = listener;
-  return () => channel.close();
+  try {
+    const channel = new BroadcastChannel(NAME);
+    channel.onmessage = listener;
+    return () => channel.close();
+  } catch {
+    // Firefox refuses it to a site whose data it blocks. Nothing is kept then, so nothing changes.
+    return () => {};
+  }
 }

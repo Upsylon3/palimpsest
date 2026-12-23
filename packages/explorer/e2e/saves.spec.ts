@@ -18,15 +18,17 @@ const FEN = fileURLToPath(
 
 /** Waits until the worker has stored a world: from then on a reload finds it. */
 const stored = (page: Page, id: string) =>
-  page.waitForFunction(async (id) => {
-    if ((await indexedDB.databases()).length === 0) return false;
-    const opening = indexedDB.open("palimpsest-worlds");
-    await new Promise((done) => (opening.onsuccess = done));
-    const key = opening.result.transaction("records").objectStore("records").getKey(id);
-    await new Promise((done) => (key.onsuccess = done));
-    opening.result.close();
-    return key.result !== undefined;
-  }, id);
+  expect.poll(() => page.evaluate(isStored, id)).toBe(true);
+
+const isStored = async (id: string): Promise<boolean> => {
+  if ((await indexedDB.databases()).length === 0) return false;
+  const opening = indexedDB.open("palimpsest-worlds");
+  await new Promise((done) => (opening.onsuccess = done));
+  const key = opening.result.transaction("records").objectStore("records").getKey(id);
+  await new Promise((done) => (key.onsuccess = done));
+  opening.result.close();
+  return key.result !== undefined;
+};
 
 /** A name with what a careless file name, file or page would trip over. */
 const NAME = `Île d'"Or" <b>`;
@@ -101,6 +103,19 @@ test("Save says when the browser has no room, and the map goes on", async ({ pag
   await expect(page.getByText(/no room left/)).toBeHidden();
 });
 
+test("a browser that blocks a site's data shows the app all the same", async ({ page }) => {
+  await page.addInitScript(() => {
+    function refuse(): never {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    }
+    Object.assign(window, { BroadcastChannel: refuse });
+    IDBFactory.prototype.open = refuse;
+  });
+  await generateTiny(page, "unkept");
+  await button(page, "Save").click();
+  await expect(page.getByText(/does not let Palimpsest keep worlds/)).toBeVisible();
+});
+
 test("the start page lists the kept worlds, to open, name, save and delete", async ({
   page,
   context,
@@ -130,11 +145,17 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await button(page, "New world").click();
   await expect(listed(page).first()).toContainText('seed "second"');
   const second = listed(page).filter({ hasText: 'seed "second"' });
+  // One world asks at a time, so that an answer never lands on another.
+  await listed(page)
+    .last()
+    .getByRole("button", { name: /^Delete:/ })
+    .click();
   await second.getByRole("button", { name: /^Delete:/ }).focus();
   // Pressed for a while: that does not also answer the question.
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
+  await expect(page.getByRole("button", { name: /^Delete for good:/ })).toHaveCount(1);
   await second.getByRole("button", { name: /^Delete for good:/ }).click();
   await expect(listed(page)).toHaveCount(1);
   await expect(listed(page).getByRole("button", { name: /^Open/ })).toBeFocused();

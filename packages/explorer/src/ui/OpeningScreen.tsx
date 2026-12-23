@@ -26,8 +26,10 @@ const REASONS: Record<OpenProblem, string> = {
 };
 
 /** Why a world did not open, in a sentence or two. */
-const reasonOf = ({ problem, message }: WorldError): string =>
-  problem ? REASONS[problem] : `${message.replace(/\.$/, "")}.`;
+const reasonOf = ({ problem }: WorldError): string =>
+  problem
+    ? REASONS[problem]
+    : "Reload the page and try again: Palimpsest may have been updated in the meantime.";
 
 /** A world being opened: its picture and its name, or why it cannot be. */
 export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: Props) {
@@ -45,7 +47,7 @@ export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: 
           <p className="error" role="alert">
             {what.name} could not be opened. {reasonOf(failure)}
           </p>
-          {kept !== null && kept.version !== GENERATOR_VERSION && (
+          {failure.problem && kept !== null && kept.version !== GENERATOR_VERSION && (
             <p>
               Its seed makes a different world in this version ({GENERATOR_VERSION}) than in version{" "}
               {kept.version}.
@@ -54,7 +56,7 @@ export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: 
         </>
       )}
       <div className="choices">
-        {failure !== null && kept !== null && (
+        {failure?.problem && kept !== null && (
           <button type="button" onClick={() => onMakeAgain(kept)}>
             Make a world from its seed
           </button>
