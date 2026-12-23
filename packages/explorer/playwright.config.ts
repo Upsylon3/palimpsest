@@ -74,5 +74,10 @@ export default defineConfig({
       testMatch: "tour.spec.ts",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "saves-chromium",
+      testMatch: "saves.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });

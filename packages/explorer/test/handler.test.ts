@@ -1,19 +1,47 @@
+import { worldDigest } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
-import type { FromWorker } from "../src/worker/protocol.js";
-import { createHandler } from "../src/worker/handler.js";
+import type { KeptWorld } from "../src/saves/kept-world.js";
+import type { FromWorker, WorldSource } from "../src/worker/protocol.js";
+import { createHandler, type WorldStore } from "../src/worker/handler.js";
 
 type Post = { message: FromWorker; transfer: Transferable[] };
 
-function run(input: Parameters<ReturnType<typeof createHandler>>[0]["input"]): Post[] {
+/** The browser's store of kept worlds, in memory. */
+function memoryStore(): WorldStore & { clear(): void } {
+  const worlds = new Map<string, KeptWorld>();
+  const records = new Map<string, ArrayBuffer>();
+  return {
+    findWorld: async (id) => worlds.get(id) ?? null,
+    readRecord: async (id) => records.get(id) ?? null,
+    changeWorld: async (id, change) => {
+      const world = worlds.get(id);
+      if (world) worlds.set(id, { ...world, ...change });
+      return world !== undefined;
+    },
+    keepWorld: async (world, packed) => {
+      worlds.set(world.id, world);
+      records.set(world.id, packed);
+      return world;
+    },
+    clear: () => {
+      worlds.clear();
+      records.clear();
+    },
+  };
+}
+
+async function run(source: WorldSource, store: WorldStore = memoryStore()): Promise<Post[]> {
   const posts: Post[] = [];
-  const handle = createHandler((message, transfer) => posts.push({ message, transfer }));
-  handle({ type: "generate", runId: 7, input });
+  const handle = createHandler((message, transfer) => posts.push({ message, transfer }), store);
+  await handle({ runId: 7, source });
   return posts;
 }
 
+const tiny: WorldSource = { from: "seed", input: { seed: "handler", size: "tiny" } };
+
 describe("worker message handler", () => {
-  it("posts progress without the pipeline's arrays and lists transferables only on done", () => {
-    const posts = run({ seed: "handler", size: "tiny" });
+  it("posts progress without the pipeline's arrays, then the world, and says it is kept", async () => {
+    const posts = await run(tiny);
     const done = posts.filter((p) => p.message.type === "done");
     const progress = posts.filter((p) => p.message.type === "progress");
     expect(done).toHaveLength(1);
@@ -25,7 +53,7 @@ describe("worker message handler", () => {
       Array.from({ length: 40 }, (_, i) => (i + 1) * 10),
     );
     expect(posts.every((p) => p.message.runId === 7)).toBe(true);
-    expect(posts[posts.length - 1]).toBe(done[0]);
+    expect(posts.slice(-2).map((p) => p.message.type)).toEqual(["done", "kept"]);
 
     const previews = progress.filter((p) => p.message.type === "progress" && p.message.preview);
     expect(previews).toHaveLength(2);
@@ -48,17 +76,16 @@ describe("worker message handler", () => {
 
     const last = done[0]!;
     if (last.message.type !== "done") throw new Error("unreachable");
-    const geo = last.message.world.geography;
-    expect(last.message.scene.rivers.length).toBe(
-      last.message.world.geography.hydrology.rivers.length,
-    );
-    expect(last.transfer).toContain(geo.elevation.buffer);
-    expect(last.transfer).toContain(geo.mesh.x.buffer);
-    expect(new Set(last.transfer).size).toBe(last.transfer.length);
+    const { world, scene, index } = last.message;
+    expect(scene.rivers.length).toBe(world.geography.hydrology.rivers.length);
+    expect(index.names.text).toHaveLength(world.society.names.length);
+    // The world is still to be stored: its arrays are copied to the page, not handed over.
+    expect(last.transfer).toContain(index.byRealm.items.buffer);
+    expect(last.transfer).not.toContain(world.geography.elevation.buffer);
   });
 
-  it("reports a year at least every 10 years, with ticker lines in the busy decades", () => {
-    const posts = run({ seed: "handler", size: "tiny" });
+  it("reports a year at least every 10 years, with ticker lines in the busy decades", async () => {
+    const posts = await run(tiny);
     const reports = posts.flatMap((p) =>
       p.message.type === "progress" && p.message.event.year !== undefined ? [p.message.event] : [],
     );
@@ -77,30 +104,23 @@ describe("worker message handler", () => {
     for (const line of lines) expect(line).toMatch(/^[A-Z].*\.$/);
   });
 
-  it("transfers every typed array of the society and the index exactly once", () => {
-    const posts = run({ seed: "handler", size: "tiny" });
-    const done = posts[posts.length - 1]!;
-    if (done.message.type !== "done") throw new Error("unreachable");
-    const { world, index, overlay } = done.message;
-    const arrays: ArrayBufferView[] = [];
-    const walk = (value: unknown): void => {
-      if (typeof value !== "object" || value === null) return;
-      if (ArrayBuffer.isView(value)) arrays.push(value);
-      else for (const v of Object.values(value)) walk(v);
-    };
-    walk(world.society);
-    walk(index);
-    walk(overlay);
-    // The snapshots alone hold 11 arrays each; the index holds two per kind of event row, and the
-    // overlay one array per border chain and four more.
-    expect(arrays.length).toBeGreaterThan(40 + overlay.chains.length);
-    for (const a of arrays) expect(done.transfer).toContain(a.buffer);
-    expect(new Set(done.transfer).size).toBe(done.transfer.length);
-    expect(index.names.text).toHaveLength(world.society.names.length);
+  it("opens the world it kept as it was, and says so when it is gone", async () => {
+    const store = memoryStore();
+    const [made, kept] = (await run(tiny, store)).slice(-2).map((p) => p.message);
+    if (made?.type !== "done" || kept?.type !== "kept") throw new Error("unreachable");
+    const source: WorldSource = { from: "kept", id: kept.world.id };
+    const [opened, still] = (await run(source, store)).map((p) => p.message);
+    if (opened?.type !== "done" || still?.type !== "kept") throw new Error("unreachable");
+    expect(worldDigest(opened.world)).toBe(worldDigest(made.world));
+    expect(still.world.name).toBe(kept.world.name);
+
+    store.clear();
+    const gone = (await run(source, store)).map((p) => p.message);
+    expect(gone).toEqual([expect.objectContaining({ type: "error", problem: "gone" })]);
   });
 
-  it("posts an error message when the input is unusable", () => {
-    const posts = run({ seed: "   ", size: "tiny" });
+  it("posts an error message when the input is unusable", async () => {
+    const posts = await run({ from: "seed", input: { seed: "   ", size: "tiny" } });
     expect(posts).toHaveLength(1);
     expect(posts[0]!.message.type).toBe("error");
     expect(posts[0]!.transfer).toEqual([]);

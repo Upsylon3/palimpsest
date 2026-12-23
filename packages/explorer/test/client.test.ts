@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { FromWorker, StageProgress, ToWorker } from "../src/worker/protocol.js";
 import type { OverlayScene } from "../src/map/overlay/overlay-scene.js";
 import type { WorldIndex } from "../src/worker/index-build.js";
-import { GenerationCancelled, startGeneration } from "../src/worker/client.js";
+import type { KeptWorld } from "../src/saves/kept-world.js";
+import { GenerationCancelled, startWorld } from "../src/worker/client.js";
 
 class FakeWorker {
   sent: ToWorker[] = [];
@@ -26,7 +27,7 @@ class FakeWorker {
   }
 }
 
-const input = { seed: "abc", size: "tiny" } as const;
+const source = { from: "seed", input: { seed: "abc", size: "tiny" } } as const;
 const factoryOf = (workers: FakeWorker[]) => () => {
   const w = new FakeWorker();
   workers.push(w);
@@ -39,13 +40,13 @@ const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
 const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
 
-describe("startGeneration", () => {
-  it("forwards progress in order and resolves with the world", async () => {
+describe("startWorld", () => {
+  it("forwards progress in order, resolves with the world and ends the worker once it is stored", async () => {
     const workers: FakeWorker[] = [];
     const seen: number[] = [];
-    const handle = startGeneration(input, (e) => seen.push(e.stageIndex), factoryOf(workers));
+    const handle = startWorld(source, (e) => seen.push(e.stageIndex), factoryOf(workers));
     const w = workers[0]!;
-    expect(w.sent).toEqual([{ type: "generate", runId: w.runId, input }]);
+    expect(w.sent).toEqual([{ runId: w.runId, source }]);
     w.emit({ type: "progress", runId: w.runId, event: stage(0) });
     w.emit({ type: "progress", runId: w.runId, event: stage(1) });
     w.emit({
@@ -65,18 +66,25 @@ describe("startGeneration", () => {
       stories: fakeStories,
     });
     expect(seen).toEqual([0, 1]);
+    // The reader may leave the map at once: the world is stored all the same.
+    handle.cancel();
+    expect(w.terminated).toBe(0);
+    const world = { id: "x" } as KeptWorld;
+    w.emit({ type: "kept", runId: w.runId, world });
+    await expect(handle.kept).resolves.toBe(world);
     expect(w.terminated).toBe(1);
   });
 
   it("on cancel: terminates once, rejects with GenerationCancelled, ignores later messages from that run", async () => {
     const workers: FakeWorker[] = [];
     const seen: number[] = [];
-    const handle = startGeneration(input, (e) => seen.push(e.stageIndex), factoryOf(workers));
+    const handle = startWorld(source, (e) => seen.push(e.stageIndex), factoryOf(workers));
     const w = workers[0]!;
     const runId = w.runId;
     handle.cancel();
     handle.cancel();
     await expect(handle.done).rejects.toBeInstanceOf(GenerationCancelled);
+    await expect(handle.kept).resolves.toBeNull();
     expect(w.terminated).toBe(1);
     w.emit({ type: "progress", runId, event: stage(2) });
     w.emit({
@@ -96,11 +104,11 @@ describe("startGeneration", () => {
     const factory = factoryOf(workers);
     const first: number[] = [];
     const second: number[] = [];
-    const a = startGeneration(input, (e) => first.push(e.stageIndex), factory);
+    const a = startWorld(source, (e) => first.push(e.stageIndex), factory);
     const oldRun = workers[0]!.runId;
     a.cancel();
     await expect(a.done).rejects.toBeInstanceOf(GenerationCancelled);
-    const b = startGeneration(input, (e) => second.push(e.stageIndex), factory);
+    const b = startWorld(source, (e) => second.push(e.stageIndex), factory);
     expect(workers).toHaveLength(2);
     const w2 = workers[1]!;
     expect(w2.runId).not.toBe(oldRun);
@@ -123,7 +131,7 @@ describe("startGeneration", () => {
 
   it("rejects with the worker's error message", async () => {
     const workers: FakeWorker[] = [];
-    const handle = startGeneration(input, () => {}, factoryOf(workers));
+    const handle = startWorld(source, () => {}, factoryOf(workers));
     const w = workers[0]!;
     w.emit({ type: "error", runId: w.runId, message: "boom" });
     await expect(handle.done).rejects.toThrow("boom");
@@ -132,11 +140,11 @@ describe("startGeneration", () => {
 
   it("rejects readably and terminates when the worker fails to load or its message cannot be read", async () => {
     const workers: FakeWorker[] = [];
-    const a = startGeneration(input, () => {}, factoryOf(workers));
+    const a = startWorld(source, () => {}, factoryOf(workers));
     workers[0]!.onerror?.({ message: "Script error" });
     await expect(a.done).rejects.toThrow(/could not start|failed/i);
     expect(workers[0]!.terminated).toBe(1);
-    const b = startGeneration(input, () => {}, factoryOf(workers));
+    const b = startWorld(source, () => {}, factoryOf(workers));
     workers[1]!.onmessageerror?.({});
     await expect(b.done).rejects.toThrow(/could not be read|failed/i);
     expect(workers[1]!.terminated).toBe(1);
@@ -145,7 +153,7 @@ describe("startGeneration", () => {
   it("forwards the preview raster with a progress event", () => {
     const workers: FakeWorker[] = [];
     const got: unknown[] = [];
-    startGeneration(input, (_e, preview) => got.push(preview), factoryOf(workers));
+    startWorld(source, (_e, preview) => got.push(preview), factoryOf(workers));
     const w = workers[0]!;
     const preview = { width: 2, height: 1, elevation: new Float32Array(2) };
     w.emit({ type: "progress", runId: w.runId, event: stage(2), preview });

@@ -1,51 +1,38 @@
-import { STAGES, type WorldSettingsInput } from "@palimpsest/core";
-import { useEffect, useRef, useState } from "react";
-import { GenerationCancelled, startGeneration, type GenerationResult } from "../worker/client.js";
+import { STAGES } from "@palimpsest/core";
+import { useRef, useState } from "react";
+import type { WorldSource } from "../worker/protocol.js";
 import { GENERATION_STEPS, addTicker, historyLine } from "./stages.js";
 import { paintPreview } from "./preview-paint.js";
+import { useWorldRun, type OnWorld } from "./use-world-run.js";
 
 interface Props {
-  input: WorldSettingsInput;
+  source: WorldSource;
   onCancel: () => void;
-  onDone: (result: GenerationResult) => void;
+  onWorld: OnWorld;
 }
 
-export function GenerationScreen({ input, onCancel, onDone }: Props) {
+export function GenerationScreen({ source, onCancel, onWorld }: Props) {
   // Stages finished so far: the one at this index is running.
   const [finished, setFinished] = useState(0);
-  const [failure, setFailure] = useState<string | null>(null);
   // The year the history has reached and the latest lines of its ticker, with a number each so a
   // line that repeats an earlier one still gets a key of its own.
   const [year, setYear] = useState<{ year: number; years: number } | null>(null);
   const [ticker, setTicker] = useState<{ id: number; text: string }[]>([]);
   const lineId = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const callbacks = useRef({ onDone });
-  callbacks.current = { onDone };
-
-  useEffect(() => {
-    const handle = startGeneration(input, (event, preview) => {
-      // A year report from inside the history stage does not finish that stage.
-      setFinished(event.year === undefined ? event.stageIndex + 1 : event.stageIndex);
-      if (event.year !== undefined && event.years !== undefined) {
-        setYear({ year: event.year, years: event.years });
-        const added = event.ticker ?? [];
-        if (added.length > 0) {
-          const fresh = added.map((text) => ({ id: lineId.current++, text }));
-          setTicker((shown) => addTicker(shown, fresh));
-        }
+  const failure = useWorldRun(source, onWorld, (event, preview) => {
+    // A year report from inside the history stage does not finish that stage.
+    setFinished(event.year === undefined ? event.stageIndex + 1 : event.stageIndex);
+    if (event.year !== undefined && event.years !== undefined) {
+      setYear({ year: event.year, years: event.years });
+      const added = event.ticker ?? [];
+      if (added.length > 0) {
+        const fresh = added.map((text) => ({ id: lineId.current++, text }));
+        setTicker((shown) => addTicker(shown, fresh));
       }
-      if (preview && canvas.current) paintPreview(canvas.current, preview);
-    });
-    handle.done.then(
-      (result) => callbacks.current.onDone(result),
-      (error: unknown) => {
-        if (error instanceof GenerationCancelled) return;
-        setFailure(error instanceof Error ? error.message : String(error));
-      },
-    );
-    return () => handle.cancel();
-  }, [input]);
+    }
+    if (preview && canvas.current) paintPreview(canvas.current, preview);
+  });
 
   const current = GENERATION_STEPS[finished];
   const historyStep = STAGES.indexOf("history");
@@ -98,7 +85,7 @@ export function GenerationScreen({ input, onCancel, onDone }: Props) {
       </ul>
       {failure !== null && (
         <p className="error" role="alert">
-          The world could not be generated. {failure}
+          The world could not be generated. {failure.message}
         </p>
       )}
       <button type="button" onClick={onCancel}>
