@@ -33,7 +33,7 @@ All of it is plain data. The functions draw only from the stream they are given:
 
 ## Sentences, names and causes
 
-Files: `text/entity.ts`, `text/describe.ts`.
+Files: `text/entity.ts` (what each thing is called in a year), `text/describe.ts` (the sentence of an event), `text/wordings.ts` (the wordings each kind of event has) and `text/writer.ts` (what a wording can name).
 
 Sentences are assembled from the record and never invent a fact. A sentence is a list of `SentencePart`s: plain text, a link (`{ ref, text }`) or a year (`{ year, text }`, made by `yearPart(year, text?)`, told apart by `isYearPart`), which a reader can follow to that year. A year that is part of a name stays in the name's link ("the war between the A and the B (812-815)", "the founding of X in Year 812"); a year beside a link is a part of its own: a peace ends "the war (268-271)" as the link "the war" and two year parts. `describePlain` reads every part's text, so the plain sentences are as before.
 
