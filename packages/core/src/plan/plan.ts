@@ -8,6 +8,7 @@ import { groundOf, type River } from "./ground";
 import { habitsOf, type Habits, type Roof } from "./habits";
 import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
+import { quayAt, type Quay } from "./quays";
 import { layRoads } from "./roads";
 import { STEP, Town, type SiteKind, type StreetKind } from "./town";
 
@@ -64,20 +65,16 @@ export interface Plan {
     biome: number;
   };
   roads: { to: number; from: number; until: number; line: Point[] }[];
-  streets: {
-    kind: StreetKind;
-    width: number;
-    line: Point[];
-    /** Per point, the first year in which it was in use. */
-    since: Uint16Array;
-  }[];
+  /** Each leaves another street at a point of its line; -1 for the roads that lead out. */
+  streets: { kind: StreetKind; width: number; line: Point[]; from: number; at: number }[];
   places: { polygon: Point[]; from: number; event: number; market: number; marketYear: number }[];
   manners: Manner[];
   /** Per plot: the middle of its front, the way along it (turned so that it lies on the left), front, depth. */
   lots: Float32Array;
-  /** Per plot, its quarter's manner, its street, and a number of its own for whatever is left to chance. */
+  /** Per plot, its quarter's manner, its street and the point of it, and a number for whatever is left to chance. */
   lotManner: Uint8Array;
   lotStreet: Uint16Array;
+  lotAt: Uint16Array;
   lotPick: Uint32Array;
   /** Per house: its plot, the first year it stood and the first it no longer did, and the event that ended it. */
   houseLot: Uint16Array;
@@ -85,6 +82,7 @@ export interface Plan {
   houseTo: Uint16Array;
   houseEnd: Int32Array;
   works: Work[];
+  quays: Quay[];
   walls: {
     polygon: Point[];
     gates: { at: Point; dir: Point; to: number; from: number }[];
@@ -214,30 +212,17 @@ export function createPlan(world: World, id: number): Plan {
   const lots = new Float32Array(index.size * 6);
   const lotManner = new Uint8Array(index.size);
   const lotStreet = new Uint16Array(index.size);
+  const lotAt = new Uint16Array(index.size);
   const lotPick = new Uint32Array(index.size);
   for (const [from, to] of index) {
     const l = town.lots[from]!;
     lots.set([l.x, l.y, l.ux * l.side, l.uy * l.side, l.front, l.depth], to * 6);
     lotManner[to] = l.heart;
     lotStreet[to] = l.street;
+    // The last house of a street takes it to its end.
+    const { last } = town.streets[l.street]!;
+    lotAt[to] = l.at + 6 >= last ? last : l.at + 1;
     lotPick[to] = pick.nextU32();
-  }
-
-  // A street is in use as far as the farthest house on it, and so is the one it leaves.
-  const since = town.streets.map((t) => new Uint16Array(t.line.length).fill(NEVER));
-  const use = (street: number, at: number, year: number): void => {
-    const years = since[street]!;
-    for (let i = Math.min(at, years.length - 1); i >= 0 && years[i]! > year; i--) years[i] = year;
-  };
-  for (const house of houses) {
-    const l = town.lots[house.lot]!;
-    const t = town.streets[l.street]!;
-    const near = l.at + 1 >= t.last - 5 ? t.last : l.at + 1;
-    use(l.street, near, house.from);
-  }
-  for (const t of [...town.streets].reverse()) {
-    const first = since[t.id]![0]!;
-    if (first < NEVER && t.from >= 0) use(t.from, t.at, first);
   }
 
   // Fields end where the place grew over them; trees where something was built.
@@ -299,12 +284,11 @@ export function createPlan(world: World, id: number): Plan {
     const { kind, at, dir, wide, from, event, of } = site;
     const base = { at, dir, to: record.end };
     if (kind !== "temple" || of >= 0) {
-      const long =
-        site.kind === "temple" ? Math.sqrt((2 * (site.long - 2)) ** 2) : 2 * (site.long - 2);
+      const across = 2 * (site.long - 2);
       works.push({
         kind,
         ...base,
-        long: Math.sqrt(Math.max(1, long * long - wide * wide)),
+        long: Math.sqrt(Math.max(1, across * across - wide * wide)),
         wide,
         from,
         event,
@@ -332,6 +316,18 @@ export function createPlan(world: World, id: number): Plan {
       });
     });
   }
+  const quays: Quay[] = [];
+  const ships = streams("quays");
+  if (ground.shore && ground.water(ground.core[0], ground.core[1]) > -420) {
+    const landing = quayAt(ground, ground.core, 0, 1, { year: s.founded, event: -1 }, ships);
+    if (landing !== null) quays.push(landing);
+  }
+  for (const h of town.hearts) {
+    if (h.act?.quarter !== "harbour") continue;
+    const long = clamp(h.reach * 0.9, 48, 260);
+    const quay = quayAt(ground, h.at, long, Math.round(2 + long / 45), h, ships);
+    if (quay !== null) quays.push(quay);
+  }
   return {
     format: PLAN_FORMAT,
     settlement: id,
@@ -348,11 +344,12 @@ export function createPlan(world: World, id: number): Plan {
       biome: ground.biome,
     },
     roads: roads.map(({ to, from, until, line }) => ({ to, from, until, line })),
-    streets: town.streets.map((t) => ({
-      kind: t.kind,
-      width: t.width,
-      line: t.line,
-      since: since[t.id]!,
+    streets: town.streets.map(({ kind, width, line, from, at }) => ({
+      kind,
+      width,
+      line,
+      from,
+      at,
     })),
     places: town.sites
       .filter((x) => x.kind === "place")
@@ -378,12 +375,14 @@ export function createPlan(world: World, id: number): Plan {
     lots,
     lotManner,
     lotStreet,
+    lotAt,
     lotPick,
     houseLot: Uint16Array.from(houses, (x) => index.get(x.lot)!),
     houseFrom: Uint16Array.from(houses, (x) => x.from),
     houseTo: Uint16Array.from(houses, (x) => x.to),
     houseEnd: Int32Array.from(houses, (x) => x.end),
     works,
+    quays,
     walls: town.rings.map((r) => ({
       polygon: r.polygon,
       gates: r.gates.map((g) => {
@@ -435,6 +434,28 @@ export function createPlan(world: World, id: number): Plan {
     treeUntil: Uint16Array.from(trees, (t) => firstBuilt(t.x, t.y, 5)),
     people: record.people,
   };
+}
+
+/** Years a street stays to be seen after its last house has gone. */
+const FADING = 30;
+
+/** Per street, how many points of its line are in use in a year: as far as its last house, or the last street that leaves it. */
+export function streetsIn(plan: Plan, year: number): Uint16Array {
+  const used = new Uint16Array(plan.streets.length);
+  if (year < plan.founded || year >= plan.end + 2 * FADING) return used;
+  const now = Math.min(year, plan.end - 1);
+  for (let i = 0; i < plan.houseLot.length; i++) {
+    if (plan.houseFrom[i]! > now || plan.houseTo[i]! + FADING <= now) continue;
+    const lot = plan.houseLot[i]!;
+    const street = plan.lotStreet[lot]!;
+    used[street] = Math.max(used[street]!, plan.lotAt[lot]! + 1);
+  }
+  // A street leaves an older one, so going backwards reaches each after all that leave it.
+  for (let i = used.length - 1; i >= 0; i--) {
+    const { from, at } = plan.streets[i]!;
+    if (used[i]! > 0 && from >= 0) used[from] = Math.max(used[from]!, at + 1);
+  }
+  return used;
 }
 
 /** How far out the land is worked in a year. */
