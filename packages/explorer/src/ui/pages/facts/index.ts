@@ -21,7 +21,7 @@ import { worldFacts } from "./world.js";
 
 export { STATUS_LABEL, yearsText, type Fact } from "./common.js";
 export { link, nameLine, titleOf } from "./names.js";
-export { existsAt, lifeOf } from "./life.js";
+export { existsAt, lifeOf, recordExists } from "./life.js";
 export { relationReasons, relationsOf, relationWord } from "./relations.js";
 export { reignTitle } from "./character.js";
 

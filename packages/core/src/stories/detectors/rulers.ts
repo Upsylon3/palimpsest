@@ -92,8 +92,10 @@ export const RULERS: readonly Detector[] = [
         if (events.length === 0) return [];
         const list = events.map((e) => c.history.events[e]!);
         const reigns = c.reigns[id]!;
-        const kept = list.filter((e) => {
-          const i = reigns.findIndex((r) => r.ruler === e.actor && r.start === e.year);
+        const taken = list.map((e) => {
+          return reigns.findIndex((r) => r.ruler === e.actor && r.start === e.year);
+        });
+        const kept = taken.filter((i) => {
           return i >= 0 && reigns[i + 1]?.dynasty === reigns[i]!.dynasty;
         }).length;
         return [
@@ -102,6 +104,7 @@ export const RULERS: readonly Detector[] = [
             value: events.length,
             from: list[0]!.year,
             to: list.at(-1)!.year,
+            known: endOf(c, reigns[taken.at(-1)!]?.end ?? list.at(-1)!.year),
             events,
             others: refs(
               "character",
@@ -117,7 +120,7 @@ export const RULERS: readonly Detector[] = [
       s.of("throne"),
       ` ${times(f.value)} `,
       t.span(f.from, f.to),
-      `. ${f.facts.kept === 0 ? "None" : inWords(f.facts.kept)} of them left it to their family`,
+      `. ${f.facts.kept === 0 ? "None" : f.facts.kept === f.value ? "all" : inWords(f.facts.kept)} of them left it to their family`,
     ],
   }),
   define({
@@ -172,6 +175,7 @@ export const RULERS: readonly Detector[] = [
   define({
     id: "throne.return",
     family: "thrones",
+    topic: "reign-length",
     kind: "character",
     least: 1,
     ends: true,
@@ -187,6 +191,7 @@ export const RULERS: readonly Detector[] = [
               value: Math.max(1, r.start - lost.end),
               from: lost.end,
               to: r.start,
+              known: endOf(c, r.end),
               others: [...refs("realm", [realm]), ...refs("character", [list[j + 1]!.ruler])],
               facts: { reigned: endOf(c, r.end) - r.start },
             },
@@ -331,6 +336,7 @@ export const RULERS: readonly Detector[] = [
   define({
     id: "reign.length",
     family: "rulers",
+    topic: "reign-length",
     kind: "character",
     least: 45,
     role: "support",
@@ -341,17 +347,25 @@ export const RULERS: readonly Detector[] = [
         from: r.start,
         to: endOf(c, r.end),
         others: refs("realm", [r.realm]),
-        facts: { age: ageAt(person(c, r.ruler), r.start) },
+        facts: { age: ageAt(person(c, r.ruler), r.start), over: r.end < 0 ? 0 : 1 },
       })),
     title: (_, f) => `${years(f.value)} on the throne`,
-    tell: (t, f, s) => [
-      s.it,
-      f.facts.age < 16 ? ` was ${agePhrase(f.facts.age)} when the throne of ` : " ruled ",
-      t.realm(f.others[0]!.id, f.to),
-      f.facts.age < 16 ? ` came to ${s.again.them}, and kept it for ` : " for ",
-      `${years(f.value)}, `,
-      t.span(f.from, f.to),
-    ],
+    tell: (t, f, s) => {
+      const child = f.facts.age < 16;
+      const over = f.facts.over === 1;
+      return [
+        s.it,
+        child
+          ? ` was ${agePhrase(f.facts.age)} when the throne of `
+          : over
+            ? " ruled "
+            : " has ruled ",
+        t.realm(f.others[0]!.id, f.to),
+        child ? ` came to ${s.again.them}, and ${over ? "kept" : "has kept"} it for ` : " for ",
+        `${years(f.value)}, `,
+        over ? t.span(f.from, f.to) : ["since ", t.year(f.from)],
+      ];
+    },
   }),
   define({
     id: "reign.child",
@@ -370,7 +384,7 @@ export const RULERS: readonly Detector[] = [
             from: r.start,
             to: endOf(c, r.end),
             others: [...refs("realm", [r.realm]), ...refs("character", [r.regent])],
-            facts: { age, regency: endOf(c, r.regencyEnd) },
+            facts: { age, regency: endOf(c, r.regencyEnd), over: r.end < 0 ? 0 : 1 },
           },
         ];
       }),
@@ -386,7 +400,7 @@ export const RULERS: readonly Detector[] = [
       t.person(f.others[1]!.id),
       " governed until ",
       t.year(f.facts.regency),
-      `, and the reign lasted ${years(f.value)}`,
+      `, and the reign ${f.facts.over === 1 ? "lasted" : "has lasted"} ${years(f.value)}`,
     ],
   }),
   define({
@@ -402,7 +416,7 @@ export const RULERS: readonly Detector[] = [
         from: r.start,
         to: endOf(c, r.end),
         others: refs("realm", [r.realm]),
-        facts: {},
+        facts: { over: r.end < 0 ? 0 : 1 },
       })),
     title: (_, f) => `a crown at ${f.value}`,
     tell: (t, f, s) => [
@@ -411,12 +425,13 @@ export const RULERS: readonly Detector[] = [
       t.realm(f.others[0]!.id, f.from),
       ` came to ${s.again.them} in `,
       t.year(f.from),
-      `, and kept it for ${years(f.to - f.from)}`,
+      `, and ${f.facts.over === 1 ? "kept" : "has kept"} it for ${years(f.to - f.from)}`,
     ],
   }),
   define({
     id: "reign.conquests",
     family: "conquerors",
+    topic: "reign-length",
     kind: "character",
     least: 6,
     ends: true,
@@ -437,6 +452,7 @@ export const RULERS: readonly Detector[] = [
           value: events.length,
           from: r.start,
           to: endOf(c, r.end),
+          known: later > c.years ? endOf(c, r.end) : later,
           events,
           others: refs("realm", [r.realm, ...foes]),
           facts: {
@@ -573,10 +589,8 @@ export const RULERS: readonly Detector[] = [
       const children = f.others.slice(1, 1 + f.value);
       const realms = f.others.slice(1 + f.value);
       return [
-        s.it,
-        " ruled ",
-        t.realm(f.others[0]!.id, f.from),
-        `. ${inWords(f.value)} of ${s.again.its} children came to rule as well, on ${inWords(f.value)} different thrones: `,
+        s.page ? "" : [s.it, " ruled ", t.realm(f.others[0]!.id, f.from), ". "],
+        `${inWords(f.value)} of ${s.again.its} children came to rule as well, on ${inWords(f.value)} different thrones: `,
         t.list(
           children.map((o, i) => [t.person(o.id), " over ", t.realm(realms[i]!.id, f.to)]),
           "child",
@@ -791,15 +805,24 @@ export const RULERS: readonly Detector[] = [
       for (const d of c.history.dynasties) {
         if (d.parent >= 0) byParent.set(d.parent, [...(byParent.get(d.parent) ?? []), d.id]);
       }
-      const ruled = new Set(c.history.reigns.map((r) => r.dynasty));
-      return [...byParent].map(([id, list]) => ({
-        id,
-        value: list.length,
-        from: c.history.dynasties[list[0]!]!.founded,
-        to: c.history.dynasties[list.at(-1)!]!.founded,
-        others: refs("dynasty", list),
-        facts: { ruled: list.filter((d) => ruled.has(d)).length },
-      }));
+      /** By house, the year it first had a throne. */
+      const ruled = new Map<number, number>();
+      for (const r of c.history.reigns) {
+        ruled.set(r.dynasty, Math.min(r.start, ruled.get(r.dynasty) ?? r.start));
+      }
+      return [...byParent].map(([id, list]) => {
+        const to = c.history.dynasties[list.at(-1)!]!.founded;
+        const thrones = list.flatMap((d) => ruled.get(d) ?? []);
+        return {
+          id,
+          value: list.length,
+          from: c.history.dynasties[list[0]!]!.founded,
+          to,
+          known: thrones.length > 1 ? Math.max(to, ...thrones) : to,
+          others: refs("dynasty", list),
+          facts: { ruled: thrones.length },
+        };
+      });
     },
     title: (_, f) => `a house of ${inWords(f.value)} branches`,
     tell: (t, f, s) => [

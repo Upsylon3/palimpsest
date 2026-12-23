@@ -39,10 +39,19 @@ Each rule has a `title` and a `tell`, written with the `Teller`, which names eve
 - `closing.ts` adds what became of the subject: what it is today, or how it ended. A rule that says so itself is marked `ends`.
 - `rarityLine` is the last, quiet line: "About 1 world in 30 has a place like it."
 
+## What a page says first
+
+`leadOf(world, findings, ref, state)` (`lead.ts`) gives a page its first words: `what` its subject is in the year of `state`, and up to three `unusual` things about it.
+
+- `WHAT` has one writer for each kind of subject. Someone who never ruled is told by whom they were closest to: the child, the husband or wife, or the grandchild of a ruler.
+- The unusual things are the findings about the subject, those that go further than most of its kind first. No two are of one family or share a `topic`, and one that is `plain` is left out: a city is told for its size only when at most twenty others grew as large.
+- A page tells nothing before it has happened. `known` is the year by which everything the sentences of a finding tell is over. It is mostly the finding's last year, and later when a sentence looks further ahead ("five of them left it to their family"). A reign or a peace that goes on is told up to the viewed year.
+- On a page the subject is "it", "he" or "she", where a story names it first (`as` in `tellFinding`). A finding that already says what its subject is, such as the toll of a plague, takes the place of the first sentence.
+
 ## Adding a rule
 
 1. Add it with `define` to the file of its kind in `detectors/`, with the least value that is worth a sentence.
 2. Run `npm run baseline`. Look at how it spreads: a rule that hardly varies between worlds is no story, however large its values are.
-3. Read what it says about a few worlds with `--stories`.
+3. Read what it says about a few worlds with `--stories`, and on the page of its subject.
 
-`test/stories/check.ts` holds every finding and every sentence of 32 worlds to the record: subjects that exist, events in order and about them, names that have a part in the story, and no slip in the text.
+`test/stories/check.ts` holds every finding and every sentence of 32 worlds, in a story and on a page, to the record: subjects that exist, events in order and about them, names that have a part in the story, and no slip in the text.

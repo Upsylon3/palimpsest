@@ -11,6 +11,8 @@ export interface Found<F extends Facts> {
   value: number;
   from: number;
   to: number;
+  /** The last year its sentences speak of, when they go on past `to` ("fifty years later"). */
+  known?: number;
   events?: number[];
   others?: EntityRef[];
   facts: F;
@@ -48,12 +50,15 @@ export interface Detector extends About {
   title(t: Teller, f: Finding): Piece;
   /** One or two sentences, without the last full stop. */
   tell(t: Teller, f: Finding, s: Told): Piece;
+  /** Whether a page can do without it, few as its like may be. */
+  plain?(f: Finding): boolean;
 }
 
 interface Definition<F extends Facts> extends About {
   find(c: Chronicle): Found<F>[];
   title(t: Teller, f: Finding<F>): Piece;
   tell(t: Teller, f: Finding<F>, s: Told): Piece;
+  plain?(f: Finding<F>): boolean;
 }
 
 /** Makes a detector of a rule and its words, which share the facts `F`. */
@@ -64,10 +69,11 @@ export function define<F extends Facts>(d: Definition<F>): Detector {
       d
         .find(c)
         .filter((x) => x.value >= d.least)
-        .map(({ id, events = [], others = [], ...rest }) => ({
+        .map(({ id, events = [], others = [], known, ...rest }) => ({
           subject: { kind: d.kind, id },
           events,
           others,
+          known: known ?? rest.to,
           ...rest,
         })),
   };

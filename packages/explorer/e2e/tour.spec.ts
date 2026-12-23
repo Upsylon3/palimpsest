@@ -42,6 +42,16 @@ test("a new world opens with a tour of its stories, and the reader comes first",
   const whole = await placeAtRest(page, town);
   expect(whole).not.toEqual(atStory);
 
+  // The page of the world lists its stories, and picking one takes the tour up there.
+  await page.evaluate(() => window.__palimpsest!.openPage({ kind: "world", id: 0 }));
+  const third = page.getByRole("region", { name: "Its stories" }).getByRole("button").nth(2);
+  const picked = await third.innerText();
+  await third.click();
+  await expect(card).toContainText(/^Story 3 of [3-6]/);
+  await expect(card.getByRole("heading")).toHaveText(picked);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+
   // The address leads back to this world without the tour.
   await page.reload();
   await expect(map(page)).toBeVisible({ timeout: 60_000 });

@@ -46,7 +46,7 @@ export function recordExists(world: World, ref: EntityRef): boolean {
     case "epidemic":
       return h.epidemics[ref.id] !== undefined;
     case "innovation":
-      return h.innovations[ref.id] !== undefined;
+      return (h.innovations[ref.id]?.year ?? -1) >= 0;
   }
 }
 

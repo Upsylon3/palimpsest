@@ -64,6 +64,9 @@ export interface Pronouns {
   its: string;
 }
 
+/** What a sentence calls its subject: by its name, "the town", or only "it". */
+export type Naming = "name" | "noun" | "it";
+
 /** What a finding calls its subject: its name, or "the town" when the reader knows which. */
 export interface Told {
   /** "the Kingdom of X", "the town", "she". */
@@ -78,21 +81,27 @@ export interface Told {
   again: Pronouns;
   /** What the story told right before this. */
   last: Finding | undefined;
+  /** Whether this stands on the subject's own page, below what it is. */
+  page: boolean;
 }
 
 /** Names the entities of a story, each as it was called in the year the sentence speaks of. */
 export class Teller {
-  constructor(readonly c: Chronicle) {}
+  constructor(
+    readonly c: Chronicle,
+    /** The year the reader looks at the world: what a sentence gives no year for is named as of it. */
+    readonly now = c.years,
+  ) {}
 
   /** A link to an entity by its name in `year`, with the article a sentence needs. */
-  name(kind: EntityKind, id: number, year = this.c.years): Piece {
+  name(kind: EntityKind, id: number, year = this.now): Piece {
     const ref = { kind, id };
     const link = { ref, text: displayName(this.c.world, ref, year) };
     return kind === "realm" || kind === "people" ? ["the ", link] : link;
   }
 
   /** A realm by the government it had in `year`, or in its last years when it had ended by then. */
-  realm(id: number, year = this.c.years): Piece {
+  realm(id: number, year = this.now): Piece {
     const r = this.c.history.realms[id]!;
     return this.name("realm", id, Math.max(r.founded, Math.min(year, endOf(this.c, r.ended))));
   }
@@ -150,29 +159,31 @@ export class Teller {
       : { it: "it", them: "it", its: "its" };
   }
 
-  /** What to call `subject`: by its name in `year`, or by a word once the story has `named` it. */
-  told(subject: EntityRef, year: number, named: boolean, last?: Finding): Told {
+  /** What to call `subject`: by its name in `year`, or by a word once it has been named. */
+  told(subject: EntityRef, year: number, as: Naming, last?: Finding): Told {
     const { kind, id } = subject;
     const again = this.pronouns(subject);
-    if (!named) {
+    if (as === "name") {
       const at = (y: number): Piece =>
         kind === "realm" ? this.realm(id, y) : this.name(kind, id, y);
       const it = at(year);
-      return { it, them: it, at, of: (what) => [`the ${what} of `, it], again, last };
+      return { it, them: it, at, of: (what) => [`the ${what} of `, it], again, last, page: false };
     }
     const noun =
-      kind === "settlement"
-        ? `the ${this.townWord(id)}`
-        : kind === "realm"
-          ? "the realm"
-          : kind === "dynasty"
-            ? "the family"
-            : kind === "religion"
-              ? "the faith"
-              : undefined;
+      as === "it"
+        ? undefined
+        : kind === "settlement"
+          ? `the ${this.townWord(id)}`
+          : kind === "realm"
+            ? "the realm"
+            : kind === "dynasty"
+              ? "the family"
+              : kind === "religion"
+                ? "the faith"
+                : undefined;
     const of = (what: string): Piece => `${again.its} ${what}`;
     const it = noun ?? again.it;
-    return { it, them: noun ?? again.them, at: () => it, of, again, last };
+    return { it, them: noun ?? again.them, at: () => it, of, again, last, page: as === "it" };
   }
 }
 

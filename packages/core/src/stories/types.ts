@@ -38,6 +38,8 @@ export interface RawFinding<F extends Facts = Facts> {
   /** The years it took, first to last. */
   from: number;
   to: number;
+  /** The year by which everything its sentences tell has happened: `to`, or later. */
+  known: number;
   /** The events that make it, in order. */
   events: number[];
   /** Who and what else it is about: a rival, a parent realm, a faith. */

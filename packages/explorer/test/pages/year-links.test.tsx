@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { generateWorld, stateAt, type EntityKind, type World } from "@palimpsest/core";
+import {
+  findStories,
+  generateWorld,
+  stateAt,
+  type EntityKind,
+  type Stories,
+  type World,
+} from "@palimpsest/core";
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { PagePanel } from "../../src/ui/PagePanel.js";
@@ -9,11 +16,13 @@ import { renderWithReader } from "./reader-helper.js";
 // A tiny world with a long history, so that every kind of page has something to show.
 let world: World;
 let index: WorldIndex;
+let stories: Stories;
 let present: number;
 
 beforeAll(() => {
   world = generateWorld({ seed: "pages", size: "tiny", historyYears: 1500 });
   index = buildWorldIndex(world);
+  stories = findStories(world);
   present = world.society.history.years;
 });
 afterEach(cleanup);
@@ -46,6 +55,8 @@ function renderPage(kind: EntityKind, id: number, year: number, goToYear = vi.fn
     <PagePanel
       world={world}
       index={index}
+      stories={stories}
+      onStory={() => {}}
       state={stateAt(world.society.history, year)}
       history={{ stack: [{ ref: { kind, id }, year: null }], at: 0 }}
       onBack={() => {}}

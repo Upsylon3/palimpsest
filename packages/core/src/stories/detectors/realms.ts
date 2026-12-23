@@ -840,18 +840,21 @@ export const REALMS: readonly Detector[] = [
       c.beliefs.flatMap((list, id) => {
         const holds = list.filter((h) => h.id >= 0);
         if (holds.length < 2) return [];
+        const { ended } = c.history.realms[id]!;
+        const back = holds.slice(0, 2).some((h) => h.id === holds.at(-1)!.id);
         return [
           {
             id,
             value: holds.length - 1,
             from: holds[1]!.year,
             to: holds.at(-1)!.year,
+            known: back || ended < 0 ? holds.at(-1)!.year : ended,
             events: holds.slice(1).map((h) => h.event),
             others: refs(
               "religion",
               holds.map((h) => h.id),
             ),
-            facts: { ended: c.history.realms[id]!.ended },
+            facts: { ended },
           },
         ];
       }),
