@@ -27,10 +27,32 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The image below has to be the one made for the installed @playwright/test, so its version is read
+  # from the lock file.
+  playwright:
+    name: Playwright version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.lock.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: lock
+        run: echo "version=$(jq -er '.packages["node_modules/@playwright/test"].version' package-lock.json)" >> "$GITHUB_OUTPUT"
+
   e2e:
     name: End-to-end tests
+    needs: playwright
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Playwright's own image holds the browsers and the system packages they need. Installing the
+    # packages on every run waited on Ubuntu's servers, for more than twelve minutes on a bad day.
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
+      # The user of the runner, who owns the checkout; Chromium runs out of shared memory without
+      # the host's.
+      options: --user 1001 --ipc=host
     steps:
       - uses: actions/checkout@v7
 
@@ -40,7 +62,6 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run e2e
 
       - uses: actions/upload-artifact@v7
