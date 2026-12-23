@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `npm run gen -- --seed <seed> --save <file>` writes the whole world to a file.
+
 ## [0.4.0] - 2026-12-23
 
 Milestone 4, second part: the stories of a world. A new world opens with a guided tour of what happened there and hardly anywhere else, its pages lead with what is unusual about their subject, and it tells its history in its own words.

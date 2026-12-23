@@ -6,7 +6,7 @@ import { splitWorldFile } from "../../src/save/file";
 import { SAVE_FORMAT } from "../../src/save/migrations";
 import { SaveError, decodeWorld } from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
-import { describePlain } from "../../src/text/describe";
+import { describeCause, describePlain } from "../../src/text/describe";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
@@ -63,8 +63,10 @@ describe("worlds saved in every format so far", () => {
       }
       expect(wrong, `The code no longer fits a world of format ${format}: ${HOW}`).toEqual([]);
 
-      const { events } = world.society.history;
-      expect(events.filter((e) => !/^\S.*\.$/.test(describePlain(world, e)))).toEqual([]);
+      for (const e of world.society.history.events) {
+        expect(describePlain(world, e)).toMatch(/^\S.*\.$/);
+        for (const c of e.causes) expect(describeCause(world, c, e.year, e.id)).not.toEqual([]);
+      }
       expect(findStories(world).findings.length).toBeGreaterThan(0);
     },
   );

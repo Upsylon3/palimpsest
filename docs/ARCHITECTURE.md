@@ -24,6 +24,7 @@ This page holds what every change needs. Read it, then the guide of the area you
 | [Worker and tiles](architecture/worker-and-tiles.md)     | Generation off the main thread, the world index, the camera and the tile pyramid                                                     |
 | [Map drawing](architecture/map-drawing.md)               | The atlas, the political overlay and its views, the labels, the highlight                                                            |
 | [Pages and search](architecture/pages-and-search.md)     | The timeline, shared links, the page panel, charts, family trees, search                                                             |
+| [Saved worlds](architecture/saved-worlds.md)             | How a world is written as bytes and as a file, and how older ones are brought up to date                                             |
 | [End-to-end tests](architecture/tests.md)                | What each browser test file covers                                                                                                   |
 
 What the numbers are tuned to is in [CALIBRATION.md](CALIBRATION.md), and how long things take in [PERFORMANCE.md](PERFORMANCE.md).
