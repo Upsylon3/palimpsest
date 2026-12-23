@@ -98,6 +98,14 @@ const EVENT_TYPES: Record<EventType, true> = {
   "landmark-damaged": true,
   "landmark-rebuilt": true,
   "landmark-ruined": true,
+  siege: true,
+  "settlement-sacked": true,
+  fire: true,
+  flood: true,
+  earthquake: true,
+  "quarter-founded": true,
+  "market-granted": true,
+  "walls-raised": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -163,6 +171,12 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "remote-piety": true,
   sacked: true,
   neglect: true,
+  "timber-houses": true,
+  "dry-season": true,
+  "crowded-streets": true,
+  "high-water": true,
+  storm: true,
+  "restless-ground": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -183,6 +197,7 @@ function allowed(e: HistoryEvent): Set<string> {
       add("province", c.province);
       add("realm", c.realm);
       add("people", c.people);
+      if (c.code === "high-water") add("river", c.value);
     }
   }
   return out;
@@ -871,6 +886,64 @@ function fixture(base: World): {
     causes: [cond("neglect", { province: p1, realm: -1, value: 100 })],
     effects: [{ kind: "landmark", landmark: 0, state: 4 }],
   });
+  const town = { province: p1, provinces: [p1], settlements: [0] };
+  const loss = (settlement: number, share: number): Effect => ({
+    kind: "damage",
+    settlement,
+    share,
+    before: 4000,
+    after: Math.round(4000 * (1 - share / 2)),
+  });
+  const siege = add(430, "siege", {
+    ...town,
+    realms: [0, 1],
+    wars: [0],
+    causes: [{ kind: "event", event: 14 }],
+    effects: [{ kind: "siege", settlement: 0, held: false, months: 5 }],
+  });
+  add(430, "settlement-sacked", {
+    ...town,
+    realms: [0, 1],
+    wars: [0],
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [loss(0, 0.4)],
+  });
+  add(431, "fire", {
+    ...town,
+    causes: [cond("timber-houses", { province: p1 })],
+    effects: [loss(0, 0.3)],
+  });
+  add(432, "flood", {
+    ...town,
+    settlements: [0, 1],
+    causes: [cond("high-water", { province: p1, value: 0 })],
+    effects: [loss(0, 0.3), loss(1, 0.1)],
+  });
+  add(433, "earthquake", {
+    ...town,
+    realms: [0],
+    causes: [cond("restless-ground", { province: p1 })],
+    effects: [loss(0, 0.5)],
+  });
+
+  add(434, "quarter-founded", {
+    ...town,
+    settlements: [0, 1],
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [{ kind: "quarter", settlement: 0, quarter: "newcomers", of: 1 }],
+  });
+  add(435, "market-granted", {
+    ...town,
+    realms: [1],
+    subjects: [{ kind: "character", id: 1 }],
+    causes: [cond("growth", { province: p1 })],
+    effects: [{ kind: "market", settlement: 0 }],
+  });
+  add(436, "walls-raised", {
+    ...town,
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [{ kind: "walls", settlement: 0, wall: "stone", ring: 1, replaces: false }],
+  });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
@@ -1447,7 +1520,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "943f373c37e33afbeaf83d528ad786e21f69de1cc1781cdbd79ea6b6cbeb9f47",
+      "44ecb634f8ab700a73a1a89c332f7c5b2e80fca9930bc6ea33524c790d9d4225",
     );
   });
 

@@ -57,7 +57,15 @@ export type EventType =
   | "landmark-built"
   | "landmark-damaged"
   | "landmark-rebuilt"
-  | "landmark-ruined";
+  | "landmark-ruined"
+  | "siege"
+  | "settlement-sacked"
+  | "fire"
+  | "flood"
+  | "earthquake"
+  | "quarter-founded"
+  | "market-granted"
+  | "walls-raised";
 
 export type ConditionCode =
   | "fertile-land"
@@ -122,7 +130,13 @@ export type ConditionCode =
   | "great-reign"
   | "remote-piety"
   | "sacked"
-  | "neglect";
+  | "neglect"
+  | "timber-houses"
+  | "dry-season"
+  | "crowded-streets"
+  | "high-water"
+  | "storm"
+  | "restless-ground";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -185,7 +199,36 @@ export type Effect =
   | { kind: "settlement-name"; settlement: number; name: number }
   /** The realm knows innovation `innovation` (an index into `INNOVATIONS`) from now on. */
   | { kind: "innovation"; realm: number; innovation: number }
-  | { kind: "landmark"; landmark: number; state: LandmarkStateCode };
+  | { kind: "landmark"; landmark: number; state: LandmarkStateCode }
+  /**
+   * What an event destroyed of a settlement: the share of its houses, and how many people lived
+   * there just before and just after. Populations are only recorded at snapshots, so `stateAt`
+   * reads the two numbers here: the loss falls in its own year.
+   */
+  | { kind: "damage"; settlement: number; share: number; before: number; after: number }
+  /** How a siege went: whether the settlement held out, and after how many months it ended. */
+  | { kind: "siege"; settlement: number; held: boolean; months: number }
+  /**
+   * A quarter a settlement gained. `of` is the realm whose court moved in, the good (an index of
+   * `GOODS`) its craftsmen work with, or the settlement at the other end of the route a harbour or a
+   * crossing serves, or that the newcomers left; -1 for settlers of the people that took the land.
+   */
+  | { kind: "quarter"; settlement: number; quarter: QuarterKind; of: number }
+  /** The settlement holds the market of its province from now on. */
+  | { kind: "market"; settlement: number }
+  /**
+   * Walls raised round a settlement: what they are, the how manieth ring from the inside, and
+   * whether they stand on the line of the last ones, which they replaced.
+   */
+  | { kind: "walls"; settlement: number; wall: WallKind; ring: number; replaces: boolean };
+
+/** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
+export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;
+export type QuarterKind = (typeof QUARTER_KINDS)[number];
+
+/** What a town is walled with, from the weakest to the strongest. */
+export const WALL_KINDS = ["palisade", "stone", "bastion"] as const;
+export type WallKind = (typeof WALL_KINDS)[number];
 
 /** The traits of a culture that drift, in the order `Snapshot.peopleCulture` holds them. */
 export const CULTURE_TRAITS = ["seafaring", "martial", "mercantile"] as const;

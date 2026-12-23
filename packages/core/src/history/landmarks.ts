@@ -6,6 +6,7 @@ import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { nameRemainingRanges } from "./features";
 import { eraYear, knows, landOf, onSea } from "./innovations";
+import { eventsThisYear } from "./log";
 import { ASPECT_CONCEPT } from "./religion";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { incomeOf } from "./trade";
@@ -14,7 +15,9 @@ import { GOVERNMENT } from "./types";
 import type {
   Cause,
   ConditionCode,
+  Effect,
   EventType,
+  HistoryEvent,
   Landmark,
   LandmarkKind,
   LandmarkStateCode,
@@ -69,10 +72,18 @@ export const LANDMARK_RULES = {
   tombYears: 20,
   /** Standing stones are raised only before this era (`eraYear`). */
   stonesEra: 300,
-  /** The chance a standing landmark is damaged when its province is occupied... */
-  sacked: 0.3,
-  /** ...and for castles and walls. */
-  sackedFort: 0.5,
+  /** The chance a standing landmark is damaged when its settlement is sacked... */
+  sacked: 0.7,
+  /** ...and for castles and walls, which a siege that breaks through can damage too. */
+  sackedFort: 0.9,
+  breached: 0.4,
+  /** The chance one in open country is damaged when its province is taken in battle, and a fort there. */
+  overrun: 0.3,
+  overrunFort: 0.5,
+  /** The chance a great fire damages one, as a factor of the share of the houses it burns: they are of stone. */
+  burnt: 0.5,
+  /** The chance a flood carries off a bridge in a province it strikes. */
+  bridge: 0.3,
   /** The yearly chance a standing landmark whose builder realm has ended is damaged. */
   neglect: 0.002,
   /**
@@ -87,9 +98,15 @@ export const LANDMARK_RULES = {
   hillMetres: 800,
 } as const;
 
-/** The chance a standing landmark of `kind` is damaged when its province is taken in battle. */
-export function sackChance(kind: LandmarkKind): number {
-  return kind === "castle" || kind === "walls" ? LANDMARK_RULES.sackedFort : LANDMARK_RULES.sacked;
+/**
+ * The chance a standing landmark of `kind` is damaged when its settlement is sacked, or, one in
+ * open country, when its province is taken in battle.
+ */
+export function sackChance(kind: LandmarkKind, inSettlement = true): number {
+  const R = LANDMARK_RULES;
+  const fort = kind === "castle" || kind === "walls";
+  if (inSettlement) return fort ? R.sackedFort : R.sacked;
+  return fort ? R.overrunFort : R.overrun;
 }
 
 /** The kinds whose building, and ruin, the chronicle tells as notable: those of 3 incomes or more. */
@@ -224,18 +241,30 @@ interface Project {
   ruler: number;
 }
 
-/** This year's events of `types`, oldest first (the system runs last, so the year is complete). */
-function eventsThisYear(ctx: SimContext, year: number, types: ReadonlySet<EventType>): number[] {
-  const events = ctx.log.events;
-  const out: number[] = [];
-  for (let i = events.length - 1; i >= 0 && events[i]!.year === year; i--) {
-    if (types.has(events[i]!.type)) out.push(i);
-  }
-  return out.reverse();
-}
-
 const ABANDONED: ReadonlySet<EventType> = new Set(["settlement-abandoned"]);
 const BATTLES: ReadonlySet<EventType> = new Set(["battle"]);
+const BLOWS: ReadonlySet<EventType> = new Set([
+  "siege",
+  "settlement-sacked",
+  "fire",
+  "flood",
+  "earthquake",
+]);
+
+/**
+ * The chance that `e`, which struck settlement `s` this year (the one of its `effects`), damages a
+ * standing landmark of `kind` there: a sack most things, a siege that broke through the walls, an
+ * earthquake as much as it destroyed of the place, a fire half as much. Water leaves them standing.
+ */
+function blowChance(e: HistoryEvent, effect: Effect, kind: LandmarkKind): number {
+  if (effect.kind === "siege") {
+    const fort = kind === "castle" || kind === "walls";
+    return fort && !effect.held ? LANDMARK_RULES.breached : 0;
+  }
+  if (effect.kind !== "damage" || e.type === "flood" || kind === "standing-stones") return 0;
+  if (e.type === "settlement-sacked") return sackChance(kind);
+  return e.type === "fire" ? effect.share * LANDMARK_RULES.burnt : effect.share;
+}
 
 /** Sets landmark `id` to `to` and logs it. */
 function change(
@@ -287,7 +316,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
   });
 
   // An abandoned settlement leaves its landmarks to ruin.
-  for (const e of eventsThisYear(ctx, year, ABANDONED)) {
+  for (const e of eventsThisYear(ctx.log, year, ABANDONED)) {
     for (const s of ctx.log.events[e]!.settlements) {
       for (const id of inSettlement.get(s) ?? []) {
         if (!present(state, id)) continue;
@@ -306,31 +335,52 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
     }
   }
 
-  // A province taken in battle (the winner is not its owner) is sacked.
+  const damage = (id: number, causes: Cause[], realms: number[]): void => {
+    w.damagedIn[id] = year;
+    w.damageEvent[id] = change(ctx, year, id, 3, "landmark-damaged", causes, realms, false);
+  };
+
+  // What struck a settlement this year strikes the landmarks in it, and a flood the bridges near by.
+  for (const event of eventsThisYear(ctx.log, year, BLOWS)) {
+    const e = ctx.log.events[event]!;
+    const realms = e.wars.length > 0 ? [e.realms[0]!] : [];
+    const cause: Cause = { kind: "event", event };
+    const standing = (id: number): boolean => state.landmarkState[id] === LANDMARK_STATE.standing;
+    for (const effect of e.effects) {
+      if (effect.kind !== "damage" && effect.kind !== "siege") continue;
+      for (const id of inSettlement.get(effect.settlement) ?? []) {
+        const chance = blowChance(e, effect, h.landmarks[id]!.kind);
+        if (standing(id) && chance > 0 && rng.chance(chance)) damage(id, [cause], realms);
+      }
+    }
+    if (e.type !== "flood") continue;
+    for (const p of e.provinces) {
+      for (const id of at.get(p) ?? []) {
+        if (h.landmarks[id]!.kind === "bridge" && standing(id) && rng.chance(R.bridge))
+          damage(id, [cause], []);
+      }
+    }
+  }
+
+  // Those in open country suffer when their province is taken in battle (the winner is not its owner).
   const sacked = new Set<number>();
-  for (const e of eventsThisYear(ctx, year, BATTLES)) {
+  for (const e of eventsThisYear(ctx.log, year, BATTLES)) {
     const b = ctx.log.events[e]!;
     const p = b.province;
     const winner = b.realms[0]!;
     if (sacked.has(p) || winner === w.ownerOf[p]) continue;
     sacked.add(p);
     for (const id of at.get(p) ?? []) {
-      if (state.landmarkState[id] !== LANDMARK_STATE.standing) continue;
       const l = h.landmarks[id]!;
-      if (!rng.chance(sackChance(l.kind))) continue;
-      w.damagedIn[id] = year;
-      w.damageEvent[id] = change(
-        ctx,
-        year,
+      if (l.settlement >= 0 || state.landmarkState[id] !== LANDMARK_STATE.standing) continue;
+      if (!rng.chance(sackChance(l.kind, false))) continue;
+      damage(
         id,
-        3,
-        "landmark-damaged",
         [
           { kind: "condition", code: "sacked", province: p, realm: winner, people: -1, value: 0 },
           { kind: "event", event: e },
         ],
         [winner],
-        false,
       );
     }
   }
@@ -340,13 +390,9 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
     // Standing work of a realm that has ended falls into neglect.
     if (s === LANDMARK_STATE.standing && state.realmAlive[l.builder] !== 1) {
       if (!rng.chance(R.neglect)) return;
-      w.damagedIn[id] = year;
-      w.damageEvent[id] = change(
-        ctx,
-        year,
+      const value = year - l.built;
+      damage(
         id,
-        3,
-        "landmark-damaged",
         [
           {
             kind: "condition",
@@ -354,11 +400,10 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
             province: l.province,
             realm: l.builder,
             people: -1,
-            value: year - l.built,
+            value,
           },
         ],
         [],
-        false,
       );
       return;
     }

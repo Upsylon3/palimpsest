@@ -470,3 +470,26 @@ Forty standard worlds (`wide-0` to `wide-39`, 1 500 years) without the rule and 
 The higher chance is kept: more worlds have their holy wars, and as many faiths are still alive. On the eight standard seeds, holy wars are 67 of 2 929 wars (2.3 %, target 1 to 10 %) and miss only `a` (target 5 seeds of 8), where the two missionary faiths never hold more than two provinces. Every other target of the slow suite still holds.
 
 At 0.4.2, where close kin no longer marry, 91 of 140 standard worlds have a holy war (65 %), and holy wars are 1.75 % of all wars. The same 140 seeds at 0.4.1 gave 106 (76 %) and 1.99 %. The difference is at the edge of chance (z = 1.96) and both are within the targets, so nothing was tuned. Eight worlds are too few to check them: drawn at random from the 140, they miss "5 seeds of 8 and 1 to 10 %" one time in three. The slow suite asks for 2 seeds of 8 and 0.5 to 10 %, which 2 draws in 100 miss.
+
+## What befalls places, and what they become, at 0.5.0
+
+The knobs are in `PLACE_RULES` (`history/places.ts`), `TOWN_RULES` (`history/towns.ts`), and `VIGOUR` and `DRAW` (`history/settlements.ts`). They were set so that a settlement gets a life of its own while the history around it stays what it was. Means over the same 139 standard worlds (`sample-0` to `sample-139`, 1 500 years) with 0.4.2 and with the new events; `z` is the difference in standard errors, and beyond 2 it is more than chance:
+
+| Per world                         | 0.4.2         | 0.5.0         | z               |
+| --------------------------------- | ------------- | ------------- | --------------- |
+| Events                            | 16 247        | 23 602        | 12              |
+| Notable events                    | 3 292         | 3 696         | 2.9             |
+| People at the present             | 99.4 M        | 100.5 M       | 0.4             |
+| Share of them in settlements      | 14.5 %        | 14.1 %        | -7.9            |
+| Realms ever, alive at the present | 133, 29       | 129, 28       | -0.8            |
+| Wars, battles                     | 395, 1 430    | 386, 1 409    | -0.5            |
+| Provinces conquered               | 268           | 265           | -0.3            |
+| Villages, towns, cities           | 640, 816, 416 | 728, 728, 412 | 3.7, -4.8, -0.4 |
+| Largest city (people)             | 160 000       | 177 000       | 1.8             |
+| Landmarks damaged, in ruins       | 129, 35       | 167, 35       | 5.5, -0.2       |
+
+New in each world, on average: 2 944 fires, 1 247 floods, 200 sieges, 86 sacks and 7 earthquakes; 1 923 walls (wider rings and better ones included), 1 039 quarters and 175 markets. A younger settlement is larger than the oldest of its province in 8 % of the provinces with several, which never happened before. Making a world takes some 6 % longer.
+
+What the variety comes to, over four seeds: the three commonest lives of a settlement (the kinds of its own events, in order) cover 19 to 25 % of the settlements, against 78 to 89 % at 0.4.2. A village has a median of 2 to 5 events of its own, a town 7 to 11, a city 15 to 24.
+
+Three checks of the slow suite asked too much of eight worlds, as the check on holy wars once did. Drawn at random from the 139, eight worlds have the carrack on six seeds only one time in two, though 69 % of the worlds know it (71 % at 0.4.2), and the median interval between their great epidemics leaves the target of 150 to 400 years one time in six, though that of all 139 is 279 years (233 at 0.4.2). The suite now asks for the carrack on 3 seeds, and for a median of 140 to 600 years over at least 3 intervals. They fail by chance one time in 90 and one in 40. The targets themselves stay as they are.

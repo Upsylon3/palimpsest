@@ -110,6 +110,14 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "landmark-damaged": "damage to a landmark",
   "landmark-rebuilt": "rebuilding of a landmark",
   "landmark-ruined": "ruin of a landmark",
+  siege: "siege",
+  "settlement-sacked": "sack of a settlement",
+  fire: "great fire",
+  flood: "flood",
+  earthquake: "earthquake",
+  "quarter-founded": "new quarter",
+  "market-granted": "market granted",
+  "walls-raised": "walls raised",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

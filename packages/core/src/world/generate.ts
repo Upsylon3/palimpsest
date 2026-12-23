@@ -20,6 +20,8 @@ import { createReligionSystem } from "../history/religion";
 import { createCultureSystem } from "../history/culture";
 import { createInnovationSystem } from "../history/innovations";
 import { createLandmarkSystem } from "../history/landmarks";
+import { createPlacesSystem } from "../history/places";
+import { createTownsSystem } from "../history/towns";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -52,6 +54,7 @@ import { STAGES, type Geography, type ProgressEvent, type StageId, type World } 
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
+  const places = createPlacesSystem(index);
   return [
     createDemographySystem(),
     createPlagueSystem(),
@@ -62,13 +65,15 @@ export function createHistorySystems(): HistorySystem[] {
     createCharacterSystem(),
     createMarriageSystem(),
     createUnrestSystem(),
-    createWarSystem(),
+    createWarSystem({ afterBattle: places.afterBattle }),
     createDiplomacySystem(),
     createTradeSystem(),
     createReligionSystem(),
     createCultureSystem(),
     createInnovationSystem(),
+    places,
     createLandmarkSystem(),
+    createTownsSystem(index),
   ];
 }
 

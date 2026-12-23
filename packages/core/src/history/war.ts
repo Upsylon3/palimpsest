@@ -10,6 +10,7 @@ import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf } from "./family";
 import { peaceMarriage } from "./marriage";
+import type { AfterBattle } from "./places";
 import {
   LEVY_SHARE,
   endRealm,
@@ -124,6 +125,8 @@ export function terrainFactor(world: Pick<World, "geography">, cell: number): nu
 export interface WarOptions {
   /** The base declaration chance, `DECLARE_CHANCE` by default; tests raise it. */
   declareChance?: number;
+  /** Told of each battle an army won in land its enemy held: what the army does to the towns there. */
+  afterBattle?: AfterBattle;
 }
 
 /**
@@ -293,6 +296,7 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  */
 export function createWarSystem(options: WarOptions = {}): HistorySystem {
   const declareChance = options.declareChance ?? DECLARE_CHANCE;
+  const { afterBattle } = options;
   /** The wars on, in id order. */
   let active: WarWork[] = [];
   /** The war each realm is in. */
@@ -626,6 +630,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       subjects: order.map((c) => ({ kind: "character", id: c })),
     });
     w.lastBattle = id;
+    if (winner !== owner) afterBattle?.(ctx, year, id);
     const here = w.battles.get(province);
     if (here === undefined) w.battles.set(province, [id]);
     else here.push(id);

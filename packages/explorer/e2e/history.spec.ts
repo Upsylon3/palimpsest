@@ -813,20 +813,12 @@ async function openHit(page: Page, words: string, i: number): Promise<boolean> {
   return true;
 }
 
-test("a standard world: a ruler from search, the house, its tree and a cadet branch; Year 0 says not yet born; a faith and a landmark open", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  // A world where several of today's rulers are of a house with a cadet branch.
-  await generate(page, "look-2");
-
-  // The first ruler listed whose house has a cadet branch by now.
-  let ruler = "";
-  let branch = "";
-  for (let i = 0; i < 12 && branch === ""; i++) {
-    if (!(await openHit(page, "ruler", i))) break;
+/** Goes from the first ruler listed whose house has a cadet branch to that branch; null when none has. */
+async function openCadetBranch(page: Page): Promise<{ ruler: string; branch: string } | null> {
+  for (let i = 0; i < 12; i++) {
+    if (!(await openHit(page, "ruler", i))) return null;
     await expect.poll(async () => (await opened(page))?.kind).toBe("character");
-    ruler = (await pageTitle(page).innerText()).trim();
+    const ruler = (await pageTitle(page).innerText()).trim();
     const house = fact(page, "House").getByRole("link");
     if ((await house.count()) === 0) continue;
     await house.click();
@@ -835,10 +827,26 @@ test("a standard world: a ruler from search, the house, its tree and a cadet bra
     await expect(tree.getByRole("treeitem").first()).toBeVisible();
     const cadet = fact(page, "Cadet branches").getByRole("link");
     if ((await cadet.count()) === 0) continue;
-    branch = (await cadet.first().innerText()).trim();
+    const branch = (await cadet.first().innerText()).trim();
     await cadet.first().click();
+    return { ruler, branch };
   }
-  expect(branch, "a listed ruler whose house has a cadet branch").not.toBe("");
+  return null;
+}
+
+test("a standard world: a ruler from search, the house, its tree and a cadet branch; Year 0 says not yet born; a faith and a landmark open", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // Not every world has a ruler of today among a house with a cadet branch: a few are looked through.
+  let found: { ruler: string; branch: string } | null = null;
+  for (const seed of ["look-2", "look-0", "hello", "a"]) {
+    await generate(page, seed);
+    found = await openCadetBranch(page);
+    if (found !== null) break;
+  }
+  expect(found, "a listed ruler whose house has a cadet branch").not.toBeNull();
+  const { ruler, branch } = found!;
   await expect(pageTitle(page)).toHaveText(new RegExp(`^${escapeRe(branch)}$`, "i"));
   await expect(fact(page, "Senior line").getByRole("link")).toBeVisible();
 
@@ -882,18 +890,13 @@ test("a shared link reopens a ruler's page and a landmark's page", async ({ page
   }
 });
 
-test("the keyboard picks a landmark: the reticle names it and Enter opens its page", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  // This world has a hillfort away from every settlement, so no settlement wins the reticle.
-  await generateTiny(page, "e2e-history");
+/** Brings a landmark under the reticle, zoomed in until its row names it; "" when none comes there. */
+async function reachLandmark(page: Page): Promise<string> {
   const landmarkRow = details(page).locator("div", {
     has: page.locator("dt", { hasText: /^Landmark$/ }),
   });
   const box = (await map(page).boundingBox())!;
-  let name = "";
-  for (let i = 0; i < 12 && name === ""; i++) {
+  for (let i = 0; i < 12; i++) {
     if (!(await openHit(page, "landmark", i))) break;
     const ref = (await opened(page))!;
     // The page pans the map to the landmark, and closing it brings it to the middle, where it
@@ -909,7 +912,22 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
       await nextFrames(page);
     }
     if ((await landmarkRow.count()) === 0) continue;
-    name = (await landmarkRow.locator("dd").innerText()).replace(/ \((ruined|damaged)\)$/, "");
+    return (await landmarkRow.locator("dd").innerText()).replace(/ \((ruined|damaged)\)$/, "");
+  }
+  return "";
+}
+
+test("the keyboard picks a landmark: the reticle names it and Enter opens its page", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // It takes a landmark away from every settlement, such as a hillfort, or a settlement wins the
+  // reticle. Not every tiny world has one, so a few are looked through.
+  let name = "";
+  for (const seed of ["e2e-history", "e2e-fort", "e2e-castle", "e2e-bridge", "e2e-tower"]) {
+    await generateTiny(page, seed);
+    name = await reachLandmark(page);
+    if (name !== "") break;
   }
   expect(name, "a landmark the reticle names").not.toBe("");
   await page.keyboard.press("Enter");

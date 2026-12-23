@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { simulateHistory } from "../../src/history/simulate";
-import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import type { History, Snapshot } from "../../src/history/types";
+import { applyEffects, everyYear, stateAt, type YearState } from "../../src/history/state";
+import type { History, HistoryEvent, Snapshot } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
@@ -40,6 +40,37 @@ describe("stateAt", () => {
           expect(state[key]).toEqual(s[key]);
         }
       }
+    }
+  });
+
+  it("draws what a disaster cost a town in its own year, and everyYear draws the same", () => {
+    const h = tiny.society.history;
+    const at = (snapshot: Snapshot, people: number): Snapshot => ({
+      ...snapshot,
+      settlementPopulation: snapshot.settlementPopulation.map((v, i) => (i === 0 ? people : v)),
+    });
+    const [a, b] = [h.snapshots[4]!, h.snapshots[5]!];
+    const year = a.year + 10;
+    const sack: HistoryEvent = {
+      ...h.events[0]!,
+      year,
+      effects: [{ kind: "damage", settlement: 0, share: 0.5, before: 1300, after: 700 }],
+    };
+    const history: History = { ...h, events: [sack], snapshots: [at(a, 1000), at(b, 900)] };
+    const people = (y: number): number => stateAt(history, y).settlementPopulation[0]!;
+    expect([0, 9, 10, 30, 49].map((n) => Math.round(people(a.year + n)))).toEqual([
+      1000, 1270, 700, 800, 895,
+    ]);
+    // The others are drawn as they always were: straight from one snapshot to the next.
+    const half = (a.settlementPopulation[1]! + b.settlementPopulation[1]!) / 2;
+    expect(stateAt(history, a.year + 25).settlementPopulation[1]).toBeCloseTo(half, 1);
+    const last = {
+      ...history,
+      years: b.year,
+      snapshots: [{ ...at(a, 1000), year: 0 }, at(b, 900)],
+    };
+    for (const s of everyYear(last)) {
+      expect(s.settlementPopulation).toEqual(stateAt(last, s.year).settlementPopulation);
     }
   });
 

@@ -1,4 +1,4 @@
-import { foldName, generateWorld, type World } from "@palimpsest/core";
+import { PLACE_EVENTS, foldName, generateWorld, placesStruck, type World } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   INDEX_KINDS,
@@ -30,7 +30,13 @@ describe("buildWorldIndex events", () => {
     expect(h.events.length).toBeGreaterThan(0);
     const cases: [string, Csr, number, (e: (typeof h.events)[number]) => number[]][] = [
       ["realm", index.byRealm, h.realms.length, (e) => e.realms],
-      ["settlement", index.bySettlement, h.settlements.length, (e) => e.settlements],
+      [
+        "settlement",
+        index.bySettlement,
+        h.settlements.length,
+        // A disaster names the three places it struck worst, and stands on the page of each.
+        (e) => (PLACE_EVENTS.has(e.type) ? placesStruck(e) : e.settlements),
+      ],
       [
         "province",
         index.byProvince,

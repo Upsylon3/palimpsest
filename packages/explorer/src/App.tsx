@@ -58,8 +58,9 @@ const FIND_LIMIT = 1500;
 
 /** The kept world a link leads to; null when there is none or the browser does not say. */
 async function findKept(shared: SharedView): Promise<KeptWorld | null> {
-  // While a version is in the making (0.5.0-dev) its worlds change: always made afresh.
-  if (shared.version.includes("-")) return null;
+  // While a version is in the making (0.5.0-dev) its worlds change: always made afresh, but in the
+  // end-to-end tests, whose browsers never hold one from another day.
+  if (shared.version.includes("-") && import.meta.env.MODE !== "e2e") return null;
   return Promise.race([
     findWorld(worldId(shared)).catch(() => null),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), FIND_LIMIT)),

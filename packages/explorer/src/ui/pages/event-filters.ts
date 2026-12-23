@@ -73,6 +73,14 @@ export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   "landmark-damaged": "places",
   "landmark-rebuilt": "places",
   "landmark-ruined": "places",
+  siege: "wars",
+  "settlement-sacked": "wars",
+  fire: "places",
+  flood: "places",
+  earthquake: "places",
+  "quarter-founded": "places",
+  "market-granted": "places",
+  "walls-raised": "places",
 };
 
 /** Whether an event of `type` shows under `filter`. */

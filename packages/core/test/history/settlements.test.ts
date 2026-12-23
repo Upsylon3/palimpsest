@@ -241,7 +241,16 @@ describe("roles", () => {
           expect(e.causes[0]).toMatchObject({ code: "growth" });
         } else {
           expect(eff.role).toBeLessThan(before);
-          expect(e.causes[0]).toMatchObject({ code: "decline" });
+          // What struck it within the last 20 years, or no single reason.
+          const cause = e.causes[0]!;
+          const blow = cause.kind === "event" ? h.events[cause.event]! : undefined;
+          if (blow === undefined) expect(cause).toMatchObject({ code: "decline" });
+          else {
+            expect(blow.effects).toContainEqual(
+              expect.objectContaining({ kind: "damage", settlement: eff.settlement }),
+            );
+            expect(e.year - blow.year).toBeLessThanOrEqual(20);
+          }
         }
         role.set(eff.settlement, eff.role);
       }

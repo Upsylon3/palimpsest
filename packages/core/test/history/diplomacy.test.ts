@@ -8,7 +8,7 @@ import {
   type PairFacts,
 } from "../../src/history/diplomacy";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
-import { stateAt } from "../../src/history/state";
+import { applyEffects, stateAt } from "../../src/history/state";
 import {
   ADULT_AGE,
   ageAt,
@@ -255,8 +255,13 @@ describe("diplomacy", () => {
       expect(debt?.kind === "condition" && debt.realm).toBe(seller);
       expect(willing?.kind === "condition" && willing.realm).toBe(buyer);
       expect(willing?.kind === "condition" && willing.value).toBeGreaterThanOrEqual(10);
-      // A border province, not the seller's capital.
+      // A border province, not the seller's capital. It may have come to the seller that same year.
       const before = stateAt(h, e.year - 1);
+      const earlier = h.events.filter((x) => x.year === e.year && x.id < e.id);
+      applyEffects(
+        before,
+        earlier.flatMap((x) => x.effects),
+      );
       const p = e.province;
       expect(before.provinceOwner[p]).toBe(seller);
       expect(h.settlements[before.realmCapital[seller]!]?.province).not.toBe(p);

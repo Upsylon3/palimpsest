@@ -1,0 +1,365 @@
+import { Biome } from "../biomes/biomes";
+import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
+import { isForest, Resource } from "../land/land";
+import type { Prng } from "../rng/prng";
+import { livingSettlements, type SettlementIndex } from "./settlements";
+import type { HistorySystem, SimContext, SimState } from "./simulate";
+import type { ConditionCode, Effect, EventType, HistoryEvent } from "./types";
+
+/**
+ * What strikes a settlement. Shares are of its houses; a cost is the people gone for each house
+ * destroyed (they die or leave: 0.85 is 85 people of every 100 whose houses burned).
+ */
+export const PLACE_RULES = {
+  /** The chance that an army that won a battle in enemy land besieges the largest place there, by its role. */
+  siege: [0, 0.45, 0.6],
+  /** The chance that a besieged place holds out: open, behind a palisade, a stone wall, bastions. */
+  holds: { open: 0.25, palisade: 0.35, stone: 0.5, bastion: 0.65 },
+  /** The longest siege, months. */
+  siegeMonths: 14,
+  /** No army besieges a place again within this many years. */
+  siegeRest: 3,
+  /** The chance that a place is sacked after a siege it lost, and that one no army besieged is raided. */
+  sackAfterFall: 0.6,
+  raid: 0.12,
+  sack: { least: 0.15, most: 0.85, cost: 0.85 },
+  /** Great fires a year, by role: the more crowded, the likelier. */
+  fire: { yearly: [1 / 1400, 1 / 560, 1 / 280], least: 0.08, most: 0.7, cost: 0.25 },
+  /** Among forests houses are built of timber; in deserts and savannas of earth. */
+  timber: 1.3,
+  earth: 0.6,
+  /** Floods a year for a place on a river, on a floodplain and on a coast, and how far one reaches, km. */
+  flood: {
+    river: 1 / 1300,
+    plain: 1 / 650,
+    coast: 1 / 1600,
+    reach: 120,
+    others: 0.5,
+    least: 0.06,
+    most: 0.55,
+    cost: 0.35,
+  },
+  /** Earthquakes a year for each place within `border` cells of the edge of a plate, and how far one reaches, km. */
+  quake: { yearly: 1 / 45_000, border: 3, reach: 140, least: 0.08, most: 0.8, cost: 0.45 },
+  /** The least people a place has for a disaster to be told. */
+  people: 40,
+} as const;
+
+/** The most places an event names. */
+const NAMED_PLACES = 3;
+
+/** Told of a battle that an army won in land its enemy held (the event's first realm won it). */
+export type AfterBattle = (ctx: SimContext, year: number, battle: number) => void;
+
+/** The kinds of events that strike single places. */
+export const PLACE_EVENTS: ReadonlySet<EventType> = new Set([
+  "siege",
+  "settlement-sacked",
+  "fire",
+  "flood",
+  "earthquake",
+]);
+
+/** Every place an event of `PLACE_EVENTS` struck: its `settlements` name the worst three only. */
+export const placesStruck = (e: HistoryEvent): number[] =>
+  e.effects.flatMap((f) => (f.kind === "damage" || f.kind === "siege" ? [f.settlement] : []));
+
+/** The river through each cell, -1 for none; at a confluence the one that goes on. */
+function riversOf(ctx: SimContext): Int32Array {
+  const { rivers } = ctx.world.geography.hydrology;
+  const out = new Int32Array(ctx.world.geography.mesh.cellCount).fill(-1);
+  for (const river of rivers) {
+    const end = river.endsIn === "river" ? river.cells.length - 1 : river.cells.length;
+    for (let i = 0; i < end; i++) out[river.cells[i]!] = river.id;
+  }
+  return out;
+}
+
+/** 1 for the cells within `PLACE_RULES.quake.border` cells of another plate. */
+function restlessCells(ctx: SimContext): Uint8Array {
+  const { mesh, plateOf } = ctx.world.geography;
+  const out = new Uint8Array(mesh.cellCount);
+  let edge: number[] = [];
+  const spread = (cell: number, next: number[]): void => {
+    if (out[cell] === 1) return;
+    out[cell] = 1;
+    next.push(cell);
+  };
+  for (let c = 0; c < mesh.cellCount; c++) {
+    for (let i = mesh.neighborStart[c]!; i < mesh.neighborStart[c + 1]!; i++) {
+      if (plateOf[mesh.neighborList[i]!] !== plateOf[c]) spread(c, edge);
+    }
+  }
+  for (let step = 1; step < PLACE_RULES.quake.border; step++) {
+    const next: number[] = [];
+    for (const c of edge) {
+      for (let i = mesh.neighborStart[c]!; i < mesh.neighborStart[c + 1]!; i++) {
+        spread(mesh.neighborList[i]!, next);
+      }
+    }
+    edge = next;
+  }
+  return out;
+}
+
+/** The sea beside `cell`, -1 for none. */
+export function seaBeside(ctx: SimContext, cell: number): number {
+  const { mesh, waterBodyOf, waterBodies } = ctx.world.geography;
+  for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
+    const body = waterBodyOf[mesh.neighborList[i]!]!;
+    if (body >= 0 && waterBodies[body]!.kind !== "lake") return body;
+  }
+  return -1;
+}
+
+const isSeat = (state: SimState, settlement: number): boolean =>
+  state.realmCapital.some((s, realm) => s === settlement && state.realmAlive[realm] === 1);
+
+/** A city or the seat of a living realm. */
+const isGreat = (state: SimState, settlement: number): boolean =>
+  state.settlementRole[settlement] === 2 || isSeat(state, settlement);
+
+/**
+ * The places system, every year, before the landmarks: what befalls single settlements. An army
+ * that wins a battle in enemy land may besiege the largest place there, and sack it once it falls:
+ * the war system calls `afterBattle`, so that these come before any peace of that year, and nothing
+ * here changes how the war goes. Fires, floods and earthquakes come of themselves, by how crowded a
+ * place is and where it lies. Each event says what share of the houses it destroyed and how many
+ * people it cost (effect `damage`); the place's vigour falls with them and is half way back after
+ * some forty years (`settlements.ts`).
+ */
+export function createPlacesSystem(
+  index: SettlementIndex,
+): HistorySystem & { afterBattle: AfterBattle } {
+  const R = PLACE_RULES;
+  let lands: { river: Int32Array; restless: Uint8Array } | undefined;
+  /** By settlement: the sea beside it, how likely it is to burn and to be flooded, its last siege. */
+  const sea: number[] = [];
+  const burns: number[] = [];
+  const floods: { river: number; coast: number }[] = [];
+  const besieged: number[] = [];
+
+  /** Destroys `share` of the houses of a place, and tells the people it cost. */
+  const strike = (ctx: SimContext, id: number, share: number, cost: number): Effect => {
+    const people = ctx.state.settlementPopulation[id]!;
+    const before = Math.round(people);
+    const after = Math.round(before * (1 - share * cost));
+    ctx.state.settlementPopulation[id] = after;
+    index.vigour[id] = (index.vigour[id]! * after) / before;
+    return { kind: "damage", settlement: id, share: Math.round(share * 100) / 100, before, after };
+  };
+
+  const standing = (state: SimState, id: number): boolean =>
+    state.settlementAlive[id] === 1 && state.settlementPopulation[id]! >= R.people;
+
+  /**
+   * Logs an event of these places, the worst struck first, and notes it as the last to strike them.
+   * It names three of them at most, since its sentence names all it refers to; the effects have the
+   * others. Only a notable one names the realm that holds the worst struck (a siege and a sack name
+   * the two at war), so that fires in small places never crowd a realm's page.
+   */
+  const tell = (
+    ctx: SimContext,
+    year: number,
+    type: EventType,
+    places: readonly number[],
+    effects: Effect[],
+    more: {
+      realms?: number[];
+      wars?: number[];
+      cause: number | { code: ConditionCode; value: number };
+      notable: boolean;
+    },
+  ): number => {
+    const { settlements } = ctx.society.history;
+    const { state } = ctx;
+    const first = settlements[places[0]!]!;
+    const provinces = [...new Set(places.map((s) => settlements[s]!.province))];
+    const owner = state.provinceOwner[first.province]!;
+    const realms = more.realms ?? (more.notable && owner >= 0 ? [owner] : []);
+    const { cause } = more;
+    const event = ctx.log.add({
+      year,
+      type,
+      province: first.province,
+      cell: first.cell,
+      realms,
+      peoples: [],
+      settlements: places.slice(0, NAMED_PLACES),
+      wars: more.wars ?? [],
+      provinces,
+      causes: [
+        typeof cause === "number"
+          ? { kind: "event", event: cause }
+          : {
+              kind: "condition",
+              code: cause.code,
+              province: first.province,
+              realm: -1,
+              people: -1,
+              value: cause.value,
+            },
+      ],
+      effects,
+      notable: more.notable,
+    });
+    for (const e of effects) if (e.kind === "damage") index.struck[e.settlement] = event;
+    return event;
+  };
+
+  const afterBattle: AfterBattle = (ctx, year, battle) => {
+    const { state } = ctx;
+    const rng = ctx.rng("places");
+    const { province, realms, wars } = ctx.log.events[battle]!;
+    let town = -1;
+    for (const id of livingSettlements(ctx, index, province)) {
+      if (!standing(state, id)) continue;
+      if (town < 0 || state.settlementPopulation[id]! > state.settlementPopulation[town]!)
+        town = id;
+    }
+    if (town < 0 || year - (besieged[town] ?? -R.siegeRest) < R.siegeRest) return;
+    let cause = battle;
+    if (rng.chance(R.siege[state.settlementRole[town]!]!)) {
+      const held = rng.chance(R.holds[index.walls[town]!.kind ?? "open"]);
+      const months = rng.int(1, R.siegeMonths);
+      besieged[town] = year;
+      const effects: Effect[] = [{ kind: "siege", settlement: town, held, months }];
+      const notable = isSeat(state, town) || (isGreat(state, town) && !held);
+      cause = tell(ctx, year, "siege", [town], effects, { realms, wars, cause, notable });
+      if (held || !rng.chance(R.sackAfterFall)) return;
+    } else if (!rng.chance(R.raid)) return;
+    const share = rng.range(R.sack.least, R.sack.most);
+    const notable = isGreat(state, town) || (state.settlementRole[town] === 1 && share >= 0.6);
+    const effects = [strike(ctx, town, share, R.sack.cost)];
+    tell(ctx, year, "settlement-sacked", [town], effects, { realms, wars, cause, notable });
+  };
+
+  /** How likely a place is to burn or to be flooded, by where it lies. */
+  const lookAt = (ctx: SimContext, id: number, river: Int32Array): void => {
+    const { cell } = ctx.society.history.settlements[id]!;
+    const { hydrology, biome } = ctx.world.geography;
+    const b = biome[cell]!;
+    sea[id] = seaBeside(ctx, cell);
+    burns[id] = isForest(b) ? R.timber : b === Biome.Desert || b === Biome.Savanna ? R.earth : 1;
+    const onRiver = river[cell]! >= 0 && hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE;
+    const plain = (ctx.world.land.resources[cell]! & Resource.Floodplain) !== 0;
+    floods[id] = {
+      river: onRiver ? (plain ? R.flood.plain : R.flood.river) : 0,
+      coast: sea[id]! >= 0 ? R.flood.coast : 0,
+    };
+  };
+
+  /** The other living places within `reach` km of `id` for which `there` holds, ascending by id. */
+  const around = (
+    ctx: SimContext,
+    id: number,
+    reach: number,
+    there: (other: number) => boolean,
+  ): { id: number; near: number }[] => {
+    const { x, y } = ctx.world.geography.mesh;
+    const { settlements } = ctx.society.history;
+    const at = settlements[id]!.cell;
+    const out: { id: number; near: number }[] = [];
+    for (const s of settlements) {
+      if (s.id === id || !standing(ctx.state, s.id) || !there(s.id)) continue;
+      const dx = x[s.cell]! - x[at]!;
+      const dy = y[s.cell]! - y[at]!;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < reach * reach) out.push({ id: s.id, near: 1 - Math.sqrt(d2) / reach });
+    }
+    return out;
+  };
+
+  const fire = (ctx: SimContext, rng: Prng, year: number, id: number): void => {
+    const { state } = ctx;
+    const u = rng.next();
+    const share = R.fire.least + (R.fire.most - R.fire.least) * u * u * u;
+    const cell = ctx.society.history.settlements[id]!.cell;
+    const why = rng.next();
+    const cause =
+      why < 0.4 && burns[id]! > 1
+        ? { code: "timber-houses" as const, value: 0 }
+        : why > 0.75 && ctx.world.geography.precipitation[cell]! < 900
+          ? { code: "dry-season" as const, value: 0 }
+          : {
+              code: "crowded-streets" as const,
+              value: Math.round(state.settlementPopulation[id]!),
+            };
+    const notable = isGreat(state, id) && share >= 0.5;
+    tell(ctx, year, "fire", [id], [strike(ctx, id, share, R.fire.cost)], { cause, notable });
+  };
+
+  /** Strikes several places at once, the worst struck first. */
+  const strikeAll = (
+    ctx: SimContext,
+    struck: { id: number; share: number }[],
+    cost: number,
+  ): { places: number[]; effects: Effect[] } => {
+    const worst = [...struck].sort((a, b) => b.share - a.share || a.id - b.id);
+    const effects = worst.map((p) => strike(ctx, p.id, p.share, cost));
+    return { places: worst.map((p) => p.id), effects };
+  };
+
+  const flood = (ctx: SimContext, rng: Prng, year: number, id: number, river: Int32Array): void => {
+    const { state } = ctx;
+    const { settlements } = ctx.society.history;
+    const f = floods[id]!;
+    const byRiver = rng.next() * (f.river + f.coast) < f.river;
+    const water = byRiver ? river[settlements[id]!.cell]! : sea[id]!;
+    const share = (): number => {
+      const u = rng.next();
+      return R.flood.least + (R.flood.most - R.flood.least) * u * u;
+    };
+    const struck = [{ id, share: share() }];
+    const same = (s: number): boolean =>
+      byRiver ? river[settlements[s]!.cell]! === water : sea[s] === water;
+    for (const other of around(ctx, id, R.flood.reach, same)) {
+      if (rng.chance(R.flood.others)) struck.push({ id: other.id, share: share() });
+    }
+    const notable = struck.some((p) => isGreat(state, p.id) && p.share >= 0.45);
+    const { places, effects } = strikeAll(ctx, struck, R.flood.cost);
+    const cause = { code: byRiver ? ("high-water" as const) : ("storm" as const), value: water };
+    tell(ctx, year, "flood", places, effects, { cause, notable });
+  };
+
+  const earthquake = (ctx: SimContext, rng: Prng, year: number, id: number): void => {
+    const { state } = ctx;
+    const force = rng.range(0.25, R.quake.most);
+    const struck = [{ id, share: force }];
+    for (const other of around(ctx, id, R.quake.reach, () => true)) {
+      const share = force * other.near * rng.range(0.6, 1);
+      if (share >= R.quake.least) struck.push({ id: other.id, share });
+    }
+    const notable = struck.some((p) => state.settlementRole[p.id]! > 0);
+    const { places, effects } = strikeAll(ctx, struck, R.quake.cost);
+    const cause = { code: "restless-ground" as const, value: 0 };
+    tell(ctx, year, "earthquake", places, effects, { cause, notable });
+  };
+
+  return {
+    name: "places",
+    every: 1,
+    afterBattle,
+    step(ctx, year) {
+      const rng = ctx.rng("places");
+      const { state } = ctx;
+      lands ??= { river: riversOf(ctx), restless: restlessCells(ctx) };
+      const { river, restless } = lands;
+      const shaky: number[] = [];
+      const { settlements } = ctx.society.history;
+      for (let id = 0; id < settlements.length; id++) {
+        if (!standing(state, id)) continue;
+        if (burns[id] === undefined) lookAt(ctx, id, river);
+        if (restless[settlements[id]!.cell] === 1) shaky.push(id);
+        const u = rng.next();
+        const fires = R.fire.yearly[state.settlementRole[id]!]! * burns[id]!;
+        const f = floods[id]!;
+        if (u < fires) fire(ctx, rng, year, id);
+        else if (u < fires + f.river + f.coast) flood(ctx, rng, year, id, river);
+      }
+      if (shaky.length > 0 && rng.chance(R.quake.yearly * shaky.length)) {
+        earthquake(ctx, rng, year, rng.pick(shaky));
+      }
+    },
+  };
+}

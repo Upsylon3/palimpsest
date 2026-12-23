@@ -5,9 +5,11 @@ import {
   type CultureTrait,
   type EventType,
   type HistoryEvent,
+  type QuarterKind,
+  type WallKind,
 } from "../history/types";
 import { formPhrase } from "./entity";
-import { counted, roughly, say, years } from "./parts";
+import { counted, nth, roughly, say, years } from "./parts";
 import type { Piece } from "./parts";
 import { pluralLandmark, type Writer } from "./writer";
 
@@ -491,14 +493,20 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         : null,
   ],
   "landmark-damaged": [
-    (w) =>
-      w.e.realms.length > 0
-        ? say`${landmarkName(w)}${landmarkAside(w)}${landmarkWas(w, "damaged")} when ${w.realm(0)} took the province`
-        : say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`,
-    (w) =>
-      w.e.realms.length > 0
+    (w) => {
+      const by = harmOf(w);
+      return by !== null
+        ? say`${landmarkName(w)}${landmarkAside(w)}${landmarkWas(w, "damaged")}${by}`
+        : say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`;
+    },
+    (w) => {
+      const by = harmOf(w);
+      if (by === null)
+        return say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`;
+      return w.e.realms.length > 0
         ? say`In ${w.place()}, ${w.realm(0)} damaged ${landmarkName(w)}${atTown(w)} in the fighting`
-        : say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`,
+        : say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "damaged")}${by}`;
+    },
   ],
   "landmark-rebuilt": [
     (w) => say`${w.realm(0)} rebuilt ${landmarkName(w)}${landmarkSite(w)}`,
@@ -509,6 +517,92 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " lay", " lay")} in ruins`,
     (w) => say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "left to ruin")}`,
   ],
+  // Realms: who besieges, then who holds the place; settlements: the place; the effect: how it went.
+  siege: [
+    (w) => {
+      const { held, time } = siegeOf(w);
+      const siege = say`${w.realm(0)} besieged ${w.settlement(0)} in ${w.place()} for ${time} in ${w.warFor(0)}`;
+      return held
+        ? say`${siege}, but ${w.realm(1)} held it`
+        : say`${siege} and took it from ${w.realm(1)}`;
+    },
+    (w) => {
+      const { held, time } = siegeOf(w);
+      return held
+        ? say`${w.settlement(0)} in ${w.place()} held out for ${w.realm(1)} when ${w.realm(0)} besieged it for ${time} in ${w.warFor(0)}`
+        : say`After a siege of ${time}, ${w.realm(1)} lost ${w.settlement(0)} in ${w.place()} to ${w.realm(0)} in ${w.warFor(0)}`;
+    },
+    (w) => {
+      const { held, time } = siegeOf(w);
+      const camp = say`In ${w.warFor(0)}, the army of ${w.realm(0)} lay before ${w.settlement(0)} in ${w.place()} for ${time}`;
+      return held
+        ? say`${camp} and went home, and ${w.realm(1)} kept the place`
+        : say`${camp}, until ${w.realm(1)} gave the place up`;
+    },
+  ],
+  // Realms: who sacked it, then who held it; settlements: the place; the effect: what was lost.
+  "settlement-sacked": [
+    (w) =>
+      say`${w.realm(0)} took ${w.settlement(0)} in ${w.place()} from ${w.realm(1)} in ${w.warFor(0)} and sacked it, destroying ${housesLost(w)}`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()}, which ${w.realm(1)} held, was sacked by the army of ${w.realm(0)} in ${w.warFor(0)}, and ${housesLost(w)} were lost`,
+    (w) => {
+      const { before, after } = damageOf(w);
+      return before < 200
+        ? null
+        : say`In ${w.warFor(0)}, the soldiers of ${w.realm(0)} sacked ${w.settlement(0)} in ${w.place()}, held by ${w.realm(1)}: of about ${roughly(before)} people, about ${roughly(after)} were left`;
+    },
+  ],
+  // Settlements: the place; the effect: what was lost; realms: who holds it, when it is a great one.
+  fire: [
+    (w) =>
+      say`A great fire in ${w.settlement(0)} in ${w.place()}${w.realmsTail()} destroyed ${housesLost(w)}`,
+    (w) =>
+      say`Fire swept through ${w.settlement(0)} in ${w.place()}${w.realmsTail()}, and ${housesLost(w)} burned`,
+    (w) => {
+      const { share, before } = damageOf(w);
+      return share * before < 100
+        ? null
+        : say`${w.settlement(0)} in ${w.place()}${w.realmsTail()} burned, and about ${roughly(share * before)} people lost their homes`;
+    },
+    (w) =>
+      say`${lostShare(w)} of the houses of ${w.settlement(0)} in ${w.place()}${w.realmsTail()} burned down`,
+  ],
+  // Settlements: the worst struck, three at most; the effects: what every place lost, in that order.
+  flood: [
+    (w) =>
+      say`${waterOf(w)} flooded ${w.struckPlaces()}${w.realmsTail()} and destroyed ${housesLost(w)}`,
+    (w) =>
+      say`A flood struck ${w.struckPlaces()}${w.realmsTail()}, where ${waterOf(w)} carried off ${housesLost(w)}`,
+    (w) =>
+      say`${lostShare(w)} of the houses at ${w.struckPlaces()}${w.realmsTail()} were lost when ${waterOf(w)} rose`,
+  ],
+  earthquake: [
+    (w) =>
+      say`An earthquake struck ${w.struckPlaces()}${w.realmsTail()} and destroyed ${housesLost(w)}`,
+    (w) => say`The earth shook at ${w.struckPlaces()}${w.realmsTail()}, and ${housesLost(w)} fell`,
+    (w) =>
+      say`In an earthquake, ${lostShare(w)} of the houses fell at ${w.struckPlaces()}${w.realmsTail()}`,
+  ],
+  // Settlements: the place, then where its trade goes or its newcomers left; the effect: why.
+  "quarter-founded": [0, 1, 2].map((i) => (w: Writer) => {
+    const f = w.e.effects[0]!;
+    return f.kind === "quarter" ? quarterWays(w, f.quarter, f.of)[i]! : null;
+  }),
+  // Subjects: the ruler; settlements: the place.
+  "market-granted": [
+    (w) =>
+      say`${w.ruler(0)} of ${w.realm(0)} granted ${w.settlement(0)} the market of ${w.place()}`,
+    (w) =>
+      say`${w.settlement(0)} was given the right to hold the market of ${w.place()} by ${w.ruler(0)} of ${w.realm(0)}`,
+    (w) =>
+      say`By a charter of ${w.ruler(0)} of ${w.realm(0)}, the market of ${w.place()} was held in ${w.settlement(0)}`,
+  ],
+  // Settlements: the place; the effect: what it built.
+  "walls-raised": [0, 1, 2].map((i) => (w: Writer) => {
+    const f = w.e.effects[0]!;
+    return f.kind === "walls" ? wallWays(w, f.wall, f.ring, f.replaces)[i]! : null;
+  }),
   // Peoples: the people whose trait moved; the effect: the trait and its new value.
   "culture-shifted": [
     (w) => say`From ${w.place()} to their farthest lands, ${w.people(0)}${shiftWords(w)}`,
@@ -684,6 +778,27 @@ function landmarkWas(w: Writer, done: string): string {
   return `${landmarkVerb(w, " was", " were")} ${done}`;
 }
 
+/** How a landmark came to harm: " when <realm> sacked the place"; null for one that fell into disrepair. */
+function harmOf(w: Writer): Piece[] | null {
+  const cause = w.e.causes[0];
+  const blow =
+    cause?.kind === "event" ? w.world.society.history.events[cause.event]?.type : undefined;
+  switch (blow) {
+    case "settlement-sacked":
+      return [" when ", w.realm(0), " sacked the place"];
+    case "siege":
+      return [" in the siege by ", w.realm(0)];
+    case "fire":
+      return [" in a great fire"];
+    case "earthquake":
+      return [" by an earthquake"];
+    case "flood":
+      return [" by a flood"];
+    default:
+      return w.e.realms.length > 0 ? [" when ", w.realm(0), " took the province"] : null;
+  }
+}
+
 /** ", in memory of <ruler>" for a tomb, else nothing. */
 function inMemory(w: Writer): string {
   const l = w.world.society.history.landmarks[w.e.subjects[0]?.id ?? -1];
@@ -747,6 +862,126 @@ const SHARES: readonly (readonly [number, string])[] = [
   [1 / 20, "one in twenty"],
 ];
 
+/** The nearest share that has a name: 0.31 is "a third". */
+function shareSaid(share: number): string {
+  let best = SHARES[0]!;
+  let off = Infinity;
+  for (const s of SHARES) {
+    const ratio = share > s[0] ? share / s[0] : s[0] / share;
+    if (ratio < off) [best, off] = [s, ratio];
+  }
+  return best[1];
+}
+
+/** What an event destroyed of its first settlement, the worst struck. */
+function damageOf(w: Writer): { share: number; before: number; after: number } {
+  for (const f of w.e.effects) if (f.kind === "damage") return f;
+  return { share: 0.1, before: 0, after: 0 };
+}
+
+/** "about a third", "up to a third" when several places were struck: the share of the worst struck. */
+const lostShare = (w: Writer): string =>
+  `${w.e.effects.length > 1 ? "up to" : "about"} ${shareSaid(damageOf(w).share)}`;
+
+/** "about a third of its houses", "up to half of their houses". */
+const housesLost = (w: Writer): string =>
+  `${lostShare(w)} of ${w.e.effects.length > 1 ? "their" : "its"} houses`;
+
+/** How a siege went and how long it lasted: "five months", "a year". */
+function siegeOf(w: Writer): { held: boolean; time: string } {
+  for (const f of w.e.effects) {
+    if (f.kind !== "siege") continue;
+    const time = f.months === 1 ? "a month" : f.months === 12 ? "a year" : null;
+    return { held: f.held, time: time ?? counted(f.months, "month", "months") };
+  }
+  return { held: false, time: "some months" };
+}
+
+/** What flooded the places of a flood: its river, or the sea. */
+function waterOf(w: Writer): Piece[] {
+  const cause = w.e.causes[0];
+  return cause?.kind === "condition" && cause.code === "high-water"
+    ? w.river(cause.value)
+    : ["the sea"];
+}
+
+/** Who works with a good, in the order of `GOODS`. */
+const CRAFTSMEN = ["millers", "tanners", "fishers", "salters", "smiths", "carpenters", "masons"];
+
+/** The ways to say why a place gained a quarter. */
+function quarterWays(w: Writer, kind: QuarterKind, of: number): Piece[][] {
+  const at = say`${w.settlement(0)} in ${w.place()}`;
+  const other = w.settlement(1);
+  const craft = CRAFTSMEN[of] ?? "craftsmen";
+  switch (kind) {
+    case "court":
+      return [
+        say`The court of ${w.realm(0)} gave ${at} a quarter of its own`,
+        say`In ${at}, a quarter grew up around the court of ${w.realm(0)}`,
+        say`${at} grew a new quarter for the court of ${w.realm(0)}`,
+      ];
+    case "harbour":
+      return [
+        say`${at} built a harbour quarter for its trade with ${other}`,
+        say`A harbour quarter grew up at ${at}, where the ships for ${other} lay`,
+        say`The ships that sailed to ${other} gave ${at} a harbour quarter`,
+      ];
+    case "crossing":
+      return [
+        say`${at} spread across its river, on the way to ${other}`,
+        say`A quarter grew up on the far bank at ${at}, on the way to ${other}`,
+        say`On the way to ${other}, ${at} built a quarter across the river`,
+      ];
+    case "craft":
+      return [
+        say`The ${craft} of ${at} moved into a quarter of their own`,
+        say`${at} had so many ${craft} by now that they filled a quarter of their own`,
+        say`A quarter of ${craft} grew up in ${at}`,
+      ];
+    case "newcomers":
+      return of < 0
+        ? [
+            say`Settlers of ${w.people(0)} built a quarter of their own in ${at}`,
+            say`In ${at}, settlers of ${w.people(0)} came to live in a quarter of their own`,
+            say`${at} gained a quarter of ${w.people(0)}, who had taken the land`,
+          ]
+        : [
+            say`People from ${other} settled in ${at} and built a quarter of their own`,
+            say`${at} took in people from ${other}, who built a quarter there`,
+            say`A quarter grew up in ${at} for people who had left ${other}`,
+          ];
+  }
+}
+
+/** The ways to say what a place walled itself in with. */
+function wallWays(w: Writer, wall: WallKind, ring: number, replaces: boolean): Piece[][] {
+  const at = say`${w.settlement(0)} in ${w.place()}`;
+  if (replaces)
+    return [
+      say`${at} replaced its palisade with a wall of stone`,
+      say`A wall of stone took the place of the palisade around ${at}`,
+      say`${at} pulled down its palisade and built a wall of stone`,
+    ];
+  if (wall === "bastion")
+    return [
+      say`${at} ringed itself with bastions against cannon`,
+      say`Bastions were built all around ${at}`,
+      say`${at} gave itself bastions, as strong as walls could be`,
+    ];
+  const what = wall === "stone" ? "a wall of stone" : "a palisade";
+  if (ring === 1)
+    return [
+      say`${at} built ${what} around itself`,
+      say`${what} was built around ${at}`,
+      say`${at} closed itself in with ${what}`,
+    ];
+  return [
+    say`${at} had outgrown its walls and built ${what} further out`,
+    say`${what} was built around the outer quarters of ${at}`,
+    say`${at} built its ${nth(ring)} ring of walls, wider than the last`,
+  ];
+}
+
 /** Below this share of the known world, a toll is told as a count of people. */
 const SHARE_FLOOR = 0.045;
 
@@ -760,13 +995,7 @@ function tollOf(w: Writer): string {
   if (e === undefined) return "many people";
   const share = e.population > 0 ? e.deaths / e.population : 0;
   if (share >= SHARE_FLOOR) {
-    let best = SHARES[0]!;
-    let off = Infinity;
-    for (const s of SHARES) {
-      const ratio = share > s[0] ? share / s[0] : s[0] / share;
-      if (ratio < off) [best, off] = [s, ratio];
-    }
-    return `about ${best[1]} of the people of the known world`;
+    return `about ${shareSaid(share)} of the people of the known world`;
   }
   const where = e.realms.length > 0 ? ` in ${counted(e.realms.length, "realm", "realms")}` : "";
   return `about ${roughly(e.deaths)} people${where}`;

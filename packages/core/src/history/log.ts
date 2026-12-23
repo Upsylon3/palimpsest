@@ -1,4 +1,4 @@
-import type { HistoryEvent, Subject } from "./types";
+import type { EventType, HistoryEvent, Subject } from "./types";
 
 /** An event as a system writes it: no id yet, and no subjects or actor unless it has them. */
 export type NewEvent = Omit<HistoryEvent, "id" | "subjects" | "actor"> & {
@@ -40,4 +40,18 @@ export class EventLog {
     this.events.push({ ...e, subjects: e.subjects ?? [], actor: e.actor ?? -1, id });
     return id;
   }
+}
+
+/** The ids of the events of `year`, the latest in the log, of one of `types`, ascending. */
+export function eventsThisYear(
+  log: EventLog,
+  year: number,
+  types: ReadonlySet<EventType>,
+): number[] {
+  const { events } = log;
+  const out: number[] = [];
+  for (let i = events.length - 1; i >= 0 && events[i]!.year === year; i--) {
+    if (types.has(events[i]!.type)) out.push(i);
+  }
+  return out.reverse();
 }
