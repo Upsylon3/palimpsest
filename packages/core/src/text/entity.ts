@@ -249,6 +249,20 @@ function textOf(world: World, nameId: number, fallback: string): string {
   return nameId >= 0 ? (world.society.names[nameId]?.text ?? fallback) : fallback;
 }
 
+/** What a world is called until someone names it: its largest land that has a name, else its seed. */
+export function worldName(world: World): string {
+  const named = world.society.features.landmass;
+  let largest: string | undefined;
+  let area = 0;
+  for (const { id, areaKm2 } of world.geography.landmasses) {
+    const name = world.society.names[named[id] ?? -1];
+    if (name === undefined || areaKm2 <= area) continue;
+    largest = name.text;
+    area = areaKm2;
+  }
+  return largest ?? world.settings.seed;
+}
+
 /**
  * A dynasty's name: "House <name>" for a coined one, "the House of <seat>" for one named after its
  * seat (the seat's name when the house was founded), or `fallback`.

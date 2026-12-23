@@ -299,3 +299,15 @@ The first sentence of a world files its log for the facts a sentence can add, on
 `findStories` runs in the worker after the history. It takes 23 to 85 ms on ten standard worlds (34 ms in the middle) and 14 to 90 ms on five deep ones, each world's first run, so it is not a part of the wait anyone would notice.
 
 The production build in Chromium (headless, 1280 x 800, the machine above) shows a new standard world 3.6 s after the click on "New world", and its tour opens 1.4 s later. A stop takes 4.4 s: 1.2 s of flight, 3 s of years, and the drawing in between. On that machine 18 to 27 of the 30 steps of a story's years are shown.
+
+## Saving a world (0.4.1)
+
+`encodeWorld` and `decodeWorld` in Node, best of three in one process, seed `palimpsest`; the size with gzip is that of a file. Every value and the digest came back the same in each.
+
+| World                 | As bytes | With gzip | Encode | Decode |
+| --------------------- | -------- | --------- | ------ | ------ |
+| standard, 1 500 years | 26.3 MB  | 8.8 MB    | 89 ms  | 138 ms |
+| standard, 3 000 years | 50.0 MB  | 11.7 MB   | 301 ms | 361 ms |
+| deep, 1 500 years     | 84.0 MB  | 33.2 MB   | 149 ms | 194 ms |
+
+The terrain is most of it: the history of a standard world is about 0.9 MB of its file. Grouping the bytes of the arrays before packing made the file larger.

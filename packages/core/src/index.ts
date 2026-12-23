@@ -7,6 +7,9 @@ export { resolveSettings, SettingsError } from "./world/settings.js";
 export type { WorldSettingsInput, WorldSize } from "./world/settings.js";
 export { STAGES } from "./world/types.js";
 export type { Geography, ProgressEvent, StageId, World } from "./world/types.js";
+export { joinWorldFile, splitWorldFile } from "./save/file.js";
+export { SaveError, decodeWorld, encodeWorld } from "./save/record.js";
+export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
 export type { MeshData } from "./geometry/mesh.js";
@@ -59,6 +62,7 @@ export {
   reignsOf,
   settlementNameAt,
   throneTitle,
+  worldName,
   yearPart,
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";

@@ -38,6 +38,16 @@ Other rules for `core`: no DOM access (its `tsconfig` uses `lib: ["ES2022"]` onl
 
 Then run `npm run baseline`. It generates 500 worlds in about ten minutes and counts how rare each kind of story is among them; a test fails while that table belongs to another version.
 
+## Changing what a world holds
+
+Readers keep their worlds, so a world outlives the generator that made it. A change to what `World` holds (a new field, another type, a renamed kind of event or cause) must therefore say what the worlds saved before it get instead:
+
+1. Add a migration at the end of `MIGRATIONS` in `packages/core/src/save/migrations.ts`. It takes a world as the format before left it and gives it what is new. `SAVE_FORMAT` counts it by itself.
+2. Keep a world of the new format: `npm run gen -- --seed fen --size tiny --history-years 800 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`.
+3. Run `npx vitest run --project core packages/core/test/save`. It opens the kept world of every format, and fails while one lacks a field that new worlds have, or has an event that cannot be put into words.
+
+An older history cannot know what was not recorded: give it the empty value the code already takes for "none" (`-1`, an empty list), never a guess. Once released, a migration and a kept file are not changed. The format has nothing to do with `GENERATOR_VERSION`: a new generator that fills the same fields needs no migration. How it works is in [docs/architecture/saved-worlds.md](docs/architecture/saved-worlds.md).
+
 ## Units
 
 Distance km, area km², elevation m (sea level 0), temperature in degrees Celsius (annual mean), precipitation mm/year, discharge m³/s. On the map, y = 0 is the north edge.
