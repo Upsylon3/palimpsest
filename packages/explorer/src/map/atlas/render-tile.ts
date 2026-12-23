@@ -203,7 +203,7 @@ export function renderTile(
     // A lake too small to hold a ring inside its shore gets none.
     const ringed = loopsPath(view.lakes, f, LAKE_RIPPLE_MIN_EXTENT);
     if (ringed) {
-      const s = rippleLayer(TILE_SIZE, ringed, [LAKE_RIPPLE]).getContext("2d")!;
+      const s = context2d(rippleLayer(TILE_SIZE, ringed, [LAKE_RIPPLE]))!;
       s.globalCompositeOperation = "destination-in";
       s.globalAlpha = 1;
       s.fill(ringed);

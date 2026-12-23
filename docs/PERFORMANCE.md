@@ -311,3 +311,12 @@ The production build in Chromium (headless, 1280 x 800, the machine above) shows
 | deep, 1 500 years     | 84.0 MB  | 33.2 MB   | 149 ms | 194 ms |
 
 The terrain is most of it: the history of a standard world is about 0.9 MB of its file. Grouping the bytes of the arrays before packing made the file larger.
+
+In the browser (Chromium, a production build, seed `palimpsest`, 1 500 years; the best of three runs, or of two for deep), from the click or the reload to the map:
+
+| World    | New world | The same in 0.4.0 | Stored after the map | Reload |
+| -------- | --------- | ----------------- | -------------------- | ------ |
+| standard | 3.4 s     | 3.6 s             | 0.5 s                | 2.0 s  |
+| deep     | 14.4 s    | 15.4 s            | 1.9 s                | 5.6 s  |
+
+Most of a reload is what a new world also needs once its history is done: the scenes the map draws, the index and the stories.

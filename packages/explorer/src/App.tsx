@@ -1,36 +1,54 @@
-import type { Stories, World, WorldSettingsInput } from "@palimpsest/core";
+import type { WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
-import type { AtlasScene } from "./map/atlas/scene.js";
-import type { OverlayScene } from "./map/overlay/overlay-scene.js";
 import { startTileWorker, type WorkerTiles } from "./map/tile-client.js";
-import type { WorldIndex } from "./worker/index-build.js";
+import { worldId, type KeptWorld } from "./saves/kept-world.js";
+import { findWorld } from "./saves/store.js";
+import type { MadeWorld, WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
+import { OpeningScreen } from "./ui/OpeningScreen.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import { decodeView, settingsOf, showInAddress, type SharedView } from "./ui/share.js";
+import type { OnWorld } from "./ui/use-world-run.js";
 import "./styles/app.css";
 
 type Screen =
   | { name: "start" }
-  | { name: "generating"; input: WorldSettingsInput; shared?: SharedView }
-  | {
+  /** A link is looked up among the kept worlds. */
+  | { name: "finding"; shared: SharedView }
+  | { name: "generating"; source: WorldSource; shared?: SharedView }
+  | { name: "opening"; source: WorldSource; world: KeptWorld; shared: SharedView }
+  | (MadeWorld & {
       name: "ready";
-      world: World;
-      scene: AtlasScene;
-      overlay: OverlayScene;
-      index: WorldIndex;
-      stories: Stories;
+      kept: Promise<KeptWorld | null>;
       shared?: SharedView;
       /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
       tiles: WorkerTiles | null;
-    };
+    });
 
-/** A shared link in the address skips the start screen: its world is made at once. */
+/** A shared link in the address skips the start screen: its world is opened or made at once. */
 function screenOfAddress(): Screen {
   const shared = decodeView(window.location.hash);
-  return shared === null
-    ? { name: "start" }
-    : { name: "generating", input: settingsOf(shared), shared };
+  return shared === null ? { name: "start" } : { name: "finding", shared };
+}
+
+const generating = (input: WorldSettingsInput, shared?: SharedView): Screen => ({
+  name: "generating",
+  source: { from: "seed", input },
+  ...(shared ? { shared } : {}),
+});
+
+/** How long the kept worlds are looked through before the app goes on without them, ms. */
+const FIND_LIMIT = 1500;
+
+/** The kept world a link leads to; null when there is none or the browser does not say. */
+async function findKept(shared: SharedView): Promise<KeptWorld | null> {
+  // While a version is in the making (0.5.0-dev) its worlds change: always made afresh.
+  if (shared.version.includes("-")) return null;
+  return Promise.race([
+    findWorld(worldId(shared)).catch(() => null),
+    new Promise<null>((resolve) => window.setTimeout(() => resolve(null), FIND_LIMIT)),
+  ]);
 }
 
 export function App() {
@@ -48,59 +66,99 @@ export function App() {
     setScreen({ name: "start" });
   };
 
-  // A link pasted into the address bar of an open tab changes only the hash: make its world.
+  // A link pasted into the address bar of an open tab changes only the hash: go to its world.
   useEffect(() => {
     const onHash = (): void => {
       const next = screenOfAddress();
-      if (next.name === "generating") setScreen(next);
+      if (next.name === "finding") setScreen(next);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  if (screen.name === "generating") {
-    const shared = screen.shared;
-    return (
-      <GenerationScreen
-        input={screen.input}
-        onCancel={toStart}
-        onDone={({ world, scene, overlay, index, stories }) => {
-          // Started here, once per world (an event, not a render): the scene's buffers move to
-          // the worker, so it must never be handed over twice.
-          const mesh = world.geography.mesh;
-          const ready: Screen = {
-            name: "ready",
-            world,
-            scene,
-            overlay,
-            index,
-            stories,
-            tiles: null,
-            ...(shared ? { shared } : {}),
-          };
-          // A worker that cannot run never got the scene: this map then draws its own tiles.
-          const onFail = (): void => {
-            if (current.current === ready) setScreen({ ...ready, tiles: null });
-          };
-          ready.tiles = startTileWorker(scene, { width: mesh.width, height: mesh.height }, onFail);
-          setScreen(ready);
-        }}
-      />
-    );
+  // The very world of the link, if this browser kept it; else one made from its seed.
+  useEffect(() => {
+    if (screen.name !== "finding") return;
+    const { shared } = screen;
+    let shown = true;
+    void findKept(shared).then((world) => {
+      if (!shown) return;
+      const source: WorldSource = { from: "kept", id: worldId(shared) };
+      setScreen(
+        world === null
+          ? generating(settingsOf(shared), shared)
+          : { name: "opening", source, world, shared },
+      );
+    });
+    return () => {
+      shown = false;
+    };
+  }, [screen]);
+
+  const toMap =
+    (shared?: SharedView): OnWorld =>
+    (made, kept) => {
+      // The tile worker is started here, once per world (an event, not a render): the scene's
+      // buffers move to it, so it must never be handed over twice.
+      const { width, height } = made.world.geography.mesh;
+      const ready: Screen = {
+        ...made,
+        name: "ready",
+        kept,
+        tiles: null,
+        ...(shared ? { shared } : {}),
+      };
+      // A worker that cannot run never got the scene: this map then draws its own tiles.
+      const onFail = (): void => {
+        if (current.current === ready) setScreen({ ...ready, tiles: null });
+      };
+      ready.tiles = startTileWorker(made.scene, { width, height }, onFail);
+      setScreen(ready);
+    };
+
+  switch (screen.name) {
+    case "start":
+      return <StartScreen onStart={(input) => setScreen(generating(input))} />;
+    case "finding":
+      return (
+        <main className="screen">
+          <h1>Palimpsest</h1>
+        </main>
+      );
+    case "generating":
+      return (
+        <GenerationScreen
+          source={screen.source}
+          onCancel={toStart}
+          onWorld={toMap(screen.shared)}
+        />
+      );
+    case "opening": {
+      const { shared } = screen;
+      return (
+        <OpeningScreen
+          source={screen.source}
+          world={screen.world}
+          onCancel={toStart}
+          onWorld={toMap(shared)}
+          onMakeAgain={() => setScreen(generating(settingsOf(shared), shared))}
+        />
+      );
+    }
+    case "ready":
+      return (
+        <MapScreen
+          world={screen.world}
+          scene={screen.scene}
+          overlay={screen.overlay}
+          index={screen.index}
+          stories={screen.stories}
+          opensTour={screen.shared === undefined}
+          kept={screen.kept}
+          {...(screen.shared ? { shared: screen.shared } : {})}
+          tiles={screen.tiles}
+          onNewWorld={toStart}
+        />
+      );
   }
-  if (screen.name === "ready") {
-    return (
-      <MapScreen
-        world={screen.world}
-        scene={screen.scene}
-        overlay={screen.overlay}
-        index={screen.index}
-        stories={screen.stories}
-        {...(screen.shared ? { shared: screen.shared } : {})}
-        tiles={screen.tiles}
-        onNewWorld={toStart}
-      />
-    );
-  }
-  return <StartScreen onStart={(input) => setScreen({ name: "generating", input })} />;
 }

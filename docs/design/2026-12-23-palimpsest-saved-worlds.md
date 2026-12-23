@@ -115,7 +115,7 @@ The worker that made the world sends it to the page, then writes, packs (0.3 s) 
 
 The database `palimpsest-worlds` has two stores: `worlds`, a few lines and a small picture each, which the start page reads, and `records`, the packed bytes. The key is the version, size, length and seed: what a link holds. Each change to both happens in one transaction. After a world is stored or opened, those not saved beyond the five opened last are dropped.
 
-If storing fails for want of room, the worlds not saved are dropped and it is tried once more. Save tries again too, from the world in memory, so a world dropped by another tab can still be kept.
+If storing fails for want of room, the worlds not saved make way, the one opened longest ago first. Save tries again too, from the world in memory, so a world dropped by another tab can still be kept.
 
 ### After an update
 

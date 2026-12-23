@@ -1,8 +1,13 @@
-import type { Stories, World, WorldSettingsInput } from "@palimpsest/core";
-import type { AtlasScene } from "../map/atlas/scene.js";
-import type { OverlayScene } from "../map/overlay/overlay-scene.js";
-import type { WorldIndex } from "./index-build.js";
-import type { FromWorker, PreviewRaster, StageProgress, ToWorker } from "./protocol.js";
+import type { KeptWorld } from "../saves/kept-world.js";
+import type {
+  FromWorker,
+  MadeWorld,
+  OpenProblem,
+  PreviewRaster,
+  StageProgress,
+  ToWorker,
+  WorldSource,
+} from "./protocol.js";
 
 export class GenerationCancelled extends Error {
   constructor() {
@@ -11,46 +16,57 @@ export class GenerationCancelled extends Error {
   }
 }
 
-export interface GenerationResult {
-  world: World;
-  scene: AtlasScene;
-  overlay: OverlayScene;
-  index: WorldIndex;
-  stories: Stories;
+/** The worker could not make or open the world; `problem` says why when the world is to blame. */
+export class WorldError extends Error {
+  constructor(
+    message: string,
+    readonly problem?: OpenProblem,
+  ) {
+    super(message);
+    this.name = "WorldError";
+  }
 }
 
-export interface GenerationHandle {
+export interface WorldRun {
+  /** Stops the run and rejects `done`. Once the world is there it does nothing. */
   cancel(): void;
-  done: Promise<GenerationResult>;
+  done: Promise<MadeWorld>;
+  /**
+   * The world's entry among the kept worlds, once the worker has stored it or found that it
+   * cannot; null when the run ended before that. Never rejects.
+   */
+  kept: Promise<KeptWorld | null>;
 }
 
 const defaultWorkerFactory = (): Worker =>
-  new Worker(new URL("./generate.worker.ts", import.meta.url), { type: "module" });
+  new Worker(new URL("./world.worker.ts", import.meta.url), { type: "module" });
 
 let nextRunId = 1;
 
 /**
- * Generates a world in a fresh worker. `cancel()` terminates that worker; messages from a
- * finished or cancelled run are ignored.
+ * Makes or opens a world in a fresh worker, which goes on after `done` to store it and is then
+ * ended. Messages from a finished or cancelled run are ignored.
  */
-export function startGeneration(
-  input: WorldSettingsInput,
+export function startWorld(
+  source: WorldSource,
   onProgress: (e: StageProgress, preview?: PreviewRaster) => void,
   workerFactory: () => Worker = defaultWorkerFactory,
-): GenerationHandle {
+): WorldRun {
   const runId = nextRunId++;
   let worker: Worker | null = null;
-  let settled = false;
-  let resolve!: (value: GenerationResult) => void;
-  let reject!: (reason: Error) => void;
-  const done = new Promise<GenerationResult>((res, rej) => {
-    resolve = res;
-    reject = rej;
+  let isDone = false;
+  let resolveDone!: (made: MadeWorld) => void;
+  let rejectDone!: (reason: Error) => void;
+  const done = new Promise<MadeWorld>((resolve, reject) => {
+    resolveDone = resolve;
+    rejectDone = reject;
+  });
+  let resolveKept!: (world: KeptWorld | null) => void;
+  const kept = new Promise<KeptWorld | null>((resolve) => {
+    resolveKept = resolve;
   });
 
-  const finish = (settle: () => void): void => {
-    if (settled) return;
-    settled = true;
+  const end = (world: KeptWorld | null): void => {
     const w = worker;
     worker = null;
     if (w) {
@@ -59,7 +75,12 @@ export function startGeneration(
       w.onmessageerror = null;
       w.terminate();
     }
-    settle();
+    resolveKept(world);
+  };
+  const fail = (error: Error): void => {
+    end(null);
+    if (!isDone) rejectDone(error);
+    isDone = true;
   };
 
   try {
@@ -67,41 +88,39 @@ export function startGeneration(
     worker = w;
     w.onmessage = (e: MessageEvent<FromWorker>) => {
       const message = e.data;
-      if (settled || message.runId !== runId) return;
+      if (message.runId !== runId) return;
       if (message.type === "progress") {
         if (message.preview) onProgress(message.event, message.preview);
         else onProgress(message.event);
       } else if (message.type === "done") {
-        finish(() =>
-          resolve({
-            world: message.world,
-            scene: message.scene,
-            overlay: message.overlay,
-            index: message.index,
-            stories: message.stories,
-          }),
-        );
+        isDone = true;
+        const { world, scene, overlay, index, stories } = message;
+        resolveDone({ world, scene, overlay, index, stories });
+      } else if (message.type === "kept") {
+        end(message.world);
       } else {
-        finish(() => reject(new Error(message.message)));
+        fail(new WorldError(message.message, message.problem));
       }
     };
     w.onerror = (e: ErrorEvent) => {
       const detail = e.message ? `: ${e.message}` : "";
       // An error event comes both from a worker that fails to load and from one that throws later.
-      finish(() => reject(new Error(`The generator failed${detail}`)));
+      fail(new WorldError(`The generator failed${detail}`));
     };
     w.onmessageerror = () => {
-      finish(() => reject(new Error("A message from the generator could not be read")));
+      fail(new WorldError("A message from the generator could not be read"));
     };
-    const message: ToWorker = { type: "generate", runId, input };
-    w.postMessage(message);
+    w.postMessage({ runId, source } satisfies ToWorker);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
-    finish(() => reject(new Error(`The generator could not start: ${text}`)));
+    fail(new WorldError(`The generator could not start: ${text}`));
   }
 
   return {
-    cancel: () => finish(() => reject(new GenerationCancelled())),
+    cancel: () => {
+      if (!isDone) fail(new GenerationCancelled());
+    },
     done,
+    kept,
   };
 }

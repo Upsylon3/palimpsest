@@ -1,6 +1,13 @@
-import type { ProgressEvent, Stories, World, WorldSettingsInput } from "@palimpsest/core";
+import type {
+  ProgressEvent,
+  SaveProblem,
+  Stories,
+  World,
+  WorldSettingsInput,
+} from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import type { KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "./index-build.js";
 
 /**
@@ -16,17 +23,30 @@ export interface PreviewRaster {
   elevation: Float32Array;
 }
 
-export type ToWorker = { type: "generate"; runId: number; input: WorldSettingsInput };
+/** What a world is made from: its seed, or its record among the worlds kept in this browser. */
+export type WorldSource =
+  { from: "seed"; input: WorldSettingsInput } | { from: "kept"; id: string };
 
+export type ToWorker = { runId: number; source: WorldSource };
+
+/** A world with what the map draws and the pages read, built by this version whatever made it. */
+export interface MadeWorld {
+  world: World;
+  scene: AtlasScene;
+  overlay: OverlayScene;
+  index: WorldIndex;
+  stories: Stories;
+}
+
+/** Why a world cannot be opened: its record is unusable, or it is no longer kept (`gone`). */
+export type OpenProblem = SaveProblem | "gone";
+
+/**
+ * From the worker: progress, then the world (`done`), then its entry once the worker has stored it
+ * or found that it cannot (`kept`), or else an `error`.
+ */
 export type FromWorker =
   | { type: "progress"; runId: number; event: StageProgress; preview?: PreviewRaster }
-  | {
-      type: "done";
-      runId: number;
-      world: World;
-      scene: AtlasScene;
-      overlay: OverlayScene;
-      index: WorldIndex;
-      stories: Stories;
-    }
-  | { type: "error"; runId: number; message: string };
+  | ({ type: "done"; runId: number } & MadeWorld)
+  | { type: "kept"; runId: number; world: KeptWorld }
+  | { type: "error"; runId: number; message: string; problem?: OpenProblem };

@@ -74,5 +74,36 @@ export default defineConfig({
       testMatch: "tour.spec.ts",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "saves-chromium",
+      testMatch: "saves.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "saves-firefox",
+      testMatch: "saves.spec.ts",
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
+      name: "store-chromium",
+      testMatch: "store.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "store-firefox",
+      testMatch: "store.spec.ts",
+      use: {
+        ...devices["Desktop Firefox"],
+        // In kB, for all sites; one site gets a fifth of it, but 10 MB at least.
+        launchOptions: {
+          firefoxUserPrefs: { "dom.quotaManager.temporaryStorage.fixedLimit": 40_000 },
+        },
+      },
+    },
+    {
+      name: "store-webkit",
+      testMatch: "store.spec.ts",
+      use: { ...devices["Desktop Safari"] },
+    },
   ],
 });

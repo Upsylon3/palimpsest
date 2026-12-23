@@ -1,5 +1,4 @@
 import {
-  GENERATOR_VERSION,
   describePlain,
   meshFromData,
   type EntityRef,
@@ -23,8 +22,10 @@ import { highlightOf } from "../map/highlight/geometry.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
+import type { KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
 import { Compass } from "./Compass.js";
+import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
@@ -52,6 +53,7 @@ import { refKey } from "./refs.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState } from "./use-map-state.js";
+import { useSave } from "./use-save.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
 const PLACEMENTS_KEPT = 48;
@@ -71,7 +73,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel, .tour-card";
+    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .notice, .compass, .hover-sizer, .page-panel, .tour-card";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -92,8 +94,12 @@ interface Props {
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
-  /** What the world has to tell: a new one opens with a tour of it, a shared link does not. */
+  /** What the world has to tell. */
   stories: Stories;
+  /** Whether the map opens with the tour of the stories, as it does for a world new to the reader. */
+  opensTour: boolean;
+  /** The world's entry among the kept worlds, once it has been stored. */
+  kept: Promise<KeptWorld | null>;
   /** The view a shared link asked for: its year and page are shown first. */
   shared?: SharedView;
   /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
@@ -111,7 +117,7 @@ function viewOf(world: World, year: number, page: EntityRef | null, view: MapVie
     seed: s.seed,
     size: s.size,
     years: s.historyYears,
-    version: GENERATOR_VERSION,
+    version: world.generatorVersion,
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
     ...(view === "political" ? {} : { view }),
@@ -128,6 +134,8 @@ export function MapScreen({
   overlay,
   index,
   stories,
+  opensTour,
+  kept,
   shared,
   tiles,
   onNewWorld,
@@ -144,7 +152,7 @@ export function MapScreen({
 
   const shown = useMapState(world, shared);
   const { map, year, state, view, pages, highlighted, flight } = shown;
-  const [opens] = useState(() => shared === undefined && !tourOff());
+  const [opens] = useState(() => opensTour && !tourOff());
   const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
   const { years, yearStates } = map;
   const colouring = useMemo(
@@ -387,10 +395,11 @@ export function MapScreen({
     return () => window.clearTimeout(timer);
   }, [world, year, pages, view]);
 
-  // A link made by another version may not make the same world: say so until dismissed.
+  // A link to a world that another version made, and that was not kept here: say so until dismissed.
   const [notice, setNotice] = useState(
-    shared !== undefined && shared.version !== GENERATOR_VERSION ? shared.version : null,
+    shared !== undefined && shared.version !== world.generatorVersion ? shared.version : null,
   );
+  const saving = useSave(world, kept);
 
   // Copy link: the address of what is shown now, confirmed (or not) in a live region.
   const [copyStatus, setCopyStatus] = useState("");
@@ -522,17 +531,19 @@ export function MapScreen({
           </div>
         )}
         <div className="bottom-bar">
-          {notice !== null && (
-            <div className="version-notice" role="status">
-              <p>
-                This link was made with version {notice}. This is version {GENERATOR_VERSION}, so
-                the world may not be the same.
-              </p>
-              <button type="button" className="quiet" onClick={() => setNotice(null)}>
-                Dismiss
-              </button>
-            </div>
-          )}
+          <div className="notices">
+            {notice !== null && (
+              <Notice role="status" onDismiss={() => setNotice(null)}>
+                This link was made with version {notice}. This is version {world.generatorVersion},
+                so the world may not be the same.
+              </Notice>
+            )}
+            {saving.problem !== null && (
+              <Notice role="alert" onDismiss={saving.dismiss}>
+                {saving.problem}
+              </Notice>
+            )}
+          </div>
           <Timeline
             ref={timeline}
             years={years}
@@ -547,13 +558,28 @@ export function MapScreen({
           />
           <div className="seed-row">
             <p className="seed-chip">
-              Seed "{world.settings.seed}" · {world.settings.size} · v{GENERATOR_VERSION}
+              Seed "{world.settings.seed}" · {world.settings.size} · v{world.generatorVersion}
             </p>
             <button type="button" className="quiet" onClick={copyLink}>
               Copy link
             </button>
+            {/* Not `disabled` once saved: that would take the focus from it. */}
+            <button
+              type="button"
+              className="quiet save"
+              title="Keep this world in this browser until you delete it"
+              aria-disabled={saving.state !== "unsaved"}
+              onClick={() => {
+                if (saving.state === "unsaved") saving.save();
+              }}
+            >
+              {{ unsaved: "Save", saving: "Saving", saved: "Saved" }[saving.state]}
+            </button>
             <span className="copy-status" aria-live="polite">
               {copyStatus}
+            </span>
+            <span className="visually-hidden" role="status">
+              {saving.state === "saved" ? "This world is saved" : ""}
             </span>
           </div>
         </div>
