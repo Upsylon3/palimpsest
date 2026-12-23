@@ -9,11 +9,20 @@ All notable changes to Palimpsest are documented here. The format follows
 
 Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.
 
+### Added
+
+- Record holders. **Records**, beside the search box, opens the page of the world on who has the most of everything, in the year shown and of all time up to it: the largest settlement, the richest realm, the longest reign, the deadliest epidemic and 16 more, and the longest river, the largest lake and so on. Press a record for its first ten.
+
+### Changed
+
+- The page of the world no longer lists the largest settlements and realms apart: the records name them.
+
 ### Fixed
 
 - Nobody marries a brother, a sister, a parent or a child any more. Only people of two different houses marry, and a prince who founded a house of his own counted as a stranger to his sisters: a standard world saw about a dozen such matches.
 - An ocean's name is no longer printed twice in nearly the same place, as it was in 8 of the 20 worlds looked at.
 - Copy link answers on its own button, so on a phone Save no longer moves away under your finger. When the link cannot be copied, a note above the timeline says so in full.
+- On a phone the list of the search no longer runs off the screen.
 - Dismissing a note above the timeline gives the keyboard focus to the button it was about, or to the map.
 - The start page tells a screen reader when a world is saved, renamed or deleted. Its title and Open a file no longer jump while the page loads.
 

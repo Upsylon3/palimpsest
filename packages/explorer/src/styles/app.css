@@ -396,6 +396,7 @@ img.world-picture {
   position: absolute;
   top: 0.75rem;
   left: 0.75rem;
+  max-width: calc(100% - 1.5rem);
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
@@ -408,15 +409,23 @@ img.world-picture {
 
 .map-screen .map-top button.quiet {
   position: static;
+  flex: none;
 }
 
+/* On a phone the box gives way to the buttons beside it. */
 .map-search {
   position: relative;
+  flex: 0 1 13rem;
+  min-width: 0;
+}
+
+.map-search .search-input {
+  min-width: 0;
 }
 
 .search-input {
   box-sizing: border-box;
-  width: 13rem;
+  width: 100%;
   padding: 0.25rem 0.6rem;
   font: inherit;
   font-size: 0.9rem;
@@ -424,6 +433,18 @@ img.world-picture {
   background: rgba(243, 236, 216, 0.9);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
+}
+
+/* There its list is as wide as the whole row, not hung from the box: it would leave the screen. */
+@media (max-width: 479.98px) {
+  .map-search {
+    position: static;
+  }
+
+  .map-search .search-drop {
+    right: 0;
+    width: auto;
+  }
 }
 
 .search-input::placeholder {
@@ -1465,6 +1486,7 @@ button.timeline-year:focus-visible {
 .page-volume h3,
 .page-summary h3,
 .page-stories h3,
+.page-records h3,
 .page-rankings h3,
 .page-charts h3 {
   margin: 1.1rem 0 0.3rem;
@@ -1565,6 +1587,70 @@ button.timeline-year:focus-visible {
 }
 
 /* Every living realm, ranked: a compact table whose headers sort it. */
+/* The record holders: a record's name, and under it who has it in the year and of all time. */
+.record-table {
+  width: 100%;
+  margin-top: 0.8rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.record-table caption {
+  font-style: italic;
+  text-align: left;
+}
+
+.record-table th {
+  padding: 0.35rem 0 0;
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--ink-soft);
+}
+
+.record-table thead th {
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+.record-table button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+}
+
+.record-table button:hover {
+  text-decoration: underline dotted;
+}
+
+.record-table button::after {
+  content: " ▸";
+}
+
+.record-table button[aria-expanded="true"]::after {
+  content: " ▾";
+}
+
+.record-table td {
+  padding: 0 0.5rem 0.3rem 0;
+  vertical-align: top;
+  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+}
+
+.record-table ol {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+.record-figure {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .rank-table {
   width: 100%;
   border-collapse: collapse;

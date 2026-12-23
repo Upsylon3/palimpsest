@@ -3,9 +3,7 @@ import { useMemo, useState } from "react";
 import { Sentence } from "../Sentence.js";
 import { link } from "./facts/index.js";
 import { sortRows, type RankColumn, type RankRow } from "./summary.js";
-import { grouped } from "../text.js";
-
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+import { compact, grouped } from "../text.js";
 
 const COLUMNS: readonly { key: RankColumn; label: string; format: (n: number) => string }[] = [
   { key: "land", label: "Provinces", format: (n) => grouped.format(n) },

@@ -1,4 +1,4 @@
-import { everyYear, type YearState } from "../history/state";
+import { everyYear, stateAt, type YearState } from "../history/state";
 import { TRADE_INTERVAL } from "../history/trade";
 import { warSides, type History, type Reign } from "../history/types";
 import { chronicleOf, conquestsOf, entryAt } from "../stories/chronicle";
@@ -68,7 +68,11 @@ function shared<T, U>(
   what: (item: T) => U,
 ): U[][] {
   const out: U[][] = Array.from({ length: n }, () => []);
-  for (const item of items) for (const id of [of(item)].flat()) out[id]?.push(what(item));
+  for (const item of items) {
+    const ids = of(item);
+    if (typeof ids === "number") out[ids]?.push(what(item));
+    else for (const id of ids) out[id]?.push(what(item));
+  }
   return out;
 }
 
@@ -77,21 +81,31 @@ function shared<T, U>(
  * the end is kept: until then the best is always the figure of the year itself.
  */
 function peaksOver(h: History, figures: readonly Figures[]): Peak[][][] {
-  const all: Peak[][][] = figures.map(() => []);
+  const runs = figures.map((figure) => {
+    const n = figure(stateAt(h, 0)).length;
+    const peaks: Peak[][] = Array.from({ length: n }, () => []);
+    return { figure, peaks, most: new Float64Array(n), reached: new Int32Array(n) };
+  });
   for (const s of everyYear(h)) {
-    figures.forEach((figure, k) => {
+    for (const { figure, peaks, most, reached } of runs) {
       const values = figure(s);
       for (let i = 0; i < values.length; i++) {
-        const list = (all[k]![i] ??= []);
-        const last = list.at(-1);
         const value = values[i]!;
-        if (value <= (last?.value ?? 0)) continue;
-        if (last?.year === s.year - 1) Object.assign(last, { year: s.year, value });
-        else list.push({ year: s.year, value });
+        if (value <= most[i]!) continue;
+        if (most[i]! > 0 && reached[i]! < s.year - 1) {
+          peaks[i]!.push({ year: reached[i]!, value: most[i]! });
+        }
+        most[i] = value;
+        reached[i] = s.year;
       }
+    }
+  }
+  for (const { peaks, most, reached } of runs) {
+    peaks.forEach((list, i) => {
+      if (most[i]! > 0) list.push({ year: reached[i]!, value: most[i]! });
     });
   }
-  return all;
+  return runs.map(({ peaks }) => peaks);
 }
 
 const inOrder = (years: readonly number[]): number[] => [...years].sort((a, b) => a - b);
@@ -108,7 +122,9 @@ function counted(
     peaks,
     now: (s) => {
       const isHere = here(s);
-      return peaks.map((list, i) => (isHere(i) ? (entryAt(list, s.year)?.value ?? 0) : 0));
+      return peaks.map((list, i) =>
+        list.length > 0 && isHere(i) ? (entryAt(list, s.year)?.value ?? 0) : 0,
+      );
     },
   };
 }

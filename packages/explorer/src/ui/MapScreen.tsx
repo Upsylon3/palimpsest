@@ -506,6 +506,13 @@ export function MapScreen({
             New world
           </button>
           <Search world={world} index={index} year={year} />
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => map.open({ kind: "world", id: 0 }, false)}
+          >
+            Records
+          </button>
         </div>
         <div className="hover-panel hover-sizer" aria-hidden="true">
           <p className="hover-title">&nbsp;</p>

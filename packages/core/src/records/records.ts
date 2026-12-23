@@ -36,13 +36,19 @@ export interface LandRecord {
 
 /**
  * The first places among `n` competitors, by the figure of each: the most first. A record stands
- * until it is beaten, so on a tie the first to reach it is ahead, then the lower id.
+ * until it is beaten, so on a tie the first to reach it is ahead, then the lower id. `figure` may
+ * give nothing for one who does not come up to `least`, the figure of the last place.
  */
-function ranked(kind: EntityKind, n: number, figure: (id: number) => Peak): RecordEntry[] {
+function ranked(
+  kind: EntityKind,
+  n: number,
+  figure: (id: number, least: number) => Peak | undefined,
+): RecordEntry[] {
   const top: RecordEntry[] = [];
   for (let id = 0; id < n; id++) {
-    const { year, value } = figure(id);
-    if (value <= 0) continue;
+    const its = figure(id, top.length < PLACES ? 0 : top[PLACES - 1]!.value);
+    if (its === undefined || its.value <= 0) continue;
+    const { year, value } = its;
     let place = top.length;
     while (place > 0) {
       const above = top[place - 1]!;
@@ -65,9 +71,12 @@ export function recordsAt(world: World, state: YearState): WorldRecord[] {
   return contestsOf(world).map(({ key, kind, peaks, now }) => {
     const values = now?.(state);
     const today = (id: number): Peak => ({ year, value: values?.[id] ?? 0 });
-    const best = (id: number): Peak => {
-      const [before, mine] = [entryAt(peaks[id]!, year), today(id)];
-      return before !== undefined && before.value >= mine.value ? before : mine;
+    const best = (id: number, least: number): Peak | undefined => {
+      const all = peaks[id]!;
+      const mine = values?.[id] ?? 0;
+      if (Math.max(mine, all.at(-1)?.value ?? 0) < least) return undefined;
+      const before = entryAt(all, year);
+      return before !== undefined && before.value >= mine ? before : { year, value: mine };
     };
     return {
       key,

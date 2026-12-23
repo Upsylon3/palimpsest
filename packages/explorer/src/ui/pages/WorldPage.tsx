@@ -4,9 +4,10 @@ import { Sentence } from "../Sentence.js";
 import { link } from "./facts/index.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 import { RealmRankings } from "./RealmRankings.js";
+import { RecordHolders } from "./RecordHolders.js";
 import { StoryList } from "./StoryList.js";
 import { rankRows, worldSummary, type WorldSummary } from "./summary.js";
-import { grouped, plural } from "../text.js";
+import { plural } from "../text.js";
 
 /** How many faiths the summary names; the rest are counted. */
 const FAITHS_SHOWN = 5;
@@ -15,7 +16,7 @@ const FAITHS_SHOWN = 5;
 function lines(
   world: World,
   year: number,
-  kind: "realm" | "religion" | "war" | "epidemic",
+  kind: "religion" | "war" | "epidemic",
   items: ReadonlyArray<{ id: number; figure?: string }>,
   none: string,
 ): SentencePart[] {
@@ -29,46 +30,12 @@ function lines(
   return out;
 }
 
-/** The world in the viewed year: its largest realms, faiths, wars and epidemics. */
-function Summary({
-  world,
-  year,
-  summary,
-  rows,
-}: {
-  world: World;
-  year: number;
-  summary: WorldSummary;
-  rows: ReturnType<typeof rankRows>;
-}) {
+/** The world in the viewed year: its faiths, wars and epidemics. */
+function Summary({ world, year, summary }: { world: World; year: number; summary: WorldSummary }) {
   const id = useId();
-  const of = new Map(rows.map((r) => [r.realm, r]));
   const { faiths } = summary;
   const shownFaiths = faiths.slice(0, FAITHS_SHOWN);
   const facts: Array<{ label: string; value: SentencePart[] }> = [
-    {
-      label: "Largest realms",
-      value: lines(
-        world,
-        year,
-        "realm",
-        summary.byLand.map((r) => ({
-          id: r,
-          figure: plural(of.get(r)!.land, "province", "provinces"),
-        })),
-        "No realms yet",
-      ),
-    },
-    {
-      label: "Most people",
-      value: lines(
-        world,
-        year,
-        "realm",
-        summary.byPeople.map((r) => ({ id: r, figure: grouped.format(of.get(r)!.people) })),
-        "No realms yet",
-      ),
-    },
     {
       label: "Faiths",
       value: [
@@ -126,7 +93,7 @@ function Summary({
 }
 
 /**
- * The page of the whole world: its stories, peoples, realms, the largest settlements, the world in
+ * The page of the whole world: who holds its records, its stories, peoples and realms, the world in
  * the viewed year with every living realm ranked, and the notable events.
  */
 export function WorldPage(props: PageProps) {
@@ -137,9 +104,14 @@ export function WorldPage(props: PageProps) {
     <PageFrame
       {...props}
       eventsTitle="Notable events"
-      above={<StoryList world={world} stories={stories} year={state.year} onStory={onStory} />}
+      above={
+        <>
+          <RecordHolders world={world} state={state} />
+          <StoryList world={world} stories={stories} year={state.year} onStory={onStory} />
+        </>
+      }
     >
-      <Summary world={world} year={state.year} summary={summary} rows={rows} />
+      <Summary world={world} year={state.year} summary={summary} />
       {rows.length > 0 && (
         <section className="page-rankings">
           <h3>Realms ranked</h3>
