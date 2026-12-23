@@ -32,6 +32,12 @@ export function parts(...pieces: Piece[]): SentencePart[] {
   return out;
 }
 
+/** What pieces read as, without their links. */
+export const plainText = (...pieces: Piece[]): string =>
+  parts(...pieces)
+    .map((p) => (typeof p === "string" ? p : p.text))
+    .join("");
+
 /** A sentence as it reads, with its links in place: say`${w.people(0)} founded ${w.settlement(0)}`. */
 export const say = (text: TemplateStringsArray, ...pieces: Piece[]): Piece[] =>
   text.flatMap((words, i) => (i < pieces.length ? [words, pieces[i]!] : [words]));

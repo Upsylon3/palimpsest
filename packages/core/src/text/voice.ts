@@ -1,7 +1,7 @@
 import { hashString128 } from "../hash";
 import type { EventType } from "../history/types";
 
-/** The part of a kind's wordings that a world favours: a third of them, and at least one. */
+/** The part of a kind's wordings that a world favours: a third of them, rounded up. */
 const FAVOURED = 3;
 
 /** Of so many sentences, all but one keep to the favourites. */
@@ -21,7 +21,7 @@ export function wordingOrder(seed: string, type: EventType, event: number, n: nu
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map((x) => x.i);
   const [keeps, pick] = hashString128(String(event));
-  const among = keeps % KEEPS === 0 ? n : Math.max(1, Math.round(n / FAVOURED));
+  const among = keeps % KEEPS === 0 ? n : Math.ceil(n / FAVOURED);
   const first = ranked[pick % among]!;
   return [first, ...ranked.filter((i) => i !== first)];
 }

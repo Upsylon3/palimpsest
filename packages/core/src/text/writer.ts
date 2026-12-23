@@ -243,10 +243,8 @@ export class Writer extends Linker {
   }
   /** The event's provinces, its place first: "A, B and C", "A, B and 20 other provinces". */
   provinces(): SentencePart[] {
-    const ids = [...new Set(this.e.provinces.filter((p) => p >= 0))];
-    if (ids.length === 0) return this.place();
-    if (ids.includes(this.e.province)) ids.unshift(...ids.splice(ids.indexOf(this.e.province), 1));
-    return this.namedList(ids, 3);
+    const ids = [...new Set([this.e.province, ...this.e.provinces].filter((p) => p >= 0))];
+    return ids.length === 0 ? this.place() : this.namedList(ids, 3);
   }
   /**
    * `lead` and the event's provinces other than its place, or nothing when it has none: ", and held

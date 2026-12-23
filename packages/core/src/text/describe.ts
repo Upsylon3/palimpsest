@@ -3,7 +3,7 @@ import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
 import type { EntityKind, EntityRef, SentencePart } from "./entity";
 import { factAbout } from "./context";
-import { joinList, parts } from "./parts";
+import { joinList, parts, plainText } from "./parts";
 import { wordingOrder } from "./voice";
 import { WORDINGS } from "./wordings";
 import { Writer } from "./writer";
@@ -13,9 +13,6 @@ export { describeCause } from "./causes";
 
 /** A sentence and the fact that follows it are no longer than this together. */
 const LONGEST = 220;
-
-const plain = (sentence: readonly SentencePart[]): string =>
-  sentence.map((p) => (typeof p === "string" ? p : p.text)).join("");
 
 /** The sentence of the first wording that suits the event, in the order of the world's voice. */
 function worded(world: World, event: HistoryEvent, w: Writer): SentencePart[] {
@@ -58,12 +55,12 @@ export function describeEvent(world: World, event: HistoryEvent, alone = false):
   event.settlements.forEach((id) => need("settlement", id));
   event.wars.forEach((id) => need("war", id));
   if (missing.length > 0) sentence = parts(sentence, " (also named: ", joinList(missing), ")");
-  const fact = alone ? null : factAbout(world, event);
+  const fact = alone ? null : factAbout(world, event, plainText(sentence));
   if (fact === null) return parts(sentence, ".");
   const both = parts(sentence, ". ", fact, ".");
-  return plain(both).length > LONGEST ? parts(sentence, ".") : both;
+  return plainText(both).length > LONGEST ? parts(sentence, ".") : both;
 }
 
 /** The sentence of `describeEvent` as plain text. */
 export const describePlain = (world: World, event: HistoryEvent, alone = false): string =>
-  plain(describeEvent(world, event, alone));
+  plainText(describeEvent(world, event, alone));

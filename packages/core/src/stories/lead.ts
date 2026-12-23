@@ -432,10 +432,10 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     const it = t.name("epidemic", id);
     if (e.kind !== "great") return [it, " broke out in ", t.place(e.origin, e.began)];
     const before = t.c.history.epidemics.filter((x) => x.kind === "great" && x.began < e.began);
-    const nth = NTH[before.length] ?? "latest";
+    const rank = nth(before.length + 1);
     return over(t, e.ended)
-      ? [it, ` was the ${nth} great plague the world had known`]
-      : [it, ` is the ${nth} great plague the world has known`];
+      ? [it, ` was the ${rank} great plague the world had known`]
+      : [it, ` is the ${rank} great plague the world has known`];
   },
   innovation: (t, id, s, next) => {
     const first = t.c.history.innovations[id]!;

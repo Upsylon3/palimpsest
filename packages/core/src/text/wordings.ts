@@ -60,7 +60,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${w.settlement(0)} in ${w.place()} began as a settlement of ${w.people(0)}`,
     (w) => say`A new settlement of ${w.people(0)} rose in ${w.place()}: ${w.settlement(0)}`,
     (w) =>
-      say`${w.people(0)} of ${w.place()} founded ${w.settlement(0)}, a name that means '${w.meaning(0)}'`,
+      say`${w.people(0)} of ${w.place()} founded ${w.settlement(0)}, whose name means '${w.meaning(0)}'`,
     (w) =>
       say`${w.people(0)} founded ${w.settlement(0)}, '${w.meaning(0)}' in their tongue, in ${w.place()}`,
   ],
@@ -85,7 +85,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`${w.people(0)} of ${w.place()} had no more than a ${w.size()} left at ${w.settlement(0)}`,
     (w) =>
-      say`${w.settlement(0)}, home to ${w.people(0)} in ${w.place()}, was only a ${w.size()} once more`,
+      say`${w.settlement(0)}, home to ${w.people(0)} in ${w.place()}, was a ${w.size()} once more`,
     (w) =>
       say`Too few of ${w.people(0)} lived at ${w.settlement(0)} in ${w.place()} for more than a ${w.size()}`,
   ],
@@ -196,7 +196,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       const won = winnerOf(w);
       return won < 0
         ? null
-        : say`${w.realm(won)} had the better of ${w.realm(1 - won)} in ${w.warShort(0, true)} over ${w.place()}, and the two realms of ${w.peopleList()} made peace`;
+        : say`${w.realm(won)} won ${w.warShort(0, true)} over ${w.place()} against ${w.realm(1 - won)}, and the two realms of ${w.peopleList()} made peace`;
     },
   ],
   // Realms: the taker, then the loser.
@@ -330,13 +330,13 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   ],
   "route-closed": [
     (w) =>
-      say`The ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ", ",")} closed`,
+      say`${w.realmsTail("Within ", "Between ", ", ")}the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} closed`,
     (w) =>
       say`Trade in ${w.routeGoods()} ceased from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", across the border of ")}`,
     (w) =>
       say`No more ${w.routeGoods()} went by ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", between ")}`,
     (w) =>
-      say`The ${w.routeWord()} that joined ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ", ",")} fell out of use`,
+      say`Merchants no longer used the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ")}`,
   ],
   // Subjects: the husband, then the wife; realms: the husband's house's, then the wife's.
   "royal-marriage": [

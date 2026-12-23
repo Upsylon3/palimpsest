@@ -8,8 +8,9 @@ import type {
 } from "../history/types";
 import { chronicleOf, idAt, type Chronicle, type Hold } from "../stories/chronicle";
 import type { World } from "../world/types";
+import { capitalise } from "./capitalise";
 import { faithName, formPhrase } from "./entity";
-import { LAW_WORDS, counted, nth, yearSaid, years, type Piece } from "./parts";
+import { LAW_WORDS, counted, nth, plainText, yearSaid, years, type Piece } from "./parts";
 import { ROUTE_WORDS, TOWN_WORDS, kinTie } from "./writer";
 
 /** The span in which events of a kind are counted together, years. */
@@ -52,22 +53,27 @@ function roleOf(e: HistoryEvent): SettlementRole {
 /** A finished history, with its events filed by what they are about. */
 class Past {
   readonly c: Chronicle;
-  private readonly filed = new Map<string, HistoryEvent[]>();
+  private readonly files = new Map<string, HistoryEvent[]>();
 
   constructor(world: World) {
     this.c = chronicleOf(world);
     for (const e of this.c.history.events) {
       for (const key of keysOf(this.c, e)) {
-        const list = this.filed.get(key);
-        if (list === undefined) this.filed.set(key, [e]);
+        const list = this.files.get(key);
+        if (list === undefined) this.files.set(key, [e]);
         else list.push(e);
       }
     }
   }
 
-  /** The events filed under `key` before `e`, in order. */
-  before(e: HistoryEvent, key: string): HistoryEvent[] {
-    const list = this.filed.get(key) ?? [];
+  /** The events filed under `key`, in order. */
+  filed(key: string): readonly HistoryEvent[] {
+    return this.files.get(key) ?? [];
+  }
+
+  /** Those filed under `key` before `e`. */
+  before(e: HistoryEvent, key: string): readonly HistoryEvent[] {
+    const list = this.filed(key);
     const at = list.findIndex((x) => x.id >= e.id);
     return at < 0 ? list : list.slice(0, at);
   }
@@ -256,7 +262,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
       const n = e.year - (before?.year ?? e.year);
       return before === undefined || n < 50
         ? null
-        : `It had been ${formPhrase(before.form)} for ${years(n)}`;
+        : `The change came after ${years(n)} as ${formPhrase(before.form)}`;
     },
   ],
   "capital-moved": [
@@ -301,16 +307,10 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   ],
   peace: [
     (p, e) => {
-      const taken = new Map<number, { from: number; to: number }>();
-      for (const x of p.before(e, `taken in ${e.wars[0]!}`)) {
-        const from = taken.get(x.province)?.from ?? x.realms[1]!;
-        taken.set(x.province, { from, to: x.realms[0]! });
-      }
-      const n = [...taken.values()].filter((t) => t.from !== t.to).length;
-      if (n > 0) return `It left ${counted(n, "province", "provinces")} in other hands`;
-      return taken.size > 0
-        ? "Every province taken had been taken back"
-        : "No province had changed hands";
+      // A war's conquests stand in the log right after its peace, which settles them.
+      const n = p.filed(`taken in ${e.wars[0]!}`).length;
+      if (n === 0) return "No province changed hands";
+      return `${capitalise(counted(n, "province", "provinces"))} changed hands`;
     },
   ],
   "province-conquered": [
@@ -381,7 +381,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
       let law: SuccessionLaw | null = null;
       for (const x of p.before(e, `law ${e.realms[0]!}`).at(-1)?.effects ?? [])
         if (x.kind === "law") law = x.law;
-      return law === null ? null : `Until then it had been ${LAW_WORDS[law]}`;
+      return law === null ? null : `Until then its rulers had been chosen by ${LAW_WORDS[law]}`;
     },
   ],
   "route-opened": [
@@ -498,7 +498,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
       const over = e.effects.some((x) => x.kind === "regent" && x.character < 0);
       return reign === undefined || !over || e.year === reign.start
         ? null
-        : `The regency had lasted ${years(e.year - reign.start)}`;
+        : `The realm had been under a regent for ${years(e.year - reign.start)}`;
     },
   ],
   "realm-fell": [
@@ -510,17 +510,20 @@ const pasts = new WeakMap<World, Past>();
 
 /**
  * One thing the finished record of `world` knows about an event beyond the event itself, to follow
- * its sentence: "It was the third battle there in a century". Only what was so by then, never what
- * came later; null when there is nothing worth a word, or `e` is no event of the record.
+ * the sentence `said` of it: "It was the third battle there in a century". Only what was so by then,
+ * never what came later, and no length of time that `said` tells already; null when there is nothing
+ * worth a word, or `e` is no event of the record.
  */
-export function factAbout(world: World, e: HistoryEvent): Piece | null {
+export function factAbout(world: World, e: HistoryEvent, said: string): Piece | null {
   const facts = FACTS[e.type];
   if (facts === undefined || world.society.history.events[e.id] !== e) return null;
   let past = pasts.get(world);
   if (past === undefined) pasts.set(world, (past = new Past(world)));
   for (const fact of facts) {
-    const said = fact(past, e);
-    if (said !== null) return said;
+    const more = fact(past, e);
+    if (more === null) continue;
+    const [span] = /\S+ years?\b/.exec(plainText(more)) ?? [];
+    if (span === undefined || !said.includes(span)) return more;
   }
   return null;
 }
