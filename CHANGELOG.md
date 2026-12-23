@@ -7,7 +7,9 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
-Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.
+## [0.4.2] - 2026-12-23
+
+Record holders, and the bugs found since 0.4.1. Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.
 
 ### Added
 
