@@ -3,6 +3,7 @@ import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
+import { closeKin } from "./family";
 import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
@@ -75,6 +76,8 @@ const OVERFED_FACTOR = 1.05;
  * - `arms-duplicate`: two dynasties with the same arms.
  * - `marriage-minor`, `marriage-of-dead`: a marriage with a partner under 16, or not alive, in its
  *   year.
+ * - `marriage-kin`: a marriage of two people of whom one is the other's child, or who share a
+ *   parent.
  * - `bigamy`: a marriage that begins before an earlier one of the same partner has ended.
  * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
  * - `route-endpoint-dead`: a route open in a year after one of its markets was abandoned.
@@ -1068,6 +1071,10 @@ function checkMarriages(world: World, add: Add): void {
       const list = byPartner.get(id);
       if (list === undefined) byPartner.set(id, [m]);
       else list.push(m);
+    }
+    const [husband, wife] = [chars[m.husband], chars[m.wife]];
+    if (husband !== undefined && wife !== undefined && closeKin(husband, wife)) {
+      add("marriage-kin", `marriage ${m.id} (year ${m.year}): ${husband.id} and ${wife.id}`);
     }
   }
   for (const [id, list] of byPartner) {

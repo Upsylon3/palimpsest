@@ -171,7 +171,7 @@ describe("renderOverlayTile", () => {
     };
     const one = at(1);
     const two = at(2);
-    // (A wider margin may take in more chains, so only the widths are compared.)
+    // (A wider margin may take in more chains, so there can be more of them, not other ones.)
     const borderWidths = (ops: Op[]): Set<unknown> =>
       new Set(
         ops.filter((o) => o.name === "stroke" && o.globalAlpha === 0.85).map((o) => o.lineWidth),
@@ -180,7 +180,8 @@ describe("renderOverlayTile", () => {
     expect([...borderWidths(two)]).toEqual([2.4]);
     const dashes = (ops: Op[]): number[][] =>
       ops.filter((o) => o.name === "setLineDash").map((o) => o.args[0] as number[]);
-    expect(dashes(two)).toEqual(dashes(one).map((d) => d.map((x) => 2 * x)));
+    const twice = dashes(one).map((d) => d.map((x) => 2 * x));
+    expect(dashes(two)).toEqual(expect.arrayContaining(twice));
   });
 
   it("draws only the realm that is alive: one realm, one tint; a dead owner, nothing", () => {

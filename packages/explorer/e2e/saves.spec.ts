@@ -126,7 +126,7 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await generateTiny(page, "second");
   await button(page, "New world").click();
   await expect(listed(page)).toHaveCount(2);
-  await expect(listed(page).first()).toContainText('seed "second" · tiny · 400 years · v0.4.0');
+  await expect(listed(page).first()).toContainText('seed "second" · tiny · 400 years · v0.4.2');
 
   // A name saves the world, and stays with it.
   const first = listed(page).last();

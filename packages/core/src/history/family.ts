@@ -87,6 +87,13 @@ export function familyOf(ctx: SimContext): Family {
 
 export const alive = (c: Character): boolean => c.died < 0;
 
+/** Whether two people are too close to marry: one is the other's child, or they share a parent. */
+export const closeKin = (a: Character, b: Character): boolean =>
+  [a.father, a.mother].includes(b.id) ||
+  [b.father, b.mother].includes(a.id) ||
+  (a.father >= 0 && a.father === b.father) ||
+  (a.mother >= 0 && a.mother === b.mother);
+
 export function addRole(c: Character, role: CharacterRole): void {
   if (!c.roles.includes(role)) c.roles.push(role);
 }
