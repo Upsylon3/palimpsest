@@ -1,0 +1,141 @@
+import type { EntityRef, World, YearState } from "@palimpsest/core";
+import { useMemo, useRef, useState } from "react";
+import type { MapViewKind } from "../map/overlay/views.js";
+import { createYearStates, type YearStates } from "../state/year-state.js";
+import { placeOf } from "./pages/facts.js";
+import {
+  NO_PAGES,
+  back,
+  close,
+  forward,
+  jumpYear,
+  openPage,
+  stopYear,
+  visit,
+  type PageHistory,
+} from "./pages/page-history.js";
+import { nextHighlight } from "./reader.js";
+import { refKey } from "./refs.js";
+import { pageExists, type SharedView } from "./share.js";
+
+/** A pan of the map to a point, km. A new key is a new request. */
+export interface Flight {
+  x: number;
+  y: number;
+  key: number;
+}
+
+/** What the map shows. */
+export interface MapShown {
+  /** The present until the timeline (or a test) says otherwise. */
+  year: number;
+  state: YearState;
+  /** What colours the land. */
+  view: MapViewKind;
+  /** The pages a click or a link opened, as a history. */
+  pages: PageHistory;
+  /** What a name in text points at, while the pointer or the focus is on it. */
+  highlighted: EntityRef | null;
+}
+
+/** What changes the map. It stays the same object for one world. */
+export interface MapControls {
+  /** The present: years run from 0 to this. */
+  years: number;
+  /** A year's state, built once and kept (the 8 latest years), so a drag that revisits a year costs nothing. */
+  yearStates: YearStates;
+  /** What the map shows now, for what runs outside a render. */
+  now: { readonly current: MapShown };
+  setYear(year: number): void;
+  /** Moves to a year by a link or by typing it: the page history records the jump, with the page. */
+  jumpToYear(year: number): void;
+  setView(view: MapViewKind): void;
+  /** Opens a page; with `pan`, the map also goes to its place. */
+  open(ref: EntityRef, pan: boolean): void;
+  back(): void;
+  forward(): void;
+  /** Closes the page, and pans to `at`. */
+  closePage(at: { x: number; y: number } | null): void;
+  /** The map has a camera: it goes to the page a shared link opened. */
+  cameraReady(): void;
+  hover(ref: EntityRef): void;
+  unhover(ref: EntityRef): void;
+}
+
+/**
+ * What the map of `world` shows (the year, the view, the open page, what is lit) and what changes
+ * it, starting from the view a shared link asked for.
+ */
+export function useMapState(
+  world: World,
+  shared: SharedView | undefined,
+): MapShown & { flight: Flight | null; map: MapControls } {
+  const years = world.society.history.years;
+  const [year, setYear] = useState(() => Math.min(years, shared?.year ?? years));
+  const yearStates = useMemo(() => createYearStates(world), [world]);
+  const state = useMemo(() => yearStates(year), [yearStates, year]);
+  const [view, setView] = useState<MapViewKind>(() => shared?.view ?? "political");
+  // A shared link's page opens at once; the map pans to it once it has a camera.
+  const [sharedPage] = useState(() =>
+    shared?.page !== undefined && pageExists(world, shared.page) ? shared.page : null,
+  );
+  const pending = useRef(sharedPage);
+  const [pages, setPages] = useState<PageHistory>(() =>
+    sharedPage === null ? NO_PAGES : visit(NO_PAGES, sharedPage),
+  );
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
+
+  const shown: MapShown = { year, state, view, pages, highlighted };
+  const now = useRef(shown);
+  now.current = shown;
+
+  const map = useMemo<MapControls>(() => {
+    const within = (y: number): number => Math.min(years, Math.max(0, Math.round(y)));
+    const flyTo = (at: { x: number; y: number } | null): void => {
+      if (at !== null) setFlight((was) => ({ ...at, key: (was?.key ?? 0) + 1 }));
+    };
+    const flyToPlace = (ref: EntityRef | null): void =>
+      flyTo(ref === null ? null : placeOf(world, ref, now.current.state));
+    const go = (next: PageHistory, pan: boolean): void => {
+      setPages(next);
+      if (pan) flyToPlace(openPage(next));
+    };
+    // Back and Forward come to a stop: its page, and the year it sets when it is either side of a
+    // jump. The map flies only when the page changes.
+    const step = (next: PageHistory): void => {
+      const to = stopYear(next);
+      if (to !== null) setYear(within(to));
+      const page = openPage(next);
+      go(next, page !== null && refKey(openPage(now.current.pages)) !== refKey(page));
+    };
+    return {
+      years,
+      yearStates,
+      now,
+      setYear: (y) => setYear(within(y)),
+      jumpToYear: (y) => {
+        setPages(jumpYear(now.current.pages, now.current.year, within(y)));
+        setYear(within(y));
+      },
+      setView,
+      open: (ref, pan) => go(visit(now.current.pages, ref), pan),
+      back: () => step(back(now.current.pages)),
+      forward: () => step(forward(now.current.pages)),
+      closePage: (at) => {
+        go(close(), false);
+        // The pan starts once the panel is gone, so it covers nothing by then.
+        flyTo(at);
+      },
+      cameraReady: () => {
+        const ref = pending.current;
+        pending.current = null;
+        flyToPlace(ref);
+      },
+      hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
+      unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
+    };
+  }, [world, years, yearStates]);
+
+  return { ...shown, flight, map };
+}

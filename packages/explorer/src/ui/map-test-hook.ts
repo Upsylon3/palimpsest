@@ -1,0 +1,220 @@
+import { displayName, stateAt, type World, type YearState } from "@palimpsest/core";
+import {
+  fitCamera,
+  worldToScreen,
+  type Camera,
+  type Viewport,
+  type WorldSize,
+} from "../map/camera.js";
+import { drawHighlights } from "../map/highlight/draw.js";
+import { computeHighlight } from "../map/highlight/geometry.js";
+import { placeAt } from "../map/labels/at.js";
+import {
+  canvasMeasure,
+  drawnBox,
+  LABEL_FONT_FAMILY,
+  visibleLabels,
+  type InRealm,
+} from "../map/labels/draw-labels.js";
+import type { PlacedLabel, TextMeasure } from "../map/labels/place.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { ROUTE_LEVEL } from "../map/overlay/routes.js";
+import type { WorkerTiles } from "../map/tile-client.js";
+import { tileLevel, type TileKey } from "../map/tiles.js";
+import {
+  atlasTileDigest,
+  countTintPixels,
+  drawnSettlementsOf,
+  fitTiles,
+  largestLandmass,
+  pixelsAdded,
+  realmLandShares,
+  realmUnderControls,
+  symbolInkAt,
+  timeTile,
+} from "../test-hook-tools.js";
+import type { TestHook } from "../test-hook.js";
+import { openPage } from "./pages/page-history.js";
+import { placeOf } from "./pages/facts.js";
+import type { MapControls } from "./use-map-state.js";
+
+/** What the map screen draws with, renewed on every render. */
+export interface Drawing {
+  drawOverlay: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
+  labels: (level: number, dpr: number, scale: number) => PlacedLabel[];
+  labelInRealm: InRealm;
+}
+
+/** The parts of the map screen the test hook reads and drives. */
+export interface MapParts {
+  world: World;
+  overlay: OverlayScene;
+  size: WorldSize;
+  map: MapControls;
+  /** The tile worker, or without it what draws a base tile here. */
+  tiles: WorkerTiles | null;
+  drawTile: ((ctx: CanvasRenderingContext2D, key: TileKey) => void) | undefined;
+  measure: TextMeasure;
+  labelExclusions(): readonly DOMRectReadOnly[];
+  drawing: { readonly current: Drawing };
+  camera: { readonly current: Camera | null };
+  highlightDrawn: { readonly current: ReturnType<typeof drawHighlights> };
+  /** How many years the timeline has handed over. */
+  applications: { current: number };
+}
+
+/** `window.__palimpsest` for a finished world on the map screen. */
+export function mapTestHook(parts: MapParts): TestHook {
+  const { world, overlay, size, map, tiles, drawTile, measure, labelExclusions } = parts;
+  const { drawing, camera, highlightDrawn, applications } = parts;
+  const { yearStates, now } = map;
+  const dprNow = (): number => window.devicePixelRatio || 1;
+  const viewport = (dpr = 1): Viewport => {
+    const box = document.querySelector(".map-canvas");
+    return { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr };
+  };
+  let timingCanvas: HTMLCanvasElement | null = null;
+  return {
+    years: map.years,
+    year: () => now.current.year,
+    setYear: map.setYear,
+    setView: map.setView,
+    highlighted: () => now.current.highlighted,
+    highlightDrawn: () => highlightDrawn.current,
+    placedLabels: () => {
+      const dpr = dprNow();
+      const level = tileLevel(camera.current?.scale ?? 0, dpr, size);
+      const names = drawing.current.labels(level, dpr, camera.current?.scale ?? 1);
+      return names.map((p) => ({ kind: p.kind, text: p.text }));
+    },
+    timeLabelPlacement: (warm) => {
+      const dpr = dprNow();
+      const at = camera.current?.scale ?? 1;
+      const level = tileLevel(at, dpr, size);
+      // Everything the placement of a (year, level) needs: a fresh year's state, the
+      // candidates and the placement, with the real text widths (a cold cache unless `warm`).
+      const text = warm
+        ? measure
+        : canvasMeasure(
+            getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() ||
+              LABEL_FONT_FAMILY,
+          );
+      const t0 = performance.now();
+      const fresh = stateAt(world.society.history, now.current.year);
+      const placed = placeAt(world, overlay, fresh, level, dpr, at, text);
+      return { ms: performance.now() - t0, placed: placed.length };
+    },
+    realmNames: () => {
+      const { state } = now.current;
+      const names: string[] = [];
+      state.realmAlive.forEach((alive, id) => {
+        if (alive === 1) names.push(displayName(world, { kind: "realm", id }, state.year));
+      });
+      return names;
+    },
+    realmShares: () => {
+      const at = camera.current;
+      const vp = viewport();
+      const { state } = now.current;
+      return realmLandShares(world, state).map((r) => ({
+        ...r,
+        covered:
+          at === null ? 0 : realmUnderControls(world, state, r.id, at, vp, labelExclusions()),
+      }));
+    },
+    largestLandmass: () => largestLandmass(world),
+    timeOverlayTile: (z, tx, ty) => timeTile(drawing.current.drawOverlay, { z, tx, ty }),
+    timeAtlasTile: (z, tx, ty) =>
+      drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
+    tileMode: () => (tiles ? "worker" : "main"),
+    atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles, drawTile, { z, tx, ty }),
+    timeHighlight: (ref) => {
+      // At fit, on a canvas the size of the map that has been drawn on before, as the label
+      // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.
+      const vp = viewport();
+      const t0 = performance.now();
+      const highlight = computeHighlight(world, overlay, yearStates, ref, now.current.year);
+      const t1 = performance.now();
+      const canvas = (timingCanvas ??= document.createElement("canvas"));
+      canvas.width = vp.widthCss;
+      canvas.height = vp.heightCss;
+      const ctx = canvas.getContext("2d")!;
+      const none = { left: 0, top: 0, right: 0, bottom: 0 };
+      const items = [{ highlight, strength: "hover" as const }];
+      const draw = (): void => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawHighlights(ctx, items, overlay, fitCamera(size, vp), vp, none, "serif");
+        ctx.getImageData(0, 0, 1, 1);
+      };
+      draw();
+      const t2 = performance.now();
+      draw();
+      return { geometry: t1 - t0, draw: performance.now() - t2 };
+    },
+    timeFitOverlayTiles: () =>
+      fitTiles(size).map((key) => timeTile(drawing.current.drawOverlay, key)),
+    battleWithOneCause: () => {
+      for (const e of world.society.history.events) {
+        const only = e.causes.length === 1 ? e.causes[0]! : undefined;
+        if (e.type === "battle" && only?.kind === "event") {
+          return { id: e.id, year: e.year, cause: only.event };
+        }
+      }
+      return null;
+    },
+    yearStateStats: () => ({ ...yearStates.stats }),
+    tintPixels: () => {
+      const draw = drawing.current.drawOverlay;
+      return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
+    },
+    routePixels: () => {
+      const { state } = now.current;
+      const closed: YearState = { ...state, routeActive: new Uint8Array(state.routeActive.length) };
+      const drawClosed = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
+        renderOverlayTile(ctx, overlay, world, closed, key, dprNow());
+      return pixelsAdded(drawing.current.drawOverlay, drawClosed, size, ROUTE_LEVEL);
+    },
+    drawnSettlements: () =>
+      drawnSettlementsOf(camera.current, size, world, overlay, now.current.state),
+    symbolInkAt: (x, y) => {
+      // The same year with no settlement alive and none yet founded, so no symbol is drawn.
+      const { state } = now.current;
+      const none = new Uint8Array(state.settlementAlive.length);
+      const bare: YearState = { ...state, year: -1, settlementAlive: none };
+      const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
+        renderOverlayTile(ctx, overlay, world, bare, key, dprNow());
+      return symbolInkAt(drawing.current.drawOverlay, drawBare, camera.current, size, x, y);
+    },
+    openPage: (ref) => map.open(ref, false),
+    openedPage: () => openPage(now.current.pages),
+    placeOnScreen: (ref) => {
+      const at = placeOf(world, ref, now.current.state);
+      if (camera.current === null || at === null) return null;
+      const { sx, sy } = worldToScreen(camera.current, viewport(), at.x, at.y);
+      return { x: sx, y: sy };
+    },
+    yearApplications: () => applications.current,
+    resetYearApplications: () => {
+      applications.current = 0;
+    },
+    drawnLabels: () => {
+      const at = camera.current;
+      if (at === null) return [];
+      const vp = viewport(dprNow());
+      const { labels, labelInRealm } = drawing.current;
+      const placed = labels(tileLevel(at.scale, vp.dpr, size), vp.dpr, at.scale);
+      return visibleLabels(placed, at, labelExclusions(), vp, labelInRealm).map((d) => ({
+        kind: d.label.kind,
+        text: d.label.text,
+        shown: d.label.lines.join(" "),
+        ref: d.label.ref,
+        x: d.sx,
+        y: d.sy,
+        box: drawnBox(d),
+      }));
+    },
+    labelExclusions: () =>
+      labelExclusions().map(({ left, top, right, bottom }) => ({ left, top, right, bottom })),
+  };
+}
