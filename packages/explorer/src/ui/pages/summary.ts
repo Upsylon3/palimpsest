@@ -10,7 +10,6 @@ export interface WorldSummary {
   /** The wars under way and the epidemics raging. */
   wars: number[];
   epidemics: number[];
-  counts: { realms: number; peoples: number; faiths: number };
 }
 
 /** A living realm's figures in the year, for the rankings. */
@@ -89,10 +88,5 @@ export function worldSummary(world: World, state: YearState): WorldSummary {
     faiths,
     wars: h.wars.filter((w) => state.warActive[w.id] === 1).map((w) => w.id),
     epidemics: h.epidemics.filter((e) => state.epidemicActive[e.id] === 1).map((e) => e.id),
-    counts: {
-      realms: rows.length,
-      peoples: world.society.peoples.filter((p) => state.peopleAlive[p.id] === 1).length,
-      faiths: faiths.length,
-    },
   };
 }

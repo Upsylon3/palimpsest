@@ -594,6 +594,8 @@ export const PLACES: readonly Detector[] = [
                 value: people,
                 from: year,
                 to: year,
+                // How many others grew as large is known in the present, but for the largest of all.
+                known: people === all[0] ? year : c.years,
                 facts: { others: all.lastIndexOf(people) },
               },
             ]

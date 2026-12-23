@@ -300,6 +300,9 @@ const fact = (page: Page, label: string) =>
     .filter({ has: page.locator("dt", { hasText: new RegExp(`^${label}$`) }) })
     .locator("dd");
 
+/** The links of a fact to what it names, and not the one that says why it is so. */
+const factLink = (page: Page, label: string) => fact(page, label).locator("a:not(.event-why)");
+
 test("clicking a city opens its page; its realm link opens the realm; Back returns; year 0 says not yet founded", async ({
   page,
 }) => {
@@ -325,7 +328,7 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
   for (const s of clear) {
     await page.mouse.click(box.x + s.x, box.y + s.y);
     await expect(pageTitle(page)).toHaveText(s.name);
-    if ((await fact(page, "Realm").getByRole("link").count()) > 0) {
+    if ((await factLink(page, "Realm").count()) > 0) {
       city = s;
       break;
     }
@@ -334,7 +337,7 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
   await expect(panel(page)).toBeVisible();
   await expect(fact(page, "Population")).toContainText(/\d/);
 
-  const realmLink = fact(page, "Realm").getByRole("link");
+  const realmLink = factLink(page, "Realm");
   const realmName = (await realmLink.innerText()).trim();
   await realmLink.click();
   await expect(pageTitle(page)).toHaveText(realmName);
@@ -356,7 +359,9 @@ test("clicking a city opens its page; its realm link opens the realm; Back retur
   await expect(panel(page)).toHaveCount(0);
 });
 
-test("from a realm page to its ruler, dynasty and back", async ({ page }) => {
+test("from a realm page to why its ruler rules, then to the ruler, dynasty and back", async ({
+  page,
+}) => {
   await generateTiny(page, "e2e-pages");
   const arms = panel(page).getByRole("img", { name: /^Arms of / });
   // The first realm with a ruler of a house at the present: its page shows that house's arms.
@@ -372,8 +377,18 @@ test("from a realm page to its ruler, dynasty and back", async ({ page }) => {
   await expect(fact(page, "Succession")).toContainText(/: the /);
   await expect(panel(page).getByRole("heading", { name: "Rulers" })).toBeVisible();
 
-  const rulerLink = fact(page, "Ruler").getByRole("link");
+  const rulerLink = factLink(page, "Ruler");
   const ruler = (await rulerLink.innerText()).trim();
+  // The page opens with what the realm is, and a fact leads to the event that made it so.
+  const lead = panel(page).locator(".page-lead");
+  await expect(lead).toContainText(`${realm} rules`);
+  await expect(lead).toContainText(`under ${ruler}`);
+  await fact(page, "Ruler")
+    .getByRole("link", { name: /^Why: the / })
+    .click();
+  await expect(pageTitle(page)).toHaveText(/ in Year \d+$/);
+  await expect(lead).toContainText(ruler.split(" ")[0]!);
+  await panel(page).getByRole("button", { name: "Back", exact: true }).click();
   await rulerLink.click();
   await expect(pageTitle(page)).toHaveText(ruler);
   await expect(fact(page, "Born")).toContainText(/Year \d+/);
@@ -931,7 +946,7 @@ async function aTownInARealm(page: Page): Promise<string> {
   for (let id = 0; id < 60; id++) {
     await open(page, "settlement", id);
     await expect(fact(page, "Role")).toBeVisible();
-    if ((await fact(page, "Realm").getByRole("link").count()) > 0) {
+    if ((await factLink(page, "Realm").count()) > 0) {
       return (await pageTitle(page).innerText()).trim();
     }
   }
@@ -941,7 +956,7 @@ async function aTownInARealm(page: Page): Promise<string> {
 test("hovering a realm in a page outlines it on the map", async ({ page }) => {
   await generateTiny(page, "e2e-pages");
   await aTownInARealm(page);
-  const realm = fact(page, "Realm").getByRole("link");
+  const realm = factLink(page, "Realm");
   const name = (await realm.innerText()).trim();
   await realm.hover();
   await expect
@@ -995,7 +1010,7 @@ test("a typed year moves the map there", async ({ page }) => {
 test("a year in an event list moves the timeline and Back returns", async ({ page }) => {
   await generateTiny(page, "e2e-pages");
   await aTownInARealm(page);
-  await fact(page, "Realm").getByRole("link").click();
+  await factLink(page, "Realm").click();
   await expect.poll(async () => (await opened(page))?.kind).toBe("realm");
   const present = (await yearText(page).innerText()).trim();
   const title = (await pageTitle(page).innerText()).trim();

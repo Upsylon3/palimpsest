@@ -29,7 +29,7 @@ function lines(
   return out;
 }
 
-/** The world in the viewed year: its largest realms, faiths, wars, epidemics and counts. */
+/** The world in the viewed year: its largest realms, faiths, wars and epidemics. */
 function Summary({
   world,
   year,
@@ -43,7 +43,7 @@ function Summary({
 }) {
   const id = useId();
   const of = new Map(rows.map((r) => [r.realm, r]));
-  const { faiths, counts } = summary;
+  const { faiths } = summary;
   const shownFaiths = faiths.slice(0, FAITHS_SHOWN);
   const facts: Array<{ label: string; value: SentencePart[] }> = [
     {
@@ -106,12 +106,6 @@ function Summary({
         summary.epidemics.map((e) => ({ id: e })),
         "No epidemic",
       ),
-    },
-    {
-      label: "In all",
-      value: [
-        `${plural(counts.realms, "realm", "realms")}, ${plural(counts.peoples, "people", "peoples")}, ${plural(counts.faiths, "faith", "faiths")}`,
-      ],
     },
   ];
   return (
