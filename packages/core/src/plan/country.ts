@@ -1,0 +1,181 @@
+import type { StreamFactory } from "../rng/streams";
+import { Buckets, clamp, span, type Point } from "./geometry";
+import { woodsOf, type Ground } from "./ground";
+import type { Habits } from "./habits";
+
+/** A field: its corners, how it is used, and in which years. */
+export interface Field {
+  corners: Point[];
+  /** The way its furrows run, and what grows there: 0 to 1, told apart by the drawing. */
+  furrow: Point;
+  use: number;
+  /** Metres from the middle, uneven: a field is worked while the place needs land that far out. */
+  reach: number;
+}
+
+export interface Tree {
+  x: number;
+  y: number;
+  /** The field it stands in, felled while that is worked; -1. */
+  field: number;
+}
+
+/** The fields around a place: parcels on a bent lattice, or set round it, by the habit of its people. */
+export function fieldsOf(
+  ground: Ground,
+  habits: Habits,
+  dir: Point,
+  streams: StreamFactory,
+): Field[] {
+  const rng = streams("fields");
+  const [n1, n2, n3] = ground.noise;
+  const { half, core } = ground;
+  const long = habits.parcel * Math.sqrt(habits.lot);
+  const wide = habits.parcel / Math.sqrt(habits.lot);
+  const bend = 48 + 240 * habits.wind;
+  const jitter = habits.jitter * 0.72;
+  // Terraces: on steep land the lattice follows the heights.
+  const terrace = ground.rough > 0.25 ? 5 * ground.rough : 0;
+  const node = (i: number, j: number): Point => {
+    const r1 = n1(i * 0.77 + 0.3, j * 0.77 + 0.6) * jitter;
+    const r2 = n2(i * 0.77 + 0.8, j * 0.77 + 0.1) * jitter;
+    if (habits.radial) {
+      // Rings of strips: j counts the rings outward, i goes round.
+      const r = 40 + (j + r2) * long;
+      const parts = Math.max(8, Math.round((6.283 * (40 + (j + 0.5) * long)) / wide));
+      const t = (((i + r1) / parts) * 4 + 8) % 4;
+      const q = Math.floor(t);
+      // A turn of a quarter, by half angles: exact enough and the same everywhere.
+      const u = t - q;
+      const k = 1 + u * u;
+      const c = (1 - u * u) / k;
+      const s = (2 * u) / k;
+      const [x, y] = [
+        [c, s],
+        [-s, c],
+        [-c, -s],
+        [s, -c],
+      ][q]!;
+      const w = 1 + 0.16 * n3(x! * 1.7, y! * 1.7 + 9);
+      return [core[0] + x! * r * w, core[1] + y! * r * w];
+    }
+    const u = i * long + r1 * long;
+    const v = j * wide + r2 * wide;
+    const a = u + bend * n3(u / 700, v / 700);
+    let b = v + bend * n3(u / 700 + 40, v / 700);
+    const at = (): Point => [core[0] + dir[0] * a - dir[1] * b, core[1] + dir[1] * a + dir[0] * b];
+    if (terrace > 0) b += terrace * (ground.height(...at()) - ground.height(...core));
+    return at();
+  };
+  const out: Field[] = [];
+  const add = (corners: Point[], along: boolean): void => {
+    const x = (corners[0]![0] + corners[2]![0]) / 2;
+    const y = (corners[0]![1] + corners[2]![1]) / 2;
+    const use = rng.next();
+    const turn = rng.chance(0.75);
+    if (Math.abs(x) > half * 1.1 || Math.abs(y) > half * 1.1) return;
+    const [sx, sy] = ground.slope(x, y);
+    if (ground.inSea(x, y) || span(sx, sy) > (terrace > 0 ? 0.5 : 0.34)) return;
+    const [a, b, , d] = corners as [Point, Point, Point, Point];
+    const side = turn === along ? [b[0] - a[0], b[1] - a[1]] : [d[0] - a[0], d[1] - a[1]];
+    const l = span(side[0]!, side[1]!) || 1;
+    out.push({
+      corners,
+      furrow: [side[0]! / l, side[1]! / l],
+      use,
+      reach: span(x - core[0], y - core[1]) / (1 + 0.45 * n2(x / 500, y / 500)),
+    });
+  };
+  if (habits.radial) {
+    const rings = Math.ceil((half * 1.5) / long);
+    for (let j = 0; j < rings; j++) {
+      const parts = Math.max(8, Math.round((6.283 * (40 + (j + 0.5) * long)) / wide));
+      for (let i = 0; i < parts; i++) {
+        const [a, b] = [node(i, j), node((i + 1) % parts, j)];
+        // The outer edge of a ring is cut as the ring itself is, not as the next one.
+        const outer = (p: Point): Point => {
+          const l = span(p[0] - core[0], p[1] - core[1]) || 1;
+          const k = (l + long * 0.96) / l;
+          return [core[0] + (p[0] - core[0]) * k, core[1] + (p[1] - core[1]) * k];
+        };
+        add([a, b, outer(b), outer(a)], false);
+      }
+    }
+    return out;
+  }
+  const M = Math.ceil((half * 1.5) / wide);
+  const K = Math.ceil((half * 1.5) / long);
+  const joined = new Set<number>();
+  for (let j = -M; j < M; j++) {
+    for (let i = -K; i < K; i++) {
+      const key = (j + M) * 4096 + i + K;
+      if (joined.has(key)) continue;
+      const two = rng.chance(0.24);
+      if (two) joined.add(key + 1);
+      const e = two ? 2 : 1;
+      add([node(i, j), node(i + e, j), node(i + e, j + 1), node(i, j + 1)], true);
+    }
+  }
+  return out;
+}
+
+function holds(corners: readonly Point[], x: number, y: number): boolean {
+  let left = false;
+  let right = false;
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = corners[i]!;
+    const [bx, by] = corners[(i + 1) % 4]!;
+    if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0) left = true;
+    else right = true;
+  }
+  return !(left && right);
+}
+
+/** Trees where the land grows them: in groves by chance, nowhere in water or on `taken` ground. */
+export function treesOf(
+  ground: Ground,
+  fields: readonly Field[],
+  radius: number,
+  taken: (x: number, y: number) => boolean,
+): Tree[] {
+  const [n1, n2, n3] = ground.noise;
+  const woods = woodsOf(ground.biome);
+  const near = new Buckets<number>(160);
+  fields.forEach((f, i) => {
+    let x = 0;
+    let y = 0;
+    for (const p of f.corners) {
+      x += p[0] / 4;
+      y += p[1] / 4;
+    }
+    const r = Math.max(...f.corners.map((p) => span(p[0] - x, p[1] - y)));
+    for (let a = x - r; a <= x + r + 159; a += 160)
+      for (let b = y - r; b <= y + r + 159; b += 160)
+        near.add(Math.min(a, x + r), Math.min(b, y + r), i);
+  });
+  const [cx, cy] = ground.core;
+  const step = Math.max(15, (2 * radius) / 90);
+  const out: Tree[] = [];
+  for (let gy = cy - radius; gy < cy + radius; gy += step) {
+    for (let gx = cx - radius; gx < cx + radius; gx += step) {
+      const x = gx + n2(gx / 5.3, gy / 5.3 + 9) * step;
+      const y = gy + n1(gx / 5.3 + 9, gy / 5.3) * step;
+      const grove = 0.5 + 0.9 * n3(x / 330, y / 330 + 70) + 0.35 * n3(x / 90, y / 90);
+      if (grove > 0.04 + woods * 0.9 || Math.abs(x) > ground.half || Math.abs(y) > ground.half)
+        continue;
+      if (ground.water(x, y) > -5 || taken(x, y)) continue;
+      let field = -1;
+      near.some(x, y, 1, (i) => {
+        if (!holds(fields[i]!.corners, x, y)) return false;
+        field = i;
+        return true;
+      });
+      out.push({ x, y, field });
+    }
+  }
+  return out;
+}
+
+/** How far out a place works its land for so many people, metres: some 0.6 ha each. */
+export const farmedReach = (people: number): number =>
+  clamp(Math.sqrt((people * 6000) / 3.14159), 230, 99999);

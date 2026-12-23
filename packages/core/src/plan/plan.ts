@@ -1,0 +1,444 @@
+import type { QuarterKind, WallKind } from "../history/types";
+import { createStreams } from "../rng/streams";
+import type { Prng } from "../rng/prng";
+import type { World } from "../world/types";
+import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
+import { Buckets, clamp, mix, span, type Point } from "./geometry";
+import { groundOf, type River } from "./ground";
+import { habitsOf, type Habits, type Roof } from "./habits";
+import { goThroughYears, housesFor } from "./life";
+import { recordOf } from "./record";
+import { layRoads } from "./roads";
+import { STEP, Town, type SiteKind, type StreetKind } from "./town";
+
+/** Counts the changes to what a plan holds. */
+export const PLAN_FORMAT = 1;
+
+/** How the houses of one quarter look. */
+export interface Manner {
+  people: number;
+  gap: number;
+  setback: number;
+  aspect: number;
+  gable: boolean;
+  court: number;
+  round: number;
+  facing: number;
+  roof: Roof;
+  /** 1 where houses are farms, 0 in a town. */
+  farm: number;
+}
+
+/** A building that is not a house: what it is, in which years, and what a click on it leads to. */
+export interface Work {
+  kind: Exclude<SiteKind, "place">;
+  at: Point;
+  dir: Point;
+  long: number;
+  wide: number;
+  from: number;
+  to: number;
+  event: number;
+  /** The landmark, the religion (a temple) or the epidemic (a burial ground) it is of; -1. */
+  of: number;
+  /** For a temple 0 to 2: a village's, a town's, a city's. */
+  size: number;
+}
+
+/** One settlement in all its years: whatever stands in a year is filtered from it. */
+export interface Plan {
+  format: number;
+  settlement: number;
+  founded: number;
+  /** The first year it no longer stands. */
+  end: number;
+  /** Metres from the middle to each edge, and the place's own middle. */
+  half: number;
+  core: Point;
+  ground: {
+    cells: number;
+    high: Float32Array;
+    sea: Float32Array;
+    shore: boolean;
+    rivers: River[];
+    biome: number;
+  };
+  roads: { to: number; from: number; until: number; line: Point[] }[];
+  streets: {
+    kind: StreetKind;
+    width: number;
+    line: Point[];
+    /** Per point, the first year in which it was in use. */
+    since: Uint16Array;
+  }[];
+  places: { polygon: Point[]; from: number; event: number; market: number; marketYear: number }[];
+  manners: Manner[];
+  /** Per plot: the middle of its front, the way along it (turned so that it lies on the left), front, depth. */
+  lots: Float32Array;
+  /** Per plot, its quarter's manner, its street, and a number of its own for whatever is left to chance. */
+  lotManner: Uint8Array;
+  lotStreet: Uint16Array;
+  lotPick: Uint32Array;
+  /** Per house: its plot, the first year it stood and the first it no longer did, and the event that ended it. */
+  houseLot: Uint16Array;
+  houseFrom: Uint16Array;
+  houseTo: Uint16Array;
+  houseEnd: Int32Array;
+  works: Work[];
+  walls: {
+    polygon: Point[];
+    gates: { at: Point; dir: Point; to: number; from: number }[];
+    phases: { wall: WallKind; year: number; event: number }[];
+    until: number;
+    landmark: number;
+  }[];
+  quarters: {
+    kind: QuarterKind;
+    at: Point;
+    reach: number;
+    year: number;
+    event: number;
+    of: number;
+    people: number;
+  }[];
+  fields: Field[];
+  /** Per field, the year the place grew over it. */
+  fieldUntil: Uint16Array;
+  strip: number;
+  hedge: number;
+  /** Per tree: x and y, the field it stands in (-1), and the year something was built there. */
+  trees: Float32Array;
+  treeField: Int32Array;
+  treeUntil: Uint16Array;
+  /** Per year from the founding: people, and how far out the land is worked. */
+  people: Float32Array;
+}
+
+const NEVER = 65535;
+
+/** A settlement's own way with the habits of its people: no two villages of one people are built alike. */
+function own(habits: Habits, rng: Prng): Habits {
+  const near = (v: number, by: number): number => clamp(v + rng.range(-by, by), 0, 1);
+  const some = (v: number, by: number): number => v * rng.range(1 - by, 1 + by);
+  return {
+    ...habits,
+    regular: near(habits.regular, 0.18),
+    ring: near(habits.ring, 0.3),
+    axis: near(habits.axis, 0.32),
+    scatter: near(habits.scatter, 0.3),
+    alley: near(habits.alley, 0.2),
+    block: some(habits.block, 0.25),
+    side: some(habits.side, 0.4),
+    depth: some(habits.depth, 0.2),
+    front: some(habits.front, 0.15),
+    open: rng.chance(0.16) ? 0 : some(habits.open || (rng.chance(0.3) ? 24 : 0), 0.4),
+    openLong: Math.max(1, some(habits.openLong, 0.45)),
+    openRound: near(habits.openRound, 0.35),
+    temple: near(habits.temple, 0.4),
+    parcel: some(habits.parcel, 0.3),
+    lot: Math.max(1, some(habits.lot, 0.3)),
+    wind: near(habits.wind, 0.3),
+    jitter: clamp(some(habits.jitter, 0.3), 0.05, 1),
+    radial: rng.chance(0.14) ? !habits.radial : habits.radial,
+    orchard: near(habits.orchard, 0.3),
+  };
+}
+
+/** Draws up the plan of a settlement from its record: the same world gives the same plan everywhere. */
+export function createPlan(world: World, id: number): Plan {
+  const h = world.society.history;
+  const s = h.settlements[id]!;
+  const record = recordOf(world, id);
+  const streams = createStreams(`${world.settings.seed}/plan/${id}`);
+  const need = Uint16Array.from(record.people, (p) => housesFor(p));
+  const peak = new Uint16Array(need.length);
+  let most = 0;
+  need.forEach((n, i) => {
+    most = Math.max(most, n);
+    peak[i] = most;
+  });
+  const byPeople = new Map<number, Habits>();
+  const habitsFor = (people: number): Habits => {
+    let known = byPeople.get(people);
+    if (known === undefined) {
+      known = own(habitsOf(world, people), streams(`habits-${people}`));
+      byPeople.set(people, known);
+    }
+    return known;
+  };
+  const habits = habitsFor(s.people);
+  const crowd = Math.sqrt(clamp((most - 350) / 5000, 0, 1));
+  const rural = clamp(1 - (most - 90) / 420, 0, 1);
+  const plot =
+    habits.front *
+    (1 + 0.55 * rural) *
+    (1 - 0.36 * crowd) *
+    (habits.depth * (1 + 0.35 * rural) * (1 - 0.42 * crowd) + 6) *
+    (1.45 + habits.scatter * rural * 2);
+  const radius = Math.sqrt((most * plot) / 3.14) * 1.3 + 60;
+  const half = clamp(radius * 1.75 + 480, 700, 5600);
+  const gloss = h.settlements[id]!.names[0]!;
+  const named = world.society.names[gloss.nameId]!.concepts;
+  const wetName = named.some((c) =>
+    ["brook", "stream", "water", "ford", "bridge", "spring", "river"].includes(c),
+  );
+  const brook = wetName || streams("brook").chance(0.32);
+  const ground = groundOf(world, s, half, streams, brook);
+  const roads = layRoads(ground, record.roads, streams("roads"));
+  const town = new Town({
+    ground,
+    roads,
+    habits,
+    people: s.people,
+    founded: s.founded,
+    event: -1,
+    most,
+    streams,
+    habitsOf: habitsFor,
+    landmarkKind: (l) => h.landmarks[l]!.kind,
+  });
+  const temples = record.acts.filter((a) => a.kind === "temple");
+  if (temples.length > 0)
+    town.worship(temples[0]!.year, temples[0]!.event, Math.max(...temples.map((t) => t.size)));
+  for (const act of record.acts) {
+    if (act.kind === "damage" || act.kind === "temple") continue;
+    town.take(act, peak[Math.min(peak.length - 1, Math.max(0, act.year - s.founded))]!);
+  }
+  town.growTo(most);
+  const houses = goThroughYears(town, record, need, ground, streams("life"));
+
+  // Only the plots that ever held a house are kept.
+  const index = new Map<number, number>();
+  for (const house of houses) if (!index.has(house.lot)) index.set(house.lot, index.size);
+  const pick = streams("picks");
+  const lots = new Float32Array(index.size * 6);
+  const lotManner = new Uint8Array(index.size);
+  const lotStreet = new Uint16Array(index.size);
+  const lotPick = new Uint32Array(index.size);
+  for (const [from, to] of index) {
+    const l = town.lots[from]!;
+    lots.set([l.x, l.y, l.ux * l.side, l.uy * l.side, l.front, l.depth], to * 6);
+    lotManner[to] = l.heart;
+    lotStreet[to] = l.street;
+    lotPick[to] = pick.nextU32();
+  }
+
+  // A street is in use as far as the farthest house on it, and so is the one it leaves.
+  const since = town.streets.map((t) => new Uint16Array(t.line.length).fill(NEVER));
+  const use = (street: number, at: number, year: number): void => {
+    const years = since[street]!;
+    for (let i = Math.min(at, years.length - 1); i >= 0 && years[i]! > year; i--) years[i] = year;
+  };
+  for (const house of houses) {
+    const l = town.lots[house.lot]!;
+    const t = town.streets[l.street]!;
+    const near = l.at + 1 >= t.last - 5 ? t.last : l.at + 1;
+    use(l.street, near, house.from);
+  }
+  for (const t of [...town.streets].reverse()) {
+    const first = since[t.id]![0]!;
+    if (first < NEVER && t.from >= 0) use(t.from, t.at, first);
+  }
+
+  // Fields end where the place grew over them; trees where something was built.
+  const fields = fieldsOf(ground, habits, town.hearts[0]!.dir, streams);
+  const built = new Buckets<{ x: number; y: number; r: number; from: number }>(40);
+  let reach = 60;
+  const seen = new Set<number>();
+  for (const house of houses) {
+    if (seen.has(house.lot)) continue;
+    seen.add(house.lot);
+    const l = town.lots[house.lot]!;
+    built.add(l.mx, l.my, { x: l.mx, y: l.my, r: l.r, from: house.from });
+    reach = Math.max(reach, span(l.mx - ground.core[0], l.my - ground.core[1]) + l.r);
+  }
+  for (const site of town.sites) {
+    const { at, long, from } = site;
+    built.add(at[0], at[1], { x: at[0], y: at[1], r: long * 0.8, from });
+  }
+  const firstBuilt = (x: number, y: number, margin: number): number => {
+    let year = NEVER;
+    built.each(x, y, 90, (b) => {
+      if (b.from < year && span(b.x - x, b.y - y) < b.r + margin) year = b.from;
+    });
+    return year;
+  };
+  const fieldUntil = Uint16Array.from(fields, (f) => {
+    let year = NEVER;
+    let mx = 0;
+    let my = 0;
+    for (const [x, y] of f.corners) {
+      mx += x / 4;
+      my += y / 4;
+    }
+    for (const [x, y] of f.corners) {
+      for (const t of [0.25, 0.7]) {
+        const at = firstBuilt(mix(mx, x, t), mix(my, y, t), 4);
+        if (at < year) year = at;
+      }
+    }
+    return Math.min(year, firstBuilt(mx, my, 6));
+  });
+  const paved = new Buckets<Point>(24);
+  for (const r of roads)
+    for (let i = 1; i < r.line.length; i++) {
+      const [ax, ay] = r.line[i - 1]!;
+      const [bx, by] = r.line[i]!;
+      const n = Math.max(1, Math.ceil(span(bx - ax, by - ay) / STEP));
+      for (let k = 0; k < n; k++)
+        paved.add(mix(ax, bx, k / n), mix(ay, by, k / n), [mix(ax, bx, k / n), mix(ay, by, k / n)]);
+    }
+  const view = Math.min(half, reach * 1.6 + 260);
+  const trees = treesOf(ground, fields, view, (x, y) =>
+    paved.some(x, y, 9, (p) => span(p[0] - x, p[1] - y) < 9),
+  );
+
+  const works: Work[] = [];
+  for (const site of town.sites) {
+    if (site.kind === "place") continue;
+    const { kind, at, dir, wide, from, event, of } = site;
+    const base = { at, dir, to: record.end };
+    if (kind !== "temple" || of >= 0) {
+      const long =
+        site.kind === "temple" ? Math.sqrt((2 * (site.long - 2)) ** 2) : 2 * (site.long - 2);
+      works.push({
+        kind,
+        ...base,
+        long: Math.sqrt(Math.max(1, long * long - wide * wide)),
+        wide,
+        from,
+        event,
+        of,
+        size: 2,
+      });
+      continue;
+    }
+    temples.forEach((t, i) => {
+      const [long, across] = [
+        [15, 9],
+        [31, 15],
+        [66, 27],
+      ][t.size]!;
+      works.push({
+        kind,
+        ...base,
+        long: long!,
+        wide: across!,
+        from: t.year,
+        to: temples[i + 1]?.year ?? record.end,
+        event: t.event,
+        of: t.religion,
+        size: t.size,
+      });
+    });
+  }
+  return {
+    format: PLAN_FORMAT,
+    settlement: id,
+    founded: s.founded,
+    end: record.end,
+    half,
+    core: ground.core,
+    ground: {
+      cells: ground.cells,
+      high: ground.high,
+      sea: ground.sea,
+      shore: ground.shore,
+      rivers: ground.rivers,
+      biome: ground.biome,
+    },
+    roads: roads.map(({ to, from, until, line }) => ({ to, from, until, line })),
+    streets: town.streets.map((t) => ({
+      kind: t.kind,
+      width: t.width,
+      line: t.line,
+      since: since[t.id]!,
+    })),
+    places: town.sites
+      .filter((x) => x.kind === "place")
+      .map((x) => ({
+        polygon: x.polygon,
+        from: x.from,
+        event: x.event,
+        market: x.market?.event ?? -1,
+        marketYear: x.market?.year ?? NEVER,
+      })),
+    manners: town.hearts.map((x) => ({
+      people: x.people,
+      gap: x.gap,
+      setback: x.habits.setback * (1 - crowd),
+      aspect: x.habits.aspect,
+      gable: x.habits.gable,
+      court: x.habits.court,
+      round: x.habits.round,
+      facing: x.habits.facing,
+      roof: x.habits.roof,
+      farm: rural,
+    })),
+    lots,
+    lotManner,
+    lotStreet,
+    lotPick,
+    houseLot: Uint16Array.from(houses, (x) => index.get(x.lot)!),
+    houseFrom: Uint16Array.from(houses, (x) => x.from),
+    houseTo: Uint16Array.from(houses, (x) => x.to),
+    houseEnd: Int32Array.from(houses, (x) => x.end),
+    works,
+    walls: town.rings.map((r) => ({
+      polygon: r.polygon,
+      gates: r.gates.map((g) => {
+        // The gate is named after the neighbour whose road it lets out.
+        let to = -1;
+        let from: number = NEVER;
+        for (const road of roads) {
+          if (road.until <= r.phases[0]!.year) continue;
+          if (
+            road.line.some((p) => span(p[0] - g.at[0], p[1] - g.at[1]) < 26) &&
+            road.from < from
+          ) {
+            to = road.to;
+            from = road.from;
+          }
+        }
+        return {
+          at: g.at,
+          dir: g.dir,
+          to,
+          from: Math.max(from === NEVER ? 0 : from, r.phases[0]!.year),
+        };
+      }),
+      phases: r.phases,
+      until: Math.min(r.until, record.end),
+      landmark: r.landmark,
+    })),
+    quarters: town.hearts.flatMap((x) =>
+      x.act === null
+        ? []
+        : [
+            {
+              kind: x.act.quarter,
+              at: x.at,
+              reach: x.reach,
+              year: x.year,
+              event: x.event,
+              of: x.act.of,
+              people: x.act.people,
+            },
+          ],
+    ),
+    fields,
+    fieldUntil,
+    strip: habits.strip,
+    hedge: habits.hedge,
+    trees: Float32Array.from(trees.flatMap((t) => [t.x, t.y])),
+    treeField: Int32Array.from(trees, (t) => t.field),
+    treeUntil: Uint16Array.from(trees, (t) => firstBuilt(t.x, t.y, 5)),
+    people: record.people,
+  };
+}
+
+/** How far out the land is worked in a year. */
+export function farmedIn(plan: Plan, year: number): number {
+  const people = plan.people[clamp(year - plan.founded, 0, plan.people.length - 1)] ?? 0;
+  return year < plan.founded || year >= plan.end ? 0 : farmedReach(people);
+}
