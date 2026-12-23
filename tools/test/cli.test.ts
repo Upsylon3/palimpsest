@@ -1,7 +1,17 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { generateWorld, worldDigest } from "@palimpsest/core";
+import {
+  decodeWorld,
+  generateWorld,
+  splitWorldFile,
+  worldDigest,
+  worldName,
+} from "@palimpsest/core";
 
 const script = fileURLToPath(new URL("../src/generate.ts", import.meta.url));
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -32,6 +42,26 @@ describe("gen CLI", () => {
     );
     expect(run(["--seed", "cli-1", "--history-years", "many"]).status).toBe(2);
     expect(run(["--seed", "cli-1", "--history-years", "50"]).status).toBe(2);
+  }, 60_000);
+
+  it("saves the world as a file that gives it back, named after its largest land", () => {
+    const folder = mkdtempSync(join(tmpdir(), "palimpsest-"));
+    try {
+      const path = join(folder, "a world.palimpsest");
+      const r = run(["--seed", "cli-1", "--size", "tiny", "--save", path, "--digest"]);
+      expect(r.status).toBe(0);
+      const { name, packed } = splitWorldFile(readFileSync(path));
+      const world = decodeWorld(gunzipSync(packed));
+      expect(worldDigest(world)).toBe(r.stdout.trim());
+      const lands = [...world.geography.landmasses].sort((a, b) => b.areaKm2 - a.areaKm2);
+      const { features, names } = world.society;
+      expect(name).toBe(names[features.landmass[lands[0]!.id]!]!.text);
+      // A world where no land has a name yet goes by its seed.
+      features.landmass.fill(-1);
+      expect(worldName(world)).toBe("cli-1");
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   }, 60_000);
 
   it("prints stats, stories and timings", () => {

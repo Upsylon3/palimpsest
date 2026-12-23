@@ -1,5 +1,7 @@
+import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
 import {
   Biome,
   Resource,
@@ -7,10 +9,12 @@ import {
   SettingsError,
   checkGeographyInvariants,
   checkHistoryInvariants,
+  encodeWorld,
   featureCounts,
   findStories,
   generateWorld,
   historyStats,
+  joinWorldFile,
   knownWorldArea,
   describeCause,
   describePlain,
@@ -20,6 +24,7 @@ import {
   tellFinding,
   tellStory,
   worldDigest,
+  worldName,
   type SentencePart,
   type StageId,
   type World,
@@ -27,7 +32,7 @@ import {
 } from "@palimpsest/core";
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
-  [--chronicle [N]] [--events] [--stories]
+  [--chronicle [N]] [--events] [--stories] [--save <file>]
   --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
@@ -43,6 +48,7 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
   --events  print every event as a plain sentence with its causes
   --stories  print the stories the world opens with, each with how rare it is, and the rarest
             things that found no place among them
+  --save <file>  write the world to a file that the app opens (its name ends in .palimpsest)
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
@@ -265,6 +271,7 @@ function main(): void {
         chronicle: { type: "string" },
         events: { type: "boolean", default: false },
         stories: { type: "boolean", default: false },
+        save: { type: "string" },
         help: { type: "boolean", default: false },
       },
     }).values;
@@ -320,6 +327,10 @@ function main(): void {
   if (chronicle !== undefined) printEvents(world, true, chronicle);
   if (values.events) printEvents(world, false, Infinity);
   if (values.stories) printStories(world);
+  if (values.save !== undefined) {
+    const packed = gzipSync(encodeWorld(world), { level: 9 });
+    writeFileSync(values.save, joinWorldFile(worldName(world), packed));
+  }
   if (values.time) {
     for (const stage of STAGES) {
       // A stage may report several times (the history reports every 10 years): sum them.

@@ -1,16 +1,16 @@
 import type { World } from "../world/types";
 import { MIGRATIONS, SAVE_FORMAT } from "./migrations";
-
-// Browsers, workers and Node all have these two, but not the ES2022 library the core is typed with.
-declare const TextEncoder: new () => { encode(text: string): Uint8Array<ArrayBuffer> };
-declare const TextDecoder: new () => { decode(bytes: Uint8Array): string };
+import { fromUtf8, toUtf8 } from "./utf8";
 
 /** Why saved bytes give no world: they never were one, they are damaged, or a newer version wrote them. */
 export type SaveProblem = "foreign" | "damaged" | "newer";
 
 export class SaveError extends Error {
-  constructor(readonly problem: SaveProblem) {
-    super(`The saved world cannot be read: ${problem}`);
+  constructor(
+    readonly problem: SaveProblem,
+    cause?: unknown,
+  ) {
+    super(`The saved world cannot be read: ${problem}`, { cause });
     this.name = "SaveError";
   }
 }
@@ -47,7 +47,7 @@ export function encodeWorld(world: World): Uint8Array<ArrayBuffer> {
     arrays.push(value);
     return { $: value.constructor.name, n: (value as Uint8Array).length };
   });
-  const text = new TextEncoder().encode(json);
+  const text = toUtf8(json);
   const size = arrays.reduce((sum, a) => sum + a.byteLength, HEAD + text.length);
   const record = new Uint8Array(size);
   const head = new DataView(record.buffer);
@@ -65,12 +65,13 @@ export function encodeWorld(world: World): Uint8Array<ArrayBuffer> {
 /** The world as it was written, before any migration. Throws when the bytes do not hold together. */
 function readWorld(record: Uint8Array, textLength: number): Record<string, unknown> {
   let at = HEAD + textLength;
-  const text = new TextDecoder().decode(record.subarray(HEAD, at));
+  const text = fromUtf8(record.subarray(HEAD, at));
   // Each array gets a buffer of its own, as in a new world: the page hands some of them on.
+  // (Not `record.slice`: that of Node's `Buffer` does not copy.)
   const take = ({ $, n }: Marker): ArrayBufferView => {
     const end = at + n * ARRAYS[$].BYTES_PER_ELEMENT;
     if (end > record.length) throw new RangeError("the record ends early");
-    const array = new ARRAYS[$](record.slice(at, end).buffer);
+    const array = new ARRAYS[$](new Uint8Array(record.subarray(at, end)).buffer);
     at = end;
     return array;
   };
@@ -93,8 +94,8 @@ export function decodeWorld(record: Uint8Array): World {
   let world: Record<string, unknown>;
   try {
     world = readWorld(record, head.getUint32(4, true));
-  } catch {
-    throw new SaveError("damaged");
+  } catch (error) {
+    throw new SaveError("damaged", error);
   }
   for (const migrate of MIGRATIONS.slice(format - 1)) world = migrate(world);
   return world as unknown as World;
