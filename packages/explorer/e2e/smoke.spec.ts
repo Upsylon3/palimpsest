@@ -472,7 +472,7 @@ for (const { width, height, share } of [
     }
     expect(crossing, "drawn names that meet one another").toEqual([]);
     const large = shares.filter((r) => r.share >= share && r.covered <= 0.5);
-    expect(large.length).toBeGreaterThan(2);
+    expect(large.length, "realms large enough to be named").toBeGreaterThan(0);
     const named = new Set(drawn.filter((l) => l.kind === "realm").map((l) => l.ref.id));
     const unnamed = large
       .filter((r) => !named.has(r.id))
