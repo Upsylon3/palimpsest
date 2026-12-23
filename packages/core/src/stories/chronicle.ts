@@ -126,6 +126,25 @@ export function reignIn(c: Chronicle, realm: number, year: number): Reign | unde
   return found;
 }
 
+const conquests = new WeakMap<Chronicle, Map<number, number[]>>();
+
+/** The provinces taken in war in each reign, as events. */
+export function conquestsOf(c: Chronicle): Map<number, number[]> {
+  const known = conquests.get(c);
+  if (known !== undefined) return known;
+  const out = new Map<number, number[]>();
+  for (const id of c.captures.flat().sort((a, b) => a - b)) {
+    const e = c.history.events[id]!;
+    const reign = reignIn(c, e.realms[0]!, e.year);
+    if (reign === undefined) continue;
+    const list = out.get(reign.id);
+    if (list === undefined) out.set(reign.id, [id]);
+    else list.push(id);
+  }
+  conquests.set(c, out);
+  return out;
+}
+
 /** The provinces that `holds` (one list per province) gives to `id` in `year`. */
 export function provincesWith(
   holds: readonly (readonly Hold[])[],

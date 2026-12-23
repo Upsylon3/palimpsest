@@ -140,6 +140,15 @@ function lerpInto(out: Float32Array, a: Float32Array, b: Float32Array, t: number
   for (let i = 0; i < out.length; i++) out[i] = a[i]! + (b[i]! - a[i]!) * t;
 }
 
+/** Sets what runs straight from one snapshot to the next as it is in the year of `state`. */
+function interpolate(state: YearState, base: Snapshot, next: Snapshot): void {
+  const t = (state.year - base.year) / (next.year - base.year);
+  lerpInto(state.provincePopulation, base.provincePopulation, next.provincePopulation, t);
+  lerpInto(state.settlementPopulation, base.settlementPopulation, next.settlementPopulation, t);
+  lerpInto(state.realmWealth, base.realmWealth, next.realmWealth, t);
+  lerpInto(state.peopleCulture, base.peopleCulture, next.peopleCulture, t);
+}
+
 /** Index of the last snapshot whose year is at most `year` (snapshots ascend by year). */
 function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): number {
   let lo = 0;
@@ -170,13 +179,7 @@ export function stateAt(history: History, year: number): YearState {
   const state = copyOf(base, year);
 
   const next = history.snapshots[si + 1];
-  if (next !== undefined && year > base.year) {
-    const t = (year - base.year) / (next.year - base.year);
-    lerpInto(state.provincePopulation, base.provincePopulation, next.provincePopulation, t);
-    lerpInto(state.settlementPopulation, base.settlementPopulation, next.settlementPopulation, t);
-    lerpInto(state.realmWealth, base.realmWealth, next.realmWealth, t);
-    lerpInto(state.peopleCulture, base.peopleCulture, next.peopleCulture, t);
-  }
+  if (next !== undefined && year > base.year) interpolate(state, base, next);
 
   // Events are ordered by year: find the first one after the snapshot, then replay up to `year`.
   const events = history.events;
@@ -191,4 +194,26 @@ export function stateAt(history: History, year: number): YearState {
     applyEffects(state, events[i]!.effects);
   }
   return state;
+}
+
+/**
+ * Every year of a history in turn, as `stateAt` gives it, for what has to be counted year by year.
+ * It is one state, which changes from each year to the next: copy what should last.
+ */
+export function* everyYear(history: History): Generator<YearState, void, undefined> {
+  const { events, snapshots, years } = history;
+  let at = 0;
+  for (let i = 0; i < snapshots.length; i++) {
+    const base = snapshots[i]!;
+    const next = snapshots[i + 1];
+    const state = copyOf(base, base.year);
+    while (at < events.length && events[at]!.year <= base.year) at++;
+    for (; state.year < (next?.year ?? years + 1); state.year++) {
+      if (next !== undefined && state.year > base.year) interpolate(state, base, next);
+      for (; at < events.length && events[at]!.year <= state.year; at++) {
+        applyEffects(state, events[at]!.effects);
+      }
+      yield state;
+    }
+  }
 }

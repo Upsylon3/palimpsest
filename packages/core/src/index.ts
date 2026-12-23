@@ -68,6 +68,14 @@ export {
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
 export { regnalNumber } from "./text/rulers.js";
+export { landRecords, recordsAt } from "./records/records.js";
+export type {
+  LandKey,
+  LandRecord,
+  RecordEntry,
+  RecordKey,
+  WorldRecord,
+} from "./records/records.js";
 export {
   BASELINE,
   SUBJECT_SHARES,
