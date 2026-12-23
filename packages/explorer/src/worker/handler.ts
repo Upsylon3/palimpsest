@@ -1,4 +1,4 @@
-import { generateWorld } from "@palimpsest/core";
+import { findStories, generateWorld } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
 import { buildOverlayScene } from "../map/overlay/overlay-scene.js";
@@ -43,7 +43,7 @@ export function createHandler(post: Post): (message: ToWorker) => void {
       const overlay = buildOverlayScene(world, scene);
       const index = buildWorldIndex(world);
       post(
-        { type: "done", runId, world, scene, overlay, index },
+        { type: "done", runId, world, scene, overlay, index, stories: findStories(world) },
         transferablesOf({ world, scene, overlay, index }),
       );
     } catch (error) {

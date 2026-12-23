@@ -74,4 +74,4 @@ export type { Baseline, BaselineRow } from "./stories/baseline.js";
 export { DETECTORS } from "./stories/detectors/index.js";
 export { findStories } from "./stories/find.js";
 export { rarityLine, storyTitle, tellFinding, tellStory } from "./stories/tell.js";
-export type { Finding, Stories, Story } from "./stories/types.js";
+export type { Finding, Stories, Story, StoryFamily } from "./stories/types.js";

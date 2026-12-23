@@ -95,6 +95,8 @@ export const PagePanel = memo(function PagePanel({
     } else if (!open && wasOpen.current) {
       const back = opener.current;
       opener.current = null;
+      // Unless the focus is somewhere else already: the tour's Next closes a page too.
+      if (document.activeElement !== document.body) return;
       (back?.isConnected ? back : document.querySelector<HTMLElement>(".map-canvas"))?.focus();
     }
     wasOpen.current = open;

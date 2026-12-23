@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLOSEST_KM,
+  cameraFor,
   fitCamera,
+  flightPath,
   panBy,
   pinchCamera,
   screenToWorld,
@@ -119,6 +122,38 @@ describe("camera", () => {
     const moved = panBy(c, 100, 40, world);
     expect(moved.centerX).toBeCloseTo(950, 12);
     expect(moved.centerY).toBeCloseTo(480, 12);
+  });
+});
+
+describe("cameraFor", () => {
+  // A card on the left and the timeline's bar along the bottom.
+  const inset = { left: 380, top: 0, right: 0, bottom: 124 };
+
+  it("fits a place beside the panel", () => {
+    const place = [300, 200, 900, 500] as const;
+    const c = cameraFor(place, vp, inset, world);
+    const a = worldToScreen(c, vp, place[0], place[1]);
+    const b = worldToScreen(c, vp, place[2], place[3]);
+    expect(a.sx).toBeGreaterThan(380);
+    expect(a.sy).toBeGreaterThan(0);
+    expect(b.sx).toBeLessThan(1280);
+    expect(b.sy).toBeLessThan(720 - 124);
+    // One village does not fill the map: the land round it says where it is.
+    const village = cameraFor([500, 500, 501, 501], vp, inset, world);
+    expect((720 - 124) / village.scale).toBeGreaterThanOrEqual(CLOSEST_KM);
+  });
+
+  it("flies from where the map is to the place, and out on the way when it is far", () => {
+    const from: Camera = { centerX: 200, centerY: 300, scale: 3 };
+    const to: Camera = { centerX: 1700, centerY: 800, scale: 2 };
+    const at = flightPath(from, to, vp);
+    expect(at(0).centerX).toBeCloseTo(from.centerX, 9);
+    expect(at(0).scale).toBeCloseTo(from.scale, 9);
+    expect(at(1)).toEqual(to);
+    expect(at(0.9999).centerX).toBeCloseTo(to.centerX, 0);
+    expect(at(0.5).scale).toBeLessThan(1.5);
+    // A zoom on the spot is a flight too.
+    expect(flightPath(from, { ...from, scale: 6 }, vp)(0.5).centerX).toBe(from.centerX);
   });
 });
 

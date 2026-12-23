@@ -3,6 +3,7 @@ import {
   describePlain,
   meshFromData,
   type EntityRef,
+  type Stories,
   type World,
 } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +13,7 @@ import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, type Camera, type Viewport } from "../map/camera.js";
+import { screenToWorld, type Camera, type Inset, type Viewport } from "../map/camera.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
@@ -48,6 +49,8 @@ import {
 import { encodeView, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 import { refKey } from "./refs.js";
+import { TourCard } from "./tour/TourCard.js";
+import { useTour } from "./tour/use-tour.js";
 import { useMapState } from "./use-map-state.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
@@ -68,7 +71,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
   const origin = canvas.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
-    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel";
+    ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .version-notice, .compass, .hover-sizer, .page-panel, .tour-card";
   for (const el of screen.querySelectorAll(selectors)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -89,12 +92,17 @@ interface Props {
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
+  /** What the world has to tell: a new one opens with a tour of it, a shared link does not. */
+  stories: Stories;
   /** The view a shared link asked for: its year and page are shown first. */
   shared?: SharedView;
   /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
   tiles?: WorkerTiles | null;
   onNewWorld: () => void;
 }
+
+/** `?tour=off` in the address opens a new world without its tour; the browser tests use it. */
+const tourOff = (): boolean => new URLSearchParams(window.location.search).get("tour") === "off";
 
 /** What a link to this world, year and page shares. */
 function viewOf(world: World, year: number, page: EntityRef | null, view: MapViewKind): SharedView {
@@ -114,7 +122,16 @@ function viewOf(world: World, year: number, page: EntityRef | null, view: MapVie
  * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
  * world and, once something is clicked, the page panel.
  */
-export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWorld }: Props) {
+export function MapScreen({
+  world,
+  scene,
+  overlay,
+  index,
+  stories,
+  shared,
+  tiles,
+  onNewWorld,
+}: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
@@ -125,7 +142,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       renderTile(ctx, scene, size, key, paper);
   }, [scene, size, tiles]);
 
-  const { map, year, state, view, pages, highlighted, flight } = useMapState(world, shared);
+  const shown = useMapState(world, shared);
+  const { map, year, state, view, pages, highlighted, flight } = shown;
+  const [opens] = useState(() => shared === undefined && !tourOff());
+  const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
   const { years, yearStates } = map;
   const colouring = useMemo(
     () => viewColouring(view, world, overlay, state),
@@ -226,17 +246,31 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
     },
     [mesh, world, overlay, size, map],
   );
-  // How much of the map the panel covers, CSS px: the right side, or the bottom for the sheet.
-  const inset = useCallback(() => {
-    const canvas = screen.current?.querySelector(".map-canvas");
-    const panel = screen.current?.querySelector(".page-panel");
-    const none = { left: 0, top: 0, right: 0, bottom: 0 };
-    if (!canvas || !panel) return none;
-    const c = canvas.getBoundingClientRect();
-    const p = panel.getBoundingClientRect();
-    return p.width >= c.width - 1
-      ? { ...none, bottom: Math.max(0, c.bottom - p.top) }
-      : { ...none, right: Math.max(0, c.right - p.left) };
+  // How much of the map the panels cover, CSS px: the page takes the right side, or the bottom as
+  // a sheet; the tour's card takes the left side or the bottom, whichever leaves more of the map.
+  const inset = useCallback((): Inset => {
+    const box = (selector: string): DOMRect | undefined =>
+      screen.current?.querySelector(selector)?.getBoundingClientRect();
+    const covered = { left: 0, top: 0, right: 0, bottom: 0 };
+    const c = box(".map-canvas");
+    if (c === undefined) return covered;
+    const page = box(".page-panel");
+    if (page !== undefined) {
+      if (page.width >= c.width - 1) covered.bottom = Math.max(0, c.bottom - page.top);
+      else covered.right = Math.max(0, c.right - page.left);
+    }
+    const card = box(".tour-card");
+    // Under a sheet the card is not shown, and covers nothing.
+    if (card !== undefined && card.width > 0) {
+      const width = c.width - covered.right;
+      const under = Math.max(covered.bottom, c.bottom - (box(".bottom-bar")?.top ?? c.bottom));
+      const beside = (width - (card.right - c.left)) * (c.height - under);
+      if (beside >= width * (card.top - c.top)) {
+        covered.left = card.right - c.left;
+        covered.bottom = under;
+      } else covered.bottom = Math.max(covered.bottom, c.bottom - card.top);
+    }
+    return covered;
   }, []);
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   const timeline = useRef<TimelineHandle>(null);
@@ -256,7 +290,6 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
   const legend = useMemo(() => legendOf(colouring, world, state), [colouring, world, state]);
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
-  // The open page's subject stays faintly outlined (followed through the years) under a hover.
   const subject = openPage(pages);
   // The open page's events, marked on the timeline in the order of their years.
   const subjectKey = refKey(subject);
@@ -270,12 +303,14 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
   }, [world, index, subjectKey]);
-  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${year}`;
+  // The open page's subject is followed through the years, or else the one of the tour's story.
+  const followed = subject ?? tourAt?.story.subject ?? null;
+  const highlightKey = `${refKey(highlighted)}|${refKey(followed)}|${year}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
       const items: DrawnHighlight[] = [];
-      if (subject !== null && refKey(subject) !== refKey(highlighted)) {
-        const highlight = highlightOf(world, overlay, yearStates, subject, year);
+      if (followed !== null && refKey(followed) !== refKey(highlighted)) {
+        const highlight = highlightOf(world, overlay, yearStates, followed, year);
         items.push({ highlight, strength: "follow" });
       }
       if (highlighted !== null) {
@@ -420,7 +455,10 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
 
   return (
     <CardReader base={reader} text={cardFor}>
-      <main className={pageOpen ? "map-screen page-open" : "map-screen"} ref={screen}>
+      <main
+        className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}`}
+        ref={screen}
+      >
         <MapView
           world={size}
           {...(drawTile ? { drawTile } : {})}
@@ -433,11 +471,14 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
           }}
           labels={labels}
           labelExclusions={labelExclusions}
-          labelRedrawKey={pageOpen}
+          labelRedrawKey={`${pageOpen}|${tourAt?.stop}`}
           labelInRealm={labelInRealm}
           onHover={onHover}
           onPick={onPick}
           flyTo={mapFlight}
+          onLanded={tour.landed}
+          onTakenOver={tour.takenOver}
+          onDrawn={() => tour.drawn(year)}
           onCameraChange={onCameraChange}
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
@@ -518,6 +559,7 @@ export function MapScreen({ world, scene, overlay, index, shared, tiles, onNewWo
         </div>
         <Compass />
         <Shortcuts />
+        {tourAt !== null && <TourCard world={world} at={tourAt} year={year} tour={tour} />}
         <PagePanel
           world={world}
           index={index}

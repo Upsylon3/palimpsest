@@ -35,6 +35,7 @@ const factoryOf = (workers: FakeWorker[]) => () => {
 const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 12 });
 const fakeWorld = { generatorVersion: "x" } as unknown as World;
 const fakeIndex = {} as unknown as WorldIndex;
+const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
 const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
 
@@ -54,12 +55,14 @@ describe("startGeneration", () => {
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
+      stories: fakeStories,
     });
     await expect(handle.done).resolves.toEqual({
       world: fakeWorld,
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
+      stories: fakeStories,
     });
     expect(seen).toEqual([0, 1]);
     expect(w.terminated).toBe(1);
@@ -83,6 +86,7 @@ describe("startGeneration", () => {
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
+      stories: fakeStories,
     });
     expect(seen).toEqual([]);
   });
@@ -110,6 +114,7 @@ describe("startGeneration", () => {
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
+      stories: fakeStories,
     });
     await expect(b.done).resolves.toBeDefined();
     expect(first).toEqual([]);

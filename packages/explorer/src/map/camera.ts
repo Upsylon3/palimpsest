@@ -132,3 +132,74 @@ export function pinchCamera(
     scale,
   };
 }
+
+/** A rectangle of the map, km: its least x and y, then its greatest. */
+export type Bounds = readonly [number, number, number, number];
+
+/** How much of the viewport is covered from each side, CSS px. */
+export interface Inset {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The least of the map a flight to a place shows across, km: enough to see where it lies. */
+export const CLOSEST_KM = 420;
+/** The share of the uncovered part kept free on each side of what a flight shows. */
+const FLIGHT_MARGIN = 0.1;
+
+/**
+ * The camera that shows `bounds` whole in the middle of the part of the viewport `inset` leaves
+ * uncovered: as close as they fit, with a margin, but never with less than `CLOSEST_KM` in view.
+ */
+export function cameraFor(bounds: Bounds, vp: Viewport, inset: Inset, world: WorldSize): Camera {
+  const [x0, y0, x1, y1] = bounds;
+  const width = Math.max(1, vp.widthCss - inset.left - inset.right);
+  const height = Math.max(1, vp.heightCss - inset.top - inset.bottom);
+  const room = 1 - 2 * FLIGHT_MARGIN;
+  const wanted = Math.min(
+    (width * room) / Math.max(1, x1 - x0),
+    (height * room) / Math.max(1, y1 - y0),
+    Math.min(width, height) / CLOSEST_KM,
+  );
+  const lim = zoomLimits(world, vp);
+  const scale = clamp(wanted, lim.min, lim.max);
+  return {
+    centerX: clamp((x0 + x1) / 2 - (inset.left - inset.right) / 2 / scale, 0, world.width),
+    centerY: clamp((y0 + y1) / 2 - (inset.top - inset.bottom) / 2 / scale, 0, world.height),
+    scale,
+  };
+}
+
+/**
+ * The way from one camera to another, for a time from 0 to 1: out and in again on one smooth curve
+ * when they are far apart, so the eye keeps its bearings (van Wijk and Nuij, 2003).
+ */
+export function flightPath(from: Camera, to: Camera, vp: Viewport): (t: number) => Camera {
+  const dx = to.centerX - from.centerX;
+  const dy = to.centerY - from.centerY;
+  const far = Math.hypot(dx, dy);
+  // How wide a piece of the map is in view at each end, km.
+  const w0 = vp.widthCss / from.scale;
+  const w1 = vp.widthCss / to.scale;
+  const at = (along: number, width: number): Camera => ({
+    centerX: from.centerX + dx * along,
+    centerY: from.centerY + dy * along,
+    scale: vp.widthCss / width,
+  });
+  if (far < w0 * 1e-3) return (t) => (t >= 1 ? to : at(t, w0 * (w1 / w0) ** t));
+  // 2 is the square of the curve's steepness: how much it zooms out for the distance it covers.
+  const lean = (width: number, side: number): number => {
+    const b = (w1 * w1 - w0 * w0 + side * 4 * far * far) / (4 * width * far);
+    return Math.log(Math.sqrt(b * b + 1) - b);
+  };
+  const r0 = lean(w0, 1);
+  const r1 = lean(w1, -1);
+  return (t) => {
+    if (t >= 1) return to;
+    const r = r0 + (r1 - r0) * t;
+    const along = (w0 / (2 * far)) * (Math.cosh(r0) * Math.tanh(r) - Math.sinh(r0));
+    return at(along, (w0 * Math.cosh(r0)) / Math.cosh(r));
+  };
+}

@@ -1,13 +1,17 @@
 import { useEffect, useRef } from "react";
 import {
+  cameraFor,
   fitCamera,
+  flightPath,
   panBy,
   pinchCamera,
   screenToWorld,
   worldToScreen,
   zoomAt,
   zoomLimits,
+  type Bounds,
   type Camera,
+  type Inset,
   type Point,
   type Viewport,
 } from "./camera.js";
@@ -36,6 +40,12 @@ import {
 
 /** A cached tile: a canvas drawn here, or a bitmap the tile worker drew. */
 type Tile = HTMLCanvasElement | ImageBitmap;
+
+/**
+ * Where the camera is asked to fly: to a point (km) at the zoom it has, or to a part of the map,
+ * which it zooms to fit (null for the whole map). A new key is a new request.
+ */
+export type Flight = { key: number } & ({ x: number; y: number } | { bounds: Bounds | null });
 
 export interface MapViewProps {
   world: { width: number; height: number };
@@ -73,16 +83,16 @@ export interface MapViewProps {
   /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
   onDigit?: (digit: number) => void;
   /**
-   * Asks the camera to pan to a point (km) without changing the zoom. A new `key` is a new
-   * request. `inset` is read when the pan starts and gives the CSS px of the map a panel covers,
-   * so the point comes to the middle of what is left in view.
+   * Asks the camera to fly somewhere. `inset` is read when it sets off and gives the CSS px of the
+   * map the panels cover, so the place comes to the middle of what is left in view.
    */
-  flyTo?: {
-    x: number;
-    y: number;
-    key: number;
-    inset?: () => { left: number; top: number; right: number; bottom: number };
-  } | null;
+  flyTo?: (Flight & { inset?: () => Inset }) | null;
+  /** The camera has arrived where `flyTo` asked. */
+  onLanded?: () => void;
+  /** The reader moves the map: a press, the wheel, a zoom button or a key. It ends a flight. */
+  onTakenOver?: () => void;
+  /** A frame showed every tile in view in the state asked for (the year, the view). */
+  onDrawn?: () => void;
   onCameraChange?: (c: Camera) => void;
   /**
    * Draws what a name in text lights up, over the labels and under the reticle, on the label
@@ -113,11 +123,13 @@ const CLICK_SLOP_PX = 5;
 /** A click waits this long, ms, for a second click: a double click zooms and picks nothing. */
 const DOUBLE_CLICK_MS = 250;
 /** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
-const FLY_MS = 320;
+const PAN_MS = 320;
+/** How long it takes to fly to a part of the map and zoom to it, ms. */
+const FLY_MS = 1200;
 /** The keyboard reticle at the middle of the map: a ring of this diameter, CSS px. */
 const RETICLE_PX = 14;
 
-type Inset = { left: number; top: number; right: number; bottom: number };
+const NO_INSET: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
 
 function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -137,6 +149,9 @@ export function MapView({
   onTypeYear,
   onDigit,
   flyTo,
+  onLanded,
+  onTakenOver,
+  onDrawn,
   onCameraChange,
   drawHighlights,
   highlightKey,
@@ -155,6 +170,9 @@ export function MapView({
     onTypeYear,
     onDigit,
     flyTo,
+    onLanded,
+    onTakenOver,
+    onDrawn,
     onCameraChange,
     drawHighlights,
   });
@@ -170,13 +188,16 @@ export function MapView({
     onTypeYear,
     onDigit,
     flyTo,
+    onLanded,
+    onTakenOver,
+    onDrawn,
     onCameraChange,
     drawHighlights,
   };
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
-  // Set by the effect: pans the camera to a point, with an animation unless motion is reduced.
-  const panTo = useRef<(x: number, y: number, inset?: Inset) => void>(() => {});
+  // Set by the effect: flies the camera somewhere, at once when motion is reduced.
+  const fly = useRef<(to: Flight, inset?: Inset) => void>(() => {});
   // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
   const requestFrame = useRef<() => void>(() => {});
 
@@ -376,6 +397,8 @@ export function MapView({
       // A tile the worker owes is not waited for here: its arrival asks for a frame.
       let pending =
         (!source && coarse.some(isMissing)) || (hasOverlay && coarse.some(overlayMissing));
+      // Whether every tile in view is there, in the state asked for.
+      let whole = true;
       for (const key of tiles) {
         const size = tileSizeKm(key.z, world);
         const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
@@ -386,10 +409,16 @@ export function MapView({
         const x1 = Math.ceil(b.sx * dpr);
         const y1 = Math.ceil(b.sy * dpr);
         // A tile that failed is not waited for: the coarser tile stands in for it.
-        if (!source && isMissing(key)) pending = true;
+        if (isMissing(key)) {
+          whole = false;
+          if (!source) pending = true;
+        }
         drawPicked(pickTile(key, [cache]), key, x0, y0, x1 - x0, y1 - y0);
         if (!hasOverlay) continue;
-        if (overlayMissing(key)) pending = true;
+        if (overlayMissing(key)) {
+          whole = false;
+          pending = true;
+        }
         // The overlay tile, else the previous state's, else the nearest coarser one of either.
         drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
       }
@@ -428,6 +457,7 @@ export function MapView({
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
+      if (whole) props.current.onDrawn?.();
     }
 
     const measure = (entry?: ResizeObserverEntry): void => {
@@ -486,7 +516,16 @@ export function MapView({
 
     // Pointers: one drags to pan, two pinch (zoom and pan about their midpoint). Positions are
     // in CSS px inside the canvas. Lifting one of two fingers goes on as a one-pointer pan.
-    let stopFlight = (): void => {};
+    let flight = 0;
+    const stopFlight = (): void => {
+      if (flight) cancelAnimationFrame(flight);
+      flight = 0;
+    };
+    /** The reader moves the map: a flight ends where it is. */
+    const takeOver = (): void => {
+      stopFlight();
+      props.current.onTakenOver?.();
+    };
     const pointers = new Map<number, Point>();
     // Where the primary pointer went down, and whether it has moved or a second one has joined
     // since: only a press that stayed put is a click.
@@ -498,7 +537,7 @@ export function MapView({
     const onPointerDown = (e: PointerEvent): void => {
       setReticle(false);
       if (e.button !== 0) return;
-      stopFlight();
+      takeOver();
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
       const at = local(e);
@@ -570,7 +609,7 @@ export function MapView({
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
       setReticle(false);
-      stopFlight();
+      takeOver();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.heightCss : 1;
       const p = local(e);
       zoomBy(p.x, p.y, 1.0015 ** -(e.deltaY * unit));
@@ -581,54 +620,65 @@ export function MapView({
       zoomBy(p.x, p.y, 2);
     };
     zoomCentre.current = (factor) => {
-      stopFlight();
+      takeOver();
       zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
     };
 
-    // Panning to a point: the camera moves to where the point lands in the middle of the part of
-    // the map that nothing covers, at the same zoom. A touch of the map or a key cancels it.
-    let flight = 0;
-    stopFlight = (): void => {
-      if (flight) cancelAnimationFrame(flight);
-      flight = 0;
-    };
-    panTo.current = (x, y, inset) => {
+    // A flight to a point is a short pan at the same zoom, and one to a part of the map a longer
+    // way out and in. Either ends with the place in the middle of what the panels leave in view.
+    // A touch of the map or a key that moves it ends the flight.
+    fly.current = (to, inset = NO_INSET) => {
       if (!camera) return;
       stopFlight();
       const from = camera;
-      const room = inset ?? { left: 0, top: 0, right: 0, bottom: 0 };
-      const sx = (room.left + vp.widthCss - room.right) / 2;
-      const sy = (room.top + vp.heightCss - room.bottom) / 2;
-      const goal = panBy(
-        {
-          ...from,
-          centerX: x - (sx - vp.widthCss / 2) / from.scale,
-          centerY: y - (sy - vp.heightCss / 2) / from.scale,
-        },
-        0,
-        0,
-        world,
-      );
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      let goal: Camera;
+      let ms = PAN_MS;
+      let along: (t: number) => Camera;
+      if ("bounds" in to) {
+        goal = to.bounds === null ? fitCamera(world, vp) : cameraFor(to.bounds, vp, inset, world);
+        ms = FLY_MS;
+        const path = flightPath(from, goal, vp);
+        // It sets off and lands gently.
+        along = (t) => path(t * t * (3 - 2 * t));
+      } else {
+        const sx = (inset.left + vp.widthCss - inset.right) / 2;
+        const sy = (inset.top + vp.heightCss - inset.bottom) / 2;
+        const centerX = to.x - (sx - vp.widthCss / 2) / from.scale;
+        const centerY = to.y - (sy - vp.heightCss / 2) / from.scale;
+        goal = panBy({ ...from, centerX, centerY }, 0, 0, world);
+        along = (t) => {
+          const k = 1 - (1 - t) ** 3;
+          return {
+            ...from,
+            centerX: from.centerX + (goal.centerX - from.centerX) * k,
+            centerY: from.centerY + (goal.centerY - from.centerY) * k,
+          };
+        };
+      }
+      const land = (): void => {
+        flight = 0;
         setCamera(goal);
+        props.current.onLanded?.();
+      };
+      // At once where less motion is asked for, or when the map is there already.
+      const [a, b] = [worldToScreen(from, vp, goal.centerX, goal.centerY), goal.scale / from.scale];
+      const there =
+        Math.hypot(a.sx - vp.widthCss / 2, a.sy - vp.heightCss / 2) < 1 && Math.abs(b - 1) < 0.01;
+      if (there || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        land();
         return;
       }
       const t0 = performance.now();
       const step = (now: number): void => {
-        const t = Math.min(1, (now - t0) / FLY_MS);
-        const k = 1 - (1 - t) ** 3;
-        setCamera({
-          ...from,
-          centerX: from.centerX + (goal.centerX - from.centerX) * k,
-          centerY: from.centerY + (goal.centerY - from.centerY) * k,
-        });
-        flight = t < 1 ? requestAnimationFrame(step) : 0;
+        const t = (now - t0) / ms;
+        if (t >= 1) return land();
+        setCamera(along(Math.max(0, t)));
+        flight = requestAnimationFrame(step);
       };
       flight = requestAnimationFrame(step);
     };
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!camera || e.ctrlKey || e.metaKey || e.altKey) return;
-      stopFlight();
       const step = 0.1;
       switch (e.key) {
         case "Enter": {
@@ -670,6 +720,7 @@ export function MapView({
           }
           return;
       }
+      takeOver();
       setReticle(true);
       e.preventDefault();
     };
@@ -709,7 +760,7 @@ export function MapView({
       stopFlight();
       cancelPick();
       zoomCentre.current = () => {};
-      panTo.current = () => {};
+      fly.current = () => {};
       requestFrame.current = () => {};
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
@@ -726,11 +777,11 @@ export function MapView({
     };
   }, [world]);
 
-  // A new request to pan the camera.
+  // A new request to fly somewhere.
   const flyKey = flyTo?.key;
   useEffect(() => {
-    const target = props.current.flyTo;
-    if (target) panTo.current(target.x, target.y, target.inset?.());
+    const to = props.current.flyTo;
+    if (to) fly.current(to, to.inset?.());
   }, [flyKey]);
 
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.

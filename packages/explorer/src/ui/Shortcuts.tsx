@@ -13,7 +13,7 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
     does: "Colour the map by realms, faiths, peoples, wealth, population or trade",
   },
   { keys: "?", does: "This list of keys" },
-  { keys: "Escape", does: "Close a page, the year field or this list" },
+  { keys: "Escape", does: "Close a page, the year field or this list; skip the stories" },
 ];
 
 const TEXT_INPUTS = new Set(["text", "search", "number", "email", "url", "tel", "password"]);
