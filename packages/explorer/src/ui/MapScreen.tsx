@@ -405,22 +405,25 @@ export function MapScreen({
   const saving = useSave(world, kept, wasSaved);
 
   // Copy link: the address of what is shown now, confirmed (or not) in a live region.
-  const [copyStatus, setCopyStatus] = useState("");
+  /** What came of Copy link: its button says so for a while, or a notice when it did not work. */
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const copyTimer = useRef(0);
+  const copyButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const copyLink = useCallback(() => {
     const now = map.now.current;
     showInAddress(encodeView(viewOf(world, now.year, openPage(now.pages), now.view)));
-    const say = (text: string): void => {
-      setCopyStatus(text);
+    const say = (answer: "yes" | "no"): void => {
+      setCopied(answer);
       window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopyStatus(""), 3000);
+      if (answer === "yes") copyTimer.current = window.setTimeout(() => setCopied(null), 3000);
     };
-    const failed = (): void => say("The link could not be copied");
+    const failed = (): void => say("no");
     // navigator.clipboard is missing outside a secure context.
     const clipboard = navigator.clipboard as Clipboard | undefined;
     if (clipboard === undefined) failed();
-    else clipboard.writeText(window.location.href).then(() => say("Link copied"), failed);
+    else clipboard.writeText(window.location.href).then(() => say("yes"), failed);
   }, [world, map]);
 
   // What is under the pointer: the cell, and the settlement whose drawn symbol is within reach.
@@ -536,14 +539,37 @@ export function MapScreen({
         <div className="bottom-bar">
           <div className="notices">
             {notice !== null && (
-              <Notice role="status" onDismiss={() => setNotice(null)}>
+              <Notice
+                role="status"
+                onDismiss={() => {
+                  setNotice(null);
+                  document.querySelector<HTMLElement>(".map-canvas")?.focus();
+                }}
+              >
                 This link was made with version {notice}. This is version {world.generatorVersion},
                 so the world may not be the same.
               </Notice>
             )}
             {saving.problem !== null && (
-              <Notice role="alert" onDismiss={saving.dismiss}>
+              <Notice
+                role="alert"
+                onDismiss={() => {
+                  saving.dismiss();
+                  saveButton.current?.focus();
+                }}
+              >
                 {saving.problem}
+              </Notice>
+            )}
+            {copied === "no" && (
+              <Notice
+                role="alert"
+                onDismiss={() => {
+                  setCopied(null);
+                  copyButton.current?.focus();
+                }}
+              >
+                The link could not be copied. You can still copy it from the address bar.
               </Notice>
             )}
           </div>
@@ -563,11 +589,12 @@ export function MapScreen({
             <p className="seed-chip">
               Seed "{world.settings.seed}" · {world.settings.size} · v{world.generatorVersion}
             </p>
-            <button type="button" className="quiet" onClick={copyLink}>
-              Copy link
+            <button ref={copyButton} type="button" className="quiet copy" onClick={copyLink}>
+              {copied === "yes" ? "Copied" : "Copy link"}
             </button>
             {/* Not `disabled` once saved: that would take the focus from it. */}
             <button
+              ref={saveButton}
               type="button"
               className="quiet save"
               title="Keep this world in this browser"
@@ -578,8 +605,8 @@ export function MapScreen({
             >
               {{ unsaved: "Save", saving: "Saving", saved: "Saved" }[saving.state]}
             </button>
-            <span className="copy-status" aria-live="polite">
-              {copyStatus}
+            <span className="visually-hidden" role="status">
+              {copied === "yes" ? "Link copied" : ""}
             </span>
             <span className="visually-hidden" role="status">
               {saving.state === "saved" ? "This world is saved" : ""}

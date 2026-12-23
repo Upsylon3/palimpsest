@@ -38,7 +38,7 @@ The screen around the map: the hover panel, the timeline and the shared links, t
 
   A world made again from a link of another generator version has a notice above the timeline (`ui/Notice.tsx`), "This link was made with version {v}. This is version {current}, so the world may not be the same.", until dismissed (with a page open on a narrow screen it sits above the sheet).
 
-  **Copy link**, beside the seed chip, writes the address first and copies it with `navigator.clipboard`, saying "Link copied" (or that it could not) in an `aria-live` region for three seconds. **Save**, beside it, keeps the world in this browser.
+  **Copy link**, beside the seed chip, writes the address first and copies it with `navigator.clipboard`. Its button then says "Copied" for three seconds (a hidden `role="status"` line tells a screen reader), or a notice says that it could not: a text beside the button would push Save away on a phone. Dismissing a notice gives the focus to the button it was about, or to the map. **Save**, beside it, keeps the world in this browser.
 
 - **Views, legend and shortcuts.** `ViewSwitcher` is one button under the zoom buttons that names the view ("Map view: Faith") and opens the views as a radio group below it (the arrows change the view as they move; a click, Enter or Space on one, Escape or a click elsewhere closes it); closed, it keeps to one line, so names along the map's left edge are not hidden behind six buttons (the 800 x 600 look check caught a realm of 15 % left unnamed). `MapView`'s `onDigit` turns the keys 1 to 6 into a view.
 

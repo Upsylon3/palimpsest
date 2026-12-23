@@ -12,10 +12,13 @@ interface Props {
 
 /** The worlds kept in this browser, the one opened last first, and a way to open one from a file. */
 export function WorldList({ onOpen, onFile }: Props) {
-  const [worlds, setWorlds] = useState<KeptWorld[]>([]);
+  /** Null until the browser has answered: the list and Open a file then come at once. */
+  const [worlds, setWorlds] = useState<KeptWorld[] | null>(null);
   /** Only one world asks at a time, so that an answer never lands on another. */
   const [asked, setAsked] = useState<{ id: string; asking: Asking } | null>(null);
   const [failed, setFailed] = useState(false);
+  /** What was just done to a world, for those who cannot see the list change. */
+  const [done, setDone] = useState("");
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -26,7 +29,9 @@ export function WorldList({ onOpen, onFile }: Props) {
         (kept) => {
           if (shown) setWorlds(kept);
         },
-        () => {},
+        () => {
+          if (shown) setWorlds((before) => before ?? []);
+        },
       );
     };
     read();
@@ -37,20 +42,27 @@ export function WorldList({ onOpen, onFile }: Props) {
     };
   }, []);
 
-  const run = useCallback((work: Promise<unknown>): void => {
+  const run = useCallback((work: Promise<unknown>, then = ""): void => {
     setFailed(false);
-    work.catch((error: unknown) => {
-      console.warn("Palimpsest: a kept world could not be changed or read", error);
-      setFailed(true);
-    });
+    setDone("");
+    work.then(
+      () => setDone(then),
+      (error: unknown) => {
+        console.warn("Palimpsest: a kept world could not be changed or read", error);
+        setFailed(true);
+      },
+    );
   }, []);
+
+  if (worlds === null) return null;
 
   /** Deletes a world. The focus goes to a neighbour, or to Open a file when there is none. */
   const remove = (at: number): void => {
     const entries = section.current?.querySelectorAll("li");
     const beside = entries?.[at + 1] ?? entries?.[at - 1] ?? section.current;
     beside?.querySelector<HTMLElement>("button, input")?.focus();
-    run(deleteWorld(worlds[at]!.id));
+    const { id, name } = worlds[at]!;
+    run(deleteWorld(id), `${name} is deleted`);
   };
 
   return (
@@ -92,6 +104,9 @@ export function WorldList({ onOpen, onFile }: Props) {
           </ul>
         </>
       )}
+      <p className="visually-hidden" role="status">
+        {done}
+      </p>
       {failed && (
         <p className="error" role="alert">
           The browser could not do that. Reload the page and try again.
@@ -110,7 +125,8 @@ interface EntryProps {
   onAsk: (asking: Asking) => void;
   onOpen: () => void;
   onDelete: () => void;
-  run: (work: Promise<unknown>) => void;
+  /** Waits for `work`, then says `then`. */
+  run: (work: Promise<unknown>, then?: string) => void;
 }
 
 function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
@@ -128,13 +144,16 @@ function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
   const rename = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const typed = cleanName(String(new FormData(event.currentTarget).get("name")));
-    if (typed !== "") run(changeWorld(id, { name: typed, saved: true }).then(askToPersist));
+    if (typed !== "") {
+      const work = changeWorld(id, { name: typed, saved: true }).then(askToPersist);
+      run(work, `${name} is now called ${typed}`);
+    }
     close();
   };
   const save = (): void => {
     // The button goes once the world is saved.
     focus("open");
-    run(changeWorld(id, { saved: true }).then(askToPersist));
+    run(changeWorld(id, { saved: true }).then(askToPersist), `${name} is saved`);
   };
   /** The text of a button and what a screen reader calls it: every world has the same ones. */
   const label = (text: string) => ({ "aria-label": `${text}: ${name}`, children: text });

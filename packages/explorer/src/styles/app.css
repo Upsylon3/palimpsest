@@ -840,26 +840,17 @@ button.timeline-year:focus-visible {
   pointer-events: auto;
 }
 
-/* As wide as its longest word, so that nothing moves when it changes. */
+/* Both as wide as the longest they say, so that nothing moves when it changes. */
+.map-screen .seed-row button.copy {
+  min-width: 5.2rem;
+}
+
 .map-screen .seed-row button.save {
   min-width: 4.2rem;
 }
 
 .map-screen .seed-row button.save[aria-disabled="true"] {
   cursor: default;
-}
-
-.copy-status {
-  flex: none;
-  font-size: 0.8rem;
-  color: var(--ink);
-}
-
-.copy-status:not(:empty) {
-  margin-left: 0.35rem;
-  padding: 0.1rem 0.4rem;
-  background: rgba(243, 236, 216, 0.9);
-  border-radius: 2px;
 }
 
 /* Above the timeline: a link made by another version of the generator, or a world not saved. */

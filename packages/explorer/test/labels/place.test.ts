@@ -18,7 +18,7 @@ import {
   type LabelCandidate,
   type LabelKind,
 } from "../../src/map/labels/candidates.js";
-import { bestChord } from "../../src/map/labels/sites.js";
+import { bestChord, buildLabelSites, OCEAN_SPAN_KM } from "../../src/map/labels/sites.js";
 import {
   labelBoxes,
   modelMeasure,
@@ -248,12 +248,26 @@ describe("labels on a standard world", () => {
     }
   });
 
-  it("gives a wide ocean more than one label", () => {
-    const state = stateOf(present());
-    const water = labelCandidates(world, scene, state, 0).filter((c) => c.kind === "water");
-    const byBody = new Map<number, number>();
-    for (const w of water) byBody.set(w.ref.id, (byBody.get(w.ref.id) ?? 0) + 1);
-    expect(Math.max(...byBody.values())).toBeGreaterThan(1);
+  it("names a wide ocean more than once, never twice in one place", () => {
+    // The same world with its land under water: every row of the ocean runs right across it.
+    const g = world.geography;
+    const none = new Int32Array(g.mesh.cellCount).fill(-1);
+    const drowned: World = {
+      ...world,
+      geography: {
+        ...g,
+        isLand: new Uint8Array(g.mesh.cellCount),
+        waterBodyOf: new Int32Array(g.mesh.cellCount),
+        hydrology: { ...g.hydrology, lakeOf: none },
+      },
+    };
+    const { seaChordX: x, seaChordY: y } = buildLabelSites(drowned);
+    expect(x.length).toBeGreaterThan(1);
+    for (let i = 0; i < x.length; i++) {
+      for (let j = 0; j < i; j++) {
+        expect(Math.hypot(x[i]! - x[j]!, y[i]! - y[j]!)).toBeGreaterThan(OCEAN_SPAN_KM / 2);
+      }
+    }
   });
 
   it("gives a settlement four positions beside its symbol, clear of it", () => {

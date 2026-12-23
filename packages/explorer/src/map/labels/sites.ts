@@ -351,6 +351,8 @@ export function buildLabelSites(world: World): LabelSites {
       x1 = Math.max(x1, mesh.x[c]!);
     }
     const slices = Math.max(1, Math.floor((x1 - x0) / OCEAN_SPAN_KM));
+    const sliceOf = (c: number): number =>
+      Math.min(slices - 1, Math.floor(((mesh.x[c]! - x0) / (x1 - x0 || 1)) * slices));
     const best = new Int32Array(slices).fill(-1);
     // Names stay off the map's edge, where the window would cut them: a slice with no cell inside
     // the margin takes its farthest one anyway.
@@ -362,7 +364,7 @@ export function buildLabelSites(world: World): LabelSites {
     for (const pass of [true, false]) {
       for (const c of cells) {
         if (pass && !inside(c)) continue;
-        const k = Math.min(slices - 1, Math.floor(((mesh.x[c]! - x0) / (x1 - x0 || 1)) * slices));
+        const k = sliceOf(c);
         if (!pass && best[k]! >= 0) continue;
         if (best[k]! < 0 || seaBfs.hops[c]! > seaBfs.hops[best[k]!]!) best[k] = c;
       }
@@ -372,9 +374,10 @@ export function buildLabelSites(world: World): LabelSites {
       .map((cell) => ({
         cell,
         radius: radiusAt(mesh, cell, seaBfs.boundary[id]!),
+        // Along its own slice: the row runs on through the others, whose names would stand there too.
         chord: bestChord(
           mesh,
-          cells.filter((c) => rowOf(mesh, cell, c) !== null),
+          cells.filter((c) => sliceOf(c) === sliceOf(cell) && rowOf(mesh, cell, c) !== null),
           cell,
         ),
       }));

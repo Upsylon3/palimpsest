@@ -138,7 +138,7 @@ export function App() {
       );
     case "finding":
       return (
-        <main className="screen">
+        <main className="screen opening">
           <h1>Palimpsest</h1>
         </main>
       );
