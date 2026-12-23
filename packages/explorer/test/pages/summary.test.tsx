@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  displayName,
   findStories,
   generateWorld,
   stateAt,
@@ -37,13 +38,15 @@ const page = (year: number, onStory: (stop: number) => void = () => {}) =>
     />,
   );
 
+const records = () => screen.getByRole("region", { name: /^Record holders/ });
+
 test("year 0 reads as empty, not broken", () => {
   page(0);
   const summary = screen.getByRole("region", { name: "The world in Year 0" });
-  expect(summary.textContent).toContain("No realms yet");
   expect(summary.textContent).toContain("No wars under way");
   expect(summary.textContent).toContain("No epidemic");
   expect(summary.textContent).not.toMatch(/NaN|undefined/);
+  expect(records().textContent).not.toMatch(/NaN|undefined|Year -/);
   expect(screen.queryByRole("table", { name: "Realms ranked" })).toBeNull();
 });
 
@@ -59,6 +62,29 @@ test("a story is listed from its last year on and opens the tour; before, it is 
   page(last.to, onStory);
   fireEvent.click(within(list()).getByRole("button", { name: storyTitle(world, last) }));
   expect(onStory).toHaveBeenCalledWith(tour.length - 1);
+});
+
+test("a record names who has the most, and opens its first ten in place", () => {
+  const year = world.society.history.years;
+  const { settlementPopulation: people, settlementAlive: alive } = stateAt(
+    world.society.history,
+    year,
+  );
+  const largest = [...people.keys()]
+    .filter((id) => alive[id] === 1)
+    .sort((a, b) => people[b]! - people[a]!)
+    .slice(0, 10)
+    .map((id) => displayName(world, { kind: "settlement", id }, year));
+  page(year);
+  const record = within(records()).getByRole("button", { name: "Largest settlement" });
+  const today = () => record.closest("tbody")!.querySelector("td")!;
+  expect(today().textContent).toMatch(new RegExp(`^${largest[0]}`));
+  expect(today().textContent).not.toContain(largest[1]);
+  fireEvent.click(record);
+  const names = within(today())
+    .getAllByRole("listitem")
+    .map((li) => li.querySelector(".record-figure")!.previousSibling!.textContent);
+  expect(names).toEqual(largest);
 });
 
 test("the table sorts", () => {

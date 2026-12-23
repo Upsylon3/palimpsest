@@ -1092,6 +1092,23 @@ test("on a phone the timeline and its buttons have the whole width", async ({ pa
     expect(y + height, above).toBeLessThanOrEqual(bar.y);
   }
 
+  // The top row: three things side by side, on one line.
+  const newWorld = page.getByRole("button", { name: "New world" });
+  const records = page.getByRole("button", { name: "Records", exact: true });
+  let end = 0;
+  for (const at of [newWorld, page.getByPlaceholder("Search names"), records]) {
+    const { x, width } = await box(at);
+    expect(x).toBeGreaterThanOrEqual(end);
+    end = x + width;
+  }
+  expect(end).toBeLessThanOrEqual(375);
+  expect((await box(newWorld)).height).toBe((await box(records)).height);
+  await page.getByPlaceholder("Search names").fill("a");
+  const hits = await box(page.locator(".search-drop"));
+  expect(hits.x).toBeGreaterThanOrEqual(0);
+  expect(hits.x + hits.width).toBeLessThanOrEqual(375);
+  await page.getByPlaceholder("Search names").fill("");
+
   // Copy link answers on its own button, so the one beside it stays under the finger.
   const save = page.getByRole("button", { name: "Save", exact: true });
   const before = await box(save);

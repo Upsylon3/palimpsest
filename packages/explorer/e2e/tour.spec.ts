@@ -42,8 +42,12 @@ test("a new world opens with a tour of its stories, and the reader comes first",
   const whole = await placeAtRest(page, town);
   expect(whole).not.toEqual(atStory);
 
-  // The page of the world lists its stories, and picking one takes the tour up there.
-  await page.evaluate(() => window.__palimpsest!.openPage({ kind: "world", id: 0 }));
+  // Records opens the page of the world: who holds what, then its stories. Picking one takes the
+  // tour up there.
+  await page.getByRole("button", { name: "Records", exact: true }).click();
+  const records = page.getByRole("region", { name: "Record holders" });
+  await records.getByRole("button", { name: "Largest settlement" }).click();
+  await expect(records.getByRole("listitem")).toHaveCount(20);
   const third = page.getByRole("region", { name: "Its stories" }).getByRole("button").nth(2);
   const picked = await third.innerText();
   await third.click();

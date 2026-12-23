@@ -1,6 +1,6 @@
 import { ageAt, type Character, type HistoryEvent, type Reign } from "../../history/types";
 import type { EntityRef } from "../../text/entity";
-import { countAt, endOf, idAt, reignIn, type Chronicle } from "../chronicle";
+import { conquestsOf, countAt, endOf, idAt, type Chronicle } from "../chronicle";
 import { counted, inWords, provinces, times, years } from "../teller";
 import { define, refs, type Detector } from "./define";
 
@@ -58,24 +58,6 @@ function rootOf(c: Chronicle, dynasty: number): number {
 
 /** What a conqueror left behind is counted this many years after the reign. */
 const AFTER = 50;
-
-/** The provinces taken in war in each reign, as events. */
-const conquests = new WeakMap<Chronicle, Map<number, number[]>>();
-function conquestsOf(c: Chronicle): Map<number, number[]> {
-  const known = conquests.get(c);
-  if (known !== undefined) return known;
-  const out = new Map<number, number[]>();
-  for (const id of c.captures.flat().sort((a, b) => a - b)) {
-    const e = c.history.events[id]!;
-    const reign = reignIn(c, e.realms[0]!, e.year);
-    if (reign === undefined) continue;
-    const list = out.get(reign.id);
-    if (list === undefined) out.set(reign.id, [id]);
-    else list.push(id);
-  }
-  conquests.set(c, out);
-  return out;
-}
 
 /** The age of a ruler when a reign began: "at nine", "before their first birthday". */
 const agePhrase = (age: number): string => (age < 1 ? "not yet a year old" : `${years(age)} old`);

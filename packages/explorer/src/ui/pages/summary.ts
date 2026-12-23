@@ -2,9 +2,6 @@ import type { World, YearState } from "@palimpsest/core";
 
 /** What the world page says of the viewed year. */
 export interface WorldSummary {
-  /** The five realms with the most provinces, then the most people (ties: lower id). */
-  byLand: number[];
-  byPeople: number[];
   /** Every faith some province holds, with its followers (the people of those provinces), most first. */
   faiths: Array<{ id: number; followers: number }>;
   /** The wars under way and the epidemics raging. */
@@ -27,9 +24,6 @@ export interface RankRow {
 }
 
 export type RankColumn = "land" | "area" | "people" | "wealth" | "age";
-
-/** How many realms the summary names by land and by people. */
-export const SUMMARY_TOP = 5;
 
 /** Every realm alive in the year of `state`, with its figures, by id. */
 export function rankRows(world: World, state: YearState): RankRow[] {
@@ -70,11 +64,6 @@ export function sortRows(
 /** The world in the year of `state`. */
 export function worldSummary(world: World, state: YearState): WorldSummary {
   const h = world.society.history;
-  const rows = rankRows(world, state);
-  const top = (column: RankColumn): number[] =>
-    sortRows(rows, column, true)
-      .slice(0, SUMMARY_TOP)
-      .map((r) => r.realm);
   const followers = new Map<number, number>();
   state.provinceReligion.forEach((f, p) => {
     if (f >= 0) followers.set(f, (followers.get(f) ?? 0) + state.provincePopulation[p]!);
@@ -83,8 +72,6 @@ export function worldSummary(world: World, state: YearState): WorldSummary {
     .map(([id, n]) => ({ id, followers: n }))
     .sort((a, b) => b.followers - a.followers || a.id - b.id);
   return {
-    byLand: top("land"),
-    byPeople: top("people"),
     faiths,
     wars: h.wars.filter((w) => state.warActive[w.id] === 1).map((w) => w.id),
     epidemics: h.epidemics.filter((e) => state.epidemicActive[e.id] === 1).map((e) => e.id),
