@@ -204,8 +204,10 @@ export class Town {
   readonly hearts: Heart[] = [];
   readonly sites: Site[] = [];
   readonly rings: Ring[] = [];
-  private paving = new Buckets<Paving>(24);
-  private plots = new Buckets<Lot>(32);
+  private paving: Buckets<Paving>;
+  private readonly plots: Buckets<Lot>;
+  /** How far apart the bulges and dents of its outline are, metres. */
+  private readonly wave: number;
   private heap = new Queue();
   private seeds: Seed[] = [];
   private readonly rng: Prng;
@@ -219,6 +221,9 @@ export class Town {
   readonly crowd: number;
 
   constructor(private readonly o: TownInput) {
+    this.paving = new Buckets(24, o.ground.half);
+    this.wave = clamp(9 * Math.sqrt(o.most), 110, 800);
+    this.plots = new Buckets(32, o.ground.half);
     this.rng = o.streams("streets");
     this.lotRng = o.streams("plots");
     this.siteRng = o.streams("sites");
@@ -283,10 +288,21 @@ export class Town {
     return quarter >= 0 ? quarter : main;
   }
 
+  /**
+   * Metres from `h` as they count for those who build: a place spreads farther to one side than to
+   * another, so that no edge of it is a circle.
+   */
+  private wayFrom(h: Heart, x: number, y: number): number {
+    const [n1, , n3] = this.o.ground.noise;
+    const wave = h.reach < Infinity ? h.reach * 1.1 : this.wave;
+    const lean = 0.62 * n1(x / wave + 3, y / wave) + 0.24 * n3((3 * x) / wave, (3 * y) / wave + 5);
+    return span(x - h.at[0], y - h.at[1]) * (1 + clamp(lean, -0.4, 0.6));
+  }
+
   /** How much it takes to live there: the way to the middle, or beyond the walls to the next gate. */
   private costAt(x: number, y: number): number {
     const h = this.hearts[this.heartAt(x, y)]!;
-    if (h.reach < Infinity) return h.base + span(x - h.at[0], y - h.at[1]);
+    if (h.reach < Infinity) return h.base + this.wayFrom(h, x, y);
     const ring = this.rings.at(-1);
     if (ring !== undefined && !inside(ring.polygon, x, y)) {
       let gate = Infinity;
@@ -295,7 +311,7 @@ export class Town {
     }
     let best = Infinity;
     for (const o of this.hearts)
-      if (o.reach === Infinity) best = Math.min(best, o.base + span(x - o.at[0], y - o.at[1]));
+      if (o.reach === Infinity) best = Math.min(best, o.base + this.wayFrom(o, x, y));
     return best;
   }
 
@@ -718,7 +734,7 @@ export class Town {
           at: Math.round(mid / STEP),
           heart,
           cost:
-            this.costAt(mx, my) * (1.1 - 0.5 * h.axis) +
+            this.costAt(mx, my) * (1.1 - 0.5 * h.axis) * (street.kind === "road" ? 0.84 : 1) +
             street.far[i]! * (0.1 + 0.4 * h.axis) +
             rng.range(0, 34) +
             wait +
@@ -1001,10 +1017,12 @@ export class Town {
         v *= 1 + taper * u * 0.6;
         u += skew * v;
       }
-      polygon.push([
-        at[0] + dir[0] * u * long - dir[1] * v * wide,
-        at[1] + dir[1] * u * long + dir[0] * v * wide,
-      ]);
+      // It stops short of the water.
+      const x = dir[0] * u * long - dir[1] * v * wide;
+      const y = dir[1] * u * long + dir[0] * v * wide;
+      let k = 1;
+      while (k > 0.2 && this.o.ground.water(at[0] + x * k, at[1] + y * k) > -10) k -= 0.05;
+      polygon.push([at[0] + x * k, at[1] + y * k]);
     }
     const site: Site = {
       kind: "place",
@@ -1213,7 +1231,7 @@ export class Town {
         (p) => !this.o.ground.barred(p[0], p[1]),
       );
       if (line.length > 6) {
-        const old = new Buckets<Paving>(24);
+        const old = new Buckets<Paving>(24, this.o.ground.half);
         for (const t of this.streets)
           t.line.forEach((p, i) => {
             const a = t.line[Math.max(0, i - 1)]!;
@@ -1274,8 +1292,15 @@ export class Town {
       ];
     }
     const r = new Float64Array(N).fill(28);
-    for (const l of near) {
-      for (const [x, y] of l.corners) {
+    // Its open places lie within, and the temple.
+    const far = this.reachOf(near);
+    const open = this.sites.filter(
+      (s) =>
+        (s.kind === "place" || s.kind === "temple") &&
+        span(s.at[0] - ground.core[0], s.at[1] - ground.core[1]) < far,
+    );
+    for (const corners of [...near.map((l) => l.corners), ...open.map((s) => s.polygon)]) {
+      for (const [x, y] of corners) {
         const d = span(x - cx, y - cy);
         for (let i = 0; i < N; i++) {
           const w = ways[i]!;

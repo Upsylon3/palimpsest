@@ -293,7 +293,7 @@ export function groundOf(
       (f[k + row]! * (1 - a) + f[k + row + 1]! * a) * b
     );
   };
-  const reaches = new Buckets<{ a: Point; b: Point; half: number }>(80);
+  const reaches = new Buckets<{ a: Point; b: Point; half: number }>(80, half);
   for (const r of rivers) {
     for (let i = 1; i < r.line.length; i++) {
       const a = r.line[i - 1]!;

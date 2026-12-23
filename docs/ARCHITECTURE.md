@@ -21,6 +21,7 @@ This page holds what every change needs. Read it, then the guide of the area you
 | [History systems](architecture/history-systems.md)       | What each system does in a year: peoples, realms, rulers, wars, trade, diplomacy, faiths, epidemics, culture, innovations, landmarks |
 | [Languages and text](architecture/languages-and-text.md) | How languages and names are made, and how events and causes are put into words                                                       |
 | [Stories](architecture/stories.md)                       | How the unusual things of a history are found, weighed against 500 other worlds and told                                             |
+| [Plans](architecture/plans.md)                           | How a settlement seen from above is drawn from its history: its ground, streets, houses, walls and fields, for all years at once     |
 | [Worker and tiles](architecture/worker-and-tiles.md)     | Generation off the main thread, the world index, the camera and the tile pyramid                                                     |
 | [Map drawing](architecture/map-drawing.md)               | The atlas, the political overlay and its views, the labels, the highlight                                                            |
 | [Pages and search](architecture/pages-and-search.md)     | The timeline, shared links, the page panel, charts, family trees, search                                                             |

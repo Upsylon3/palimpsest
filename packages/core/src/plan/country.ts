@@ -139,8 +139,9 @@ export function treesOf(
   taken: (x: number, y: number) => boolean,
 ): Tree[] {
   const [n1, n2, n3] = ground.noise;
+  const { half } = ground;
   const woods = woodsOf(ground.biome);
-  const near = new Buckets<number>(160);
+  const near = new Buckets<number>(160, half);
   fields.forEach((f, i) => {
     let x = 0;
     let y = 0;

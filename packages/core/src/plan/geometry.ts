@@ -10,29 +10,40 @@ export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Things on a plan, found by where they are. */
 export class Buckets<T> {
-  private readonly cells = new Map<number, T[]>();
+  private readonly side: number;
+  private readonly cells: (T[] | undefined)[];
 
-  constructor(private readonly size: number) {}
+  /** For points up to `half` metres from the middle; those beyond go with the outermost. */
+  constructor(
+    private readonly size: number,
+    private readonly half: number,
+  ) {
+    this.side = Math.ceil((2 * half) / size) + 1;
+    this.cells = new Array<T[] | undefined>(this.side * this.side);
+  }
 
-  private key(i: number, j: number): number {
-    return (i + 4096) * 8192 + j + 4096;
+  private index(v: number): number {
+    const i = Math.floor((v + this.half) / this.size);
+    return i < 0 ? 0 : i >= this.side ? this.side - 1 : i;
   }
 
   add(x: number, y: number, item: T): void {
-    const key = this.key(Math.floor(x / this.size), Math.floor(y / this.size));
-    const cell = this.cells.get(key);
-    if (cell === undefined) this.cells.set(key, [item]);
+    const key = this.index(y) * this.side + this.index(x);
+    const cell = this.cells[key];
+    if (cell === undefined) this.cells[key] = [item];
     else cell.push(item);
   }
 
   /** Whether `test` holds for anything within `r` of a point; it is also asked about some things beyond. */
   some(x: number, y: number, r: number, test: (item: T) => boolean): boolean {
-    const i1 = Math.floor((x + r) / this.size);
-    const j1 = Math.floor((y + r) / this.size);
-    for (let i = Math.floor((x - r) / this.size); i <= i1; i++) {
-      for (let j = Math.floor((y - r) / this.size); j <= j1; j++) {
-        const cell = this.cells.get(this.key(i, j));
-        if (cell !== undefined) for (const item of cell) if (test(item)) return true;
+    const i0 = this.index(x - r);
+    const i1 = this.index(x + r);
+    const j1 = this.index(y + r);
+    for (let j = this.index(y - r); j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const cell = this.cells[j * this.side + i];
+        if (cell === undefined) continue;
+        for (let k = 0; k < cell.length; k++) if (test(cell[k]!)) return true;
       }
     }
     return false;

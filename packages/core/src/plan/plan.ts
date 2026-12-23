@@ -227,7 +227,7 @@ export function createPlan(world: World, id: number): Plan {
 
   // Fields end where the place grew over them; trees where something was built.
   const fields = fieldsOf(ground, habits, town.hearts[0]!.dir, streams);
-  const built = new Buckets<{ x: number; y: number; r: number; from: number }>(40);
+  const built = new Buckets<{ x: number; y: number; r: number; from: number }>(40, half);
   let reach = 60;
   const seen = new Set<number>();
   for (const house of houses) {
@@ -264,7 +264,7 @@ export function createPlan(world: World, id: number): Plan {
     }
     return Math.min(year, firstBuilt(mx, my, 6));
   });
-  const paved = new Buckets<Point>(24);
+  const paved = new Buckets<Point>(24, half);
   for (const r of roads)
     for (let i = 1; i < r.line.length; i++) {
       const [ax, ay] = r.line[i - 1]!;
