@@ -205,7 +205,7 @@ export function generateWorld(
       provinces,
       society: { ...society, history: { ...society.history, events: log } },
     };
-    return fresh.reverse().map((e) => describePlain(view, e));
+    return fresh.reverse().map((e) => describePlain(view, e, true));
   };
   society.history = simulateHistory(ctx, createHistorySystems(), (year) => {
     if (year % 10 !== 0 || onProgress === undefined) return;

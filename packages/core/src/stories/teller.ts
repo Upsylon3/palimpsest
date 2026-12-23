@@ -3,34 +3,20 @@ import {
   FORM_NOUNS,
   displayName,
   governmentAt,
-  yearPart,
   type EntityKind,
   type EntityRef,
   type SentencePart,
   type YearPart,
 } from "../text/entity";
-import { group, joinList, parts, roughly, type Piece } from "../text/parts";
+import { counted, inWords, joinList, parts, roughly, yearSaid, type Piece } from "../text/parts";
 import { endOf, type Chronicle } from "./chronicle";
 import type { Finding } from "./types";
 
-const WORDS =
-  "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
-    " ",
-  );
-
-/** A count: in words up to twenty, then in figures. */
-export const inWords = (n: number): string => WORDS[n] ?? group(n);
-
-/** "four realms", "one realm". */
-export const counted = (n: number, one: string, many: string): string =>
-  `${inWords(n)} ${n === 1 ? one : many}`;
+export { counted, inWords, years } from "../text/parts";
 
 /** "once", "twice", "five times". */
 export const times = (n: number): string =>
   n === 1 ? "once" : n === 2 ? "twice" : `${inWords(n)} times`;
-
-/** "one year", "eleven years", "1,100 years". */
-export const years = (n: number): string => counted(n, "year", "years");
 
 /** "one province", "43 provinces". */
 export const provinces = (n: number): string => counted(n, "province", "provinces");
@@ -112,10 +98,7 @@ export class Teller {
   faith = (id: number): Piece => this.name("religion", id);
   house = (id: number): Piece => this.name("dynasty", id);
 
-  /** A year as a sentence writes it: "812", and "Year 40" for the first hundred. */
-  year(y: number): YearPart {
-    return yearPart(y, y < 100 ? `Year ${y}` : String(y));
-  }
+  year = (y: number): YearPart => yearSaid(y);
 
   /** "from 812 to 840". */
   span(from: number, to: number): Piece {

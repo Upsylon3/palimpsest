@@ -1,0 +1,526 @@
+import type {
+  EventType,
+  HistoryEvent,
+  Reign,
+  SettlementRole,
+  SuccessionLaw,
+  War,
+} from "../history/types";
+import { chronicleOf, idAt, type Chronicle, type Hold } from "../stories/chronicle";
+import type { World } from "../world/types";
+import { faithName, formPhrase } from "./entity";
+import { LAW_WORDS, counted, nth, yearSaid, years, type Piece } from "./parts";
+import { ROUTE_WORDS, TOWN_WORDS, kinTie } from "./writer";
+
+/** The span in which events of a kind are counted together, years. */
+const CENTURY = 100;
+
+/** Two realms, whichever comes first. */
+const pair = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+/** What an event is filed under, for a later one to be counted with it. */
+function keysOf(c: Chronicle, e: HistoryEvent): string[] {
+  const keys: string[] = [];
+  for (const x of e.effects) {
+    if (x.kind === "law") keys.push(`law ${x.realm}`);
+    if (x.kind === "settlement-role") keys.push(`role ${x.settlement}`);
+  }
+  if (e.type === "battle") keys.push(`battle at ${e.province}`, `battle of ${e.wars[0]!}`);
+  else if (e.type === "province-conquered")
+    keys.push(`taken at ${e.province}`, `taken in ${e.wars[0]!}`);
+  else if (e.type === "royal-marriage") keys.push(`wed ${pair(e.realms[0]!, e.realms[1]!)}`);
+  else if (e.type === "revolt") keys.push(`revolt ${e.realms[0]!}`);
+  else if (e.type === "usurpation") keys.push(`seized ${e.realms[0]!}`);
+  else if (e.type === "famine") for (const p of e.provinces) keys.push(`famine at ${p}`);
+  else if (e.type === "landmark-damaged") keys.push(`damaged ${e.subjects[0]!.id}`);
+  else if (e.type === "route-opened") {
+    const { mode } = c.history.routes[e.subjects[0]!.id]!;
+    keys.push(`route ${pair(e.settlements[0]!, e.settlements[1]!)}`, `route by ${mode}`);
+  } else if (e.type === "settlement-grew")
+    keys.push(`${roleOf(e)} anywhere`, `${roleOf(e)} of ${e.peoples[0]!}`);
+  else if (e.type === "realm-founded")
+    keys.push("realm", `realm of ${c.history.realms[e.realms[0]!]!.people}`);
+  return keys;
+}
+
+/** The size a settlement grew or shrank to. */
+function roleOf(e: HistoryEvent): SettlementRole {
+  for (const x of e.effects) if (x.kind === "settlement-role") return x.role;
+  return 0;
+}
+
+/** A finished history, with its events filed by what they are about. */
+class Past {
+  readonly c: Chronicle;
+  private readonly filed = new Map<string, HistoryEvent[]>();
+
+  constructor(world: World) {
+    this.c = chronicleOf(world);
+    for (const e of this.c.history.events) {
+      for (const key of keysOf(this.c, e)) {
+        const list = this.filed.get(key);
+        if (list === undefined) this.filed.set(key, [e]);
+        else list.push(e);
+      }
+    }
+  }
+
+  /** The events filed under `key` before `e`, in order. */
+  before(e: HistoryEvent, key: string): HistoryEvent[] {
+    const list = this.filed.get(key) ?? [];
+    const at = list.findIndex((x) => x.id >= e.id);
+    return at < 0 ? list : list.slice(0, at);
+  }
+
+  /** How many events filed under `key` a century counts by `e`, itself included. */
+  inCentury(e: HistoryEvent, key: string): number {
+    return this.before(e, key).filter((x) => x.year > e.year - CENTURY).length + 1;
+  }
+}
+
+/** One thing the record knows about an event, as a sentence of its own without the full stop. */
+type Fact = (p: Past, e: HistoryEvent) => Piece | null;
+
+/** Where in `holds` the change that `e` made stands, and what was before it. */
+function changeAt(holds: readonly Hold[], e: HistoryEvent): { at: number; before?: Hold } {
+  const at = holds.findIndex((h) => h.event === e.id);
+  const before = holds[at - 1];
+  return before === undefined ? { at } : { at, before };
+}
+
+/** The year until which `holds` had last given `id`, before the change at `at`; -1 for never. */
+function until(holds: readonly Hold[], at: number, id: number): number {
+  for (let i = at - 1; i >= 0; i--) if (holds[i]!.id === id) return holds[i + 1]!.year;
+  return -1;
+}
+
+/** "It was the third battle there in a century", from the `from`th on. */
+const nthInCentury =
+  (what: string, key: (e: HistoryEvent) => string, from: number): Fact =>
+  (p, e) => {
+    const n = p.inCentury(e, key(e));
+    return n < from ? null : `It was the ${nth(n)} ${what} in a century`;
+  };
+
+/** Whether a war sets `a` and `b` against each other, as its first two realms. */
+const between = (w: War, a: number, b: number): boolean =>
+  pair(w.attacker, w.defender) === pair(a, b);
+
+/** Whether realms `a` and `b` stand on either side of a war. */
+function opposed(w: War, a: number, b: number): boolean {
+  const attacks = (r: number): boolean => w.attacker === r || w.attackerAllies.includes(r);
+  const defends = (r: number): boolean => w.defender === r || w.defenderAllies.includes(r);
+  return (attacks(a) && defends(b)) || (attacks(b) && defends(a));
+}
+
+/** The reign of the event's `i`th subject over its realm. */
+function reignOf(p: Past, e: HistoryEvent, i: number): Reign | undefined {
+  const ruler = e.subjects[i]?.id;
+  return p.c.reigns[e.realms[0]!]!.filter((r) => r.ruler === ruler && r.start <= e.year).at(-1);
+}
+
+/** How long `who` had reigned, when that was very long or no time at all. */
+const reigned =
+  (who: string, i: number, long: number): Fact =>
+  (p, e) => {
+    const reign = reignOf(p, e, i);
+    if (reign === undefined) return null;
+    const n = e.year - reign.start;
+    if (n === 0) return `${who} had reigned for less than a year`;
+    return n < long ? null : `${who} had reigned for ${years(n)}`;
+  };
+
+/** A faith a province or a realm turned from: how long it had held it, and whether it came back. */
+const formerFaith =
+  (who: string, holds: (c: Chronicle, e: HistoryEvent) => readonly Hold[], long: number): Fact =>
+  (p, e) => {
+    const list = holds(p.c, e);
+    const { at, before } = changeAt(list, e);
+    if (before === undefined || before.id < 0) return null;
+    const back = until(list, at - 1, list[at]!.id);
+    if (back >= 0) return [`${who} had followed it before, until `, yearSaid(back)];
+    const n = e.year - before.year;
+    if (n < long) return null;
+    return `${who} had followed ${faithName(p.c.world, before.id, "another faith")} for ${years(n)}`;
+  };
+
+/** "It had been open for 210 years", from when something began; not a word when under `least`. */
+const lasted =
+  (
+    what: string,
+    since: (p: Past, e: HistoryEvent) => number | undefined,
+    least: number,
+    brief = 0,
+  ): Fact =>
+  (p, e) => {
+    const from = since(p, e);
+    if (from === undefined || from < 0) return null;
+    const n = e.year - from;
+    if (n > 0 && n <= brief) return `${what} for only ${years(n)}`;
+    return n < least ? null : `${what} for ${years(n)}`;
+  };
+
+/** The settlement's size before a change, and since when. */
+function sizeBefore(p: Past, e: HistoryEvent): { word: string; since: number } {
+  const last = p.before(e, `role ${e.settlements[0]!}`).at(-1);
+  const since = last?.year ?? p.c.history.settlements[e.settlements[0]!]!.founded;
+  return { word: TOWN_WORDS[last === undefined ? 0 : roleOf(last)]!, since };
+}
+
+const treaty: (p: Past, e: HistoryEvent) => number | undefined = (p, e) =>
+  p.c.history.treaties[e.subjects[0]?.id ?? -1]?.year;
+const landmark: (p: Past, e: HistoryEvent) => number | undefined = (p, e) =>
+  p.c.history.landmarks[e.subjects[0]?.id ?? -1]?.built;
+
+/** What a sentence can add, by kind of event: the first that holds is told. */
+const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
+  "province-settled": [
+    (p, e) => {
+      const { before } = changeAt(p.c.peoples[e.province]!, e);
+      return before === undefined || before.id >= 0
+        ? null
+        : ["Nobody had lived there since ", yearSaid(before.year)];
+    },
+  ],
+  "settlement-grew": [
+    (p, e) =>
+      p.before(e, `${roleOf(e)} anywhere`).length === 0
+        ? `It was the first ${TOWN_WORDS[roleOf(e)]!} of the known world`
+        : null,
+    (p, e) =>
+      p.before(e, `${roleOf(e)} of ${e.peoples[0]!}`).length === 0
+        ? `It was their first ${TOWN_WORDS[roleOf(e)]!}`
+        : null,
+    (p, e) => {
+      const lost = p
+        .before(e, `role ${e.settlements[0]!}`)
+        .filter((x) => x.type === "settlement-declined" && roleOf(x) === roleOf(e) - 1)
+        .at(-1);
+      return lost === undefined ? null : ["It had been one before, until ", yearSaid(lost.year)];
+    },
+    (p, e) => {
+      const { word, since } = sizeBefore(p, e);
+      const n = e.year - since;
+      return n < 300 ? null : `It had been a ${word} for ${years(n)}`;
+    },
+  ],
+  "settlement-declined": [
+    (p, e) => {
+      const { word, since } = sizeBefore(p, e);
+      const n = e.year - since;
+      if (n <= 20) return `It had been a ${word} for only ${years(n)}`;
+      return n < 150 ? null : `It had been a ${word} for ${years(n)}`;
+    },
+  ],
+  "settlement-abandoned": [
+    lasted(
+      "People had lived there",
+      (p, e) => p.c.history.settlements[e.settlements[0]!]!.founded,
+      50,
+    ),
+  ],
+  "settlement-renamed": [
+    lasted(
+      "It had borne the old name",
+      (p, e) =>
+        p.c.history.settlements[e.settlements[0]!]!.names.filter((n) => n.year < e.year).at(-1)
+          ?.year,
+      100,
+    ),
+  ],
+  famine: [
+    (p, e) =>
+      e.provinces.length > 1
+        ? null
+        : nthInCentury("famine there", (x) => `famine at ${x.province}`, 3)(p, e),
+  ],
+  "realm-founded": [
+    (p, e) =>
+      p.before(e, "realm").length === 0 ? "It was the first realm of the known world" : null,
+    (p, e) =>
+      p.before(e, `realm of ${p.c.history.realms[e.realms[0]!]!.people}`).length === 0
+        ? "It was their first realm"
+        : null,
+  ],
+  "province-joined": [
+    (p, e) => {
+      const { before } = changeAt(p.c.owners[e.province]!, e);
+      return before === undefined || before.id >= 0
+        ? null
+        : ["It had belonged to no realm since ", yearSaid(before.year)];
+    },
+  ],
+  "government-changed": [
+    (p, e) => {
+      const before = p.c.forms[e.realms[0]!]!.filter((f) => f.year < e.year).at(-1);
+      const n = e.year - (before?.year ?? e.year);
+      return before === undefined || n < 50
+        ? null
+        : `It had been ${formPhrase(before.form)} for ${years(n)}`;
+    },
+  ],
+  "capital-moved": [
+    lasted(
+      "The old capital had served",
+      (p, e) => changeAt(p.c.capitals[e.realms[0]!]!, e).before?.year,
+      50,
+    ),
+  ],
+  "war-declared": [
+    (p, e) => {
+      const war = p.c.history.wars[e.wars[0]!]!;
+      const { attacker: a, defender: b } = war;
+      const earlier = p.c.wars[a]!.filter((w) => w.id < war.id && between(w, a, b));
+      const n = earlier.filter((w) => w.started > e.year - CENTURY).length + 1;
+      if (n >= 3) return `It was their ${nth(n)} war in a century`;
+      const last = Math.max(-1, ...earlier.map((w) => w.ended));
+      if (last < 0) return null;
+      if (e.year - last >= CENTURY) return ["They had not been at war since ", yearSaid(last)];
+      return e.year - last > 15 ? null : ["They had made peace in ", yearSaid(last)];
+    },
+    (p, e) => {
+      const war = p.c.history.wars[e.wars[0]!]!;
+      const busy = (r: number): boolean =>
+        p.c.wars[r]!.some((w) => w.started < e.year && (w.ended < 0 || w.ended > e.year));
+      if (busy(war.defender)) return "The defender was already at war elsewhere";
+      return busy(war.attacker) ? "The attacker was already at war elsewhere" : null;
+    },
+  ],
+  battle: [
+    (p, e) => {
+      const war = p.before(e, `battle of ${e.wars[0]!}`);
+      let n = 0;
+      while (n < war.length && war[war.length - 1 - n]!.realms[0] === e.realms[1]) n++;
+      return n < 2 ? null : `The other side had won the ${counted(n, "battle", "battles")} before`;
+    },
+    nthInCentury("battle there", (e) => `battle at ${e.province}`, 3),
+    (p, e) => {
+      const n = p.before(e, `battle of ${e.wars[0]!}`).length + 1;
+      return n < 4 ? null : `It was the ${nth(n)} battle of the war`;
+    },
+  ],
+  peace: [
+    (p, e) => {
+      const taken = new Map<number, { from: number; to: number }>();
+      for (const x of p.before(e, `taken in ${e.wars[0]!}`)) {
+        const from = taken.get(x.province)?.from ?? x.realms[1]!;
+        taken.set(x.province, { from, to: x.realms[0]! });
+      }
+      const n = [...taken.values()].filter((t) => t.from !== t.to).length;
+      if (n > 0) return `It left ${counted(n, "province", "provinces")} in other hands`;
+      return taken.size > 0
+        ? "Every province taken had been taken back"
+        : "No province had changed hands";
+    },
+  ],
+  "province-conquered": [
+    (p, e) =>
+      p.c.sizes[e.realms[1]!]!.some((s) => s.event === e.id && s.count === 0)
+        ? "It was the loser's last province"
+        : null,
+    (p, e) => {
+      const holds = p.c.owners[e.province]!;
+      const back = until(holds, changeAt(holds, e).at, e.realms[0]!);
+      return back < 0 ? null : ["The victor had held it until ", yearSaid(back)];
+    },
+    (p, e) => {
+      const n = p.inCentury(e, `taken at ${e.province}`);
+      return n < 3 ? null : `It was the ${nth(n)} time in a century that it was taken`;
+    },
+    (p, e) => {
+      const { before } = changeAt(p.c.owners[e.province]!, e);
+      const n = e.year - (before?.year ?? e.year);
+      return n < 150 ? null : `It had not changed hands for ${years(n)}`;
+    },
+  ],
+  revolt: [nthInCentury("revolt against it", (e) => `revolt ${e.realms[0]!}`, 2)],
+  succession: [
+    (p, e) => {
+      const heir = p.c.history.characters[e.subjects[0]!.id]!;
+      const age = e.year - heir.born;
+      if (age < 1) return "The new ruler was not yet a year old";
+      return age >= 10 && age < 65
+        ? null
+        : `The new ruler was ${counted(age, "year", "years")} old`;
+    },
+    reigned("The late ruler", 1, 40),
+    (p, e) => {
+      const rulers = p.c.reigns[e.realms[0]!]!.filter(
+        (r) => r.start > e.year - 10 && r.start <= e.year,
+      ).length;
+      return rulers < 3 ? null : `It was the ${nth(rulers)} ruler of the realm in ten years`;
+    },
+  ],
+  usurpation: [
+    (p, e) => {
+      const n = p.inCentury(e, `seized ${e.realms[0]!}`);
+      return n < 2 ? null : `It was the ${nth(n)} time in a century that the throne was seized`;
+    },
+    reigned("The fallen ruler", 1, 30),
+  ],
+  "dynasty-founded": [
+    (p, e) => {
+      const mine = e.subjects[1]!.id;
+      const earlier = p.c.reigns[e.realms[0]!]!.filter((r) => r.start <= e.year);
+      const n = new Set(earlier.map((r) => r.dynasty).filter((d) => d !== mine)).size + 1;
+      return n < 3 ? null : `It was the ${nth(n)} house to rule the realm`;
+    },
+  ],
+  "dynasty-extinct": [
+    (p, e) => {
+      const house = p.c.history.dynasties[e.subjects[0]!.id]!;
+      const rulers = p.c.history.reigns.filter((r) => r.dynasty === house.id).length;
+      const n = e.year - house.founded;
+      if (n < 1) return null;
+      if (rulers > 1) return `It had given ${counted(rulers, "ruler", "rulers")} in ${years(n)}`;
+      return n < 60 ? null : `It had lasted ${years(n)}`;
+    },
+  ],
+  "law-changed": [
+    (p, e) => {
+      let law: SuccessionLaw | null = null;
+      for (const x of p.before(e, `law ${e.realms[0]!}`).at(-1)?.effects ?? [])
+        if (x.kind === "law") law = x.law;
+      return law === null ? null : `Until then it had been ${LAW_WORDS[law]}`;
+    },
+  ],
+  "route-opened": [
+    (p, e) => {
+      const { mode } = p.c.history.routes[e.subjects[0]!.id]!;
+      if (p.before(e, `route by ${mode}`).length > 0) return null;
+      return `It was the first ${ROUTE_WORDS[mode]} of the known world`;
+    },
+    (p, e) => {
+      const [a, b] = [e.settlements[0]!, e.settlements[1]!];
+      const last = p.before(e, `route ${pair(a, b)}`).at(-1);
+      const closed = last && p.c.history.routes[last.subjects[0]!.id]!.closed;
+      return closed === undefined || closed < 0
+        ? null
+        : ["An earlier one had closed in ", yearSaid(closed)];
+    },
+  ],
+  "route-closed": [
+    lasted("It had been open", (p, e) => p.c.history.routes[e.subjects[0]!.id]!.opened, 1, 10),
+  ],
+  "royal-marriage": [
+    (p, e) => {
+      const chars = p.c.history.characters;
+      const tie = kinTie(chars, chars[e.subjects[0]!.id]!, chars[e.subjects[1]!.id]!);
+      if (tie === null) return null;
+      return tie === "cousin" ? "They were cousins" : `The groom was the bride's ${tie}`;
+    },
+    (p, e) => {
+      const [a, b] = [e.realms[0]!, e.realms[1]!];
+      const last = p.c.wars[a]!.filter((w) => w.started < e.year && opposed(w, a, b)).at(-1);
+      if (last === undefined || last.ended === e.year) return null;
+      if (last.ended < 0 || last.ended > e.year) return "Their realms were at war";
+      return e.year - last.ended > 25
+        ? null
+        : ["Their realms had been at war until ", yearSaid(last.ended)];
+    },
+    nthInCentury(
+      "marriage between the two realms",
+      (e) => `wed ${pair(e.realms[0]!, e.realms[1]!)}`,
+      3,
+    ),
+  ],
+  "alliance-formed": [
+    (p, e) => {
+      const [a, b] = [e.realms[0]!, e.realms[1]!];
+      const last = p.c.wars[a]!.filter(
+        (w) => opposed(w, a, b) && w.ended >= 0 && w.ended < e.year,
+      ).at(-1);
+      return last === undefined ? null : ["They had been at war until ", yearSaid(last.ended)];
+    },
+  ],
+  "alliance-ended": [lasted("It had held", treaty, 1)],
+  "vassal-sworn": [
+    (p, e) => {
+      const n = p.c.overlords.filter((o) => idAt(o, e.year) === e.realms[1]!).length;
+      return n < 3 ? null : `The overlord had ${counted(n, "vassal", "vassals")} by then`;
+    },
+  ],
+  "vassal-freed": [lasted("It had been a vassal", treaty, 1)],
+  "epidemic-reached": [
+    (p, e) => {
+      const n = p.c.history.epidemics[e.subjects[0]!.id]!.realms.indexOf(e.realms[0]!) + 1;
+      return n < 3 ? null : `It was the ${nth(n)} realm to fall sick`;
+    },
+  ],
+  "epidemic-ended": [
+    lasted("It had raged", (p, e) => p.c.history.epidemics[e.subjects[0]!.id]!.began, 5),
+  ],
+  "realm-converted": [formerFaith("It", (c, e) => c.beliefs[e.realms[0]!]!, 1)],
+  "province-converted": [
+    (p, e) => {
+      const { before } = changeAt(p.c.faiths[e.province]!, e);
+      if (before === undefined || before.id < 0) return null;
+      const last = p.c.faithSizes[before.id]!.some((s) => s.event === e.id && s.count === 0);
+      return last
+        ? `They had been the last to follow ${faithName(p.c.world, before.id, "another faith")}`
+        : null;
+    },
+    formerFaith("They", (c, e) => c.faiths[e.province]!, 400),
+  ],
+  "innovation-adopted": [
+    (p, e) => {
+      for (const x of e.effects) {
+        if (x.kind !== "innovation") continue;
+        const learned = p.c.learned[x.innovation]!;
+        if (learned[1]?.event === e.id) return "Only one realm had done so before";
+        const n = e.year - learned[0]!.year;
+        return n < 200 ? null : `It had been known elsewhere for ${years(n)}`;
+      }
+      return null;
+    },
+  ],
+  "landmark-built": [
+    lasted("The work had gone on", (p, e) => p.c.history.landmarks[e.subjects[0]!.id]!.begun, 10),
+  ],
+  "landmark-damaged": [lasted("It had stood", landmark, 50)],
+  "landmark-ruined": [lasted("It had stood", landmark, 50)],
+  "landmark-rebuilt": [
+    (p, e) => {
+      const hurt = p.before(e, `damaged ${e.subjects[0]!.id}`).at(-1);
+      return hurt === undefined ? null : ["It had been damaged in ", yearSaid(hurt.year)];
+    },
+  ],
+  "province-assimilated": [
+    lasted(
+      "The realm had held the province",
+      (p, e) => p.c.owners[e.province]!.filter((h) => h.year <= e.year).at(-1)?.year,
+      100,
+    ),
+  ],
+  regency: [
+    (p, e) => {
+      const reign = reignOf(p, e, 0);
+      const over = e.effects.some((x) => x.kind === "regent" && x.character < 0);
+      return reign === undefined || !over || e.year === reign.start
+        ? null
+        : `The regency had lasted ${years(e.year - reign.start)}`;
+    },
+  ],
+  "realm-fell": [
+    lasted("It had stood", (p, e) => p.c.history.realms[e.realms[0]!]!.founded, 1, 20),
+  ],
+};
+
+const pasts = new WeakMap<World, Past>();
+
+/**
+ * One thing the finished record of `world` knows about an event beyond the event itself, to follow
+ * its sentence: "It was the third battle there in a century". Only what was so by then, never what
+ * came later; null when there is nothing worth a word, or `e` is no event of the record.
+ */
+export function factAbout(world: World, e: HistoryEvent): Piece | null {
+  const facts = FACTS[e.type];
+  if (facts === undefined || world.society.history.events[e.id] !== e) return null;
+  let past = pasts.get(world);
+  if (past === undefined) pasts.set(world, (past = new Past(world)));
+  for (const fact of facts) {
+    const said = fact(past, e);
+    if (said !== null) return said;
+  }
+  return null;
+}

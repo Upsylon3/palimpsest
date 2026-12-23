@@ -10,7 +10,7 @@ import {
   type EntityRef,
   type SentencePart,
 } from "../text/entity";
-import { group, type Piece } from "../text/parts";
+import { group, nth, type Piece } from "../text/parts";
 import type { World } from "../world/types";
 import { chronicleOf, countAt, idAt, peakOf } from "./chronicle";
 import { townIn } from "./closing";
@@ -132,11 +132,9 @@ function feature(
   const place = sizes.filter((x) => x > size).length;
   if (sizes.length === 1) return [it, ` is the only ${noun} of the world`];
   if (place < 10 && noun !== "islet")
-    return [it, ` is the ${place === 0 ? "" : `${NTH[place]!} `}largest ${noun} of the world`];
+    return [it, ` is the ${place === 0 ? "" : `${nth(place + 1)} `}largest ${noun} of the world`];
   return plain(named ? it : `this ${noun}`, named);
 }
-
-const NTH = "first second third fourth fifth sixth seventh eighth ninth tenth".split(" ");
 
 /** A land or a sea too small to be one of the largest, by its area. */
 const covering =

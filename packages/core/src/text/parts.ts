@@ -9,8 +9,9 @@ import {
   landmarkName,
   placeQualifier,
   routeName,
+  yearPart,
 } from "./entity";
-import type { EntityKind, SentencePart } from "./entity";
+import type { EntityKind, SentencePart, YearPart } from "./entity";
 
 export type Piece = SentencePart | readonly Piece[];
 
@@ -46,8 +47,31 @@ export const LAW_WORDS: Record<SuccessionLaw, string> = {
 
 export const group = (n: number): string =>
   String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-export const plural = (n: number, one: string, many: string): string =>
-  `${n} ${n === 1 ? one : many}`;
+
+const WORDS =
+  "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
+    " ",
+  );
+const NTH = "first second third fourth fifth sixth seventh eighth ninth tenth".split(" ");
+
+/** A count: in words up to twenty, then in figures. */
+export const inWords = (n: number): string => WORDS[n] ?? group(n);
+
+/** "four realms", "one realm". */
+export const counted = (n: number, one: string, many: string): string =>
+  `${inWords(n)} ${n === 1 ? one : many}`;
+
+/** "one year", "eleven years", "1,100 years". */
+export const years = (n: number): string => counted(n, "year", "years");
+
+/** "first", "tenth", then "11th", "22nd". */
+export function nth(n: number): string {
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return NTH[n - 1] ?? `${n}${teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+}
+
+/** A year as a sentence writes it: "812", and "Year 40" for the first hundred. */
+export const yearSaid = (y: number): YearPart => yearPart(y, y < 100 ? `Year ${y}` : String(y));
 
 /** A count to two significant figures, grouped: 123 456 gives "120,000". */
 export function roughly(n: number): string {
