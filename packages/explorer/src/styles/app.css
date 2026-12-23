@@ -994,6 +994,36 @@ button.timeline-year:focus-visible {
   border-left: 3px solid var(--ink-soft);
 }
 
+/* What a page says first: what its subject is, then what is unusual about it. */
+.page-lead {
+  margin: 0.6rem 0 0;
+}
+
+.page-unusual {
+  margin: 0.5rem 0 0;
+  padding: 0 0 0 1.1rem;
+}
+
+.page-unusual li {
+  margin-top: 0.3rem;
+}
+
+.page-unusual li::marker {
+  color: var(--ink-soft);
+}
+
+.story-link {
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-soft);
+  text-underline-offset: 2px;
+}
+
 .page-facts {
   margin: 0.6rem 0 0;
 }
@@ -1273,6 +1303,7 @@ button.timeline-year:focus-visible {
 .page-relations h3,
 .page-volume h3,
 .page-summary h3,
+.page-stories h3,
 .page-rankings h3,
 .page-charts h3 {
   margin: 1.1rem 0 0.3rem;

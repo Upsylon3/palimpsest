@@ -14,6 +14,8 @@ import { subjectEvents } from "../subject-events.js";
 export interface Fact {
   label: string;
   value: SentencePart[];
+  /** The event that made it so, where one did. */
+  why?: number | undefined;
 }
 
 /** The label of the fact that says an entity does not exist yet or no longer does. */

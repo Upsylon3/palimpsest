@@ -4,6 +4,7 @@ import { grouped } from "../../text.js";
 import { ROLE_NAMES, type Fact } from "./common.js";
 import type { Life } from "./life.js";
 import { link, linkList } from "./names.js";
+import { whyOf } from "./why.js";
 
 export function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life): Fact[] {
   const x = world.society.history.settlements[ref.id]!;
@@ -14,7 +15,11 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
   const facts: Fact[] = [];
   if (living) {
     facts.push(
-      { label: "Role", value: [ROLE_NAMES[s.settlementRole[ref.id]!] ?? "Village"] },
+      {
+        label: "Role",
+        value: [ROLE_NAMES[s.settlementRole[ref.id]!] ?? "Village"],
+        why: whyOf(world, "settlement-role", ref.id, year),
+      },
       { label: "Population", value: [grouped.format(s.settlementPopulation[ref.id]!)] },
     );
   } else {
@@ -32,20 +37,25 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
           `${world.society.names[n.nameId]?.text ?? "?"} (until Year ${x.names[i + 1]!.year})`,
       )
       .join(", ");
-    facts.push({ label: "Formerly", value: [text] });
+    const why = whyOf(world, "settlement-name", ref.id, year);
+    facts.push({ label: "Formerly", value: [text], why });
   }
   facts.push(
     { label: "Province", value: [link(world, "province", x.province, year)] },
     {
       label: "Realm",
       value: ruler >= 0 ? [link(world, "realm", ruler, year)] : [here >= 0 ? "No realm" : "None"],
+      why: whyOf(world, "owner", x.province, year),
     },
     { label: "People", value: [link(world, "people", here >= 0 ? here : x.people, year)] },
     { label: "Founded", value: [`Year ${x.founded}`] },
   );
   const h = world.society.history;
   const faith = s.provinceReligion[x.province] ?? -1;
-  if (faith >= 0) facts.push({ label: "Faith", value: [link(world, "religion", faith, year)] });
+  if (faith >= 0) {
+    const why = whyOf(world, "province-religion", x.province, year);
+    facts.push({ label: "Faith", value: [link(world, "religion", faith, year)], why });
+  }
   const landmarks = h.landmarks
     .filter((l) => l.settlement === ref.id && l.begun <= year)
     .map((l) => l.id);

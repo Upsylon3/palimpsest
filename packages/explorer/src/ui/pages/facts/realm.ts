@@ -3,6 +3,7 @@ import {
   LANDMARK_STATE,
   LAW_WORDS,
   SUCCESSION_LAWS,
+  type Effect,
   type EntityRef,
   type SuccessionLaw,
   type World,
@@ -11,6 +12,7 @@ import {
 import { grouped, plural } from "../../text.js";
 import { LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
+import { whyOf } from "./why.js";
 
 const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state"] as const;
 
@@ -53,6 +55,7 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const wealthRank = 1 + living.filter((i) => (s.realmWealth[i] ?? 0) > wealth).length;
   const bits = s.realmInnovations[ref.id] ?? 0;
   const known = INNOVATIONS.map((_, i) => i).filter((i) => ((bits >>> i) & 1) === 1);
+  const why = (what: Effect["kind"]): number | undefined => whyOf(world, what, ref.id, year);
   const mine = new Set(owned);
   const landmarks = h.landmarks
     .filter(
@@ -63,15 +66,30 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
     )
     .map((l) => l.id);
   return [
-    { label: "Form", value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"] },
-    ...(ruler >= 0 ? [{ label: "Ruler", value: [link(world, "character", ruler, year)] }] : []),
-    ...(regent >= 0 ? [{ label: "Regent", value: [link(world, "character", regent, year)] }] : []),
+    {
+      label: "Form",
+      value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"],
+      why: why("government"),
+    },
+    ...(ruler >= 0
+      ? [{ label: "Ruler", value: [link(world, "character", ruler, year)], why: why("ruler") }]
+      : []),
+    ...(regent >= 0
+      ? [{ label: "Regent", value: [link(world, "character", regent, year)], why: why("regent") }]
+      : []),
     ...(law === undefined
       ? []
-      : [{ label: "Succession", value: [`${LAW_WORDS[law]}: ${LAW_PLAIN[law]}`] }]),
+      : [
+          {
+            label: "Succession",
+            value: [`${LAW_WORDS[law]}: ${LAW_PLAIN[law]}`],
+            why: why("law"),
+          },
+        ]),
     {
       label: "Capital",
       value: capital >= 0 ? [link(world, "settlement", capital, year)] : ["None"],
+      why: why("capital"),
     },
     {
       label: "Provinces",
@@ -82,7 +100,13 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
       ],
     },
     ...(overlord >= 0
-      ? [{ label: "Overlord", value: [link(world, "realm", overlord, year)] }]
+      ? [
+          {
+            label: "Overlord",
+            value: [link(world, "realm", overlord, year)],
+            why: why("overlord"),
+          },
+        ]
       : []),
     ...(vassals.length > 0
       ? [{ label: "Vassals", value: linkList(world, "realm", vassals, year) }]
@@ -90,7 +114,15 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
     ...(allies.length > 0
       ? [{ label: "Allies", value: linkList(world, "realm", allies, year) }]
       : []),
-    ...(faith >= 0 ? [{ label: "Faith", value: [link(world, "religion", faith, year)] }] : []),
+    ...(faith >= 0
+      ? [
+          {
+            label: "Faith",
+            value: [link(world, "religion", faith, year)],
+            why: why("realm-religion"),
+          },
+        ]
+      : []),
     { label: "Population", value: [grouped.format(sum(s.provincePopulation, owned))] },
     {
       label: "Wealth",

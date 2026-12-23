@@ -563,6 +563,8 @@ export function MapScreen({
         <PagePanel
           world={world}
           index={index}
+          stories={stories}
+          onStory={tour.open}
           state={state}
           history={pages}
           onBack={map.back}

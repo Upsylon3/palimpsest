@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { generateWorld, stateAt, type World } from "@palimpsest/core";
+import { findStories, generateWorld, stateAt, type World } from "@palimpsest/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { FamilyTree } from "../../src/ui/FamilyTree.js";
@@ -25,6 +25,8 @@ test("character page says not yet born before birth", () => {
   const at = (year: number) => ({
     world,
     index,
+    stories: findStories(world),
+    onStory: () => {},
     state: stateAt(h, year),
     entity: { kind: "character", id: c.id } as const,
   });

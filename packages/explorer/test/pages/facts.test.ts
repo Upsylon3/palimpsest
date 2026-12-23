@@ -1,5 +1,7 @@
 import {
+  findStories,
   generateWorld,
+  leadOf,
   stateAt,
   type EntityKind,
   type EntityRef,
@@ -35,12 +37,12 @@ const factsAt = (ref: EntityRef, year: number): Fact[] =>
 const textOf = (parts: readonly SentencePart[]): string =>
   parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
 
-const refsOf = (facts: readonly Fact[]): EntityRef[] =>
-  facts.flatMap((f) =>
-    f.value
-      .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string" && "ref" in p)
-      .map((p) => p.ref),
-  );
+const linksOf = (parts: readonly SentencePart[]): EntityRef[] =>
+  parts
+    .filter((p): p is { ref: EntityRef; text: string } => typeof p !== "string" && "ref" in p)
+    .map((p) => p.ref);
+
+const refsOf = (facts: readonly Fact[]): EntityRef[] => facts.flatMap((f) => linksOf(f.value));
 
 /** One entity of every kind the world has, the first of each. */
 function oneOfEach(): EntityRef[] {
@@ -157,8 +159,9 @@ describe("keyFacts", () => {
     expect(facts.find((f) => f.label === "Form")).toBeDefined();
   });
 
-  it("links only entities that exist at the year, at several years", () => {
+  it("links only entities that exist at the year, at several years, and so does what comes first", () => {
     const h = world.society.history;
+    const { findings } = findStories(world);
     const years = [0, 1, 37, Math.floor(present / 2), present - 1, present];
     const refs: EntityRef[] = [
       { kind: "world", id: 0 },
@@ -170,12 +173,25 @@ describe("keyFacts", () => {
       ...world.society.peoples.map((p) => ({ kind: "people", id: p.id }) as EntityRef),
       ...world.society.languages.map((l) => ({ kind: "language", id: l.id }) as EntityRef),
       ...h.wars.map((w) => ({ kind: "war", id: w.id }) as EntityRef),
+      ...h.characters.slice(-150).map((c) => ({ kind: "character", id: c.id }) as EntityRef),
+      ...h.dynasties.map((d) => ({ kind: "dynasty", id: d.id }) as EntityRef),
+      ...h.religions.map((r) => ({ kind: "religion", id: r.id }) as EntityRef),
+      ...h.landmarks.map((l) => ({ kind: "landmark", id: l.id }) as EntityRef),
+      ...h.epidemics.map((e) => ({ kind: "epidemic", id: e.id }) as EntityRef),
+      ...h.innovations.map((_, id) => ({ kind: "innovation", id }) as EntityRef),
+      ...h.routes.slice(0, 40).map((r) => ({ kind: "route", id: r.id }) as EntityRef),
       { kind: "landmass", id: 0 },
       { kind: "water", id: 0 },
     ];
     for (const year of years) {
+      const state = stateAt(h, year);
       for (const ref of refs) {
-        for (const linked of refsOf(factsAt(ref, year))) {
+        const first = existsAt(world, ref, year) ? leadOf(world, findings, ref, state) : null;
+        const told = [...(first?.what ?? []), ...(first?.unusual.flat() ?? [])];
+        expect(textOf(told), `${ref.kind} ${ref.id} at ${year}`).not.toMatch(
+          /undefined|NaN|null|\?| {2}| [,.]/,
+        );
+        for (const linked of [...linksOf(told), ...refsOf(factsAt(ref, year))]) {
           expect(
             existsAt(world, linked, year),
             `${ref.kind} ${ref.id} at ${year} links ${linked.kind} ${linked.id}`,

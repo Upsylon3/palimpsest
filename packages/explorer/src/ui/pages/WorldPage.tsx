@@ -4,6 +4,7 @@ import { Sentence } from "../Sentence.js";
 import { link } from "./facts/index.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 import { RealmRankings } from "./RealmRankings.js";
+import { StoryList } from "./StoryList.js";
 import { rankRows, worldSummary, type WorldSummary } from "./summary.js";
 import { grouped, plural } from "../text.js";
 
@@ -131,15 +132,19 @@ function Summary({
 }
 
 /**
- * The page of the whole world: peoples, realms, the largest settlements, the world in the viewed
- * year with every living realm ranked, and the notable events.
+ * The page of the whole world: its stories, peoples, realms, the largest settlements, the world in
+ * the viewed year with every living realm ranked, and the notable events.
  */
 export function WorldPage(props: PageProps) {
-  const { world, state } = props;
+  const { world, stories, state, onStory } = props;
   const summary = useMemo(() => worldSummary(world, state), [world, state]);
   const rows = useMemo(() => rankRows(world, state), [world, state]);
   return (
-    <PageFrame {...props} eventsTitle="Notable events">
+    <PageFrame
+      {...props}
+      eventsTitle="Notable events"
+      above={<StoryList world={world} stories={stories} year={state.year} onStory={onStory} />}
+    >
       <Summary world={world} year={state.year} summary={summary} rows={rows} />
       {rows.length > 0 && (
         <section className="page-rankings">

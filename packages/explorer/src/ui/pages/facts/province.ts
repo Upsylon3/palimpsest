@@ -5,6 +5,7 @@ import { grouped } from "../../text.js";
 import { subjectEvents } from "../subject-events.js";
 import { joined, type Fact } from "./common.js";
 import { coinedYearOf, link, linkList } from "./names.js";
+import { whyOf } from "./why.js";
 
 const RESOURCE_NAMES: readonly (readonly [number, string])[] = [
   [Resource.Ore, "ore"],
@@ -47,10 +48,12 @@ export function provinceFacts(
     {
       label: "People",
       value: people >= 0 ? [link(world, "people", people, year)] : ["Uninhabited"],
+      why: whyOf(world, "people", ref.id, year),
     },
     {
       label: "Realm",
       value: ruler >= 0 ? [link(world, "realm", ruler, year)] : [people >= 0 ? "No realm" : "None"],
+      why: whyOf(world, "owner", ref.id, year),
     },
     { label: "Population", value: [grouped.format(s.provincePopulation[ref.id]!)] },
     { label: "Area", value: [`${grouped.format(province.areaKm2)} km²`] },
@@ -68,7 +71,10 @@ export function provinceFacts(
     },
   );
   const faith = s.provinceReligion[ref.id] ?? -1;
-  if (faith >= 0) facts.push({ label: "Faith", value: [link(world, "religion", faith, year)] });
+  if (faith >= 0) {
+    const why = whyOf(world, "province-religion", ref.id, year);
+    facts.push({ label: "Faith", value: [link(world, "religion", faith, year)], why });
+  }
   const events = world.society.history.events;
   const changes = subjectEvents(index, ref)
     .map((id) => events[id]!)

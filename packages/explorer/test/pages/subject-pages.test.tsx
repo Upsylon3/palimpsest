@@ -1,4 +1,5 @@
 import {
+  findStories,
   generateWorld,
   relationOf,
   stateAt,
@@ -49,6 +50,19 @@ test("religion page lists its origin, holy sites and followers", () => {
   expect(textOf(fact(facts, "Provinces"))).toMatch(new RegExp(`^${provinces}, `));
   const realms = h.realms.filter((_, i) => s.realmAlive[i] === 1 && s.realmReligion[i] === r.id);
   expect(linksOf(fact(facts, "Realms"), "realm")).toEqual(realms.slice(0, 6).map((x) => x.id));
+});
+
+test("a fact that an event set knows which one", () => {
+  const h = world.society.history;
+  const taken = h.events.find((e) => e.type === "province-conquered")!;
+  const why = (year: number): number | undefined =>
+    factsAt({ kind: "province", id: taken.province }, year).find((f) => f.label === "Realm")!.why;
+  expect(why(taken.year)).toBe(taken.id);
+  const before = why(taken.year - 1)!;
+  expect(before).toBeLessThan(taken.id);
+  const { effects } = h.events[before]!;
+  const [, loser] = taken.realms;
+  expect(effects).toContainEqual({ kind: "owner", province: taken.province, realm: loser });
 });
 
 test("landmark page lists its builder and why it was begun", () => {
@@ -111,6 +125,8 @@ test("route page lists its ends, goods and trade by decade", () => {
     <RoutePage
       world={world}
       index={index}
+      stories={findStories(world)}
+      onStory={() => {}}
       state={stateAt(h, present)}
       entity={{ kind: "route", id: r.id }}
     />,

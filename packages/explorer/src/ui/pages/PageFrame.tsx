@@ -1,10 +1,18 @@
-import type { EntityRef, SentencePart, World, YearState } from "@palimpsest/core";
-import { describeEvent, EVENT_LABELS, placeQualifier } from "@palimpsest/core";
+import type { EntityRef, SentencePart, Stories, World, YearState } from "@palimpsest/core";
+import { describeEvent, EVENT_LABELS, leadOf, placeQualifier } from "@palimpsest/core";
 import { useMemo, useState, type ReactNode } from "react";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { useReader } from "../reader.js";
 import { linkHandlers, Sentence, YearLink } from "../Sentence.js";
-import { STATUS_LABEL, keyFacts, nameLine, titleOf, type Fact } from "./facts/index.js";
+import {
+  STATUS_LABEL,
+  existsAt,
+  keyFacts,
+  nameLine,
+  recordExists,
+  titleOf,
+  type Fact,
+} from "./facts/index.js";
 import { splitEvents, subjectEvents } from "./subject-events.js";
 import { Charts } from "../charts/Charts.js";
 import { RadioRow } from "../RadioRow.js";
@@ -15,6 +23,10 @@ import { capitalise } from "../text.js";
 export interface PageProps {
   world: World;
   index: WorldIndex;
+  /** What is unusual in the world, and the stories of its tour. */
+  stories: Stories;
+  /** Opens the tour at one of its stories, counted from 0. */
+  onStory: (stop: number) => void;
   /** The state of the year the map shows. */
   state: YearState;
   entity: EntityRef;
@@ -37,29 +49,42 @@ function sentenceOf(world: World, id: number): SentencePart[] {
   return sentence;
 }
 
-function Facts({ facts }: { facts: readonly Fact[] }) {
-  const status = facts.filter((f) => f.label === STATUS_LABEL);
-  const rest = facts.filter((f) => f.label !== STATUS_LABEL);
+/** The small link to the event behind a fact or an event: what a reader follows to learn why. */
+function Why({ world, event, title }: { world: World; event: number; title: string }) {
+  const reader = useReader();
+  const e = world.society.history.events[event]!;
   return (
-    <>
-      {status.map((f, i) => (
-        <p key={i} className="page-status">
-          <Sentence parts={f.value} />
-        </p>
+    <a
+      className="page-link event-why"
+      href={`#event-${event}`}
+      title={title}
+      aria-label={`Why: the ${EVENT_LABELS[e.type]} in Year ${e.year}`}
+      {...linkHandlers(reader, { kind: "event", id: event })}
+    >
+      why?
+    </a>
+  );
+}
+
+function Facts({ world, facts }: { world: World; facts: readonly Fact[] }) {
+  if (facts.length === 0) return null;
+  return (
+    <dl className="page-facts">
+      {facts.map((f, i) => (
+        <div key={i}>
+          <dt>{f.label}</dt>
+          <dd>
+            <Sentence parts={f.value} />
+            {f.why !== undefined && (
+              <>
+                {" "}
+                <Why world={world} event={f.why} title="Why is it so?" />
+              </>
+            )}
+          </dd>
+        </div>
       ))}
-      {rest.length > 0 && (
-        <dl className="page-facts">
-          {rest.map((f, i) => (
-            <div key={i}>
-              <dt>{f.label}</dt>
-              <dd>
-                <Sentence parts={f.value} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
+    </dl>
   );
 }
 
@@ -72,7 +97,6 @@ function EventRows({
   ids: readonly number[];
   later: boolean;
 }) {
-  const reader = useReader();
   return (
     <ol className={later ? "event-list later" : "event-list"}>
       {ids.map((id) => {
@@ -83,15 +107,7 @@ function EventRows({
               <YearLink year={e.year} text={`Year ${e.year}`} />
             </span>{" "}
             <Sentence parts={sentenceOf(world, id)} />{" "}
-            <a
-              className="page-link event-why"
-              href={`#event-${id}`}
-              title="Why did this happen?"
-              aria-label={`Why: the ${EVENT_LABELS[e.type]} in Year ${e.year}`}
-              {...linkHandlers(reader, { kind: "event", id })}
-            >
-              why?
-            </a>
+            <Why world={world} event={id} title="Why did this happen?" />
           </li>
         );
       })}
@@ -104,26 +120,38 @@ interface FrameProps extends PageProps {
   eventsTitle: string | null;
   /** A picture beside the title: a house's arms, or those of a realm's ruling house. */
   emblem?: ReactNode;
+  /** What stands above the facts, below what the page says first. */
+  above?: ReactNode;
   children?: ReactNode;
 }
 
 /**
  * The page every kind shares: the title as it is called in the viewed year, for a place whose
  * name another shares what tells it apart ("In Grogrima"), the name line (the meaning of the
- * name) beside the kind's emblem, the key facts of that year, whatever the kind adds, and the subject's
- * events, those after the year dimmed under "Later".
+ * name) beside the kind's emblem, what it is and what is unusual about it (`leadOf`), the key facts
+ * of that year, whatever the kind adds, and the subject's events, those after the year dimmed
+ * under "Later".
  */
 export function PageFrame({
   world,
   index,
+  stories,
   state,
   entity,
   eventsTitle,
   emblem,
+  above,
   children,
 }: FrameProps) {
   const year = state.year;
   const facts = useMemo(() => keyFacts(world, index, entity, state), [world, index, entity, state]);
+  const lead = useMemo(
+    () =>
+      recordExists(world, entity) && existsAt(world, entity, state.year)
+        ? leadOf(world, stories.findings, entity, state)
+        : null,
+    [world, stories, entity, state],
+  );
   const all = useMemo(
     () => (eventsTitle === null ? [] : subjectEvents(index, entity)),
     [index, entity, eventsTitle],
@@ -164,7 +192,29 @@ export function PageFrame({
         </div>
         {emblem}
       </header>
-      <Facts facts={facts} />
+      {facts
+        .filter((f) => f.label === STATUS_LABEL)
+        .map((f, i) => (
+          <p key={i} className="page-status">
+            <Sentence parts={f.value} />
+          </p>
+        ))}
+      {lead !== null && lead.what !== null && (
+        <p className="page-lead">
+          <Sentence parts={lead.what} />
+        </p>
+      )}
+      {lead !== null && lead.unusual.length > 0 && (
+        <ul className="page-unusual">
+          {lead.unusual.map((parts, i) => (
+            <li key={i}>
+              <Sentence parts={parts} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {above}
+      <Facts world={world} facts={facts.filter((f) => f.label !== STATUS_LABEL)} />
       <Charts world={world} entity={entity} year={year} />
       {children}
       {eventsTitle !== null && past.length + later.length > 0 && (
