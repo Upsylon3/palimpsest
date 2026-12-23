@@ -98,6 +98,8 @@ export interface Plan {
     event: number;
     of: number;
     people: number;
+    /** Its entry in `manners`. */
+    manner: number;
   }[];
   fields: Field[];
   /** Per field, the year the place grew over it. */
@@ -410,7 +412,7 @@ export function createPlan(world: World, id: number): Plan {
       until: Math.min(r.until, record.end),
       landmark: r.landmark,
     })),
-    quarters: town.hearts.flatMap((x) =>
+    quarters: town.hearts.flatMap((x, manner) =>
       x.act === null
         ? []
         : [
@@ -422,6 +424,7 @@ export function createPlan(world: World, id: number): Plan {
               event: x.event,
               of: x.act.of,
               people: x.act.people,
+              manner,
             },
           ],
     ),
