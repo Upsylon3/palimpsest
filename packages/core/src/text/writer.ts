@@ -1,4 +1,11 @@
-import type { Character, HistoryEvent, Route, RouteMode, War } from "../history/types";
+import type {
+  Character,
+  HistoryEvent,
+  LandmarkKind,
+  Route,
+  RouteMode,
+  War,
+} from "../history/types";
 import type { World } from "../world/types";
 import { displayName, reignsOf, rulerName, yearPart } from "./entity";
 import type { SentencePart } from "./entity";
@@ -10,6 +17,10 @@ export const ROUTE_WORDS: Record<RouteMode, string> = {
   river: "river route",
   sea: "sea lane",
 };
+
+/** Whether a landmark of a kind is named in the plural: Standing Stones, Walls. */
+export const pluralLandmark = (kind: LandmarkKind): boolean =>
+  kind === "standing-stones" || kind === "walls";
 
 /** What a settlement of each role is called. */
 export const TOWN_WORDS = ["village", "town", "city"] as const;

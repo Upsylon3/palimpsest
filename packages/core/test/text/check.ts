@@ -1,7 +1,7 @@
 import type { HistoryEvent } from "../../src/history/types";
 import { describeEvent } from "../../src/text/describe";
 import { isYearPart } from "../../src/text/entity";
-import { nth, plainText, years } from "../../src/text/parts";
+import { inWords, nth, plainText, years } from "../../src/text/parts";
 import type { World } from "../../src/world/types";
 
 const SIZES = ["village", "town", "city"];
@@ -12,31 +12,36 @@ class Recount {
   private readonly owner = new Map<number, number>();
   private readonly size = new Map<number, { role: number; since: number }>();
 
-  /** What sentences may add to `e`, by the first words of each claim, as the log has it. */
+  /** What sentences may add to `e`: what each way to say it claims, and what the log has. */
   claims(world: World, e: HistoryEvent): [claim: RegExp, truth: string | boolean][] {
-    const century = (same: (x: HistoryEvent) => boolean): string =>
-      nth(
-        this.past.filter((x) => x.type === e.type && x.year > e.year - 100 && same(x)).length + 1,
-      );
+    const { history } = world.society;
     const pair = (x: HistoryEvent): string => [...x.realms].sort((a, b) => a - b).join();
+    const alike = (same: (x: HistoryEvent) => boolean): number =>
+      this.past.filter((x) => x.type === e.type && x.year > e.year - 100 && same(x)).length;
+    const here = alike((x) => x.province === e.province);
+    const between = alike((x) => pair(x) === pair(e));
+    const against = alike((x) => x.realms[0] === e.realms[0]);
     const size = this.size.get(e.settlements[0]!);
     const was = SIZES[size?.role ?? 0]!;
-    const { founded } = world.society.history.settlements[e.settlements[0]!] ?? { founded: 0 };
+    const since = size?.since ?? history.settlements[e.settlements[0]!]?.founded ?? 0;
     const lands = [...this.owner.values()].filter((r) => r === e.realms[1]).length;
     const taken = (x: HistoryEvent): boolean =>
       x.type === "province-conquered" && x.wars[0] === e.wars[0];
     return [
-      [/the (\S+) battle there in a century/, century((x) => x.province === e.province)],
-      [/their (\S+) war in a century/, century((x) => pair(x) === pair(e))],
-      [/the (\S+) marriage between the two realms/, century((x) => pair(x) === pair(e))],
-      [/the (\S+) revolt against it/, century((x) => x.realms[0] === e.realms[0])],
-      [/It had been a (village|town|city) for/, was],
-      [
-        new RegExp(`It had been a ${was} for (?:only )?(.+)\\.$`),
-        years(e.year - (size?.since ?? founded)),
-      ],
+      [/the (\S+) battle there in a century/, nth(here + 1)],
+      [/the (\S+) time in a century that armies met/, nth(here + 1)],
+      [/(\S+) battles? had been fought there/, inWords(here)],
+      [/their (\S+) war in a century/, nth(between + 1)],
+      [/had fought (\S+) wars? in the hundred/, inWords(between)],
+      [/the (\S+) marriage between the two realms/, nth(between + 1)],
+      [/had made (\S+) match(?:es)? in the hundred/, inWords(between)],
+      [/the (\S+) revolt against it/, nth(against + 1)],
+      [/had faced (\S+) revolts? in the hundred/, inWords(against)],
+      [/It had been a (village|town|city) (?:for|since)/, was],
+      [/It had been a (?:village|town|city) for (?:only )?(.+)\.$/, years(e.year - since)],
+      [/It had been a (?:village|town|city) since (?:Year )?(\d+)\.$/, String(since)],
       [/It was the loser's last province/, lands === 1],
-      [/No province changed hands/, !world.society.history.events.some(taken)],
+      [/No province changed hands|Neither side took a province/, !history.events.some(taken)],
     ];
   }
 
@@ -74,7 +79,7 @@ export function readSentences(world: World): { problems: string[]; added: Set<st
       );
       for (const [claim, truth] of log.claims(world, e)) {
         const said = claim.exec(text.slice(alone.length));
-        if (said !== null && truth !== true && said[1] !== truth)
+        if (said !== null && truth !== true && said[1]?.toLowerCase() !== truth)
           problems.push(`${truth}: ${text}`);
       }
     }

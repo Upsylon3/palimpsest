@@ -9,7 +9,7 @@ import {
 import { formPhrase } from "./entity";
 import { counted, roughly, say, years } from "./parts";
 import type { Piece } from "./parts";
-import type { Writer } from "./writer";
+import { pluralLandmark, type Writer } from "./writer";
 
 /** One way to word a kind of event, null when it needs something the event lacks. */
 export type Wording = (w: Writer) => Piece[] | null;
@@ -676,7 +676,7 @@ function atTown(w: Writer): Piece[] {
 /** The verb for the landmark: `plural` for Standing Stones and Walls, `one` for the rest. */
 function landmarkVerb(w: Writer, one: string, plural: string): string {
   const kind = landmarkOf(w)?.kind;
-  return kind === "standing-stones" || kind === "walls" ? plural : one;
+  return kind !== undefined && pluralLandmark(kind) ? plural : one;
 }
 
 /** " was <done>" or " were <done>", as the landmark's name agrees. */

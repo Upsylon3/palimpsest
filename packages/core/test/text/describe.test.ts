@@ -1436,8 +1436,8 @@ describe("describeEvent", () => {
   });
 
   it("the plain sentence is unchanged", () => {
-    // A digest of every plain sentence of the fixture and the three worlds, taken before years
-    // became parts of their own.
+    // A digest of every plain sentence of the fixture and the three worlds. Only a change that is
+    // meant to reword them updates it.
     const { world, byType, lonePeace } = fixture(worlds[0]!);
     const hash = createHash("sha256");
     for (const e of [...Object.values(byType), lonePeace]) {
@@ -1447,7 +1447,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "7295843e5f4de7859968a19b5baf696c91755cf00569033849e07ee7d6ff23b5",
+      "943f373c37e33afbeaf83d528ad786e21f69de1cc1781cdbd79ea6b6cbeb9f47",
     );
   });
 

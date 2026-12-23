@@ -17,6 +17,9 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 - Pages lead with what is unusual. Each opens with one sentence on what its subject is in the year shown, then says up to three things that set it apart: a town that has belonged to ten realms, a ruler whose three children all came to rule, a faith that lost most of its land. Only what has happened by that year is told. A place where nothing unusual happened gets the one sentence.
 - A small "why?" after a fact opens the event that made it so: how the ruler came to the throne, how the province came to its realm, when the faith or the capital changed.
 - The page of the world lists the stories of its tour, and picking one takes up the tour there.
+- Each world tells its history in its own words. Every kind of event has two to seven wordings, and the seed decides which of them a world favours.
+- About two events in five say one thing more that the record knows by then: the third battle there in a century, a town since 265, the last province the loser had, only one realm that had learned the craft before.
+- `npm run sameness` measures how alike worlds are, in their sentences, tours, names and size, and fails when they get more alike than today.
 
 ### Fixed
 
@@ -25,6 +28,7 @@ Every world is different from 0.3 for the same seed (the generator version is 0.
 
 ### Changed
 
+- A sentence names at most three places. A war, a revolt or a famine that touches more says "Aro, Bel and 20 other provinces".
 - The tests are steadier and shorter. The unit suite has 764 tests instead of 1,026 and takes about 60 s instead of 83 s: worlds are generated once and shared, and a test that repeated another is gone. The slow suite generates each standard world once. In the browser tests, WebKit no longer compares tiles pixel by pixel (it checks that the map is drawn), a test that pressed a key while the map was still moving waits for it, and the label placement budget is looser on CI.
 
 ## [0.3.1] - 2026-12-22

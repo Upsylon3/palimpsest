@@ -21,6 +21,7 @@
     "e2e": "playwright test -c packages/explorer/playwright.config.ts",
     "gen": "tsx tools/src/generate.ts",
     "baseline": "tsx tools/src/baseline.ts",
+    "sameness": "tsx tools/src/sameness.ts",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check"
   },

@@ -4,7 +4,7 @@ import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
-import { LAW_WORDS, Linker, group, parts, counted, roughly } from "./parts";
+import { LAW_WORDS, Linker, group, parts, counted, inWords, roughly } from "./parts";
 import type { Piece } from "./parts";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
@@ -330,13 +330,14 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " were also found in ",
     w.link("realm", c.realm, "the realm"),
   ],
-  "claim-on-kin": (w, c) => [
-    w.link("realm", c.realm, "the rival"),
-    ` held ${counted(Math.round(c.value), "province", "provinces")} of the `,
-    w.link("people", c.people, "people"),
-    ", among them ",
-    w.link("province", c.province, "one"),
-  ],
+  "claim-on-kin": (w, c) => {
+    const n = Math.round(c.value);
+    const realm = w.link("realm", c.realm, "the rival");
+    const province = w.link("province", c.province, "a province");
+    const people = w.link("people", c.people, "people");
+    if (n === 1) return [realm, " held ", province, ", home of the ", people];
+    return [realm, ` held ${inWords(n)} provinces of the `, people, ", among them ", province];
+  },
   "border-dispute": (w, c) => [
     w.link("province", c.province, "the border lands"),
     ` shared ${Math.round(c.value)} km of border with `,

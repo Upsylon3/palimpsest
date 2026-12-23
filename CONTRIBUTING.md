@@ -46,6 +46,8 @@ Distance km, area km², elevation m (sea level 0), temperature in degrees Celsiu
 
 Pushing a `v*` tag runs `.github/workflows/release.yml` in three jobs: `build` validates the tag and checks the build, `deploy` publishes it to GitHub Pages, and only then `release` creates the GitHub Release from the matching `CHANGELOG.md` section. A rejected deploy therefore never leaves a public release behind. Each job holds only the token permissions it needs.
 
+Before the tag, run `npm run sameness -- --size standard` (about five minutes). It compares 100 standard worlds and fails when they have become more alike than `tools/data/sameness-limits.json` allows. Then widen the wordings it lists; never raise a limit to get past it.
+
 One-time repository setup, done by the owner before the first tag:
 
 - Settings > Pages: set the source to "GitHub Actions".

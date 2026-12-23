@@ -55,3 +55,14 @@ Each rule has a `title` and a `tell`, written with the `Teller`, which names eve
 3. Read what it says about a few worlds with `--stories`, and on the page of its subject.
 
 `test/stories/check.ts` holds every finding and every sentence of 32 worlds, in a story and on a page, to the record: subjects that exist, events in order and about them, names that have a part in the story, and no slip in the text.
+
+## The sameness check
+
+`npm run sameness` measures how alike worlds are and fails when that is past a limit in `tools/data/sameness-limits.json`. It compares:
+
+- the sentences: a sentence's shape is what is left once every name, year and number is a mark ("@, home to the @ in @, became a town."). The first measure is the share of their sentences that two worlds put in the same shapes, the second how much of a world its ten commonest shapes make up;
+- the tours: the share of them that one rule leads, and how many rules two tours have in common;
+- the settlement names two worlds share;
+- how far worlds spread in realms, peoples, wars, faiths and the size of the largest city.
+
+A test holds 24 tiny worlds to the limits on every pull request; 100 standard ones are checked before a release ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)). `--tighten` brings the limits to 0.1 from what was measured, which leaves room for chance, and only ever makes them stricter. The tool lists the commonest shapes: they are the wordings to widen when worlds have become too alike.
