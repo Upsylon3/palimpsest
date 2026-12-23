@@ -110,7 +110,10 @@ export function applyEffects(state: YearState, effects: readonly Effect[]): void
         // The people it cost: `interpolate` draws them.
         break;
       case "siege":
-        // How it went, for its sentence and its settlement's plan. It changes nothing by itself.
+      case "quarter":
+      case "market":
+      case "walls":
+        // For its sentence and its settlement's plan. It changes nothing by itself.
         break;
     }
   }

@@ -12,6 +12,10 @@ const seedLine = (page: Page) => page.getByText(/^Seed "/);
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const listed = (page: Page) =>
   page.getByRole("list", { name: "Your worlds" }).getByRole("listitem");
+/** The version of the generator, as the source has it: this file runs in Node, without the core. */
+const VERSION = /"(.+)"/.exec(
+  readFileSync(new URL("../../core/src/version.ts", import.meta.url), "utf8"),
+)![1]!;
 const FEN = fileURLToPath(
   new URL("../../core/test/fixtures/worlds/format-1.palimpsest", import.meta.url),
 );
@@ -127,7 +131,9 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await generateTiny(page, "second");
   await button(page, "New world").click();
   await expect(listed(page)).toHaveCount(2);
-  await expect(listed(page).first()).toContainText('seed "second" · tiny · 400 years · v0.4.2');
+  await expect(listed(page).first()).toContainText(
+    `seed "second" · tiny · 400 years · v${VERSION}`,
+  );
 
   // A name saves the world, and stays with it.
   const first = listed(page).last();

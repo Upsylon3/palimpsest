@@ -103,6 +103,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   fire: true,
   flood: true,
   earthquake: true,
+  "quarter-founded": true,
+  "market-granted": true,
+  "walls-raised": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -921,6 +924,25 @@ function fixture(base: World): {
     realms: [0],
     causes: [cond("restless-ground", { province: p1 })],
     effects: [loss(0, 0.5)],
+  });
+
+  add(434, "quarter-founded", {
+    ...town,
+    settlements: [0, 1],
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [{ kind: "quarter", settlement: 0, quarter: "newcomers", of: 1 }],
+  });
+  add(435, "market-granted", {
+    ...town,
+    realms: [1],
+    subjects: [{ kind: "character", id: 1 }],
+    causes: [cond("growth", { province: p1 })],
+    effects: [{ kind: "market", settlement: 0 }],
+  });
+  add(436, "walls-raised", {
+    ...town,
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [{ kind: "walls", settlement: 0, wall: "stone", ring: 1, replaces: false }],
   });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the

@@ -882,18 +882,13 @@ test("a shared link reopens a ruler's page and a landmark's page", async ({ page
   }
 });
 
-test("the keyboard picks a landmark: the reticle names it and Enter opens its page", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  // This world has a hillfort away from every settlement, so no settlement wins the reticle.
-  await generateTiny(page, "e2e-history");
+/** Brings a landmark under the reticle, zoomed in until its row names it; "" when none comes there. */
+async function reachLandmark(page: Page): Promise<string> {
   const landmarkRow = details(page).locator("div", {
     has: page.locator("dt", { hasText: /^Landmark$/ }),
   });
   const box = (await map(page).boundingBox())!;
-  let name = "";
-  for (let i = 0; i < 12 && name === ""; i++) {
+  for (let i = 0; i < 12; i++) {
     if (!(await openHit(page, "landmark", i))) break;
     const ref = (await opened(page))!;
     // The page pans the map to the landmark, and closing it brings it to the middle, where it
@@ -909,7 +904,22 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
       await nextFrames(page);
     }
     if ((await landmarkRow.count()) === 0) continue;
-    name = (await landmarkRow.locator("dd").innerText()).replace(/ \((ruined|damaged)\)$/, "");
+    return (await landmarkRow.locator("dd").innerText()).replace(/ \((ruined|damaged)\)$/, "");
+  }
+  return "";
+}
+
+test("the keyboard picks a landmark: the reticle names it and Enter opens its page", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // It takes a landmark away from every settlement, such as a hillfort, or a settlement wins the
+  // reticle. Not every tiny world has one, so a few are looked through.
+  let name = "";
+  for (const seed of ["e2e-history", "e2e-fort", "e2e-castle", "e2e-bridge", "e2e-tower"]) {
+    await generateTiny(page, seed);
+    name = await reachLandmark(page);
+    if (name !== "") break;
   }
   expect(name, "a landmark the reticle names").not.toBe("");
   await page.keyboard.press("Enter");

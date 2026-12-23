@@ -13,12 +13,14 @@ import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
   SUCCESSION_LAWS,
+  WALL_KINDS,
   ageAt,
   aliveAt,
   warSides,
   type HistoryEvent,
   type Reign,
   type Snapshot,
+  type WallKind,
 } from "./types";
 import { WAR_RULES } from "./war";
 
@@ -98,8 +100,9 @@ const OVERFED_FACTOR = 1.05;
  *   ruined, or whose years or final state disagree with its events.
  * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
  * - `place-event`: a siege or a sack that is not by one side of its war against the other, holding
- *   the place; or damage to a settlement not standing, to none or more than all of its houses, or
- *   that left more people than there were.
+ *   the place; damage to none or more than all of a settlement's houses, or that left more people
+ *   than there were; walls weaker than the last, or not of the same ring or the next; a market in
+ *   a province that has one; or any of these, or a quarter, in a settlement not standing.
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -675,6 +678,7 @@ function replay(world: World, add: Add): void {
     }
   };
 
+  const built: Built = { walls: new Map(), market: new Map() };
   let next = 0;
   // Year 0 is already in the first snapshot: its events are checked against it, not re-applied.
   while (next < events.length && events[next]!.year <= snapshots[0]!.year) note(events[next++]!);
@@ -682,7 +686,7 @@ function replay(world: World, add: Add): void {
     const snap = snapshots[k]!;
     while (next < events.length && events[next]!.year <= snap.year) {
       const e = events[next++]!;
-      checkPlaces(world, e, state, add);
+      checkPlaces(world, e, state, built, add);
       applyEffects(state, e.effects);
       note(e);
     }
@@ -721,8 +725,20 @@ function replay(world: World, add: Add): void {
   }
 }
 
+/** What settlements have so far, as `checkPlaces` reads the log: their walls, and per province its market. */
+interface Built {
+  walls: Map<number, { wall: WallKind; ring: number }>;
+  market: Map<number, number>;
+}
+
 /** Checks what an event did to single settlements, `state` being the world just before it. */
-function checkPlaces(world: World, e: HistoryEvent, state: YearState, add: Add): void {
+function checkPlaces(
+  world: World,
+  e: HistoryEvent,
+  state: YearState,
+  built: Built,
+  add: Add,
+): void {
   const bad = (why: string): void => add("place-event", `${e.type} event ${e.id} ${why}`);
   if (e.type === "siege" || e.type === "settlement-sacked") {
     const w = world.society.history.wars[e.wars[0] ?? -1];
@@ -734,12 +750,37 @@ function checkPlaces(world: World, e: HistoryEvent, state: YearState, add: Add):
     if (state.provinceOwner[e.province] !== holder)
       bad(`names realm ${holder} as the holder of province ${e.province}`);
   }
+  const alive = state.settlementAlive;
   for (const f of e.effects) {
-    if (f.kind !== "damage") continue;
-    if (state.settlementAlive[f.settlement] !== 1)
-      bad(`struck settlement ${f.settlement}, which did not stand`);
-    if (!(f.share > 0 && f.share <= 1 && f.after >= 0 && f.after <= f.before))
-      bad(`destroyed ${f.share} of settlement ${f.settlement}: ${f.before} to ${f.after} people`);
+    if (
+      f.kind !== "damage" &&
+      f.kind !== "siege" &&
+      f.kind !== "quarter" &&
+      f.kind !== "market" &&
+      f.kind !== "walls"
+    )
+      continue;
+    const s = f.settlement;
+    if (alive[s] !== 1) bad(`is about settlement ${s}, which did not stand`);
+    if (f.kind === "damage") {
+      if (!(f.share > 0 && f.share <= 1 && f.after >= 0 && f.after <= f.before))
+        bad(`destroyed ${f.share} of settlement ${s}: ${f.before} to ${f.after} people`);
+    } else if (f.kind === "market") {
+      const holder = built.market.get(e.province);
+      if (holder !== undefined && alive[holder] === 1)
+        bad(`grants province ${e.province} a second market, beside that of settlement ${holder}`);
+      built.market.set(e.province, s);
+    } else if (f.kind === "walls") {
+      const was = built.walls.get(s);
+      const rank = WALL_KINDS.indexOf(f.wall);
+      const worse = was !== undefined && rank < WALL_KINDS.indexOf(was.wall);
+      const ring = was?.ring ?? 0;
+      if (worse || f.ring < Math.max(1, ring) || f.replaces !== (f.ring === ring))
+        bad(
+          `gives settlement ${s} ring ${f.ring} of ${f.wall}, after ring ${ring} of ${was?.wall}`,
+        );
+      built.walls.set(s, { wall: f.wall, ring: f.ring });
+    }
   }
 }
 

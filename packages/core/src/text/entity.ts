@@ -115,6 +115,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   fire: "great fire",
   flood: "flood",
   earthquake: "earthquake",
+  "quarter-founded": "new quarter",
+  "market-granted": "market granted",
+  "walls-raised": "walls raised",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

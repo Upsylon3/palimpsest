@@ -21,6 +21,7 @@ import { createCultureSystem } from "../history/culture";
 import { createInnovationSystem } from "../history/innovations";
 import { createLandmarkSystem } from "../history/landmarks";
 import { createPlacesSystem } from "../history/places";
+import { createTownsSystem } from "../history/towns";
 import { createSplitsSystem } from "../history/splits";
 import {
   createSimContext,
@@ -72,6 +73,7 @@ export function createHistorySystems(): HistorySystem[] {
     createInnovationSystem(),
     places,
     createLandmarkSystem(),
+    createTownsSystem(index),
   ];
 }
 

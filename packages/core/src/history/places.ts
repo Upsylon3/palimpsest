@@ -13,8 +13,8 @@ import type { ConditionCode, Effect, EventType, HistoryEvent } from "./types";
 export const PLACE_RULES = {
   /** The chance that an army that won a battle in enemy land besieges the largest place there, by its role. */
   siege: [0, 0.45, 0.6],
-  /** The chance that a besieged place holds out. */
-  holds: 0.4,
+  /** The chance that a besieged place holds out: open, behind a palisade, a stone wall, bastions. */
+  holds: { open: 0.25, palisade: 0.35, stone: 0.5, bastion: 0.65 },
   /** The longest siege, months. */
   siegeMonths: 14,
   /** No army besieges a place again within this many years. */
@@ -60,7 +60,7 @@ export const PLACE_EVENTS: ReadonlySet<EventType> = new Set([
   "earthquake",
 ]);
 
-/** Every place an event of `PLACE_EVENTS` struck: `settlements` names the worst three only. */
+/** Every place an event of `PLACE_EVENTS` struck: its `settlements` name the worst three only. */
 export const placesStruck = (e: HistoryEvent): number[] =>
   e.effects.flatMap((f) => (f.kind === "damage" || f.kind === "siege" ? [f.settlement] : []));
 
@@ -103,7 +103,7 @@ function restlessCells(ctx: SimContext): Uint8Array {
 }
 
 /** The sea beside `cell`, -1 for none. */
-function seaBeside(ctx: SimContext, cell: number): number {
+export function seaBeside(ctx: SimContext, cell: number): number {
   const { mesh, waterBodyOf, waterBodies } = ctx.world.geography;
   for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
     const body = waterBodyOf[mesh.neighborList[i]!]!;
@@ -220,7 +220,7 @@ export function createPlacesSystem(
     if (town < 0 || year - (besieged[town] ?? -R.siegeRest) < R.siegeRest) return;
     let cause = battle;
     if (rng.chance(R.siege[state.settlementRole[town]!]!)) {
-      const held = rng.chance(R.holds);
+      const held = rng.chance(R.holds[index.walls[town]!.kind ?? "open"]);
       const months = rng.int(1, R.siegeMonths);
       besieged[town] = year;
       const effects: Effect[] = [{ kind: "siege", settlement: town, held, months }];

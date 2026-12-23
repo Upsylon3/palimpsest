@@ -7,7 +7,7 @@ import { isForest } from "../land/land";
 import type { Prng } from "../rng/prng";
 import type { WorldSize } from "../world/settings";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
-import type { Cause, SettlementRole } from "./types";
+import type { Cause, SettlementRole, WallKind } from "./types";
 
 /** People a province needs per settlement it can hold: `wanted = 1 + floor(P / this)`. */
 export const PEOPLE_PER_SETTLEMENT: Record<WorldSize, number> = {
@@ -39,14 +39,29 @@ export const FERTILE_NAME = 0.6;
 const HILL_RISE = 50;
 /** A river cell falling this far (m) to the cell it drains into has falls (about the steepest tenth). */
 const FALLS_DROP = 300;
-/** How a settlement's people follow its luck, as a factor of what its site gives it. */
-export const VIGOUR = {
-  /** A new settlement: the first farms. */
-  founded: 0.3,
-  /** What a realm's seat comes to; any other settlement comes to 1. */
-  seat: 1.2,
-  /** The share of the way back it goes at each step of the system: half in some 40 years. */
-  lean: 0.08,
+/**
+ * How a settlement's people follow its luck, as a factor of what its site gives it: a new one has
+ * its first farms only, one that was struck has lost as much, and each step of the system it goes
+ * `lean` of the way back to 1, so half of it in some 40 years.
+ */
+export const VIGOUR = { founded: 0.3, lean: 0.08 };
+
+/**
+ * What draws people to a settlement from the rest of its province, as factors of its share: being
+ * a realm's seat, the market of its province, and each of its quarters (`towns.ts`). The oldest
+ * place has at least twice the share of the next, so a younger one passes it only with the market,
+ * and then about one time in three.
+ */
+export const DRAW = {
+  seat: 1.4,
+  /** The market, for the oldest place of its province and for a younger one. */
+  market: 1.3,
+  charter: 2.6,
+  court: 1.1,
+  harbour: 1.3,
+  crossing: 1.1,
+  craft: 1.1,
+  newcomers: 1.05,
 };
 /** Chance of "new" as the modifier when every head the site allows is already used by the people. */
 export const NEW_CHANCE = 0.1;
@@ -81,6 +96,11 @@ export interface SettlementIndex {
   vigour: number[];
   /** Per settlement, the last event that destroyed part of it, -1 for none. */
   struck: number[];
+  /** Per settlement, what draws people to it (`DRAW`): all its factors, and how far it has come. */
+  due: number[];
+  draw: number[];
+  /** Per settlement, its walls: what they are, how many rings, its people at the last one. */
+  walls: { kind: WallKind | null; ring: number; people: number }[];
 }
 
 /** An empty index for one run. */
@@ -94,7 +114,19 @@ export function createSettlementIndex(): SettlementIndex {
     cities: new Set(),
     vigour: [],
     struck: [],
+    due: [],
+    draw: [],
+    walls: [],
   };
+}
+
+/** Adds the entries of a new settlement of this `vigour`, which nothing has befallen yet. */
+function enter(index: SettlementIndex, vigour: number): void {
+  index.vigour.push(vigour);
+  index.struck.push(-1);
+  index.due.push(1);
+  index.draw.push(1);
+  index.walls.push({ kind: null, ring: 0, people: 0 });
 }
 
 /** Fills `index` from the run's state on first use. */
@@ -105,8 +137,7 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
   index.ruined = new Int32Array(cells).fill(-1);
   index.living = ctx.world.provinces.provinces.map(() => []);
   for (const s of ctx.society.history.settlements) {
-    index.vigour.push(1);
-    index.struck.push(-1);
+    enter(index, 1);
     if (ctx.state.settlementAlive[s.id] === 1) {
       index.occupant[s.cell] = s.id;
       index.living[s.province]!.push(s.id);
@@ -346,8 +377,7 @@ export function foundSettlement(
   state.settlementRole.push(0);
   index.occupant[cell] = id;
   index.living[province]!.push(id);
-  index.vigour.push(VIGOUR.founded);
-  index.struck.push(-1);
+  enter(index, VIGOUR.founded);
   noteHead(index, people, name.concepts[name.concepts.length - 1]);
 
   ctx.log.add({
@@ -473,7 +503,8 @@ function roleFor(current: number, population: number): SettlementRole {
  * Sets the population of every living settlement of `province`: the province's people times its
  * urban share (0.12, +0.08 when a realm capital stands in it, +0.04 when it is coastal and its
  * people are at least 0.6 mercantile) split by `siteQuality^2 / rank`, rank 1 being the oldest,
- * times the settlement's own vigour (`VIGOUR`): who is missing in one lives in the country around.
+ * times what draws people to each (`DRAW`), times the settlement's own vigour (`VIGOUR`): who is
+ * missing in one lives in the country around it.
  * A settlement that crosses a role threshold gets a `settlement-grew` or `settlement-declined`
  * event (effect `settlement-role`), caused by what struck it when that made it decline.
  */
@@ -507,7 +538,7 @@ export function refreshPopulations(
 
   const weights = living.map((id, i) => {
     const q = quality[settlements[id]!.cell]!;
-    return (q * q) / (i + 1);
+    return ((q * q) / (i + 1)) * index.draw[id]!;
   });
   const total = weights.reduce((a, b) => a + b, 0);
   const urban = state.provincePopulation[province]! * share;
@@ -554,7 +585,7 @@ export function refreshPopulations(
   });
 }
 
-/** Every living settlement of `province` goes a step of the way back to what it usually is. */
+/** Every living settlement of `province` recovers a little, and comes nearer to what it draws. */
 function recover(
   ctx: SimContext,
   index: SettlementIndex,
@@ -562,8 +593,9 @@ function recover(
   seats: ReadonlySet<number>,
 ): void {
   for (const id of ensureIndex(ctx, index).living[province]!) {
-    const usual = seats.has(id) ? VIGOUR.seat : 1;
-    index.vigour[id] = index.vigour[id]! + (usual - index.vigour[id]!) * VIGOUR.lean;
+    const due = index.due[id]! * (seats.has(id) ? DRAW.seat : 1);
+    index.vigour[id] = index.vigour[id]! + (1 - index.vigour[id]!) * VIGOUR.lean;
+    index.draw[id] = index.draw[id]! + (due - index.draw[id]!) * VIGOUR.lean;
   }
 }
 
