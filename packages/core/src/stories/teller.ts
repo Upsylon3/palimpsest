@@ -11,6 +11,7 @@ import {
 } from "../text/entity";
 import { group, joinList, parts, roughly, type Piece } from "../text/parts";
 import { endOf, type Chronicle } from "./chronicle";
+import type { Finding } from "./types";
 
 const WORDS =
   "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
@@ -75,6 +76,8 @@ export interface Told {
   of(what: string): Piece;
   /** For the same subject later in the finding. */
   again: Pronouns;
+  /** What the story told right before this. */
+  last: Finding | undefined;
 }
 
 /** Names the entities of a story, each as it was called in the year the sentence speaks of. */
@@ -148,14 +151,14 @@ export class Teller {
   }
 
   /** What to call `subject`: by its name in `year`, or by a word once the story has `named` it. */
-  told(subject: EntityRef, year: number, named: boolean): Told {
+  told(subject: EntityRef, year: number, named: boolean, last?: Finding): Told {
     const { kind, id } = subject;
     const again = this.pronouns(subject);
     if (!named) {
       const at = (y: number): Piece =>
         kind === "realm" ? this.realm(id, y) : this.name(kind, id, y);
       const it = at(year);
-      return { it, them: it, at, of: (what) => [`the ${what} of `, it], again };
+      return { it, them: it, at, of: (what) => [`the ${what} of `, it], again, last };
     }
     const noun =
       kind === "settlement"
@@ -169,7 +172,7 @@ export class Teller {
               : undefined;
     const of = (what: string): Piece => `${again.its} ${what}`;
     const it = noun ?? again.it;
-    return { it, them: noun ?? again.them, at: () => it, of, again };
+    return { it, them: noun ?? again.them, at: () => it, of, again, last };
   }
 }
 

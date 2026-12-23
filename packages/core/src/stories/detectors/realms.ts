@@ -4,7 +4,6 @@ import type { Piece } from "../../text/parts";
 import {
   countAt,
   endOf,
-  idAt,
   peakOf,
   provincesWith,
   widest,
@@ -15,6 +14,9 @@ import {
 } from "../chronicle";
 import { counted, inWords, provinces, shareOf, times, years, type Teller } from "../teller";
 import { define, refs, type Detector } from "./define";
+
+/** The rules that say how large a realm was in their last year. */
+const TELLS_SIZE = ["realm.rebel", "realm.rise"];
 
 /** A rise or a fall is what happens to a realm within this many years. */
 const SPAN = 40;
@@ -178,15 +180,19 @@ export const REALMS: readonly Detector[] = [
         ];
       }),
     title: (t, f) => [t.realm(f.subject.id, f.to), " at its height"],
-    tell: (t, f, s) => [
-      "in ",
-      t.year(f.to),
-      under(t, f.others[0]?.id),
-      ", ",
-      s.it,
-      ` ruled ${shareOf(f.facts.share)} the settled world: ${provinces(f.facts.count)}`,
-      f.most ? ". No other realm has ever ruled so much of it" : "",
-    ],
+    tell: (t, f, s) => {
+      const share = `${shareOf(f.facts.share)} the settled world`;
+      const known = s.last?.to === f.to && TELLS_SIZE.includes(s.last.detector);
+      return [
+        known
+          ? `that was ${share}`
+          : [
+              ...["in ", t.year(f.to), under(t, f.others[0]?.id), ", ", s.it],
+              ` ruled ${share}: ${provinces(f.facts.count)}`,
+            ],
+        f.most ? ". No other realm has ever ruled so much of it" : "",
+      ];
+    },
   }),
   define({
     id: "realm.vassals",
@@ -227,12 +233,7 @@ export const REALMS: readonly Detector[] = [
           to: best.year,
           events,
           others: refs("realm", best.vassals.keys()),
-          facts: {
-            today:
-              c.history.realms[id]!.ended < 0
-                ? c.overlords.filter((held) => idAt(held, c.years) === id).length
-                : -1,
-          },
+          facts: {},
         };
       });
     },
@@ -249,11 +250,6 @@ export const REALMS: readonly Detector[] = [
         "realms",
         4,
       ),
-      f.facts.today < 0 || f.to === t.c.years
-        ? ""
-        : f.facts.today === 0
-          ? ". Today it has no vassal left"
-          : `. Today it has ${inWords(f.facts.today)}`,
     ],
   }),
   define({

@@ -232,6 +232,7 @@ const textOf = (parts: readonly SentencePart[]): string =>
 /** Prints the stories of a world as the guided opening tells them, and the rarest of the rest. */
 function printStories(world: World): void {
   const { tour, findings } = findStories(world);
+  if (tour.length === 0) console.log("Nothing in this history is rare enough to tell.");
   tour.forEach((story, i) => {
     console.log(`${i + 1}. ${storyTitle(world, story)}`);
     console.log(`   ${tellStory(world, story).map(textOf).join(" ")}`);

@@ -17,19 +17,28 @@ export function storyTitle(world: World, story: Story): string {
   return capitalise(text.join(""));
 }
 
-/** A finding in one to three sentences. With `named`, its subject is "the town": it is known. */
-export function tellFinding(world: World, finding: Finding, named = false): SentencePart[] {
+/**
+ * A finding in one to three sentences. With `named`, its subject is "the town": it is known.
+ * `last` is what the story told right before, which it need not repeat.
+ */
+export function tellFinding(
+  world: World,
+  finding: Finding,
+  named = false,
+  last?: Finding,
+): SentencePart[] {
   const t = new Teller(chronicleOf(world));
-  const told = t.told(finding.subject, finding.to, named);
+  const told = t.told(finding.subject, finding.to, named, last);
   return sentence(detectorOf(finding).tell(t, finding, told));
 }
 
 /**
- * Whether `f` comes before the `lead` of its story: it was over by then, or began earlier and is
- * about the same others, like the revolt that began a rivalry.
+ * Whether `f` comes before the `lead` of its story: it was over by then, or began with it and was
+ * over sooner, or began earlier and is about the same others, like the revolt that began a rivalry.
  */
 function leadsUp(f: Finding, lead: Finding): boolean {
-  if (f.from >= lead.from) return false;
+  if (f.from === lead.from) return f.to < lead.to;
+  if (f.from > lead.from) return false;
   const shared = f.others.some((o) => lead.others.some((x) => x.kind === o.kind && x.id === o.id));
   return f.to <= lead.from || shared;
 }
@@ -43,17 +52,18 @@ export function tellStory(world: World, story: Story): SentencePart[][] {
   const inOrder = [...others].sort((a, b) => a.from - b.from);
   const before = inOrder.filter((f) => leadsUp(f, lead));
   const after = inOrder.filter((f) => !before.includes(f));
-  const told: SentencePart[][] = [];
-  /** Whether "the realm" could be another realm that the story has named by now. */
-  const unclear = (): boolean =>
-    told.flat().some((p) => {
-      if (typeof p === "string" || isYearPart(p)) return false;
-      return p.ref.kind === story.subject.kind && p.ref.id !== story.subject.id;
-    });
-  for (const f of [...before, lead, ...after]) {
-    told.push(tellFinding(world, f, told.length > 0 && !unclear()));
-  }
-  const end = closing(chronicleOf(world), story, !unclear());
+  const { kind, id } = story.subject;
+  /** Whether "the realm" can only be the subject: it was named last, and no other after it. */
+  let clear = false;
+  const told = [...before, lead, ...after].map((f, i, all) => {
+    const text = tellFinding(world, f, clear, all[i - 1]);
+    const named = text.flatMap((p) =>
+      typeof p !== "string" && !isYearPart(p) && p.ref.kind === kind ? [p.ref.id] : [],
+    );
+    clear = named.every((x) => x === id) && (clear || named.length > 0);
+    return text;
+  });
+  const end = closing(chronicleOf(world), story, clear);
   return end === null ? told : [...told, end];
 }
 

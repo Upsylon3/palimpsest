@@ -44,15 +44,10 @@ export const BASELINE: Baseline = BASELINE_DATA;
 export const scaled = (d: Detector, value: number, years: number): number =>
   d.perHistory === true && years > YEARS ? (value * YEARS) / years : value;
 
-/** The rarest share of `shares` whose value in `row` is not above `value`; 0 when even it is. */
+/** The largest of `shares` whose value in `row` reaches `value`: 0 when none does, 1 when all do. */
 function shareOf(row: readonly number[], shares: readonly number[], value: number): number {
-  let share = 0;
-  for (let i = 0; i < row.length; i++) {
-    if (row[i]! <= 0) return share === 0 ? 0 : share;
-    if (row[i]! < value) return share;
-    share = shares[i]!;
-  }
-  return 1;
+  const next = row.findIndex((reached) => reached < value);
+  return next < 0 ? 1 : (shares[next - 1] ?? 0);
 }
 
 /**

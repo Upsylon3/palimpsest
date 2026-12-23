@@ -25,6 +25,7 @@ The file belongs to one version of the generator, and a test fails when it does 
 A finding must pass one bar to be told, and two to lead a story: at most 35 % of worlds have its like, and it goes at least a quarter past the best of a typical world. All numbers are in `TOUR`.
 
 - The rarity of a story is counted in bits, so that 1 world in 50 beats 1 in 25 by as much as 1 in 4 beats 1 in 2. The second finding counts half, the third a quarter.
+- What more than five subjects of a world share is a trait of that world, and no story tells it: when the plague came back four times to forty towns, no single town is told for it.
 - The stops are picked one after the other, the best first. A tour never tells two stories of one family, nor two of the same subject. A story close to a chosen one in place and time loses 40 % of its score, and one about the same kind of subject 15 %.
 - A world with fewer than four stories past both bars may tell some that pass only the first. No bar is dropped further than that: a short or small world has a short tour.
 
@@ -34,7 +35,7 @@ A rule can have a `role` other than leading: `"support"` may only join a story t
 
 Each rule has a `title` and a `tell`, written with the `Teller`, which names every entity as it was called in the year the sentence speaks of and links it. The tone is that of §5.8 of the main design: what the record holds, and nothing more.
 
-- `tellStory` tells the findings that were over before the lead first, then the lead, then the rest. After the first, the subject is "the town" or "the realm", unless the story has named another one of its kind.
+- `tellStory` tells what led up to the lead first, then the lead, then the rest. Each finding knows what was told right before it, so that it does not say the same again. After the first, the subject is "the town" or "the realm", unless the story has named another one of its kind.
 - `closing.ts` adds what became of the subject: what it is today, or how it ended. A rule that says so itself is marked `ends`.
 - `rarityLine` is the last, quiet line: "About 1 world in 30 has a place like it."
 

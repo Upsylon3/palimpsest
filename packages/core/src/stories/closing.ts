@@ -2,7 +2,7 @@ import { displayName, type SentencePart } from "../text/entity";
 import { roughly, type Piece } from "../text/parts";
 import { countAt, idAt, type Chronicle } from "./chronicle";
 import { detectorOf } from "./find";
-import { Teller, provinces, sentence } from "./teller";
+import { Teller, counted, provinces, sentence } from "./teller";
 import type { Story, StoryFamily } from "./types";
 
 /** Stories about who sat on a throne end with who sits there today, not with the realm's size. */
@@ -31,6 +31,8 @@ export function closing(
       const { abandoned } = h.settlements[id]!;
       if (abandoned >= 0)
         return sentence(clear ? "it" : t.place(id), " was abandoned in ", t.year(abandoned));
+      if (findings.some((f) => f.to > now - LATELY && detectorOf(f).topic === "town-size"))
+        return null;
       const name = displayName(c.world, subject, now);
       if (findings.every((f) => displayName(c.world, subject, f.to) === name))
         return sentence("today ", clear ? "it" : t.place(id), " is ", townToday(t, id));
@@ -39,7 +41,8 @@ export function closing(
     }
     case "realm": {
       const throne = THRONES.includes(findings[0]!.family);
-      return realmClosing(t, id, clear ? "it" : t.realm(id), throne, current);
+      const lord = findings.some((f) => f.detector === "realm.vassals");
+      return realmClosing(t, id, clear ? "it" : t.realm(id), { throne, current, lord });
     }
     case "dynasty": {
       const { extinct } = h.dynasties[id]!;
@@ -96,13 +99,15 @@ function townToday(t: Teller, id: number): Piece {
   return [`a ${word} of ${roughly(people)} people`, owner < 0 ? "" : [" in ", t.realm(owner)]];
 }
 
-/** How a realm ended, or what it is today: its size, or its ruler. */
+/**
+ * How a realm ended, or what it is today: its ruler for a story of a throne, otherwise its size,
+ * with its vassals for a story of a `lord`.
+ */
 function realmClosing(
   t: Teller,
   id: number,
   it: Piece,
-  throne: boolean,
-  current: boolean,
+  { throne, current, lord }: Record<"throne" | "current" | "lord", boolean>,
 ): SentencePart[] | null {
   const { c } = t;
   const h = c.history;
@@ -113,7 +118,10 @@ function realmClosing(
       return sentence("today ", ruler, it === "it" ? " reigns there" : [" reigns over ", it]);
     }
     if (current) return null;
-    return sentence("today ", it, ` has ${provinces(countAt(c.sizes[id]!, c.years))}`);
+    const vassals = c.overlords.filter((held) => idAt(held, c.years) === id).length;
+    const sworn = counted(vassals, "vassal", "vassals");
+    const size = provinces(countAt(c.sizes[id]!, c.years));
+    return sentence("today ", it, ` has ${size}`, lord ? ` and ${sworn}` : "");
   }
   const fall = h.events.find((e) => e.type === "realm-fell" && e.realms[0] === id);
   const cause = fall?.causes.find((x) => x.kind === "event");

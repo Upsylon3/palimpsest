@@ -100,6 +100,8 @@ About 40 measures and 15 to 20 patterns, in some 24 families:
 | Works        | times rebuilt, years to build, works in one city                |                                                                                |
 | Knowledge    | years an innovation took to spread, innovations of one people   |                                                                                |
 
+As built there are 79 rules. Some of the ideas above fell away because no history holds them: the plague kills no rulers, no famine ends in a new realm, and no work stands unfinished for long. The full list is in `packages/core/src/stories/detectors/`.
+
 A story is plain data: its subject, one to three findings from different families, the others to light up, its years and its events. It holds no text.
 
 ### 5.2 How surprising it is
@@ -107,7 +109,9 @@ A story is plain data: its subject, one to three findings from different familie
 - A tool generates 500 standard worlds and writes a small file, stamped with the generator version. For each detector it keeps the best value of each world (to choose the tour) and the values of all subjects (to choose what a page says first). A test fails when the file is older than the generator.
 - A finding's surprise is how few of those worlds hold something at least as extreme. A story adds its second finding at half weight and its third at a quarter.
 - To lead a story, a finding must clear two bars: at most one world in three has its like, and it goes at least a quarter past the best of a typical world.
-- Counts and durations are compared as if every history were 1,500 years long. Without that, a 3,000-year world is all records. World size hardly matters.
+- A second or third finding must clear the first bar as well.
+- Counts and durations of a longer history are compared as if it were 1,500 years long. Without that, a 3,000-year world is all records. A shorter history gets no bonus for what it lacks.
+- A share of the settled world is taken of 100 provinces at least, so that a tiny world holds no easy records. Otherwise world size hardly matters.
 
 ### 5.3 The tour
 
