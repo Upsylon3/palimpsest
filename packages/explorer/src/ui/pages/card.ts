@@ -7,7 +7,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import type { WorldIndex } from "../../worker/index-build.js";
-import { keyFacts, lifeOf, reignTitle, STATUS_LABEL, titleOf, type Fact } from "./facts.js";
+import { keyFacts, lifeOf, reignTitle, STATUS_LABEL, titleOf, type Fact } from "./facts/index.js";
 import { plural } from "../text.js";
 
 const plain = (parts: readonly SentencePart[]): string =>

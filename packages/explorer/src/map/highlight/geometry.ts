@@ -1,5 +1,6 @@
 import { displayName, type EntityRef, type World, type YearState } from "@palimpsest/core";
-import { lifeOf, placeOf } from "../../ui/pages/facts.js";
+import { lifeOf } from "../../ui/pages/facts/index.js";
+import { placeOf } from "../../ui/pages/place-of.js";
 import { rangeAxes } from "../labels/candidates.js";
 import { realmSitesOf } from "../labels/sites.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";

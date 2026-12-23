@@ -4,15 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { useReader } from "../reader.js";
 import { linkHandlers, Sentence, YearLink } from "../Sentence.js";
-import {
-  STATUS_LABEL,
-  keyFacts,
-  nameLine,
-  splitEvents,
-  subjectEvents,
-  titleOf,
-  type Fact,
-} from "./facts.js";
+import { STATUS_LABEL, keyFacts, nameLine, titleOf, type Fact } from "./facts/index.js";
+import { splitEvents, subjectEvents } from "./subject-events.js";
 import { Charts } from "../charts/Charts.js";
 import { RadioRow } from "../RadioRow.js";
 import { EVENT_FILTER_OF, EVENT_FILTERS, keeps, type EventFilter } from "./event-filters.js";

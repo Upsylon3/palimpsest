@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { CARD_DELAY_MS, CardReader } from "../../src/ui/HoverCard.js";
 import { cardText } from "../../src/ui/pages/card.js";
-import { titleOf } from "../../src/ui/pages/facts.js";
+import { titleOf } from "../../src/ui/pages/facts/index.js";
 import type { Reader } from "../../src/ui/reader.js";
 import { Sentence } from "../../src/ui/Sentence.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";

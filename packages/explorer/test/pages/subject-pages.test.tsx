@@ -9,13 +9,8 @@ import {
 } from "@palimpsest/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
-import {
-  keyFacts,
-  relationWord,
-  relationsOf,
-  subjectEvents,
-  type Fact,
-} from "../../src/ui/pages/facts.js";
+import { keyFacts, relationWord, relationsOf, type Fact } from "../../src/ui/pages/facts/index.js";
+import { subjectEvents } from "../../src/ui/pages/subject-events.js";
 import { RoutePage } from "../../src/ui/pages/RoutePage.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
 

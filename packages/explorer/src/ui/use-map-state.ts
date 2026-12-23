@@ -4,7 +4,7 @@ import type { Bounds } from "../map/camera.js";
 import type { Flight } from "../map/MapView.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
-import { placeOf } from "./pages/facts.js";
+import { placeOf } from "./pages/place-of.js";
 import {
   NO_PAGES,
   back,

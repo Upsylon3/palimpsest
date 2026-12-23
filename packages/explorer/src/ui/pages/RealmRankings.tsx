@@ -1,7 +1,7 @@
 import type { World } from "@palimpsest/core";
 import { useMemo, useState } from "react";
 import { Sentence } from "../Sentence.js";
-import { link } from "./facts.js";
+import { link } from "./facts/index.js";
 import { sortRows, type RankColumn, type RankRow } from "./summary.js";
 import { grouped } from "../text.js";
 
