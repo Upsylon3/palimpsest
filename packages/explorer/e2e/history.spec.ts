@@ -9,6 +9,7 @@ import {
   labelInk,
   map,
   nextFrames,
+  openSettings,
   placeAtRest,
   placeOnScreen,
   type Ref,
@@ -783,7 +784,7 @@ test("a shared link opens the same world, year and page", async ({ page, context
 
   // New world forgets the link.
   await other.getByRole("button", { name: "New world" }).click();
-  await expect(other.getByLabel("Seed")).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Palimpsest" })).toBeVisible();
   expect(new URL(other.url()).hash).toBe("");
 });
 
@@ -938,6 +939,7 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
 test("a 3,000-year tiny world opens and its timeline reaches the end", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("?size=tiny&tour=off");
+  await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-long");
   const length = page.getByRole("slider", { name: "History length in years" });
   await length.focus();

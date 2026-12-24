@@ -72,6 +72,9 @@ export const labelInk = (page: Page): Promise<number> =>
     return ink;
   });
 
+/** Opens the drawer with the settings of the next world, on the start screen. */
+export const openSettings = (page: Page): Promise<void> => page.getByText("Settings").click();
+
 /**
  * Makes the world of `seed` from the start screen, opened with `query`, and waits for its map and
  * for the test hook. Without a query the world is a standard one. Its tour would move the map
@@ -81,6 +84,7 @@ export async function generate(page: Page, seed: string, query = ""): Promise<vo
   const params = new URLSearchParams(query);
   if (!params.has("tour")) params.set("tour", "off");
   await page.goto(`?${params}`);
+  await openSettings(page);
   await page.getByLabel("Seed").fill(seed);
   await page.getByRole("button", { name: "New world" }).click();
   // A standard world takes a few seconds, and many more on a loaded machine.

@@ -68,7 +68,7 @@ The two pillars, which every decision below serves:
 
 ### 5.1 Start
 
-A start screen with one prominent **New world** button. A settings drawer (secondary, optional) offers: world size (standard / deep), a seed field, and a handful of sliders with good defaults (land vs. sea, climate, length of history, number of founding peoples, how turbulent history is). It also lists worlds generated earlier on this device, so they can be reopened.
+A start screen with one prominent **New world** button. A settings drawer (secondary, optional) offers: world size (standard / deep), a seed field, and a handful of sliders with good defaults (land vs. sea, climate, length of history, number of founding peoples, how turbulent history is). It offers histories from 300 years: a shorter one leaves a world all but empty. It also lists worlds generated earlier on this device, so they can be reopened.
 
 ### 5.2 Generation as a show
 

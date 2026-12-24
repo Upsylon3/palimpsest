@@ -1,4 +1,11 @@
-import { worldName, type World, type WorldSize } from "@palimpsest/core";
+import {
+  chosenSettings,
+  worldName,
+  type ChosenSettings,
+  type World,
+  type WorldSize,
+} from "@palimpsest/core";
+import { writeChosen } from "./chosen-settings.js";
 
 /** What the app knows of a world kept in this browser without opening it. */
 export interface KeptWorld {
@@ -8,6 +15,8 @@ export interface KeptWorld {
   seed: string;
   size: WorldSize;
   years: number;
+  /** The settings it does not have from its seed; left out when there are none. */
+  chosen?: ChosenSettings;
   /** The generator that made it. */
   version: string;
   /** Kept until the reader deletes it, rather than only among the last few opened. */
@@ -21,9 +30,20 @@ export interface KeptWorld {
 /** How many worlds are kept that the reader did not save. */
 export const KEPT_UNSAVED = 5;
 
-/** What tells one world from another: all a link says of the world it was copied from. */
-export function worldId(w: Pick<KeptWorld, "version" | "size" | "years" | "seed">): string {
-  return `${w.version}/${w.size}/${w.years}/${w.seed}`;
+/** What it takes to make a world again: all a link says of the world it was copied from. */
+export type Recipe = Pick<KeptWorld, "seed" | "size" | "years" | "chosen" | "version">;
+
+export function recipeOf(world: World): Recipe {
+  const { seed, size, historyYears: years } = world.settings;
+  const chosen = chosenSettings(world.settings);
+  const { generatorVersion: version } = world;
+  return { seed, size, years, ...(Object.keys(chosen).length === 0 ? {} : { chosen }), version };
+}
+
+/** What tells one world from another. The seed comes last, since it can hold anything. */
+export function worldId({ version, size, years, chosen, seed }: Recipe): string {
+  const asked = writeChosen(chosen).map(([name, value]) => `${name}=${value}`);
+  return `${version}/${size}/${years}${asked.length === 0 ? "" : `?${asked.join("&")}`}/${seed}`;
 }
 
 /** Whether a version is still in the making (0.5.0-dev): what it makes of a seed changes daily. */
@@ -38,12 +58,10 @@ export const cleanName = (name: string): string =>
 
 /** The entry of a world opened just now, not saved and without a picture. */
 export function keptWorldOf(world: World, called = ""): KeptWorld {
-  const { seed, size, historyYears: years } = world.settings;
-  const version = world.generatorVersion;
-  const id = worldId({ version, size, years, seed });
+  const recipe = recipeOf(world);
   const name = cleanName(called) || worldName(world);
   const opened = Date.now();
-  return { id, name, seed, size, years, version, saved: false, opened, picture: null };
+  return { ...recipe, id: worldId(recipe), name, saved: false, opened, picture: null };
 }
 
 /** The ids of the worlds to let go of: those not saved, beyond the ones opened last. */

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { downloadWorld } from "../saves/files.js";
 import { NAME_LIMIT, cleanName, type KeptWorld } from "../saves/kept-world.js";
 import { changeWorld, deleteWorld, listWorlds, onWorldsChange } from "../saves/store.js";
+import { chosenText } from "./settings-text.js";
 import { askToPersist } from "./use-save.js";
 
 interface Props {
@@ -131,7 +132,7 @@ interface EntryProps {
 
 function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
   const buttons = useRef<HTMLDivElement>(null);
-  const { id, name, seed, size, years, version, saved, picture } = world;
+  const { id, name, seed, size, years, chosen, version, saved, picture } = world;
 
   const focus = (button: "open" | "name" | "delete"): void =>
     buttons.current?.querySelector<HTMLElement>(`.world-${button}`)?.focus();
@@ -175,7 +176,8 @@ function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
       <div>
         <h3>{name}</h3>
         <p className="world-facts">
-          seed "{seed}" · {size} · {years.toLocaleString("en-US")} years · v{version}
+          seed "{seed}" · {size} · {years.toLocaleString("en-US")} years
+          {chosenText(chosen).map((said) => ` · ${said}`)} · v{version}
           {saved && " · saved"}
         </p>
       </div>

@@ -1,7 +1,7 @@
 import type { Details, World } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
-import { worldId, type KeptWorld } from "../saves/kept-world.js";
+import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
 import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
 import { drawPicture, type FromPlanWorker, type ToPlanWorker } from "./plan-worker.js";
@@ -53,12 +53,7 @@ export function startPlanWorker(world: World, kept: Promise<KeptWorld | null>): 
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   };
-  const { seed, size, historyYears: years } = world.settings;
-  send({
-    type: "world",
-    world,
-    id: worldId({ version: world.generatorVersion, size, years, seed }),
-  });
+  send({ type: "world", world, id: worldId(recipeOf(world)) });
   void kept.then((entry) => {
     if (entry !== null) send({ type: "kept" });
   });

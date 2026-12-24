@@ -8,6 +8,7 @@ import {
   labelInk,
   map,
   nextFrames,
+  openSettings,
 } from "./helpers.js";
 
 const LAND = [239, 228, 198];
@@ -66,8 +67,9 @@ const within = (colour: number[], target: number[]): boolean =>
 
 test("history length defaults to 1,500 years and can be set up to 3,000", async ({ page }) => {
   await page.goto("");
+  await openSettings(page);
   const history = page.getByRole("slider", { name: "History length in years" });
-  await expect(history).toHaveAttribute("min", "100");
+  await expect(history).toHaveAttribute("min", "300");
   await expect(history).toHaveAttribute("max", "3000");
   await expect(history).toHaveAttribute("step", "100");
   await expect(history).toHaveValue("1500");
@@ -77,8 +79,40 @@ test("history length defaults to 1,500 years and can be set up to 3,000", async 
   await expect(page.getByText("History length: 3,000 years")).toBeVisible();
 });
 
+test("a world made with other settings comes back from its link", async ({ page, browser }) => {
+  await page.goto("?size=tiny&tour=off");
+  await expect(page.getByLabel("Seed")).toBeHidden();
+  await openSettings(page);
+  await page.getByLabel("Seed").fill("e2e-chosen");
+  // Each setting is the seed's until it is moved, and again once it is undone.
+  const land = page.getByRole("slider", { name: "Land" });
+  await expect(land).toHaveAttribute("aria-valuetext", "up to the seed");
+  await land.press("End");
+  const climate = page.getByRole("slider", { name: "Climate", exact: true });
+  await climate.press("Home");
+  await expect(page.getByText("Climate: cold, 60° south")).toBeVisible();
+  await page.getByRole("button", { name: "Climate: leave it to the seed" }).click();
+  await expect(climate).toHaveAttribute("aria-valuetext", "up to the seed");
+  await page.getByRole("button", { name: "New world" }).click();
+  const seedLine = (p: Page) =>
+    p.getByText(/^Seed "e2e-chosen" · tiny · land on 42% of the map · v/);
+  await expect(seedLine(page)).toBeVisible();
+
+  // Someone else's browser, which has only the link.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(page.url());
+  await expect(seedLine(other)).toBeVisible();
+  expect(await hook(other, "drawnSettlements")).toEqual(await hook(page, "drawnSettlements"));
+
+  // The settings are still there for the next world, the seed is not.
+  await page.getByRole("button", { name: "New world" }).click();
+  await expect(page.getByText("Land: 42% of the map")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Seed" })).toHaveValue("");
+});
+
 test("generates a world and shows the atlas", async ({ page }) => {
   await page.goto("?size=tiny&tour=off");
+  await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-atlas");
   await page.getByRole("button", { name: "New world" }).click();
 
@@ -286,6 +320,7 @@ test("cancel returns to the start screen and a second run then completes", async
 
   // The second run is a tiny one (the address changes without a reload).
   await page.evaluate(() => history.replaceState(null, "", "?size=tiny&tour=off"));
+  await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-second");
   await page.getByRole("button", { name: "New world" }).click();
   await expect(map(page)).toBeVisible();

@@ -22,7 +22,7 @@ import { highlightOf } from "../map/highlight/geometry.js";
 import { MapView } from "../map/MapView.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
-import type { KeptWorld } from "../saves/kept-world.js";
+import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
 import { canvasInView } from "./canvas-in-view.js";
 import { Compass } from "./Compass.js";
@@ -50,6 +50,7 @@ import {
   scaleBar,
   settlementNear,
 } from "./map-info.js";
+import { chosenText } from "./settings-text.js";
 import { encodeView, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 import { refKey } from "./refs.js";
@@ -121,12 +122,8 @@ function viewOf(
   view: MapViewKind,
   plan: number | undefined,
 ): SharedView {
-  const s = world.settings;
   return {
-    seed: s.seed,
-    size: s.size,
-    years: s.historyYears,
-    version: world.generatorVersion,
+    ...recipeOf(world),
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
     ...(view === "political" ? {} : { view }),
@@ -642,7 +639,9 @@ export function MapScreen({
           />
           <div className="seed-row">
             <p className="seed-chip">
-              Seed "{world.settings.seed}" · {world.settings.size} · v{world.generatorVersion}
+              Seed "{world.settings.seed}" · {world.settings.size}
+              {chosenText(recipeOf(world).chosen).map((said) => ` · ${said}`)} · v
+              {world.generatorVersion}
             </p>
             <button ref={copyButton} type="button" className="quiet copy" onClick={copyLink}>
               {copied === "yes" ? "Copied" : "Copy link"}
