@@ -320,3 +320,29 @@ In the browser (Chromium, a production build, seed `palimpsest`, 1 500 years; th
 | deep     | 14.4 s    | 15.4 s            | 1.9 s                | 5.6 s  |
 
 Most of a reload is what a new world also needs once its history is done: the scenes the map draws, the index and the stories.
+
+## Settlements up close (0.5.0)
+
+`createDetails` (the plan, the families and the legends of a settlement) in Node, seed `palimpsest`, 1 500 years: 20 settlements of each kind, the better of two runs of each, and what the details weigh with gzip.
+
+| Settlement                       | Median | Slowest | With gzip, median | Houses in all its years, median |
+| -------------------------------- | ------ | ------- | ----------------- | ------------------------------- |
+| village                          | 30 ms  | 67 ms   | 59 KB             | 255                             |
+| town                             | 58 ms  | 219 ms  | 99 KB             | 1 354                           |
+| city                             | 226 ms | 539 ms  | 186 KB            | 6 459                           |
+| the largest city, 124 000 people | 2.3 s  | 2.3 s   | 790 KB            | 70 616                          |
+
+Two to four times as long before the release: a town that is laid out anew, for a quarter or a wall, gives up plots, and these stayed in the lookup for ever.
+
+In the browser (Chromium, a production build, 1280 x 720, a page of its own for each, so that the plan worker starts and copies the world as well). The way from the click to the whole plan is a flight of about 2 s, during which the plan is drawn.
+
+| Settlement       | People  | Plan on its page | Slowest frame then | From the click to the whole plan | 95 % of the frames | Slowest frame |
+| ---------------- | ------- | ---------------- | ------------------ | -------------------------------- | ------------------ | ------------- |
+| a village        | 940     | 0.3 s            | 50 ms              | 2.3 s                            | 23 ms              | 44 ms         |
+| a town           | 4 300   | 0.7 s            | 94 ms              | 2.3 s                            | 51 ms              | 70 ms         |
+| a city           | 15 700  | 1.3 s            | 60 ms              | 2.4 s                            | 54 ms              | 65 ms         |
+| the largest city | 124 000 | 4.4 s            | 49 ms              | 2.5 s                            | 45 ms              | 61 ms         |
+
+On an open plan no frame of a drag took more than 23 ms, nor of a run through 1 400 years in 100 steps more than 24 ms, whatever the settlement: the worker draws, and the page moves the last picture meanwhile.
+
+A new standard world takes 4.4 s in Node (seed `perf-1`), of which the history is 3.3 s.
