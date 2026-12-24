@@ -536,7 +536,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "turns the signpost on the {neighbour} road the wrong way for a night",
     ),
     l(
-      "What {foe} marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
+      "What the army marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
       "pasture",
       "raises a flag in a cow pasture",
     ),
