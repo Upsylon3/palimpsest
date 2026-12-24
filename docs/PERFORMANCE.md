@@ -183,6 +183,23 @@ The lines of the atlas (0.45 s for a standard world, 1.9 s for a deep one) and t
 
 The page draws a frame in 2 ms while the land rises and in about 20 ms while realms grow, in a browser that paints without a GPU, so it runs at 60 and at 30 to 60 frames a second there. The ground is 54 tiles at 1280×820, 3 ms each, drawn while the land still rises. The longest frame, 0.13 s, is the arrival of the finished world, as before.
 
+## Deep worlds (0.8.1)
+
+The most memory that the page's process takes (page and workers together, sampled every 60 ms), and the seconds until the finished map; production builds in headless Chromium at 1280×820 on Windows:
+
+| World                                  | Memory, 0.8.0 | Memory, 0.8.1 | Made, 0.8.0 | Made, 0.8.1 |
+| -------------------------------------- | ------------- | ------------- | ----------- | ----------- |
+| Standard, seed `palimpsest`            | 660 MB        | 490 MB        | 3.1 s       | 3.2 s       |
+| Deep, seed `b`                         | 1310 MB       | 1190 MB       | 11.7 s      | 11.5 s      |
+| Deep, seed `b`, 3 000 years (the most) | 2190 MB       | 1460 MB       | 22.7 s      | 23.7 s      |
+
+- **Paths.** The show made its washes as `Path2D` objects. The browser's collector does not see how big those are and let them pile up: 0.4 GB in 1 500 years of a deep world, 1 GB in 3 000. Traced onto the canvas itself they leave nothing behind.
+- **The finished world is handed over,** no longer copied. The worker makes the record and the picture before that, which is why the map comes 0.2 to 1 s later than it could.
+- **What is really needed** is far less: after a full collection the largest world, its scenes and its index hold 340 MB: 190 MB of objects, mostly its history (113 000 events), and 150 MB of arrays. The rest of the peak is garbage of the last seconds, so a device with little memory gets by with less.
+- **Opening a kept world** takes 3.2 s for a deep one (3.9 s before) and 0.7 s for a standard one. The search for the shore nearest to each symbol of the map compares squares, instead of calling `Math.hypot`, and skips the parts of its grid that are farther than what it has found (scene of a deep world: 1.9 to 1.25 s); the search for the ways of ships does the first of the two as well (1.2 to 1.1 s). The maps are the same to the last bit.
+- **The arrival** of a deep world stops the page once, for 0.22 s: it unpacks the events and the names, which cannot be transferred. The picture stands still at that moment anyway.
+- **Sharpness.** The deepest tiles have 48 px per km, as many as the closest zoom needs on a screen with 4 device px per CSS px, so no tile is ever scaled up.
+
 ## Map views and charts (0.3.1)
 
 Seed `palimpsest`, standard, the present, on the machine above.

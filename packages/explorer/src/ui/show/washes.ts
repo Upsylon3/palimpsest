@@ -128,18 +128,18 @@ export class Washes {
     unevenPigment(ctx, 0, 0, Math.max(width, height));
 
     // The realms' borders, dotted along each chain, so the dots stay where they are.
-    const borders = new Path2D();
+    ctx.beginPath();
     this.chains.forEach(({ a, b, points }) => {
       if (b < 0 || owner[a] === owner[b]) return;
-      borders.moveTo(points[0]!, points[1]!);
-      for (let k = 2; k < points.length; k += 2) borders.lineTo(points[k]!, points[k + 1]!);
+      ctx.moveTo(points[0]!, points[1]!);
+      for (let k = 2; k < points.length; k += 2) ctx.lineTo(points[k]!, points[k + 1]!);
     });
     ctx.strokeStyle = INK;
     ctx.globalAlpha = REALM_BORDER_ALPHA;
     ctx.lineWidth = REALM_BORDER_WIDTH * this.px;
     ctx.lineCap = "round";
     ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * this.px));
-    ctx.stroke(borders);
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
@@ -154,7 +154,9 @@ export class Washes {
     for (const [id, loops] of groupLoops(this.chains, (p) => holders[p]!)) {
       ctx.fillStyle = colourOf(id);
       ctx.globalAlpha = WASH_ALPHA * strengthOf(id);
-      ctx.fill(pathOf(loops));
+      ctx.beginPath();
+      trace(ctx, loops);
+      ctx.fill();
     }
     // The rims, one path for all that look the same.
     const edges = new Map<string, { id: number; list: [strip: Strip, side: number][] }>();
@@ -176,36 +178,38 @@ export class Washes {
     for (const { id, list } of edges.values()) {
       ctx.fillStyle = colourOf(id);
       for (const [width, alpha] of WASH_RIMS) {
-        const path = new Path2D();
-        for (const [strip, side] of list) addStrip(path, strip, side * width * this.px);
+        ctx.beginPath();
+        for (const [strip, side] of list) addStrip(ctx, strip, side * width * this.px);
         ctx.globalAlpha = alpha * strengthOf(id);
-        ctx.fill(path);
+        ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
   }
 }
 
-function pathOf(loops: readonly WashLoop[]): Path2D {
-  const path = new Path2D();
+/**
+ * Adds the loops to the canvas's own path. Not to a `Path2D`: there would be hundreds of them for
+ * every ten years, and the browser's collector, which does not see how big they are, lets them pile
+ * up to a gigabyte.
+ */
+function trace(ctx: CanvasPath, loops: readonly WashLoop[]): void {
   for (const { points } of loops) {
-    path.moveTo(points[0]!, points[1]!);
-    for (let k = 2; k < points.length; k += 2) path.lineTo(points[k]!, points[k + 1]!);
-    path.closePath();
+    ctx.moveTo(points[0]!, points[1]!);
+    for (let k = 2; k < points.length; k += 2) ctx.lineTo(points[k]!, points[k + 1]!);
+    ctx.closePath();
   }
-  return path;
 }
 
 /** The strip from a chain to the chain moved `d` px to its left, always wound the same way. */
-function addStrip(path: Path2D, { pts, off }: Strip, d: number): void {
+function addStrip(ctx: CanvasPath, { pts, off }: Strip, d: number): void {
   const last = pts.length - 2;
-  const near = (k: number): void => path.lineTo(pts[k]!, pts[k + 1]!);
-  const far = (k: number): void =>
-    path.lineTo(pts[k]! + d * off[k]!, pts[k + 1]! + d * off[k + 1]!);
+  const near = (k: number): void => ctx.lineTo(pts[k]!, pts[k + 1]!);
+  const far = (k: number): void => ctx.lineTo(pts[k]! + d * off[k]!, pts[k + 1]! + d * off[k + 1]!);
   const [there, back] = d > 0 ? [near, far] : [far, near];
   const from = d > 0 ? 0 : d;
-  path.moveTo(pts[0]! + from * off[0]!, pts[1]! + from * off[1]!);
+  ctx.moveTo(pts[0]! + from * off[0]!, pts[1]! + from * off[1]!);
   for (let k = 2; k <= last; k += 2) there(k);
   for (let k = last; k >= 0; k -= 2) back(k);
-  path.closePath();
+  ctx.closePath();
 }

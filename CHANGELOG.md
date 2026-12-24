@@ -7,6 +7,19 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+The same worlds in less memory.
+
+### Fixed
+
+- While a long history was shown in the making, the page could pile up a gigabyte of memory that it no longer needed.
+
+### Changed
+
+- The largest world with the longest history now takes 1.5 GB at the most, not 2.2, and a standard one 0.5 GB instead of 0.7.
+- A deep world that you kept opens in about 3 seconds instead of 4.
+
 ## [0.8.0] - 2026-12-24
 
 Watch your world come to be. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and those you keep open as they were.
