@@ -1,4 +1,4 @@
-import type { World } from "@palimpsest/core";
+import type { EntityRef, World } from "@palimpsest/core";
 import { memo, useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { WorldIndex } from "../worker/index-build.js";
 import { lifeOf } from "./pages/facts/index.js";
@@ -18,6 +18,8 @@ interface Props {
   /** The year the map shows: names, kinds and what exists are those of that year. */
   year: number;
   /** Opens the page of a hit (and pans the map to a place), as following a link does. */
+  /** Told what a hit opened, after the reader. */
+  onOpen?: (ref: EntityRef) => void;
 }
 
 /**
@@ -28,7 +30,7 @@ interface Props {
  * here and the next search starts where the last one did.
  */
 /** Memoised: a hover elsewhere re-renders the map screen, not the search. */
-export const Search = memo(function Search({ world, index, year }: Props) {
+export const Search = memo(function Search({ world, index, year, onOpen }: Props) {
   const reader = useReader();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -61,6 +63,7 @@ export const Search = memo(function Search({ world, index, year }: Props) {
     setActive(0);
     setListed(false);
     reader.open(hit.ref);
+    onOpen?.(hit.ref);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     switch (e.key) {

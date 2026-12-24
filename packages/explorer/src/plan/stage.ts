@@ -17,11 +17,13 @@ import type { Picture } from "./draw/sheet.js";
 import type { Drawn } from "./plan-client.js";
 
 /** How long it takes to fly from the map to a plan or back, ms. */
-const FLY_MS = 1100;
+const FLY_MS = 1000;
 /** How far a picture reaches beyond the view, CSS px, so that a drag does not uncover its edge. */
 const MARGIN = 80;
 /** The factor of one press of a zoom button or of the + and - keys. */
 const ZOOM_STEP = 1.5;
+/** The neat line round the sheet. */
+const LINE = "#6b5a44";
 
 /** What the stage tells the page. */
 export interface StageEvents {
@@ -49,6 +51,11 @@ export interface MapMoved {
 interface Shot {
   drawn: Drawn;
   picture: Picture;
+}
+
+/** Frees the memory of a picture that is not shown any more. */
+function forget(shot: Shot | null): void {
+  if (shot !== null && "close" in shot.drawn) shot.drawn.close();
 }
 
 /**
@@ -123,15 +130,17 @@ export class PlanStage {
   }
 
   /** What is in view, for a test to read. */
-  view(): { camera: Camera; isOpen: boolean; isSharp: boolean } {
+  view(): { camera: Camera; year: number; isOpen: boolean; isSharp: boolean } {
+    const { camera, year } = this;
     const isOpen = this.isAt === "open";
-    return { camera: this.camera, isOpen, isSharp: isOpen && !this.isDrawing && this.isSharp() };
+    return { camera, year, isOpen, isSharp: isOpen && !this.isDrawing && this.isSharp() };
   }
 
   end(): void {
     this.hasEnded = true;
     cancelAnimationFrame(this.frame);
     for (const stop of this.stops) stop();
+    for (const shot of [this.whole, this.near]) forget(shot);
     this.on.moveMap(null);
   }
 
@@ -154,7 +163,7 @@ export class PlanStage {
 
   // Pictures
 
-  /** The whole plan as large as it is at the least zoom, coarse on a fine screen. */
+  /** The whole plan, as large as the view and coarse on a fine screen. */
   private wholePicture(): Picture {
     const side = Math.max(this.vp.widthCss, this.vp.heightCss);
     const scale = side / (2 * this.plan.half);
@@ -192,12 +201,11 @@ export class PlanStage {
     this.isDrawing = true;
     this.shoot(isNear ? this.nearPicture() : this.wholePicture()).then(
       (shot) => {
-        const old = isNear ? this.near : this.whole;
-        if (old !== null && "close" in old.drawn) old.drawn.close();
+        forget(isNear ? this.near : this.whole);
         if (isNear) this.near = shot;
         else this.whole = shot;
         this.isDrawing = false;
-        if (this.hasEnded) return;
+        if (this.hasEnded) return forget(shot);
         if (this.isAt === "open") this.paint();
         this.pump();
       },
@@ -210,12 +218,18 @@ export class PlanStage {
 
   /** The pictures there are, where the camera has them now. */
   private paint(): void {
-    const { c, canvas, camera, vp } = this;
+    const { c, canvas, camera, plan, vp } = this;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.isAt === "open") {
-      c.fillStyle = paperOf(this.plan);
-      c.fillRect(0, 0, canvas.width, canvas.height);
-    } else c.clearRect(0, 0, canvas.width, canvas.height);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    const corner = worldToScreen(camera, vp, -plan.half, -plan.half);
+    const [left, top] = [corner.sx * vp.dpr, corner.sy * vp.dpr];
+    const side = 2 * plan.half * camera.scale * vp.dpr;
+    c.save();
+    c.beginPath();
+    c.rect(left, top, side, side);
+    c.clip();
+    c.fillStyle = paperOf(plan);
+    c.fill();
     for (const shot of [this.whole, this.near]) {
       if (shot === null) continue;
       const { x, y, scale, width, height } = shot.picture;
@@ -228,6 +242,17 @@ export class PlanStage {
         width * by * vp.dpr,
         height * by * vp.dpr,
       );
+    }
+    c.restore();
+    // The neat line round the sheet, where its edges are in view.
+    c.strokeStyle = LINE;
+    for (const [off, line] of [
+      [3, 2],
+      [7, 0.75],
+    ] as const) {
+      c.lineWidth = line * vp.dpr;
+      const out = off * vp.dpr;
+      c.strokeRect(left - out, top - out, side + 2 * out, side + 2 * out);
     }
   }
 
@@ -262,26 +287,27 @@ export class PlanStage {
     });
   }
 
-  /** Leaves of the plan only a round patch about the place, wider and stronger as it comes near. */
+  /**
+   * Leaves of the plan only a round patch about the place. It stays inside the plan until that is
+   * as large as the view, or nearly in its place.
+   */
   private fade(t: number): void {
     const { c, camera, plan, vp } = this;
     const at = worldToScreen(camera, vp, plan.core[0], plan.core[1]);
-    const reach = plan.half * camera.scale * vp.dpr;
-    const inner = reach * (0.25 + 2.2 * t * t);
-    const round = c.createRadialGradient(
-      at.sx * vp.dpr,
-      at.sy * vp.dpr,
-      inner,
-      at.sx * vp.dpr,
-      at.sy * vp.dpr,
-      inner + reach * 0.6,
-    );
-    const strength = Math.min(1, t * 5);
-    round.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
-    round.addColorStop(1, "rgba(0, 0, 0, 0)");
+    const [x, y] = [at.sx * vp.dpr, at.sy * vp.dpr];
+    const [width, height] = [this.canvas.width, this.canvas.height];
+    const off = Math.max(Math.abs(plan.core[0]), Math.abs(plan.core[1]));
+    const toEdge = (plan.half - off) * camera.scale * vp.dpr;
+    const toCorner = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+    // It outgrows the plan once the edges are out of view, and in any case at the end.
+    const ends = Math.max(0, t - 0.75) * 4;
+    const opens = Math.max(1, (1.6 * toEdge) / toCorner) ** 3 + 12 * ends ** 3;
+    const patch = c.createRadialGradient(x, y, 0.45 * toEdge * opens, x, y, toEdge * opens);
+    patch.addColorStop(0, `rgba(0, 0, 0, ${Math.min(1, t * 5)})`);
+    patch.addColorStop(1, "rgba(0, 0, 0, 0)");
     c.globalCompositeOperation = "destination-in";
-    c.fillStyle = round;
-    c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    c.fillStyle = patch;
+    c.fillRect(0, 0, width, height);
     c.globalCompositeOperation = "source-over";
   }
 

@@ -5,3 +5,10 @@ export function canvasInView(): HTMLElement | null {
     document.querySelector<HTMLElement>(".map-canvas")
   );
 }
+
+/** Gives the focus back to what had it, or to what the reader looks at if that is gone. */
+export function giveFocusBack(to: HTMLElement | null): void {
+  // The map may be hidden under a plan that was opened since.
+  const isThere = to?.isConnected && !to.matches(".map-canvas, .plan-canvas");
+  (isThere ? to : canvasInView())?.focus();
+}

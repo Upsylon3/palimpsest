@@ -6,23 +6,25 @@ import { clamp, type Camera, type Inset, type Viewport } from "../map/camera.js"
 
 /** The largest zoom: a house is then some 40 px wide. */
 const CLOSEST = 5;
+/** The share of the view's shorter side that the whole sheet takes at the least zoom. */
+const SHEET = 0.86;
 /** The share of the uncovered part of the view that a place fills when it is opened. */
 const FILLS = 0.86;
 /** The least that is in view then, m, so that a hamlet does not look like a town. */
 const LEAST = 420;
 
-/** From the whole plan, which always fills the view, to its houses. */
+/** From the whole sheet to its houses. */
 export function planLimits(half: number, vp: Viewport): { min: number; max: number } {
-  const min = Math.max(vp.widthCss, vp.heightCss) / (2 * half);
+  const min = (SHEET * Math.min(vp.widthCss, vp.heightCss)) / (2 * half);
   return { min, max: Math.max(CLOSEST, min) };
 }
 
-/** The camera within its limits, with nothing in view that lies outside the plan. */
+/** The camera within its limits: the sheet fills the view, or lies inside it where it is smaller. */
 export function heldIn(c: Camera, half: number, vp: Viewport): Camera {
   const { min, max } = planLimits(half, vp);
   const scale = clamp(c.scale, min, max);
-  const x = Math.max(0, half - vp.widthCss / 2 / scale);
-  const y = Math.max(0, half - vp.heightCss / 2 / scale);
+  const x = Math.abs(half - vp.widthCss / 2 / scale);
+  const y = Math.abs(half - vp.heightCss / 2 / scale);
   return { centerX: clamp(c.centerX, -x, x), centerY: clamp(c.centerY, -y, y), scale };
 }
 

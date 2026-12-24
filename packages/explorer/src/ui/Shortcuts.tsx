@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { canvasInView } from "./canvas-in-view.js";
+import { giveFocusBack } from "./canvas-in-view.js";
 
 /** Every key binding, as the shortcut list shows it. */
 export const SHORTCUTS: readonly { keys: string; does: string }[] = [
@@ -59,7 +59,7 @@ export function Shortcuts() {
     else if (wasOpen.current) {
       const back = returnTo.current;
       returnTo.current = null;
-      (back?.isConnected ? back : canvasInView())?.focus();
+      giveFocusBack(back);
     }
     wasOpen.current = open;
   }, [open]);

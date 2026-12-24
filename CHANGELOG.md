@@ -9,6 +9,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Added
 
+- Settlements up close. Zoom in past the closest zoom of the map, or press **See it up close** on the page of a village, a town or a city, and you stand over its streets, its houses, its walls and its fields, each drawn from what happened there. The timeline builds them up and takes them away again, from the open land before the founding to the ruins. Zoom out past the whole plan, or press Escape, and you are back on the map where you were. A link to it opens it again, and a world that is kept keeps the plans you have opened as they were.
 - What befalls single places: sieges and sacks in the wars, great fires, floods and earthquakes, each with its cause. The great ones, those that struck a city or the seat of a realm hard, stand among the events of its realm; every one stands on the page of each place it struck.
 - What towns become: rulers grant them markets, wars make them build walls, and new quarters come of a court that moves in, of trade, and of people who lost their homes near by. The three commonest lives of a settlement covered about 85 % of a world's settlements; now they cover about 23 %.
 

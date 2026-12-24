@@ -75,6 +75,17 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      name: "plan-chromium",
+      testMatch: "plan.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "plan-webkit",
+      testMatch: "plan.spec.ts",
+      grep: /@engines/,
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
       name: "saves-chromium",
       testMatch: "saves.spec.ts",
       use: { ...devices["Desktop Chrome"] },

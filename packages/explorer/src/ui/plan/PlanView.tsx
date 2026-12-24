@@ -28,9 +28,6 @@ function lineOf(world: World, ref: EntityRef, state: YearState): string {
   return `${role} of ${grouped.format(state.settlementPopulation[ref.id]!)} people`;
 }
 
-/** The part of the page that has the focus and is about to be covered or taken away. */
-const LOSES_FOCUS = ".map-canvas, .map-zoom button, .plan-link";
-
 /**
  * A settlement up close, over the map: its houses, streets and fields in the year shown. The map
  * flies on into it and back out of it, and the timeline builds and burns it.
@@ -64,10 +61,11 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
       setPhase("flying");
       await stage.enter(spot, plan.inset());
       if (isGone) return;
+      // The keys go to the plan now, unless the reader is typing or at the timeline; whoever came
+      // by the zoom button may go on with it.
       const at = document.activeElement;
       if (at?.matches(".map-zoom button")) root.current?.querySelector("button")?.focus();
-      else if (at === null || at === document.body || at.matches(LOSES_FOCUS))
-        canvas.current?.focus({ preventScroll: true });
+      else if (!(at instanceof HTMLInputElement)) canvas.current?.focus({ preventScroll: true });
       setPhase("open");
       plan.covers(true);
     };
@@ -124,7 +122,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
         <p role="status">
           {phase === "opening" ? "Laying out its streets" : lineOf(world, ref, state)}
         </p>
-        <button type="button" className="quiet" onClick={plan.leave}>
+        <button type="button" className="quiet" onClick={() => plan.leave()}>
           Back to the map
         </button>
       </div>

@@ -1,4 +1,4 @@
-import type { World } from "@palimpsest/core";
+import type { EntityRef, World } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   clamp,
@@ -30,8 +30,8 @@ export interface OpenPlan {
 /** What opens and closes plans, and what a plan needs of the map. It stays the same object. */
 export interface PlanControls {
   open(settlement: number): void;
-  /** Goes back to the map. */
-  leave(): void;
+  /** Goes back to the map, unless what is looked for there (`to`) is the place itself. */
+  leave(to?: EntityRef): void;
   /** The map was asked to zoom in at a point (km) where it is at its closest. */
   zoomPast(x: number, y: number, by: "wheel" | "click" | "pinch"): void;
   /** The map has arrived somewhere, or the reader has stopped it. */
@@ -43,6 +43,7 @@ export interface PlanControls {
   stage: { current: PlanStage | null };
   /** Brings a settlement close on the map; null if the reader then went somewhere else. */
   approach(settlement: number): Promise<Spot | null>;
+  /** How much of the screen the panels and the timeline take from the plan. */
   inset(): Inset;
   /** Whether the plan covers the map, which draws nothing then. */
   covers(all: boolean): void;
@@ -134,7 +135,12 @@ export function usePlan(around: Around): {
     };
     return {
       open,
-      leave: () => setShown((was) => (was === null || was.leaves ? was : { ...was, leaves: true })),
+      leave: (to) =>
+        setShown((was) =>
+          was === null || (to?.kind === "settlement" && to.id === was.settlement)
+            ? was
+            : { ...was, leaves: true },
+        ),
       zoomPast: (x, y, by) => {
         const at = camera.current;
         if (at === null) return;
@@ -167,7 +173,13 @@ export function usePlan(around: Around): {
         home.current = camera.current;
         return spotOf(settlement, camera.current, everywhere);
       },
-      inset,
+      inset: () => {
+        const room = inset();
+        const box = screen.current;
+        const bar = box?.querySelector(".bottom-bar")?.getBoundingClientRect();
+        const under = bar === undefined ? 0 : box!.getBoundingClientRect().bottom - bar.top;
+        return { ...room, bottom: Math.max(room.bottom, under) };
+      },
       covers: setCovered,
       moveMap: (to) => {
         for (const canvas of screen.current?.querySelectorAll<HTMLElement>(

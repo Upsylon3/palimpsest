@@ -489,7 +489,7 @@ export function MapScreen({
   return (
     <CardReader base={reader} text={cardFor}>
       <main
-        className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}${planShown === null ? "" : " plan-shown"}${plans.isCovered ? " plan-covers" : ""}`}
+        className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}${plans.isCovered ? " plan-covers" : ""}`}
         ref={screen}
       >
         <MapView
@@ -542,7 +542,7 @@ export function MapScreen({
           <button type="button" className="quiet" onClick={onNewWorld}>
             New world
           </button>
-          <Search world={world} index={index} year={year} />
+          <Search world={world} index={index} year={year} onOpen={plan.leave} />
           <button
             type="button"
             className="quiet"
