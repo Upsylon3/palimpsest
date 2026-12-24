@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { GenerationCancelled, WorldError, startWorld, type WorldRun } from "../worker/client.js";
-import type { MadeWorld, PreviewRaster, StageProgress, WorldSource } from "../worker/protocol.js";
+import type { MadeWorld, StageProgress, WorldSource } from "../worker/protocol.js";
+import type { ShowPart } from "../worker/show-parts.js";
 
-/** What a screen does with the world once it is there; `kept` settles when it has been stored. */
-export type OnWorld = (made: MadeWorld, kept: WorldRun["kept"]) => void;
+/**
+ * What a screen does with the world once it is there. `kept` settles when it has been stored, and
+ * `picture` is the canvas that showed the world in the making, for the map to take its place.
+ */
+export type OnWorld = (
+  made: MadeWorld,
+  kept: WorldRun["kept"],
+  picture?: HTMLCanvasElement,
+) => void;
 
 /**
  * Makes or opens the world of `source` while the calling screen shows: leaving it stops the
@@ -12,15 +20,13 @@ export type OnWorld = (made: MadeWorld, kept: WorldRun["kept"]) => void;
 export function useWorldRun(
   source: WorldSource,
   onWorld: OnWorld,
-  onProgress?: (event: StageProgress, preview?: PreviewRaster) => void,
+  onProgress?: (event: StageProgress, show?: ShowPart[]) => void,
 ): WorldError | null {
   const [failure, setFailure] = useState<WorldError | null>(null);
   const callbacks = useRef({ onWorld, onProgress });
   callbacks.current = { onWorld, onProgress };
   useEffect(() => {
-    const run = startWorld(source, (event, preview) =>
-      callbacks.current.onProgress?.(event, preview),
-    );
+    const run = startWorld(source, (event, show) => callbacks.current.onProgress?.(event, show));
     run.done.then(
       (made) => callbacks.current.onWorld(made, run.kept),
       (error: unknown) => {

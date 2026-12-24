@@ -1,96 +1,146 @@
-import { STAGES } from "@palimpsest/core";
-import { useRef, useState } from "react";
-import type { WorldSource } from "../worker/protocol.js";
+import { SIZE_TABLE, type WorldSettingsInput } from "@palimpsest/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { lessMotion } from "../map/motion.js";
+import type { StageProgress, WorldSource } from "../worker/protocol.js";
+import { placeOf } from "./show/place.js";
+import { Show } from "./show/show.js";
+import { TimeLeft, timeLeft } from "./show/time-left.js";
 import { GENERATION_STEPS, addTicker, historyLine } from "./stages.js";
-import { paintPreview } from "./preview-paint.js";
 import { useWorldRun, type OnWorld } from "./use-world-run.js";
 
 interface Props {
-  source: WorldSource;
+  input: WorldSettingsInput;
   onCancel: () => void;
   onWorld: OnWorld;
 }
 
-export function GenerationScreen({ source, onCancel, onWorld }: Props) {
-  // Stages finished so far: the one at this index is running.
-  const [finished, setFinished] = useState(0);
-  // The year the history has reached and the latest lines of its ticker, with a number each so a
-  // line that repeats an earlier one still gets a key of its own.
-  const [year, setYear] = useState<{ year: number; years: number } | null>(null);
-  const [ticker, setTicker] = useState<{ id: number; text: string }[]>([]);
-  const lineId = useRef(0);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const failure = useWorldRun(source, onWorld, (event, preview) => {
-    // A year report from inside the history stage does not finish that stage.
-    setFinished(event.year === undefined ? event.stageIndex + 1 : event.stageIndex);
-    if (event.year !== undefined && event.years !== undefined) {
-      setYear({ year: event.year, years: event.years });
-      const added = event.ticker ?? [];
-      if (added.length > 0) {
-        const fresh = added.map((text) => ({ id: lineId.current++, text }));
-        setTicker((shown) => addTicker(shown, fresh));
-      }
-    }
-    if (preview && canvas.current) paintPreview(canvas.current, preview);
-  });
+/** What the panel tells under the picture. */
+interface Told {
+  /** Steps finished so far: the one at this index is running. */
+  finished: number;
+  /** The year the history has reached: "Year 812 of 1500". */
+  year: string;
+  left: string;
+  /** Whole percent done. */
+  percent: number;
+  /** The latest events, with a number each, so that a line that comes twice has a key of its own. */
+  lines: readonly { id: number; text: string }[];
+}
 
-  const current = GENERATION_STEPS[finished];
-  const historyStep = STAGES.indexOf("history");
+const NOTHING_YET: Told = { finished: 0, year: "", left: "", percent: 0, lines: [] };
+
+/** The panel once the show has reached what the worker told in `events`. */
+function after(was: Told, events: readonly StageProgress[], left: string, percent: number): Told {
+  let { finished, year, lines } = was;
+  for (const event of events) {
+    // A year report from inside the history stage does not finish that stage.
+    finished = event.year === undefined ? event.stageIndex + 1 : event.stageIndex;
+    if (event.year === undefined || event.years === undefined) continue;
+    year = historyLine(event.year, event.years);
+    const last = lines[lines.length - 1]?.id ?? 0;
+    lines = addTicker(
+      lines,
+      (event.ticker ?? []).map((text, i) => ({ id: last + 1 + i, text })),
+    );
+  }
+  const isSame = events.length === 0 && left === was.left && percent === was.percent;
+  return isSame ? was : { finished, year, left, percent, lines };
+}
+
+/** A world in the making: the show over the whole window, and a panel that tells how far it is. */
+export function GenerationScreen({ input, onCancel, onWorld }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const show = useRef<Show | null>(null);
+  const clock = useRef<TimeLeft | null>(null);
+  const [told, setTold] = useState(NOTHING_YET);
+  const size = SIZE_TABLE[input.size ?? "standard"];
+  const source = useMemo<WorldSource>(() => {
+    const { innerWidth, innerHeight, devicePixelRatio } = window;
+    const { level } = placeOf(size, innerWidth, innerHeight, devicePixelRatio);
+    return { from: "seed", input, level };
+  }, [input, size]);
+
+  useEffect(() => {
+    const picture = new Show(canvas.current!, size, lessMotion());
+    const time = new TimeLeft(input, performance.now());
+    show.current = picture;
+    clock.current = time;
+    let frame = requestAnimationFrame(function draw(now) {
+      const events = picture.frame(now);
+      const { share, seconds } = time.read(performance.now());
+      setTold((was) => after(was, events, timeLeft(seconds), Math.floor(100 * share)));
+      frame = requestAnimationFrame(draw);
+    });
+    const resized = new ResizeObserver(() => picture.fit());
+    resized.observe(canvas.current!);
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+    };
+  }, [input, size]);
+
+  const failure = useWorldRun(
+    source,
+    (made, kept) => onWorld(made, kept, canvas.current ?? undefined),
+    (event, parts) => {
+      clock.current?.hear(event, performance.now());
+      show.current?.hear(event, parts);
+    },
+  );
+
+  const current = GENERATION_STEPS[told.finished];
   return (
-    <main className="screen generating">
-      <h1>Palimpsest</h1>
-      {/* Only this line is live, so a screen reader hears the stage change, not the whole list. */}
+    <main className="generating">
+      <h1 className="visually-hidden">Palimpsest</h1>
+      <canvas
+        ref={canvas}
+        className="show"
+        role="img"
+        aria-label="The world taking shape: its land, its peoples and its realms"
+      />
+      {/* Only this line is live, so a screen reader hears each step, not every year. */}
       <p className="visually-hidden" role="status" aria-live="polite">
         {failure === null && current !== undefined
-          ? `Step ${finished + 1} of ${GENERATION_STEPS.length}: ${current}`
+          ? `Step ${told.finished + 1} of ${GENERATION_STEPS.length}: ${current}`
           : ""}
       </p>
-      <div className="generation">
-        <canvas
-          ref={canvas}
-          className="preview"
-          width={480}
-          height={300}
-          role="img"
-          aria-label="Elevation preview of the world taking shape"
-        />
-        <ol className="stages" aria-label="Stages">
-          {GENERATION_STEPS.map((label, i) => {
-            const state =
-              i < finished ? "done" : i === finished && !failure ? "current" : "waiting";
-            return (
-              <li
-                key={label}
-                className={i === historyStep ? `${state} history` : state}
-                aria-current={state === "current" ? "step" : undefined}
-              >
-                {label}
-                {i === historyStep && state === "current" && year !== null
-                  ? `: ${historyLine(year.year, year.years)}`
-                  : ""}
+      <div className="making">
+        {failure !== null ? (
+          <p className="error" role="alert">
+            The world could not be generated. {failure.message}
+          </p>
+        ) : (
+          <>
+            <div className="making-head">
+              <span className="making-step">{current}</span>
+              {/* Never empty, so that nothing below moves when the first words come. */}
+              <span className="making-left">
+                {[told.year, told.left].filter(Boolean).join(" \u00b7 ") || "\u00a0"}
+              </span>
+            </div>
+            <div
+              className="making-bar"
+              role="progressbar"
+              aria-label="Progress"
+              aria-valuenow={told.percent}
+            >
+              <span style={{ width: `${told.percent}%` }} />
+            </div>
+          </>
+        )}
+        <div className="making-foot">
+          <ul className="ticker" aria-label="Recent events" aria-hidden={!told.lines.length}>
+            {told.lines.map(({ id, text }) => (
+              <li key={id} title={text}>
+                {text}
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ul>
+          <button type="button" onClick={onCancel}>
+            {failure !== null ? "Back" : "Cancel"}
+          </button>
+        </div>
       </div>
-      {/* Not live: a screen reader hears the status line above, not a line every few years. The
-          list is there from the start, empty and hidden from screen readers, so the room it takes
-          is reserved and Cancel does not move down when the history begins. */}
-      <ul className="ticker" aria-label="Recent events" aria-hidden={year === null || undefined}>
-        {ticker.map((line) => (
-          <li key={line.id} title={line.text}>
-            {line.text}
-          </li>
-        ))}
-      </ul>
-      {failure !== null && (
-        <p className="error" role="alert">
-          The world could not be generated. {failure.message}
-        </p>
-      )}
-      <button type="button" onClick={onCancel}>
-        {failure !== null ? "Back" : "Cancel"}
-      </button>
     </main>
   );
 }

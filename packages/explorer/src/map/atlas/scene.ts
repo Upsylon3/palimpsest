@@ -86,7 +86,7 @@ function nearestOnLine(
  * shore, or on the river they join. Terrain glyphs are placed last, clear of the finished shores
  * and rivers.
  */
-export function buildAtlasScene(world: World): AtlasScene {
+export function buildAtlasScene(world: Pick<World, "geography" | "settings">): AtlasScene {
   const g = world.geography;
   const mesh = g.mesh;
   const hyd = g.hydrology;
@@ -194,6 +194,6 @@ export function buildAtlasScene(world: World): AtlasScene {
     shores: [...coastlines, ...lakeShores],
     rivers: rivers.map((r, i) => ({ points: r.points, level: riverLevels[i]! })),
   });
-  const heights = buildHeightGrid(world);
+  const heights = buildHeightGrid(g);
   return { coastlines, lakeShores, rivers, glyphs, levels, heights };
 }

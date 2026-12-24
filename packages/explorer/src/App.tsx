@@ -17,7 +17,7 @@ type Screen =
   | { name: "start" }
   /** A link is looked up among the kept worlds. */
   | { name: "finding"; shared: SharedView }
-  | { name: "generating"; source: WorldSource; shared?: SharedView }
+  | { name: "generating"; input: WorldSettingsInput; shared?: SharedView }
   | { name: "opening"; source: WorldSource; what: Opened; shared?: SharedView }
   | (MadeWorld & {
       name: "ready";
@@ -27,6 +27,8 @@ type Screen =
       shared?: SharedView;
       /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
       tiles: WorkerTiles | null;
+      /** The last picture of the world in the making: it fades once the map is drawn. */
+      cover: HTMLCanvasElement | null;
     });
 
 /** A shared link in the address skips the start screen: its world is opened or made at once. */
@@ -37,7 +39,7 @@ function screenOfAddress(): Screen {
 
 const generating = (input: WorldSettingsInput, shared?: SharedView): Screen => ({
   name: "generating",
-  source: { from: "seed", input },
+  input,
   ...(shared ? { shared } : {}),
 });
 
@@ -111,7 +113,7 @@ export function App() {
 
   const toMap =
     (from: KeptWorld | null, shared?: SharedView): OnWorld =>
-    (made, kept) => {
+    (made, kept, picture) => {
       // The tile worker is started here, once per world (an event, not a render): the scene's
       // buffers move to it, so it must never be handed over twice.
       const { width, height } = made.world.geography.mesh;
@@ -121,6 +123,7 @@ export function App() {
         from,
         kept,
         tiles: null,
+        cover: picture ?? null,
         ...(shared ? { shared } : {}),
       };
       // A worker that cannot run never got the scene: this map then draws its own tiles.
@@ -155,7 +158,7 @@ export function App() {
     case "generating":
       return (
         <GenerationScreen
-          source={screen.source}
+          input={screen.input}
           onCancel={toStart}
           onWorld={toMap(null, screen.shared)}
         />
@@ -184,6 +187,7 @@ export function App() {
           wasSaved={screen.from?.saved ?? false}
           {...(screen.shared ? { shared: screen.shared } : {})}
           tiles={screen.tiles}
+          cover={screen.cover}
           onNewWorld={toStart}
         />
       );

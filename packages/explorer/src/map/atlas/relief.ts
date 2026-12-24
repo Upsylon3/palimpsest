@@ -1,4 +1,4 @@
-import type { World } from "@palimpsest/core";
+import type { Geography } from "@palimpsest/core";
 
 /** The heights of a world on a square grid, small enough to travel with the atlas scene. */
 export interface HeightGrid {
@@ -17,11 +17,16 @@ const SEA_FLOOR = -60;
 /** How far a cell's height reaches, in cell spacings. */
 const REACH = 1.9;
 
-/** The heights of the cells spread over a grid of half a cell, smooth from one cell to the next. */
-export function buildHeightGrid(world: Pick<World, "geography">): HeightGrid {
-  const { mesh, elevation } = world.geography;
+/**
+ * The heights of the cells spread over a grid, smooth from one cell to the next. Its step is
+ * `share` of a cell's size: half of it keeps all there is, a whole one is made four times as fast.
+ */
+export function buildHeightGrid(
+  { mesh, elevation }: Pick<Geography, "mesh" | "elevation">,
+  share = 0.5,
+): HeightGrid {
   const spacing = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
-  const step = spacing / 2;
+  const step = share * spacing;
   const width = Math.ceil(mesh.width / step) + 2 * MARGIN + 1;
   const height = Math.ceil(mesh.height / step) + 2 * MARGIN + 1;
   const metres = new Float32Array(width * height);
@@ -159,7 +164,7 @@ function spline(t: number): readonly [number, number, number, number] {
 }
 
 /**
- * The shade on `n` by `n` pixels of `pxKm` km each, from the corner (left, top) in km, with light
+ * The shade on `n` by `rows` pixels of `pxKm` km each, from the corner (left, top) in km, with light
  * from the north-west: RGBA, brown where a slope turns away from the light, pale where it faces
  * it, clear where it is flat. It is stronger on a small-scale map, where slopes are averaged out.
  */
@@ -169,11 +174,12 @@ export function shadeOf(
   top: number,
   pxKm: number,
   n: number,
+  rows = n,
 ): Uint8ClampedArray<ArrayBuffer> {
   const { width, height, step, metres } = grid;
   // Heights with one pixel more on every side, for the slopes.
   const side = n + 2;
-  const heights = new Float32Array(side * side);
+  const heights = new Float32Array(side * (rows + 2));
   const columns = new Int32Array(side);
   const across: (readonly [number, number, number, number])[] = [];
   for (let i = 0; i < side; i++) {
@@ -184,7 +190,7 @@ export function shadeOf(
   }
   const first = columns[0]!;
   const row = new Float32Array(columns[side - 1]! + 4 - first);
-  for (let j = 0; j < side; j++) {
+  for (let j = 0; j < rows + 2; j++) {
     const yKm = top + (j - 0.5) * pxKm;
     const at = yKm / step + MARGIN;
     const cell = Math.floor(at);
@@ -205,12 +211,12 @@ export function shadeOf(
       heights[j * side + i] = base + rough * detailAt(left + (i - 0.5) * pxKm, yKm, pxKm);
     }
   }
-  const out = new Uint8ClampedArray(4 * n * n);
+  const out = new Uint8ClampedArray(4 * n * rows);
   const steepness = EXAGGERATION / 1000 / (2 * pxKm);
   const flat = Math.SQRT1_2;
   const shadow = Math.min(1.6, Math.max(1.05, 1.4 + 0.1 * Math.log2(pxKm)));
   const light = 0.88 * shadow;
-  for (let j = 0; j < n; j++) {
+  for (let j = 0; j < rows; j++) {
     for (let i = 0; i < n; i++) {
       const c = (j + 1) * side + i + 1;
       const gx = (heights[c + 1]! - heights[c - 1]!) * steepness;

@@ -9,23 +9,21 @@ import type { AtlasScene } from "../map/atlas/scene.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "./index-build.js";
+import type { ShowPart } from "./show-parts.js";
 
 /**
  * The core progress event without its arrays: those stay in the worker. During the history stage
  * it also carries `year`, `years` and the `ticker` lines of the decade just simulated.
  */
-export type StageProgress = Omit<ProgressEvent, "mesh" | "preview">;
+export type StageProgress = Omit<ProgressEvent, "mesh" | "preview" | "soFar">;
 
-/** Elevation of the world sampled on a pixel grid, so the screen only has to paint it. */
-export interface PreviewRaster {
-  width: number;
-  height: number;
-  elevation: Float32Array;
-}
-
-/** What a world comes from: its seed, its record among the worlds kept in this browser, or a file. */
+/**
+ * What a world comes from: its seed, its record among the worlds kept in this browser, or a file.
+ * With `level`, the tile level of the whole map in the reader's window, the worker also tells what
+ * the show of a world in the making draws.
+ */
 export type WorldSource =
-  | { from: "seed"; input: WorldSettingsInput }
+  | { from: "seed"; input: WorldSettingsInput; level?: number }
   | { from: "kept"; id: string }
   | { from: "file"; file: Blob };
 
@@ -51,7 +49,7 @@ export type OpenProblem = SaveProblem | "gone" | "unreadable";
  * or found that it cannot (`kept`), or else an `error`.
  */
 export type FromWorker =
-  | { type: "progress"; runId: number; event: StageProgress; preview?: PreviewRaster }
+  | { type: "progress"; runId: number; event: StageProgress; show?: ShowPart[] }
   | ({ type: "done"; runId: number } & MadeWorld)
   | { type: "kept"; runId: number; world: KeptWorld }
   | { type: "error"; runId: number; message: string; problem?: OpenProblem };

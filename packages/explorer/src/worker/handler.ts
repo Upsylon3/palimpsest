@@ -5,7 +5,6 @@ import {
   findStories,
   generateWorld,
   type World,
-  type WorldSettingsInput,
 } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
@@ -18,12 +17,11 @@ import type {
   FromWorker,
   MadeWorld,
   OpenProblem,
-  PreviewRaster,
   StageProgress,
   ToWorker,
   WorldSource,
 } from "./protocol.js";
-import { buildPreviewLookup, samplePreview, type PreviewLookup } from "./preview.js";
+import { showParts, type MadeEarly, type ShowPart } from "./show-parts.js";
 import { transferablesOf } from "./transfer.js";
 
 export type Post = (message: FromWorker, transfer: Transferable[]) => void;
@@ -46,8 +44,8 @@ class OpenError extends Error {
 
 /**
  * The worker's message handler, separate from the worker global so tests can drive it.
- * Progress messages carry no pipeline arrays (they are still in use); only the preview raster, a
- * fresh array, is transferred. The finished world and its scenes are copied to the page, which
+ * Progress messages carry no pipeline arrays (they are still in use); what the show draws is made
+ * for the page, and transferred but for the atlas's lines. The finished world and its scenes are copied to the page, which
  * shows them at once: the worker still needs its own to store the world.
  */
 export function createHandler(post: Post, store: WorldStore): (message: ToWorker) => Promise<void> {
@@ -57,12 +55,11 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
     let details: WorldFile["details"] = [];
     try {
       if (source.from === "seed") {
-        const world = generate(source.input, (event, preview) =>
-          preview
-            ? post({ type: "progress", runId, event, preview }, [preview.elevation.buffer])
-            : post({ type: "progress", runId, event }, []),
+        const early: MadeEarly = {};
+        const world = generate(source, early, (event, show) =>
+          post({ type: "progress", runId, event, ...(show ? { show } : {}) }, transferOf(show)),
         );
-        made = prepare(world);
+        made = prepare(world, early);
         entry = keptWorldOf(world);
       } else {
         const file = await read(source, store);
@@ -100,13 +97,20 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
   };
 }
 
-type Progress = (event: StageProgress, preview?: PreviewRaster) => void;
+type Progress = (event: StageProgress, show?: ShowPart[]) => void;
 
-/** Makes a world from its settings, telling the page how far it is. */
-function generate(input: WorldSettingsInput, onProgress: Progress): World {
-  let lookup: PreviewLookup | null = null;
+/** The buffers that are the show's alone: its lines belong to the scene. */
+const transferOf = (show: ShowPart[] = []): Transferable[] =>
+  transferablesOf(show.filter((part) => part.kind !== "lines"));
+
+/** Makes a world from its settings, telling the page how far it is and what there is to show. */
+function generate(
+  { input, level }: Extract<WorldSource, { from: "seed" }>,
+  early: MadeEarly,
+  onProgress: Progress,
+): World {
+  const partsOf = level === undefined ? null : showParts(level, early);
   return generateWorld(input, (e) => {
-    if (e.mesh) lookup = buildPreviewLookup(e.mesh);
     const event: StageProgress = {
       stage: e.stage,
       stageIndex: e.stageIndex,
@@ -117,7 +121,8 @@ function generate(input: WorldSettingsInput, onProgress: Progress): World {
       event.years = e.years;
       event.ticker = e.ticker ?? [];
     }
-    if (e.preview && lookup) onProgress(event, samplePreview(lookup, e.preview.elevation));
+    const show = partsOf?.(e);
+    if (show && show.length > 0) onProgress(event, show);
     else onProgress(event);
   });
 }
@@ -144,8 +149,8 @@ async function open(packed: BlobPart): Promise<MadeWorld> {
 }
 
 /** The last step: the screen shows "Drawing the map" once the core stages are done. */
-function prepare(world: World): MadeWorld {
-  const scene = buildAtlasScene(world);
-  const overlay = buildOverlayScene(world, scene);
+function prepare(world: World, early: MadeEarly = {}): MadeWorld {
+  const scene = early.scene ?? buildAtlasScene(world);
+  const overlay = buildOverlayScene(world, scene, early.borders);
   return { world, scene, overlay, index: buildWorldIndex(world), stories: findStories(world) };
 }

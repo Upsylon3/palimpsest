@@ -45,7 +45,14 @@ import { describePlain } from "../text/describe";
 import { GENERATOR_VERSION } from "../version";
 import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
-import { STAGES, type Geography, type ProgressEvent, type StageId, type World } from "./types";
+import {
+  STAGES,
+  type Geography,
+  type ProgressEvent,
+  type StageId,
+  type World,
+  type WorldSoFar,
+} from "./types";
 
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
@@ -89,6 +96,7 @@ export function generateWorld(
 ): World {
   const s = resolveSettings(input);
   const streams = createStreams(s.seed);
+  let soFar: WorldSoFar | undefined;
   const report = (
     stage: StageId,
     extra?: {
@@ -110,6 +118,7 @@ export function generateWorld(
     if (extra?.year !== undefined) event.year = extra.year;
     if (extra?.years !== undefined) event.years = extra.years;
     if (extra?.ticker !== undefined) event.ticker = extra.ticker;
+    if (soFar !== undefined) event.soFar = soFar;
     onProgress(event);
   };
 
@@ -152,7 +161,6 @@ export function generateWorld(
   for (let c = 0; c < n; c++) {
     isLand[c] = isSea[c] === 0 && hydrology.lakeOf[c]! < 0 ? 1 : 0;
   }
-  report("regions");
 
   const geography: Geography = {
     mesh: meshData,
@@ -170,10 +178,14 @@ export function generateWorld(
     waterBodyOf,
     waterBodies,
   };
+  soFar = { settings: s, geography };
+  report("regions");
   const land = computeLand(mesh, geography, streams("land"));
+  soFar.land = land;
   report("land");
 
   const provinces = computeProvinces(mesh, geography, land, s, streams("provinces"));
+  soFar.provinces = provinces;
   report("provinces");
 
   const book: NameBook = createNameBook();
@@ -187,6 +199,8 @@ export function generateWorld(
     streams,
   });
   foundPeoples(ctx, streams("peoples"));
+  soFar.society = society;
+  soFar.state = ctx.state;
   report("peoples");
 
   // While the history runs the log is not yet in `society.history`, so the ticker words its

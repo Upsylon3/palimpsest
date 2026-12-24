@@ -54,6 +54,7 @@ import { chosenText } from "./settings-text.js";
 import { encodeView, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 import { refKey } from "./refs.js";
+import { Cover } from "./show/Cover.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState } from "./use-map-state.js";
@@ -108,6 +109,8 @@ interface Props {
   shared?: SharedView;
   /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
   tiles?: WorkerTiles | null;
+  /** The last picture of the world in the making, which the map takes the place of. */
+  cover?: HTMLCanvasElement | null;
   onNewWorld: () => void;
 }
 
@@ -146,6 +149,7 @@ export function MapScreen({
   wasSaved,
   shared,
   tiles,
+  cover,
   onNewWorld,
 }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
@@ -162,6 +166,7 @@ export function MapScreen({
   }, [scene, size, tiles, look]);
 
   const [opens] = useState(() => opensTour && !tourOff());
+  const [isDrawn, setDrawn] = useState(false);
   const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
   const { years, yearStates } = map;
   const colouring = useMemo(
@@ -524,11 +529,15 @@ export function MapScreen({
             tour.takenOver();
             plan.mapRests();
           }}
-          onDrawn={() => tour.drawn(year)}
+          onDrawn={() => {
+            setDrawn(true);
+            tour.drawn(year);
+          }}
           onCameraChange={onCameraChange}
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
+        {cover && <Cover picture={cover} isDrawn={isDrawn} />}
         {planShown !== null && (
           <PlanView
             key={planShown.settlement}

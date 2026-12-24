@@ -2,7 +2,7 @@ import { context2d, makeCanvas, type AnyCanvas } from "../canvas.js";
 import type { WorldSize } from "../camera.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey, type TileLook } from "../tiles.js";
 import { clipPolygon } from "./clip.js";
-import type { Bounds, LoopView, RiverView } from "./level-view.js";
+import type { Bounds, LevelView, LoopView, RiverView } from "./level-view.js";
 import {
   COAST_WIDTH,
   INK,
@@ -172,6 +172,98 @@ function drawShade(
   ctx.restore();
 }
 
+/** A tile about to be painted: where it lies, and the paper anchored to the world. */
+interface Sheet {
+  ctx: CanvasRenderingContext2D;
+  f: Frame;
+  /** The paper's blotches over a shape, or over the whole tile. */
+  mottle: (path: Path2D | null, amount: number) => void;
+  sea: string;
+  seaMottle: number;
+}
+
+function sheetOf(
+  ctx: CanvasRenderingContext2D,
+  dims: WorldSize,
+  key: TileKey,
+  paper: CanvasPattern,
+  look: TileLook,
+): Sheet {
+  const km = tileSizeKm(key.z, dims);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.lineJoin = "round";
+  // The pattern is anchored to the world: tile (tx, ty) starts tx x 256 px along it.
+  paper.setTransform(new DOMMatrix().translate(-key.tx * TILE_SIZE, -key.ty * TILE_SIZE));
+  return {
+    ctx,
+    f: {
+      left: key.tx * km,
+      top: key.ty * km,
+      scale: baseScale(dims) * 2 ** key.z,
+      size: TILE_SIZE,
+    },
+    mottle: (path, amount) => {
+      ctx.globalAlpha = amount;
+      ctx.fillStyle = paper;
+      if (path) ctx.fill(path);
+      else ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+      ctx.globalAlpha = 1;
+    },
+    sea: look === "painted" ? PAINTED_SEA : SEA,
+    seaMottle: look === "painted" ? PAINTED_SEA_MOTTLE : SEA_MOTTLE,
+  };
+}
+
+/** The sea with its water-lines and the land, shaded when there are heights. */
+function paintGround(
+  { ctx, f, mottle, sea, seaMottle }: Sheet,
+  view: LevelView,
+  coast: Path2D | null,
+  heights: HeightGrid | null,
+): void {
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+  mottle(null, seaMottle);
+  if (!coast) return;
+  // Water-lines, cut off at the land by painting the land over them.
+  const rl = rippleLayer(TILE_SIZE, loopsPath(view.coastsCoarse, f) ?? coast, RIPPLES);
+  ctx.drawImage(rl, 0, 0);
+  ctx.fillStyle = LAND;
+  ctx.fill(coast);
+  mottle(coast, LAND_MOTTLE);
+  if (heights) drawShade(ctx, heights, coast, f);
+}
+
+function paintLakes({ ctx, f, mottle, sea, seaMottle }: Sheet, view: LevelView): void {
+  const lakes = loopsPath(view.lakes, f);
+  if (!lakes) return;
+  ctx.fillStyle = sea;
+  ctx.fill(lakes);
+  mottle(lakes, seaMottle);
+  // One water-line inside the shore: the ring around the shore, kept to the lake.
+  // A lake too small to hold a ring inside its shore gets none.
+  const ringed = loopsPath(view.lakes, f, LAKE_RIPPLE_MIN_EXTENT);
+  if (ringed) {
+    const s = context2d(rippleLayer(TILE_SIZE, ringed, [LAKE_RIPPLE]))!;
+    s.globalCompositeOperation = "destination-in";
+    s.globalAlpha = 1;
+    s.fill(ringed);
+    s.globalCompositeOperation = "source-over";
+    ctx.drawImage(scratch!, 0, 0);
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = LAKE_SHORE_WIDTH;
+  ctx.stroke(lakes);
+}
+
+function inkCoast(ctx: CanvasRenderingContext2D, coast: Path2D | null): void {
+  if (!coast) return;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = COAST_WIDTH;
+  ctx.stroke(coast);
+}
+
 /**
  * Paints one tile of the atlas into a TILE_SIZE canvas: sea with water-lines off the coasts,
  * land, lakes, rivers, terrain symbols and the inked coastline, on mottled parchment. Everything is drawn in
@@ -188,70 +280,14 @@ export function renderTile(
   look: TileLook = "atlas",
 ): void {
   const painted = look === "painted";
-  const sea = painted ? PAINTED_SEA : SEA;
-  const seaMottle = painted ? PAINTED_SEA_MOTTLE : SEA_MOTTLE;
-  const km = tileSizeKm(key.z, dims);
-  const f: Frame = {
-    left: key.tx * km,
-    top: key.ty * km,
-    scale: baseScale(dims) * 2 ** key.z,
-    size: TILE_SIZE,
-  };
   const view = scene.levels[key.z] ?? scene.levels[scene.levels.length - 1]!;
-
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.lineJoin = "round";
-  // The pattern is anchored to the world: tile (tx, ty) starts tx x 256 px along it.
-  paper.setTransform(new DOMMatrix().translate(-key.tx * TILE_SIZE, -key.ty * TILE_SIZE));
-  const mottle = (path: Path2D | null, amount: number): void => {
-    ctx.globalAlpha = amount;
-    ctx.fillStyle = paper;
-    if (path) ctx.fill(path);
-    else ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-    ctx.globalAlpha = 1;
-  };
-
-  // Sea.
-  ctx.fillStyle = sea;
-  ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-  mottle(null, seaMottle);
-
+  const sheet = sheetOf(ctx, dims, key, paper, look);
+  const { f } = sheet;
   const coast = loopsPath(view.coasts, f);
-  if (coast) {
-    // Water-lines, cut off at the land by painting the land over them.
-    const rl = rippleLayer(TILE_SIZE, loopsPath(view.coastsCoarse, f) ?? coast, RIPPLES);
-    ctx.drawImage(rl, 0, 0);
-    ctx.fillStyle = LAND;
-    ctx.fill(coast);
-    mottle(coast, LAND_MOTTLE);
-    if (painted) drawShade(ctx, scene.heights, coast, f);
-  }
-
-  const lakes = loopsPath(view.lakes, f);
-  if (lakes) {
-    ctx.fillStyle = sea;
-    ctx.fill(lakes);
-    mottle(lakes, seaMottle);
-    // One water-line inside the shore: the ring around the shore, kept to the lake.
-    // A lake too small to hold a ring inside its shore gets none.
-    const ringed = loopsPath(view.lakes, f, LAKE_RIPPLE_MIN_EXTENT);
-    if (ringed) {
-      const s = context2d(rippleLayer(TILE_SIZE, ringed, [LAKE_RIPPLE]))!;
-      s.globalCompositeOperation = "destination-in";
-      s.globalAlpha = 1;
-      s.fill(ringed);
-      s.globalCompositeOperation = "source-over";
-      ctx.drawImage(scratch!, 0, 0);
-    }
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = LAKE_SHORE_WIDTH;
-    ctx.stroke(lakes);
-  }
-
+  paintGround(sheet, view, coast, painted ? scene.heights : null);
+  paintLakes(sheet, view);
   drawRivers(ctx, view.rivers, f);
-
   // Terrain symbols over the rivers, before the coast's ink; every tile stacks the glyphs that
   // reach it in the same order, so what crosses a tile border joins.
   if (!painted) {
@@ -260,11 +296,33 @@ export function renderTile(
       (y - f.top) * f.scale,
     ]);
   }
-
-  if (coast) {
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = COAST_WIDTH;
-    ctx.stroke(coast);
-  }
+  inkCoast(ctx, coast);
   ctx.restore();
+}
+
+/**
+ * One tile of a world in the making, as the finished atlas will have it, in two parts: its ground
+ * with light and shade on the hills, and the lakes and coasts that go over it, on a clear canvas.
+ */
+export function renderBareTile(
+  ground: CanvasRenderingContext2D,
+  ink: CanvasRenderingContext2D,
+  view: LevelView,
+  heights: HeightGrid,
+  dims: WorldSize,
+  key: TileKey,
+  paper: CanvasPattern,
+): void {
+  for (const ctx of [ground, ink]) {
+    ctx.save();
+    const sheet = sheetOf(ctx, dims, key, paper, "atlas");
+    const coast = loopsPath(view.coasts, sheet.f);
+    if (ctx === ground) paintGround(sheet, view, coast, heights);
+    else {
+      ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      paintLakes(sheet, view);
+      inkCoast(ctx, coast);
+    }
+    ctx.restore();
+  }
 }
