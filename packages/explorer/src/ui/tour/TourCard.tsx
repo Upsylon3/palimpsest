@@ -1,5 +1,6 @@
 import { houseName, rarityLine, storyTitle, tellStory, type World } from "@palimpsest/core";
 import { Fragment, memo, useEffect, useMemo, useRef } from "react";
+import { canvasInView } from "../canvas-in-view.js";
 import { lessMotion } from "../../map/motion.js";
 import { LineChart } from "../charts/LineChart.js";
 import { seriesOf } from "../charts/series.js";
@@ -36,7 +37,7 @@ export const TourCard = memo(function TourCard({ world, at, year, tour }: Props)
   useEffect(() => {
     if (unfocused()) title.current?.focus({ preventScroll: true });
     return () => {
-      if (unfocused()) document.querySelector<HTMLElement>(".map-canvas")?.focus();
+      if (unfocused()) canvasInView()?.focus();
     };
   }, []);
   useEffect(() => {

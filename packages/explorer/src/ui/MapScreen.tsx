@@ -24,6 +24,7 @@ import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import type { KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
+import { canvasInView } from "./canvas-in-view.js";
 import { Compass } from "./Compass.js";
 import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
@@ -37,6 +38,8 @@ import { mapTestHook } from "./map-test-hook.js";
 import type { Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { openPage } from "./pages/page-history.js";
+import { PlanView } from "./plan/PlanView.js";
+import { usePlan } from "./plan/use-plan.js";
 import { Timeline, type TimelineHandle, type TimelineMark } from "./Timeline.js";
 import { marksFor } from "./pages/marks.js";
 import {
@@ -68,9 +71,7 @@ const CONTROL_AIR = 6;
  * content: no name is drawn there and then vanishes on the first hover.
  */
 function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
-  const canvas = screen.querySelector(".map-canvas");
-  if (!canvas) return [];
-  const origin = canvas.getBoundingClientRect();
+  const origin = screen.getBoundingClientRect();
   const rects: DOMRectReadOnly[] = [];
   const selectors =
     ":scope > .map-top, .zoom-controls, .view-switcher, .map-legend, .scale-bar, .bottom-bar, .notice, .compass, .hover-sizer, .page-panel, .tour-card";
@@ -112,8 +113,14 @@ interface Props {
 /** `?tour=off` in the address opens a new world without its tour; the browser tests use it. */
 const tourOff = (): boolean => new URLSearchParams(window.location.search).get("tour") === "off";
 
-/** What a link to this world, year and page shares. */
-function viewOf(world: World, year: number, page: EntityRef | null, view: MapViewKind): SharedView {
+/** What a link to this world, and to what is shown of it, shares. */
+function viewOf(
+  world: World,
+  year: number,
+  page: EntityRef | null,
+  view: MapViewKind,
+  plan: number | undefined,
+): SharedView {
   const s = world.settings;
   return {
     seed: s.seed,
@@ -123,6 +130,7 @@ function viewOf(world: World, year: number, page: EntityRef | null, view: MapVie
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
     ...(view === "political" ? {} : { view }),
+    ...(plan === undefined ? {} : { plan }),
   };
 }
 
@@ -263,7 +271,7 @@ export function MapScreen({
     const box = (selector: string): DOMRect | undefined =>
       screen.current?.querySelector(selector)?.getBoundingClientRect();
     const covered = { left: 0, top: 0, right: 0, bottom: 0 };
-    const c = box(".map-canvas");
+    const c = screen.current?.getBoundingClientRect();
     if (c === undefined) return covered;
     const page = box(".page-panel");
     if (page !== undefined) {
@@ -283,6 +291,14 @@ export function MapScreen({
     }
     return covered;
   }, []);
+  const {
+    shown: planShown,
+    plan,
+    ...plans
+  } = usePlan({
+    ...{ world, overlay, size, map, flight, kept, camera, screen, inset, shared: shared?.plan },
+  });
+  const planOf = planShown?.settlement;
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   const timeline = useRef<TimelineHandle>(null);
   const reader = useMemo<Reader>(
@@ -302,18 +318,19 @@ export function MapScreen({
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
   const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
   const subject = openPage(pages);
-  // The open page's events, marked on the timeline in the order of their years.
   const subjectKey = refKey(subject);
+  // The events of the open page, or of the plan, marked on the timeline in the order of their years.
   const marks = useMemo((): TimelineMark[] => {
     const events = world.society.history.events;
-    return marksFor(world, index, subject)
+    const of = planOf === undefined ? null : { kind: "settlement" as const, id: planOf };
+    return marksFor(world, index, subject ?? of)
       .map((id) => {
         const e = events[id]!;
         return { year: e.year, event: id, label: `Year ${e.year}: ${describePlain(world, e)}` };
       })
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
-  }, [world, index, subjectKey]);
+  }, [world, index, subjectKey, planOf]);
   // The open page's subject is followed through the years, or else the tour's story stands out.
   const lit = subject ?? tourAt?.story.subject ?? null;
   const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}`;
@@ -369,9 +386,10 @@ export function MapScreen({
         camera,
         highlightDrawn,
         applications,
+        plan,
       }),
     );
-  }, [world, overlay, size, map, tiles, drawTile, measure, labelExclusions]);
+  }, [world, overlay, size, map, tiles, drawTile, measure, labelExclusions, plan]);
 
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -388,7 +406,7 @@ export function MapScreen({
   // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
   const addressWritten = useRef(false);
   useEffect(() => {
-    const hash = encodeView(viewOf(world, year, openPage(pages), view));
+    const hash = encodeView(viewOf(world, year, openPage(pages), view, planOf));
     if (!addressWritten.current) {
       addressWritten.current = true;
       showInAddress(hash);
@@ -396,7 +414,7 @@ export function MapScreen({
     }
     const timer = window.setTimeout(() => showInAddress(hash), 300);
     return () => window.clearTimeout(timer);
-  }, [world, year, pages, view]);
+  }, [world, year, pages, view, planOf]);
 
   // A link to a world that another version made, and that was not kept here: say so until dismissed.
   const [notice, setNotice] = useState(
@@ -413,7 +431,7 @@ export function MapScreen({
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const copyLink = useCallback(() => {
     const now = map.now.current;
-    showInAddress(encodeView(viewOf(world, now.year, openPage(now.pages), now.view)));
+    showInAddress(encodeView(viewOf(world, now.year, openPage(now.pages), now.view, planOf)));
     const say = (answer: "yes" | "no"): void => {
       setCopied(answer);
       window.clearTimeout(copyTimer.current);
@@ -424,7 +442,7 @@ export function MapScreen({
     const clipboard = navigator.clipboard as Clipboard | undefined;
     if (clipboard === undefined) failed();
     else clipboard.writeText(window.location.href).then(() => say("yes"), failed);
-  }, [world, map]);
+  }, [world, map, planOf]);
 
   // What is under the pointer: the cell, and the settlement whose drawn symbol is within reach.
   // Both are re-read when the pointer moves, the camera moves under it or the year changes, and
@@ -471,7 +489,7 @@ export function MapScreen({
   return (
     <CardReader base={reader} text={cardFor}>
       <main
-        className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}`}
+        className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}${planShown === null ? "" : " plan-shown"}${plans.isCovered ? " plan-covers" : ""}`}
         ref={screen}
       >
         <MapView
@@ -490,14 +508,33 @@ export function MapScreen({
           labelInRealm={labelInRealm}
           onHover={onHover}
           onPick={onPick}
+          onZoomPast={plan.zoomPast}
+          hidden={plans.isCovered}
           flyTo={mapFlight}
-          onLanded={tour.landed}
-          onTakenOver={tour.takenOver}
+          onLanded={() => {
+            tour.landed();
+            plan.mapRests();
+          }}
+          onTakenOver={() => {
+            tour.takenOver();
+            plan.mapRests();
+          }}
           onDrawn={() => tour.drawn(year)}
           onCameraChange={onCameraChange}
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
+        {planShown !== null && (
+          <PlanView
+            key={planShown.settlement}
+            world={world}
+            state={state}
+            settlement={planShown.settlement}
+            leaves={planShown.leaves}
+            plan={plan}
+            onTypeYear={() => timeline.current?.typeYear()}
+          />
+        )}
         <ViewSwitcher view={view} onView={map.setView}>
           {view !== "political" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
         </ViewSwitcher>
@@ -524,7 +561,7 @@ export function MapScreen({
             ))}
           </dl>
         </div>
-        {figures !== null && (
+        {figures !== null && planShown === null && (
           <div className="hover-panel" role="group" aria-label="Cell details">
             <p className="hover-title">{figures.title}</p>
             <dl>
@@ -537,7 +574,7 @@ export function MapScreen({
             </dl>
           </div>
         )}
-        {bar !== null && (
+        {bar !== null && planShown === null && (
           <div className="scale-bar" role="group" aria-label="Scale">
             <span className="scale-label">{bar.label}</span>
             <span className="scale-line" style={{ width: `${bar.px}px` }} aria-hidden="true" />
@@ -550,11 +587,16 @@ export function MapScreen({
                 role="status"
                 onDismiss={() => {
                   setNotice(null);
-                  document.querySelector<HTMLElement>(".map-canvas")?.focus();
+                  canvasInView()?.focus();
                 }}
               >
                 This link was made with version {notice}. This is version {world.generatorVersion},
                 so the world may not be the same.
+              </Notice>
+            )}
+            {plans.problem !== null && (
+              <Notice role="alert" onDismiss={plans.dismiss}>
+                {plans.problem}
               </Notice>
             )}
             {saving.problem !== null && (
@@ -628,6 +670,8 @@ export function MapScreen({
           index={index}
           stories={stories}
           onStory={tour.open}
+          planOf={planOf ?? null}
+          onPlan={plan.open}
           state={state}
           history={pages}
           onBack={map.back}

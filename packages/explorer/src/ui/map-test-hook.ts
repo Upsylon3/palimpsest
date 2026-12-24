@@ -37,6 +37,7 @@ import {
 import type { TestHook } from "../test-hook.js";
 import { openPage } from "./pages/page-history.js";
 import { placeOf } from "./pages/place-of.js";
+import type { PlanControls } from "./plan/use-plan.js";
 import type { MapControls } from "./use-map-state.js";
 
 /** What the map screen draws with, renewed on every render. */
@@ -62,12 +63,13 @@ export interface MapParts {
   highlightDrawn: { readonly current: ReturnType<typeof drawHighlights> };
   /** How many years the timeline has handed over. */
   applications: { current: number };
+  plan: Pick<PlanControls, "stage">;
 }
 
 /** `window.__palimpsest` for a finished world on the map screen. */
 export function mapTestHook(parts: MapParts): TestHook {
   const { world, overlay, size, map, tiles, drawTile, measure, labelExclusions } = parts;
-  const { drawing, camera, highlightDrawn, applications } = parts;
+  const { drawing, camera, highlightDrawn, applications, plan } = parts;
   const { yearStates, now } = map;
   const dprNow = (): number => window.devicePixelRatio || 1;
   const viewport = (dpr = 1): Viewport => {
@@ -194,6 +196,7 @@ export function mapTestHook(parts: MapParts): TestHook {
       const { sx, sy } = worldToScreen(camera.current, viewport(), at.x, at.y);
       return { x: sx, y: sy };
     },
+    plan: () => plan.stage.current?.view() ?? null,
     yearApplications: () => applications.current,
     resetYearApplications: () => {
       applications.current = 0;

@@ -99,6 +99,15 @@ export interface TestHook {
    * when it has none.
    */
   placeOnScreen(ref: { kind: EntityKind; id: number }): { x: number; y: number } | null;
+  /**
+   * The plan on the screen, or null: its camera (metres, and CSS px per metre), whether it is open
+   * (not on its way), and whether it is drawn as finely as the screen allows, in the year shown.
+   */
+  plan(): {
+    camera: { centerX: number; centerY: number; scale: number };
+    isOpen: boolean;
+    isSharp: boolean;
+  } | null;
   /** How many times the timeline has handed a year to the map since the last reset. */
   yearApplications(): number;
   /** Sets that count to 0. */

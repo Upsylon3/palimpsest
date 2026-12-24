@@ -48,9 +48,7 @@ type Tile = HTMLCanvasElement | ImageBitmap;
  * part of the map, which it zooms to fit (null for the whole map); or, at once, to a view it had.
  */
 export type Goal =
-  | { x: number; y: number; isClosest?: boolean }
-  | { bounds: Bounds | null }
-  | { camera: Camera };
+  { x: number; y: number; isClosest?: boolean } | { bounds: Bounds | null } | { camera: Camera };
 
 /** A new key is a new request. */
 export type Flight = { key: number } & Goal;
