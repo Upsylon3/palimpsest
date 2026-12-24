@@ -1,12 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { WORLDS, portraitAt, readLimits } from "../src/sameness";
 import { pastLimits, samenessOf, tightened } from "../src/sameness-measures";
+import { TURNS, likeness } from "../src/sameness-plans";
 
 describe("the sameness check", () => {
   it("finds that tiny worlds stay different", () => {
     const worlds = Array.from({ length: WORLDS.tiny }, (_, i) => portraitAt("tiny", i));
     expect(pastLimits(samenessOf(worlds), readLimits().tiny)).toEqual([]);
   }, 60_000);
+
+  it("knows a plan again when it is turned and mirrored", () => {
+    const { town, city } = portraitAt("tiny", 0).places;
+    const turned = (parts: number[]): number[] =>
+      parts.map((_, i) => parts[i - (i % TURNS) + ((TURNS + 9 - (i % TURNS)) % TURNS)]!);
+    const { houses, water } = town!.print;
+    const again = { houses: turned(houses), water: turned(water) };
+    expect(likeness(town!.print, again)).toBeCloseTo(1, 2);
+    expect(likeness(town!.print, city!.print)).toBeLessThan(0.9);
+  });
 
   it("only ever tightens a limit", () => {
     const limits = { "shapes shared": 0.5, "names shared": 0.01, "spread of wars": 0.2 };

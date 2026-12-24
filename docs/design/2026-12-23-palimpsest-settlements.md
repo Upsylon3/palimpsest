@@ -120,7 +120,7 @@ Not every place has a legend. The tone stays sober, and no legend blames a peopl
 
 ### 4.7 How the sameness check compares plans
 
-- **As pictures.** _Chosen._ Houses and water on a coarse grid, compared in 16 turns and mirrored, with every other plan of similar size. For each plan the closest twin counts. The yardstick is a town and itself 60 years earlier, which score 0.94 to 0.96. In the trial the closest pair among 120 plans of a size scored 0.91, and half the plans had no twin above 0.80 (villages), 0.65 (towns) and 0.75 (cities).
+- **As pictures.** _Chosen._ Houses and water on a coarse grid (in the end rings and directions round the middle, where a turn is a shift), compared in every turn and mirrored, with every other plan of similar size. For each plan the closest twin counts. The yardstick is a town and itself 60 years earlier, which score 0.94 to 0.96. In the trial the closest pair among 120 plans of a size scored 0.91, and half the plans had no twin above 0.80 (villages), 0.65 (towns) and 0.75 (cities).
 - By a list of features (number of streets, of gates, share of water). Two plans with the same counts can look nothing alike, and the other way round.
 
 The check fails when two plans come as close as 0.93, or when the usual closest twin comes closer than its limit. Limits only tighten. It takes one village, one town and one city from each world, on every pull request in tiny worlds and by hand in standard ones. The sentences of legends join the check that already compares sentences.

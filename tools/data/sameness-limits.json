@@ -1,7 +1,12 @@
 {
   "tiny": {
     "sentence shapes two worlds share": 0.456,
-    "ten commonest shapes of a world": 0.402
+    "ten commonest shapes of a world": 0.402,
+    "legend lines two places share": 0.02,
+    "two plans at the closest": 0.93,
+    "a village and its closest twin": 0.7,
+    "a town and its closest twin": 0.76,
+    "a city and its closest twin": 0.84
   },
   "standard": {
     "sentence shapes two worlds share": 0.55,

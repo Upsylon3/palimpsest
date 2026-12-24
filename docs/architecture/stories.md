@@ -62,7 +62,8 @@ Each rule has a `title` and a `tell`, written with the `Teller`, which names eve
 
 - the sentences: a sentence's shape is what is left once every name, year and number is a mark ("@, home to the @ in @, became a town."). The first measure is the share of their sentences that two worlds put in the same shapes, the second how much of a world its ten commonest shapes make up;
 - the tours: the share of them that one rule leads, and how many rules two tours have in common;
-- the settlement names two worlds share;
+- the settlement names two worlds share, and the lines of their legends that two places share;
+- the plans of a village, a town and a city of each world (`tools/src/sameness-plans.ts`). A plan becomes a coarse picture: the share of its houses, and the water, in each of ten rings round its middle and 32 directions. Two of them are laid over each other in every turn and mirrored, and what counts is the most alike they can look: 1 is the same plan, and a place and itself 60 years earlier come to about 0.98. No two may come as close as 0.93, and the usual closest twin of a village, a town and a city has a limit too;
 - how far worlds spread in realms, peoples, wars, faiths and the size of the largest city.
 
-A test holds 24 tiny worlds to the limits on every pull request; 100 standard ones are checked before a release ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)). `--tighten` brings the limits to 0.1 from what was measured, which leaves room for chance, and only ever makes them stricter. The tool lists the commonest shapes: they are the wordings to widen when worlds have become too alike.
+A test holds 24 tiny worlds to the limits on every pull request; 100 standard ones are checked before a release ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)). `--tighten` brings the limits to 0.1 from what was measured, which leaves room for chance, and only ever makes them stricter. For the plans they were set nearer by hand. The tool lists the commonest shapes: they are the wordings to widen when worlds have become too alike.

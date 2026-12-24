@@ -18,8 +18,9 @@ export interface Place {
   lines: string[];
 }
 
+/** The parts of a picture: this many rings, each cut into so many directions. */
 const RINGS = 10;
-const TURNS = 32;
+export const TURNS = 32;
 /** The share of the houses that sets how far a picture reaches, and what it shows beyond them. */
 const REACH = { share: 0.97, beyond: 1.35 };
 
