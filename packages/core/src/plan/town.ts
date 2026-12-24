@@ -208,7 +208,9 @@ export class Town {
   readonly sites: Site[] = [];
   readonly rings: Ring[] = [];
   private paving: Buckets<Paving>;
-  private readonly plots: Buckets<Lot>;
+  /** The plots that have not been given up, and the radius of the widest of them. */
+  private plots: Buckets<Lot>;
+  private widest = 0;
   /** How far apart the bulges and dents of its outline are, metres. */
   private readonly wave: number;
   private heap = new Queue();
@@ -634,21 +636,22 @@ export class Town {
     return [at(-f / 2, 0), at(f / 2, 0), at(f / 2, d), at(-f / 2, d)];
   }
 
+  /** Whether a plot has room there. What says no most often, and is cheap to ask, comes first. */
   private fits(corners: Point[], street: number): boolean {
     const { ground } = this.o;
     const mx = (corners[0]![0] + corners[2]![0]) / 2;
     const my = (corners[0]![1] + corners[2]![1]) / 2;
-    for (const [x, y] of [...corners, [mx, my]] as Point[]) {
+    const points: Point[] = [...corners, [mx, my]];
+    for (const [x, y] of points)
       if (Math.abs(x) > ground.half || Math.abs(y) > ground.half) return false;
-      if (ground.water(x, y) > -3) return false;
-    }
-    const [sx, sy] = ground.slope(mx, my);
-    if (span(sx, sy) > 0.45) return false;
     const r = span(corners[0]![0] - corners[2]![0], corners[0]![1] - corners[2]![1]) / 2;
-    for (const s of this.sites) {
-      if (span(mx - s.at[0], my - s.at[1]) < r + s.long && overlap(corners, s.polygon, 0.3))
-        return false;
-    }
+    const taken = this.plots.some(
+      mx,
+      my,
+      r + Math.min(60, this.widest),
+      (o) => !o.gone && span(o.mx - mx, o.my - my) < r + o.r && overlap(corners, o.corners, 0.35),
+    );
+    if (taken) return false;
     const [ax, ay] = corners[0]!;
     const f = span(corners[1]![0] - ax, corners[1]![1] - ay);
     const d = span(corners[3]![0] - ax, corners[3]![1] - ay);
@@ -664,12 +667,13 @@ export class Town {
       return a > -m && a < f + m && b > -m && b < d + m;
     });
     if (paved) return false;
-    return !this.plots.some(
-      mx,
-      my,
-      r + 60,
-      (o) => !o.gone && span(o.mx - mx, o.my - my) < r + o.r && overlap(corners, o.corners, 0.35),
-    );
+    for (const s of this.sites) {
+      if (span(mx - s.at[0], my - s.at[1]) < r + s.long && overlap(corners, s.polygon, 0.3))
+        return false;
+    }
+    const [sx, sy] = ground.slope(mx, my);
+    if (span(sx, sy) > 0.45) return false;
+    return points.every(([x, y]) => ground.water(x, y) <= -3);
   }
 
   /** Lays plots along both sides of a street wherever there is room for them. */
@@ -753,6 +757,7 @@ export class Town {
         };
         this.lots.push(lot);
         this.plots.add(mx, my, lot);
+        this.widest = Math.max(this.widest, lot.r);
         const apart = h.habits.scatter * rural * rng.range(0, 3.2) * front;
         along += front + 0.2 + apart;
       }
@@ -821,6 +826,14 @@ export class Town {
   private prune(used: readonly Lot[]): void {
     const keep = new Set(used);
     for (const l of this.lots) if (!keep.has(l) && l.until === Infinity) l.gone = true;
+    // Nobody asks for the plots that are gone, and a town that is laid out often leaves many.
+    this.plots = new Buckets(32, this.o.ground.half);
+    this.widest = 0;
+    for (const l of this.lots) {
+      if (l.gone) continue;
+      this.plots.add(l.mx, l.my, l);
+      this.widest = Math.max(this.widest, l.r);
+    }
     const need = this.streets.map((t) =>
       t.kind === "road" || t.kind === "place" || t.kind === "ring" ? t.line.length - 1 : 0,
     );
