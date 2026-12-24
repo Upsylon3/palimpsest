@@ -81,6 +81,7 @@ export function familiesOf(world: World, plan: Plan, streams: StreamFactory): Fa
   const settle = (kind: DeedKind, year: number, event: number, manner: number): void => {
     // A house of that year or soon after, in the quarter the family belongs to.
     let lot = -1;
+    let house = -1;
     let best = Infinity;
     for (let i = 0; i < houses; i++) {
       const at = plan.houseLot[i]!;
@@ -90,6 +91,7 @@ export function familiesOf(world: World, plan: Plan, streams: StreamFactory): Fa
       if (score < best) {
         best = score;
         lot = at;
+        house = i;
       }
     }
     if (lot < 0) return;
@@ -105,9 +107,10 @@ export function familiesOf(world: World, plan: Plan, streams: StreamFactory): Fa
       people,
       rng,
     );
-    const mine = onLot.get(lot)!.filter((i) => plan.houseTo[i]! > year);
+    const all = onLot.get(lot)!;
+    const mine = all.slice(all.indexOf(house));
     const deeds: Deed[] = [{ kind, year, event }];
-    const from = plan.houseFrom[mine[0]!]!;
+    const from = year;
     let to = plan.houseTo[mine[0]!]!;
     for (const [n, i] of mine.entries()) {
       if (n > 0 && plan.houseFrom[i]! > to + AWAY) break;

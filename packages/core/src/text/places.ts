@@ -1,6 +1,6 @@
 import type { Plan } from "../plan/plan";
 import type { World } from "../world/types";
-import { landmarkName, type SentencePart } from "./entity";
+import type { SentencePart } from "./entity";
 import { Linker, parts, say } from "./parts";
 
 /** The craftsmen of each good, in the order of `GOODS`. */
@@ -49,5 +49,3 @@ export function gateName(world: World, plan: Plan, wall: number, gate: number): 
   const side = Math.abs(x) > Math.abs(y) ? (x > 0 ? 0 : 2) : y > 0 ? 1 : 3;
   return [`the ${SIDES[side]} Gate`];
 }
-
-export { landmarkName };

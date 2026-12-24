@@ -1,6 +1,8 @@
+import { givenTuples } from "../history/characters";
+import type { HistoryEvent } from "../history/types";
+import { coinName, createNameBook } from "../language/names";
 import type { StreamFactory } from "../rng/streams";
 import { epithet } from "../text/rulers";
-import type { HistoryEvent } from "../history/types";
 import type { World } from "../world/types";
 import { clamp, span } from "./geometry";
 import type { Family } from "./families";
@@ -45,7 +47,9 @@ export type ChangeKind =
   /** The work had a price. */
   | "price"
   /** A grant became the end of a wager. */
-  | "won";
+  | "won"
+  /** The name of the place got a story. */
+  | "named";
 
 export interface Change {
   kind: ChangeKind;
@@ -55,6 +59,36 @@ export interface Change {
 
 /** Who tells it. */
 export type TellerKind = "place" | "family" | "quarter" | "trade" | "faithful" | "neighbours";
+
+/** The trades people have in stories. The first seven work with the `GOODS`, in their order. */
+export const TRADES = [
+  "miller",
+  "tanner",
+  "fisher",
+  "salter",
+  "smith",
+  "carpenter",
+  "mason",
+  "gatekeeper",
+  "ferryman",
+  "shepherd",
+  "baker",
+  "weaver",
+  "potter",
+  "cobbler",
+  "brewer",
+] as const;
+
+/** The one a story is about, if it is about somebody. */
+export interface Hero {
+  /** The given name; "" when it is forgotten. */
+  name: string;
+  female: boolean;
+  /** Index into `TRADES`; -1 for one of a family. */
+  trade: number;
+  /** Index into the families of the place; -1. */
+  family: number;
+}
 
 /**
  * A story a place tells about something that happened there. Only what was changed is kept; the
@@ -67,6 +101,7 @@ export interface Legend {
   /** The first is what the story turns on. */
   changes: Change[];
   teller: { kind: TellerKind; of: number };
+  hero: Hero;
   /** Chooses among the ways to word it. */
   pick: number;
 }
@@ -89,10 +124,10 @@ function turnsOf(e: HistoryEvent, plan: Plan, spared: number): ChangeKind[] {
     case "earthquake":
       return ["owed", "warned"];
     case "settlement-founded":
-      return ["sign", "chance", "single"];
+      return ["named", "named", "named", "sign", "chance", "single"];
     case "quarter-founded": {
       const q = plan.quarters.find((x) => x.event === e.id);
-      if (q?.kind === "newcomers") return ["single", "chance"];
+      if (q?.kind === "newcomers") return ["single", "single", "chance"];
       return q?.kind === "crossing" ? ["owed"] : ["chance"];
     }
     case "market-granted":
@@ -100,7 +135,7 @@ function turnsOf(e: HistoryEvent, plan: Plan, spared: number): ChangeKind[] {
     case "walls-raised":
       return ["overnight", "price", "single"];
     case "landmark-begun":
-      return ["price", "chance"];
+      return ["price", "chance", "overnight"];
     case "province-conquered":
       return ["denied"];
     case "province-converted":
@@ -188,6 +223,10 @@ export function legendsOf(
   );
   const told = new Map<string, number>();
   const out: Legend[] = [];
+  const language =
+    world.society.languages[world.society.peoples[plan.manners[0]!.people]!.languageId]!;
+  const book = createNameBook();
+  const given = new Set<string>();
   for (const s of sources) {
     if (out.length >= count) break;
     // One of a kind; a second only when little else happened.
@@ -202,11 +241,13 @@ export function legendsOf(
     if (w.kind !== "graves" || w.from > now - 50 || out.length >= count + 1 || !rng.chance(0.3))
       continue;
     const kind = rng.chance(0.6) ? "guest" : "denied";
+    const teller = { kind: "place", of: -1 } as const;
     out.push({
       event: -1,
       epidemic: w.of,
       changes: [{ kind, of: -1, n: 0 }],
-      teller: { kind: "place", of: -1 },
+      teller,
+      hero: heroOf(teller, w.from),
       pick: rng.nextU32(),
     });
     break;
@@ -267,7 +308,38 @@ export function legendsOf(
       if (other !== undefined && ["fire", "flood", "siege", "settlement-sacked"].includes(e.type))
         changes.push({ kind: "joined", of: other.id, n: Math.abs(other.year - e.year) });
     }
-    return { event: e.id, epidemic: -1, changes, teller: tellerOf(e), pick: rng.nextU32() };
+    const teller = tellerOf(e);
+    const hero = heroOf(teller, e.year);
+    return { event: e.id, epidemic: -1, changes, teller, hero, pick: rng.nextU32() };
+  }
+
+  /** The trades a place had in a year, by what stood there. */
+  function tradesIn(year: number): number[] {
+    const has = (...kinds: string[]): boolean =>
+      plan.works.some((w) => kinds.includes(w.kind) && w.from <= year && w.to > year);
+    const trades: (typeof TRADES)[number][] = ["baker", "weaver", "cobbler"];
+    if (has("watermill", "windmill")) trades.push("miller", "miller");
+    if (plan.walls.some((w) => w.phases[0]!.year <= year)) trades.push("gatekeeper");
+    if (plan.ground.rivers.some((r) => r.width > 18)) trades.push("ferryman");
+    if (plan.ground.shore) trades.push("fisher", "fisher");
+    if (people < 1500) trades.push("shepherd", "shepherd");
+    else trades.push("smith", "carpenter", "potter", "brewer");
+    for (const q of plan.quarters)
+      if (q.kind === "craft" && q.year <= year) trades.push(TRADES[q.of] ?? "smith");
+    return trades.map((t) => TRADES.indexOf(t));
+  }
+
+  /** Somebody for a story: of the family that tells it, or of a trade. More have a name than not. */
+  function heroOf(teller: Legend["teller"], year: number): Hero {
+    const female = rng.chance(0.5);
+    const family = teller.kind === "family" && rng.chance(0.75) ? teller.of : -1;
+    const trade = family >= 0 ? -1 : teller.kind === "trade" ? teller.of : rng.pick(tradesIn(year));
+    if (!rng.chance(0.6)) return { name: "", female, trade, family };
+    const { people: by } = plan.manners[0]!;
+    const tuples = givenTuples(rng, given);
+    const name = coinName(book, language, "given", tuples, year, by, rng);
+    given.add(name.concepts.join(" "));
+    return { name: name.text, female, trade, family };
   }
 
   function tellerOf(e: HistoryEvent): Legend["teller"] {
@@ -282,6 +354,7 @@ export function legendsOf(
       .map((f, i) => ({ f, i }))
       .filter(({ f }) => f.to > now && f.from < e.year);
     if (living.length > 0 && rng.chance(0.25)) return { kind: "family", of: rng.pick(living).i };
+    if (rng.chance(0.25)) return { kind: "trade", of: rng.pick(tradesIn(now)) };
     return { kind: "place", of: -1 };
   }
 

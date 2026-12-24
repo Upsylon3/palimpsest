@@ -1,0 +1,113 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { World } from "../../src";
+import { generateWorld } from "../../src";
+import { familiesOf, type Family } from "../../src/plan/families";
+import { legendsOf, type Legend } from "../../src/plan/legends";
+import { createPlan, type Plan } from "../../src/plan/plan";
+import { recordOf } from "../../src/plan/record";
+import { createStreams } from "../../src/rng/streams";
+import { CONDITIONS, SLOTS, tellLegends, type Told } from "../../src/text/legends";
+import { inWords, plainText } from "../../src/text/parts";
+import { characterName } from "../../src/text/entity";
+import { JOINED, OPENINGS, TABLES, TRACES, TURNS } from "../../src/text/tales";
+
+interface Place {
+  plan: Plan;
+  families: Family[];
+  legends: Legend[];
+  told: Told[];
+}
+
+let world: World;
+let places: Place[];
+
+beforeAll(() => {
+  world = generateWorld({ seed: "a", size: "tiny" });
+  places = world.society.history.settlements
+    .filter(({ id }) => Math.max(...recordOf(world, id).people) < 6000)
+    .map(({ id }) => {
+      const plan = createPlan(world, id);
+      const streams = createStreams(`a/plan/${id}`);
+      const families = familiesOf(world, plan, streams);
+      const legends = legendsOf(world, plan, families, streams);
+      return { plan, families, legends, told: tellLegends(world, plan, families, legends) };
+    });
+}, 120_000);
+
+describe("the families of a settlement", () => {
+  it("did what they are known for while they lived there, at events of the place", () => {
+    const { events } = world.society.history;
+    let deeds = 0;
+    for (const { plan, families } of places)
+      for (const f of families) {
+        expect(f.from).toBeLessThan(f.to);
+        for (const d of f.deeds) {
+          deeds++;
+          expect(d.year, `${f.name} ${d.kind}`).toBeGreaterThanOrEqual(f.from);
+          expect(d.year, `${f.name} ${d.kind}`).toBeLessThanOrEqual(f.to);
+          if (d.event < 0) continue;
+          expect(events[d.event]!.year).toBeLessThanOrEqual(d.year);
+          const here =
+            events[d.event]!.settlements.includes(plan.settlement) ||
+            plan.works.some((w) => w.event === d.event);
+          expect(here, `${f.name} ${d.kind}`).toBe(true);
+        }
+      }
+    expect(deeds).toBeGreaterThan(50);
+  });
+});
+
+describe("the legends of a settlement", () => {
+  it("bend a real event that is old enough, and show what they made of it", () => {
+    const h = world.society.history;
+    let legends = 0;
+    for (const { plan, legends: list, told } of places)
+      list.forEach((legend, i) => {
+        legends++;
+        const tale = plainText(told[i]!.tale);
+        const e = h.events[legend.event];
+        const year = e?.year ?? plan.works.find((w) => w.of === legend.epidemic)!.from;
+        expect(year).toBeLessThanOrEqual(h.years - 50);
+        expect(plainText(told[i]!.record)).toContain(String(year));
+        expect(legend.changes.length).toBeGreaterThan(0);
+        expect(told[i]!.changed.length).toBeGreaterThan(0);
+        for (const c of legend.changes) {
+          if (c.kind === "swollen") expect(tale).toContain(inWords(c.n));
+          if (c.kind === "moved")
+            expect(tale).toContain(characterName(world, h.reigns[c.of]!.ruler));
+        }
+        expect(tale).toMatch(/^\p{Lu}.*[.?!]$/u);
+        expect(tale).not.toMatch(/[{}]|undefined| {2}|\.\.|,\./);
+      });
+    expect(legends).toBeGreaterThan(30);
+  });
+
+  it("are never the same in two places, nor alike by more than half", () => {
+    const tales = places.flatMap(({ told }) => told.map((x) => x.shapes.join(" ")));
+    expect(tales.filter((x, i) => tales.indexOf(x) !== i)).toEqual([]);
+    const lines = places.map(({ told }) => new Set(told.flatMap((x) => x.shapes)));
+    for (const [i, a] of lines.entries())
+      for (const b of lines.slice(0, i)) {
+        const same = [...a].filter((x) => b.has(x));
+        expect(same.length, same.join(", ")).toBeLessThanOrEqual(Math.min(a.size, b.size) / 2);
+      }
+  });
+
+  it("ask only for what the teller knows", () => {
+    const lines = [
+      ...[...Object.values(OPENINGS), ...Object.values(TURNS)]
+        .flat()
+        .flatMap((x) => [x.say, x.thing, x.rite]),
+      ...[...Object.values(TABLES), ...Object.values(JOINED)].flat(),
+      ...TRACES,
+    ];
+    const known = new Set<string>([...SLOTS, ...Object.keys(TABLES), "who"]);
+    const unknown = lines
+      .flatMap((x) => [...x.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]!))
+      .filter((x) => !x.includes("|"))
+      .filter((x) =>
+        x.startsWith("?") ? !(CONDITIONS as readonly string[]).includes(x.slice(1)) : !known.has(x),
+      );
+    expect(unknown).toEqual([]);
+  });
+});
