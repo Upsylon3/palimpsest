@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A tap on the map while the plan of a settlement is still being laid out opens nothing any more. On a phone, the page it opened lay over the plan and over **Back to the map**.
+
 ## [0.5.0] - 2026-12-24
 
 Settlements up close. Every village, town and city of a world has a plan of its own, drawn from what happened there, and a page with the families it remembers and its legends. Worlds differ from those of 0.4.2 for the same seed (the generator version is 0.5.0). The worlds kept in your browser or saved as files stay as they are, and their settlements have plans too.
