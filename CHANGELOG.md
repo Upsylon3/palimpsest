@@ -17,6 +17,10 @@ All notable changes to Palimpsest are documented here. The format follows
 - Towns have ups and downs of their own. A new one starts small, one that was sacked or burned takes a few generations to recover, and a younger one with the market can outgrow the oldest of its province. What a disaster cost a town shows in the year it happened.
 - A landmark in a town comes to harm when the town does, in a sack, a siege, a fire or an earthquake, and its page says in which.
 
+### Fixed
+
+- About one standard world in a thousand could not be made and showed an error, because two lakes claimed the same ground: one had grown over the floor of a closed basin beside it. The two are one lake now. Worlds that could be made have not changed.
+
 ## [0.4.2] - 2026-12-23
 
 Record holders, and the bugs found since 0.4.1. Worlds differ from those of 0.4.0 and 0.4.1 for the same seed (the generator version is 0.4.2). The worlds kept in your browser or saved as files stay as they are.

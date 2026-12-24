@@ -85,7 +85,12 @@ interface OpenLake {
  * accumulates flow upstream first. A lake whose inflow cannot cover its own evaporation is
  * endorheic: the next pass makes it a sink, shrunk to the area its inflow can sustain (or a
  * single dry cell when that is under half a cell). Once no new lake goes dry, every sink is
- * resized once from its final inflow and the loop runs on. Each pass adds sinks only, so it ends.
+ * resized once from its final inflow and the loop runs on. Every other pass adds sinks only, so
+ * it ends.
+ *
+ * Sinks can nest: once a lake has shrunk, another bowl of its depression may become a sink too.
+ * If the resize takes the first lake over the deepest cell of the second, the second is part of
+ * the first, which is not resized again for the water this adds.
  */
 export function resolveLakes(
   mesh: Mesh,
@@ -96,7 +101,7 @@ export function resolveLakes(
 ): LakeResolution {
   const n = mesh.cellCount;
   const outlet = isSea.slice();
-  const sinks: Sink[] = [];
+  let sinks: Sink[] = [];
   const mark = new Uint8Array(n);
   let resized = false;
   let iterationsBeforeResize = 0;
@@ -130,12 +135,14 @@ export function resolveLakes(
         return sum;
       });
       for (const sink of sinks) for (const c of sink.kept) outlet[c] = 0;
-      sinks.forEach((sink, i) => {
+      sinks = sinks.filter((sink, i) => {
         const area = inflow[i]! / (sink.rate * MM_KM2_TO_M3S);
         let total = 0;
         for (const c of sink.detect) total += mesh.area[c]!;
-        if (!sink.dry && area >= total) keptWhole++;
-        placeSink(mesh, elevation, outlet, mark, sink, area);
+        const whole = !sink.dry && area >= total;
+        const placed = placeSink(mesh, elevation, outlet, mark, sink, area);
+        if (placed && whole) keptWhole++;
+        return placed;
       });
       continue;
     }
@@ -161,6 +168,10 @@ export function resolveLakes(
  * Grows the water of `sink` from its deepest cell, lowest ground first, until it covers `area`
  * km² (resize), within the cells its detection found. Marks the cells it keeps as outlets.
  * `mark` is a zeroed scratch array of one byte per cell, zeroed again on return.
+ *
+ * Returns false, and changes nothing, if the sink would hold a lake but its deepest cell already
+ * lies under the lake of another. A dry basin keeps its cell even there, as it does in worlds
+ * that have been made already.
  */
 function placeSink(
   mesh: Mesh,
@@ -169,14 +180,15 @@ function placeSink(
   mark: Uint8Array,
   sink: Sink,
   area: number,
-): void {
+): boolean {
   if (area < 0.5 * mesh.area[sink.deepest]!) {
     sink.dry = true;
     sink.kept = Int32Array.of(sink.deepest);
     sink.surface = elevation[sink.deepest]!;
     outlet[sink.deepest] = 1;
-    return;
+    return true;
   }
+  if (outlet[sink.deepest] === 1) return false;
   for (const c of sink.detect) mark[c] = 1;
   const heap = new MinHeap(sink.detect.length);
   const kept: number[] = [];
@@ -203,6 +215,7 @@ function placeSink(
   sink.dry = false;
   sink.kept = Int32Array.from(kept).sort();
   sink.surface = surface;
+  return true;
 }
 
 /**
