@@ -2,6 +2,7 @@ import type { EntityRef, World, YearState } from "@palimpsest/core";
 import { useMemo, useRef, useState } from "react";
 import type { Bounds, Camera } from "../map/camera.js";
 import type { Flight, Goal } from "../map/MapView.js";
+import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
 import { placeOf } from "./pages/place-of.js";
@@ -71,6 +72,7 @@ export interface MapControls {
  */
 export function useMapState(
   world: World,
+  overlay: OverlayScene,
   shared: SharedView | undefined,
 ): MapShown & { flight: Flight | null; map: MapControls } {
   const years = world.society.history.years;
@@ -100,7 +102,7 @@ export function useMapState(
       if (at !== null) fly({ x: at.x, y: at.y });
     };
     const flyToPlace = (ref: EntityRef | null): void =>
-      flyTo(ref === null ? null : placeOf(world, ref, now.current.state));
+      flyTo(ref === null ? null : placeOf(world, overlay, ref, now.current.state));
     const go = (next: PageHistory, pan: boolean): void => {
       setPages(next);
       if (pan) flyToPlace(openPage(next));

@@ -152,6 +152,7 @@ export function settlementNear(
  */
 export function landmarkNear(
   world: World,
+  overlay: OverlayScene,
   state: YearState,
   level: number,
   scale: number,
@@ -160,7 +161,7 @@ export function landmarkNear(
   dpr = 1,
 ): number {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
-  const marks = landmarksFor(world, state, level, baseScale(dims) * 2 ** level, dpr);
+  const marks = landmarksFor(overlay, world, state, level, baseScale(dims) * 2 ** level, dpr);
   const reachKm = SETTLEMENT_REACH_PX / scale;
   let best = -1;
   let bestKm = Infinity;

@@ -17,7 +17,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Changed
 
 - Towns have ups and downs of their own. A new one starts small, one that was sacked or burned takes a few generations to recover, and a younger one with the market can outgrow the oldest of its province. What a disaster cost a town shows in the year it happened.
-- A town by the sea or a lake stands on the shore on the map too, and no longer in the middle of its land. Its ships go round the capes to the next port, where the lines of the sea routes were cut off at the coast before.
+- A town by the sea or a lake stands on the shore on the map too, with its landmarks, and no longer in the middle of its land. Its ships go round the capes to the next port, where the lines of the sea routes were cut off at the coast before.
 - A landmark in a town comes to harm when the town does, in a sack, a siege, a fire or an earthquake, and its page says in which.
 
 ### Fixed

@@ -2,7 +2,8 @@ import { applyEffects, generateWorld, stateAt, type World } from "@palimpsest/co
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
-import { TINTS } from "../../src/map/overlay/render-overlay.js";
+import { landmarksFor, TINTS } from "../../src/map/overlay/render-overlay.js";
+import { placeOf } from "../../src/ui/pages/place-of.js";
 
 /**
  * Realm pairs that were ever neighbours while both lived: a full scan of the province borders at
@@ -73,10 +74,16 @@ describe("buildOverlayScene on the tiny fixture", () => {
     });
   });
 
-  it("stands a harbour on the shore the map draws", () => {
+  it("stands a harbour on the shore the map draws, with all that is there", () => {
     const { mesh, isLand, elevation } = world.geography;
+    const { history } = world.society;
     const atlas = buildAtlasScene(world);
-    const { settlementXY } = buildOverlayScene(world, atlas);
+    const shown = buildOverlayScene(world, atlas);
+    const { settlementXY } = shown;
+    const present = stateAt(history, history.years);
+    // So close that a landmark beside its town is a tenth of a km from it.
+    const marks = landmarksFor(shown, world, present, 3, 100);
+    let built = 0;
     const harbours = world.society.history.settlements.filter(({ cell }) =>
       mesh.neighborList
         .subarray(mesh.neighborStart[cell], mesh.neighborStart[cell + 1])
@@ -93,7 +100,14 @@ describe("buildOverlayScene on the tiny fixture", () => {
         ),
       );
       expect(nearest).toBeLessThan(1);
+      expect(placeOf(world, shown, { kind: "settlement", id }, present)).toEqual({ x, y });
+      for (const mark of marks) {
+        if (history.landmarks[mark.id]!.settlement !== id) continue;
+        built++;
+        expect(Math.hypot(mark.x - x, mark.y - y)).toBeLessThan(0.2);
+      }
     }
+    expect(built).toBeGreaterThan(0);
   });
 
   it("tints realms that touch while both live differently", () => {

@@ -26,20 +26,21 @@ export function waterside(
 }
 
 /**
- * Where each settlement stands on the map, x and y in km: in the middle of its cell, or on the
- * drawn shore where the cell lies on the sea or a lake, on the side its plan has the water too.
+ * Where what each cell holds stands on the map, x and y in km: in the middle of the cell, or, for
+ * a settlement by the sea or a lake, on the drawn shore, on the side its plan has the water too.
  */
-export function placeSettlements(world: World, shores: readonly Polyline[]): Float32Array {
+export function placeSpots(world: World, shores: readonly Polyline[]): Float32Array {
   const { mesh, isLand, elevation, hydrology } = world.geography;
-  const settlements = world.society.history.settlements;
-  const xy = new Float32Array(2 * settlements.length);
+  const xy = Float32Array.from({ length: 2 * mesh.cellCount }, (_, i) =>
+    i % 2 === 0 ? mesh.x[i / 2]! : mesh.y[(i - 1) / 2]!,
+  );
   const size = Math.sqrt((mesh.width * mesh.height) / mesh.x.length);
   const isWet = (cell: number): boolean =>
     (isLand[cell] !== 1 && elevation[cell]! < 0) || hydrology.lakeOf[cell]! >= 0;
 
   /** For a place by the water: the middle of its wettest side, and the point of the shore nearest to that. */
   interface Shore {
-    settlement: number;
+    cell: number;
     x: number;
     y: number;
     best: number;
@@ -50,14 +51,12 @@ export function placeSettlements(world: World, shores: readonly Polyline[]): Flo
   const box = (x: number, y: number): number =>
     (Math.floor(y / size) + 1) * columns + Math.floor(x / size) + 1;
   const found: Shore[] = [];
-  for (const { id, cell } of settlements) {
-    const [cx, cy] = [mesh.x[cell]!, mesh.y[cell]!];
-    xy[2 * id] = cx;
-    xy[2 * id + 1] = cy;
+  for (const cell of new Set(world.society.history.settlements.map((s) => s.cell))) {
     const lead = shores.length === 0 ? -1 : waterside(world.geography, cell, isWet);
     if (lead < 0) continue;
-    const [x, y] = [(cx + mesh.x[lead]!) / 2, (cy + mesh.y[lead]!) / 2];
-    const shore: Shore = { settlement: id, x, y, best: size * size, at: null };
+    const x = (mesh.x[cell]! + mesh.x[lead]!) / 2;
+    const y = (mesh.y[cell]! + mesh.y[lead]!) / 2;
+    const shore: Shore = { cell, x, y, best: size * size, at: null };
     found.push(shore);
     for (const dx of [-size, 0, size])
       for (const dy of [-size, 0, size]) {
@@ -73,12 +72,12 @@ export function placeSettlements(world: World, shores: readonly Polyline[]): Flo
         if (d < shore.best) [shore.best, shore.at] = [d, [x, y]];
       }
     }
-  for (const { settlement: id, at } of found) {
+  for (const { cell, at } of found) {
     if (at === null) continue;
-    const [dx, dy] = [xy[2 * id]! - at[0], xy[2 * id + 1]! - at[1]];
+    const [dx, dy] = [mesh.x[cell]! - at[0], mesh.y[cell]! - at[1]];
     const t = Math.min(0.5, INLAND / Math.hypot(dx, dy));
-    xy[2 * id] = at[0] + dx * t;
-    xy[2 * id + 1] = at[1] + dy * t;
+    xy[2 * cell] = at[0] + dx * t;
+    xy[2 * cell + 1] = at[1] + dy * t;
   }
   return xy;
 }

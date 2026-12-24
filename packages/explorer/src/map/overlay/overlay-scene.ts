@@ -4,7 +4,7 @@ import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
 import { buildBorderChains, type BorderChain } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
-import { placeSettlements } from "./on-the-shore.js";
+import { placeSpots } from "./on-the-shore.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { densityEdges, type ViewPalettes } from "./views.js";
@@ -17,7 +17,12 @@ export interface OverlayScene {
   chainBounds: Float32Array;
   /** Chain ids per province. */
   chainsOfProvince: Csr;
-  /** x, y in km per settlement (indexed by settlement id); by the water it stands on the shore. */
+  /**
+   * x, y in km per cell: where what it holds is drawn, and what the map goes to. The middle of the
+   * cell, or the shore for a settlement by the water.
+   */
+  spotXY: Float32Array;
+  /** The spots of the settlements (indexed by settlement id). */
   settlementXY: Float32Array;
   /**
    * The first tile level at which the atlas draws each river (indexed by river id), so that a
@@ -168,8 +173,11 @@ export function buildOverlayScene(
   const set = buildBorderChains(world);
   const mesh = world.geography.mesh;
   const shores = atlas === undefined ? [] : [...atlas.coastlines, ...atlas.lakeShores];
-  const settlementXY = placeSettlements(world, shores);
   const h = world.society.history;
+  const spotXY = placeSpots(world, shores);
+  const settlementXY = Float32Array.from(
+    h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
+  );
   const realmGrouping = REALM_GROUPING(world);
   const [realmPairs, faithPairs, peoplePairs] = touchingGroups(world, [
     realmGrouping,
@@ -189,6 +197,7 @@ export function buildOverlayScene(
     chains: set.chains,
     chainBounds: set.bounds,
     chainsOfProvince: set.chainsOfProvince,
+    spotXY,
     settlementXY,
     riverLevel:
       atlas === undefined
@@ -197,7 +206,7 @@ export function buildOverlayScene(
     labelSites: buildLabelSites(world),
     realmTint: tint,
     tintConflicts: conflicts,
-    routes: buildRouteLayer(world, settlementXY),
+    routes: buildRouteLayer(world, spotXY),
     palettes: {
       faith: colourRealms(h.religions.length, faithPairs!, TINTS.length).tint,
       people: colourRealms(world.society.peoples.length, peoplePairs!, TINTS.length).tint,

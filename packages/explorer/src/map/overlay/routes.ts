@@ -65,7 +65,7 @@ function densify(pts: readonly number[], step: number): number[] {
  * it runs through to its last, smoothed, then cut to the stretches over land. A sea route goes
  * round by water from port to port, or from the nearest shore of a market that is no port.
  */
-export function buildRouteLayer(world: World, settlementXY: Float32Array): RouteLayer {
+export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer {
   const h = world.society.history;
   const g = world.geography;
   const mesh = meshFromData(g.mesh);
@@ -79,10 +79,8 @@ export function buildRouteLayer(world: World, settlementXY: Float32Array): Route
     const from = h.settlements[r.from]!;
     const to = h.settlements[r.to]!;
     const sea = r.mode === "sea";
-    const [start, end] = [r.from, r.to].map((id) => [
-      settlementXY[2 * id]!,
-      settlementXY[2 * id + 1]!,
-    ]) as [number[], number[]];
+    const spotOf = (cell: number): number[] => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
+    const [start, end] = [spotOf(from.cell), spotOf(to.cell)];
     let path = start;
     let isWhole = false;
     if (sea) {
@@ -98,11 +96,7 @@ export function buildRouteLayer(world: World, settlementXY: Float32Array): Route
     }
     if (!isWhole) {
       const seats = r.provinces.filter((p) => p !== from.province && p !== to.province);
-      path = [
-        ...start,
-        ...seats.flatMap((p) => [g.mesh.x[pm[p]!.seat]!, g.mesh.y[pm[p]!.seat]!]),
-        ...end,
-      ];
+      path = [...start, ...seats.flatMap((p) => spotOf(pm[p]!.seat)), ...end];
     }
     // Round a cape only the corner itself is cut, or the line would run over the land behind it.
     const pts = densify(smooth(isWhole ? densify(path, 2 * step) : path), step);
