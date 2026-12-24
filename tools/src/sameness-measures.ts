@@ -6,6 +6,7 @@ import {
   type SentencePart,
   type World,
 } from "@palimpsest/core";
+import { KINDS, closestTwins, placesOf, type Kind, type Place } from "./sameness-plans";
 
 /** What is counted in a world to see how far worlds differ. */
 const COUNTS = ["realms", "peoples", "wars", "faiths", "the largest city"] as const;
@@ -18,6 +19,8 @@ export interface Portrait {
   tour: string[];
   /** The names its settlements were founded with. */
   names: string[];
+  /** One settlement of each kind it has, up close. */
+  places: Partial<Record<Kind, Place>>;
   counts: Record<(typeof COUNTS)[number], number>;
 }
 
@@ -63,6 +66,7 @@ export function portraitOf(world: World): Portrait {
     shapes,
     tour: findStories(world).tour.map((story) => story.findings[0]!.detector),
     names: history.settlements.map((s) => names[s.nameId]!.text),
+    places: placesOf(world),
     counts: {
       realms: history.realms.length,
       peoples: peoples.length,
@@ -75,6 +79,9 @@ export function portraitOf(world: World): Portrait {
 
 const mean = (values: readonly number[]): number =>
   values.reduce((sum, v) => sum + v, 0) / Math.max(1, values.length);
+
+const median = (values: readonly number[]): number =>
+  [...values].sort((a, b) => a - b)[values.length >> 1] ?? 0;
 
 function spreadOf(values: readonly number[]): number {
   const middle = mean(values);
@@ -127,7 +134,19 @@ export function samenessOf(portraits: readonly Portrait[]): Sameness {
       portraits.map((p) => new Set(p.names)),
       (a, b) => [...a].filter((name) => b.has(name)).length / a.size,
     ),
+    "legend lines two places share": overPairs(
+      portraits.flatMap((p) => Object.values(p.places)).filter((x) => x.lines.length > 0),
+      (a, b) => a.lines.filter((line) => b.lines.includes(line)).length / a.lines.length,
+    ),
   };
+  // Each plan against all the others of its kind: how alike it and the most alike of them are.
+  const twins = KINDS.map((kind) =>
+    closestTwins(portraits.flatMap(({ places }) => places[kind]?.print ?? [])),
+  );
+  measured["two plans at the closest"] = Math.max(0, ...twins.flat());
+  KINDS.forEach((kind, i) => {
+    measured[`a ${kind} and its closest twin`] = median(twins[i]!);
+  });
   for (const what of COUNTS)
     measured[`spread of ${what}`] = spreadOf(portraits.map((p) => p.counts[what]));
   return measured;
