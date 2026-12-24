@@ -161,7 +161,16 @@ const SINCE: Partial<Record<HistoryEvent["type"], string>> = {
 };
 
 /** Kinds that are never told without how they began. */
-const BEGUN: readonly Kind[] = ["siege", "sack", "fire", "flood", "earthquake", "conquest"];
+const BEGUN: readonly Kind[] = [
+  ...(["siege", "sack", "fire", "flood", "earthquake", "conquest"] as const),
+  "sickness",
+];
+
+/** Who "they" are at the start of a tale of arrivals. */
+const THEY: Partial<Record<Kind, string>> = {
+  founding: "The first people here",
+  newcomers: "The newcomers",
+};
 
 const FEW = [3, 5, 7, 9, 12] as const;
 
@@ -1027,6 +1036,13 @@ export function tellLegends(
     const before = t.s.lines.length;
     const ending = t.ending(legend.changes[0]!.kind, opening !== null);
     const sentences = [opening, turn, joined, ending].filter((x): x is Piece[] => x !== null);
+    // A tale that begins with "they" says who they were.
+    const they = THEY[t.kind];
+    const first = sentences.find((x) => plainText(parts(...x)).startsWith("They "));
+    if (they !== undefined && first !== undefined) {
+      const i = first.findIndex((x) => typeof x === "string" && x.startsWith("They "));
+      if (i >= 0) first[i] = (first[i] as string).replace("They", they);
+    }
     for (const line of t.s.lines) {
       memory.lines.add(line);
       const table = line.slice(0, line.lastIndexOf("."));

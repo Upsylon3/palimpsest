@@ -36,7 +36,7 @@ export const OPENINGS: Record<string, readonly Line[]> = {
   ],
   sack: [
     l(
-      "They came {on a market day|in the middle of a wedding|at milking time}, by {way}, and were taken for {pilgrims|horse dealers|guests}",
+      "{foe} came {on a market day|in the middle of a wedding|at milking time}, by {way}, and was taken for {pilgrims|horse dealers|guests}",
     ),
     l("{foe} had been promised {town} for {few} days, as others are promised pay"),
     l("The smoke was seen from {neighbour}, where they thought that somebody was burning stubble"),
@@ -46,29 +46,33 @@ export const OPENINGS: Record<string, readonly Line[]> = {
       "{foe} asked by {way} whether this was {town}, and was told yes before anybody had thought about it",
     ),
     l(
-      "It was over before {the milk had boiled|the bread was out of the oven|anyone had found the bell rope}",
+      "{foe} was gone again before {the milk had boiled|the bread was out of the oven|anyone had found the bell rope}",
     ),
   ],
   fire: [
-    l("It was a small fire at first, and people came to warm their hands at it"),
-    l("It began in the only house in {town} that had never had one before"),
-    l("The kitchen of {who} was the first to go. {his} supper is said to have been very good"),
-    l("It began with somebody who wanted to be rid of a wasps' nest"),
-    l("It came down the street in no hurry, and looked in at every window"),
-    l("It began with a candle that {who} had left burning for a guest who did not come"),
-    l("The wind blew from the {north|east|south|west} that night, which it had never done before"),
+    l("The fire was small at first, and people came to warm their hands at it"),
+    l("The fire began in the only house in {town} that had never had one"),
+    l("The kitchen of {who} was the first to burn. {his} supper is said to have been very good"),
+    l("The fire began with somebody who wanted to be rid of a wasps' nest"),
+    l("The fire came down the street in no hurry, and looked in at every window"),
+    l("The fire began with a candle that {who} had left burning for a guest who did not come"),
+    l(
+      "On the night of the fire the wind blew from the {north|east|south|west}, which it had never done before",
+    ),
     l(
       "Nobody rang the bell, because {who} had dreamed of a fire the night before and been laughed at",
     ),
     l(
-      "It began under the bed of {who}. {he} had been looking for a {coin|shoe|ring} with a candle",
+      "The fire began under the bed of {who}. {he} had been looking for a {coin|shoe|ring} with a candle",
     ),
     l("{?timber}The houses had all been cut from one wood, and burned together as they had grown"),
     l(
-      "{?dry}It had not rained for {a hundred|ninety|eighty} days, and people had stopped mentioning it",
+      "{?dry}Before the fire it had not rained for {a hundred|ninety|eighty} days, and people had stopped mentioning it",
     ),
-    l("{?crowded}The houses stood so close together that one lamp did for two of them"),
-    l("It began in {few} houses at once: so many families say that it began with them"),
+    l(
+      "{?crowded}The houses stood so close together that one lamp did for two of them, and one fire for all",
+    ),
+    l("The fire began in {few} houses at once: so many families say that it began with them"),
   ],
   flood: [
     l("{water} came in by the back doors while everybody was watching the front"),
@@ -79,12 +83,14 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("The water knew the way. It turned at {spot} and stopped at every door"),
     l("{water} asked three times, as water does, and the third time it did not wait"),
     l("{?sea}The sea went out farther than anyone had seen it go, and people went down to look"),
-    l("When it went down again there were eels in the ovens"),
+    l("When {water} went down again there were eels in the ovens"),
     l("{water} had been quiet all year, and nobody had thought to ask why"),
   ],
   earthquake: [
     l("The bells rang first, by themselves"),
-    l("It lasted as long as it takes to say a name, and people still differ about the name"),
+    l(
+      "The earthquake lasted as long as it takes to say a name, and people still differ about the name",
+    ),
     l("The cattle lay down first, and then the walls"),
     l(
       "The dust stood over {town} for {few} days, and in it people called each other by the wrong names",
@@ -102,7 +108,7 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     ),
     l("{foe} came up the road with drums, and a clerk walking in front"),
     l("The new lord's men asked for {town} by name, and were told that they had passed it"),
-    l("They sent a herald to ask whether {town} would open or be opened"),
+    l("{foe} sent a herald to ask whether {town} would open or be opened"),
     l(
       "{foe} had {town} on the map in the wrong place, and marched for {few} days to where it was not",
     ),
@@ -111,7 +117,7 @@ export const OPENINGS: Record<string, readonly Line[]> = {
   ],
   founding: [
     l("They had been walking since {the thaw|the harvest|the first snow}"),
-    l("It was the third place that they had tried"),
+    l("This was the third place that the first families had tried"),
     l("They had a map, and there was nothing on it here. That was what they were looking for"),
     l("They had set out with {few} carts and a quarrel, and they still had the quarrel"),
     l("Nobody had told them how far it was"),
@@ -142,13 +148,13 @@ export const OPENINGS: Record<string, readonly Line[]> = {
   ],
   sickness: [
     l("The sickness had been in {neighbour} for a week already"),
-    l("The bells had stopped in {neighbour}, and people here looked at the road"),
+    l("The bells had stopped in {neighbour}, and people here waited for the sickness"),
     l("The sickness was expected on a feast day, and people had dressed for it"),
-    l("Nobody in {town} had been ill for a year, and they had begun to say so aloud"),
+    l("Nobody in {town} had been ill for a year, and the sickness must have heard them say so"),
     l("People said that the sickness was only in {neighbour}, as people do"),
     l("The sickness came by the road, like everybody else"),
     l("They speak of the sickness here as one would of an uncle"),
-    l("The physician had left the evening before"),
+    l("The physician had left the evening before the sickness came"),
     l("The sickness had asked for {town} by name, they say"),
     l("They had hung {onions|wet sheets|keys} in the doorways against the sickness"),
     l("The sickness came on a market day, when it was easy to miss"),
@@ -529,12 +535,12 @@ export const TURNS: Record<string, readonly Line[]> = {
       "leads a goat to {spot} and looks where it looks",
     ),
     l(
-      "It was first preached here after {few} months without rain, and it rained before the end. {who} said that {he} had asked for it",
+      "The new faith was first preached here after {few} months without rain, and it rained before the end. {who} said that {he} had asked for it",
       "wet sermon",
       "stands by {spot} with a hat held out for rain",
     ),
     l(
-      "{who} had been carried to {spot} to hear it, and walked home. {he} said that it had been a long sermon",
+      "{who} had been carried to {spot} to hear the first sermon, and walked home. {he} said that it had been a long one",
       "stretcher",
       "is carried to {there} and walks home",
     ),
@@ -743,12 +749,12 @@ export const TURNS: Record<string, readonly Line[]> = {
   ],
   "owed:earthquake": [
     l(
-      "They had taken stone from under the hill for {ninety|a hundred|two hundred} years, and never asked whose roof it was",
+      "The town had taken stone from under the hill for {ninety|a hundred|two hundred} years, and never asked whose roof it was",
       "roof",
       "carries a stone back to the hill",
     ),
     l(
-      "It had been asleep under {spot} since before the first house, and somebody had dropped a hammer",
+      "Something had been asleep under {spot} since before the first house, and somebody had dropped a hammer",
       "hammer",
       "wraps a hammer in cloth and lays it by {there}",
     ),
@@ -880,17 +886,17 @@ export const TURNS: Record<string, readonly Line[]> = {
       "walks to {there} on the dry side of the road",
     ),
     l(
-      "{who} had gone to {neighbour} to argue against it, and came home having lost",
+      "{who} had gone to {neighbour} to argue against the new faith, and came home having lost",
       "argument",
       "argues the other side by {spot} until noon",
     ),
     l(
-      "It came by {way}, with a {pedlar|bride|shepherd} who hummed it. Nobody could get the tune out of their heads",
+      "The new hymn came by {way}, with a {pedlar|bride|shepherd} who hummed it. Nobody could get the tune out of their heads",
       "tune",
       "hums the tune by {spot} until somebody asks for quiet",
     ),
     l(
-      "They had agreed to try it for one winter. Nobody has said yet that the winter is over",
+      "They had agreed to try the new prayers for one winter. Nobody has said yet that the winter is over",
       "long winter",
       "asks by {spot} whether it is spring",
     ),
@@ -1160,7 +1166,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "works for a day behind closed shutters",
     ),
     l(
-      "They were sent to the edge of the town because of the {nuisance}, and the town has since come after them",
+      "The {trades} were sent to the edge of the town because of the {nuisance}, and the town has since come after them",
       "{nuisance}",
       "stops work at noon so that people can hear the difference",
     ),
@@ -1170,12 +1176,12 @@ export const TURNS: Record<string, readonly Line[]> = {
       "carries a message across the street",
     ),
     l(
-      "They came because nobody else wanted to live here. Now nobody else can",
+      "The {trades} came because nobody else wanted to live here. Now nobody else can",
       "low rent",
       "pays a penny in rent, and is given a receipt",
     ),
     l(
-      "They were let in for a year, on trial. The year has been counted {few} times, and each time a day was missing",
+      "The {trades} were let in for a year, on trial. The year has been counted {few} times, and each time a day was missing",
       "missing day",
       "counts the days of the year aloud and leaves one out",
     ),
@@ -1227,12 +1233,12 @@ export const TURNS: Record<string, readonly Line[]> = {
       "carries a cheese round the market and sells it to nobody",
     ),
     l(
-      "It was given for one year. {who} is said to have kept the calendar",
+      "The market was given for one year. {who} is said to have kept the calendar",
       "calendar",
       "asks what year it is, and is told the wrong one",
     ),
     l(
-      "{neighbour} had asked for it first. The messenger stopped in {town} for the night, and {who} told him stories until he had forgotten which name it was",
+      "{neighbour} had asked for the market first. The messenger stopped in {town} for the night, and {who} told him stories until he had forgotten which name it was",
       "spare bed",
       "makes a bed for a messenger who does not come",
     ),
@@ -1249,7 +1255,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "knocks on the wall from the inside",
     ),
     l(
-      "It was begun at {few} ends at once, and nobody had measured. It met by {spot}, with a hand to spare",
+      "{wall} was begun at {few} ends at once, and nobody had measured. It met by {spot}, with a hand to spare",
       "spare hand",
       "measures the wall by {there} and gets it wrong",
     ),
@@ -1272,7 +1278,7 @@ export const TURNS: Record<string, readonly Line[]> = {
   ],
   price: [
     l(
-      "It was to be as high as the house of {who}. The house was taken down to measure it, and is in there somewhere",
+      "{wall} was to be as high as the house of {who}. The house was taken down to measure it, and is in there somewhere",
       "house",
       "knocks on the wall and waits to be let in",
     ),
@@ -1282,7 +1288,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "comes home late and knocks at the wall",
     ),
     l(
-      "The builders were paid by the day, which is why it is so thick",
+      "The builders of {wall} were paid by the day, which is why it is so thick",
       "day's pay",
       "is paid for a day by {spot} and does nothing",
     ),
@@ -1321,7 +1327,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "is told that it cannot be done",
     ),
     l(
-      "{who} had begun it as a fence for {few} goats, and nobody had told {him} to stop",
+      "{who} had begun {wall} as a fence for {few} goats, and nobody had told {him} to stop",
       "goat",
       "walks a goat once round the wall",
     ),
