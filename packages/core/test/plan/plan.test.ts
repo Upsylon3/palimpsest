@@ -75,7 +75,7 @@ describe("the plan of a settlement", () => {
         const y = (a![1] + c![1]) / 2;
         const at =
           Math.round((y + plan.half) / step) * (cells + 1) + Math.round((x + plan.half) / step);
-        return shore && sea[at]! > step;
+        return shore && sea[at]! / 4 > step;
       });
       expect(wet, `houses of ${plan.settlement} in the water`).toEqual([]);
       const row = lots

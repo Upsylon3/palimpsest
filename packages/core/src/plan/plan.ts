@@ -10,10 +10,8 @@ import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
 import { quayAt, type Quay } from "./quays";
 import { layRoads } from "./roads";
+import { quarters, rounded } from "./rounded";
 import { STEP, Town, type SiteKind, type StreetKind } from "./town";
-
-/** Counts the changes to what a plan holds. */
-export const PLAN_FORMAT = 1;
 
 /** How the houses of one quarter look. */
 export interface Manner {
@@ -48,7 +46,6 @@ export interface Work {
 
 /** One settlement in all its years: whatever stands in a year is filtered from it. */
 export interface Plan {
-  format: number;
   settlement: number;
   founded: number;
   /** The first year it no longer stands. */
@@ -58,8 +55,10 @@ export interface Plan {
   core: Point;
   ground: {
     cells: number;
-    high: Float32Array;
-    sea: Float32Array;
+    /** At each corner of the cells, in quarters of a metre: how high it lies. */
+    high: Int16Array;
+    /** And how far out in the sea, 300 m at most; land is below 0. */
+    sea: Int16Array;
     shore: boolean;
     rivers: River[];
     biome: number;
@@ -330,8 +329,7 @@ export function createPlan(world: World, id: number): Plan {
     const quay = quayAt(ground, h.at, long, Math.round(2 + long / 45), h, ships);
     if (quay !== null) quays.push(quay);
   }
-  return {
-    format: PLAN_FORMAT,
+  return rounded({
     settlement: id,
     founded: s.founded,
     end: record.end,
@@ -339,8 +337,8 @@ export function createPlan(world: World, id: number): Plan {
     core: ground.core,
     ground: {
       cells: ground.cells,
-      high: ground.high,
-      sea: ground.sea,
+      high: quarters(ground.high, 8000),
+      sea: quarters(ground.sea, 300),
       shore: ground.shore,
       rivers: ground.rivers,
       biome: ground.biome,
@@ -436,7 +434,7 @@ export function createPlan(world: World, id: number): Plan {
     treeField: Int32Array.from(trees, (t) => t.field),
     treeUntil: Uint16Array.from(trees, (t) => firstBuilt(t.x, t.y, 5)),
     people: record.people,
-  };
+  });
 }
 
 /** Years a street stays to be seen after its last house has gone. */

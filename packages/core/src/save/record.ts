@@ -1,5 +1,5 @@
 import type { World } from "../world/types";
-import { MIGRATIONS, SAVE_FORMAT } from "./migrations";
+import { MIGRATIONS, SAVE_FORMAT, type Migration } from "./migrations";
 import { fromUtf8, toUtf8 } from "./utf8";
 
 /** Why saved bytes give no world: they never were one, they are damaged, or a newer version wrote them. */
@@ -35,14 +35,17 @@ interface Marker {
 /** Bytes before the text: the format and the text's length, each a 32-bit whole number. */
 const HEAD = 8;
 
+/** The whole world as bytes. */
+export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> => encode(world, SAVE_FORMAT);
+
 /**
- * The whole world as bytes: the format, the length of the text, the world as JSON text with a
- * marker for each number array, then those arrays' bytes in the order of their markers. Everything
- * is little-endian, as the arrays are on every machine a browser runs on.
+ * A value as bytes: the format, the length of the text, the value as JSON text with a marker for
+ * each number array, then those arrays' bytes in the order of their markers. Everything is
+ * little-endian, as the arrays are on every machine a browser runs on.
  */
-export function encodeWorld(world: World): Uint8Array<ArrayBuffer> {
+export function encode(value: object, format: number): Uint8Array<ArrayBuffer> {
   const arrays: ArrayBufferView[] = [];
-  const json = JSON.stringify(world, (_key, value: unknown) => {
+  const json = JSON.stringify(value, (_key, value: unknown) => {
     if (!ArrayBuffer.isView(value)) return value;
     arrays.push(value);
     return { $: value.constructor.name, n: (value as Uint8Array).length };
@@ -51,7 +54,7 @@ export function encodeWorld(world: World): Uint8Array<ArrayBuffer> {
   const size = arrays.reduce((sum, a) => sum + a.byteLength, HEAD + text.length);
   const record = new Uint8Array(size);
   const head = new DataView(record.buffer);
-  head.setUint32(0, SAVE_FORMAT, true);
+  head.setUint32(0, format, true);
   head.setUint32(4, text.length, true);
   record.set(text, HEAD);
   let at = HEAD + text.length;
@@ -62,8 +65,8 @@ export function encodeWorld(world: World): Uint8Array<ArrayBuffer> {
   return record;
 }
 
-/** The world as it was written, before any migration. Throws when the bytes do not hold together. */
-function readWorld(record: Uint8Array, textLength: number): Record<string, unknown> {
+/** The value as it was written, before any migration. Throws when the bytes do not hold together. */
+function readValue(record: Uint8Array, textLength: number): Record<string, unknown> {
   let at = HEAD + textLength;
   const text = fromUtf8(record.subarray(HEAD, at));
   // Each array gets a buffer of its own, as in a new world: the page hands some of them on.
@@ -86,17 +89,24 @@ function readWorld(record: Uint8Array, textLength: number): Record<string, unkno
 }
 
 /** The world of a record, brought up to today's format. Throws a `SaveError` when it gives none. */
-export function decodeWorld(record: Uint8Array): World {
+export const decodeWorld = (record: Uint8Array): World =>
+  decode(record, MIGRATIONS) as unknown as World;
+
+/** What `encode` wrote, brought up to today's format by those of the migrations it still needs. */
+export function decode(
+  record: Uint8Array,
+  migrations: readonly Migration[],
+): Record<string, unknown> {
   const head = new DataView(record.buffer, record.byteOffset, record.byteLength);
   const format = record.length < HEAD ? 0 : head.getUint32(0, true);
   if (format < 1) throw new SaveError("damaged");
-  if (format > SAVE_FORMAT) throw new SaveError("newer");
-  let world: Record<string, unknown>;
+  if (format > migrations.length + 1) throw new SaveError("newer");
+  let value: Record<string, unknown>;
   try {
-    world = readWorld(record, head.getUint32(4, true));
+    value = readValue(record, head.getUint32(4, true));
   } catch (error) {
     throw new SaveError("damaged", error);
   }
-  for (const migrate of MIGRATIONS.slice(format - 1)) world = migrate(world);
-  return world as unknown as World;
+  for (const migrate of migrations.slice(format - 1)) value = migrate(value);
+  return value;
 }

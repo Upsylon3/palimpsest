@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { splitWorldFile } from "../../src/save/file";
+import { createDetails } from "../../src/plan/details";
+import { decodeDetails, encodeDetails } from "../../src/save/details";
+import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
 import { SAVE_FORMAT } from "../../src/save/migrations";
 import { SaveError, decodeWorld } from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
@@ -17,7 +19,9 @@ function savedIn(format: number): World {
   const name = `format-${format}.palimpsest`;
   const path = fileURLToPath(new URL(`../fixtures/worlds/${name}`, import.meta.url));
   if (!existsSync(path)) throw new Error(`test/fixtures/worlds has no ${name}: ${HOW}`);
-  return decodeWorld(gunzipSync(splitWorldFile(readFileSync(path)).packed));
+  const file = readFileSync(path);
+  const { from, to } = readWorldFileHead(file).world;
+  return decodeWorld(gunzipSync(file.subarray(from, to)));
 }
 
 /**
@@ -71,8 +75,23 @@ describe("worlds saved in every format so far", () => {
     },
   );
 
+  it("takes the settlements that were opened along, as they were", () => {
+    const world = generateWorld({ seed: "details", size: "tiny" });
+    const details = [0, 7].map((settlement) => {
+      const packed = encodeDetails(createDetails(world, settlement));
+      return { settlement, packed };
+    });
+    const file = joinWorldFile("Uztuli", new Uint8Array(5).fill(1), details);
+    const head = readWorldFileHead(file);
+    expect(head.name).toBe("Uztuli");
+    expect([...file.subarray(head.world.from, head.world.to)]).toEqual([1, 1, 1, 1, 1]);
+    expect(head.details.map((d) => d.settlement)).toEqual([0, 7]);
+    const { from, to } = head.details[1]!;
+    expect(decodeDetails(file.subarray(from, to))).toEqual(createDetails(world, 7));
+  });
+
   it("knows a file that is not a world", () => {
-    const read = (bytes: Uint8Array) => () => splitWorldFile(bytes);
+    const read = (bytes: Uint8Array) => () => readWorldFileHead(bytes);
     const foreign = new SaveError("foreign");
     expect(read(new Uint8Array(0))).toThrow(foreign);
     expect(read(new TextEncoder().encode("Dear diary,\nnothing happened."))).toThrow(foreign);

@@ -10,7 +10,7 @@ import {
 import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
 import { buildOverlayScene } from "../map/overlay/overlay-scene.js";
-import { readWorldFile } from "../saves/files.js";
+import { readWorldFile, type WorldFile } from "../saves/files.js";
 import { keptWorldOf, type KeptWorld } from "../saves/kept-world.js";
 import { pack, unpack } from "../saves/pack.js";
 import { drawPicture } from "../saves/picture.js";
@@ -54,6 +54,7 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
   return async ({ runId, source }) => {
     let made: MadeWorld;
     let entry: KeptWorld;
+    let details: WorldFile["details"] = [];
     try {
       if (source.from === "seed") {
         const world = generate(source.input, (event, preview) =>
@@ -64,9 +65,10 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         made = prepare(world);
         entry = keptWorldOf(world);
       } else {
-        const { name, packed } = await read(source, store);
-        made = await open(packed);
-        entry = keptWorldOf(made.world, name);
+        const file = await read(source, store);
+        made = await open(file.packed);
+        entry = keptWorldOf(made.world, file.name);
+        details = file.details ?? [];
       }
       post({ type: "done", runId, ...made }, transferablesOf(made.index));
     } catch (error) {
@@ -82,7 +84,13 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
       } else {
         // A world without its picture is better than no world.
         entry.picture = await drawPicture(made.world, made.scene, made.overlay).catch(() => null);
-        entry = await store.keepWorld(entry, await pack(encodeWorld(made.world)));
+        const opened = await Promise.all(
+          details.map(async ({ settlement, packed }) => ({
+            settlement,
+            packed: await packed.arrayBuffer(),
+          })),
+        );
+        entry = await store.keepWorld(entry, await pack(encodeWorld(made.world)), opened);
       }
     } catch (error) {
       // The map is there all the same. Save tries again, and tells the reader when it cannot.
@@ -114,11 +122,11 @@ function generate(input: WorldSettingsInput, onProgress: Progress): World {
   });
 }
 
-/** The packed record of a world that was made before, and the name a file gives it. */
+/** The packed record of a world that was made before, and what else a file says of it. */
 async function read(
   source: Exclude<WorldSource, { from: "seed" }>,
   store: WorldStore,
-): Promise<{ name?: string; packed: BlobPart }> {
+): Promise<Partial<Omit<WorldFile, "packed">> & { packed: BlobPart }> {
   if (source.from === "file") return readWorldFile(source.file);
   const packed = await store.readRecord(source.id);
   if (packed === null) throw new OpenError("gone", "The world is no longer kept");
