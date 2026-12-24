@@ -164,15 +164,16 @@ export function colourRealms(
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
  * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
- * drawn shores, for the harbours, and the level each river first appears at, for the labels.
+ * drawn shores, for the harbours and the borders along a coast, and the level each river first
+ * appears at, for the labels.
  */
 export function buildOverlayScene(
   world: World,
   atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores">,
 ): OverlayScene {
-  const set = buildBorderChains(world);
   const mesh = world.geography.mesh;
   const shores = atlas === undefined ? [] : [...atlas.coastlines, ...atlas.lakeShores];
+  const set = buildBorderChains(world, shores);
   const h = world.society.history;
   const spotXY = placeSpots(world, shores);
   const settlementXY = Float32Array.from(

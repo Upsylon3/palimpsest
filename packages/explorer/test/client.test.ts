@@ -38,7 +38,14 @@ const fakeWorld = { generatorVersion: "x" } as unknown as World;
 const fakeIndex = {} as unknown as WorldIndex;
 const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
-const fakeScene = { coastlines: [], lakeShores: [], rivers: [], glyphs: [], levels: [] };
+const fakeScene = {
+  coastlines: [],
+  lakeShores: [],
+  rivers: [],
+  glyphs: [],
+  levels: [],
+  heights: { width: 0, height: 0, step: 1, metres: new Float32Array(0) },
+};
 
 describe("startWorld", () => {
   it("forwards progress in order, resolves with the world and ends the worker once it is stored", async () => {

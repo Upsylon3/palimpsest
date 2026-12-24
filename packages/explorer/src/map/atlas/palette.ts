@@ -25,6 +25,10 @@ export const LAKE_RIPPLE: readonly [distance: number, alpha: number] = [4.5, 0.5
 export const LAND_MOTTLE = 1;
 export const SEA_MOTTLE = 0.45;
 
+/** The painted look: water is a pale blue-grey, so that it parts from the washed land at once. */
+export const PAINTED_SEA = "rgb(203,210,203)";
+export const PAINTED_SEA_MOTTLE = 0.3;
+
 /** Strokes and ripples of a coast reach this far (px) into a tile, so tiles draw what lies this near. */
 export const TILE_MARGIN = RIPPLES[RIPPLES.length - 1]![0] + RIPPLE_HALF_WIDTH + 1.5;
 

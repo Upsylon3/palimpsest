@@ -20,7 +20,7 @@ import { MAP_VIEWS, viewColouring, type MapViewKind } from "../map/overlay/views
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
 import { MapView } from "../map/MapView.js";
-import { tileLevel, type TileKey } from "../map/tiles.js";
+import { tileLevel, type TileKey, type TileLook } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
@@ -150,16 +150,17 @@ export function MapScreen({
 }: Props) {
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
+  const shown = useMapState(world, overlay, shared);
+  const { map, year, state, view, pages, highlighted, flight } = shown;
+  const look: TileLook = view === "painted" ? "painted" : "atlas";
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
     if (tiles) return undefined;
     const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
     return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
-      renderTile(ctx, scene, size, key, paper);
-  }, [scene, size, tiles]);
+      renderTile(ctx, scene, size, key, paper, look);
+  }, [scene, size, tiles, look]);
 
-  const shown = useMapState(world, overlay, shared);
-  const { map, year, state, view, pages, highlighted, flight } = shown;
   const [opens] = useState(() => opensTour && !tourOff());
   const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
   const { years, yearStates } = map;
@@ -498,6 +499,7 @@ export function MapScreen({
           world={size}
           {...(drawTile ? { drawTile } : {})}
           tileSource={tiles ?? null}
+          look={look}
           drawOverlay={drawOverlay}
           onTypeYear={() => timeline.current?.typeYear()}
           onDigit={(d) => {
@@ -539,7 +541,7 @@ export function MapScreen({
           />
         )}
         <ViewSwitcher view={view} onView={map.setView}>
-          {view !== "political" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
+          {LEGEND_TITLES[view] !== "" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

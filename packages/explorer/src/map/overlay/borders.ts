@@ -1,7 +1,12 @@
 import type { MeshData, World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { roughen } from "../atlas/detail.js";
-import { COAST_DETAIL, COAST_DETAIL_LEVELS, COAST_SMOOTHING } from "../atlas/scene.js";
+import {
+  COAST_DETAIL,
+  COAST_DETAIL_LEVELS,
+  COAST_SMOOTHING,
+  type Polyline,
+} from "../atlas/scene.js";
 import { chaikin } from "../atlas/smooth.js";
 
 /**
@@ -145,6 +150,90 @@ function smooth(raw: number[], coast: boolean, closed: boolean): Float32Array {
   return out;
 }
 
+/** A vertex of a drawn shore: which line, and which of its vertices. */
+interface ShorePoint {
+  line: number;
+  vertex: number;
+}
+
+/** The vertex of the closed `shores` nearest to each x,y point, or null when none is within `reach` km. */
+function nearestOnShores(
+  points: readonly number[],
+  shores: readonly Polyline[],
+  reach: number,
+): (ShorePoint | null)[] {
+  const count = points.length / 2;
+  const found: (ShorePoint | null)[] = new Array<ShorePoint | null>(count).fill(null);
+  const best = new Float64Array(count).fill(reach * reach);
+  // Each point waits in its own box and the eight around it for the vertices that pass.
+  const WIDE = 1 << 20;
+  const box = (x: number, y: number): number =>
+    Math.floor(y / reach) * WIDE + Math.floor(x / reach);
+  const waiting = new Map<number, number[]>();
+  for (let i = 0; i < count; i++) {
+    for (const dx of [-reach, 0, reach]) {
+      for (const dy of [-reach, 0, reach]) {
+        const key = box(points[2 * i]! + dx, points[2 * i + 1]! + dy);
+        const list = waiting.get(key);
+        if (list) list.push(i);
+        else waiting.set(key, [i]);
+      }
+    }
+  }
+  shores.forEach((shore, line) => {
+    if (!shore.closed) return;
+    for (let k = 0; k < shore.points.length; k += 2) {
+      const x = shore.points[k]!;
+      const y = shore.points[k + 1]!;
+      for (const i of waiting.get(box(x, y)) ?? []) {
+        const d = (x - points[2 * i]!) ** 2 + (y - points[2 * i + 1]!) ** 2;
+        if (d >= best[i]!) continue;
+        best[i] = d;
+        found[i] = { line, vertex: k / 2 };
+      }
+    }
+  });
+  return found;
+}
+
+function lengthOf(points: ArrayLike<number>): number {
+  let sum = 0;
+  for (let i = 2; i < points.length; i += 2) {
+    sum += Math.hypot(points[i]! - points[i - 2]!, points[i + 1]! - points[i - 1]!);
+  }
+  return sum;
+}
+
+/**
+ * The stretch of a drawn shore that a raw coast chain follows, from the shore's vertex at its start
+ * by the one near its middle to the one at its end (all round for a loop). Null when the three do
+ * not lie on one shore, or the stretch is not about as long as the chain.
+ */
+function alongShore(
+  raw: readonly number[],
+  closed: boolean,
+  [start, middle, end]: readonly (ShorePoint | null)[],
+  shores: readonly Polyline[],
+): Float32Array | null {
+  if (!start || !middle || !end || start.line !== middle.line || start.line !== end.line)
+    return null;
+  const shore = shores[start.line]!.points;
+  const n = shore.length / 2;
+  const ahead = (to: number): number => (to - start.vertex + n) % n;
+  if (start.vertex === middle.vertex || end.vertex === middle.vertex) return null;
+  if (!closed && start.vertex === end.vertex) return null;
+  const forward = ahead(middle.vertex) < ahead(end.vertex);
+  const steps = closed ? n : forward ? ahead(end.vertex) : n - ahead(end.vertex);
+  const points = new Float32Array(2 * (steps + 1));
+  for (let i = 0; i <= steps; i++) {
+    const k = (start.vertex + (forward ? i : n - (i % n))) % n;
+    points[2 * i] = shore[2 * k]!;
+    points[2 * i + 1] = shore[2 * k + 1]!;
+  }
+  const share = lengthOf(points) / lengthOf(raw);
+  return share > 0.7 && share < 1.6 ? points : null;
+}
+
 /**
  * Every boundary between provinces and between a province and water, as smoothed chains. The
  * boundary edges (Voronoi edges between cells of different provinces) are chained at the
@@ -153,10 +242,12 @@ function smooth(raw: number[], coast: boolean, closed: boolean): Float32Array {
  * own coast point) instead of through the Voronoi vertices, whose sawtooth would show; both ends
  * sit at the junction, which is the Voronoi vertex, or for a junction on the coast the mean of
  * the coast points there.
- * Inland chains are then cut with Chaikin twice; coast chains get the atlas's own detail and one
- * Chaikin pass, so a tint band along a coast follows the inked coastline.
+ * Inland chains are then cut with Chaikin twice. With the atlas's `shores` a coast chain is the
+ * very stretch of the drawn shore, and a junction on the coast is a vertex of it, so what is painted
+ * up to the coast ends at its ink. Without them, or where the stretch cannot be told, it gets the
+ * atlas's own detail and one Chaikin pass, which is close.
  */
-export function buildBorderChains(world: World): BorderSet {
+export function buildBorderChains(world: World, shores: readonly Polyline[] = []): BorderSet {
   const edges = boundaryEdges(world);
   const count = edges.from.length;
   const nv = edges.vx.length;
@@ -188,14 +279,31 @@ export function buildBorderChains(world: World): BorderSet {
     else list.push(i);
   }
   const isJunction = (v: number): boolean => degree[v] !== 2 || mixed[v] === 1;
-  const nodeX = (v: number): number => (coastN[v]! > 0 ? coastSumX[v]! / coastN[v]! : edges.vx[v]!);
-  const nodeY = (v: number): number => (coastN[v]! > 0 ? coastSumY[v]! / coastN[v]! : edges.vy[v]!);
+  // A junction on the coast sits on the drawn shore; where that is not known, amid the coast points.
+  const mesh = world.geography.mesh;
+  const reach = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
+  const onCoast: number[] = [];
+  for (let v = 0; v < nv; v++) if (coastN[v]! > 0 && isJunction(v)) onCoast.push(v);
+  const middles = onCoast.flatMap((v) => [coastSumX[v]! / coastN[v]!, coastSumY[v]! / coastN[v]!]);
+  const shoreAt = new Map<number, ShorePoint | null>();
+  const nodes = new Map<number, readonly [number, number]>();
+  nearestOnShores(middles, shores, reach).forEach((at, i) => {
+    shoreAt.set(onCoast[i]!, at);
+    const line = at ? shores[at.line]!.points : middles;
+    const k = 2 * (at ? at.vertex : i);
+    nodes.set(onCoast[i]!, [line[k]!, line[k + 1]!]);
+  });
+  const nodeX = (v: number): number => nodes.get(v)?.[0] ?? edges.vx[v]!;
+  const nodeY = (v: number): number => nodes.get(v)?.[1] ?? edges.vy[v]!;
 
   const used = new Uint8Array(count);
   const chains: BorderChain[] = [];
-  const emit = (first: number, raw: number[], closed: boolean): void => {
+  /** The coast chains, whose lines are cut from the shores once all of them are known. */
+  const coasts: { chain: number; raw: number[]; closed: boolean; from: number; to: number }[] = [];
+  const emit = (first: number, raw: number[], closed: boolean, from = -1, to = -1): void => {
     const a = edges.a[first]!;
     const b = edges.b[first]!;
+    if (b < 0 && shores.length > 0) coasts.push({ chain: chains.length, raw, closed, from, to });
     chains.push({ a, b, points: smooth(raw, b < 0, closed) });
   };
   // Open chains: from each junction along every unused edge that leaves it.
@@ -205,12 +313,14 @@ export function buildBorderChains(world: World): BorderSet {
       if (used[start] === 1) continue;
       const raw: number[] = [nodeX(v), nodeY(v)];
       let cur = start;
+      let end = -1;
       for (;;) {
         used[cur] = 1;
         raw.push(edges.px[cur]!, edges.py[cur]!);
         const w = edges.to[cur]!;
         if (isJunction(w)) {
           raw.push(nodeX(w), nodeY(w));
+          end = w;
           break;
         }
         const next = out.get(w)?.find((x) => used[x] === 0);
@@ -220,7 +330,7 @@ export function buildBorderChains(world: World): BorderSet {
         }
         cur = next;
       }
-      emit(start, raw, false);
+      emit(start, raw, false, v, end);
     }
   }
   // What is left lies on loops with no junction (a province alone in the water, or inside another).
@@ -237,6 +347,27 @@ export function buildBorderChains(world: World): BorderSet {
     }
     raw.push(raw[0]!, raw[1]!);
     emit(start, raw, true);
+  }
+  // Where each coast chain passes the shore: at its middle, and for a loop at each third.
+  const at = (raw: readonly number[], share: number): [number, number] => {
+    const k = 2 * Math.floor((raw.length / 2 - 1) * share);
+    return [raw[k]!, raw[k + 1]!];
+  };
+  const passes = nearestOnShores(
+    coasts.flatMap(({ raw, closed }) =>
+      closed ? [...at(raw, 0), ...at(raw, 1 / 3), ...at(raw, 2 / 3)] : at(raw, 0.5),
+    ),
+    shores,
+    reach,
+  );
+  let pass = 0;
+  for (const { chain, raw, closed, from, to } of coasts) {
+    const by = closed
+      ? passes.slice(pass, pass + 3)
+      : [shoreAt.get(from) ?? null, passes[pass]!, shoreAt.get(to) ?? null];
+    pass += closed ? 3 : 1;
+    const points = alongShore(raw, closed, by, shores);
+    if (points) chains[chain]!.points = points;
   }
 
   const bounds = new Float32Array(4 * chains.length);

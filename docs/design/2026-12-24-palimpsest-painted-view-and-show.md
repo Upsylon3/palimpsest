@@ -1,6 +1,6 @@
 # Palimpsest: the painted view, and generation as a show
 
-Waiting for the owner's approval. It fills in §5.2 and the painted view of §9 of the main design (`2026-12-05-palimpsest-design.md`). Both were tried with rough code first; the numbers are from that trial, on the machine of `docs/PERFORMANCE.md`.
+The owner approved this design on 2026-12-24. It fills in §5.2 and the painted view of §9 of the main design (`2026-12-05-palimpsest-design.md`). Both were tried with rough code first; the numbers are from that trial, on the machine of `docs/PERFORMANCE.md`.
 
 ## 1. Intent
 

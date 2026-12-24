@@ -5,20 +5,22 @@ import { politicalColouring } from "./render-overlay.js";
 import { ownerOf } from "../../state/year-state.js";
 
 /** What colours the land. */
-export type MapViewKind = "political" | "faith" | "peoples" | "wealth" | "population" | "trade";
+export type MapViewKind =
+  "political" | "painted" | "faith" | "peoples" | "wealth" | "population" | "trade";
 
 /** The views in their order, with the key that picks each while the map has the focus. */
 export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string }[] = [
   { kind: "political", label: "Political", key: "1" },
-  { kind: "faith", label: "Faith", key: "2" },
-  { kind: "peoples", label: "Peoples", key: "3" },
-  { kind: "wealth", label: "Wealth", key: "4" },
-  { kind: "population", label: "Population", key: "5" },
-  { kind: "trade", label: "Trade", key: "6" },
+  { kind: "painted", label: "Painted", key: "2" },
+  { kind: "faith", label: "Faith", key: "3" },
+  { kind: "peoples", label: "Peoples", key: "4" },
+  { kind: "wealth", label: "Wealth", key: "5" },
+  { kind: "population", label: "Population", key: "6" },
+  { kind: "trade", label: "Trade", key: "7" },
 ];
 
 /**
- * How a view colours the map in one year. The groups are realms (political, wealth), faiths,
+ * How a view colours the map in one year. The groups are realms (political, painted, wealth), faiths,
  * peoples, density steps (population) or, in the trade view, routes: no province belongs to one,
  * and a route's colour is its main good's ink.
  */
@@ -103,6 +105,8 @@ export function viewColouring(
   switch (kind) {
     case "political":
       return politicalColouring(scene, state);
+    case "painted":
+      return { ...politicalColouring(scene, state), kind };
     case "faith":
       return {
         kind,

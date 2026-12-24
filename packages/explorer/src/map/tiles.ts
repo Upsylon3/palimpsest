@@ -146,6 +146,14 @@ export class TileCache<T> {
     }
   }
 
+  /** Empties the cache without dropping its tiles: they are the caller's now. */
+  take(): [TileKey, T][] {
+    const all = [...this.entries()];
+    this.map.clear();
+    this.pinned = 0;
+    return all;
+  }
+
   clear(): void {
     if (this.onDrop) for (const tile of this.map.values()) this.onDrop(tile);
     this.map.clear();
@@ -203,13 +211,16 @@ export function renderTiles<T>(
   }
 }
 
+/** How the base tiles look: the atlas with its symbols, or shaded land for the painted view. */
+export type TileLook = "atlas" | "painted";
+
 /**
  * Base tiles drawn elsewhere (the tile worker) and handed back as they are ready. The map tells it
  * the tiles it is missing, best first, whenever that list changes; each answer comes to `onTile`.
  */
 export interface TileSource {
-  /** The tiles wanted now, best first; replaces the list given before. */
-  want(keys: readonly TileKey[]): void;
+  /** The tiles wanted now, best first, and in which look; replaces the list given before. */
+  want(keys: readonly TileKey[], look: TileLook): void;
   /** Forgets the list and drops the answers still on their way (the map cleared its tiles). */
   reset(): void;
   /** Set by the map: a tile, or the error its drawing threw. */
@@ -260,8 +271,7 @@ export function pickTile<T>(
  * old picture stands in until the new tiles are drawn, even across several changes in a row.
  */
 export function retireTiles<T>(current: TileCache<T>, previous: TileCache<T>): void {
-  for (const [k, tile] of current.entries()) previous.set(k, tile);
-  current.clear();
+  for (const [k, tile] of current.take()) previous.set(k, tile);
 }
 
 /** True when every key is cached or has failed: nothing is waited for, so the previous state can go. */

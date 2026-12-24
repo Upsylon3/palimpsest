@@ -78,3 +78,16 @@ export const GOOD_INKS: readonly string[] = [
   "rgb(58,108,58)", // timber
   "rgb(104,88,112)", // stone
 ];
+
+/** The painted view: how much of a realm's tint covers its land, and how much of that a vassal's. */
+export const WASH_ALPHA = 0.4;
+export const WASH_VASSAL = 0.72;
+/** The pigment gathering at a realm's edge: strips this wide inside it, each this strong, adding up. */
+export const WASH_RIMS: ReadonlyArray<readonly [width: number, alpha: number]> = [
+  [1.6, 0.264],
+  [4, 0.12],
+  [8, 0.096],
+  [14, 0.072],
+];
+/** The most of the paint that the uneven pigment leaves out. */
+export const WASH_UNEVEN = 0.5;

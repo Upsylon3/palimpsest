@@ -19,7 +19,7 @@ function groupsHeld(view: ViewColouring, provinces: number): Set<number> {
 /**
  * The colour `ref` has on the map in `state`'s year and `view` (the political view when left
  * out), for the chip before its name, or null when it has none there:
- * - political: a living realm's band tint (a vassal wears its overlord's);
+ * - political and painted: a living realm's tint (a vassal wears its overlord's);
  * - faith and peoples: a faith or people that holds a province, in its colour;
  * - wealth: a living realm, in its wealth step's colour;
  * - population: a province with anyone in it, in its density step's colour;
@@ -35,6 +35,7 @@ export function chipColour(
   const alive = ref.kind === "realm" && state.realmAlive[ref.id] === 1;
   switch (view?.kind ?? "political") {
     case "political":
+    case "painted":
       return alive ? (TINTS[bandTint(scene, state, ref.id)] ?? null) : null;
     case "faith":
     case "peoples": {

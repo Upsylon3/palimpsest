@@ -7,6 +7,19 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+See who rules where at a glance. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and those you keep open as they were.
+
+### Added
+
+- **Painted**, a new map view: each realm's land in its own colour, like watercolour over shaded mountains, on a pale blue-grey sea. A vassal has its overlord's colour, paler. Land that nobody rules stays bare. It follows the timeline, and links open in it.
+
+### Changed
+
+- The number keys follow the list of views: **2** is now Painted, and Faith to Trade are **3** to **7**.
+- Colours and borders along a coast now end exactly at the drawn shore, also at the closest zoom.
+
 ## [0.6.0] - 2026-12-24
 
 You can now say what kind of world you want. Worlds are the same as in 0.5.0 for the same seed (the generator version is still 0.5.0), and those you keep open as they were.
