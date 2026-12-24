@@ -41,9 +41,9 @@ A legend is a fact first and words later.
 `tellLegends(world, plan, families, legends)` in `text/legends.ts` puts them into words with the lines of `text/tales.ts`, and says next to each what the record has and what was changed. A legend is an opening, a turn and often an ending, each a line with gaps:
 
 - A gap in braces is filled from the place: its gates, waters, neighbours, trades and families, the building that stands nearest, the quarter that was hit worst, what its name means. A line that needs something the place has not got is never told there (`{?walls}`, `{?river}`).
-- The turn hands a thing on to the ending: the lamp, the bell, the bad wine. A custom, a saying, a street name or a keepsake grows out of that thing, so an ending never belongs to another story.
+- The turn hands a thing on to the ending: the lamp, the bell, the bad wine. It is somebody's ("Slec's lamp") only when the turn itself names them. A custom, a saying, a street name or a keepsake grows out of that thing, so an ending never belongs to another story.
 - An opening is often about what the place still talked of then: the last fire, the new wall, the coins with the wrong face on them.
-- Lines are dealt out in turn: two places with the same turn get another opening, and those with the same two another ending, for as many places as there are ways to combine them. No place uses a line twice.
+- Lines are dealt out in turn: two places with the same turn get another opening, and those with the same two another ending, for as many places as there are ways to combine them. No place uses a line twice. The places of one province come one after the other in this order, so that somebody who opens neighbours does not read the same line twice.
 
 A new line needs no code. A new gap does: `SLOTS` or `CONDITIONS` in `text/legends.ts`, and the case that fills it.
 
