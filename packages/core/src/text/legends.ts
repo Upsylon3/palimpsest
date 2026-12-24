@@ -112,9 +112,19 @@ const KEPT = new Set(
 export const SLOTS = [
   ...["town", "gate", "way", "neighbour", "spot", "there", "temple", "mill", "water", "stream"],
   ...["foe", "enemy", "realm", "lord", "lord-he", "lord-him", "other", "quarter", "landmark"],
-  ...["wall", "stuff", "taste", "nuisance", "trade", "trades", "act", "family"],
+  ...["wall", "stuff", "taste", "nuisance", "trade", "trades", "act", "family", "faith"],
   ...["he", "him", "his", "few", "span", "beast", "hoard"],
-  ...["noun", "word", "adjective", "noun-tale", "adjective-tale", "rite", "owned", "Owned", "means"],
+  ...[
+    "noun",
+    "word",
+    "adjective",
+    "noun-tale",
+    "adjective-tale",
+    "rite",
+    "owned",
+    "Owned",
+    "means",
+  ],
 ] as const;
 type Slot = (typeof SLOTS)[number];
 
@@ -124,6 +134,8 @@ export const CONDITIONS = [
   ...["kept", "short", "any-hour", "house", "lost"],
   ...["after-flood", "after-fire", "after-sack", "after-conquest", "after-end", "after-earthquake"],
   "after-peace",
+  ...["since-fire", "since-flood", "since-siege", "since-sack", "since-earthquake"],
+  ...["since-sickness", "since-market", "since-conquest", "since-founding"],
   ...["bridge", "standing-stones", "monastery", "lighthouse", "tomb", "castle"],
 ] as const;
 
@@ -136,6 +148,20 @@ const AFTER: Partial<Record<HistoryEvent["type"], string>> = {
   earthquake: "after-earthquake",
   peace: "after-peace",
 };
+
+/** What a place still talks of a generation later. */
+const SINCE: Partial<Record<HistoryEvent["type"], string>> = {
+  flood: "since-flood",
+  fire: "since-fire",
+  siege: "since-siege",
+  "settlement-sacked": "since-sack",
+  earthquake: "since-earthquake",
+  "market-granted": "since-market",
+  "province-conquered": "since-conquest",
+};
+
+/** Kinds that are never told without how they began. */
+const BEGUN: readonly Kind[] = ["siege", "sack", "fire", "flood", "earthquake", "conquest"];
 
 const FEW = [3, 5, 7, 9, 12] as const;
 
@@ -156,6 +182,10 @@ class Tale extends Linker {
     mark: null,
   };
   private turn: Line | null = null;
+  /** In how many ways the lines that make up the tale so far could be combined. */
+  private ways = 1;
+  /** What the place still talked of in that year. */
+  private readonly recent: ReadonlySet<string>;
 
   constructor(
     world: World,
@@ -171,18 +201,51 @@ class Tale extends Linker {
     this.rng = createStreams(`legend/${legend.pick}`)("words");
     this.now = new Linker(world, world.society.history.years);
     this.town = this.now.link("settlement", plan.settlement, "the place");
+    const { events, settlements } = world.society.history;
+    const recent = new Set<string>();
+    for (const e of events) {
+      if (e.year >= year) break;
+      const since = SINCE[e.type];
+      if (since === undefined || e.year < year - 25) continue;
+      const here =
+        e.settlements.includes(plan.settlement) ||
+        (e.type === "province-conquered" &&
+          e.province === settlements[plan.settlement]!.province &&
+          e.year > plan.founded);
+      if (here) recent.add(since);
+    }
+    if (plan.works.some((w) => w.kind === "graves" && w.from < year && w.from > year - 25))
+      recent.add("since-sickness");
+    if (year > plan.founded && year < plan.founded + 40) recent.add("since-founding");
+    this.recent = recent;
   }
 
   /**
-   * The order in which a place tries the lines of a table. As many places in a row as a table has
-   * lines each start with another one; the lines a place has told already come last.
+   * The order in which a place tries the lines of a table: those it can use, the ones it has told
+   * already last. The lines that make up a tale (`main`) are dealt out in turn, so that two places
+   * with the same first line have another second one: as many places in a row as there are ways to
+   * combine the lines all tell another tale.
    */
-  private order(table: string, n: number): number[] {
-    const at = this.plan.settlement + (this.memory.turns.get(table) ?? 0);
-    const lines = Array.from({ length: n }, (_, i) => i);
-    const round = `${this.world.settings.seed}/legends/${table}/${Math.floor(at / n)}`;
-    createStreams(round)("order").shuffle(lines);
-    const mine = [...lines.slice(at % n), ...lines.slice(0, at % n)];
+  private order(table: string, lines: readonly string[], main: boolean): number[] {
+    const named = this.s.thing !== "name";
+    const able = lines.flatMap((x, i) => {
+      const asks = [...x.matchAll(/\{(\?|owned|Owned)([^}]*)\}/g)];
+      return asks.every((m) => (m[1] === "?" ? this.has(m[2]!) : named)) ? [i] : [];
+    });
+    const n = able.length;
+    if (n === 0) return able;
+    const { settlement } = this.plan;
+    const at = settlement + 401 * (this.memory.turns.get(table) ?? 0);
+    const { seed } = this.world.settings;
+    let from = at % n;
+    if (main) {
+      let step = 1;
+      while (step < n && common(1 + step * this.ways, n) > 1) step++;
+      from = (Math.floor(at / this.ways) + step * at) % n;
+      this.ways *= n;
+      createStreams(`${seed}/legends/${table}`)("order").shuffle(able);
+    } else createStreams(`${seed}/legends/${table}/${Math.floor(at / n)}`)("order").shuffle(able);
+    const mine = [...able.slice(from), ...able.slice(0, from)];
     const told = (i: number): boolean => this.memory.lines.has(`${table}.${i}`);
     return [...mine.filter((i) => !told(i)), ...mine.filter(told)];
   }
@@ -191,9 +254,10 @@ class Tale extends Linker {
   private choose(
     table: string,
     lines: readonly string[],
+    main = false,
     wanted: readonly ChangeKind[] = [],
   ): { said: Piece[]; i: number } | null {
-    for (const i of this.order(table, lines.length)) {
+    for (const i of this.order(table, lines, main)) {
       const before = this.s;
       const said = this.fill(lines[i]!);
       if (said !== null && wanted.every((w) => this.s.shown.includes(w))) {
@@ -232,13 +296,18 @@ class Tale extends Linker {
 
   /** How it began; null when the turn alone tells it. */
   opening(): Piece[] | null {
-    const lines = OPENINGS[this.kind]?.map((x) => x.say);
-    if (lines === undefined) return null;
-    const wanted = this.legend.changes
-      .map((c) => c.kind)
-      .filter((k) => k === "swollen" || k === "moved");
-    const table = `opening:${this.kind}`;
-    return (this.choose(table, lines, wanted) ?? this.choose(table, lines))?.said ?? null;
+    const { changes } = this.legend;
+    // What cannot end in something that is left of it begins somewhere at least.
+    if (!BEGUN.includes(this.kind) && this.s.thing !== "" && !this.rng.chance(0.65)) return null;
+    const about = [`${this.kind}:${changes[0]!.kind}`, this.kind].find((x) => x in OPENINGS);
+    const lines = OPENINGS[about ?? "any"]!.map((x) => x.say);
+    const wanted = changes.map((c) => c.kind).filter((k) => k === "swollen" || k === "moved");
+    const table = `opening:${about ?? "any"}`;
+    const { ways } = this;
+    const best = this.choose(table, lines, true, wanted);
+    if (best !== null) return best.said;
+    this.ways = ways;
+    return this.choose(table, lines, true)?.said ?? null;
   }
 
   /** What the story turns on. */
@@ -249,6 +318,7 @@ class Tale extends Linker {
     const chosen = this.choose(
       table,
       lines.map((x) => x.say),
+      true,
     );
     if (chosen === null) return null;
     this.turn = lines[chosen.i]!;
@@ -257,14 +327,13 @@ class Tale extends Linker {
     return chosen.said;
   }
 
-  /** What became of it, or what is left of it today; many stories just end. */
-  ending(kind: ChangeKind): Piece[] | null {
+  /** What became of it, or what is left of it today; many stories that had a beginning just end. */
+  ending(kind: ChangeKind, begun: boolean): Piece[] | null {
     if (kind === "betrayal" && this.s.owner !== null && this.rng.chance(0.45))
       return this.choose("fate", TABLES.fate!)?.said ?? null;
     if (this.s.thing === "") return null;
-    const plain = this.s.lines.length === 1 && !(this.turn?.say ?? "").includes("{");
-    if (!plain && !this.rng.chance(kind === "named" ? 0.4 : 0.65)) return null;
-    return this.choose("trace", TRACES)?.said ?? null;
+    if (begun && !this.rng.chance(kind === "named" ? 0.35 : 0.6)) return null;
+    return this.choose("trace", TRACES, true)?.said ?? null;
   }
 
   joined(type: string): Piece[] | null {
@@ -315,6 +384,7 @@ class Tale extends Linker {
       case "house":
         return ["castle", "palace", "temple", "monastery"].includes(this.landmarkKind());
       default:
+        if (what.startsWith("since-")) return this.recent.has(what);
         if (what.startsWith("after-"))
           return (
             cause?.kind === "event" &&
@@ -411,8 +481,10 @@ class Tale extends Linker {
         return TRADES[this.trade()] ?? null;
       case "trades": {
         const one = TRADES[this.trade()];
-        return one === undefined ? null : one.replace(/man$/, "men").replace(/([^n])$/, "$1s");
+        return one === undefined ? null : one === "ferryman" ? "ferrymen" : `${one}s`;
       }
+      case "faith":
+        return this.faith(event?.subjects[0]?.id);
       case "act":
         return ACTS[this.trade()] ?? null;
       case "nuisance":
@@ -683,6 +755,10 @@ class Tale extends Linker {
   }
 }
 
+function common(a: number, b: number): number {
+  return b === 0 ? a : common(b, a % b);
+}
+
 function landOf(biome: number): keyof typeof BEASTS {
   switch (biome) {
     case Biome.Desert:
@@ -949,7 +1025,7 @@ export function tellLegends(
     const opened = t.s.lines.slice(after);
     const joined = second === null ? null : t.joined(second.type);
     const before = t.s.lines.length;
-    const ending = t.ending(legend.changes[0]!.kind);
+    const ending = t.ending(legend.changes[0]!.kind, opening !== null);
     const sentences = [opening, turn, joined, ending].filter((x): x is Piece[] => x !== null);
     for (const line of t.s.lines) {
       memory.lines.add(line);

@@ -22,12 +22,33 @@ A plan is no part of the world: it is made from a world and a settlement's numbe
 
 Everywhere in a town there is a way that streets run there: along the roads, along the slope or the shore, or round the middle, mixed by the habits of the people who live there. Streets grow from the roads along that way or square to it, the cheapest spot first (near the middle, on a road, or near a gate once there are walls), until they meet another street, water or a wall. Plots are laid along both sides wherever they fit.
 
-A plan grows in the order its history went. For every quarter, market, wall or landmark, the town is first grown to the largest size it had until that year; then the event takes its place, and whatever was not yet built on is given up and grown again around it. So a wall goes round the houses that stood then, streets beyond it start at its gates, an old wall leaves a ring street behind, and a quarter has the habits of the people who founded it. A town is grown to the largest size it ever had, whatever it has today.
+A plan grows in the order its history went. For every quarter, market, wall or landmark, the town is first grown to the largest size it had until that year; then the event takes its place, and whatever was not yet built on is given up and grown again around it. So a wall goes round the houses that stood then, streets beyond it start at its gates, an old wall leaves a ring street behind, a wall bends round a building or a square that it would cut through, and a quarter has the habits of the people who founded it. A town is grown to the largest size it ever had, whatever it has today.
 
 ## The years
 
 `housesFor(people)` gives the houses a number of people live in, 4.6 to 8 to a house, the more the larger the place. In every year the cheapest free plots are built on until there are enough, or the dearest are left. A loss takes the houses in its way: a fire spreads from one house before the wind, a flood takes those nearest the water, a sack burns several parts, an earthquake strikes here and there. Within some ten years the lost houses are built again, as far as there are people for them.
 
+## Families
+
+`familiesOf(world, plan, streams)` in `plan/families.ts` gives the few families a place remembers: one or two founders, one that came with each quarter of newcomers, and those who held the mill or the gate or built the temple. Each lives in a house of the plan and shares its fate: it burns out when the house does, dies in an epidemic, or leaves when the plot stays empty. What it is known for is a list of deeds, each with its year and, where there is one, the event it belongs to.
+
+## Legends
+
+A legend is a fact first and words later.
+
+`legendsOf(world, plan, families, streams)` in `plan/legends.ts` picks the events of a place that people would still tell of, at least 50 years old, and says for each what its tellers made of it: a list of `Change`s. The first is what the story turns on (a fall by hunger became the work of a traitor, a flood became a debt, the name of the place got a story). Others may follow: months became years, the deed went to a better known ruler, two disasters became one night. Then who tells it, whom it is about, and a number that chooses among the ways to word it. That is all that is ever kept of a legend.
+
+`tellLegends(world, plan, families, legends)` in `text/legends.ts` puts them into words with the lines of `text/tales.ts`, and says next to each what the record has and what was changed. A legend is an opening, a turn and often an ending, each a line with gaps:
+
+- A gap in braces is filled from the place: its gates, waters, neighbours, trades and families, the building that stands nearest, the quarter that was hit worst, what its name means. A line that needs something the place has not got is never told there (`{?walls}`, `{?river}`).
+- The turn hands a thing on to the ending: the lamp, the bell, the bad wine. A custom, a saying, a street name or a keepsake grows out of that thing, so an ending never belongs to another story.
+- An opening is often about what the place still talked of then: the last fire, the new wall, the coins with the wrong face on them.
+- Lines are dealt out in turn: two places with the same turn get another opening, and those with the same two another ending, for as many places as there are ways to combine them. No place uses a line twice.
+
+A new line needs no code. A new gap does: `SLOTS` or `CONDITIONS` in `text/legends.ts`, and the case that fills it.
+
 ## What tests promise
 
-`packages/core/test/plan/plan.test.ts`: a plan is the same whenever it is drawn; it has the coast and rivers of its place, and its roads lead out of it; no house stands in water or on another; there are as many houses as the people need in every year (within a twentieth, except while a loss is being made good); a disaster takes the share of houses its event says, and before the founding there is nothing.
+`packages/core/test/plan/plan.test.ts`: a plan is the same whenever it is drawn; it has the coast and rivers of its place, and its roads lead out of it; no house stands in water or on another; walls go round buildings; there are as many houses as the people need in every year (within a twentieth, except while a loss is being made good); a disaster takes the share of houses its event says, and before the founding there is nothing.
+
+`packages/core/test/plan/legends.test.ts`: a family did what it is known for while it lived there; a legend bends a real event that is at least 50 years old and shows what it made of it; no two places of a world tell the same story, and no two share more than half of their lines; every gap in the lines is one that can be filled.
