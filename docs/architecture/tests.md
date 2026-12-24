@@ -43,7 +43,7 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
 
 - `tour.spec.ts` (the project `tour-chromium`) opens a new standard world: the tour starts by itself, Next shows another story and its years play, dragging the map stops them and leaves the story, Escape ends the tour on the whole map in the present, and a reload opens the same world without it. The other files start their worlds with `?tour=off` (`generate` adds it).
 
-- `plan.spec.ts` (`plan-chromium`; `plan-webkit` runs the one tagged `@engines`, where the page draws the plans itself) turns the wheel over a city of a tiny world until its plan opens, takes its houses away and back with the timeline, opens it again from its link, and turns the wheel back until the map is where it was. A town opens from its page in 1 s (measured without the flight).
+- `plan.spec.ts` (`plan-chromium`; `plan-webkit` runs the one tagged `@engines`, where the page draws the plans itself) turns the wheel over a city of a tiny world until its plan opens, takes its houses away and back with the timeline, opens it again from its link, and turns the wheel back until the map is where it was. At the size of a phone a tap on a town wall says when it was built and leads to why. A town opens from its page in 1 s (measured without the flight).
 - `saves.spec.ts` (the project `saves-chromium`; `saves-firefox` runs those tagged `@engines`, where the browser itself packs, stores or downloads) covers the kept worlds on tiny ones:
 
   - the link to a world made by generator 0.3.0, stored beforehand from the file the guard uses, opens that world and not a new one, also after a reload;

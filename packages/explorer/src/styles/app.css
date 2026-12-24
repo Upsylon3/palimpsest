@@ -699,6 +699,61 @@ img.world-picture {
   visibility: hidden;
 }
 
+/* The names on it. The pointer goes through them: the plan finds out itself what was meant. */
+.plan-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.plan-names .plan-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 0.2rem;
+  font-size: 0.95rem;
+  font-style: italic;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow:
+    1px 1px 1px #f3ecd8,
+    -1px 1px 1px #f3ecd8,
+    1px -1px 1px #f3ecd8,
+    -1px -1px 1px #f3ecd8,
+    0 0 4px #f3ecd8,
+    0 0 5px #f3ecd8,
+    0 0 6px #f3ecd8;
+  background: none;
+  border: none;
+  pointer-events: none;
+}
+
+.plan-names .rank-0 {
+  font-size: 1.08rem;
+}
+
+.plan-names .rank-4 {
+  font-size: 0.85rem;
+}
+
+.plan-names .plan-name[aria-pressed="true"] {
+  background: rgba(243, 236, 216, 0.93);
+  outline: 1px solid var(--ink-soft);
+}
+
+.plan-ring {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #8a3324;
+  border-radius: 50%;
+}
+
 /* It says what is seen, where the map's panel says what is under the pointer. */
 .plan-card {
   position: absolute;
@@ -719,6 +774,18 @@ img.world-picture {
 
 .plan-card p {
   margin: 0 0 0.2rem;
+}
+
+.plan-told:not(:empty) {
+  max-height: 40vh;
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  overflow-y: auto;
+  border-top: 1px dotted rgba(107, 90, 68, 0.6);
+}
+
+.plan-told .event-list {
+  margin: 0;
 }
 
 /* Under the top row where there is no room beside it. */
@@ -1155,7 +1222,7 @@ button.timeline-year:focus-visible {
 @media (max-width: 899.98px) {
   /* The sheet would cover the lower rows of the hover panel; the page says the same. The hidden
      twin stays, so its corner is still kept clear of names. */
-  .page-open .hover-panel:not(.hover-sizer) {
+  .page-open :is(.hover-panel:not(.hover-sizer), .plan-card) {
     display: none;
   }
 

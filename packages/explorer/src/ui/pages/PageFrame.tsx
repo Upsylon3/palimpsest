@@ -91,7 +91,8 @@ function Facts({ world, facts }: { world: World; facts: readonly Fact[] }) {
   );
 }
 
-function EventRows({
+/** Events by year, each with its sentence and the way to its page. */
+export function EventRows({
   world,
   ids,
   later,

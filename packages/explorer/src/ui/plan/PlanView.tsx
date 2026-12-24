@@ -1,10 +1,22 @@
-import type { EntityRef, World, YearState } from "@palimpsest/core";
-import { useEffect, useRef, useState } from "react";
+import {
+  placesOn,
+  type EntityRef,
+  type Plan,
+  type PlanPlace,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Point } from "../../map/camera.js";
+import { isThere, pick } from "../../plan/pick.js";
 import { PlanStage } from "../../plan/stage.js";
 import { scaleBar } from "../map-info.js";
 import { ROLE_NAMES } from "../pages/facts/common.js";
 import { lifeOf, titleOf } from "../pages/facts/index.js";
+import { EventRows } from "../pages/PageFrame.js";
+import { Sentence } from "../Sentence.js";
 import { grouped } from "../text.js";
+import { PlanNames, type NamesHandle } from "./PlanNames.js";
 import type { PlanControls } from "./use-plan.js";
 
 interface Props {
@@ -28,6 +40,9 @@ function lineOf(world: World, ref: EntityRef, state: YearState): string {
   return `${role} of ${grouped.format(state.settlementPopulation[ref.id]!)} people`;
 }
 
+/** How far beside a thing a click may be and still mean it, CSS px. */
+const SLACK = 9;
+
 /**
  * A settlement up close, over the map: its houses, streets and fields in the year shown. The map
  * flies on into it and back out of it, and the timeline builds and burns it.
@@ -37,6 +52,9 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<"opening" | "flying" | "open">("opening");
   const [scale, setScale] = useState(1);
+  const names = useRef<NamesHandle>(null);
+  const [asked, setAsked] = useState<{ plan: Plan; places: PlanPlace[] } | null>(null);
+  const [chosen, setChosen] = useState<PlanPlace | null>(null);
   const year = useRef(state.year);
   year.current = state.year;
 
@@ -50,10 +68,22 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
       ]);
       if (isGone) return;
       if (spot === null) return plan.closed();
+      const places = placesOn(world, details);
+      setAsked({ plan: details.plan, places });
+      const meant = (x: number, y: number, at: Point): PlanPlace | null => {
+        const named = names.current?.nameAt(at.x, at.y);
+        if (named) return named;
+        const slack = SLACK / plan.stage.current!.view().camera.scale;
+        return pick(details.plan, places, { x, y, year: year.current, slack });
+      };
       const stage = new PlanStage(canvas.current!, details.plan, year.current, worker.draw, {
-        onCamera: (camera) => setScale(camera.scale),
+        onCamera: (camera, vp) => {
+          setScale(camera.scale);
+          names.current?.follow(camera, vp);
+        },
         onLeave: plan.leave,
-        onClick: () => {},
+        onClick: (x, y, at) => setChosen(meant(x, y, at)),
+        isOver: (x, y, at) => meant(x, y, at) !== null,
         onError: plan.failed,
         moveMap: plan.moveMap,
       });
@@ -78,9 +108,20 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
       plan.stage.current = null;
       plan.covers(false);
     };
-  }, [plan, settlement]);
+  }, [world, plan, settlement]);
 
   useEffect(() => plan.stage.current?.setYear(state.year), [plan, state.year]);
+  useEffect(() => {
+    if (phase === "open") plan.stage.current?.tellCamera();
+  }, [plan, phase]);
+  // The list stays the same one while nothing comes or goes, so that its names need no new measure.
+  const last = useRef<PlanPlace[]>([]);
+  const places = useMemo(() => {
+    const now = (asked?.places ?? []).filter((p) => isThere(p, state.year));
+    const same = now.length === last.current.length && now.every((p, i) => p === last.current[i]);
+    return same ? last.current : (last.current = now);
+  }, [asked, state.year]);
+  const told = chosen !== null && isThere(chosen, state.year) ? chosen : null;
 
   useEffect(() => {
     if (!leaves) return;
@@ -107,6 +148,9 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
           onTypeYear();
         }}
       />
+      {phase === "open" && (
+        <PlanNames places={places} chosen={told} onChoose={setChosen} handle={names} />
+      )}
       {phase !== "opening" && (
         <div className="zoom-controls" role="group" aria-label="Zoom">
           <button type="button" className="quiet" onClick={() => plan.stage.current?.step(true)}>
@@ -125,6 +169,27 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
         <button type="button" className="quiet" onClick={() => plan.leave()}>
           Back to the map
         </button>
+        <div className="plan-told" role="status">
+          {told !== null && (
+            <>
+              <p className="hover-title">
+                {told.ref === null ? (
+                  told.label
+                ) : (
+                  <Sentence parts={[{ ref: told.ref, text: told.label }]} />
+                )}
+              </p>
+              {told.note.length > 0 && (
+                <p>
+                  <Sentence parts={told.note} />
+                </p>
+              )}
+              {told.events.length > 0 && (
+                <EventRows world={world} ids={told.events} later={false} />
+              )}
+            </>
+          )}
+        </div>
       </div>
       {phase === "open" && (
         <div className="scale-bar" role="group" aria-label="Scale">
