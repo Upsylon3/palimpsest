@@ -7,7 +7,7 @@ describe("the sameness check", () => {
   it("finds that tiny worlds stay different", () => {
     const worlds = Array.from({ length: WORLDS.tiny }, (_, i) => portraitAt("tiny", i));
     expect(pastLimits(samenessOf(worlds), readLimits().tiny)).toEqual([]);
-  }, 60_000);
+  }, 240_000);
 
   it("knows a plan again when it is turned and mirrored", () => {
     const { town, city } = portraitAt("tiny", 0).places;

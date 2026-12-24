@@ -18,6 +18,11 @@
     "spread of peoples": 0.258,
     "spread of wars": 0.297,
     "spread of faiths": 0.188,
-    "spread of the largest city": 0.277
+    "spread of the largest city": 0.277,
+    "legend lines two places share": 0.03,
+    "two plans at the closest": 0.93,
+    "a village and its closest twin": 0.78,
+    "a town and its closest twin": 0.76,
+    "a city and its closest twin": 0.8
   }
 }
