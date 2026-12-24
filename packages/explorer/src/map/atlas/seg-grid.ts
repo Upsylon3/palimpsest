@@ -94,14 +94,25 @@ export class SegmentGrid {
     return true;
   }
 
-  private distanceToSegment(id: number, x: number, y: number): number {
+  /** The square of the distance: enough to compare, and `Math.hypot` is slow. */
+  private squareToSegment(id: number, x: number, y: number): number {
     const ax = this.seg[4 * id]!;
     const ay = this.seg[4 * id + 1]!;
     const dx = this.seg[4 * id + 2]! - ax;
     const dy = this.seg[4 * id + 3]! - ay;
     const len2 = dx * dx + dy * dy;
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
-    return Math.hypot(ax + t * dx - x, ay + t * dy - y);
+    const ex = ax + t * dx - x;
+    const ey = ay + t * dy - y;
+    return ex * ex + ey * ey;
+  }
+
+  /** How far a coordinate is from a bucket's row or column, of `n`; those at the ends are open. */
+  private gapTo(v: number, bucket: number, n: number): number {
+    const { cell } = this;
+    if (bucket > 0 && v < bucket * cell) return bucket * cell - v;
+    if (bucket < n - 1 && v > (bucket + 1) * cell) return v - (bucket + 1) * cell;
+    return 0;
   }
 
   /** The distance to the nearest segment, or Infinity when it is more than `cap`. */
@@ -112,23 +123,30 @@ export class SegmentGrid {
     const d0 = reach[gy * this.nx + gx]!;
     const maxRing = Math.ceil(cap / this.cell) + 1;
     if (d0 > maxRing) return Infinity;
-    let best = Infinity;
+    let best = Infinity; // squared
     // Buckets in rings below d0 are empty; a bucket in ring r is at least (r - 1) cells away.
     for (let r = Math.max(0, d0 - 1); r <= maxRing; r++) {
-      if ((r - 1) * this.cell > Math.min(best, cap)) break;
+      const least = (r - 1) * this.cell;
+      if (least > cap || (r > 1 && least * least > best)) break;
       for (let yy = gy - r; yy <= gy + r; yy++) {
         if (yy < 0 || yy >= this.ny) continue;
+        const dy = this.gapTo(y, yy, this.ny);
         const edge = yy === gy - r || yy === gy + r;
         for (let xx = gx - r; xx <= gx + r; xx += edge || r === 0 ? 1 : 2 * r) {
           if (xx < 0 || xx >= this.nx) continue;
-          for (const id of this.buckets[yy * this.nx + xx] ?? []) {
-            const d = this.distanceToSegment(id, x, y);
+          const bucket = this.buckets[yy * this.nx + xx];
+          if (bucket === undefined) continue;
+          const dx = this.gapTo(x, xx, this.nx);
+          if (dx * dx + dy * dy > best) continue;
+          for (const id of bucket) {
+            const d = this.squareToSegment(id, x, y);
             if (d < best) best = d;
           }
         }
       }
     }
-    return best <= cap ? best : Infinity;
+    const distance = Math.sqrt(best);
+    return distance <= cap ? distance : Infinity;
   }
 
   /** Calls `fn(distance, tag)` for every segment within `radius` of the point. */
@@ -140,7 +158,7 @@ export class SegmentGrid {
     for (let gy = y0; gy <= y1; gy++) {
       for (let gx = x0; gx <= x1; gx++) {
         for (const id of this.buckets[gy * this.nx + gx] ?? []) {
-          const d = this.distanceToSegment(id, x, y);
+          const d = Math.sqrt(this.squareToSegment(id, x, y));
           if (d <= radius) fn(d, this.tags[id]!);
         }
       }

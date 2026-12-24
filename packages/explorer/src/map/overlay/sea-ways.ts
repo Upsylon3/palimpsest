@@ -85,7 +85,9 @@ export class SeaWays {
   between(from: number, to: number): number[] | null {
     const { x, y } = this.g.mesh;
     if (this.g.waterBodyOf[from] !== this.g.waterBodyOf[to]) return null;
-    const km = (a: number, b: number): number => Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
+    // Asked for every cell a ship may pass, and `Math.hypot` is slow.
+    const km = (a: number, b: number): number =>
+      Math.sqrt((x[a]! - x[b]!) ** 2 + (y[a]! - y[b]!) ** 2);
     const most = DETOUR * km(from, to) + DETOUR_KM;
     const ends = (c: number): boolean => c === from;
     if (this.spread(to, ends, (c) => this.isSea(c) && km(c, from) + km(c, to) < most) < 0)

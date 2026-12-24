@@ -240,8 +240,9 @@ export function placeGlyphs(
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           for (const j of grid.get((gx + dx) * 262144 + gy + dy) ?? []) {
-            const d = Math.hypot(glyphs[j]!.x - glyphs[i]!.x, glyphs[j]!.y - glyphs[i]!.y);
-            if (d < spacing) return true;
+            const ex = glyphs[j]!.x - glyphs[i]!.x;
+            const ey = glyphs[j]!.y - glyphs[i]!.y;
+            if (ex * ex + ey * ey < spacing * spacing) return true;
           }
         }
       }
