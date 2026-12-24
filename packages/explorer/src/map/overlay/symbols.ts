@@ -301,8 +301,7 @@ export interface PlacedLandmark {
 export function chooseLandmarks(
   landmarks: readonly Landmark[],
   settlements: readonly Pick<Settlement, "cell">[],
-  cellX: ArrayLike<number>,
-  cellY: ArrayLike<number>,
+  spotXY: ArrayLike<number>,
   state: YearState,
   level: number,
   scale: number,
@@ -319,8 +318,8 @@ export function chooseLandmarks(
       id: l.id,
       symbol: LANDMARK_SYMBOL[l.kind],
       ruined: at === LANDMARK_STATE.ruined,
-      x: cellX[l.cell]! + shift,
-      y: cellY[l.cell]! + shift,
+      x: spotXY[2 * l.cell]! + shift,
+      y: spotXY[2 * l.cell + 1]! + shift,
     });
   }
   candidates.sort((a, b) => Number(a.ruined) - Number(b.ruined) || a.id - b.id);

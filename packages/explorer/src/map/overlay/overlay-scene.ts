@@ -4,6 +4,7 @@ import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
 import { buildBorderChains, type BorderChain } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
+import { placeSpots } from "./on-the-shore.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { densityEdges, type ViewPalettes } from "./views.js";
@@ -16,7 +17,12 @@ export interface OverlayScene {
   chainBounds: Float32Array;
   /** Chain ids per province. */
   chainsOfProvince: Csr;
-  /** x, y in km per settlement (indexed by settlement id). */
+  /**
+   * x, y in km per cell: where what it holds is drawn, and what the map goes to. The middle of the
+   * cell, or the shore for a settlement by the water.
+   */
+  spotXY: Float32Array;
+  /** The spots of the settlements (indexed by settlement id). */
   settlementXY: Float32Array;
   /**
    * The first tile level at which the atlas draws each river (indexed by river id), so that a
@@ -157,19 +163,21 @@ export function colourRealms(
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
- * lines of the trade routes and the map views' palettes. With
- * the atlas scene it also knows the level each river first appears at, for the labels.
+ * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
+ * drawn shores, for the harbours, and the level each river first appears at, for the labels.
  */
-export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers">): OverlayScene {
+export function buildOverlayScene(
+  world: World,
+  atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores">,
+): OverlayScene {
   const set = buildBorderChains(world);
   const mesh = world.geography.mesh;
-  const settlements = world.society.history.settlements;
-  const settlementXY = new Float32Array(2 * settlements.length);
-  settlements.forEach((s, i) => {
-    settlementXY[2 * i] = mesh.x[s.cell]!;
-    settlementXY[2 * i + 1] = mesh.y[s.cell]!;
-  });
+  const shores = atlas === undefined ? [] : [...atlas.coastlines, ...atlas.lakeShores];
   const h = world.society.history;
+  const spotXY = placeSpots(world, shores);
+  const settlementXY = Float32Array.from(
+    h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
+  );
   const realmGrouping = REALM_GROUPING(world);
   const [realmPairs, faithPairs, peoplePairs] = touchingGroups(world, [
     realmGrouping,
@@ -189,6 +197,7 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
     chains: set.chains,
     chainBounds: set.bounds,
     chainsOfProvince: set.chainsOfProvince,
+    spotXY,
     settlementXY,
     riverLevel:
       atlas === undefined
@@ -197,7 +206,7 @@ export function buildOverlayScene(world: World, atlas?: Pick<AtlasScene, "rivers
     labelSites: buildLabelSites(world),
     realmTint: tint,
     tintConflicts: conflicts,
-    routes: buildRouteLayer(world, settlementXY),
+    routes: buildRouteLayer(world, spotXY),
     palettes: {
       faith: colourRealms(h.religions.length, faithPairs!, TINTS.length).tint,
       people: colourRealms(world.society.peoples.length, peoplePairs!, TINTS.length).tint,

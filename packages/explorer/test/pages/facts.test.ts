@@ -18,6 +18,7 @@ import {
   titleOf,
   type Fact,
 } from "../../src/ui/pages/facts/index.js";
+import { buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { placeOf } from "../../src/ui/pages/place-of.js";
 import { splitEvents, subjectEvents } from "../../src/ui/pages/subject-events.js";
 
@@ -378,8 +379,9 @@ describe("subjectEvents", () => {
 describe("placeOf", () => {
   it("finds a point for places and none for a war or the world", () => {
     const state = stateAt(world.society.history, present);
+    const scene = buildOverlayScene(world);
     for (const ref of oneOfEach()) {
-      const at = placeOf(world, ref, state);
+      const at = placeOf(world, scene, ref, state);
       if (["world", "war", "language"].includes(ref.kind)) expect(at).toBeNull();
       else {
         expect(at, `${ref.kind} ${ref.id}`).not.toBeNull();

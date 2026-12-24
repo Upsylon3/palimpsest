@@ -10,12 +10,14 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Added
 
 - Settlements up close. Zoom in past the closest zoom of the map, or press **See it up close** on the page of a village, a town or a city, and you stand over its streets, its houses, its walls and its fields, each drawn from what happened there. The timeline builds them up and takes them away again, from the open land before the founding to the ruins. Zoom out past the whole plan, or press Escape, and you are back on the map where you were. A link to it opens it again, and a world that is kept keeps the plans you have opened as they were.
+- The names on a plan: its gates by the towns their roads lead to, its quarters by why they are there, its temple, market, mills and landmarks, and, close by, the plots of the families the place remembers. Press a name, a wall, a road or any house, and you read when and why it came to be, with a link to the event.
 - What befalls single places: sieges and sacks in the wars, great fires, floods and earthquakes, each with its cause. The great ones, those that struck a city or the seat of a realm hard, stand among the events of its realm; every one stands on the page of each place it struck.
 - What towns become: rulers grant them markets, wars make them build walls, and new quarters come of a court that moves in, of trade, and of people who lost their homes near by. The three commonest lives of a settlement covered about 85 % of a world's settlements; now they cover about 23 %.
 
 ### Changed
 
 - Towns have ups and downs of their own. A new one starts small, one that was sacked or burned takes a few generations to recover, and a younger one with the market can outgrow the oldest of its province. What a disaster cost a town shows in the year it happened.
+- A town by the sea or a lake stands on the shore on the map too, with its landmarks, and no longer in the middle of its land. Its ships go round the capes to the next port, where the lines of the sea routes were cut off at the coast before.
 - A landmark in a town comes to harm when the town does, in a sack, a siege, a fire or an earthquake, and its page says in which.
 
 ### Fixed

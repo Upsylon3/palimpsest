@@ -30,8 +30,10 @@ export interface StageEvents {
   onCamera(camera: Camera, vp: Viewport): void;
   /** The reader wants back to the map: they zoomed out from the whole plan, or pressed Escape. */
   onLeave(): void;
-  /** A click on a point of the plan, m. */
-  onClick(x: number, y: number): void;
+  /** A click on a point of the plan, m, at a place in the view, CSS px. */
+  onClick(x: number, y: number, at: Point): void;
+  /** Whether a click there would tell something. */
+  isOver(x: number, y: number, at: Point): boolean;
   /** Drawing failed, and there is nothing to show. */
   onError(error: unknown): void;
   /** During a flight: where the map is under the plan. Null when it is in its place again. */
@@ -127,6 +129,11 @@ export class PlanStage {
   /** Zooms in or out by one step about the middle, as the buttons do. */
   step(inwards: boolean): void {
     this.zoom(this.middle(), inwards ? ZOOM_STEP : 1 / ZOOM_STEP, "click");
+  }
+
+  /** Says once more where the camera is, to someone who has just come. */
+  tellCamera(): void {
+    this.on.onCamera(this.camera, this.vp);
   }
 
   /** What is in view, for a test to read. */
@@ -340,7 +347,11 @@ export class PlanStage {
   private followPointers(): () => void {
     return followGestures(this.canvas, {
       press: () => {},
-      point: () => {},
+      point: (at, dragging) => {
+        if (at === null || dragging || this.isAt !== "open") return;
+        const { x, y } = screenToWorld(this.camera, this.vp, at.x, at.y);
+        this.canvas.style.cursor = this.on.isOver(x, y, at) ? "pointer" : "";
+      },
       drag: (dx, dy) => this.pan(dx, dy),
       pinch: (before, after) => {
         if (this.isAt !== "open") return;
@@ -357,7 +368,7 @@ export class PlanStage {
       click: (at) => {
         if (this.isAt !== "open") return;
         const { x, y } = screenToWorld(this.camera, this.vp, at.x, at.y);
-        this.on.onClick(x, y);
+        this.on.onClick(x, y, at);
       },
     });
   }

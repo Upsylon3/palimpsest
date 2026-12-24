@@ -1,16 +1,20 @@
 import { findRanges, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { provincesOf } from "./facts/common.js";
 
-/** The map point of an entity, km, for a page to pan the map to; null when it is no place. */
+/** The map point of an entity, km, as the map draws it, for a page to pan to; null when it is no place. */
 export function placeOf(
   world: World,
+  scene: Pick<OverlayScene, "spotXY">,
   ref: EntityRef,
   state: YearState,
 ): { x: number; y: number } | null {
   const mesh = world.geography.mesh;
   const h = world.society.history;
   const at = (cell: number): { x: number; y: number } | null =>
-    cell >= 0 && cell < mesh.cellCount ? { x: mesh.x[cell]!, y: mesh.y[cell]! } : null;
+    cell >= 0 && cell < mesh.cellCount
+      ? { x: scene.spotXY[2 * cell]!, y: scene.spotXY[2 * cell + 1]! }
+      : null;
   /** The cell of a set that lies nearest the set's mean point. */
   const middle = (cells: Iterable<number>): { x: number; y: number } | null => {
     let n = 0;
@@ -48,22 +52,23 @@ export function placeOf(
     case "people":
       return placeOf(
         world,
+        scene,
         { kind: "province", id: world.society.peoples[ref.id]?.originProvince ?? -1 },
         state,
       );
     case "realm": {
       const capital = state.realmCapital[ref.id] ?? -1;
       if (capital >= 0 && state.realmAlive[ref.id] === 1) {
-        return placeOf(world, { kind: "settlement", id: capital }, state);
+        return placeOf(world, scene, { kind: "settlement", id: capital }, state);
       }
       const owned = provincesOf(state, (p) => state.provinceOwner[p] === ref.id)[0];
-      if (owned !== undefined) return placeOf(world, { kind: "province", id: owned }, state);
+      if (owned !== undefined) return placeOf(world, scene, { kind: "province", id: owned }, state);
       return at(h.events[h.realms[ref.id]?.foundingEvent ?? -1]?.cell ?? -1);
     }
     case "event": {
       const e = h.events[ref.id];
       if (e === undefined) return null;
-      return at(e.cell) ?? placeOf(world, { kind: "province", id: e.province }, state);
+      return at(e.cell) ?? placeOf(world, scene, { kind: "province", id: e.province }, state);
     }
     case "landmass":
       return middle(cellsWhere(world.geography.landmassOf, ref.id));
@@ -82,25 +87,40 @@ export function placeOf(
     }
     case "character": {
       const province = h.characters[ref.id]?.birthProvince ?? -1;
-      return placeOf(world, { kind: "province", id: province }, state);
+      return placeOf(world, scene, { kind: "province", id: province }, state);
     }
     case "dynasty":
-      return placeOf(world, { kind: "settlement", id: h.dynasties[ref.id]?.seat ?? -1 }, state);
+      return placeOf(
+        world,
+        scene,
+        { kind: "settlement", id: h.dynasties[ref.id]?.seat ?? -1 },
+        state,
+      );
     case "religion": {
       const r = h.religions[ref.id];
       if (r === undefined) return null;
       const site = r.holySites[0];
-      if (site !== undefined) return placeOf(world, { kind: "settlement", id: site }, state);
-      return placeOf(world, { kind: "people", id: r.people }, state);
+      if (site !== undefined) return placeOf(world, scene, { kind: "settlement", id: site }, state);
+      return placeOf(world, scene, { kind: "people", id: r.people }, state);
     }
     case "landmark":
       return at(h.landmarks[ref.id]?.cell ?? -1);
     case "route":
-      return placeOf(world, { kind: "settlement", id: h.routes[ref.id]?.from ?? -1 }, state);
+      return placeOf(world, scene, { kind: "settlement", id: h.routes[ref.id]?.from ?? -1 }, state);
     case "epidemic":
-      return placeOf(world, { kind: "settlement", id: h.epidemics[ref.id]?.origin ?? -1 }, state);
+      return placeOf(
+        world,
+        scene,
+        { kind: "settlement", id: h.epidemics[ref.id]?.origin ?? -1 },
+        state,
+      );
     case "innovation":
-      return placeOf(world, { kind: "province", id: h.innovations[ref.id]?.province ?? -1 }, state);
+      return placeOf(
+        world,
+        scene,
+        { kind: "province", id: h.innovations[ref.id]?.province ?? -1 },
+        state,
+      );
     default:
       return null;
   }

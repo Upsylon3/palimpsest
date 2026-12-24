@@ -161,7 +161,7 @@ export function MapScreen({
       renderTile(ctx, scene, size, key, paper);
   }, [scene, size, tiles]);
 
-  const shown = useMapState(world, shared);
+  const shown = useMapState(world, overlay, shared);
   const { map, year, state, view, pages, highlighted, flight } = shown;
   const [opens] = useState(() => opensTour && !tourOff());
   const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
@@ -248,7 +248,8 @@ export function MapScreen({
       const level = tileLevel(at, dpr, size);
       const { state } = map.now.current;
       const settlement = settlementNear(world, overlay, state, level, at, x, y, dpr);
-      const landmark = settlement >= 0 ? -1 : landmarkNear(world, state, level, at, x, y, dpr);
+      const landmark =
+        settlement >= 0 ? -1 : landmarkNear(world, overlay, state, level, at, x, y, dpr);
       const cell = mesh.cellAt(x, y);
       let ref: EntityRef | null = null;
       if (settlement >= 0) ref = { kind: "settlement", id: settlement };
@@ -460,8 +461,12 @@ export function MapScreen({
         const level = tileLevel(at, dpr, size);
         const { state } = map.now.current;
         next.settlement = settlementNear(world, overlay, state, level, at, p.x, p.y, dpr);
-        next.landmark = landmarkNear(world, state, level, at, p.x, p.y, dpr);
+        next.landmark = landmarkNear(world, overlay, state, level, at, p.x, p.y, dpr);
       }
+      // What stands on the shore may be drawn over the cell beside its own.
+      const { settlements, landmarks } = world.society.history;
+      const under = settlements[next.settlement] ?? landmarks[next.landmark];
+      if (under !== undefined) next.cell = under.cell;
     }
     setHover((was) =>
       was.cell === next.cell && was.settlement === next.settlement && was.landmark === next.landmark

@@ -73,6 +73,8 @@ export {
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
+export { familyLine, placesOn, plotAt } from "./text/plan.js";
+export type { PlanPlace } from "./text/plan.js";
 export { regnalNumber } from "./text/rulers.js";
 export { landRecords, recordsAt } from "./records/records.js";
 export type {

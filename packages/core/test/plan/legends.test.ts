@@ -9,6 +9,7 @@ import { createStreams } from "../../src/rng/streams";
 import { CONDITIONS, SLOTS, tellLegends, type Told } from "../../src/text/legends";
 import { inWords, plainText } from "../../src/text/parts";
 import { characterName } from "../../src/text/entity";
+import { placesOn } from "../../src/text/plan";
 import { JOINED, OPENINGS, TABLES, TRACES, TURNS } from "../../src/text/tales";
 
 interface Place {
@@ -109,5 +110,26 @@ describe("the legends of a settlement", () => {
         x.startsWith("?") ? !(CONDITIONS as readonly string[]).includes(x.slice(1)) : !known.has(x),
       );
     expect(unknown).toEqual([]);
+  });
+});
+
+describe("what a plan can be asked about", () => {
+  it("has a name, a time and a reason, and no two gates share a name", () => {
+    let gates = 0;
+    for (const details of places) {
+      const all = placesOn(world, details);
+      expect(all.length).toBeGreaterThan(0);
+      for (const { label, note, events, from, until } of all) {
+        expect(label).toMatch(/^\p{Lu}/u);
+        expect(note.length + events.length).toBeGreaterThan(0);
+        expect(until).toBeGreaterThan(from);
+        expect(plainText(...note)).not.toMatch(/undefined|NaN| {2}/);
+      }
+      const { end } = details.plan;
+      const names = all.filter((p) => /Gate$/.test(p.label) && p.until === end).map((p) => p.label);
+      expect(new Set(names).size).toBe(names.length);
+      gates += names.length;
+    }
+    expect(gates).toBeGreaterThan(20);
   });
 });

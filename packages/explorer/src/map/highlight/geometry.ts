@@ -191,21 +191,16 @@ function nameSite(
       if (axis !== undefined) return { x: axis.x, y: axis.y };
       break;
     }
-    case "settlement":
-      if (ref.id >= 0 && 2 * ref.id + 1 < scene.settlementXY.length) {
-        return { x: scene.settlementXY[2 * ref.id]!, y: scene.settlementXY[2 * ref.id + 1]! };
-      }
-      break;
     case "war": {
       // A war is named over the land it is fought for.
       const goal = world.society.history.wars[ref.id]?.goal[0];
-      if (goal !== undefined) return placeOf(world, { kind: "province", id: goal }, state);
+      if (goal !== undefined) return placeOf(world, scene, { kind: "province", id: goal }, state);
       break;
     }
     default:
       break;
   }
-  return placeOf(world, ref, state);
+  return placeOf(world, scene, ref, state);
 }
 
 /** Natural features: their name at the label site, with a ring. */
@@ -277,7 +272,7 @@ export function computeHighlight(
       outline(ownedBy(new Set([w.attacker, ...w.attackerAllies])), 0);
       outline(ownedBy(new Set([w.defender, ...w.defenderAllies])), 1);
       for (const id of battlesOf(world, ref.id)) {
-        const at = placeOf(world, { kind: "event", id }, state);
+        const at = placeOf(world, scene, { kind: "event", id }, state);
         if (at !== null) lit.crosses.push(at);
       }
       break;
@@ -300,10 +295,10 @@ export function computeHighlight(
       if (e === undefined) break;
       // An event later than the viewed year has not happened yet.
       const later = e.year > viewed;
-      ring(placeOf(world, ref, state), later);
+      ring(placeOf(world, scene, ref, state), later);
       for (const s of e.settlements) {
         if (h.settlements[s]?.cell !== e.cell) {
-          ring(placeOf(world, { kind: "settlement", id: s }, state), later);
+          ring(placeOf(world, scene, { kind: "settlement", id: s }, state), later);
         }
       }
       break;

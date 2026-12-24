@@ -113,3 +113,21 @@ test("plan budget: a town opens from its page in 1 s", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(plan(page)).toBeHidden();
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+
+  test("a tap on a wall says when and why it was built", async ({ page }) => {
+    await generateTiny(page, "hello");
+    const city = await firstOf(page, "City");
+    await page.touchscreen.tap(city.x, city.y);
+    await page.getByRole("button", { name: "See it up close" }).tap();
+    await drawn(page);
+    // Its name stands above the wall it is the name of.
+    const name = (await page.getByRole("button", { name: "Town wall" }).boundingBox())!;
+    await page.touchscreen.tap(name.x + name.width / 2, name.y + name.height + 5);
+    await expect(card(page)).toContainText(/Town wall\s*Year \d+ .*wall of stone/);
+    await card(page).getByRole("link", { name: "Why: the walls raised" }).tap();
+    await expect(page.getByRole("complementary")).toContainText(/walls raised/i);
+  });
+});

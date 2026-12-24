@@ -235,6 +235,7 @@ const landmarkCache = new WeakMap<YearState, Map<string, PlacedLandmark[]>>();
 
 /** The landmarks drawn at level `z` (`scale` device px per km) on a screen of `dpr`, as `symbolsFor`. */
 export function landmarksFor(
+  scene: OverlayScene,
   world: World,
   state: YearState,
   z: number,
@@ -246,9 +247,8 @@ export function landmarksFor(
   const key = `${z}/${dpr}`;
   let list = byLevel.get(key);
   if (!list) {
-    const mesh = world.geography.mesh;
     const h = world.society.history;
-    list = chooseLandmarks(h.landmarks, h.settlements, mesh.x, mesh.y, state, z, scale / dpr);
+    list = chooseLandmarks(h.landmarks, h.settlements, scene.spotXY, state, z, scale / dpr);
     byLevel.set(key, list);
   }
   return list;
@@ -499,7 +499,7 @@ export function renderOverlayTile(
   }
 
   // Landmarks, from the third level, under the settlement symbols.
-  for (const l of landmarksFor(world, state, key.z, f.scale, dpr)) {
+  for (const l of landmarksFor(scene, world, state, key.z, f.scale, dpr)) {
     const x = (l.x - f.left) * f.scale;
     const y = (l.y - f.top) * f.scale;
     if (x < -margin || x > TILE_SIZE + margin || y < -margin || y > TILE_SIZE + margin) continue;

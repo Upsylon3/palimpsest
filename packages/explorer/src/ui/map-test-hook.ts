@@ -191,7 +191,7 @@ export function mapTestHook(parts: MapParts): TestHook {
     openPage: (ref) => map.open(ref, false),
     openedPage: () => openPage(now.current.pages),
     placeOnScreen: (ref) => {
-      const at = placeOf(world, ref, now.current.state);
+      const at = placeOf(world, overlay, ref, now.current.state);
       if (camera.current === null || at === null) return null;
       const { sx, sy } = worldToScreen(camera.current, viewport(), at.x, at.y);
       return { x: sx, y: sy };

@@ -220,7 +220,7 @@ describe("renderOverlayTile", () => {
     );
     expect(wanted.length).toBeGreaterThan(0);
     // Landmarks are drawn the same way (a translate, then the symbol), from level 2.
-    const marks = landmarksFor(world, present, z, scale);
+    const marks = landmarksFor(scene, world, present, z, scale);
     expect(marks.length).toBeGreaterThan(0);
     const near = (p: { x: number; y: number }, x: number, y: number): boolean =>
       Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01;

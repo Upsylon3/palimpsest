@@ -1,4 +1,6 @@
 import { TRADE_INTERVAL, meshFromData, type World, type YearState } from "@palimpsest/core";
+import { waterside } from "./on-the-shore.js";
+import { SeaWays } from "./sea-ways.js";
 
 /** The first tile level that draws trade routes (the second level). */
 export const ROUTE_LEVEL = 1;
@@ -60,44 +62,47 @@ function densify(pts: readonly number[], step: number): number[] {
 
 /**
  * Every route's line, once per world: from its first market through the seats of the provinces
- * it runs through to its last, smoothed, then cut to the stretches over land (a land or river
- * route) or over water (a sea route, which keeps the stretch next to each port so that it reaches
- * the coast).
+ * it runs through to its last, smoothed, then cut to the stretches over land. A sea route goes
+ * round by water from port to port, or from the nearest shore of a market that is no port.
  */
-export function buildRouteLayer(world: World, settlementXY: Float32Array): RouteLayer {
+export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer {
   const h = world.society.history;
   const g = world.geography;
   const mesh = meshFromData(g.mesh);
   const pm = world.provinces.provinces;
   const step = Math.max(1, Math.sqrt((g.mesh.width * g.mesh.height) / g.mesh.x.length) / 2);
   let maxVolume = 0;
+  const ways = new SeaWays(g, (x, y) => mesh.cellAt(x, y), step);
+  const isSea = (cell: number): boolean => ways.isSea(cell);
   const lines = h.routes.map((r): RouteLine => {
     for (const v of r.volume) maxVolume = Math.max(maxVolume, v);
     const from = h.settlements[r.from]!;
     const to = h.settlements[r.to]!;
-    const path = [settlementXY[2 * r.from]!, settlementXY[2 * r.from + 1]!];
-    for (const p of r.provinces) {
-      if (p === from.province || p === to.province) continue;
-      const seat = pm[p]!.seat;
-      path.push(g.mesh.x[seat]!, g.mesh.y[seat]!);
-    }
-    path.push(settlementXY[2 * r.to]!, settlementXY[2 * r.to + 1]!);
-    const pts = densify(smooth(path), step);
     const sea = r.mode === "sea";
+    const spotOf = (cell: number): number[] => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
+    const [start, end] = [spotOf(from.cell), spotOf(to.cell)];
+    let path = start;
+    let isWhole = false;
+    if (sea) {
+      const [a, b] = [from, to].map(({ cell }) => {
+        const beside = waterside(g, cell, isSea);
+        return { isPort: beside >= 0, off: beside >= 0 ? beside : ways.offShore(cell) };
+      }) as [{ isPort: boolean; off: number }, { isPort: boolean; off: number }];
+      const way = a.off < 0 || b.off < 0 ? null : ways.between(a.off, b.off);
+      if (way !== null) {
+        path = [...(a.isPort ? start : []), ...way, ...(b.isPort ? end : [])];
+        isWhole = true;
+      }
+    }
+    if (!isWhole) {
+      const seats = r.provinces.filter((p) => p !== from.province && p !== to.province);
+      path = [...start, ...seats.flatMap((p) => spotOf(pm[p]!.seat)), ...end];
+    }
+    // Round a cape only the corner itself is cut, or the line would run over the land behind it.
+    const pts = densify(smooth(isWhole ? densify(path, 2 * step) : path), step);
     const n = pts.length / 2;
-    const near = 3 * step;
-    const keep = (i: number): boolean => {
-      const x = pts[2 * i]!;
-      const y = pts[2 * i + 1]!;
-      const cell = mesh.cellAt(x, y);
-      const land = cell >= 0 && g.isLand[cell] === 1;
-      if (!sea) return land;
-      const port = Math.min(
-        Math.hypot(x - pts[0]!, y - pts[1]!),
-        Math.hypot(x - pts[2 * n - 2]!, y - pts[2 * n - 1]!),
-      );
-      return !land || port <= near;
-    };
+    const keep = (i: number): boolean =>
+      isWhole || isSea(mesh.cellAt(pts[2 * i]!, pts[2 * i + 1]!)) === sea;
     const pieces: Float32Array[] = [];
     const bounds = new Float32Array([Infinity, Infinity, -Infinity, -Infinity]);
     let run: number[] = [];

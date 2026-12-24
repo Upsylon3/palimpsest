@@ -1,3 +1,4 @@
+import { span, type Point } from "../plan/geometry";
 import type { Plan } from "../plan/plan";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
@@ -39,12 +40,34 @@ export function quarterName(world: World, plan: Plan, i: number): SentencePart[]
 
 const SIDES = ["East", "South", "West", "North"] as const;
 
-/** A gate by the neighbour its road leads to, or by the side it is on. */
+/** How near a bank a gate stands to be one of the bridge's, m. */
+const BANK = 45;
+
+/**
+ * A gate by the neighbour its road leads to, or by the side it is on. Where a road goes through the
+ * walls again, over a river or round a bend, only the outermost gate has the neighbour's name.
+ */
 export function gateName(world: World, plan: Plan, wall: number, gate: number): SentencePart[] {
   const g = plan.walls[wall]?.gates[gate];
   if (g === undefined) return ["the gate"];
   const w = new Linker(world, world.society.history.years);
-  if (g.to >= 0) return parts(...say`the ${w.link("settlement", g.to, "Old")} Gate`);
+  if (g.to >= 0) {
+    const { core, ground } = plan;
+    const far = ({ at }: { at: Point }): number => span(at[0] - core[0], at[1] - core[1]);
+    const same = plan.walls[wall]!.gates.filter((o) => o.to === g.to).sort(
+      (a, b) => far(b) - far(a),
+    );
+    const i = same.indexOf(g);
+    const isLast = i === same.length - 1;
+    const [x, y] = g.at;
+    const byRiver = ground.rivers.some(({ line, width }) =>
+      line.some((p) => span(p[0] - x, p[1] - y) < width / 2 + BANK),
+    );
+    if (i > 0 && byRiver) return [isLast ? "the Bridge Gate" : "the River Gate"];
+    const name = w.link("settlement", g.to, "Old");
+    if (i > 0) return parts(...say`the ${isLast ? "Inner" : "Middle"} ${name} Gate`);
+    return parts(...say`the ${name} Gate`);
+  }
   const [x, y] = g.dir;
   const side = Math.abs(x) > Math.abs(y) ? (x > 0 ? 0 : 2) : y > 0 ? 1 : 3;
   return [`the ${SIDES[side]} Gate`];
