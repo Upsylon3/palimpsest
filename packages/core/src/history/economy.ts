@@ -1,6 +1,7 @@
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
 import type { SimContext } from "./simulate";
+import type { YearState } from "./state";
 import { warSides } from "./types";
 
 /** The goods of the economy, in a fixed order (the index of a good is its place here). */
@@ -110,6 +111,20 @@ export function provinceLand(world: Pick<World, "land" | "provinces">): Province
 }
 
 /** What one year's need depends on besides a province's own people. */
+/** What the reckoning of a year needs: the world, its people and the state of that year, of a history that runs or one that is done. */
+interface Reckoning extends Pick<SimContext, "world" | "society"> {
+  state: Pick<
+    YearState,
+    | "provincePeople"
+    | "provinceOwner"
+    | "settlementAlive"
+    | "settlementRole"
+    | "realmAlive"
+    | "warActive"
+  > &
+    Record<"provincePopulation" | "settlementPopulation", ArrayLike<number>>;
+}
+
 export interface EconomyYear {
   /** Per province, the people living in its standing towns and cities. */
   urban: Float64Array;
@@ -118,7 +133,7 @@ export interface EconomyYear {
 }
 
 /** The year's urban population per province and the realms at war, from the state now. */
-export function economyYear(ctx: SimContext): EconomyYear {
+export function economyYear(ctx: Reckoning): EconomyYear {
   const { state } = ctx;
   const h = ctx.society.history;
   const urban = new Float64Array(state.provincePopulation.length);
@@ -136,7 +151,7 @@ export function economyYear(ctx: SimContext): EconomyYear {
  * fish for a fishing one (1.0) plus 0.3 with the Fish resource for anyone, and salt, ore, timber
  * and stone at 0.05, 0.03, 0.08 and 0.02 with their resource; each per person living there.
  */
-export function provinceSupply(ctx: SimContext, p: number, out: Float64Array): void {
+export function provinceSupply(ctx: Reckoning, p: number, out: Float64Array): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
   const people = ctx.state.provincePeople[p]!;
@@ -164,7 +179,7 @@ export function provinceSupply(ctx: SimContext, p: number, out: Float64Array): v
  * stone 0.01 per town or city dweller.
  */
 export function provinceNeed(
-  ctx: SimContext,
+  ctx: Reckoning,
   p: number,
   out: Float64Array,
   year: EconomyYear = economyYear(ctx),
@@ -197,6 +212,36 @@ export function balance(supply: Float64Array, need: Float64Array, out: Float64Ar
   for (let g = GOOD.salt; g < GOODS.length; g++) out[g] = supply[g]! - need[g]!;
 }
 
+/**
+ * What a province makes in the year of a state, the most first, which of it is more than its
+ * people need, and what they lack.
+ */
+export function goodsOf(
+  world: World,
+  province: number,
+  state: YearState,
+): { makes: Good[]; spare: Good[]; lacks: Good[] } {
+  const ctx = { world, society: world.society, state };
+  const [supply, need, left] = [0, 1, 2].map(() => new Float64Array(GOODS.length)) as [
+    Float64Array,
+    Float64Array,
+    Float64Array,
+  ];
+  provinceSupply(ctx, province, supply);
+  provinceNeed(ctx, province, need);
+  balance(supply, need, left);
+  // Against what the people of one province need of it, as a little salt goes a long way.
+  const worth = (g: number): number =>
+    supply[g]! / (FOODS.includes(g) ? NEED.food : g === GOOD.salt ? NEED.salt : NEED.timber);
+  const order = GOODS.map((_, g) => g).sort((a, b) => worth(b) - worth(a));
+  const named = (isIn: (g: number) => boolean): Good[] => order.filter(isIn).map((g) => GOODS[g]!);
+  return {
+    makes: named((g) => supply[g]! > 0),
+    spare: named((g) => left[g]! > 0.02 * need[g]! && supply[g]! > 0),
+    lacks: named((g) => left[g]! < 0),
+  };
+}
+
 /** Realm wealth: what it earns and spends in a year, and what it adds to strength. */
 export const WEALTH = {
   /** Earned per person living in the realm. */
@@ -214,7 +259,7 @@ export const WEALTH = {
 } as const;
 
 /** Per realm, 1 while it fights in a war, as a leader or as an ally. */
-export function realmsAtWar(ctx: Pick<SimContext, "state" | "society">): Uint8Array {
+export function realmsAtWar(ctx: Pick<Reckoning, "state" | "society">): Uint8Array {
   const { state } = ctx;
   const atWar = new Uint8Array(state.realmAlive.length);
   for (const w of ctx.society.history.wars) {

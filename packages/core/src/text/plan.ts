@@ -64,12 +64,18 @@ function lossSaid({ type, year }: HistoryEvent): Piece[] {
   return say`${what[type] ?? "the troubles"} of ${yearSaid(year)}`;
 }
 
-/** What a family of a place is known for, from its coming to its end. */
-export function familyLine(world: World, plan: Plan, family: Family): SentencePart[] {
+/** What a family of a place is known for, from its coming until a year. */
+export function familyLine(
+  world: World,
+  plan: Plan,
+  family: Family,
+  until: number,
+): SentencePart[] {
   const { events, years } = world.society.history;
   const w = new Linker(world, years);
-  const fires = family.deeds.filter((d) => d.kind === "burned");
-  const said = family.deeds.map(({ kind, year, event }, i): Piece[] => {
+  const deeds = family.deeds.filter((d) => d.year <= until);
+  const fires = deeds.filter((d) => d.kind === "burned");
+  const said = deeds.map(({ kind, year, event }, i): Piece[] => {
     const at = yearSaid(year);
     const loss = event >= 0 ? events[event] : undefined;
     switch (kind) {
@@ -89,7 +95,7 @@ export function familyLine(world: World, plan: Plan, family: Family): SentencePa
         return say`Kept a gate from ${at}.`;
       case "burned": {
         // All of them are told at once, where the first belongs.
-        if (family.deeds.findIndex((d) => d.kind === "burned") !== i) return [];
+        if (deeds.findIndex((d) => d.kind === "burned") !== i) return [];
         const all = joinList(
           fires.map((d) =>
             parts(d.event >= 0 ? lossSaid(events[d.event]!) : say`a fire of ${yearSaid(d.year)}`),
@@ -228,11 +234,20 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     });
   });
   for (const family of families) {
-    const { lot, from, to: until } = family;
-    const [x, y, ux, uy] = plan.lots.subarray(lot * 6, lot * 6 + 4) as unknown as number[];
-    const at: Point = [x! - 6 * uy!, y! + 6 * ux!];
-    const note = familyLine(world, plan, family);
-    add({ label: `${family.name} family`, note, at, near: 7, from, until, rank: 4 });
+    const [x, y, ux, uy] = plan.lots.subarray(6 * family.lot, 6 * family.lot + 4) as unknown as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const at: Point = [x - 6 * uy, y + 6 * ux];
+    // In each year only what they had done by then.
+    const turns = [...new Set([family.from, ...family.deeds.map((d) => d.year), family.to])];
+    turns.sort((a, b) => a - b);
+    for (const [i, until] of turns.slice(1).entries()) {
+      const note = familyLine(world, plan, family, until - 1);
+      add({ label: `${family.name} family`, note, at, near: 7, from: turns[i]!, until, rank: 4 });
+    }
   }
   return out;
 }

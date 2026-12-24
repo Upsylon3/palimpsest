@@ -1,8 +1,9 @@
-import type { Details, Plan, World } from "@palimpsest/core";
+import type { Details, World } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { worldId, type KeptWorld } from "../saves/kept-world.js";
 import type { Picture } from "./draw/sheet.js";
+import { LastUsed } from "./last-used.js";
 import { drawPicture, type FromPlanWorker, type ToPlanWorker } from "./plan-worker.js";
 
 /** A finished picture: the worker's bitmap, or a canvas drawn here. */
@@ -11,43 +12,46 @@ export type Drawn = ImageBitmap | AnyCanvas;
 /** Makes the plans of a world's settlements, keeps them and draws them, away from the page. */
 export interface PlanWorker {
   open(settlement: number): Promise<Details>;
-  /** Draws a part of the plan opened last. */
-  draw(picture: Picture): Promise<Drawn>;
+  draw(settlement: number, picture: Picture): Promise<Drawn>;
   end(): void;
 }
 
-interface Waiting<T> {
-  resolve(answer: T): void;
+interface Waiting {
+  resolve(answer: never): void;
   reject(error: Error): void;
 }
 
-/** Settles the question asked first of those still open. */
-function settle<T>(waiting: Waiting<T>[], answer: T | undefined, error: string | undefined): void {
-  const first = waiting.shift();
-  if (answer !== undefined) first?.resolve(answer);
-  else first?.reject(new Error(error ?? "no answer"));
-}
+/** A question without its number. */
+type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "question"> : never;
 
 /**
  * Starts the worker that plans come from. It holds a copy of the world, so it is started when the
- * first plan is opened. `kept` tells it when the world is in the store, for its settlements to
+ * first plan is asked for. `kept` tells it when the world is in the store, for its settlements to
  * join it. A browser that cannot draw in a worker draws on the page.
  */
 export function startPlanWorker(world: World, kept: Promise<KeptWorld | null>): PlanWorker {
   const worker = new Worker(new URL("./plan.worker.ts", import.meta.url), { type: "module" });
   const send = (message: ToPlanWorker): void => worker.postMessage(message);
-  const opening: Waiting<Details>[] = [];
-  const drawing: Waiting<Drawn>[] = [];
+  const waiting = new Map<number, Waiting>();
+  let asked = 0;
+  const ask = <T>(question: Question): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      waiting.set(++asked, { resolve, reject });
+      send({ ...question, question: asked });
+    });
   const drawsHere = !workerTilesAvailable();
-  let plan: Plan | null = null;
 
   worker.onmessage = ({ data }: MessageEvent<FromPlanWorker>) => {
-    if (data.type === "opened") settle(opening, data.details, data.error);
-    else settle(drawing, data.bitmap, data.error);
+    const { question, answer, error } = data;
+    const who = waiting.get(question);
+    waiting.delete(question);
+    if (answer !== undefined) who?.resolve(answer as never);
+    else who?.reject(new Error(error ?? "no answer"));
   };
   worker.onerror = (e) => {
     const error = new Error(e.message || "The plan worker could not start");
-    for (const { reject } of [...opening.splice(0), ...drawing.splice(0)]) reject(error);
+    for (const { reject } of waiting.values()) reject(error);
+    waiting.clear();
   };
   const { seed, size, historyYears: years } = world.settings;
   send({
@@ -59,22 +63,13 @@ export function startPlanWorker(world: World, kept: Promise<KeptWorld | null>): 
     if (entry !== null) send({ type: "kept" });
   });
 
+  const opened = new LastUsed((settlement) => ask<Details>({ type: "open", settlement }));
   return {
-    open: async (settlement) => {
-      const details = await new Promise<Details>((resolve, reject) => {
-        opening.push({ resolve, reject });
-        send({ type: "open", settlement });
-      });
-      plan = details.plan;
-      return details;
-    },
-    draw: (picture) => {
-      if (drawsHere && plan !== null) return Promise.resolve(drawPicture(plan, picture));
-      return new Promise((resolve, reject) => {
-        drawing.push({ resolve, reject });
-        send({ type: "draw", picture });
-      });
-    },
+    open: (settlement) => opened.get(settlement),
+    draw: async (settlement, picture) =>
+      drawsHere
+        ? drawPicture((await opened.get(settlement)).plan, picture)
+        : ask<ImageBitmap>({ type: "draw", settlement, picture }),
     end: () => worker.terminate(),
   };
 }
