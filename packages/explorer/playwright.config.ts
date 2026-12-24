@@ -83,6 +83,10 @@ export default defineConfig({
       name: "plan-webkit",
       testMatch: "plan.spec.ts",
       grep: /@engines/,
+      // It draws the plans on the page, without a graphics card on the CI runner: up to five times
+      // slower there than on a desktop.
+      timeout: 180_000,
+      expect: { timeout: 60_000 },
       use: { ...devices["Desktop Safari"] },
     },
     {
