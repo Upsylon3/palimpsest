@@ -6,7 +6,11 @@ export type Migration = (world: Record<string, unknown>) => Record<string, unkno
  * A change to the fields of `World` adds one at the end (CONTRIBUTING.md says how). One that has
  * been released is never changed or removed, for the worlds saved before it still need it.
  */
-export const MIGRATIONS: readonly Migration[] = [];
+export const MIGRATIONS: readonly Migration[] = [
+  // Format 2, from 0.5.0 on, has what befalls single places: new kinds of events, causes and
+  // effects. A world made before them has none, and needs nothing.
+  (world) => world,
+];
 
 /**
  * Counts the changes to what a world holds, and is written first in every save. It has nothing to

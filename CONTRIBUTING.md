@@ -43,8 +43,10 @@ Then run `npm run baseline`. It generates 500 worlds in about ten minutes and co
 Readers keep their worlds, so a world outlives the generator that made it. A change to what `World` holds (a new field, another type, a renamed kind of event or cause) must therefore say what the worlds saved before it get instead:
 
 1. Add a migration at the end of `MIGRATIONS` in `packages/core/src/save/migrations.ts`. It takes a world as the format before left it and gives it what is new. `SAVE_FORMAT` counts it by itself.
-2. Keep a world of the new format: `npm run gen -- --seed fen --size tiny --history-years 800 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`.
+2. Keep a world of the new format, with two of its settlements opened: `npm run gen -- --seed fen --size tiny --history-years 800 --open 13,35 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`.
 3. Run `npx vitest run --project core packages/core/test/save`. It opens the kept world of every format, and fails while one lacks a field that new worlds have, or has an event that cannot be put into words.
+
+What is made of a settlement when a reader first opens it (`Details`: its plan, families and legends) is kept as well, and never made again. It has a format of its own. A change to its fields needs a migration at the end of `DETAILS_MIGRATIONS` in `packages/core/src/save/details.ts`, and one in `MIGRATIONS` that returns the world as it is, so that step 2 keeps a file with the new details too. A change to how a plan is drawn from its history needs neither, and shows in the settlements opened from then on.
 
 The same goes for the words a world holds (the kinds of events, causes, effects, landmarks and so on) and for the lists its numbers point into (the laws of succession, the innovations, the biomes): a word renamed or removed, or an entry moved, needs a migration, and a new entry goes at the end of its list. `packages/core/test/save/lists.test.ts` holds them as released worlds do. `npm run typecheck` fails there at a word that is gone, and the test at a number that has changed its meaning.
 

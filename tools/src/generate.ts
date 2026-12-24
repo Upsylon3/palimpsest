@@ -9,6 +9,8 @@ import {
   SettingsError,
   checkGeographyInvariants,
   checkHistoryInvariants,
+  createDetails,
+  encodeDetails,
   encodeWorld,
   featureCounts,
   findStories,
@@ -32,7 +34,7 @@ import {
 } from "@palimpsest/core";
 
 const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
-  [--chronicle [N]] [--events] [--stories] [--save <file>]
+  [--chronicle [N]] [--events] [--stories] [--save <file> [--open <numbers>]]
   --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
   --stats   print land share, landmasses, water bodies, lakes, rivers, biome shares, the land's
@@ -49,6 +51,8 @@ const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [
   --stories  print the stories the world opens with, each with how rare it is, and the rarest
             things that found no place among them
   --save <file>  write the world to a file that the app opens (its name ends in .palimpsest)
+  --open <numbers>  put the plans, families and legends of these settlements into that file, as
+            if they had been opened in the app (such as 0,7)
 Every run checks the geography and history invariants and exits with status 1 if one fails.`;
 
 function fail(message: string): never {
@@ -272,6 +276,7 @@ function main(): void {
         events: { type: "boolean", default: false },
         stories: { type: "boolean", default: false },
         save: { type: "string" },
+        open: { type: "string" },
         help: { type: "boolean", default: false },
       },
     }).values;
@@ -292,6 +297,9 @@ function main(): void {
   if (historyYears !== undefined && !Number.isInteger(historyYears)) {
     fail("--history-years takes a whole number of years");
   }
+
+  const opened = values.open === undefined ? [] : values.open.split(",").map(Number);
+  if (opened.length > 0 && values.save === undefined) fail("--open needs --save");
 
   const timings: { stage: StageId; ms: number }[] = [];
   let last = performance.now();
@@ -328,8 +336,13 @@ function main(): void {
   if (values.events) printEvents(world, false, Infinity);
   if (values.stories) printStories(world);
   if (values.save !== undefined) {
-    const packed = gzipSync(encodeWorld(world), { level: 9 });
-    writeFileSync(values.save, joinWorldFile(worldName(world), packed));
+    const pack = (bytes: Uint8Array): Uint8Array => gzipSync(bytes, { level: 9 });
+    const details = opened.map((settlement) => ({
+      settlement,
+      packed: pack(encodeDetails(createDetails(world, settlement))),
+    }));
+    const file = joinWorldFile(worldName(world), pack(encodeWorld(world)), details);
+    writeFileSync(values.save, file);
   }
   if (values.time) {
     for (const stage of STAGES) {

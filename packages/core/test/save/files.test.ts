@@ -2,34 +2,41 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { createDetails } from "../../src/plan/details";
+import { createDetails, type Details } from "../../src/plan/details";
 import { decodeDetails, encodeDetails } from "../../src/save/details";
 import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
 import { SAVE_FORMAT } from "../../src/save/migrations";
 import { SaveError, decodeWorld } from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
 import { describeCause, describePlain } from "../../src/text/describe";
+import { tellLegends } from "../../src/text/legends";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
 const HOW = "CONTRIBUTING.md, “Changing what a world holds”, says what to do";
 
-/** A world saved when `format` was the newest. */
-function savedIn(format: number): World {
+/** A world saved when `format` was the newest, and what was made of the settlements opened in it. */
+function savedIn(format: number): { world: World; details: Details[] } {
   const name = `format-${format}.palimpsest`;
   const path = fileURLToPath(new URL(`../fixtures/worlds/${name}`, import.meta.url));
   if (!existsSync(path)) throw new Error(`test/fixtures/worlds has no ${name}: ${HOW}`);
   const file = readFileSync(path);
-  const { from, to } = readWorldFileHead(file).world;
-  return decodeWorld(gunzipSync(file.subarray(from, to)));
+  const head = readWorldFileHead(file);
+  const part = ({ from, to }: { from: number; to?: number }) => gunzipSync(file.subarray(from, to));
+  return {
+    world: decodeWorld(part(head.world)),
+    details: head.details.map((d) => decodeDetails(part(d))),
+  };
 }
+
+type Shape = Map<string, { types: Set<string>; fields: Set<string> }>;
 
 /**
  * What the values at each place of some worlds ("world.society.history.wars[].goal") have in
  * common: the types they take and, for records, the fields that none of them lacks.
  */
-function shapeOf(worlds: World[]): Map<string, { types: Set<string>; fields: Set<string> }> {
-  const shape = new Map<string, { types: Set<string>; fields: Set<string> }>();
+function shapeOf(name: string, all: unknown[]): Shape {
+  const shape: Shape = new Map();
   const visit = (value: unknown, place: string): void => {
     const type = Object.prototype.toString.call(value).slice(8, -1);
     // A spelling is keyed by the sounds its language has, not by fields.
@@ -45,27 +52,42 @@ function shapeOf(worlds: World[]): Map<string, { types: Set<string>; fields: Set
     if (type === "Array") for (const item of value as unknown[]) visit(item, `${place}[]`);
     for (const f of fields) visit((value as Record<string, unknown>)[f], `${place}.${f}`);
   };
-  for (const world of worlds) visit(world, "world");
+  for (const one of all) visit(one, name);
   return shape;
 }
 
+/** What `old` lacks, and what it has that is no longer known, against the shape of new ones. */
+function changes(old: Shape, today: Shape): string[] {
+  const wrong: string[] = [];
+  for (const [place, { types, fields }] of old) {
+    const expected = today.get(place);
+    if (expected === undefined) continue;
+    for (const f of expected.fields) if (!fields.has(f)) wrong.push(`${place}.${f} is missing`);
+    for (const t of types) if (!expected.types.has(t)) wrong.push(`${place} can be ${t}`);
+  }
+  return wrong;
+}
+
 describe("worlds saved in every format so far", () => {
-  const today = shapeOf(
-    ["fen", "loam"].map((seed) => generateWorld({ seed, size: "tiny", historyYears: 800 })),
+  const worlds = ["fen", "loam"].map((seed) =>
+    generateWorld({ seed, size: "tiny", historyYears: 800 }),
   );
+  const today = shapeOf("world", worlds);
+  const settlements = worlds.flatMap((w) => [10, 13, 20, 35].map((id) => createDetails(w, id)));
+  const detailsToday = shapeOf("details", settlements);
 
   it.each(Array.from({ length: SAVE_FORMAT }, (_, i) => i + 1))(
     "a world of format %i has everything the code expects, and its history can be told",
     (format) => {
-      const world = savedIn(format);
-      const wrong: string[] = [];
-      for (const [place, { types, fields }] of shapeOf([world])) {
-        const expected = today.get(place);
-        if (expected === undefined) continue;
-        for (const f of expected.fields) if (!fields.has(f)) wrong.push(`${place}.${f} is missing`);
-        for (const t of types) if (!expected.types.has(t)) wrong.push(`${place} can be ${t}`);
-      }
+      const { world, details } = savedIn(format);
+      const wrong = [
+        ...changes(shapeOf("world", [world]), today),
+        ...changes(shapeOf("details", details), detailsToday),
+      ];
       expect(wrong, `The code no longer fits a world of format ${format}: ${HOW}`).toEqual([]);
+      for (const { plan, families, legends } of details) {
+        expect(tellLegends(world, plan, families, legends).length).toBeGreaterThan(0);
+      }
 
       for (const e of world.society.history.events) {
         expect(describePlain(world, e)).toMatch(/^\S.*\.$/);
