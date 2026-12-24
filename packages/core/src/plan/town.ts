@@ -1682,11 +1682,15 @@ export class Town {
       put({ at: place.at, dir: place.dir, polygon: this.box(place.at, place.dir, long!, wide!) });
       return;
     }
-    const spot = this.spot(long!, wide!, 14, habits.temple < 0.67 ? 90 + long! : 200, [], (x, y) =>
+    const score = (x: number, y: number): number =>
       habits.temple < 0.67
         ? -span(x - cx, y - cy) / 18
-        : ground.height(x, y) / 3 - span(x - cx, y - cy) / 70,
-    );
+        : ground.height(x, y) / 3 - span(x - cx, y - cy) / 70;
+    // Where there is no room close by, between rivers and roads, it stands farther out.
+    let far = habits.temple < 0.67 ? 90 + long! : 200;
+    let spot = this.spot(long!, wide!, 14, far, [], score);
+    for (; spot === null && far < 900; far *= 1.5)
+      spot = this.spot(long!, wide!, 14, far, [], score);
     if (spot !== null) put(spot);
   }
 }
