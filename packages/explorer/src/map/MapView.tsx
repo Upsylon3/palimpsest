@@ -15,6 +15,7 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
+import { followGestures, PastTheEnd } from "./gestures.js";
 import { lessMotion } from "./motion.js";
 import { drawLabels, LABEL_FONT_FAMILY, type InRealm } from "./labels/draw-labels.js";
 import type { PlacedLabel } from "./labels/place.js";
@@ -43,10 +44,14 @@ import {
 type Tile = HTMLCanvasElement | ImageBitmap;
 
 /**
- * Where the camera is asked to fly: to a point (km) at the zoom it has, or to a part of the map,
- * which it zooms to fit (null for the whole map). A new key is a new request.
+ * Where the camera is asked to go: to a point (km), at the zoom it has or at its closest; to a
+ * part of the map, which it zooms to fit (null for the whole map); or, at once, to a view it had.
  */
-export type Flight = { key: number } & ({ x: number; y: number } | { bounds: Bounds | null });
+export type Goal =
+  { x: number; y: number; isClosest?: boolean } | { bounds: Bounds | null } | { camera: Camera };
+
+/** A new key is a new request. */
+export type Flight = { key: number } & Goal;
 
 export interface MapViewProps {
   world: { width: number; height: number };
@@ -79,6 +84,13 @@ export interface MapViewProps {
   onHover?: (x: number, y: number) => void;
   /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
   onPick?: (x: number, y: number) => void;
+  /**
+   * The reader zooms in at a point (km) where the map is at its closest already: with the wheel or
+   * two fingers there, or (`click`) by a double click there or a button or key, about the middle.
+   */
+  onZoomPast?: (x: number, y: number, by: "wheel" | "click" | "pinch") => void;
+  /** Something lies over the whole map: it draws nothing until it can be seen again. */
+  hidden?: boolean;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
   /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
@@ -119,10 +131,6 @@ const ZOOM_STEP = 1.5;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
-/** A press that moves farther than this, CSS px, is a drag and not a click. */
-const CLICK_SLOP_PX = 5;
-/** A click waits this long, ms, for a second click: a double click zooms and picks nothing. */
-const DOUBLE_CLICK_MS = 250;
 /** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
 const PAN_MS = 320;
 /** How long it takes to fly to a part of the map and zoom to it, ms. */
@@ -147,6 +155,8 @@ export function MapView({
   labelInRealm,
   onHover,
   onPick,
+  onZoomPast,
+  hidden = false,
   onTypeYear,
   onDigit,
   flyTo,
@@ -168,6 +178,8 @@ export function MapView({
     labelInRealm,
     onHover,
     onPick,
+    onZoomPast,
+    hidden,
     onTypeYear,
     onDigit,
     flyTo,
@@ -186,6 +198,8 @@ export function MapView({
     labelInRealm,
     onHover,
     onPick,
+    onZoomPast,
+    hidden,
     onTypeYear,
     onDigit,
     flyTo,
@@ -341,7 +355,7 @@ export function MapView({
 
     function frame(): void {
       raf = 0;
-      if (disposed || !camera) return;
+      if (disposed || !camera || props.current.hidden) return;
       const frameStart = performance.now();
       if ((props.current.tileSource ?? null) !== source) {
         lastDraw = props.current.drawTile;
@@ -515,8 +529,6 @@ export function MapView({
       observer.observe(canvas); // an engine without the device-pixel box
     }
 
-    // Pointers: one drags to pan, two pinch (zoom and pan about their midpoint). Positions are
-    // in CSS px inside the canvas. Lifting one of two fingers goes on as a one-pointer pan.
     let flight = 0;
     const stopFlight = (): void => {
       if (flight) cancelAnimationFrame(flight);
@@ -527,126 +539,93 @@ export function MapView({
       stopFlight();
       props.current.onTakenOver?.();
     };
-    const pointers = new Map<number, Point>();
-    // Where the primary pointer went down, and whether it has moved or a second one has joined
-    // since: only a press that stayed put is a click.
-    let press: { x: number; y: number; still: boolean } | null = null;
-    const local = (e: { clientX: number; clientY: number }): Point => {
-      const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
-    const onPointerDown = (e: PointerEvent): void => {
-      setReticle(false);
-      if (e.button !== 0) return;
-      takeOver();
-      canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, local(e));
-      const at = local(e);
-      press = pointers.size === 1 ? { x: at.x, y: at.y, still: true } : null;
-      canvas.style.cursor = "grabbing";
-    };
-    const onPointerMove = (e: PointerEvent): void => {
+    const past = new PastTheEnd();
+    const zoomBy = (at: Point, factor: number, by: "wheel" | "click"): void => {
       if (!camera) return;
-      const here = local(e);
-      // A pointer that really moves (not an event re-sent where it rests) takes over from the keys.
-      if (!pointer || Math.abs(here.x - pointer.x) + Math.abs(here.y - pointer.y) > 2)
-        setReticle(false);
-      const previous = pointers.get(e.pointerId);
-      if (!previous) {
-        pointer = here;
-        reportHover();
+      const limits = zoomLimits(world, vp);
+      if (factor > 1 && camera.scale >= limits.max) {
+        if (past.push(factor, by)) zoomPast(at, by);
         return;
       }
-      pointer = here;
-      pointers.set(e.pointerId, here);
-      if (press && Math.hypot(here.x - press.x, here.y - press.y) > CLICK_SLOP_PX)
-        press.still = false;
-      if (pointers.size === 1) {
-        setCamera(panBy(camera, here.x - previous.x, here.y - previous.y, world));
-      } else if (pointers.size === 2) {
-        const [a, b] = [...pointers.entries()];
-        const [idA, pa] = a!;
-        const [, pb] = b!;
-        // Where the pair was before this move: the moved pointer's old place and the other's.
-        const old: readonly [Point, Point] = idA === e.pointerId ? [previous, pb] : [pa, previous];
-        const next = pinchCamera(camera, vp, old, [pa, pb], zoomLimits(world, vp));
-        setCamera(panBy(next, 0, 0, world));
-      }
+      past.within();
+      setCamera(panBy(zoomAt(camera, vp, at.x, at.y, factor, limits), 0, 0, world));
     };
-    const endDrag = (e: PointerEvent): void => {
-      if (!pointers.delete(e.pointerId)) return;
-      if (pointers.size === 0) canvas.style.cursor = "";
-      if (pointers.size > 0 && press) press.still = false;
+    const zoomPast = (at: Point, by: "wheel" | "click" | "pinch"): void => {
+      const { x, y } = screenToWorld(camera!, vp, at.x, at.y);
+      props.current.onZoomPast?.(x, y, by);
     };
-    // A click that was not a drag and not the second of a double click picks the point it is on.
-    let pickTimer = 0;
-    const cancelPick = (): void => {
-      if (pickTimer) clearTimeout(pickTimer);
-      pickTimer = 0;
-    };
-    const onClick = (e: MouseEvent): void => {
-      const was = press;
-      press = null;
-      cancelPick();
-      if (!camera || !was?.still || e.detail > 1) return;
-      const p = local(e);
-      const w = screenToWorld(camera, vp, p.x, p.y);
-      pickTimer = window.setTimeout(() => {
-        pickTimer = 0;
-        props.current.onPick?.(w.x, w.y);
-      }, DOUBLE_CLICK_MS);
-    };
-    const onPointerLeave = (): void => {
-      pointer = null;
-      // The reticle, if shown, still says what is at the middle.
-      if (!reticle) props.current.onHover?.(NaN, NaN);
-    };
-
-    const zoomBy = (sx: number, sy: number, factor: number): void => {
-      if (!camera) return;
-      const next = zoomAt(camera, vp, sx, sy, factor, zoomLimits(world, vp));
-      setCamera(panBy(next, 0, 0, world));
-    };
-    const onWheel = (e: WheelEvent): void => {
-      e.preventDefault();
-      setReticle(false);
-      takeOver();
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.heightCss : 1;
-      const p = local(e);
-      zoomBy(p.x, p.y, 1.0015 ** -(e.deltaY * unit));
-    };
-    const onDoubleClick = (e: MouseEvent): void => {
-      cancelPick();
-      const p = local(e);
-      zoomBy(p.x, p.y, 2);
-    };
+    const centre = (): Point => ({ x: vp.widthCss / 2, y: vp.heightCss / 2 });
+    const stopFollowing = followGestures(canvas, {
+      press: (moves) => {
+        setReticle(false);
+        if (moves) takeOver();
+      },
+      point: (at, dragging) => {
+        if (at === null) {
+          pointer = null;
+          // The reticle, if shown, still says what is at the middle.
+          if (!reticle) props.current.onHover?.(NaN, NaN);
+          return;
+        }
+        // A pointer that really moves (not an event re-sent where it rests) takes over from the keys.
+        if (!pointer || Math.abs(at.x - pointer.x) + Math.abs(at.y - pointer.y) > 2)
+          setReticle(false);
+        pointer = at;
+        if (!dragging) reportHover();
+      },
+      drag: (dx, dy) => {
+        if (camera) setCamera(panBy(camera, dx, dy, world));
+      },
+      pinch: (before, after) => {
+        if (!camera) return;
+        const limits = zoomLimits(world, vp);
+        const [from, to] = [before, after].map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)) as [
+          number,
+          number,
+        ];
+        const middle = { x: (after[0].x + after[1].x) / 2, y: (after[0].y + after[1].y) / 2 };
+        if (camera.scale < limits.max || to <= from) past.within();
+        else if (past.push(to / from, "pinch")) return zoomPast(middle, "pinch");
+        setCamera(panBy(pinchCamera(camera, vp, before, after, limits), 0, 0, world));
+      },
+      zoom: zoomBy,
+      // It picks the point it is on.
+      click: (at) => {
+        if (!camera) return;
+        const { x, y } = screenToWorld(camera, vp, at.x, at.y);
+        props.current.onPick?.(x, y);
+      },
+    });
     zoomCentre.current = (factor) => {
       takeOver();
-      zoomBy(vp.widthCss / 2, vp.heightCss / 2, factor);
+      zoomBy(centre(), factor, "click");
     };
 
-    // A flight to a point is a short pan at the same zoom, and one to a part of the map a longer
-    // way out and in. Either ends with the place in the middle of what the panels leave in view.
+    // A flight to a point is a short pan at the same zoom, and any other a longer way out and in.
+    // Either ends with the place in the middle of what the panels leave in view.
     // A touch of the map or a key that moves it ends the flight.
     fly.current = (to, inset = NO_INSET) => {
       if (!camera) return;
       stopFlight();
       const from = camera;
       let goal: Camera;
-      let ms = PAN_MS;
-      let along: (t: number) => Camera;
-      if ("bounds" in to) {
+      if ("camera" in to) goal = to.camera;
+      else if ("bounds" in to) {
         goal = to.bounds === null ? fitCamera(world, vp) : cameraFor(to.bounds, vp, inset, world);
-        ms = FLY_MS;
-        const path = flightPath(from, goal, vp);
-        // It sets off and lands gently.
-        along = (t) => path(t * t * (3 - 2 * t));
       } else {
+        const scale = to.isClosest ? zoomLimits(world, vp).max : from.scale;
         const sx = (inset.left + vp.widthCss - inset.right) / 2;
         const sy = (inset.top + vp.heightCss - inset.bottom) / 2;
-        const centerX = to.x - (sx - vp.widthCss / 2) / from.scale;
-        const centerY = to.y - (sy - vp.heightCss / 2) / from.scale;
-        goal = panBy({ ...from, centerX, centerY }, 0, 0, world);
+        const centerX = to.x - (sx - vp.widthCss / 2) / scale;
+        const centerY = to.y - (sy - vp.heightCss / 2) / scale;
+        goal = panBy({ centerX, centerY, scale }, 0, 0, world);
+      }
+      let ms = FLY_MS;
+      const path = flightPath(from, goal, vp);
+      // It sets off and lands gently.
+      let along = (t: number): Camera => path(t * t * (3 - 2 * t));
+      if ("x" in to && !to.isClosest) {
+        ms = PAN_MS;
         along = (t) => {
           const k = 1 - (1 - t) ** 3;
           return {
@@ -665,7 +644,7 @@ export function MapView({
       const [a, b] = [worldToScreen(from, vp, goal.centerX, goal.centerY), goal.scale / from.scale];
       const there =
         Math.hypot(a.sx - vp.widthCss / 2, a.sy - vp.heightCss / 2) < 1 && Math.abs(b - 1) < 0.01;
-      if (there || lessMotion()) {
+      if (there || lessMotion() || "camera" in to) {
         land();
         return;
       }
@@ -691,11 +670,11 @@ export function MapView({
         }
         case "+":
         case "=":
-          zoomBy(vp.widthCss / 2, vp.heightCss / 2, ZOOM_STEP);
+          zoomBy(centre(), ZOOM_STEP, "click");
           break;
         case "-":
         case "_":
-          zoomBy(vp.widthCss / 2, vp.heightCss / 2, 1 / ZOOM_STEP);
+          zoomBy(centre(), 1 / ZOOM_STEP, "click");
           break;
         case "ArrowLeft":
           setCamera(panBy(camera, vp.widthCss * step, 0, world));
@@ -738,14 +717,6 @@ export function MapView({
     };
     const onBlur = (): void => setReticle(false);
 
-    canvas.addEventListener("pointerdown", onPointerDown);
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerup", endDrag);
-    canvas.addEventListener("pointercancel", endDrag);
-    canvas.addEventListener("click", onClick);
-    canvas.addEventListener("pointerleave", onPointerLeave);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    canvas.addEventListener("dblclick", onDoubleClick);
     canvas.addEventListener("keydown", onKeyDown);
     canvas.addEventListener("focus", onFocus);
     canvas.addEventListener("blur", onBlur);
@@ -759,18 +730,10 @@ export function MapView({
       observer.disconnect();
       mediaQuery?.removeEventListener("change", onDprChange);
       stopFlight();
-      cancelPick();
+      stopFollowing();
       zoomCentre.current = () => {};
       fly.current = () => {};
       requestFrame.current = () => {};
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      canvas.removeEventListener("pointermove", onPointerMove);
-      canvas.removeEventListener("pointerup", endDrag);
-      canvas.removeEventListener("pointercancel", endDrag);
-      canvas.removeEventListener("click", onClick);
-      canvas.removeEventListener("pointerleave", onPointerLeave);
-      canvas.removeEventListener("wheel", onWheel);
-      canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("keydown", onKeyDown);
       canvas.removeEventListener("focus", onFocus);
       canvas.removeEventListener("blur", onBlur);
@@ -788,7 +751,16 @@ export function MapView({
   // A new drawing function (another year, say) is noticed by the next frame; make sure one comes.
   useEffect(
     () => requestFrame.current(),
-    [drawTile, drawOverlay, labels, labelExclusions, labelRedrawKey, labelInRealm, highlightKey],
+    [
+      drawTile,
+      drawOverlay,
+      labels,
+      labelExclusions,
+      labelRedrawKey,
+      labelInRealm,
+      highlightKey,
+      hidden,
+    ],
   );
 
   return (
@@ -801,7 +773,7 @@ export function MapView({
         aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, and 1 to 6 colour it by realms, faiths, peoples, wealth, population or trade. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
-      <div className="zoom-controls" role="group" aria-label="Zoom">
+      <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">
         <button type="button" className="quiet" onClick={() => zoomCentre.current(ZOOM_STEP)}>
           Zoom in
         </button>

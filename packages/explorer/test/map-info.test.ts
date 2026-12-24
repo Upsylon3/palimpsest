@@ -11,12 +11,12 @@ import {
 describe("scaleBar", () => {
   it("picks 1, 2 or 5 times a power of ten that fits in 120 px", () => {
     // 0.2 px per km: 120 px is 600 km, so 500 km.
-    expect(scaleBar(0.2)).toEqual({ km: 500, px: 100, label: "500 km" });
+    expect(scaleBar(0.2)).toEqual({ length: 500, px: 100, label: "500 km" });
     // 1 px per km: 120 km fits, so 100.
-    expect(scaleBar(1)).toEqual({ km: 100, px: 100, label: "100 km" });
+    expect(scaleBar(1)).toEqual({ length: 100, px: 100, label: "100 km" });
     // 0.5 px per km: 240 km fits, so 200.
-    expect(scaleBar(0.5)).toEqual({ km: 200, px: 100, label: "200 km" });
-    expect(scaleBar(12)).toEqual({ km: 10, px: 120, label: "10 km" });
+    expect(scaleBar(0.5)).toEqual({ length: 200, px: 100, label: "200 km" });
+    expect(scaleBar(12)).toEqual({ length: 10, px: 120, label: "10 km" });
   });
 
   it("never draws wider than the limit and uses more than a third of it", () => {
@@ -24,8 +24,8 @@ describe("scaleBar", () => {
       const bar = scaleBar(scale);
       expect(bar.px).toBeLessThanOrEqual(SCALE_BAR_MAX_PX + 1e-9);
       expect(bar.px).toBeGreaterThan(SCALE_BAR_MAX_PX * 0.4);
-      expect(bar.px).toBeCloseTo(bar.km * scale, 9);
-      expect(String(bar.km)).toMatch(/^[125]0*$|^0\.[125]$|^0\.0[125]$/);
+      expect(bar.px).toBeCloseTo(bar.length * scale, 9);
+      expect(String(bar.length)).toMatch(/^[125]0*$|^0\.[125]$|^0\.0[125]$/);
     }
   });
 

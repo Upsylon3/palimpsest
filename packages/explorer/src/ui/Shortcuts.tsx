@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { giveFocusBack } from "./canvas-in-view.js";
 
 /** Every key binding, as the shortcut list shows it. */
 export const SHORTCUTS: readonly { keys: string; does: string }[] = [
   { keys: "Arrow keys", does: "Move the map; on the timeline, a year at a time" },
-  { keys: "+ and −", does: "Zoom in and out" },
+  { keys: "+ and −", does: "Zoom in and out; on the closest zoom, + goes on into a settlement" },
   { keys: "Enter", does: "Open what is at the centre of the map" },
   { keys: "Page Up, Page Down", does: "Ten years forward or back on the timeline" },
   { keys: "Home, End", does: "The first or the last year on the timeline" },
@@ -13,7 +14,10 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
     does: "Colour the map by realms, faiths, peoples, wealth, population or trade",
   },
   { keys: "?", does: "This list of keys" },
-  { keys: "Escape", does: "Close a page, the year field or this list; skip the stories" },
+  {
+    keys: "Escape",
+    does: "Close a page, the year field or this list; leave a settlement's plan; skip the stories",
+  },
 ];
 
 const TEXT_INPUTS = new Set(["text", "search", "number", "email", "url", "tel", "password"]);
@@ -55,7 +59,7 @@ export function Shortcuts() {
     else if (wasOpen.current) {
       const back = returnTo.current;
       returnTo.current = null;
-      (back?.isConnected ? back : document.querySelector<HTMLElement>(".map-canvas"))?.focus();
+      giveFocusBack(back);
     }
     wasOpen.current = open;
   }, [open]);

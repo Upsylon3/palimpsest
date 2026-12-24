@@ -50,6 +50,15 @@ A legend is a fact first and words later.
 
 A new line needs no code. A new gap does: `SLOTS` or `CONDITIONS` in `text/legends.ts`, and the case that fills it.
 
+## On the screen
+
+`packages/explorer/src/plan` shows a plan and `src/ui/plan` puts it over the map.
+
+- **The plan worker** (`plan.worker.ts`, `plan-client.ts`) starts when the first plan is opened and ends with the map. It holds a copy of the world, makes a settlement's details or reads the kept ones (`saves/details.ts`), and draws the pictures the page asks for (`draw/draw-plan.ts`). It stores new details once the world itself is in the store. A browser without `OffscreenCanvas` draws on the page.
+- **The stage** (`stage.ts`) is the canvas. It asks for one picture at a time, of what the camera shows and a margin of 80 px. Until that arrives it moves and scales the last one along with the camera, over a coarse picture of the whole plan, so a drag and the timeline stay smooth however long a city takes to draw.
+- **The camera** (`camera.ts`) is the map's, in metres. The least zoom shows the whole sheet, and a plan opens on all that is built in the year shown.
+- **The way there** (`use-plan.ts`): the map calls `onZoomPast` when it is asked to zoom in where it cannot, and the nearest settlement within reach opens. The wheel and two fingers must begin anew at the end of the zoom, or go on for long, so nobody falls in by accident (`PastTheEnd` in `map/gestures.ts`). The map first flies to its closest zoom if it is not there. Then the plan grows out of the settlement's symbol, from its true size of 12 px a km, while the map under it is enlarged by the same factor and fades. Under an open plan the map draws nothing and keeps its camera, so leaving ends at the same spot.
+
 ## What tests promise
 
 `packages/core/test/plan/plan.test.ts`: a plan is the same whenever it is drawn; it has the coast and rivers of its place, and its roads lead out of it; no house stands in water or on another; walls go round buildings; there are as many houses as the people need in every year (within a twentieth, except while a loss is being made good); a disaster takes the share of houses its event says, and before the founding there is nothing.

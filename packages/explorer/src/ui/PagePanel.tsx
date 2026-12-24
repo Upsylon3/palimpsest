@@ -1,5 +1,6 @@
 import type { EntityRef } from "@palimpsest/core";
 import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import { giveFocusBack } from "./canvas-in-view.js";
 import { EventPage } from "./pages/EventPage.js";
 import { FeaturePage } from "./pages/FeaturePage.js";
 import { LanguagePage } from "./pages/LanguagePage.js";
@@ -97,7 +98,7 @@ export const PagePanel = memo(function PagePanel({
       opener.current = null;
       // Unless the focus is somewhere else already: the tour's Next closes a page too.
       if (document.activeElement !== document.body) return;
-      (back?.isConnected ? back : document.querySelector<HTMLElement>(".map-canvas"))?.focus();
+      giveFocusBack(back);
     }
     wasOpen.current = open;
   }, [open]);

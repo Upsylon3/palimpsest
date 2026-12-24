@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+import { generateTiny, hook, map, nextFrames, placeAtRest } from "./helpers.js";
+
+// A settlement up close: the way there from the map, its years, and the way back.
+
+/** Drawn in a worker in one engine and on the page in the other. */
+const ENGINES = { tag: "@engines" };
+
+const plan = (page: Page) => page.getByLabel(/^Plan of /);
+const card = (page: Page) => page.getByRole("group", { name: "Settlement" });
+
+/** The plan's picture, as the mean brightness of each of 32 x 18 parts of it. */
+const picture = (page: Page) =>
+  plan(page).evaluate((canvas: HTMLCanvasElement) => {
+    const small = document.createElement("canvas");
+    [small.width, small.height] = [320, 180];
+    const c = small.getContext("2d")!;
+    c.drawImage(canvas, 0, 0, 320, 180);
+    const { data } = c.getImageData(0, 0, 320, 180);
+    const parts = new Array<number>(32 * 18).fill(0);
+    for (let i = 0; i < data.length; i += 4) {
+      const [x, y] = [(i / 4) % 320, Math.floor(i / 4 / 320)];
+      parts[Math.floor(y / 10) * 32 + Math.floor(x / 10)]! +=
+        (data[i]! + data[i + 1]! + data[i + 2]!) / 300;
+    }
+    return parts;
+  });
+/** How many of the parts differ between two pictures. */
+const changed = (a: number[], b: number[]): number =>
+  a.filter((v, i) => Math.abs(v - b[i]!) > 4).length;
+/** The settlement whose plan the address links to. */
+const linked = (page: Page) => Number(new URLSearchParams(new URL(page.url()).hash).get("plan"));
+
+/** Waits until the plan is there, and drawn in a year of these 400. */
+const drawn = (page: Page, year = 400) =>
+  expect
+    .poll(() => page.evaluate(() => window.__palimpsest?.plan()), { intervals: [100] })
+    .toMatchObject({ year, isOpen: true, isSharp: true });
+
+/** The first city or town that the map shows, and where. */
+const firstOf = async (page: Page, role: "City" | "Town") =>
+  (await hook(page, "drawnSettlements")).find((s) => s.role === role)!;
+
+test("zooming on leads into a city, and out again to the same spot", ENGINES, async ({ page }) => {
+  await generateTiny(page, "hello");
+  const city = await firstOf(page, "City");
+  await page.mouse.move(city.x, city.y);
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.wheel(0, -300);
+        return plan(page).isVisible();
+      },
+      { intervals: [50] },
+    )
+    .toBe(true);
+  await drawn(page);
+  await expect(card(page)).toContainText(new RegExp(`${city.name}.*City of [\\d,]+ people`, "s"));
+
+  // The timeline takes its houses away and brings them back.
+  const now = await picture(page);
+  const years = page.getByRole("slider", { name: "Year" });
+  await years.press("Home");
+  await expect(card(page)).toContainText(/Open land until Year \d+/);
+  await drawn(page, 0);
+  expect(changed(await picture(page), now)).toBeGreaterThan(20);
+  await years.press("End");
+  await drawn(page);
+  expect(changed(await picture(page), now)).toBe(0);
+
+  // The link opens it again, as it was.
+  await expect.poll(() => page.url()).toContain("plan=");
+  const id = linked(page);
+  await page.reload();
+  await drawn(page);
+  expect(changed(await picture(page), now)).toBe(0);
+
+  // Out past the whole sheet; a turn of the wheel too many would move the map.
+  await page.mouse.move(400, 300);
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.wheel(0, 300);
+        await nextFrames(page);
+        return (await hook(page, "plan"))?.isOpen;
+      },
+      { intervals: [50] },
+    )
+    .toBe(false);
+  await expect(plan(page)).toBeHidden();
+  await expect(map(page)).toBeFocused();
+  await expect.poll(() => page.url()).not.toContain("plan=");
+  // Where the map was when the plan was opened: close by, with the city in the middle.
+  const { width, height } = page.viewportSize()!;
+  const at = await placeAtRest(page, { kind: "settlement", id });
+  expect(Math.hypot(at.x - width / 2, at.y - height / 2)).toBeLessThan(2);
+  await expect(page.getByRole("group", { name: "Scale" })).toHaveText("10 km");
+});
+
+test("plan budget: a town opens from its page in 1 s", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await generateTiny(page, "hello");
+  const town = await firstOf(page, "Town");
+  await page.mouse.click(town.x, town.y);
+  await expect(page.getByRole("button", { name: "See it up close" })).toBeVisible();
+  const ms = await page.evaluate(async () => {
+    const start = performance.now();
+    document.querySelector<HTMLElement>(".plan-link")!.click();
+    while (!window.__palimpsest!.plan()?.isSharp) await new Promise(requestAnimationFrame);
+    return performance.now() - start;
+  });
+  expect(ms).toBeLessThan(1000);
+  await page.keyboard.press("Escape");
+  await expect(plan(page)).toBeHidden();
+});

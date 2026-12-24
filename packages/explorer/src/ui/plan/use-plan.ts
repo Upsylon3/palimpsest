@@ -1,0 +1,240 @@
+import type { EntityRef, World } from "@palimpsest/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  clamp,
+  worldToScreen,
+  zoomLimits,
+  type Camera,
+  type Inset,
+  type WorldSize,
+} from "../../map/camera.js";
+import type { Flight } from "../../map/MapView.js";
+import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
+import type { Spot } from "../../plan/camera.js";
+import { startPlanWorker, type PlanWorker } from "../../plan/plan-client.js";
+import type { MapMoved, PlanStage } from "../../plan/stage.js";
+import type { KeptWorld } from "../../saves/kept-world.js";
+import type { MapControls } from "../use-map-state.js";
+
+/** How far off a settlement may be for the map to zoom on into it, CSS px. */
+const REACH = { ofPointer: 90, ofMiddle: 160 };
+
+/** The plan that is open, opening or leaving. */
+export interface OpenPlan {
+  settlement: number;
+  leaves: boolean;
+  /** The settlement to open once this one has left. */
+  next: number | null;
+}
+
+/** What opens and closes plans, and what a plan needs of the map. It stays the same object. */
+export interface PlanControls {
+  open(settlement: number): void;
+  /** Goes back to the map, unless what is looked for there (`to`) is the place itself. */
+  leave(to?: EntityRef): void;
+  /** The map was asked to zoom in at a point (km) where it is at its closest. */
+  zoomPast(x: number, y: number, by: "wheel" | "click" | "pinch"): void;
+  /** The map has arrived somewhere, or the reader has stopped it. */
+  mapRests(): void;
+
+  // For the plan's view
+  worker(): PlanWorker;
+  /** What is on its canvas, once there is something. */
+  stage: { current: PlanStage | null };
+  /** Brings a settlement close on the map; null if the reader then went somewhere else. */
+  approach(settlement: number): Promise<Spot | null>;
+  /** How much of the screen the panels and the timeline take from the plan. */
+  inset(): Inset;
+  /** Whether the plan covers the map, which draws nothing then. */
+  covers(all: boolean): void;
+  moveMap(to: MapMoved | null): void;
+  /** Puts the map back where it was when the plan was opened, and says where the settlement is. */
+  uncover(settlement: number): Spot | null;
+  closed(): void;
+  failed(error: unknown): void;
+}
+
+interface Around {
+  world: World;
+  overlay: OverlayScene;
+  size: WorldSize;
+  map: MapControls;
+  flight: Flight | null;
+  kept: Promise<KeptWorld | null>;
+  camera: { readonly current: Camera | null };
+  screen: { readonly current: HTMLElement | null };
+  /** How much of the map the panels cover. */
+  inset: () => Inset;
+  /** The settlement whose plan a shared link asked for. */
+  shared: number | undefined;
+}
+
+/**
+ * The plan of a settlement over the map: which one is open, and the way there and back. The map
+ * stays where it is under the plan, so that leaving the plan ends at the spot it was opened from.
+ */
+export function usePlan(around: Around): {
+  shown: OpenPlan | null;
+  isCovered: boolean;
+  problem: string | null;
+  dismiss: () => void;
+  plan: PlanControls;
+} {
+  const { world, overlay, size, map, flight, kept, camera, screen, inset, shared } = around;
+  const settlements = world.society.history.settlements;
+  const [shown, setShown] = useState<OpenPlan | null>(() =>
+    shared !== undefined && shared < settlements.length
+      ? { settlement: shared, leaves: false, next: null }
+      : null,
+  );
+  const [isCovered, setCovered] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const worker = useRef<PlanWorker | null>(null);
+  const stage = useRef<PlanStage | null>(null);
+  const arrived = useRef(() => {});
+  const home = useRef<Camera | null>(null);
+  useEffect(
+    () => () => {
+      worker.current?.end();
+      worker.current = null;
+    },
+    [],
+  );
+
+  const plan = useMemo<PlanControls>(() => {
+    const placeOf = (id: number): { x: number; y: number } => ({
+      x: overlay.settlementXY[2 * id]!,
+      y: overlay.settlementXY[2 * id + 1]!,
+    });
+    /** Where a settlement is on the map, if the map is close to it and `room` px do not hide it. */
+    const spotOf = (id: number, at: Camera | null, room: Inset): Spot | null => {
+      const box = screen.current;
+      if (at === null || box === null) return null;
+      const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr: 1 };
+      const place = placeOf(id);
+      const { sx: x, sy: y } = worldToScreen(at, vp, place.x, place.y);
+      const isInView =
+        x >= room.left &&
+        x <= vp.widthCss - room.right &&
+        y >= room.top &&
+        y <= vp.heightCss - room.bottom;
+      const isClose = at.scale >= 0.9 * zoomLimits(size, vp).max;
+      return isInView && isClose ? { x, y, scale: at.scale / 1000 } : null;
+    };
+    const everywhere = { left: 0, top: 0, right: 0, bottom: 0 };
+    const open = (settlement: number): void => {
+      setProblem(null);
+      // On a narrow window a page is a sheet over half of what the plan needs.
+      const room = inset();
+      if (room.bottom > 0 && screen.current?.querySelector(".page-panel")) map.closePage(null);
+      setShown((was) => {
+        if (was === null) return { settlement, leaves: false, next: null };
+        if (was.settlement === settlement && !was.leaves) return was;
+        return { ...was, leaves: true, next: settlement };
+      });
+    };
+    return {
+      open,
+      leave: (to) =>
+        setShown((was) =>
+          was === null || (to?.kind === "settlement" && to.id === was.settlement)
+            ? was
+            : { ...was, leaves: true },
+        ),
+      zoomPast: (x, y, by) => {
+        const at = camera.current;
+        if (at === null) return;
+        const { year } = map.now.current;
+        const reach = (by === "click" ? REACH.ofMiddle : REACH.ofPointer) / at.scale;
+        let nearest = -1;
+        let least = reach;
+        for (const { id, founded } of settlements) {
+          const place = placeOf(id);
+          const far = Math.hypot(place.x - x, place.y - y);
+          if (founded > year || far > least) continue;
+          nearest = id;
+          least = far;
+        }
+        if (nearest >= 0) open(nearest);
+      },
+      mapRests: () => {
+        arrived.current();
+        arrived.current = () => {};
+      },
+      worker: () => (worker.current ??= startPlanWorker(world, kept)),
+      stage,
+      approach: async (settlement) => {
+        if (spotOf(settlement, camera.current, inset()) === null) {
+          await new Promise<void>((resolve) => {
+            arrived.current = resolve;
+            map.approach(placeOf(settlement));
+          });
+        }
+        home.current = camera.current;
+        return spotOf(settlement, camera.current, everywhere);
+      },
+      inset: () => {
+        const room = inset();
+        const box = screen.current;
+        const bar = box?.querySelector(".bottom-bar")?.getBoundingClientRect();
+        const under = bar === undefined ? 0 : box!.getBoundingClientRect().bottom - bar.top;
+        return { ...room, bottom: Math.max(room.bottom, under) };
+      },
+      covers: setCovered,
+      moveMap: (to) => {
+        for (const canvas of screen.current?.querySelectorAll<HTMLElement>(
+          ".map-canvas, .label-canvas",
+        ) ?? []) {
+          const { style } = canvas;
+          if (to === null) {
+            style.transformOrigin = style.transform = style.opacity = "";
+            continue;
+          }
+          const { spot, x, y, zoom, along } = to;
+          // The names go first: enlarged, they would lie across everything.
+          const fades = canvas.classList.contains("label-canvas") ? 7 : 1.7;
+          style.transformOrigin = `${spot.x}px ${spot.y}px`;
+          style.transform = `translate(${x - spot.x}px, ${y - spot.y}px) scale(${zoom})`;
+          style.opacity = String(clamp(1 - along * fades, 0, 1));
+        }
+      },
+      uncover: (settlement) => {
+        setCovered(false);
+        const at = home.current;
+        if (at !== null) map.goBackTo(at);
+        return spotOf(settlement, at, everywhere);
+      },
+      closed: () => {
+        setShown((was) =>
+          was === null || was.next === null
+            ? null
+            : { settlement: was.next, leaves: false, next: null },
+        );
+      },
+      failed: (error) => {
+        console.warn("Palimpsest: no plan", error);
+        setShown(null);
+        setProblem("This plan could not be drawn. Reload the page and try again.");
+      },
+    };
+  }, [world, overlay, size, map, kept, camera, screen, inset, settlements]);
+
+  // The tour flies the map to its next story, or back to the whole map: the plan makes way.
+  useEffect(() => {
+    if (flight !== null && "bounds" in flight) setShown(null);
+  }, [flight]);
+
+  // Back on the map: on to the place of the page that is open, if the reader has gone on to
+  // another one meanwhile, with the focus where the plan had it.
+  const last = useRef(shown);
+  useEffect(() => {
+    const was = last.current;
+    last.current = shown;
+    if (shown !== null || was === null) return;
+    if (was.leaves) map.toPage({ kind: "settlement", id: was.settlement });
+    if (document.activeElement === document.body)
+      screen.current?.querySelector<HTMLElement>(".map-canvas")?.focus({ preventScroll: true });
+  }, [shown, map, screen]);
+
+  return { shown, isCovered, problem, dismiss: () => setProblem(null), plan };
+}

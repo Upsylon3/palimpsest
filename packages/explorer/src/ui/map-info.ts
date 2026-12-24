@@ -19,7 +19,7 @@ export const SCALE_BAR_MAX_PX = 120;
 export const RIVER_DISCHARGE = 30;
 
 export interface ScaleBar {
-  km: number;
+  length: number;
   px: number;
   label: string;
 }
@@ -27,17 +27,17 @@ export interface ScaleBar {
 const grouped1 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 /**
- * The longest "nice" length (1, 2 or 5 x 10^n km) that fits in `SCALE_BAR_MAX_PX` at `scale` CSS px
- * per km.
+ * The longest "nice" length (1, 2 or 5 x 10^n units) that fits in `SCALE_BAR_MAX_PX` at `scale`
+ * CSS px per unit.
  */
-export function scaleBar(scale: number): ScaleBar {
-  const maxKm = SCALE_BAR_MAX_PX / scale;
-  const exponent = Math.floor(Math.log10(maxKm));
+export function scaleBar(scale: number, unit: "km" | "m" = "km"): ScaleBar {
+  const most = SCALE_BAR_MAX_PX / scale;
+  const exponent = Math.floor(Math.log10(most));
   const candidates = [5, 2, 1].map((m) => m * 10 ** exponent);
   // 1 x 10^exponent always fits; the last resort only guards against rounding in log10.
-  let km = candidates.find((c) => c <= maxKm) ?? 5 * 10 ** (exponent - 1);
-  km = Number(km.toPrecision(6));
-  return { km, px: km * scale, label: `${grouped1.format(km)} km` };
+  let length = candidates.find((c) => c <= most) ?? 5 * 10 ** (exponent - 1);
+  length = Number(length.toPrecision(6));
+  return { length, px: length * scale, label: `${grouped1.format(length)} ${unit}` };
 }
 
 /** One decimal place, and never "-0.0". */

@@ -27,6 +27,9 @@ export interface PageProps {
   stories: Stories;
   /** Opens the tour at one of its stories, counted from 0. */
   onStory: (stop: number) => void;
+  /** What shows a settlement up close, and the one that is seen so now. */
+  onPlan?: (settlement: number) => void;
+  planOf?: number | null;
   /** The state of the year the map shows. */
   state: YearState;
   entity: EntityRef;
