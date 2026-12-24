@@ -676,7 +676,7 @@ export function MapScreen({
           stories={stories}
           onStory={tour.open}
           planOf={planOf ?? null}
-          onPlan={plan.open}
+          plan={plan}
           state={state}
           history={pages}
           onBack={map.back}

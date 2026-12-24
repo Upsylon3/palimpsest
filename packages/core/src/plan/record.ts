@@ -45,7 +45,7 @@ export interface TownRecord {
 const ROAD_REACH = 120;
 
 /** The people of a settlement in every year from `from` to `to`: straight lines between snapshots, broken where it lost some. */
-function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
+export function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
   const { snapshots, events } = history;
   const losses: { year: number; before: number; after: number }[] = [];
   for (const e of events) {

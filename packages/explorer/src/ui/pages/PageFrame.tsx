@@ -15,6 +15,7 @@ import {
 } from "./facts/index.js";
 import { splitEvents, subjectEvents } from "./subject-events.js";
 import { Charts } from "../charts/Charts.js";
+import type { PlanControls } from "../plan/use-plan.js";
 import { RadioRow } from "../RadioRow.js";
 import { EVENT_FILTER_OF, EVENT_FILTERS, keeps, type EventFilter } from "./event-filters.js";
 import { capitalise } from "../text.js";
@@ -27,8 +28,8 @@ export interface PageProps {
   stories: Stories;
   /** Opens the tour at one of its stories, counted from 0. */
   onStory: (stop: number) => void;
-  /** What shows a settlement up close, and the one that is seen so now. */
-  onPlan?: (settlement: number) => void;
+  /** What shows settlements up close, and the one that is seen so now. */
+  plan?: PlanControls;
   planOf?: number | null;
   /** The state of the year the map shows. */
   state: YearState;
@@ -124,7 +125,7 @@ interface FrameProps extends PageProps {
   eventsTitle: string | null;
   /** A picture beside the title: a house's arms, or those of a realm's ruling house. */
   emblem?: ReactNode;
-  /** What stands above the facts, below what the page says first. */
+  /** What stands under the title, above all that the page says. */
   above?: ReactNode;
   children?: ReactNode;
 }
@@ -196,6 +197,7 @@ export function PageFrame({
         </div>
         {emblem}
       </header>
+      {above}
       {facts
         .filter((f) => f.label === STATUS_LABEL)
         .map((f, i) => (
@@ -217,7 +219,6 @@ export function PageFrame({
           ))}
         </ul>
       )}
-      {above}
       <Facts world={world} facts={facts.filter((f) => f.label !== STATUS_LABEL)} />
       <Charts world={world} entity={entity} year={year} />
       {children}

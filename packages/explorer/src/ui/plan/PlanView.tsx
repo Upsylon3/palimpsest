@@ -8,6 +8,7 @@ import {
 } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "../../map/camera.js";
+import type { Picture } from "../../plan/draw/sheet.js";
 import { isThere, pick } from "../../plan/pick.js";
 import { PlanStage } from "../../plan/stage.js";
 import { scaleBar } from "../map-info.js";
@@ -76,7 +77,8 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
         const slack = SLACK / plan.stage.current!.view().camera.scale;
         return pick(details.plan, places, { x, y, year: year.current, slack });
       };
-      const stage = new PlanStage(canvas.current!, details.plan, year.current, worker.draw, {
+      const draw = (picture: Picture) => worker.draw(settlement, picture);
+      const stage = new PlanStage(canvas.current!, details.plan, year.current, draw, {
         onCamera: (camera, vp) => {
           setScale(camera.scale);
           names.current?.follow(camera, vp);

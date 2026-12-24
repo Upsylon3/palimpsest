@@ -1,10 +1,38 @@
-import type { EntityRef, World, YearState } from "@palimpsest/core";
+import {
+  goodsOf,
+  TRADE_INTERVAL,
+  type EntityRef,
+  type SentencePart,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { ownerOf } from "../../../state/year-state.js";
-import { grouped } from "../../text.js";
-import { ROLE_NAMES, type Fact } from "./common.js";
+import { capitalise, grouped } from "../../text.js";
+import { andList, LIST_MAX, ROLE_NAMES, type Fact } from "./common.js";
 import type { Life } from "./life.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
+
+const WAYS = { land: "by land", river: "by river", sea: "by sea" } as const;
+
+/** Whom a market trades with, by the routes open in the year, the busiest first. */
+function tradeOf(world: World, id: number, s: YearState): SentencePart[] {
+  const at = Math.floor(s.year / TRADE_INTERVAL);
+  const open = world.society.history.routes
+    .filter((r) => (r.from === id || r.to === id) && s.routeActive[r.id] === 1)
+    .sort((a, b) => (b.volume[at] ?? 0) - (a.volume[at] ?? 0) || a.id - b.id);
+  const out = open
+    .slice(0, LIST_MAX)
+    .flatMap((r, i): SentencePart[] => [
+      i === 0 ? "" : ", ",
+      link(world, "settlement", r.from === id ? r.to : r.from, s.year),
+      ` (${andList(r.goods)}, `,
+      { ref: { kind: "route", id: r.id }, text: WAYS[r.mode] },
+      ")",
+    ]);
+  if (open.length > LIST_MAX) out.push(` and ${open.length - LIST_MAX} more`);
+  return out;
+}
 
 export function settlementFacts(world: World, ref: EntityRef, s: YearState, life: Life): Fact[] {
   const x = world.society.history.settlements[ref.id]!;
@@ -56,17 +84,18 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
     const why = whyOf(world, "province-religion", x.province, year);
     facts.push({ label: "Faith", value: [link(world, "religion", faith, year)], why });
   }
+  if (living) {
+    const { makes, lacks } = goodsOf(world, x.province, s);
+    if (makes.length > 0) facts.push({ label: "Makes", value: [capitalise(andList(makes))] });
+    if (lacks.length > 0) facts.push({ label: "Short of", value: [capitalise(andList(lacks))] });
+    const trade = tradeOf(world, ref.id, s);
+    if (trade.length > 0) facts.push({ label: "Trades with", value: trade });
+  }
   const landmarks = h.landmarks
     .filter((l) => l.settlement === ref.id && l.begun <= year)
     .map((l) => l.id);
   if (landmarks.length > 0) {
     facts.push({ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) });
-  }
-  const routes = h.routes
-    .filter((r) => (r.from === ref.id || r.to === ref.id) && r.opened <= year)
-    .map((r) => r.id);
-  if (routes.length > 0) {
-    facts.push({ label: "Routes", value: linkList(world, "route", routes, year) });
   }
   if (life.phase === "ended") {
     facts.push({ label: "Abandoned", value: [`Year ${x.abandoned}`] });

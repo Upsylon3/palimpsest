@@ -97,6 +97,36 @@ test("zooming on leads into a city, and out again to the same spot", ENGINES, as
   await expect(page.getByRole("group", { name: "Scale" })).toHaveText("10 km");
 });
 
+test("the page of a city begins with its plan and tells its legends beside the truth", async ({
+  page,
+}) => {
+  await generateTiny(page, "hello");
+  const city = await firstOf(page, "City");
+  await page.mouse.click(city.x, city.y);
+  const sheet = page.getByRole("complementary", { name: "Page" });
+  await expect(sheet.getByText("Short of")).toBeVisible();
+  await expect(sheet.getByText("Among the founders").first()).toBeVisible();
+  const told = /Told .+What happened in (Year )?\d+/s;
+  await expect(sheet.locator(".legend").first()).toContainText(told);
+  // The small plan is drawn in the year of the timeline: at its beginning, without a house.
+  const small = sheet.getByRole("button", { name: "See it up close" });
+  const inks = () =>
+    small.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i]! + data[i + 1]! + data[i + 2]! < 380) dark++;
+      return dark / (width * height);
+    });
+  await expect.poll(inks).toBeGreaterThan(0.1);
+  await page.getByRole("slider", { name: "Year" }).press("Home");
+  await expect.poll(inks).toBeLessThan(0.05);
+  await expect(sheet.locator(".legend")).toHaveCount(0);
+  await small.click();
+  await drawn(page, 0);
+});
+
 test("plan budget: a town opens from its page in 1 s", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await generateTiny(page, "hello");
