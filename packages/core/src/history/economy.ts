@@ -111,18 +111,19 @@ export function provinceLand(world: Pick<World, "land" | "provinces">): Province
 }
 
 /** What one year's need depends on besides a province's own people. */
-/** What the reckoning of a year needs: the world, its people and the state of that year, of a history that runs or one that is done. */
+/** What a year is reckoned from, whether its history still runs or is done. */
 interface Reckoning extends Pick<SimContext, "world" | "society"> {
-  state: Pick<
-    YearState,
+  state: Record<
+    | "provincePopulation"
     | "provincePeople"
     | "provinceOwner"
     | "settlementAlive"
     | "settlementRole"
+    | "settlementPopulation"
     | "realmAlive"
-    | "warActive"
-  > &
-    Record<"provincePopulation" | "settlementPopulation", ArrayLike<number>>;
+    | "warActive",
+    ArrayLike<number>
+  >;
 }
 
 export interface EconomyYear {

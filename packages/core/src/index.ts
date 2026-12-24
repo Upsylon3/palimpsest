@@ -74,6 +74,8 @@ export {
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
+export { tellLegends } from "./text/legends.js";
+export type { Told } from "./text/legends.js";
 export { familyLine, placesOn, plotAt } from "./text/plan.js";
 export type { PlanPlace } from "./text/plan.js";
 export { regnalNumber } from "./text/rulers.js";

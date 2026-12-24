@@ -41,6 +41,8 @@ import {
 
 /** A legend in words: who tells it, how it goes, what happened, and what was changed. */
 export interface Told {
+  /** The year of what it is about. */
+  year: number;
   by: SentencePart[];
   tale: SentencePart[];
   record: SentencePart[];
@@ -1086,6 +1088,7 @@ export function tellLegends(
     const shape = (lines: readonly string[]): string[] =>
       lines.length > 0 ? [lines.join("+")] : [];
     return {
+      year,
       by: parts(...tellerOf(t)),
       tale: written(sentences),
       record: trimmed(parts(...recordOf(t, second))),

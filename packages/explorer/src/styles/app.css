@@ -810,9 +810,39 @@ img.world-picture {
   font-size: 0.85rem;
 }
 
+/* The small plan at the top of a settlement's page, with what a click on it does. */
 .map-screen button.plan-link {
-  position: static;
-  margin: 0 0 0.6rem;
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--land);
+  border: 1px solid var(--ink-soft);
+}
+
+.plan-link canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.plan-link span {
+  position: absolute;
+  left: 0.4rem;
+  bottom: 0.4rem;
+  padding: 0.05rem 0.6rem;
+  font-size: 0.85rem;
+  background: var(--parchment);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+@media (max-width: 899.98px) {
+  .plan-link canvas {
+    aspect-ratio: 3 / 1;
+  }
 }
 
 /* The bottom bar sits between the scale bar (left) and the compass (right), narrower than the free
@@ -1635,6 +1665,40 @@ button.timeline-year:focus-visible {
 .page-stories h3,
 .page-records h3,
 .page-rankings h3,
+.family-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.family-list li {
+  margin: 0 0 0.5rem;
+}
+
+.legend + .legend {
+  margin-top: 1rem;
+}
+
+.legend p {
+  margin: 0;
+}
+
+.legend-by {
+  color: var(--ink-soft);
+}
+
+.legend blockquote {
+  margin: 0.2rem 0 0.4rem;
+  padding: 0 0 0 0.8rem;
+  font-style: italic;
+  border-left: 3px solid var(--sea);
+}
+
+.legend .legend-truth {
+  font-size: 0.9rem;
+}
+
+.page-part h3,
 .page-charts h3 {
   margin: 1.1rem 0 0.3rem;
   font-size: 0.8rem;

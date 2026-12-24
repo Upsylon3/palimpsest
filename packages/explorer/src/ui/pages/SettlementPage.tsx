@@ -1,13 +1,185 @@
+import { familyLine, tellLegends, type Details, type World } from "@palimpsest/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { landingCamera } from "../../plan/camera.js";
+import type { PlanControls } from "../plan/use-plan.js";
+import { Sentence } from "../Sentence.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 
-/** The page of a settlement: the way to its plan, its facts at the viewed year, then its history. */
-export function SettlementPage(props: PageProps) {
-  const { entity, planOf, onPlan } = props;
-  const above =
-    onPlan === undefined || planOf === entity.id ? null : (
-      <button type="button" className="quiet plan-link" onClick={() => onPlan(entity.id)}>
-        See it up close
+/** How long a page is open before its plan is made, and a year shown before it is drawn, ms. */
+const RESTS = { page: 150, year: 100 };
+/** The families and legends that a page shows at first. */
+const SHOWN = { families: 5, legends: 3 };
+
+/** The plan, families and legends of the settlement, once they are made. */
+function useDetails(plan: PlanControls | undefined, settlement: number): Details | null {
+  const [details, setDetails] = useState<Details | null>(null);
+  useEffect(() => {
+    if (plan === undefined) return;
+    let isGone = false;
+    // A reader who only follows a link further does not wait for a city to be drawn up.
+    const soon = setTimeout(() => {
+      plan
+        .worker()
+        .open(settlement)
+        .then(
+          (made) => {
+            if (!isGone) setDetails(made);
+          },
+          (error: unknown) => console.warn("Palimpsest: no plan", error),
+        );
+    }, RESTS.page);
+    return () => {
+      isGone = true;
+      clearTimeout(soon);
+    };
+  }, [plan, settlement]);
+  return details;
+}
+
+/** The whole place in the viewed year, small: a click opens its plan. */
+function SmallPlan({
+  settlement,
+  details,
+  year,
+  plan,
+}: {
+  settlement: number;
+  details: Details | null;
+  year: number;
+  plan: PlanControls;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const isDrawn = useRef(false);
+  useEffect(() => {
+    if (details === null) return;
+    let isPast = false;
+    const soon = setTimeout(
+      () => {
+        const at = canvas.current!;
+        const { width, height } = at.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const vp = { widthCss: width, heightCss: height, dpr };
+        const nothing = { left: 0, top: 0, right: 0, bottom: 0 };
+        const { centerX: x, centerY: y, scale } = landingCamera(details.plan, year, vp, nothing);
+        plan
+          .worker()
+          .draw(settlement, { year, x, y, scale, width, height, dpr })
+          .then(
+            (drawn) => {
+              if (!isPast) {
+                at.width = drawn.width;
+                at.height = drawn.height;
+                at.getContext("2d")?.drawImage(drawn, 0, 0);
+              }
+              if ("close" in drawn) drawn.close();
+              isDrawn.current = true;
+            },
+            (error: unknown) => console.warn("Palimpsest: no small plan", error),
+          );
+      },
+      isDrawn.current ? RESTS.year : 0,
+    );
+    return () => {
+      isPast = true;
+      clearTimeout(soon);
+    };
+  }, [settlement, details, year, plan]);
+  return (
+    <button type="button" className="plan-link" onClick={() => plan.open(settlement)}>
+      <canvas ref={canvas} aria-hidden="true" />
+      <span>See it up close</span>
+    </button>
+  );
+}
+
+/** The first `few` of a list, and a button for the rest. */
+function useFew<T>(all: readonly T[], few: number, name: string) {
+  const [isWhole, setWhole] = useState(false);
+  const rest = isWhole ? 0 : all.length - few;
+  const more =
+    rest <= 0 ? null : (
+      <button type="button" className="quiet-link" onClick={() => setWhole(true)}>
+        Show {rest} more {rest === 1 ? name.replace(/ies$/, "y").replace(/s$/, "") : name}
       </button>
     );
-  return <PageFrame {...props} eventsTitle="History" above={above} />;
+  return { shown: isWhole ? all : all.slice(0, few), more };
+}
+
+/** Who lives here, and what they are known for. */
+function Families({ world, details, year }: { world: World; details: Details; year: number }) {
+  const { plan, families } = details;
+  const known = families.filter((f) => f.from <= year);
+  const { shown, more } = useFew(known, SHOWN.families, "families");
+  if (known.length === 0) return null;
+  return (
+    <section className="page-part">
+      <h3>Families</h3>
+      <ul className="family-list">
+        {shown.map((f) => (
+          <li key={`${f.lot} ${f.from}`}>
+            <b>{f.name}</b> <Sentence parts={familyLine(world, plan, f, year)} />
+          </li>
+        ))}
+      </ul>
+      {more}
+    </section>
+  );
+}
+
+/** What is told here, each legend with what really happened. */
+function Legends({ world, details, year }: { world: World; details: Details; year: number }) {
+  const told = useMemo(
+    () => tellLegends(world, details.plan, details.families, details.legends),
+    [world, details],
+  );
+  const known = told.filter((t) => t.year <= year);
+  const { shown, more } = useFew(known, SHOWN.legends, "legends");
+  if (known.length === 0) return null;
+  return (
+    <section className="page-part">
+      <h3>Legends</h3>
+      {shown.map((t, i) => (
+        <article className="legend" key={i}>
+          <p className="legend-by">
+            <Sentence parts={t.by} />
+          </p>
+          <blockquote>
+            <Sentence parts={t.tale} />
+          </blockquote>
+          <p className="legend-truth">
+            <b>What happened in</b> <Sentence parts={t.record} /> <Sentence parts={t.changed} />
+          </p>
+        </article>
+      ))}
+      {more}
+    </section>
+  );
+}
+
+/**
+ * The page of a settlement: its plan, small, then its facts at the viewed year and its people over
+ * time, its families, its legends beside the truth, and its history.
+ */
+export function SettlementPage(props: PageProps) {
+  const { world, entity, state, plan, planOf } = props;
+  const { year } = state;
+  const settlement = entity.id;
+  const details = useDetails(plan, settlement);
+  return (
+    <PageFrame
+      {...props}
+      eventsTitle="History"
+      above={
+        plan !== undefined &&
+        planOf !== settlement && <SmallPlan {...{ settlement, details, year, plan }} />
+      }
+    >
+      {details !== null && (
+        <>
+          <Families {...{ world, details, year }} />
+          <Legends {...{ world, details, year }} />
+        </>
+      )}
+    </PageFrame>
+  );
 }
