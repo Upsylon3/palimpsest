@@ -100,6 +100,49 @@ export function overlap(a: readonly Point[], b: readonly Point[], slack: number)
   return true;
 }
 
+/** Whether a closed line comes within `m` metres of a convex polygon, from inside or outside. */
+export function meets(line: readonly Point[], polygon: readonly Point[], m: number): boolean {
+  return line.some((a, i) => overlap([a, line[(i + 1) % line.length]!], polygon, -m));
+}
+
+/** The smallest convex polygon round some points. */
+export function hull(points: readonly Point[]): Point[] {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const half = (list: readonly Point[]): Point[] => {
+    const out: Point[] = [];
+    for (const p of list) {
+      while (out.length > 1) {
+        const [a, b] = [out[out.length - 2]!, out[out.length - 1]!];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+/** A convex polygon with every side moved out by `m` metres. */
+export function grown(polygon: readonly Point[], m: number): Point[] {
+  const n = polygon.length;
+  const s = polygon.reduce((sum, [x, y], i) => {
+    const [bx, by] = polygon[(i + 1) % n]!;
+    return sum + x * by - bx * y;
+  }, 0);
+  const out = polygon.map(([x, y], i): Point => {
+    const [bx, by] = polygon[(i + 1) % n]!;
+    const l = (span(bx - x, by - y) || 1) * (s < 0 ? -1 : 1);
+    return [(by - y) / l, (x - bx) / l];
+  });
+  return polygon.map(([x, y], i): Point => {
+    const [ax, ay] = out[(i + n - 1) % n]!;
+    const [bx, by] = out[i]!;
+    const k = m / Math.max(0.3, 1 + ax * bx + ay * by);
+    return [x + (ax + bx) * k, y + (ay + by) * k];
+  });
+}
+
 /** Points every `step` metres along a line, from its first one. */
 export function paced(line: readonly Point[], step: number, limit = Infinity): Point[] {
   const out: Point[] = [line[0]!];

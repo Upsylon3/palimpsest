@@ -10,6 +10,7 @@ import {
 } from "../history/types";
 import { formPhrase } from "./entity";
 import { counted, nth, roughly, say, years } from "./parts";
+import { CRAFTSMEN } from "./places";
 import type { Piece } from "./parts";
 import { pluralLandmark, type Writer } from "./writer";
 
@@ -904,9 +905,6 @@ function waterOf(w: Writer): Piece[] {
     ? w.river(cause.value)
     : ["the sea"];
 }
-
-/** Who works with a good, in the order of `GOODS`. */
-const CRAFTSMEN = ["millers", "tanners", "fishers", "salters", "smiths", "carpenters", "masons"];
 
 /** The ways to say why a place gained a quarter. */
 function quarterWays(w: Writer, kind: QuarterKind, of: number): Piece[][] {

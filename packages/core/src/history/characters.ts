@@ -127,7 +127,7 @@ const GIVEN_SINGLES = [...GIVEN_ADJECTIVES, ...GIVEN_NOUNS];
 const rngOf = (ctx: SimContext): Prng => ctx.rng("characters");
 
 /** Three alternative concept tuples for a given name, none of them used by the pool yet. */
-function givenTuples(rng: Prng, used: ReadonlySet<string>): string[][] {
+export function givenTuples(rng: Prng, used: ReadonlySet<string>): string[][] {
   const out: string[][] = [];
   for (let guard = 0; out.length < 3 && guard < 200; guard++) {
     const tuple = rng.chance(GIVEN.singleChance)

@@ -5,7 +5,10 @@ import {
   Buckets,
   Queue,
   clamp,
+  grown,
+  hull,
   inside,
+  meets,
   mix,
   overlap,
   paced,
@@ -1308,6 +1311,7 @@ export class Town {
         }
       }
     }
+    const lived = r.slice();
     // No deep dents: a wall runs straight past them.
     const at = (i: number): number => r[(i + N) % N]!;
     for (let round = 0; round < 4; round++) {
@@ -1328,9 +1332,13 @@ export class Town {
     for (let i = 0; i < N; i += every) {
       const w = ways[i]!;
       let d = 0;
-      for (let k = 0; k < every; k++) d = Math.max(d, at(i + k) * 0.55 + at(i) * 0.45);
+      let beyond = 0;
+      for (let k = 0; k < every; k++) {
+        d = Math.max(d, at(i + k) * 0.55 + at(i) * 0.45);
+        beyond = Math.max(beyond, lived[(i + k) % N]! - margin);
+      }
       // Back from the water, unless there are houses beyond it.
-      for (let t = 30; t < d; t += 8) {
+      for (let t = Math.max(30, beyond > 40 ? beyond : 0); t < d; t += 8) {
         if (ground.inSea(cx + w[0] * t, cy + w[1] * t)) {
           d = t - 8;
           break;
@@ -1339,7 +1347,56 @@ export class Town {
       while (d > 40 && ground.water(cx + w[0] * d, cy + w[1] * d) > -7) d -= 5;
       out.push([cx + w[0] * d, cy + w[1] * d]);
     }
-    return out;
+    return this.skirted(out, cx, cy);
+  }
+
+  /** A line of walls round a middle, with a bend where it would run through a building or a square. */
+  private skirted(line: Point[], cx: number, cy: number): Point[] {
+    const sites = this.sites.map((s) => ({ ...s, polygon: hull(s.polygon) }));
+    for (let tries = 0; tries < 3; tries++) {
+      const hit = sites.filter((s) => meets(line, s.polygon, 3));
+      if (hit.length === 0) break;
+      for (const s of hit) {
+        const outline = grown(s.polygon, 5);
+        const round = inside(outline, cx, cy);
+        const l = span(s.at[0] - cx, s.at[1] - cy) || 1;
+        const [ux, uy] = round ? [1, 0] : [(s.at[0] - cx) / l, (s.at[1] - cy) / l];
+        // Grows with the angle from the way to the site.
+        const turn = ([x, y]: Point): number => {
+          const a = (x - cx) * ux + (y - cy) * uy;
+          const b = (y - cy) * ux - (x - cx) * uy;
+          const k = b / (Math.abs(a) + Math.abs(b) || 1);
+          return a >= 0 ? k : b >= 0 ? 2 - k : -2 - k;
+        };
+        const corners = [...outline].sort((p, q) => turn(p) - turn(q));
+        const first = corners[0]!;
+        const last = corners.at(-1)!;
+        const beyond = (p: Point): number =>
+          (last[1] - first[1]) * (p[0] - first[0]) - (last[0] - first[0]) * (p[1] - first[1]);
+        const far = corners.filter((p) => p === first || p === last || beyond(p) > 0);
+        const near = corners.filter((p) => p === first || p === last || beyond(p) < 0);
+        // It takes in what belongs to the town, and otherwise passes on the drier side.
+        const wet = (side: Point[]): number =>
+          side.filter((p) => this.o.ground.water(p[0], p[1]) > 0).length;
+        const out =
+          round ||
+          s.kind === "place" ||
+          s.kind === "temple" ||
+          s.kind === "palace" ||
+          (wet(far) === wet(near) ? inside(line, s.at[0], s.at[1]) : wet(far) < wet(near));
+        const side = round ? outline : out ? far : near;
+        const fan: Point[] = round ? outline : [[cx, cy], ...side];
+        line = [
+          ...line.filter(
+            (p) =>
+              (!round && (turn(p) < turn(first) || turn(p) > turn(last))) ||
+              inside(fan, p[0], p[1]) !== out,
+          ),
+          ...side.filter((p) => inside(line, p[0], p[1]) !== out),
+        ].sort((p, q) => turn(p) - turn(q));
+      }
+    }
+    return line;
   }
 
   private market(act: Act & { kind: "market" }, used: readonly Lot[], houses: number): void {
@@ -1416,7 +1473,7 @@ export class Town {
       const f = this.lie(x, y);
       const dir: Point = this.siteRng.chance(0.5) ? f : [-f[1], f[0]];
       const polygon = this.box(at, dir, long, wide);
-      if (polygon.some((p) => ground.water(p[0], p[1]) > -2)) continue;
+      if (polygon.some((p) => ground.water(p[0], p[1]) > -2) || this.walled(polygon)) continue;
       if (
         this.sites.some(
           (s) => span(s.at[0] - x, s.at[1] - y) < s.long + long && overlap(polygon, s.polygon, 0),
@@ -1440,6 +1497,12 @@ export class Town {
       }
     }
     return best;
+  }
+
+  /** Whether the walls run through a place. */
+  private walled(polygon: readonly Point[]): boolean {
+    const ring = this.rings.at(-1);
+    return ring !== undefined && meets(ring.polygon, polygon, 3);
   }
 
   private box(at: Point, dir: Point, long: number, wide: number): Point[] {
@@ -1517,8 +1580,10 @@ export class Town {
           const score = -Math.abs(d - R * 0.8) / 90 + this.siteRng.range(0, 1);
           if (score <= top || ground.inSea(at[0], at[1])) continue;
           const dir: Point = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+          const polygon = this.box(at, dir, 15, 9);
+          if (this.walled(polygon)) continue;
           top = score;
-          best = { at, dir, polygon: this.box(at, dir, 15, 9) };
+          best = { at, dir, polygon };
         }
       }
       add("watermill", 15, 9, best, -1);
