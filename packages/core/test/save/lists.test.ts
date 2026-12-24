@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Biome } from "../../src/biomes/biomes";
-import type { Good } from "../../src/history/economy";
+import { GOODS, type Good } from "../../src/history/economy";
 import type { Charge, Difference, Ordinary, Partition, Tincture } from "../../src/history/heraldry";
 import { INNOVATIONS } from "../../src/history/innovations";
 import { LANDMARK_KINDS, LANDMARK_STATE } from "../../src/history/landmarks";
@@ -17,6 +17,7 @@ import {
   type Epidemic,
   type EventType,
   type LandmarkKind,
+  type QuarterKind,
   type Reign,
   type Religion,
   type RouteMode,
@@ -24,19 +25,25 @@ import {
   type SuccessionLaw,
   type Trait,
   type TreatyKind,
+  type WallKind,
   type War,
   type WarGoalKind,
 } from "../../src/history/types";
 import { Resource } from "../../src/land/land";
 import type { NameKind } from "../../src/language/names";
+import type { DeedKind } from "../../src/plan/families";
+import type { Roof } from "../../src/plan/habits";
+import { TRADES, type ChangeKind, type TellerKind } from "../../src/plan/legends";
+import type { SiteKind, StreetKind } from "../../src/plan/town";
 import { EVENT_LABELS } from "../../src/text/entity";
 import { TOWN_WORDS } from "../../src/text/writer";
 
 /**
- * The words that worlds saved by 0.4.2 hold, which the code looks up again when it opens them. The
- * type check fails at a word that has been renamed or removed: a world that holds it needs a
- * migration then (CONTRIBUTING.md, "Changing what a world holds"). New words need no entry here
- * until a release has saved worlds with them.
+ * The words that worlds saved by the releases up to 0.5.0 hold, and the settlements opened in
+ * them, which the code looks up again when it opens them. The type check fails at a word that has
+ * been renamed or removed: a world that holds it needs a migration then (CONTRIBUTING.md,
+ * "Changing what a world holds"). New words need no entry here until a release has saved worlds
+ * with them.
  */
 // prettier-ignore
 const WORDS = {
@@ -52,6 +59,8 @@ const WORDS = {
     "epidemic-began", "epidemic-reached", "epidemic-ended", "culture-shifted",
     "province-assimilated", "settlement-renamed", "innovation-appeared", "innovation-adopted",
     "landmark-begun", "landmark-built", "landmark-damaged", "landmark-rebuilt", "landmark-ruined",
+    "siege", "settlement-sacked", "fire", "flood", "earthquake", "quarter-founded",
+    "market-granted", "walls-raised",
   ],
   causes: [
     "fertile-land", "population-pressure", "sea-crossing", "growth", "decline", "bad-harvest",
@@ -64,12 +73,14 @@ const WORDS = {
     "zeal", "distance-from-holy-site", "faith-majority", "trade-route", "crowding", "long-rule",
     "coast", "wars-fought", "contact", "suitable-land", "holy-site", "border-threat", "prestige",
     "river-crossing", "port-traffic", "great-reign", "remote-piety", "sacked", "neglect",
+    "timber-houses", "dry-season", "crowded-streets", "high-water", "storm", "restless-ground",
   ],
   effects: [
     "owner", "people", "settlement-alive", "settlement-role", "realm-alive", "capital",
     "government", "war-active", "people-alive", "ruler", "regent", "law", "route-active",
     "overlord", "treaty-active", "province-religion", "realm-religion", "epidemic-active",
-    "culture", "settlement-name", "innovation", "landmark",
+    "culture", "settlement-name", "innovation", "landmark", "damage", "siege", "quarter",
+    "market", "walls",
   ],
   warGoals: ["claim", "conquest", "succession", "holy-war", "independence", "revolt"],
   warOutcomes: ["attacker", "defender", "white-peace", "ongoing"],
@@ -111,6 +122,22 @@ const WORDS = {
     "stag", "wolf", "bear", "boar", "hawk", "horse", "swan", "fish", "raven", "oak",
   ],
   differences: ["label", "bordure", "canton"],
+  quarters: ["court", "harbour", "crossing", "craft", "newcomers"],
+  walls: ["palisade", "stone", "bastion"],
+  // From here on what is kept of the settlements that were opened.
+  streets: ["road", "street", "lane", "place", "ring"],
+  sites: [
+    "place", "temple", "castle", "palace", "monastery", "shrine", "tomb", "lighthouse",
+    "standing-stones", "watermill", "windmill", "graves",
+  ],
+  roofs: ["thatch", "tile", "slate", "mud", "shingle"],
+  deeds: ["founded", "came", "mill", "temple", "gate", "burned", "died-out", "left"],
+  changes: [
+    "swollen", "moved", "joined", "betrayal", "trick", "denied", "guest", "wonder", "culprit",
+    "slight", "owed", "warned", "hidden", "sign", "chance", "single", "overnight", "price", "won",
+    "named",
+  ],
+  tellers: ["place", "family", "quarter", "trade", "faithful", "neighbours"],
 } satisfies {
   events: EventType[];
   causes: ConditionCode[];
@@ -136,13 +163,21 @@ const WORDS = {
   partitions: Partition[];
   charges: Charge[];
   differences: Difference[];
+  quarters: QuarterKind[];
+  walls: WallKind[];
+  streets: StreetKind[];
+  sites: SiteKind[];
+  roofs: Roof[];
+  deeds: DeedKind[];
+  changes: ChangeKind[];
+  tellers: TellerKind[];
 };
 
 /** Each entry of a list with its place, which is the number a world holds for it. */
 const placed = (list: readonly string[]): Record<string, number> =>
   Object.fromEntries(list.map((entry, place) => [entry, place]));
 
-describe("worlds saved by 0.4.2", () => {
+describe("worlds saved by the releases so far", () => {
   it("hold words the code still knows", () => {
     expect(Object.keys(EVENT_LABELS)).toEqual(expect.arrayContaining(WORDS.events));
     expect(LANDMARK_KINDS).toEqual(expect.arrayContaining(WORDS.landmarks));
@@ -154,6 +189,24 @@ describe("worlds saved by 0.4.2", () => {
     expect(GOVERNMENT).toMatchObject({ chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 });
     expect(placed(SUCCESSION_LAWS)).toMatchObject(placed(WORDS.laws));
     expect(placed(CULTURE_TRAITS)).toMatchObject({ seafaring: 0, martial: 1, mercantile: 2 });
+    expect(placed(GOODS)).toMatchObject(placed(WORDS.goods));
+    expect(placed(TRADES)).toMatchObject({
+      miller: 0,
+      tanner: 1,
+      fisher: 2,
+      salter: 3,
+      smith: 4,
+      carpenter: 5,
+      mason: 6,
+      gatekeeper: 7,
+      ferryman: 8,
+      shepherd: 9,
+      baker: 10,
+      weaver: 11,
+      potter: 12,
+      cobbler: 13,
+      brewer: 14,
+    });
     expect(LANDMARK_STATE).toMatchObject({
       none: 0,
       building: 1,
