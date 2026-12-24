@@ -493,3 +493,19 @@ New in each world, on average: 2 944 fires, 1 247 floods, 200 sieges, 86 sacks a
 What the variety comes to, over four seeds: the three commonest lives of a settlement (the kinds of its own events, in order) cover 19 to 25 % of the settlements, against 78 to 89 % at 0.4.2. A village has a median of 2 to 5 events of its own, a town 7 to 11, a city 15 to 24.
 
 Three checks of the slow suite asked too much of eight worlds, as the check on holy wars once did. Drawn at random from the 139, eight worlds have the carrack on six seeds only one time in two, though 69 % of the worlds know it (71 % at 0.4.2), and the median interval between their great epidemics leaves the target of 150 to 400 years one time in six, though that of all 139 is 279 years (233 at 0.4.2). The suite now asks for the carrack on 3 seeds, and for a median of 140 to 600 years over at least 3 intervals. They fail by chance one time in 90 and one in 40. The targets themselves stay as they are.
+
+## How alike plans, legends and tours are, at 0.5.0
+
+What the sameness check ([Stories](architecture/stories.md#the-sameness-check)) measured when plans and legends joined it, and the limits set from it (`tools/data/sameness-limits.json`). A plan compared with itself counts 1.
+
+| Measure                           | 24 tiny worlds | Limit | 100 standard worlds | Limit |
+| --------------------------------- | -------------- | ----- | ------------------- | ----- |
+| Two plans at the closest          | 0.87           | 0.93  | 0.88                | 0.93  |
+| A village and its closest twin    | 0.65           | 0.7   | 0.72                | 0.78  |
+| A town and its closest twin       | 0.71           | 0.76  | 0.70                | 0.76  |
+| A city and its closest twin       | 0.79           | 0.84  | 0.74                | 0.8   |
+| Lines of legends two places share | 0.8 %          | 2 %   | 1.6 %               | 3 %   |
+
+For comparison, over 12 villages, 12 towns and 12 cities of two standard worlds: any two of a kind come to 0.55 to 0.63 in the middle, and a place and itself 60 years earlier to 0.98 or 0.99. The lowest of those, 0.58, are places that grew fast in the last 60 years.
+
+The table of 500 worlds was measured again. Weighed against that of 0.4.2, two tours had 0.86 stops in common, past the limit of 0.715, for the new events make some old rarities common. With the new table they have 0.66.
