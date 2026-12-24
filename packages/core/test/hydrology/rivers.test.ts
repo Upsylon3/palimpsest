@@ -331,6 +331,51 @@ describe("closed basins", () => {
     });
   });
 
+  it("become one lake when one grows over the floor of the other, and share no cell", () => {
+    // A river runs past a hollow with two bowls. While the hollow counts as full the river passes
+    // it by, so each bowl has too little water and becomes a basin of its own. Then the river
+    // turns into the deep bowl and fills it until it spills over the floor of the shallow one.
+    const mesh = tinyMesh();
+    const deepFloor = mesh.cellAt(800, 450);
+    const shallowFloor = mesh.cellAt(800, 650);
+    const elevation = elevationFrom(mesh, (x, y) => {
+      if (x < 100) return -50;
+      if (Math.abs(y - 300) < 45) return 100 + x / 10;
+      const deep = Math.hypot(x - 800, y - 450) / 125;
+      const shallow = Math.hypot(x - 800, y - 650) / 105;
+      if (deep < 1) return 60 + 70 * deep * deep;
+      if (shallow < 1) return 70 + 60 * shallow * shallow;
+      return 600;
+    });
+    // With some rain the shallow bowl held a lake, which is now part of the other. Without any it
+    // was a dry basin, which keeps its cell under the lake.
+    for (const [rain, dryBasins] of [
+      [1200, []],
+      [150, [shallowFloor]],
+    ] as const) {
+      const precipitation = elevationFrom(mesh, (x, y) => {
+        if (x > 1100 && Math.abs(y - 300) < 45) return 2500;
+        return Math.hypot(x - 800, y - 650) < 105 ? rain : 150;
+      });
+      const h = computeHydrology(
+        mesh,
+        elevation,
+        precipitation,
+        uniform(mesh, 25),
+        seaOf(elevation),
+      );
+      const cells = h.lakes.flatMap((lake) => Array.from(lake.cells));
+      expect(new Set(cells).size, `${rain} mm`).toBe(cells.length);
+      expect(h.lakes, `${rain} mm`).toHaveLength(1);
+      expect(cells, `${rain} mm`).toContain(deepFloor);
+      expect(cells, `${rain} mm`).toContain(shallowFloor);
+      expect(Array.from(h.dryBasins), `${rain} mm`).toEqual(dryBasins);
+      let water = 0;
+      for (let c = 0; c < mesh.cellCount; c++) water += runoffFlow(mesh, c, precipitation[c]!, 25);
+      expect(h.lakes[0]!.inflow, `${rain} mm`).toBeCloseTo(water, 6);
+    }
+  });
+
   it("leaves a dry basin and no lake in a hot desert", () => {
     const mesh = tinyMesh();
     const elevation = bowlTerrain(mesh);

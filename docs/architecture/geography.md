@@ -24,7 +24,7 @@ From the settings to the provinces: the stages of `generateWorld` and what each 
 
 Sea is every cell below 0 m. `isLand` is dry land: at or above 0 m and not a lake.
 
-The elevation stage is spread over files by step: `terrain/boundary-stress.ts` (boundary types and convergence), `spread.ts` (how far each boundary reaches into its plates), `relief.ts` (the belts, trenches, rifts, ridges and arcs that makes), `blur.ts`, `coastline.ts` (continents, straits, sea level, small seas) and `elevation.ts`, which runs them in order and maps the heights. In hydrology, `resolveLakes` (`hydrology/lakes.ts`) loops over three helpers: detecting open lakes, accumulating flow through them, and resizing a dry sink's water.
+The elevation stage is spread over files by step: `terrain/boundary-stress.ts` (boundary types and convergence), `spread.ts` (how far each boundary reaches into its plates), `relief.ts` (the belts, trenches, rifts, ridges and arcs that makes), `blur.ts`, `coastline.ts` (continents, straits, sea level, small seas) and `elevation.ts`, which runs them in order and maps the heights. In hydrology, `resolveLakes` (`hydrology/lakes.ts`) loops over three helpers: detecting open lakes, accumulating flow through them, and resizing a dry sink's water. A lake that shrinks can leave another closed basin in its own depression; when it grows over the floor of that basin again, the two are one lake.
 
 ## Known world, land, provinces and travel
 
