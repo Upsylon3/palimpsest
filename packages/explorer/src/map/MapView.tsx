@@ -83,7 +83,7 @@ export interface MapViewProps {
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
-  onPick?: (x: number, y: number) => void;
+  onPick?: ((x: number, y: number) => void) | undefined;
   /**
    * The reader zooms in at a point (km) where the map is at its closest already: with the wheel or
    * two fingers there, or (`click`) by a double click there or a button or key, about the middle.

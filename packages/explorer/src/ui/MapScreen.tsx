@@ -512,7 +512,8 @@ export function MapScreen({
           labelRedrawKey={`${pageOpen}|${tourAt?.stop}`}
           labelInRealm={labelInRealm}
           onHover={onHover}
-          onPick={onPick}
+          // While a plan is on its way a tap opens nothing: on a phone the page would lie over it.
+          onPick={planShown === null ? onPick : undefined}
           onZoomPast={plan.zoomPast}
           hidden={plans.isCovered}
           flyTo={mapFlight}

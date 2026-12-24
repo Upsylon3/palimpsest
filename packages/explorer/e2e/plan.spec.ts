@@ -147,6 +147,31 @@ test("plan budget: a town opens from its page in 1 s", async ({ page }) => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
 
+  test("a tap on the map while a plan is still laid out opens no page over it", async ({
+    page,
+  }) => {
+    // The plan's worker is held back, so that the tap comes in time.
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await page.route(/plan\.worker/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await generateTiny(page, "hello");
+    const city = await firstOf(page, "City");
+    await page.touchscreen.tap(city.x, city.y);
+    await page.getByRole("button", { name: "See it up close" }).tap();
+    await expect(card(page)).toContainText("Laying out its streets");
+    // Away from that button, or the two taps would count as one double tap.
+    await page.touchscreen.tap(120, 300);
+    letGo();
+    await drawn(page);
+    await expect(page.getByRole("complementary", { name: "Page" })).toBeHidden();
+    await card(page).getByRole("button", { name: "Back to the map" }).tap();
+    await expect(plan(page)).toBeHidden();
+  });
+
   test("a tap on a wall says when and why it was built", async ({ page }) => {
     await generateTiny(page, "hello");
     const city = await firstOf(page, "City");
