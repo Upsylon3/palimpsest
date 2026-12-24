@@ -7,6 +7,18 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+The first full version. All that was planned for it is there: one press makes a world and shows it coming to be, and its centuries can be read and traced from the whole map down to the streets of a village. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and links and kept worlds of earlier versions open as they were.
+
+### Fixed
+
+- Turning a phone, or resizing the window, while a world is made no longer leaves a band of strong colour for a moment.
+
+### Changed
+
+- What was checked for this version, and how, is written down in the [design](docs/design/2026-12-05-palimpsest-design.md): every event has a cause that can be followed, a hundred worlds stay different from each other, and the same seed gives the same world in every browser.
+
 ## [0.8.1] - 2026-12-24
 
 The same worlds in less memory.
