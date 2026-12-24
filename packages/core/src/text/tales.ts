@@ -73,6 +73,26 @@ export const OPENINGS: Record<string, readonly Line[]> = {
       "{?crowded}The houses stood so close together that one lamp did for two of them, and one fire for all",
     ),
     l("The fire began in {few} houses at once: so many families say that it began with them"),
+    l("There had been {few} small fires in {town} that year, and nobody got up for the large one"),
+    l("The bell was rung for the fire, and half of {town} took it for the evening prayer"),
+    l(
+      "The fire was seen first in {neighbour}, and they sent a boy over to ask whether it was meant",
+    ),
+    l("Nobody agrees on where the fire began, only that it was next door"),
+    l("The first house that the fire took was the one where the buckets were kept"),
+    l("It was the evening of a wedding, and people took the fire for a part of it"),
+    l(
+      "The fire crossed the street {twice|three times|four times}, as if it had forgotten something",
+    ),
+    l("{who} had smelled the fire since noon, and had been told that it was the soup"),
+    l("{?cold}There was water in every bucket when the fire came, and a hand of ice on the water"),
+    l(
+      "On the day of the fire there had been a smell of {singed wool|burnt milk} since the morning, and everybody blamed somebody",
+    ),
+    l("The fire was reported three times, and twice it was the baker"),
+    l("On the evening of the fire {who} had said that it was too quiet"),
+    l("The fire jumped the well, which nobody had thought of"),
+    l("There was a play that evening with a fire in it, and when the real one came people clapped"),
   ],
   flood: [
     l("{water} came in by the back doors while everybody was watching the front"),
@@ -85,6 +105,23 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("{?sea}The sea went out farther than anyone had seen it go, and people went down to look"),
     l("When {water} went down again there were eels in the ovens"),
     l("{water} had been quiet all year, and nobody had thought to ask why"),
+    l("{water} was heard before it was seen, like somebody moving a bed in the next room"),
+    l("A table came down the street first, laid for supper, and {water} came after it"),
+    l("When {water} rose, the ducks were on the roofs before anyone else had thought of it"),
+    l(
+      "There was a mark for how high {water} could rise. That year it was read by somebody in a boat",
+    ),
+    l(
+      "After {few} days of rain {water} came up as far as the first step, and rested there, and came on",
+    ),
+    l("The frogs stopped on the evening before {water} rose, and nobody missed them until later"),
+    l("{?river}{water} had been so low that summer that somebody had planted beans in it"),
+    l(
+      "The mice moved upstairs on the first day and the people on the second, and on the third {water} came",
+    ),
+    l("{water} set a {boat|haystack|henhouse} down in front of {temple} and went back for more"),
+    l("On the evening before the flood {water} could be heard from every bed in {town}"),
+    l("Somebody had left {way} open, and {water} came in"),
   ],
   earthquake: [
     l("The bells rang first, by themselves"),
@@ -114,24 +151,53 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     ),
     l("{foe} arrived in the middle of {a wedding|the harvest|a funeral}, and was asked to wait"),
     l("The battle had been somewhere else. The news of it came by {way}, on foot"),
+    l("The new lords sent a cook ahead, and came a week later"),
+    l("The flags were changed at night, so as not to upset anybody"),
+    l("The news that {town} had changed hands was brought by the man who came for the taxes"),
+    l("A herald read it out by {spot}, and the wind was against him"),
   ],
   founding: [
-    l("They had been walking since {the thaw|the harvest|the first snow}"),
+    l("{?by-land}They had been walking since {the thaw|the harvest|the first snow}"),
     l("This was the third place that the first families had tried"),
     l("They had a map, and there was nothing on it here. That was what they were looking for"),
-    l("They had set out with {few} carts and a quarrel, and they still had the quarrel"),
+    l("{?by-land}They had set out with {few} carts and a quarrel, and they still had the quarrel"),
     l("Nobody had told them how far it was"),
     l("They were on speaking terms again by then"),
     l("{?river}They had followed {water}, because it seemed to know where it was going"),
     l("{?sea}They came by boat, and were not good at it"),
-    l("{?cold}The snow had let them through a day early, and they made the most of it"),
+    l("{?by-land}{?cold}The snow had let them through a day early, and they made the most of it"),
     l("They had meant to go farther"),
-    l("They had asked everybody they met on the road, and everybody had pointed another way"),
+    l(
+      "{?by-land}They had asked everybody they met on the road, and everybody had pointed another way",
+    ),
     l("It is agreed that it was raining"),
     l("They had brought everything with them except a plan"),
     l("In {neighbour} they will tell you that the best of them stayed at home"),
     l("They had left in a hurry, and for a long time nobody would say why"),
     l("They came by night, and saw in the morning what they had chosen"),
+    l("They had come to look at another place, and it was taken"),
+    l("They came with the {swallows|cranes|geese}, and did not leave with them"),
+    l("The old ones wanted to stop, and the young ones wanted to have been asked"),
+    l("They had drawn lots for the land, and this was the last one in the hat"),
+    l("This land had been promised to somebody else, who never came to look at it"),
+    l("They had one good saw between them, and a list of whose turn it was"),
+    l("They had buried nobody on the way, and took that for a sign"),
+    l("There was one more of them than had set out, and they stopped here to count again"),
+    l("On the oldest map there is a {lion|fish|tree} drawn here, and nothing else"),
+    l(
+      "Somebody had been here before them and left a {gate|ladder|bench}, and nothing that went with it",
+    ),
+    l("{?by-land}They had followed a fence, and it ended here"),
+    l("They had been told exactly where to go, by somebody who had never been there"),
+    l("{?by-land}The children had begun to ask whether they lived in the cart"),
+    l("They had eaten the last of the {cheese|beans|apples}, and nobody would say who"),
+    l("It was the first evening on which nobody asked how far it was"),
+    l("{?by-land}There were two roads, and a {cow|dog|goose} on the other one"),
+    l("They had passed the place twice already"),
+    l("The one who knew the way had stopped speaking to the others"),
+    l("They had a {bell|door|millstone} with them, and were tired of carrying it"),
+    l("{?by-land}They had been going downhill for {few} days, and here it stopped"),
+    l("It had been a wet summer, and this was the first place where the blankets dried"),
   ],
   "founding:single": [
     l("It was not meant to be a town"),
@@ -145,6 +211,15 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     ),
     l("It is a large town for how it began"),
     l("The road went round the place then, by some distance"),
+    l("Nobody had lived here before, and nobody had asked to"),
+    l("At first the place was only a light that could be seen from the road"),
+    l("There are three houses in {town} that are the oldest, and this is told about each of them"),
+    l("The first tax collector counted one hearth here, and asked where the rest were"),
+    l("For a long time they thought in {neighbour} that somebody was lost here, and sent soup"),
+    l("There was a light here one evening, and the next evening there were two"),
+    l("People say that it was only meant for the summer"),
+    l("Somebody had to live here, they say, because there was already a gate"),
+    l("The first winter here is not talked about"),
   ],
   sickness: [
     l("The sickness had been in {neighbour} for a week already"),
@@ -159,6 +234,28 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("They had hung {onions|wet sheets|keys} in the doorways against the sickness"),
     l("The sickness came on a market day, when it was easy to miss"),
     l("There had been a dream about the sickness, and it had been wrong about the hat"),
+    l(
+      "The sickness was expected in spring and came in the autumn, when the vinegar had been put away",
+    ),
+    l("When the sickness came, the first to lie down was the one who sold the cures"),
+    l("Everybody in {town} remembers the sickness as something that happened to the neighbours"),
+    l("They had lit fires at the corners against the sickness, and it came and stood by them"),
+    l("The dogs knew of the sickness first, and were quiet for {few} days"),
+    l(
+      "In the year of the sickness the bread was left on the step, and the money in a bowl of vinegar",
+    ),
+    l(
+      "{?walls}The gates had been shut against the sickness, and one of them opened again for the flour",
+    ),
+    l("The sickness had been to {neighbour} the year before, and had asked the way"),
+    l("Nobody saw the sickness come in, and {few} people say that they held the door for it"),
+    l("The sickness came with the {wool|salt|herring}, and was unpacked with it"),
+    l("That was the winter of the sickness, when people greeted each other with a stick"),
+    l(
+      "They had burned {juniper|rosemary|old shoes} against the sickness, and it coughed, and came in",
+    ),
+    l("The sickness was late, and by then some people had grown tired of waiting for it"),
+    l("The sickness was shown a line of chalk by {way}, and stepped over it"),
   ],
   faith: [
     l("{faith} had been in {neighbour} for years, and nobody had thought it catching"),
@@ -171,6 +268,16 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("People had come to hear of {faith} only because it was warm inside"),
     l("The new prayers were shorter, and that was held against them"),
     l("The old prayers had grown so long that nobody knew how they ended"),
+    l("Until then {faith} had only been heard of in {town} in jokes"),
+    l("The first prayers of {faith} were said in a stable, because of the rain"),
+    l("There were {few} people at the first of the new prayers, and they shared one lamp"),
+    l("The old prayers had to be paid for, and these were free"),
+    l(
+      "A letter about {faith} had been going round {town} for a year, and nobody asked who had written it",
+    ),
+    l(
+      "The elders met about {faith} {few} times, and each time somebody had to go and see to the cows",
+    ),
   ],
   any: [
     l("{?since-fire}People were still counting spoons after the fire"),
@@ -205,6 +312,18 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("The one who tells it best lives by {spot}, and has to be asked twice"),
     l("It is usually told to strangers first"),
     l("It is told on the way home, never on the way out"),
+    l("Whoever tells it begins by shutting the window"),
+    l("They tell the same story in {neighbour}, about {neighbour}"),
+    l("The children know it better than the old people, and correct them"),
+    l("It has to be told in one breath, because somebody always interrupts"),
+    l("There was once a page about it in the temple, and somebody needed the paper"),
+    l("It happened on a washing day, so everybody had seen it"),
+    l("That was the year with two harvests, if you believe the rest"),
+    l("Nobody who was there ever told it, and that is how people know that it is true"),
+    l("If you believe {neighbour}, none of this happened"),
+    l("It used to be longer"),
+    l("It is told with the hands, and loses something on paper"),
+    l("There was a witness, and that is the trouble with it"),
   ],
 };
 
@@ -417,7 +536,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "turns the signpost on the {neighbour} road the wrong way for a night",
     ),
     l(
-      "What they marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
+      "What the army marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
       "pasture",
       "raises a flag in a cow pasture",
     ),
@@ -469,6 +588,41 @@ export const TURNS: Record<string, readonly Line[]> = {
       "hat",
       "raises a hat to the {neighbour} road when there is nobody on it",
     ),
+    l(
+      "{who} had let the grass grow over the road by {way}, and it thought that nobody lived here any more",
+      "grass",
+      "leaves the grass by {way} uncut",
+    ),
+    l(
+      "The children had been told to answer for their parents, and it could not get a word in",
+      "chatter",
+      "talks without a stop from one corner to the next",
+    ),
+    l(
+      "{who} paid its toll by {way} so that it would go round, and wrote it down under repairs",
+      "toll",
+      "pays a toll for somebody who goes round the town",
+    ),
+    l(
+      "It came at dinner time, and was asked to come back later. Nobody has seen it come back",
+      "dinner",
+      "asks a guest to come back after dinner",
+    ),
+    l(
+      "They had hung the washing across every street that week, and it did not like to push through",
+      "washing line",
+      "hangs out washing across the {neighbour} road",
+    ),
+    l(
+      "{who} sat by {way} with a ledger and asked it for its papers. It is still looking for them",
+      "ledger",
+      "asks every stranger for papers, and cannot read them",
+    ),
+    l(
+      "Somebody had shut the road with a rope and a bell. It rang, and waited, and nobody came",
+      "rope",
+      "holds a rope across the road by {way} until somebody rings",
+    ),
   ],
   guest: [
     l(
@@ -517,6 +671,61 @@ export const TURNS: Record<string, readonly Line[]> = {
       "dance",
       "dances one dance alone by {there}",
     ),
+    l(
+      "{who} said that the house next door was warmer. They said the same next door, and so it went down the street and out by {way}",
+      "warmer house",
+      "sends a guest to the house next door, where it is warmer",
+    ),
+    l(
+      "It asked {who} to carry its bag. {he} carried it as far as the {neighbour} road, and put it down there",
+      "bag",
+      "carries an empty bag to the {neighbour} road and leaves it there",
+    ),
+    l(
+      "{who} cut its hair for nothing, and took all day over it. By then it was late, and it had to go",
+      "haircut",
+      "has a haircut by {there} for nothing",
+    ),
+    l(
+      "It wanted a room with a view. {who} showed it {few}, each worse than the last, and it said that it would think about it",
+      "view",
+      "shows a room that is not to let",
+    ),
+    l(
+      "{who} lent it a coat with a hole in the pocket, and it lost its list before it came to {spot}",
+      "coat",
+      "lends a coat with a hole in the pocket",
+    ),
+    l(
+      "It asked {who} for a glass of water, and got the story of {his} family instead. It left thirsty",
+      "glass of water",
+      "tells a guest the story of the family before there is anything to drink",
+    ),
+    l(
+      "It slept in the hayloft for {few} nights and helped with the hay. When the work was done {who} paid it, and it went",
+      "wages",
+      "counts out wages for somebody who is not there",
+    ),
+    l(
+      "{who} told it that {he} had been dead for years, and poured it a cup. It believed {him}, and excused itself",
+      "empty chair",
+      "drinks with an empty chair by {there}",
+    ),
+    l(
+      "{who} was deaf and went to the door, and it had to shout. After that everybody knew that it was there",
+      "knock",
+      "knocks very loudly at a door by {there}",
+    ),
+    l(
+      "It had come for the youngest son of the house, and {who} said that he had just gone out to look for it",
+      "errand",
+      "sends a guest after somebody who is not there",
+    ),
+    l(
+      "{who} gave it a candle and a key to the house, and asked it not to wake anybody. It was very careful",
+      "key",
+      "walks through a house by {there} without waking anybody",
+    ),
   ],
   "wonder:faith": [
     l(
@@ -548,6 +757,21 @@ export const TURNS: Record<string, readonly Line[]> = {
       "The birds by {spot} stopped at one hour every day, and people stopped to hear why",
       "quiet hour",
       "stops for an hour by {there}",
+    ),
+    l(
+      "{who} had a well that had been dry for years. It filled on the evening of the first sermon, and {he} did not mention that it had been cleaned that week",
+      "full well",
+      "draws one bucket of water and pours it back",
+    ),
+    l(
+      "{who} had not spoken to {his} brother for {few} years. They met by {spot} at the new prayers, and both said good evening",
+      "good evening",
+      "says good evening to somebody who does not answer",
+    ),
+    l(
+      "One loaf was cut for the new prayers by {spot}, and it went round the whole town",
+      "loaf",
+      "cuts one loaf by {there} and sends it round",
     ),
   ],
   "wonder:flood": [
@@ -620,6 +844,26 @@ export const TURNS: Record<string, readonly Line[]> = {
       "bucket",
       "sets a full bucket down before the temple",
     ),
+    l(
+      "It knocked at the door of {temple}, and when nobody answered it left",
+      "knock",
+      "knocks at the door of the temple and goes away",
+    ),
+    l(
+      "Somebody was heard sweeping in {temple} all night. In the morning it was empty, and very clean",
+      "broom",
+      "sweeps the steps of the temple before sunrise",
+    ),
+    l(
+      "It read what is written over the door of {temple}, a line at a time, and went back the way it had come",
+      "inscription",
+      "reads what is written over the door of the temple, and walks away backwards",
+    ),
+    l(
+      "It came as far as the steps of {temple}. {who} told it to wipe its feet, and it thought better of it",
+      "clean step",
+      "scrubs one step of the temple",
+    ),
   ],
   culprit: [
     l(
@@ -667,6 +911,16 @@ export const TURNS: Record<string, readonly Line[]> = {
       "whistle",
       "whistles once by {spot}",
     ),
+    l(
+      "In {enemy} they had put candles in the windows that evening, and it was nobody's feast",
+      "candle",
+      "blows out a candle in somebody else's window",
+    ),
+    l(
+      "A stranger with the accent of {enemy} had asked {who} for a light, and had been given one",
+      "light",
+      "refuses a light to a stranger, and then gives it",
+    ),
   ],
   slight: [
     l(
@@ -709,6 +963,31 @@ export const TURNS: Record<string, readonly Line[]> = {
       "lamp",
       "fills the lamp in the temple to the brim",
     ),
+    l(
+      "{who} had refused a light to a stranger at dusk, and the stranger had said that there would be enough later",
+      "light",
+      "gives a light to whoever asks",
+    ),
+    l(
+      "The ovens had not been blessed that year. It was thought that they knew their work",
+      "oven",
+      "blesses every oven in the street",
+    ),
+    l(
+      "The price of candles had been put up for the widows that winter. That night there was light for everybody",
+      "candle",
+      "gives a candle to a widow",
+    ),
+    l(
+      "{who} had put out a neighbour's hearth in a quarrel, and it had only gone round by the back",
+      "hearth",
+      "carries embers to a neighbour's house",
+    ),
+    l(
+      "The swallows' nests had been knocked down that spring because of the noise",
+      "swallow",
+      "counts the swallows' nests aloud",
+    ),
   ],
   owed: [
     l(
@@ -745,6 +1024,31 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{who} had once asked it what it wanted, and had not stayed for the answer",
       "answer",
       "sits by {water} until dark and listens",
+    ),
+    l(
+      "They had sold its fish since before anyone could count, and it came up to see what they had done with the money",
+      "fish money",
+      "throws a coin into {water} for a fish that was eaten long ago",
+    ),
+    l(
+      "{who} had thrown a pebble into it as a child, and it came up to give it back",
+      "pebble",
+      "throws a pebble into {water} and steps back",
+    ),
+    l(
+      "They had washed their shirts in it since the beginning, and nobody had asked whether it minded",
+      "shirt",
+      "wrings out a shirt by {water} and asks whether it minds",
+    ),
+    l(
+      "{who} had promised it a daughter one night, to get across, and only ever had sons",
+      "wedding",
+      "is married to {water} until the evening",
+    ),
+    l(
+      "The low fields had been lent to them by {water}, and they had begun to speak of them as theirs",
+      "field",
+      "asks {water} for the loan of a field",
     ),
   ],
   "owed:earthquake": [
@@ -827,6 +1131,32 @@ export const TURNS: Record<string, readonly Line[]> = {
       "dream",
       "has to tell a dream by {spot} before breakfast",
     ),
+    l(
+      "The almanac for that year had one page too many, and it was black. {heed}",
+      "black page",
+      "leaves one page of the almanac unread",
+    ),
+    l(
+      "{who} had paid all {his} debts that morning, which {he} had never done before",
+      "paid debt",
+      "pays a debt that nobody remembers",
+    ),
+    l(
+      "A drunk had walked through {town} at midnight and said goodbye to every house. {heed}",
+      "goodbye",
+      "says goodbye to every house in one street",
+    ),
+    l("The cocks had crowed at midnight {few} nights running. {heed}", "cock", "wakes the cocks"),
+    l(
+      "No bread had risen in {town} since the new moon. {heed}",
+      "flat loaf",
+      "eats bread that has not risen",
+    ),
+    l(
+      "The oldest cat in {town} had carried her kittens to {spot} the night before. {heed}",
+      "kitten",
+      "carries a kitten to {there} and back",
+    ),
   ],
   hidden: [
     l(
@@ -873,6 +1203,31 @@ export const TURNS: Record<string, readonly Line[]> = {
       "horse",
       "leads a horse to {spot} and lets it choose the way home",
     ),
+    l(
+      "The smoke of their fire went straight up here, and {who} had tried it on every hill since the thaw",
+      "smoke",
+      "lights a fire by {spot} and watches which way the smoke goes",
+    ),
+    l(
+      "A child that had never spoken said its first word here, and the word was no",
+      "first word",
+      "asks the youngest child what is to be done, and does it",
+    ),
+    l(
+      "They had all dreamed the same dream on the same night, except {who}, who kept the fire and was never told",
+      "dream",
+      "asks by {spot} what the dream was, and is not told",
+    ),
+    l(
+      "The salt was spilled here, and fell in the shape of a house",
+      "salt",
+      "spills salt by {spot} and reads it",
+    ),
+    l(
+      "{who} asked out loud whether this was the place, and something said yes. They never found out what",
+      "question",
+      "asks a question by {spot} and waits for a yes",
+    ),
   ],
   "sign:faith": [
     l(
@@ -914,6 +1269,31 @@ export const TURNS: Record<string, readonly Line[]> = {
       "The old prayers had been said by {spot} every morning. One morning {who} noticed that {he} was saying the new ones",
       "slip",
       "says the old prayers by {there}, once and quietly",
+    ),
+    l(
+      "The geese stood still by {spot} whenever the new prayers were said, and nobody had ever got them to do that",
+      "goose",
+      "says a prayer to the geese",
+    ),
+    l(
+      "{who} kept both faiths for a year, one on each side of the house. In spring only one side had swallows",
+      "swallow",
+      "looks under the roof for swallows",
+    ),
+    l(
+      "There was a line in the new prayers about sore feet, and people felt that somebody had been listening",
+      "sore foot",
+      "washes the feet of whoever has walked farthest",
+    ),
+    l(
+      "{who} asked the keepers of the old prayers a question, and they are still looking it up",
+      "question",
+      "asks a question in the temple that has no answer",
+    ),
+    l(
+      "It was {who} who put the new prayers into plain words, and left out what was difficult",
+      "missing line",
+      "leaves a line out of the prayers",
     ),
   ],
   chance: [
@@ -959,6 +1339,41 @@ export const TURNS: Record<string, readonly Line[]> = {
       "high water",
       "waits an hour by {water} for it to go down",
     ),
+    l(
+      "A cow calved here, and by the time the calf could walk there was a fence",
+      "calf",
+      "leads a calf once round {spot}",
+    ),
+    l(
+      "{who} had lost the key to the chest with the map in it. It was found {few} years later, in the lock",
+      "key",
+      "looks for a key by {spot} that is in the lock",
+    ),
+    l(
+      "They stopped to bury the oldest of them, and nobody wanted to be the first to turn away",
+      "first grave",
+      "is the last to leave the burial ground",
+    ),
+    l(
+      "{who} had put bread in to bake, and they had to wait for it. After that it seemed a pity to waste the oven",
+      "oven",
+      "bakes a loaf for the road and eats it at home",
+    ),
+    l(
+      "The cart with the tools went first, and it got stuck. The ones behind began to build",
+      "cart",
+      "pushes a cart that is not stuck",
+    ),
+    l(
+      "{who} met a shepherd here and would not go on, and {he} was carrying the cooking pots",
+      "cooking pot",
+      "carries a cooking pot to {spot} and will not go on",
+    ),
+    l(
+      "They argued about left and right until the rains came",
+      "argument",
+      "argues by {spot} about left and right until somebody brings soup",
+    ),
   ],
   single: [
     l(
@@ -1000,6 +1415,51 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{who} had been sent away from {neighbour} for a year, and lost count",
       "long year",
       "counts the months aloud and leaves one out",
+    ),
+    l(
+      "{who} had bet that {he} could stay here for one winter. {he} won, and nobody came to pay",
+      "bet",
+      "asks by {spot} for money that is owed",
+    ),
+    l(
+      "First there was {who}, who had lost a cow here and was waiting for it",
+      "cow",
+      "calls a cow by {spot} that does not come",
+    ),
+    l(
+      "Two brothers shared out the land. The elder took the sunny side and the younger took the well, and after that they had to be civil",
+      "well",
+      "asks a neighbour for water, and has to be civil about it",
+    ),
+    l(
+      "{who} sold the same field to {few} families. None of them would leave, and that was the first street",
+      "field",
+      "sells the same field twice",
+    ),
+    l(
+      "{who} built a door first, and then had to put a house behind it",
+      "door",
+      "knocks at a door that stands by itself",
+    ),
+    l(
+      "{who} had quarrelled with all of {neighbour} and moved out here. They came after {him} to have the last word",
+      "last word",
+      "has the last word by {spot}, whatever is said",
+    ),
+    l(
+      "{who} had been left here as a joke. The others came back {few} years later to explain it",
+      "joke",
+      "is left alone by {spot} as a joke, and fetched",
+    ),
+    l(
+      "There was one tree here, and {who} sat under it until there was a town",
+      "tree",
+      "sits by {spot} until somebody builds something",
+    ),
+    l(
+      "{?river}{who} had set out to see where {water} came from, and got as far as this",
+      "long walk",
+      "sets out to see where {water} comes from, and is back for supper",
     ),
   ],
   named: [
@@ -1308,6 +1768,26 @@ export const TURNS: Record<string, readonly Line[]> = {
       "loan",
       "goes to {neighbour} and says: next spring",
     ),
+    l(
+      "Every family gave a silver spoon for {wall}. {who} gave a neighbour's",
+      "spoon",
+      "gives away a spoon that belongs to somebody else",
+    ),
+    l(
+      "The one who built {wall} asked for whoever went through the gate first. {who} sent out a pig",
+      "pig",
+      "drives a pig out by {way} before anybody else",
+    ),
+    l(
+      "{who} sold {his} laugh to pay for the last of {wall}, and lived to hear it in other houses",
+      "laugh",
+      "keeps a straight face by {spot} until noon",
+    ),
+    l(
+      "The {stuff}s ran out by {spot}, and they used what there was. There is a stove in {wall}, and half a cradle",
+      "stove",
+      "knocks on the wall by {spot} where it sounds hollow",
+    ),
   ],
   "single:walls": [
     l(
@@ -1330,6 +1810,31 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{who} had begun {wall} as a fence for {few} goats, and nobody had told {him} to stop",
       "goat",
       "walks a goat once round the wall",
+    ),
+    l(
+      "{wall} was paid for by {who}, who had money and was afraid of geese",
+      "goose",
+      "chases a goose out by {way}",
+    ),
+    l(
+      "{who} carried one {stuff} to {spot} to sit on, and somebody put another beside it",
+      "seat",
+      "carries a {stuff} to {spot} and sits down on it",
+    ),
+    l(
+      "{who} had promised {his} mother to keep the wind out",
+      "wind",
+      "stands by the wall in a wind and says that there is none",
+    ),
+    l(
+      "{who} drew the line for {wall} with a stick, walking backwards, and fell into the ditch. It bends there to this day",
+      "bend",
+      "walks backwards along the wall until somebody laughs",
+    ),
+    l(
+      "{who} counted the {stuff}s of {wall} aloud, and nobody liked to stop before {he} did",
+      "count",
+      "counts {stuff}s aloud until somebody says that it is enough",
     ),
   ],
   "price:landmark": [
@@ -1412,6 +1917,21 @@ export const TURNS: Record<string, readonly Line[]> = {
 
 /** The smaller tables the lines above draw from, by the slot that names them. */
 export const TABLES: Record<string, readonly string[]> = {
+  /** What a family has of it to this day. */
+  honour: [
+    "has never paid for bread since",
+    "is still served first at the market",
+    "still speaks last at a wedding",
+    "is not to be asked about it",
+    "still has the first seat by the stove",
+    "is still greeted twice",
+    "is always asked to go in first",
+    "is not lent money on that day",
+    "pays no toll at the gate, and has never asked why",
+    "may keep a hat on in the temple",
+    "is never seated with its back to the door",
+    "gets the crust of the first loaf",
+  ],
   /** Why somebody opened the gate. */
   motive: [
     "whose {daughter|son|brother} was held in the camp",
@@ -1505,17 +2025,21 @@ export const TABLES: Record<string, readonly string[]> = {
     "There were two of them once, so this one was called the {adjective} {word}. Nobody can say where the other went",
     "{who} swore that the {noun} was {adjective}. {he} had only seen it by night, but the others were tired of arguing",
     "They had agreed to name it after the first thing that was {adjective}. It took {who} all day to find one",
+    "The {noun} is {adjective} for one hour in the evening. They came in the evening",
+    "It had been foretold to {who} at a market that {he} would live where the {noun} was {adjective}. It was foretold to everybody that day",
   ],
   "adjective:size": [
     "It is {adjective} only beside the one they had left, and nobody living has seen that one",
     "{who} was sent ahead to look at it, and came back after three days with one word: {adjective}",
     "There were two of them once, so this one was called the {adjective} one. Nobody can say where the other went",
     "Everyone was asked what to call it, and {who} said {adjective}, because it was the shortest word anybody had offered",
+    "They had nothing to measure it with but {who}, and {he} said {adjective}",
   ],
   "adjective:feel": [
     "{who} slept there for one night, and in the morning said one word: {adjective}",
     "{who} was sent ahead to look at it, and came back after three days with one word: {adjective}",
     "It was {adjective} for one winter only, and that was the winter in which it was named",
+    "{who} put a hand on it and said {adjective}, and nobody else wanted to try",
   ],
   "adjective:new": [
     "It was to be called new only until somebody thought of a name",
@@ -1555,35 +2079,49 @@ export const TABLES: Record<string, readonly string[]> = {
     "They were to walk until the water answered. It answered here, and {who} would never repeat what it said",
     "The {noun} had no name and they had no roof. It was settled in an evening",
     "They dug for water where {who} told them to, and found sand. Then they dug where the dog lay",
+    "The {noun} was the only thing here that was doing anything, so they called the place after it",
+    "They followed the {noun} for a day to see where it went, and it did not seem to be in a hurry",
+    "It was the first water in {few} days, and {who} would not come out of it",
   ],
   "noun:crossing": [
     "The {noun} was here before there was anyone to cross it, and nobody has said who that was for",
     "An ox knew the {noun} and they did not, so it was given the first stall",
     "They crossed the {noun} {few} times before they agreed on a side",
+    "{who} went in first to see how deep it was, came out on the other side, and would not come back",
   ],
   "noun:wood": [
     "{who} stuck {his} staff in the ground for the night. In the morning it had leaves, and nobody liked to pull it out",
     "They asked the wood for leave to cut it, and took its silence for a yes",
     "They left one tree standing so as to find the way back. Nobody has gone back",
+    "{who} went into the wood to fetch a pole, and came back in the evening with the idea of a house",
   ],
   "noun:height": [
     "They had been told that the {noun} walks at night, so {who} tied a goat to it",
     "They climbed the {noun} to see where they were going, saw how far it was, and came down again",
+    "From the {noun} they could see where they had come from. Nobody was following, so they stopped",
+    "{who} said that there would be a better view from the top, and that the carts could wait",
   ],
   "noun:field": [
     "The barley was standing when they came, and there was nobody to ask",
     "{who} was given as much land as {he} could walk round in a day. The edge is still crooked where {he} got tired",
     "They ploughed one furrow to see what the ground was like, and it seemed rude to stop",
+    "{who} asked whose {noun} it was, and nobody said anything, so {he} sat down",
+    "They slept in the open for a month, because nobody wanted to be the first to put a post in it",
   ],
   "noun:dwelling": [
     "There was one hearth here when they came, with the ash still warm. They waited a year for somebody to come back to it, and then built the rest",
     "They had carried the fire all the way in a pot, and set it down here because {who} could not hold it any longer",
     "The first door was up before the first wall, and {who} knocked before going in",
+    "They called it that on the first evening, when there was one roof and {few} people under it",
+    "There was a wager about who would have a roof first. {who} won it with a cart turned upside down",
+    "{who} would not sleep another night in a cart, and said so until there was a wall to say it to",
   ],
   "noun:coast": [
     "They burned the boats on the first evening, so that nobody could talk of going home. {who} had hidden an oar",
     "The tide went out from under their boats while they slept, and has not come so far in again",
     "They had only put in for water. {who} asked who would like to go on, and it was a long time ago",
+    "{who} tied up the boat with a bad knot, and in the morning that settled it",
+    "They had meant to sail on with the tide, and argued about which one",
   ],
 
   /** Who keeps a custom. */
@@ -1679,11 +2217,56 @@ export const TRACES: readonly string[] = [
   "{?short}{whoever} {rite} {when}{tail}",
   "The {lane} by {there} is still called {Owned}",
   "{?kept}{owned} can be seen in {temple}. It has been mended so often that nobody swears to it",
-  "The {family} family {has never paid for bread since|is still served first at the market|still speaks last at a wedding|is not to be asked about it|still has the first seat by the stove|is still greeted twice}",
+  "The {family} family {honour}",
   "Children in {town} are told about {owned} when they will not go to bed",
   "There are two songs about {owned}, and they do not agree",
   "{?kept}{town} and {neighbour} both say that they have {owned}",
   "{?kept}Strangers are shown {owned}, and pay for it",
+  "In {neighbour} they laugh about {owned}. In {town} it is better not to",
+  "Whoever tells a lie in {town} is asked about {owned}",
+  "It is not polite to mention {owned} in front of the {family} family",
+  "There was once a law about {owned}, and nobody has dared to take it out of the book",
+  "Old people in {town} still swear by {owned}",
+  "The {trades} have {owned} on their banner, and argue about which way up it goes",
+  "Strangers who ask about {owned} are told to ask in {neighbour}",
+  "At weddings in {town} somebody always brings up {owned}, and somebody else changes the subject",
+  "There was an inn by {there} called {Owned}, until the beer became known",
+  "If you ask three people in {town} about {owned}, you are given four answers",
+  "There is a game about {owned} that children play by {there}, and the smallest one always loses",
+  "When everybody at a table in {town} falls silent, they say that {owned} is going by",
+  "Somebody in {town} is always about to write down the story of {owned}",
+  "{?kept}{owned} was stolen once by somebody from {neighbour}, and brought back within the week",
+  "{?kept}{owned} is lent to the sick, and has helped nobody so far",
+  "{?kept}Every year another house in {town} looks after {owned}, and is glad when the year is over",
+  "{?name}Strangers say the name wrong, and are not corrected",
+  "{?name}In {neighbour} they say the name another way, on purpose",
+  "{?name}The name was misspelt on the first map, and there are people who think that the map was right",
+  "{?name}Children are told where the name comes from when they are old enough to disagree",
+  "{?name}There are {few} songs with the name in them, and it does not rhyme with anything",
+  "Anyone who wants to be rid of a guest in {town} brings up {owned}",
+  "{owned} is what they promise you in {town} when they do not mean to pay",
+  "There is a bet about {owned} that has not been settled yet",
+  "The question of {owned} was put to a judge once, who asked for time, and a chair",
+  "There is a knot called {owned} that only the {trades} can tie",
+  "The bakers in {town} make {owned} out of dough once a year, and nobody wants the last one",
+  "{?kept}Somebody from {neighbour} once offered a price for {owned}, and it is still too low",
+  "The {family} family tells it another way, in which they come first",
+  "Whoever asks a second time is told something else",
+  "In {neighbour} they tell it the other way round",
+  "The end of it is not told to strangers",
+  "How it goes on depends on who is paying",
+  "{?name}It is said one way at home and another way at the market",
+  "{?name}{town} has been asked twice to change the name, and could not agree on another one",
+  "{?name}In {neighbour} the name is also a curse, but a mild one",
+  "{?name}A clerk once left out a letter, and for a year the taxes went to somebody else",
+  "{?name}People who move here are asked to guess what the name means, and are told that they are right",
+  "{?name}The old people put the weight on the other end of the name",
+  "{?name}There is another place of that name, they say, and it is worse",
+  "{?name}It is thought unlucky to paint the name on a cart",
+  "{?name}Whoever is born here is given the name last, after all the others",
+  "{?name}The name is the only thing in {town} that has never been repaired",
+  "{?name}The {family} family still writes it with a letter that nobody else uses",
+  "{?name}It is the one thing about the place on which {neighbour} has nothing to say",
 ];
 
 /** Two events that became one, by the kind of the second. */

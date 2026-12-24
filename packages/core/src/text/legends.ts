@@ -104,7 +104,8 @@ interface State {
 const KEPT = new Set(
   (
     "bolt rope lamp hinge bell coat hat broom letter coffin key receipt signpost paper helmet bucket " +
-    "torch glove anvil hammer chair door ring axle doorstep shutter cup post bed table seal chest"
+    "torch glove anvil hammer chair door ring axle doorstep shutter cup post bed table seal chest " +
+    "bag spoon key pebble ledger rope broom shirt candle"
   ).split(" "),
 );
 
@@ -131,7 +132,7 @@ type Slot = (typeof SLOTS)[number];
 /** What a line can make a condition of, as `{?x}`; the last ones are kinds of landmarks. */
 export const CONDITIONS = [
   ...["walls", "stone", "market", "river", "sea", "cold", "timber", "dry", "crowded"],
-  ...["kept", "short", "any-hour", "house", "lost"],
+  ...["kept", "short", "any-hour", "house", "lost", "name", "by-land"],
   ...["after-flood", "after-fire", "after-sack", "after-conquest", "after-end", "after-earthquake"],
   "after-peace",
   ...["since-fire", "since-flood", "since-siege", "since-sack", "since-earthquake"],
@@ -174,6 +175,22 @@ const THEY: Partial<Record<Kind, string>> = {
 
 const FEW = [3, 5, 7, 9, 12] as const;
 
+const RANKS = new WeakMap<World, Int32Array>();
+
+/** A number for each place, in a row for those of one province, so that they are dealt other lines. */
+function rankOf(world: World, settlement: number): number {
+  let ranks = RANKS.get(world);
+  if (ranks === undefined) {
+    const { settlements } = world.society.history;
+    const order = settlements.map((_, i) => i);
+    order.sort((a, b) => settlements[a]!.province - settlements[b]!.province || a - b);
+    ranks = new Int32Array(order.length);
+    for (const [i, s] of order.entries()) ranks[s] = i;
+    RANKS.set(world, ranks);
+  }
+  return ranks[settlement]!;
+}
+
 /** Puts a place's legend together from the lines of `tales.ts` and what stood there at the time. */
 class Tale extends Linker {
   private readonly now: Linker;
@@ -191,6 +208,8 @@ class Tale extends Linker {
     mark: null,
   };
   private turn: Line | null = null;
+  /** Whether the thing of the story is the hero's: the line that brings it in must name them. */
+  private owns = false;
   /** In how many ways the lines that make up the tale so far could be combined. */
   private ways = 1;
   /** What the place still talked of in that year. */
@@ -244,7 +263,9 @@ class Tale extends Linker {
     const n = able.length;
     if (n === 0) return able;
     const { settlement } = this.plan;
-    const at = settlement + 401 * (this.memory.turns.get(table) ?? 0);
+    // Its next legend takes a line well away from those of the places around.
+    const turns = this.memory.turns.get(table) ?? 0;
+    const at = rankOf(this.world, settlement) + turns * Math.max(1, Math.round(n * 0.38));
     const { seed } = this.world.settings;
     let from = at % n;
     if (main) {
@@ -331,6 +352,7 @@ class Tale extends Linker {
     );
     if (chosen === null) return null;
     this.turn = lines[chosen.i]!;
+    this.owns = this.turn.say.includes("{who}");
     const thing = this.turn.thing === "*" ? this.s.thing : this.turn.thing;
     this.s = { ...this.s, thing: plainText(this.fill(thing) ?? thing) };
     return chosen.said;
@@ -341,7 +363,7 @@ class Tale extends Linker {
     if (kind === "betrayal" && this.s.owner !== null && this.rng.chance(0.45))
       return this.choose("fate", TABLES.fate!)?.said ?? null;
     if (this.s.thing === "") return null;
-    if (begun && !this.rng.chance(kind === "named" ? 0.35 : 0.6)) return null;
+    if (begun && !this.rng.chance(kind === "named" ? 0.3 : 0.4)) return null;
     return this.choose("trace", TRACES, true)?.said ?? null;
   }
 
@@ -384,8 +406,12 @@ class Tale extends Linker {
       }
       case "kept":
         return KEPT.has(this.s.thing);
+      case "name":
+        return this.s.thing === "name";
+      case "by-land":
+        return !this.s.lines.some((x) => x.startsWith("noun:coast."));
       case "any-hour":
-        return !/\b(day|noon|sunrise|morning|dusk|dark|night|nights|midnight|breakfast)\b/.test(
+        return !/\b(day|noon|sunrise|morning|dusk|dark|night|nights|midnight|breakfast|dinner|supper|evening)\b/.test(
           this.turn?.rite ?? "",
         );
       case "short":
@@ -543,7 +569,7 @@ class Tale extends Linker {
         // A name is no thing to call a corner by.
         const { thing } = this.s;
         if (thing === "name") return null;
-        const owner = this.s.owner ?? "the";
+        const owner = (this.owns ? this.s.owner : null) ?? "the";
         if (name === "owned") return `${owner} ${thing}`;
         const [, article, rest] = /^(the )?(.*)$/.exec(
           owner === "the" ? `the ${thing}` : `${owner} ${thing}`,
@@ -967,8 +993,24 @@ function recordOf(t: Tale, second: HistoryEvent | null): Piece[] {
   if (lost > 0 && !["siege", "sack", "fire", "flood", "earthquake"].includes(t.kind))
     out.push(`Of its ${group(stood)} houses, ${inWords(lost)} made way for it. `);
   else if (lost > 0) out.push(say`Of the ${group(stood)} houses in ${t.town}, ${were} lost. `);
+  const sack = t.kind === "siege" ? sackAfter(world, plan, e) : null;
+  if (sack !== null) {
+    const gone = plan.houseEnd.reduce((n, x) => n + (x === sack.id ? 1 : 0), 0);
+    out.push(say`The army sacked ${t.town}`);
+    out.push(gone > 0 ? `, and ${inWords(gone)} of its ${group(stood)} houses were lost. ` : ". ");
+  }
   if (second !== null) out.push(yearSaid(second.year), ": ", describeEvent(world, second, true));
   return out;
+}
+
+/** The sack that ended a siege, if it ended in one. */
+function sackAfter(world: World, plan: Plan, siege: HistoryEvent): HistoryEvent | null {
+  const { events } = world.society.history;
+  for (let i = siege.id + 1; i < events.length && events[i]!.year <= siege.year + 1; i++) {
+    const e = events[i]!;
+    if (e.type === "settlement-sacked" && e.settlements[0] === plan.settlement) return e;
+  }
+  return null;
 }
 
 function tellerOf(t: Tale): Piece[] {

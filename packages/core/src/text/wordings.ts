@@ -880,9 +880,18 @@ function damageOf(w: Writer): { share: number; before: number; after: number } {
   return { share: 0.1, before: 0, after: 0 };
 }
 
+/** The smallest share with a name that is not less: "up to a third" for 0.27. */
+function shareAtMost(share: number): string {
+  let least = "all";
+  for (const [size, said] of SHARES) if (size >= share - 0.005) least = said;
+  return least;
+}
+
 /** "about a third", "up to a third" when several places were struck: the share of the worst struck. */
-const lostShare = (w: Writer): string =>
-  `${w.e.effects.length > 1 ? "up to" : "about"} ${shareSaid(damageOf(w).share)}`;
+function lostShare(w: Writer): string {
+  const { share } = damageOf(w);
+  return w.e.effects.length > 1 ? `up to ${shareAtMost(share)}` : `about ${shareSaid(share)}`;
+}
 
 /** "about a third of its houses", "up to half of their houses". */
 const housesLost = (w: Writer): string =>
