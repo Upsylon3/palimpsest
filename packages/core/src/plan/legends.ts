@@ -223,6 +223,8 @@ export function legendsOf(
   );
   const told = new Map<string, number>();
   const out: Legend[] = [];
+  /** The events that a legend tells of already. */
+  const within = new Set<number>();
   const language =
     world.society.languages[world.society.peoples[plan.manners[0]!.people]!.languageId]!;
   const book = createNameBook();
@@ -231,10 +233,13 @@ export function legendsOf(
     if (out.length >= count) break;
     // One of a kind; a second only when little else happened.
     const kind = s.e.type === "settlement-sacked" ? "siege" : s.e.type;
-    if ((told.get(kind) ?? 0) >= (sources.length > 2 * count ? 1 : 2)) continue;
+    if ((told.get(kind) ?? 0) >= (sources.length > 2 * count ? 1 : 2) || within.has(s.e.id))
+      continue;
     const legend = bend(s.e);
     if (legend === null) continue;
     told.set(kind, (told.get(kind) ?? 0) + 1);
+    for (const e of [legend.event, ...legend.changes.map((c) => (c.kind === "joined" ? c.of : -1))])
+      within.add(e);
     out.push(legend);
   }
   for (const w of plan.works) {
@@ -299,6 +304,7 @@ export function legendsOf(
       const other = h.events.find(
         (x) =>
           x.id !== e.id &&
+          !within.has(x.id) &&
           x.type !== e.type &&
           (x.type === "fire" || x.type === "flood" || x.type === "siege") &&
           x.settlements.includes(plan.settlement) &&
