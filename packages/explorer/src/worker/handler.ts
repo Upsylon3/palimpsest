@@ -45,14 +45,16 @@ class OpenError extends Error {
 /**
  * The worker's message handler, separate from the worker global so tests can drive it.
  * Progress messages carry no pipeline arrays (they are still in use); what the show draws is made
- * for the page, and transferred but for the atlas's lines. The finished world and its scenes are copied to the page, which
- * shows them at once: the worker still needs its own to store the world.
+ * for the page, and transferred but for the atlas's lines. The finished world and its scenes are
+ * handed over to the page: a copy would take their memory twice more, 0.2 GB for a deep world. So
+ * what the worker stores of the world is taken before.
  */
 export function createHandler(post: Post, store: WorldStore): (message: ToWorker) => Promise<void> {
   return async ({ runId, source }) => {
     let made: MadeWorld;
     let entry: KeptWorld;
     let details: WorldFile["details"] = [];
+    let taken: Taken | null = null;
     try {
       if (source.from === "seed") {
         const early: MadeEarly = {};
@@ -67,7 +69,8 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         entry = keptWorldOf(made.world, file.name);
         details = file.details ?? [];
       }
-      post({ type: "done", runId, ...made }, transferablesOf(made.index));
+      if (source.from !== "kept") taken = await take(made);
+      post({ type: "done", runId, ...made }, transferablesOf(made));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const told = error instanceof SaveError || error instanceof OpenError;
@@ -79,15 +82,15 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         await store.changeWorld(entry.id, { opened: entry.opened });
         entry = (await store.findWorld(entry.id)) ?? entry;
       } else {
-        // A world without its picture is better than no world.
-        entry.picture = await drawPicture(made.world, made.scene, made.overlay).catch(() => null);
+        if (taken === null) throw new Error("Its record could not be made");
+        entry.picture = taken.picture;
         const opened = await Promise.all(
           details.map(async ({ settlement, packed }) => ({
             settlement,
             packed: await packed.arrayBuffer(),
           })),
         );
-        entry = await store.keepWorld(entry, await pack(encodeWorld(made.world)), opened);
+        entry = await store.keepWorld(entry, await pack(taken.record), opened);
       }
     } catch (error) {
       // The map is there all the same. Save tries again, and tells the reader when it cannot.
@@ -95,6 +98,24 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
     }
     post({ type: "kept", runId, world: entry }, []);
   };
+}
+
+/** What is kept of a world: its record, still to be packed, and its picture. */
+interface Taken {
+  record: ReturnType<typeof encodeWorld>;
+  picture: string | null;
+}
+
+/** Null when it fails: the world is shown all the same. */
+async function take({ world, scene, overlay }: MadeWorld): Promise<Taken | null> {
+  // A world without its picture is better than no world.
+  const picture = await drawPicture(world, scene, overlay).catch(() => null);
+  try {
+    return { record: encodeWorld(world), picture };
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
 }
 
 type Progress = (event: StageProgress, show?: ShowPart[]) => void;

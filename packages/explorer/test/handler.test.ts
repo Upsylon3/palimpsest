@@ -4,7 +4,7 @@ import type { KeptWorld } from "../src/saves/kept-world.js";
 import type { FromWorker, WorldSource } from "../src/worker/protocol.js";
 import { createHandler, type WorldStore } from "../src/worker/handler.js";
 
-type Post = { message: FromWorker; transfer: Transferable[] };
+type Post = { message: FromWorker; transfers: number };
 
 /** The browser's store of kept worlds, in memory. */
 function memoryStore(): WorldStore & { clear(): void } {
@@ -32,7 +32,11 @@ function memoryStore(): WorldStore & { clear(): void } {
 
 async function run(source: WorldSource, store: WorldStore = memoryStore()): Promise<Post[]> {
   const posts: Post[] = [];
-  const handle = createHandler((message, transfer) => posts.push({ message, transfer }), store);
+  // As the browser does it: what is transferred is gone here once it is posted.
+  const post = (message: FromWorker, transfer: Transferable[]): void => {
+    posts.push({ message: structuredClone(message, { transfer }), transfers: transfer.length });
+  };
+  const handle = createHandler(post, store);
   await handle({ runId: 7, source });
   return posts;
 }
@@ -60,7 +64,7 @@ describe("worker message handler", () => {
 
     for (const p of progress) {
       // Nobody asked for the show.
-      expect(p.transfer).toEqual([]);
+      expect(p.transfers).toBe(0);
       if (p.message.type === "progress") {
         const keys = Object.keys(p.message.event).sort();
         expect(keys).toEqual(
@@ -76,9 +80,8 @@ describe("worker message handler", () => {
     const { world, scene, index } = last.message;
     expect(scene.rivers.length).toBe(world.geography.hydrology.rivers.length);
     expect(index.names.text).toHaveLength(world.society.names.length);
-    // The world is still to be stored: its arrays are copied to the page, not handed over.
-    expect(last.transfer).toContain(index.byRealm.items.buffer);
-    expect(last.transfer).not.toContain(world.geography.elevation.buffer);
+    // The page gets the world itself, not a copy: thousands of arrays.
+    expect(last.transfers).toBeGreaterThan(1000);
   });
 
   it("shows the world on its way when asked to, and makes the very same one", async () => {
@@ -147,6 +150,6 @@ describe("worker message handler", () => {
     const posts = await run({ from: "seed", input: { seed: "   ", size: "tiny" } });
     expect(posts).toHaveLength(1);
     expect(posts[0]!.message.type).toBe("error");
-    expect(posts[0]!.transfer).toEqual([]);
+    expect(posts[0]!.transfers).toBe(0);
   });
 });
