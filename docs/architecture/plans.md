@@ -17,6 +17,9 @@ A plan is no part of the world: it is made from a world and a settlement's numbe
 | 7    | `country.ts` | Fields and trees, with the year the place grew over them                                                                                                                                                                |
 | 8    | `quays.ts`   | The quay and the piers of a harbour                                                                                                                                                                                     |
 | 9    | `plan.ts`    | Puts it together, and tells how far each street was in use in a year (`streetsIn`) and how far out the land was worked (`farmedIn`)                                                                                     |
+| 10   | `rounded.ts` | Cuts its numbers to what can be seen (10 cm, a quarter of a metre for the ground), so that a plan takes 40 to 60 KB for a village and some 300 KB for a city of 25,000 once packed                                      |
+
+`createDetails(world, settlement)` in `details.ts` gives the plan together with the families and the legends below. That is what the app keeps of a settlement from the day it is first opened, beside its world ([Saved worlds](saved-worlds.md)): a later version draws the plans it finds, and makes only those that nobody has opened.
 
 ## Streets and plots
 

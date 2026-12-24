@@ -1,7 +1,7 @@
 import type { WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
 import { startTileWorker, type WorkerTiles } from "./map/tile-client.js";
-import { worldId, type KeptWorld } from "./saves/kept-world.js";
+import { isInTheMaking, worldId, type KeptWorld } from "./saves/kept-world.js";
 import { findWorld } from "./saves/store.js";
 import type { MadeWorld, WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
@@ -58,9 +58,9 @@ const FIND_LIMIT = 1500;
 
 /** The kept world a link leads to; null when there is none or the browser does not say. */
 async function findKept(shared: SharedView): Promise<KeptWorld | null> {
-  // While a version is in the making (0.5.0-dev) its worlds change: always made afresh, but in the
-  // end-to-end tests, whose browsers never hold one from another day.
-  if (shared.version.includes("-") && import.meta.env.MODE !== "e2e") return null;
+  // Worlds of such a version are always made afresh, but in the end-to-end tests, whose browsers
+  // never hold one from another day.
+  if (isInTheMaking(shared.version) && import.meta.env.MODE !== "e2e") return null;
   return Promise.race([
     findWorld(worldId(shared)).catch(() => null),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), FIND_LIMIT)),

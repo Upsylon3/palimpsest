@@ -26,6 +26,9 @@ export function worldId(w: Pick<KeptWorld, "version" | "size" | "years" | "seed"
   return `${w.version}/${w.size}/${w.years}/${w.seed}`;
 }
 
+/** Whether a version is still in the making (0.5.0-dev): what it makes of a seed changes daily. */
+export const isInTheMaking = (version: string): boolean => version.includes("-");
+
 /** The longest name a reader can give a world, in characters. */
 export const NAME_LIMIT = 80;
 

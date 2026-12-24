@@ -39,8 +39,9 @@ const NAME = `Île d'"Or" <b>`;
 
 test("a world kept by an earlier version opens from its link as it was", async ({ page }) => {
   const file = readFileSync(FEN);
-  await page.goto("?tour=off");
-  // Stored as version 0.4.1 does it, but not by the app: this is what must go on being read.
+  // Stored as version 0.4.1 does it, before the app is there: this is what must go on being read.
+  await page.route("**/before", (route) => route.fulfill({ contentType: "text/html", body: "" }));
+  await page.goto("before");
   await page.evaluate(
     async (packed) => {
       const opening = indexedDB.open("palimpsest-worlds", 1);

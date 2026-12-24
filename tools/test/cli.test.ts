@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeWorld,
   generateWorld,
-  splitWorldFile,
+  readWorldFileHead,
   worldDigest,
   worldName,
 } from "@palimpsest/core";
@@ -50,8 +50,9 @@ describe("gen CLI", () => {
       const path = join(folder, "a world.palimpsest");
       const r = run(["--seed", "cli-1", "--size", "tiny", "--save", path, "--digest"]);
       expect(r.status).toBe(0);
-      const { name, packed } = splitWorldFile(readFileSync(path));
-      const world = decodeWorld(gunzipSync(packed));
+      const file = readFileSync(path);
+      const { name, world: part } = readWorldFileHead(file);
+      const world = decodeWorld(gunzipSync(file.subarray(part.from, part.to)));
       expect(worldDigest(world)).toBe(r.stdout.trim());
       const lands = [...world.geography.landmasses].sort((a, b) => b.areaKm2 - a.areaKm2);
       const { features, names } = world.society;

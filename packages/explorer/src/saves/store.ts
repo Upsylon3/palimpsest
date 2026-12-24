@@ -1,15 +1,20 @@
-import { surplus, type KeptWorld } from "./kept-world.js";
+import { isInTheMaking, surplus, type KeptWorld } from "./kept-world.js";
 
 /**
- * The worlds kept in this browser, in IndexedDB: the entries in one store, and in the other each
- * world's packed record under the same id, so that the list never reads the worlds themselves.
- * The page and the worker both use it. The site shares its origin with others, hence the name.
+ * The worlds kept in this browser, in IndexedDB: the entries in one store, in another each world's
+ * packed record under the same id, so that the list never reads the worlds themselves, and in the
+ * third the packed details of every settlement that was opened, under the world's id and its own.
+ * The page and the workers use it. The site shares its origin with others, hence the name.
  */
 const NAME = "palimpsest-worlds";
+const STORES = ["worlds", "records", "details"] as const;
 
-interface Stores {
-  worlds: IDBObjectStore;
-  records: IDBObjectStore;
+type Stores = Record<(typeof STORES)[number], IDBObjectStore>;
+
+/** The packed details of one settlement (`encodeDetails`). */
+export interface PackedDetails {
+  settlement: number;
+  packed: ArrayBuffer;
 }
 
 const resultOf = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -18,24 +23,31 @@ const resultOf = <T>(request: IDBRequest<T>): Promise<T> =>
     request.onerror = () => reject(request.error ?? new Error("The browser's storage failed"));
   });
 
-/** Runs `work` in one transaction over both stores: either all of it is stored, or nothing. */
+/** Runs `work` in one transaction over all stores: either all of it is stored, or nothing. */
 async function transact<T>(
   mode: IDBTransactionMode,
   work: (stores: Stores) => Promise<T>,
 ): Promise<T> {
-  const opening = indexedDB.open(NAME, 1);
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore("worlds", { keyPath: "id" });
-    opening.result.createObjectStore("records");
+  const opening = indexedDB.open(NAME, 2);
+  opening.onupgradeneeded = ({ oldVersion }) => {
+    if (oldVersion < 1) {
+      opening.result.createObjectStore("worlds", { keyPath: "id" });
+      opening.result.createObjectStore("records");
+    }
+    opening.result.createObjectStore("details");
   };
   const db = await resultOf(opening);
   try {
-    const t = db.transaction(["worlds", "records"], mode);
+    const t = db.transaction(STORES, mode);
     const stored = new Promise<void>((resolve, reject) => {
       t.oncomplete = () => resolve();
       t.onabort = () => reject(t.error ?? new Error("The browser's storage failed"));
     });
-    const stores = { worlds: t.objectStore("worlds"), records: t.objectStore("records") };
+    const stores = {
+      worlds: t.objectStore("worlds"),
+      records: t.objectStore("records"),
+      details: t.objectStore("details"),
+    };
     const [result] = await Promise.all([work(stores), stored]).catch((error: unknown) => {
       // The requests still waiting only say that they were aborted; the transaction says why.
       throw t.error ?? error;
@@ -50,12 +62,23 @@ async function transact<T>(
 const entryOf = (stores: Stores, id: string): Promise<KeptWorld | undefined> =>
   resultOf<KeptWorld | undefined>(stores.worlds.get(id));
 
+/** The keys of all details of a world: `[id, settlement]`, and an array sorts after any number. */
+const ofWorld = (id: string): IDBKeyRange => IDBKeyRange.bound([id], [id, []]);
+
 const drop = (stores: Stores, ids: string[]): void => {
   for (const id of ids) {
     stores.worlds.delete(id);
     stores.records.delete(id);
+    stores.details.delete(ofWorld(id));
   }
 };
+
+/** Adds the details of a settlement; those it has already stay as they are. */
+async function addDetails(stores: Stores, id: string, details: PackedDetails): Promise<void> {
+  const key = [id, details.settlement];
+  if ((await resultOf(stores.details.getKey(key))) === undefined)
+    stores.details.put(details.packed, key);
+}
 
 const dropSurplus = async (stores: Stores): Promise<void> =>
   drop(stores, surplus(await resultOf<KeptWorld[]>(stores.worlds.getAll())));
@@ -78,6 +101,39 @@ export async function readRecord(id: string): Promise<ArrayBuffer | null> {
   return record ?? null;
 }
 
+/** All that is kept of a world: its packed record, and the details of the settlements opened. */
+export async function readWorld(
+  id: string,
+): Promise<{ record: ArrayBuffer; details: PackedDetails[] } | null> {
+  return transact("readonly", async ({ records, details }) => {
+    const [record, keys, packed] = await Promise.all([
+      resultOf<ArrayBuffer | undefined>(records.get(id)),
+      resultOf(details.getAllKeys(ofWorld(id))),
+      resultOf<ArrayBuffer[]>(details.getAll(ofWorld(id))),
+    ]);
+    if (record === undefined) return null;
+    const settlements = keys as [string, number][];
+    return {
+      record,
+      details: packed.map((p, i) => ({ settlement: settlements[i]![1], packed: p })),
+    };
+  });
+}
+
+/** The packed details of a settlement; null when it was never opened. */
+export async function readDetails(id: string, settlement: number): Promise<ArrayBuffer | null> {
+  const packed = await transact("readonly", ({ details }) =>
+    resultOf<ArrayBuffer | undefined>(details.get([id, settlement])),
+  );
+  return packed ?? null;
+}
+
+/** Keeps the details of a settlement for as long as its world is kept. */
+export const keepDetails = (id: string, details: PackedDetails): Promise<void> =>
+  transact("readwrite", async (stores) => {
+    if ((await entryOf(stores, id)) !== undefined) await addDetails(stores, id, details);
+  });
+
 /** Changes the entry of a kept world. False when that world is not kept. */
 export async function changeWorld(id: string, change: Partial<KeptWorld>): Promise<boolean> {
   const found = await transact("readwrite", async (stores) => {
@@ -93,15 +149,23 @@ export async function changeWorld(id: string, change: Partial<KeptWorld>): Promi
 
 /**
  * Keeps a world, and gives its entry: one that was saved before still is, under the same name.
- * Without room for it, the unsaved worlds make way, the one opened longest ago first.
+ * Without room for it, the unsaved worlds make way, the one opened longest ago first. A world from
+ * a file brings the details of its opened settlements.
  */
-export async function keepWorld(world: KeptWorld, packed: ArrayBuffer): Promise<KeptWorld> {
+export async function keepWorld(
+  world: KeptWorld,
+  packed: ArrayBuffer,
+  details: readonly PackedDetails[] = [],
+): Promise<KeptWorld> {
   const write = (): Promise<KeptWorld> =>
     transact("readwrite", async (stores) => {
       const before = await entryOf(stores, world.id);
       const entry = before?.saved ? { ...world, name: before.name, saved: true } : world;
       stores.records.put(packed, world.id);
       stores.worlds.put(entry);
+      // Such a world may not be the one it was made of before: its settlements are drawn anew.
+      if (isInTheMaking(world.version)) stores.details.delete(ofWorld(world.id));
+      for (const d of details) await addDetails(stores, world.id, d);
       await dropSurplus(stores);
       return entry;
     });
