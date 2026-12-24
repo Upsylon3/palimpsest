@@ -1336,7 +1336,7 @@ export const TABLES: Record<string, readonly string[]> = {
   /** What a name is said to come from, by its adjective. */
   "adjective:colour": [
     "The {noun} was {adjective} on the day they came, and has not been {adjective} since. By then it had its name",
-    "There were two of them once, so this one was called the {adjective} {noun}. Nobody can say where the other went",
+    "There were two of them once, so this one was called the {adjective} {word}. Nobody can say where the other went",
     "{who} swore that the {noun} was {adjective}. {he} had only seen it by night, but the others were tired of arguing",
     "They had agreed to name it after the first thing that was {adjective}. It took {who} all day to find one",
   ],

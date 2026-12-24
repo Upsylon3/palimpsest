@@ -114,7 +114,7 @@ export const SLOTS = [
   ...["foe", "enemy", "realm", "lord", "lord-he", "lord-him", "other", "quarter", "landmark"],
   ...["wall", "stuff", "taste", "nuisance", "trade", "trades", "act", "family"],
   ...["he", "him", "his", "few", "span", "beast", "hoard"],
-  ...["noun", "adjective", "noun-tale", "adjective-tale", "rite", "owned", "Owned", "means"],
+  ...["noun", "word", "adjective", "noun-tale", "adjective-tale", "rite", "owned", "Owned", "means"],
 ] as const;
 type Slot = (typeof SLOTS)[number];
 
@@ -443,6 +443,8 @@ class Tale extends Linker {
         const word = this.nameWord(true) ?? "place";
         return NOUN_SAID[word] ?? word;
       }
+      case "word":
+        return this.nameWord(true);
       case "adjective":
         return this.nameWord(false);
       case "family": {

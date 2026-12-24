@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { World } from "../../src";
 import { generateWorld } from "../../src";
-import { overlap, type Point } from "../../src/plan/geometry";
+import { meets, overlap, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
 import { createPlan, streetsIn, type Plan } from "../../src/plan/plan";
 import { recordOf, type Act } from "../../src/plan/record";
@@ -92,6 +92,27 @@ describe("the plan of a settlement", () => {
       });
       expect(crossing, `houses of ${plan.settlement} on others`).toBe(0);
     }
+  });
+
+  it("leads its walls round its buildings, not through them", () => {
+    let walls = 0;
+    for (const plan of plans)
+      for (const { polygon, phases, until } of plan.walls) {
+        walls++;
+        const cut = plan.works.filter(({ from, to, at: [x, y], dir: [u, v], long, wide }) => {
+          const at = (a: number, b: number): Point => [
+            x + (u * a * long - v * b * wide) / 2,
+            y + (v * a * long + u * b * wide) / 2,
+          ];
+          const box = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+          return from < until && to > phases[0]!.year && meets(polygon, box, 0);
+        });
+        expect(
+          cut.map((w) => w.kind),
+          `buildings of ${plan.settlement} in its walls`,
+        ).toEqual([]);
+      }
+    expect(walls).toBeGreaterThan(0);
   });
 
   it("has as many houses as its people need, in every year", () => {
