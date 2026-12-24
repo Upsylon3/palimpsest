@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+Settlements up close. Every village, town and city of a world has a plan of its own, drawn from what happened there, and a page with the families it remembers and its legends. Worlds differ from those of 0.4.2 for the same seed (the generator version is 0.5.0). The worlds kept in your browser or saved as files stay as they are, and their settlements have plans too.
+
 ### Added
 
 - Settlements up close. Zoom in past the closest zoom of the map, or press **See it up close** on the page of a village, a town or a city, and you stand over its streets, its houses, its walls and its fields, each drawn from what happened there. The timeline builds them up and takes them away again, from the open land before the founding to the ruins. Zoom out past the whole plan, or press Escape, and you are back on the map where you were. A link to it opens it again, and a world that is kept keeps the plans you have opened as they were.

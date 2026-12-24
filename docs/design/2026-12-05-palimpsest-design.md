@@ -95,6 +95,10 @@ When generation finishes, the world introduces itself with a short tour of the *
   - A new world opens with a guided tour of four to six of them, which the reader can stop at any point.
   - A page leads with what is unusual about its subject, and "why?" opens the event behind a fact.
   - Each world favours its own wordings, and a check keeps worlds from growing alike.
+- **Settlements up close** (milestone 5, designed in `2026-12-23-palimpsest-settlements.md`):
+  - Zooming in past the map opens the plan of a settlement, drawn from what happened there. It follows the timeline, and so does the small one its page begins with.
+  - Names say what is what on a plan, and a click tells when and why it came to be.
+  - The page tells the families the place remembers and its legends, each beside what really happened.
 
 ### 5.5 Pages
 
@@ -258,7 +262,7 @@ Each milestone ends in something explorable.
 2. **A thin slice of history, end to end:** peoples, languages and names, settlements, a first version of realms and wars, the event log and timeline, basic pages. This proves the architecture early.
 3. **Deepening history:** dynasties and characters, diplomacy, economy and trade, demography and plague, religion, culture drift, innovations, landmarks.
 4. **Narrative layer:** first, reading the world (hover-to-highlight, year links and a typed year, map views, summaries and charts; released on its own as v0.3.1); then the text grammar, "why?" links, story detectors, the baseline, the guided tour and the sameness check (released as v0.4.0).
-5. **Settlements up close:** on-demand town plans and local detail.
+5. **Settlements up close:** on-demand town plans and local detail (released as v0.5.0).
 6. **Polish:** generation as a show, the political view, settings, performance for deep worlds, saved worlds (released early, as v0.4.1, before the next change to the generator).
 
 ## 11. Left to the builder

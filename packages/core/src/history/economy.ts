@@ -213,15 +213,12 @@ export function balance(supply: Float64Array, need: Float64Array, out: Float64Ar
   for (let g = GOOD.salt; g < GOODS.length; g++) out[g] = supply[g]! - need[g]!;
 }
 
-/**
- * What a province makes in the year of a state, the most first, which of it is more than its
- * people need, and what they lack.
- */
+/** What a province makes in the year of a state, the most first, and what its people lack. */
 export function goodsOf(
   world: World,
   province: number,
   state: YearState,
-): { makes: Good[]; spare: Good[]; lacks: Good[] } {
+): { makes: Good[]; lacks: Good[] } {
   const ctx = { world, society: world.society, state };
   const [supply, need, left] = [0, 1, 2].map(() => new Float64Array(GOODS.length)) as [
     Float64Array,
@@ -238,7 +235,6 @@ export function goodsOf(
   const named = (isIn: (g: number) => boolean): Good[] => order.filter(isIn).map((g) => GOODS[g]!);
   return {
     makes: named((g) => supply[g]! > 0),
-    spare: named((g) => left[g]! > 0.02 * need[g]! && supply[g]! > 0),
     lacks: named((g) => left[g]! < 0),
   };
 }
