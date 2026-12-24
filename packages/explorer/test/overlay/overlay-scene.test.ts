@@ -1,5 +1,6 @@
 import { applyEffects, generateWorld, stateAt, type World } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
+import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { TINTS } from "../../src/map/overlay/render-overlay.js";
 
@@ -70,6 +71,29 @@ describe("buildOverlayScene on the tiny fixture", () => {
       expect(scene.settlementXY[2 * i]!).toBeCloseTo(mesh.x[s.cell]!, 2);
       expect(scene.settlementXY[2 * i + 1]!).toBeCloseTo(mesh.y[s.cell]!, 2);
     });
+  });
+
+  it("stands a harbour on the shore the map draws", () => {
+    const { mesh, isLand, elevation } = world.geography;
+    const atlas = buildAtlasScene(world);
+    const { settlementXY } = buildOverlayScene(world, atlas);
+    const harbours = world.society.history.settlements.filter(({ cell }) =>
+      mesh.neighborList
+        .subarray(mesh.neighborStart[cell], mesh.neighborStart[cell + 1])
+        .some((n) => isLand[n] !== 1 && elevation[n]! < 0),
+    );
+    expect(harbours.length).toBeGreaterThan(3);
+    for (const { id } of harbours) {
+      const [x, y] = [settlementXY[2 * id]!, settlementXY[2 * id + 1]!];
+      const nearest = Math.min(
+        ...[...atlas.coastlines, ...atlas.lakeShores].flatMap(({ points }) =>
+          Array.from({ length: points.length / 2 }, (_, i) =>
+            Math.hypot(points[2 * i]! - x, points[2 * i + 1]! - y),
+          ),
+        ),
+      );
+      expect(nearest).toBeLessThan(1);
+    }
   });
 
   it("tints realms that touch while both live differently", () => {
