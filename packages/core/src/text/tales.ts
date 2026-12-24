@@ -270,7 +270,7 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("The old prayers had grown so long that nobody knew how they ended"),
     l("Until then {faith} had only been heard of in {town} in jokes"),
     l("The first prayers of {faith} were said in a stable, because of the rain"),
-    l("There were {few} of them at first, and they shared one lamp"),
+    l("There were {few} people at the first of the new prayers, and they shared one lamp"),
     l("The old prayers had to be paid for, and these were free"),
     l(
       "A letter about {faith} had been going round {town} for a year, and nobody asked who had written it",
@@ -536,7 +536,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "turns the signpost on the {neighbour} road the wrong way for a night",
     ),
     l(
-      "What they marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
+      "What {foe} marched into was a cow pasture. {who} had told them that it was {town}, and they were too tired to argue",
       "pasture",
       "raises a flag in a cow pasture",
     ),
@@ -2256,7 +2256,7 @@ export const TRACES: readonly string[] = [
   "The end of it is not told to strangers",
   "How it goes on depends on who is paying",
   "{?name}It is said one way at home and another way at the market",
-  "{?name}They have been asked twice to change the name, and could not agree on the other one",
+  "{?name}{town} has been asked twice to change the name, and could not agree on another one",
   "{?name}In {neighbour} the name is also a curse, but a mild one",
   "{?name}A clerk once left out a letter, and for a year the taxes went to somebody else",
   "{?name}People who move here are asked to guess what the name means, and are told that they are right",
