@@ -242,3 +242,11 @@ export class Queue {
     return first;
   }
 }
+
+export function middleOf(polygon: readonly Point[]): Point {
+  const n = polygon.length;
+  return [
+    polygon.reduce((sum, p) => sum + p[0], 0) / n,
+    polygon.reduce((sum, p) => sum + p[1], 0) / n,
+  ];
+}

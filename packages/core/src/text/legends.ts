@@ -1,7 +1,7 @@
 import { Biome } from "../biomes/biomes";
 import type { HistoryEvent } from "../history/types";
 import type { Family } from "../plan/families";
-import type { Point } from "../plan/geometry";
+import { middleOf, type Point } from "../plan/geometry";
 import { TRADES, type ChangeKind, type Legend } from "../plan/legends";
 import type { Plan } from "../plan/plan";
 import type { Prng } from "../rng/prng";
@@ -811,14 +811,6 @@ function landOf(biome: number): keyof typeof BEASTS {
     default:
       return "mild";
   }
-}
-
-function middleOf(polygon: readonly Point[]): Point {
-  const n = polygon.length;
-  return [
-    polygon.reduce((sum, p) => sum + p[0], 0) / n,
-    polygon.reduce((sum, p) => sum + p[1], 0) / n,
-  ];
 }
 
 function kindOf(plan: Plan, e: HistoryEvent | null): Kind {
