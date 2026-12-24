@@ -7,6 +7,19 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+You can now say what kind of world you want. Worlds are the same as in 0.5.0 for the same seed (the generator version is still 0.5.0), and those you keep open as they were.
+
+### Added
+
+- **Settings** on the start page: how much of the map is land, how hot or cold the climate is and on which side of the equator, how much it differs from north to south, how many peoples begin the history and how turbulent it is. Each is left to the seed until you move its slider, and **Undo** gives it back. One press on **New world** is still all it takes. When a world will take much longer to make than usual, a line says so. The settings stay as they are for your next world.
+- Links carry the settings that you chose, so whoever opens one gets the same world. Older links work as before. The list of your worlds and the line under the timeline say what was chosen.
+
+### Changed
+
+- The size, the seed and the length of the history have moved into the settings. A new history has at least 300 years, since after 100 a world could have as few as five villages. Links to shorter ones still open.
+
 ### Fixed
 
 - A tap on the map while the plan of a settlement is still being laid out opens nothing any more. On a phone, the page it opened lay over the plan and over **Back to the map**.

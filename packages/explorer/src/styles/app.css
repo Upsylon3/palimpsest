@@ -72,17 +72,66 @@ button.primary {
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
+/* The settings of the next world, folded away under the button. */
+.drawer {
+  margin-top: 1.5rem;
+  color: var(--ink-soft);
+}
+
+.drawer summary {
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0.2rem 0.6rem;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.drawer summary:hover {
+  color: var(--ink);
+}
+
 .options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem 1.5rem;
-  margin-top: 2rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem 2rem;
+  margin-top: 1rem;
+}
+
+.setting {
+  position: relative;
+}
+
+.setting.is-seeds input[type="range"] {
+  opacity: 0.55;
+}
+
+.setting button.reset {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  background: none;
+  border: none;
+}
+
+.setting button.reset:hover {
+  color: var(--ink);
+}
+
+.drawer-note {
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  font-style: italic;
 }
 
 .options label {
@@ -103,9 +152,8 @@ input[type="text"] {
   border-radius: 2px;
 }
 
-.history-option input[type="range"] {
+.options input[type="range"] {
   width: 100%;
-  min-width: 13rem;
   margin: 0.35rem 0 0;
   padding: 0;
   accent-color: var(--ink);

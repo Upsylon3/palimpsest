@@ -15,10 +15,27 @@ describe("share links", () => {
         page: { kind: "realm", id: 12 },
       },
       { seed: "x", size: "deep", years: 3000, version: "0.2.0", year: 3000 },
+      {
+        seed: "x",
+        size: "standard",
+        years: 300,
+        chosen: {
+          landFraction: 0.35,
+          latitudeCenter: -60,
+          latitudeSpan: 5,
+          foundingPeoples: 16,
+          turbulence: 0.1,
+        },
+        version: "0.5.0",
+        view: "trade",
+      },
     ];
     for (const v of views) expect(decodeView(encodeView(v))).toEqual(v);
     expect(encodeView(views[1]!)).toMatch(
       /^#seed=.+&size=tiny&years=400&v=0\.3\.0-rc\.1&year=0&page=realm%3A12$/,
+    );
+    expect(encodeView(views[3]!)).toContain(
+      "&years=300&land=0.35&latitude=-60&span=5&peoples=16&turbulence=0.1&v=0.5.0",
     );
   });
 
@@ -40,7 +57,7 @@ describe("share links", () => {
     expect(odd).toEqual(base);
   });
 
-  it("rejects out-of-range years and unknown sizes", () => {
+  it("rejects settings out of range and unknown sizes", () => {
     const ok = "seed=s&size=tiny&years=400&v=0.2.0";
     expect(decodeView(`#${ok}`)).not.toBeNull();
     expect(decodeView(ok)).not.toBeNull();
@@ -54,6 +71,11 @@ describe("share links", () => {
       "#seed=s&size=tiny&years=3001&v=0.2.0",
       "#seed=s&size=tiny&years=4e2&v=0.2.0",
       "#seed=s&size=tiny&years=400&v=",
+      // Without its setting the link would show another world.
+      `#${ok}&land=0.8`,
+      `#${ok}&land=much`,
+      `#${ok}&peoples=2.5`,
+      `#${ok}&latitude=75&span=60`,
       `#${ok}&year=401`,
       `#${ok}&year=-1`,
       `#${ok}&year=1.5`,

@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { SIZE_TABLE, SettingsError, resolveSettings } from "../../src/world/settings";
+import {
+  SIZE_TABLE,
+  SettingsError,
+  chosenSettings,
+  resolveSettings,
+} from "../../src/world/settings";
+
+/** What the seed "stable" draws. */
+const DRAWN = {
+  landFraction: 0.43260059898253533,
+  latitudeCenter: 45.514608444646,
+  latitudeSpan: 26.54042673204094,
+  foundingPeoples: 3,
+  turbulence: 0.5549477229826153,
+};
 
 describe("resolveSettings", () => {
   it("defaults to the standard size, and the history length by size", () => {
@@ -30,6 +44,20 @@ describe("resolveSettings", () => {
     ]) {
       expect(resolveSettings({ seed: "stable", ...over })).toEqual({ ...base, ...over });
     }
+  });
+
+  it("tells what was chosen by drawing again, as the seed has always drawn", () => {
+    const chosen = { landFraction: 0.6, foundingPeoples: 12 };
+    expect(chosenSettings(resolveSettings({ seed: "stable", size: "deep", ...chosen }))).toEqual(
+      chosen,
+    );
+    // Drawn by 0.2.0 already. If this changes, every world made before seems to have been made
+    // with settings of its own: its links grow long and it is not found among the kept worlds.
+    const { landFraction, latitudeCenter, latitudeSpan, foundingPeoples, turbulence } =
+      resolveSettings({ seed: "stable" });
+    expect({ landFraction, latitudeCenter, latitudeSpan, foundingPeoples, turbulence }).toEqual(
+      DRAWN,
+    );
   });
 
   it("draws every value inside its range over 200 seeds of each size", () => {

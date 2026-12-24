@@ -49,6 +49,18 @@ export interface ResolvedSettings {
   turbulence: number;
 }
 
+/** The settings a seed draws, unless they are chosen. */
+const DRAWN = [
+  "landFraction",
+  "latitudeCenter",
+  "latitudeSpan",
+  "foundingPeoples",
+  "turbulence",
+] as const;
+
+/** What a world can be asked for beyond its seed, its size and its years. */
+export type ChosenSettings = Pick<WorldSettingsInput, (typeof DRAWN)[number]>;
+
 export class SettingsError extends Error {
   constructor(message: string) {
     super(message);
@@ -174,4 +186,17 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
     foundingPeoples: input.foundingPeoples ?? drawnPeoples,
     turbulence: input.turbulence ?? drawnTurbulence,
   };
+}
+
+/**
+ * The settings a world does not have from its seed: without them the seed makes another world.
+ * They are told by drawing again, so links and the ids of kept worlds rely on a seed drawing the
+ * same settings in every version.
+ */
+export function chosenSettings(settings: ResolvedSettings): ChosenSettings {
+  const { seed, size } = settings;
+  const drawn = resolveSettings({ seed, size });
+  const chosen: ChosenSettings = {};
+  for (const name of DRAWN) if (settings[name] !== drawn[name]) chosen[name] = settings[name];
+  return chosen;
 }

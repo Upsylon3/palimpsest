@@ -13,6 +13,7 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
   - hover shows the cell's figures and hides them off the map;
   - the wheel changes the scale bar;
   - Cancel returns to the start screen and a second run then completes;
+  - a world made with a setting of its own is the same one in another browser that has only its link, and the drawer keeps the setting, not the seed, for the next world;
   - the political layer changes with the year (the test hook sets year 0, the canvas must differ from the present's by hundreds of pixels, and back at the present it is pixel for pixel the same);
   - the overlay tile budget in every view (every fit-level tile of a standard world drawn and read back through the hook, in each of the six views: median at most 16 ms, 95th percentile at most 48 ms);
   - the label placement budget (a standard world places a (level, year) from scratch with the real text widths: the best of three cold runs and the median of five warm runs at most 30 ms, or 45 ms on CI, any single run at most three times that);

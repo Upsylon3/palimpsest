@@ -7,6 +7,7 @@ import type { MadeWorld, WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
 import { OpeningScreen, type Opened } from "./ui/OpeningScreen.js";
+import { NO_WISHES } from "./ui/SettingsDrawer.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import { decodeView, settingsOf, showInAddress, type SharedView } from "./ui/share.js";
 import type { OnWorld } from "./ui/use-world-run.js";
@@ -69,6 +70,8 @@ async function findKept(shared: SharedView): Promise<KeptWorld | null> {
 
 export function App() {
   const [screen, setScreenState] = useState<Screen>(screenOfAddress);
+  /** What the drawer of the start page stands at, for as long as the page is open. */
+  const [wishes, setWishes] = useState(NO_WISHES);
   // Leaving the map ends its tile worker.
   const current = useRef(screen);
   const setScreen = (next: Screen): void => {
@@ -132,7 +135,13 @@ export function App() {
     case "start":
       return (
         <StartScreen
-          onStart={(input) => setScreen(generating(input))}
+          wishes={wishes}
+          onWishes={setWishes}
+          onStart={(input) => {
+            // The same seed again would only make the same world.
+            setWishes({ ...wishes, seed: "" });
+            setScreen(generating(input));
+          }}
           onOpen={(world) => setScreen(opening(world))}
           onFile={(file) => setScreen(openingFile(file))}
         />

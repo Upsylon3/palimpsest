@@ -346,3 +346,25 @@ In the browser (Chromium, a production build, 1280 x 720, a page of its own for 
 On an open plan no frame of a drag took more than 23 ms, nor of a run through 1 400 years in 100 steps more than 24 ms, whatever the settlement: the worker draws, and the page moves the last picture meanwhile.
 
 A new standard world takes 4.4 s in Node (seed `perf-1`), of which the history is 3.3 s.
+
+## Settings (0.6.0)
+
+How long a world takes at the ends of every setting, in Node on the machine above, one world at a time: the generator, then the scenes, the index and the stories. Seeds `a` and `palimpsest` for standard worlds, `a` for deep ones. `pace.ts` estimates these times for the drawer.
+
+| Settings                                       | standard      | deep   |
+| ---------------------------------------------- | ------------- | ------ |
+| as usual, 1 500 years                          | 4.1 and 3.1 s | 13.0 s |
+| 300 years                                      | 1.9 and 1.4 s | 7.4 s  |
+| 3 000 years                                    | 8.4 and 8.5 s | 23.5 s |
+| least land (6 % of the map)                    | 2.5 and 2.0 s | 7.4 s  |
+| most land (42 % of the map)                    | 6.0 and 4.2 s | 18.4 s |
+| on the equator                                 | 6.0 and 3.7 s | 19.6 s |
+| 60° north                                      | 3.7 and 2.8 s | 11.8 s |
+| 1 founding people                              | 2.3 and 1.8 s | 8.0 s  |
+| 16 founding peoples                            | 4.9 and 5.6 s | 14.3 s |
+| 3 000 years and most land                      | 15 and 14 s   | 46 s   |
+| the same on the equator, 16 peoples, turbulent | 41 and 43 s   | 92 s   |
+
+The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5) and the warmth of the climate.
+
+Tried before the drawer was drawn: 480 tiny worlds with settings at random, 54 standard ones with one setting at an end and one for each of the 64 combinations of ends. None failed, and no standard world broke an invariant.

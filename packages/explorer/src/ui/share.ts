@@ -8,16 +8,14 @@ import {
   type WorldSettingsInput,
 } from "@palimpsest/core";
 import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
+import { readChosen, writeChosen } from "../saves/chosen-settings.js";
+import type { Recipe } from "../saves/kept-world.js";
 
 /**
- * What a link shares: the world's settings, the generator version, and what is shown of it: the
- * year, the page, the map view and the settlement seen up close.
+ * What a link shares: what it takes to make the world again, and what is shown of it: the year,
+ * the page, the map view and the settlement seen up close.
  */
-export interface SharedView {
-  seed: string;
-  size: WorldSize;
-  years: number;
-  version: string;
+export interface SharedView extends Recipe {
   year?: number;
   page?: EntityRef;
   /** The map view; left out (and never written) for the political view, the default. */
@@ -52,12 +50,16 @@ const PAGE_KINDS: readonly EntityKind[] = [
 const WHOLE = /^(0|[1-9]\d{0,8})$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
-/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith&plan=7". */
+/**
+ * The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith&plan=7",
+ * with the settings that were chosen, if any, after the years: "&land=0.6&peoples=12".
+ */
 export function encodeView(v: SharedView): string {
   const p = new URLSearchParams();
   p.set("seed", v.seed);
   p.set("size", v.size);
   p.set("years", String(v.years));
+  for (const [name, value] of writeChosen(v.chosen)) p.set(name, value);
   p.set("v", v.version);
   if (v.year !== undefined) p.set("year", String(v.year));
   if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
@@ -68,7 +70,7 @@ export function encodeView(v: SharedView): string {
 
 /**
  * The view an address hash shares, or null when it shares none: a missing or invalid field (a
- * seed, size or history length the settings refuse, a year outside the history, an unknown page
+ * setting the core refuses, a year outside the history, an unknown page
  * kind) makes the whole link invalid. Whether the page exists is only known once the world is
  * made (`pageExists`). A map view this version does not know is dropped, and the link opens in
  * the political view; so is a plan that is no number.
@@ -82,13 +84,16 @@ export function decodeView(hash: string): SharedView | null {
   if (seed === null || size === null || yearsText === null || version === null) return null;
   if (!WHOLE.test(yearsText) || !VERSION.test(version)) return null;
   const years = Number(yearsText);
+  const chosen = readChosen(p);
+  if (chosen === null) return null;
+  const view: SharedView = { seed, size: size as WorldSize, years, version };
+  if (Object.keys(chosen).length > 0) view.chosen = chosen;
   try {
-    resolveSettings({ seed, size: size as WorldSize, historyYears: years });
+    resolveSettings(settingsOf(view));
   } catch (e) {
     if (e instanceof SettingsError) return null;
     throw e;
   }
-  const view: SharedView = { seed, size: size as WorldSize, years, version };
   const yearText = p.get("year");
   if (yearText !== null) {
     if (!WHOLE.test(yearText) || Number(yearText) > years) return null;
@@ -107,9 +112,9 @@ export function decodeView(hash: string): SharedView | null {
   return view;
 }
 
-/** The settings that make a shared view's world. */
-export function settingsOf(v: SharedView): WorldSettingsInput {
-  return { seed: v.seed, size: v.size, historyYears: v.years };
+/** The settings that make the world of a link, or a kept one, again. */
+export function settingsOf({ seed, size, years, chosen }: Recipe): WorldSettingsInput {
+  return { seed, size, historyYears: years, ...chosen };
 }
 
 /** Whether a shared page is one of the world's: its id is within the kind's count. */
