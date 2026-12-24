@@ -48,6 +48,21 @@ The two pillars, which every decision below serves:
 - **Text that reads like a form being filled in** ("X is a kingdom. X has 2.1M people.").
 - **A frozen page during generation, or losing a world you were exploring.**
 
+### Where version 1.0.0 stands
+
+| Goal                    | Met | How it is known                                                                                                                                                                                                                                                                                |
+| ----------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1 Coherence            | yes | All 167 538 events of five worlds (three standard, one of 3 000 years, one deep) have a recorded cause, and each cause is a link on the page of its event. The checks for contradictions (7.6) find none in them, and run on every pull request.                                               |
+| G2 Depth at every scale | yes | Pages for the world, its natural regions, realms, provinces, settlements, dynasties and rulers, and a plan with streets, houses and fields for every settlement, in any year.                                                                                                                  |
+| G3 Variety              | yes | The sameness check (7.5) on 100 standard worlds: two of them put 46 % of their sentences in the same shapes (limit 55 %), share 0.1 % of their settlement names (limit 1 %), and no two plans are more alike than 0.88 (a place and itself 60 years earlier come to 0.98). All 15 limits hold. |
+| G4 One button           | yes | **New world** needs nothing else, and the world is seen in the making.                                                                                                                                                                                                                         |
+| G5 Determinism          | yes | A test makes the same worlds in Chromium, Firefox and WebKit on every pull request and compares them with those made in Node, bit by bit.                                                                                                                                                      |
+| G6 A solid base         | yes | The generator needs no browser and has no dependency on the page. Over 800 unit tests, 72 browser tests, and a document for each part in `docs/architecture/`.                                                                                                                                 |
+
+Of the anti-goals: the longest stop of the page is 0.13 s when a standard world arrives and 0.22 s for a deep one, and the last five worlds stay in the browser through reloads and updates. The constraints hold: a standard world takes 3 to 4 seconds on a desktop computer, a deep one 12, and the largest that can be asked for 24 seconds and 1.46 GB at its peak ([PERFORMANCE](../PERFORMANCE.md#deep-worlds-081)).
+
+Not covered: Safari was tested as Playwright's WebKit, not on a Mac or an iPhone. Phones stay out of scope, but the app works on a screen of their size.
+
 ## 3. Constraints
 
 - **Runs entirely in the browser**, with static hosting (GitHub Pages). No backend. Targets the current Chrome, Edge, Firefox and Safari on desktop.
@@ -263,7 +278,7 @@ Each milestone ends in something explorable.
 3. **Deepening history:** dynasties and characters, diplomacy, economy and trade, demography and plague, religion, culture drift, innovations, landmarks.
 4. **Narrative layer:** first, reading the world (hover-to-highlight, year links and a typed year, map views, summaries and charts; released on its own as v0.3.1); then the text grammar, "why?" links, story detectors, the baseline, the guided tour and the sameness check (released as v0.4.0).
 5. **Settlements up close:** on-demand town plans and local detail (released as v0.5.0).
-6. **Polish:** generation as a show, the political view, settings, performance for deep worlds, saved worlds (released early, as v0.4.1, before the next change to the generator).
+6. **Polish:** settings (v0.6.0), the painted political view (v0.7.0), generation as a show (v0.8.0), performance for deep worlds (v0.8.1), saved worlds (released early, as v0.4.1, before the next change to the generator). Version 1.0.0 closes it.
 
 ## 11. Left to the builder
 

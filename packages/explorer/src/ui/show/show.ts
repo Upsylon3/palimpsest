@@ -231,7 +231,8 @@ export class Show {
     this.isNew = false;
 
     const land = still ? Number(this.landSince !== null) : share(now, this.landSince, LAND_MS);
-    if (land < 1) {
+    // Also while the ground is drawn anew for another window: what lies on it would pile up.
+    if (land < 1 || !this.ground?.isReady) {
       ctx.drawImage(this.open.canvas, 0, 0);
       const risen = still ? 1 : ease(share(now, this.riseSince, RISE_MS));
       const worn = still ? 1 : share(now, this.wearSince, WEAR_MS);
