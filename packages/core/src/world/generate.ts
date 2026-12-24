@@ -96,7 +96,7 @@ export function generateWorld(
 ): World {
   const s = resolveSettings(input);
   const streams = createStreams(s.seed);
-  let soFar: WorldSoFar | undefined;
+  const made: { soFar?: WorldSoFar } = {};
   const report = (
     stage: StageId,
     extra?: {
@@ -118,7 +118,7 @@ export function generateWorld(
     if (extra?.year !== undefined) event.year = extra.year;
     if (extra?.years !== undefined) event.years = extra.years;
     if (extra?.ticker !== undefined) event.ticker = extra.ticker;
-    if (soFar !== undefined) event.soFar = soFar;
+    if (made.soFar !== undefined) event.soFar = made.soFar;
     onProgress(event);
   };
 
@@ -178,7 +178,8 @@ export function generateWorld(
     waterBodyOf,
     waterBodies,
   };
-  soFar = { settings: s, geography };
+  const soFar: WorldSoFar = { settings: s, geography };
+  made.soFar = soFar;
   report("regions");
   const land = computeLand(mesh, geography, streams("land"));
   soFar.land = land;

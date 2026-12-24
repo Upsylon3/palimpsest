@@ -27,7 +27,7 @@ const TILES_MS = 8;
 const STILL_MS = 1000;
 
 /** Radius of a village, a town and a city in CSS px, on a map drawn at `FULL_SIZE` px per km. */
-const DOTS = [0.8, 1.7, 2.9] as const;
+const DOTS = [0.7, 1.4, 2.5] as const;
 const FULL_SIZE = 0.2;
 
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
@@ -71,7 +71,9 @@ export class Show {
   private landSince: Since = null;
   private yearSince: Since = null;
   private namesSince: Since = null;
+  /** The latest year, and the one whose colours are on show. */
   private state: ShowYear | null = null;
+  private shown: ShowYear | null = null;
   private names: (ShowName & { leaves: Since })[] = [];
   /** Whether there is something, or a year, that has not been drawn yet. */
   private isNew = true;
@@ -90,15 +92,12 @@ export class Show {
     this.fit();
   }
 
-  /** The tile level the finished map will open at. */
-  get level(): number {
-    return this.place.level;
-  }
-
   /** Lays the show out anew for the window as it is now. */
   fit(): void {
     const { canvas, size } = this;
     const place = placeOf(size, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+    const was = this.place as Place | undefined;
+    if (was?.width === place.width && was.height === place.height) return;
     canvas.width = place.width;
     canvas.height = place.height;
     this.place = place;
@@ -245,6 +244,7 @@ export class Show {
     if (state && this.washes) {
       if (isYearDue) {
         this.washes.paint(this.year, state);
+        this.shown = state;
         this.yearSince = now;
         this.isNewYear = false;
       }
@@ -253,7 +253,7 @@ export class Show {
     }
     this.ground.runRivers(still ? 1 : share(now, this.landSince, RIVERS_MS));
     ctx.drawImage(this.ground.ink.canvas, box.x, box.y);
-    if (state) this.drawPlaces(state);
+    if (this.shown) this.drawPlaces(this.shown);
     this.drawNames(now);
     ctx.globalAlpha = 1;
   }

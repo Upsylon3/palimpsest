@@ -57,7 +57,7 @@ export class Rise {
   ) {
     const { width, height } = place.size;
     this.rows = Math.round((COLUMNS * height) / width);
-    this.raster = layer(COLUMNS, this.rows);
+    this.raster = layer(COLUMNS, this.rows, { willReadFrequently: true });
     this.image = this.raster.createImageData(COLUMNS, this.rows);
     this.rough = this.relief(heights);
     const peak = this.rough.metres.reduce((a, b) => Math.max(a, b), SHORE);

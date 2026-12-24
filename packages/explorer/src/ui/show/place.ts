@@ -46,11 +46,15 @@ export function placeOf(size: WorldSize, widthCss: number, heightCss: number, dp
 }
 
 /** A blank canvas in the page with its context. */
-export function layer(width: number, height: number): CanvasRenderingContext2D {
+export function layer(
+  width: number,
+  height: number,
+  settings?: CanvasRenderingContext2DSettings,
+): CanvasRenderingContext2D {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", settings);
   if (!ctx) throw new Error("A 2D canvas is not available");
   return ctx;
 }

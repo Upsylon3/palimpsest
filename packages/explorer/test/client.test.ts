@@ -1,3 +1,4 @@
+import type { ShowPart } from "../src/worker/show-parts.js";
 import type { World } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
 import type { FromWorker, StageProgress, ToWorker } from "../src/worker/protocol.js";
@@ -157,14 +158,14 @@ describe("startWorld", () => {
     expect(workers[1]!.terminated).toBe(1);
   });
 
-  it("forwards the preview raster with a progress event", () => {
+  it("forwards what there is to show with a progress event", () => {
     const workers: FakeWorker[] = [];
     const got: unknown[] = [];
-    startWorld(source, (_e, preview) => got.push(preview), factoryOf(workers));
+    startWorld(source, (_e, show) => got.push(show), factoryOf(workers));
     const w = workers[0]!;
-    const preview = { width: 2, height: 1, elevation: new Float32Array(2) };
-    w.emit({ type: "progress", runId: w.runId, event: stage(2), preview });
+    const show: ShowPart[] = [{ kind: "names", names: [] }];
+    w.emit({ type: "progress", runId: w.runId, event: stage(2), show });
     w.emit({ type: "progress", runId: w.runId, event: stage(3) });
-    expect(got).toEqual([preview, undefined]);
+    expect(got).toEqual([show, undefined]);
   });
 });

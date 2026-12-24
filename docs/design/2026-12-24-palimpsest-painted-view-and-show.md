@@ -48,7 +48,7 @@ Below it one panel says the stage, the year, about how long is left, with a bar,
 **How it works**
 
 - The worker tells the page more than it does now: the heights twice, the lines of the coast, lakes and rivers once, the borders of the provinces once, then every ten years who owns and who lives in each province. That is a few kilobytes at a time.
-- The page draws it with the code of the painted view, at most once a frame and always the latest state, so a slow phone skips years instead of falling behind. A frame takes 2 to 6 ms.
+- The page draws it with the code of the painted view, at most once a frame and always the latest state, so a slow phone skips years instead of falling behind. On a fast computer the picture may stay up to a second behind instead, or the land would have no time to rise; the worker never waits for it. A frame takes 2 to 6 ms.
 - The lines of the map are built before the history now instead of after it. It is the same work at another moment. The extra work is about 100 ms for a standard world, 2 to 3 % of its time.
 - **The time left** starts from what a world with these settings usually takes and is corrected by how fast this one goes, so it suits a slow computer after the first second. It is told roughly: "about 20 seconds left", then "nearly there".
 - The colours that a realm has on the finished map depend on all its neighbours in all of history, which nobody knows yet. During the show a new realm takes the tint that is used least around it; some change in the last fade.

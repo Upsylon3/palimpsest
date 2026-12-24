@@ -37,7 +37,10 @@ async function run(source: WorldSource, store: WorldStore = memoryStore()): Prom
   return posts;
 }
 
-const tiny: WorldSource = { from: "seed", input: { seed: "handler", size: "tiny" } };
+const tiny: Extract<WorldSource, { from: "seed" }> = {
+  from: "seed",
+  input: { seed: "handler", size: "tiny" },
+};
 
 describe("worker message handler", () => {
   it("posts progress without the pipeline's arrays, then the world, and says it is kept", async () => {
@@ -55,15 +58,9 @@ describe("worker message handler", () => {
     expect(posts.every((p) => p.message.runId === 7)).toBe(true);
     expect(posts.slice(-2).map((p) => p.message.type)).toEqual(["done", "kept"]);
 
-    const previews = progress.filter((p) => p.message.type === "progress" && p.message.preview);
-    expect(previews).toHaveLength(2);
     for (const p of progress) {
-      // Only a preview raster, a fresh array, may be transferred before the end.
-      if (p.message.type !== "progress" || !p.message.preview) {
-        expect(p.transfer).toEqual([]);
-      } else {
-        expect(p.transfer).toEqual([p.message.preview.elevation.buffer]);
-      }
+      // Nobody asked for the show.
+      expect(p.transfer).toEqual([]);
       if (p.message.type === "progress") {
         const keys = Object.keys(p.message.event).sort();
         expect(keys).toEqual(
@@ -82,6 +79,33 @@ describe("worker message handler", () => {
     // The world is still to be stored: its arrays are copied to the page, not handed over.
     expect(last.transfer).toContain(index.byRealm.items.buffer);
     expect(last.transfer).not.toContain(world.geography.elevation.buffer);
+  });
+
+  it("shows the world on its way when asked to, and makes the very same one", async () => {
+    const made = (posts: Post[]): Extract<FromWorker, { type: "done" }> => {
+      const done = posts.find((p) => p.message.type === "done")!.message;
+      if (done.type !== "done") throw new Error("unreachable");
+      return done;
+    };
+    const posts = await run({ ...tiny, level: 2 });
+    const parts = posts.flatMap(({ message }) =>
+      message.type === "progress" ? (message.show ?? []) : [],
+    );
+    expect(parts.slice(0, 7).map((part) => part.kind)).toEqual(
+      ["heights", "heights", "lines", "borders", "names", "year", "year"], // prettier-ignore
+    );
+    const last = parts.at(-1)!;
+    if (last.kind !== "year") throw new Error("unreachable");
+    const { world, scene, overlay } = made(posts);
+    const { snapshots } = world.society.history;
+    expect(last.state.year).toBe(400);
+    expect([...last.state.owner]).toEqual([...snapshots.at(-1)!.provinceOwner]);
+
+    // What was made on the way for the show serves the finished map as well.
+    const unseen = made(await run(tiny));
+    expect(worldDigest(world)).toBe(worldDigest(unseen.world));
+    expect(scene).toEqual(unseen.scene);
+    expect(overlay).toEqual(unseen.overlay);
   });
 
   it("reports a year at least every 10 years, with ticker lines in the busy decades", async () => {
