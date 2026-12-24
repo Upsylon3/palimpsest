@@ -121,7 +121,10 @@ function fillsIn(kind: GlyphKind): boolean {
  * footprint (constant in px, so shrinking in km as you zoom in) fits on dry land: clear of every
  * shore, and for a mountain, of every river drawn from that level on.
  */
-export function placeGlyphs(world: World, obstacles?: GlyphObstacles): Glyph[] {
+export function placeGlyphs(
+  world: Pick<World, "geography" | "settings">,
+  obstacles?: GlyphObstacles,
+): Glyph[] {
   const g = world.geography;
   const mesh = g.mesh;
   const n = mesh.cellCount;

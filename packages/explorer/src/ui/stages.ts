@@ -16,19 +16,19 @@ export const STAGE_LABELS: Record<StageId, string> = {
   history: "Living through the centuries",
 };
 
-/** Every step the generation screen lists: the core stages, then the explorer's own drawing step. */
+/** Every step a world takes: the core stages, then the explorer's own drawing step. */
 export const GENERATION_STEPS: readonly string[] = [
   ...STAGES.map((stage) => STAGE_LABELS[stage]),
   "Drawing the map",
 ];
 
-/** What the generation screen adds to the history step while it runs: "Year 812 of 1500". */
+/** How far the history is: "Year 812 of 1500". */
 export function historyLine(year: number, years: number): string {
   return `Year ${year} of ${years}`;
 }
 
 /** How many ticker lines the generation screen keeps on show. */
-export const TICKER_SHOWN = 5;
+export const TICKER_SHOWN = 3;
 
 /** The ticker after `added` lines arrive: the last `TICKER_SHOWN`, oldest first. */
 export function addTicker<T>(shown: readonly T[], added: readonly T[]): T[] {

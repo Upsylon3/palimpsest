@@ -58,7 +58,7 @@ interface Edges {
  * on the segment between the two sites where the atlas puts its own coast point, so a coast
  * chain follows the drawn coastline.
  */
-function boundaryEdges(world: World): Edges {
+function boundaryEdges(world: Pick<World, "geography" | "provinces">): Edges {
   const mesh: MeshData = world.geography.mesh;
   const g = world.geography;
   const provinceOf = world.provinces.provinceOf;
@@ -247,7 +247,10 @@ function alongShore(
  * up to the coast ends at its ink. Without them, or where the stretch cannot be told, it gets the
  * atlas's own detail and one Chaikin pass, which is close.
  */
-export function buildBorderChains(world: World, shores: readonly Polyline[] = []): BorderSet {
+export function buildBorderChains(
+  world: Pick<World, "geography" | "provinces">,
+  shores: readonly Polyline[] = [],
+): BorderSet {
   const edges = boundaryEdges(world);
   const count = edges.from.length;
   const nv = edges.vx.length;

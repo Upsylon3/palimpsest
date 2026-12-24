@@ -80,7 +80,7 @@ test(
     await page.addInitScript(() => {
       const look = (): void => {
         const { dataset } = document.documentElement;
-        if (document.querySelector(".stages")) dataset.made = "yes";
+        if (document.querySelector(".generating")) dataset.made = "yes";
         if (document.querySelector("button.save")?.textContent === "Save") dataset.unsaved = "yes";
       };
       new MutationObserver(look).observe(document, { childList: true, subtree: true });

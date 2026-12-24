@@ -3,11 +3,11 @@ import type {
   FromWorker,
   MadeWorld,
   OpenProblem,
-  PreviewRaster,
   StageProgress,
   ToWorker,
   WorldSource,
 } from "./protocol.js";
+import type { ShowPart } from "./show-parts.js";
 
 export class GenerationCancelled extends Error {
   constructor() {
@@ -49,7 +49,7 @@ let nextRunId = 1;
  */
 export function startWorld(
   source: WorldSource,
-  onProgress: (e: StageProgress, preview?: PreviewRaster) => void,
+  onProgress: (e: StageProgress, show?: ShowPart[]) => void,
   workerFactory: () => Worker = defaultWorkerFactory,
 ): WorldRun {
   const runId = nextRunId++;
@@ -90,8 +90,7 @@ export function startWorld(
       const message = e.data;
       if (message.runId !== runId) return;
       if (message.type === "progress") {
-        if (message.preview) onProgress(message.event, message.preview);
-        else onProgress(message.event);
+        onProgress(message.event, message.show);
       } else if (message.type === "done") {
         isDone = true;
         const { world, scene, overlay, index, stories } = message;

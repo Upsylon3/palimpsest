@@ -7,6 +7,20 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+Watch your world come to be. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and those you keep open as they were.
+
+### Added
+
+- A world is now drawn while it is made, over the whole window: the land rises out of the sea and wears down, rivers run to the coast, each people spreads from its homeland, and realms grow over them, swell and break apart. The finished map then takes its place, at the same spot and size.
+- One panel says what is going on, the year, about how long the rest will take, and the latest events.
+
+### Changed
+
+- The list of steps and the small elevation picture are gone. Making a world takes as long as before, and **Cancel** works at any moment.
+- For readers who ask their system for less motion, the stages just appear.
+
 ## [0.7.0] - 2026-12-24
 
 See who rules where at a glance. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and those you keep open as they were.

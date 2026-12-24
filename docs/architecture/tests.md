@@ -9,10 +9,10 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
 - `tiles.spec.ts` runs in Chromium, Firefox and WebKit. Four level-2 tiles of a tiny world have the same pixel digest (`atlasTileDigest` in the hook) drawn by the tile worker and on a page opened with `?tiles=main` (a browser without `OffscreenCanvas` uses the main thread on both pages, and the test checks it does); WebKit skips this one: on CI its page died while drawing the first tiles, in 4 of 11 runs. In all three browsers a small window shows a map with land, sea and ink, not a blank; in Chromium, a 2 s drag across a zoomed-in standard world has no long task of 50 ms or more (`PerformanceObserver`, `longtask`).
 - `smoke.spec.ts` runs in Chromium:
 
-  - generate a tiny world and see the ten steps and a map with land- and sea-coloured pixels;
+  - generate a tiny world and see a map with land- and sea-coloured pixels;
   - hover shows the cell's figures and hides them off the map;
   - the wheel changes the scale bar;
-  - Cancel returns to the start screen and a second run then completes;
+  - a world is seen in the making (the year, the time left, the events, realms in their colours), Cancel stops it in the middle of its history, and a second run then completes;
   - a world made with a setting of its own is the same one in another browser that has only its link, and the drawer keeps the setting, not the seed, for the next world;
   - the political layer changes with the year (the test hook sets year 0, the canvas must differ from the present's by hundreds of pixels, and back at the present it is pixel for pixel the same);
   - the overlay tile budget in every view (every fit-level tile of a standard world drawn and read back through the hook, in each of the seven views: median at most 16 ms, 95th percentile at most 48 ms);

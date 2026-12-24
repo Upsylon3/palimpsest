@@ -116,11 +116,6 @@ test("generates a world and shows the atlas", async ({ page }) => {
   await page.getByLabel("Seed").fill("e2e-atlas");
   await page.getByRole("button", { name: "New world" }).click();
 
-  const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(13);
-  await expect(stages.first()).toHaveText("Laying out the cells");
-  await expect(stages.last()).toHaveText("Drawing the map");
-
   await expect(map(page)).toBeVisible();
   // Land is land-coloured where the panel says land, sea is sea-coloured where it says Sea, and
   // land is clearly paler than sea (the two colours differ by about 16 per channel).
@@ -135,62 +130,6 @@ test("generates a world and shows the atlas", async ({ page }) => {
       );
     })
     .toBe(true);
-});
-
-test("the generation screen shows the history year and its ticker", async ({ page }) => {
-  // A tiny world's history takes well under a second, so a poll could miss it: watch the page
-  // for every year line and ticker line it shows while the world is made.
-  await page.addInitScript(() => {
-    const seen = {
-      years: new Set<string>(),
-      lines: new Set<string>(),
-      lastShown: 0,
-      cancelTops: new Set<number>(),
-    };
-    (window as unknown as { __seen: typeof seen }).__seen = seen;
-    const scan = (): void => {
-      const current = document.querySelector(".stages li.current")?.textContent ?? "";
-      const year = /Year (\d+) of (\d+)/.exec(current);
-      if (year) seen.years.add(year[0]);
-      const lines = document.querySelectorAll(".ticker li");
-      lines.forEach((li) => seen.lines.add(li.textContent ?? ""));
-      seen.lastShown = Math.max(seen.lastShown, lines.length);
-      const cancel = document.querySelector(".generating > button");
-      if (cancel) seen.cancelTops.add(Math.round(cancel.getBoundingClientRect().top));
-    };
-    new MutationObserver(scan).observe(document, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-  });
-  await generateTiny(page, "e2e-ticker");
-  const seen = await page.evaluate(() => {
-    const s = (
-      window as unknown as {
-        __seen: {
-          years: Set<string>;
-          lines: Set<string>;
-          lastShown: number;
-          cancelTops: Set<number>;
-        };
-      }
-    ).__seen;
-    return {
-      years: [...s.years],
-      lines: [...s.lines],
-      lastShown: s.lastShown,
-      cancelTops: [...s.cancelTops],
-    };
-  });
-  expect(seen.years.length).toBeGreaterThan(0);
-  for (const y of seen.years) expect(y).toMatch(/^Year \d+ of 400$/);
-  expect(seen.lines.length).toBeGreaterThan(0);
-  for (const line of seen.lines) expect(line).toMatch(/^\p{Lu}.*\.$/u);
-  // Never more than the last 5 on show.
-  expect(seen.lastShown).toBeLessThanOrEqual(5);
-  // Cancel stays where it is from the first step to the last, before and after the ticker fills.
-  expect(seen.cancelTops.length, `Cancel was seen at ${seen.cancelTops.join(", ")} px`).toBe(1);
 });
 
 test("hover shows the cell's figures", async ({ page }) => {
@@ -302,25 +241,46 @@ async function fingerprint(page: Page): Promise<string> {
   return texts.join(" | ");
 }
 
-// A standard world takes about 1.4 s to generate on the development machine; the cancelled run
-// is watched for 8 s after the second run is on screen (about 5 times as long), so a result that
-// leaked out of the cancelled run would have arrived by then.
+/** How many px of the show have a green or blue tint, which bare land, sea and ink have not. */
+const tinted = (page: Page): Promise<number> =>
+  page.getByRole("img", { name: /taking shape/ }).evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 1]! > data[i]! + 3 && data[i]! > 100) count++;
+    }
+    return count;
+  });
+
+// The cancelled run is watched for 8 s after the second run is on screen: on the development
+// machine it would have been finished by then, so a result that leaked out would have arrived.
 const LEAK_WATCH_MS = 8_000;
 
-test("cancel returns to the start screen and a second run then completes", async ({ page }) => {
-  // A standard world is the slow one, so Cancel lands while a stage is running.
+test("a world is seen in the making, and Cancel stops it in the middle of its history", async ({
+  page,
+}) => {
+  // A long history, so that there is time to look at it.
   await page.goto("");
+  await openSettings(page);
+  await page.getByLabel("Seed").fill("e2e-show");
+  await page.getByRole("slider", { name: "History length in years" }).fill("3000");
   await page.getByRole("button", { name: "New world" }).click();
-  const stages = page.getByRole("list", { name: "Stages" }).getByRole("listitem");
-  await expect(stages).toHaveCount(13);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  const top = (await cancel.boundingBox())!.y;
+  await expect(page.getByText(/^Year \d+ of 3000 \u00b7 (about|nearly) /)).toBeVisible();
+  const events = page.getByRole("list", { name: "Recent events" }).getByRole("listitem");
+  await expect(events.first()).toHaveText(/^\p{Lu}.*\.$/u);
+  // Realms grow on the map, in their colours.
+  await expect.poll(() => tinted(page)).toBeGreaterThan(100);
+  expect((await cancel.boundingBox())!.y).toBe(top);
+  await cancel.click();
   await expect(page.getByRole("heading", { name: "Palimpsest" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New world" })).toBeVisible();
   await expect(map(page)).toHaveCount(0);
 
   // The second run is a tiny one (the address changes without a reload).
+  // The settings are still open, since one of them is changed.
   await page.evaluate(() => history.replaceState(null, "", "?size=tiny&tour=off"));
-  await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-second");
   await page.getByRole("button", { name: "New world" }).click();
   await expect(map(page)).toBeVisible();
@@ -332,7 +292,7 @@ test("cancel returns to the start screen and a second run then completes", async
   while (Date.now() < until) {
     expect(await fingerprint(page)).toBe(shown);
     await expect(map(page)).toHaveCount(1);
-    await expect(page.getByRole("list", { name: "Stages" })).toHaveCount(0);
+    await expect(page.getByRole("progressbar")).toHaveCount(0);
   }
 });
 

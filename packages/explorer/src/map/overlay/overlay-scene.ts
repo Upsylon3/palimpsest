@@ -2,7 +2,7 @@ import { applyEffects, stateAt, type Effect, type World, type YearState } from "
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
-import { buildBorderChains, type BorderChain } from "./borders.js";
+import { buildBorderChains, type BorderChain, type BorderSet } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { placeSpots } from "./on-the-shore.js";
 import { TINTS } from "./palette.js";
@@ -170,10 +170,11 @@ export function colourRealms(
 export function buildOverlayScene(
   world: World,
   atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores">,
+  borders?: BorderSet,
 ): OverlayScene {
   const mesh = world.geography.mesh;
   const shores = atlas === undefined ? [] : [...atlas.coastlines, ...atlas.lakeShores];
-  const set = buildBorderChains(world, shores);
+  const set = borders ?? buildBorderChains(world, shores);
   const h = world.society.history;
   const spotXY = placeSpots(world, shores);
   const settlementXY = Float32Array.from(

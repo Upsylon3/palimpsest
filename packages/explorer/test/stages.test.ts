@@ -21,13 +21,13 @@ describe("history progress text", () => {
     expect(STAGE_LABELS.history).toBe("Living through the centuries");
   });
 
-  it("keeps the last 5 ticker lines, oldest first", () => {
+  it("keeps the last 3 ticker lines, oldest first", () => {
     let lines: string[] = [];
-    lines = addTicker(lines, ["a", "b", "c"]);
-    expect(lines).toEqual(["a", "b", "c"]);
-    lines = addTicker(lines, ["d", "e", "f"]);
-    expect(lines).toEqual(["b", "c", "d", "e", "f"]);
+    lines = addTicker(lines, ["a", "b"]);
+    expect(lines).toEqual(["a", "b"]);
+    lines = addTicker(lines, ["c", "d"]);
+    expect(lines).toEqual(["b", "c", "d"]);
     expect(addTicker(lines, [])).toBe(lines);
-    expect(TICKER_SHOWN).toBe(5);
+    expect(TICKER_SHOWN).toBe(3);
   });
 });

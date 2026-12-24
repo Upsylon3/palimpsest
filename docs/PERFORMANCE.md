@@ -169,6 +169,20 @@ The height grid adds 35 ms to the making of a standard world and 110 ms to a dee
 
 The darker rim of a wash was first four strokes clipped to the realm's shape. That made a frame of the timeline 121 ms long, which the time spent in the drawing code did not show, since the browser paints later. Compare whole frames, or read a pixel back.
 
+## A world in the making (0.8.0)
+
+Seconds from the request to the finished world, production builds in headless Chromium at 1280×820 on the same machine:
+
+| World                                  | 0.7.0 | 0.8.0, with the show |
+| -------------------------------------- | ----- | -------------------- |
+| Standard, seed `palimpsest`, mean of 3 | 3.3   | 3.1                  |
+| Standard, seed `a`, mean of 3          | 3.9   | 3.9                  |
+| Deep, seed `b`, one run                | 11.4  | 11.8                 |
+
+The lines of the atlas (0.45 s for a standard world, 1.9 s for a deep one) and the borders are made in the middle now instead of at the end. What only the show needs is two coarser grids of heights, the thinned borders and 150 times a few KB: too little to tell from the noise.
+
+The page draws a frame in 2 ms while the land rises and in about 20 ms while realms grow, in a browser that paints without a GPU, so it runs at 60 and at 30 to 60 frames a second there. The ground is 54 tiles at 1280×820, 3 ms each, drawn while the land still rises. The longest frame, 0.13 s, is the arrival of the finished world, as before.
+
 ## Map views and charts (0.3.1)
 
 Seed `palimpsest`, standard, the present, on the machine above.

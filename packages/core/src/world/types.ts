@@ -2,6 +2,7 @@ import type { MeshData } from "../geometry/mesh";
 import type { Hydrology } from "../hydrology/hydrology";
 import type { Plate } from "../terrain/plates";
 import type { Land } from "../land/land";
+import type { SimState } from "../history/simulate";
 import type { Society } from "../history/types";
 import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass, WaterBody } from "./regions";
@@ -73,6 +74,19 @@ export const STAGES: readonly StageId[] = [
   "history",
 ];
 
+/**
+ * What there is of a world in the making. These are the generator's own objects, not copies, and
+ * it goes on working on `society` and `state`.
+ */
+export interface WorldSoFar {
+  settings: ResolvedSettings;
+  geography: Geography;
+  land?: Land;
+  provinces?: ProvinceMap;
+  society?: Society;
+  state?: SimState;
+}
+
 export interface ProgressEvent {
   stage: StageId;
   /** Position of `stage` in `STAGES`. */
@@ -97,6 +111,8 @@ export interface ProgressEvent {
    * report, at most 3 (the latest ones, oldest first). Empty when there were none.
    */
   ticker?: string[];
+  /** From the "regions" event on. To be read, not changed, and only before the handler returns. */
+  soFar?: WorldSoFar;
 }
 
 export interface InvariantViolation {
