@@ -407,6 +407,7 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
   await settledSnapshot(page, "idle");
   for (const [kind, label] of [
     ["political", "Political"],
+    ["painted", "Painted"],
     ["faith", "Faith"],
     ["peoples", "Peoples"],
     ["wealth", "Wealth"],
@@ -427,7 +428,7 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
       `overlay tiles, ${kind} view, ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
     );
     // The budget is the median. The ceiling is generous, since CI runners are slower, and holds
-    // the 95th percentile: over six views' 288 draws one pause of the machine (55 ms once, in the
+    // the 95th percentile: over seven views' 336 draws one pause of the machine (55 ms once, in the
     // full parallel run) is not a slow view.
     expect(median, kind).toBeLessThanOrEqual(16);
     expect(p95, kind).toBeLessThanOrEqual(48);

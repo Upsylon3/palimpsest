@@ -153,6 +153,22 @@ Seed `palimpsest`, standard, the present, the largest realm (Bomemä Empire, 25 
 - The drawing first took 32 ms: every vertex of the outline, stroked twice (a paper halo, then the ink) and filled. Skipping vertices within 1.5 px of the last one drawn (at fit that keeps about one in five), leaving out chains off the map and dropping the halo along outlines (the wash already sets them off; rings, crosses and routes keep theirs) brought it to 3.8 ms. On a canvas used for the first time each run, the same drawing reads 6 to 10 ms: the readback then pays for setting the canvas up.
 - So a hover of the largest realm costs about 5.3 ms in the frame it starts, and 3.8 ms in each later frame (a pan, a new year); the design's 4 ms is met by the redraw, not by that first frame. Smaller realms cost less: the cost follows the outline's length on screen.
 
+## The painted view (0.7.0)
+
+Seed `palimpsest`, standard, on the machine above; headless Chromium, 1280 x 820 at dpr 1.
+
+| What                                                    | Political | Painted   |
+| ------------------------------------------------------- | --------- | --------- |
+| A frame while the timeline runs (10 years a frame)      | 43 ms     | 42 ms     |
+| Overlay tiles at fit, median / p95 (the timed e2e test) | 0.2 / 5.9 | 0.7 / 8.1 |
+| Nine base tiles from level 3 to 7, together             | 25 ms     | 24 ms     |
+
+The shaded land costs about what the terrain glyphs do. When the view changes, the first new base tiles are there after a quarter of a second, with no frame over 45 ms.
+
+The height grid adds 35 ms to the making of a standard world and 110 ms to a deep one. Cutting the coast chains out of the drawn shores takes no longer than smoothing them did.
+
+The darker rim of a wash was first four strokes clipped to the realm's shape. That made a frame of the timeline 121 ms long, which the time spent in the drawing code did not show, since the browser paints later. Compare whole frames, or read a pixel back.
+
 ## Map views and charts (0.3.1)
 
 Seed `palimpsest`, standard, the present, on the machine above.

@@ -35,6 +35,7 @@ import {
   tileSizeKm,
   visibleTiles,
   type TileKey,
+  type TileLook,
   type TilePick,
   type TileRenderer,
   type TileSource,
@@ -62,6 +63,11 @@ export interface MapViewProps {
    * the tiles it lacks and draws each as it arrives, so drawing them takes no time here.
    */
   tileSource?: TileSource | null;
+  /**
+   * How the base tiles look. When it changes they are drawn again (`drawTile` is a new function
+   * then) while the ones in the old look stay on screen until the new ones are ready.
+   */
+  look?: TileLook;
   /**
    * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
    * function means a new state of that layer, such as another year: its tiles are drawn again
@@ -93,7 +99,7 @@ export interface MapViewProps {
   hidden?: boolean;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
-  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
+  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `7`). */
   onDigit?: (digit: number) => void;
   /**
    * Asks the camera to fly somewhere. `inset` is read when it sets off and gives the CSS px of the
@@ -148,6 +154,7 @@ export function MapView({
   world,
   drawTile,
   tileSource,
+  look,
   drawOverlay,
   labels,
   labelExclusions,
@@ -172,6 +179,7 @@ export function MapView({
   const props = useRef({
     drawTile,
     tileSource,
+    look,
     drawOverlay,
     labels,
     labelExclusions,
@@ -192,6 +200,7 @@ export function MapView({
   props.current = {
     drawTile,
     tileSource,
+    look,
     drawOverlay,
     labels,
     labelExclusions,
@@ -237,6 +246,11 @@ export function MapView({
     const overlayCache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
     const previousOverlay = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
     const overlayFailed = new Set<string>();
+    // The base tiles of the look before, standing in for the new ones in the same way.
+    const previousBase = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS, (tile) => {
+      if (!(tile instanceof HTMLCanvasElement)) tile.close();
+    });
+    let lastLook = props.current.look ?? "atlas";
     let lastOverlay = props.current.drawOverlay;
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
@@ -292,6 +306,7 @@ export function MapView({
       overlayCache.clear();
       previousOverlay.clear();
       overlayFailed.clear();
+      previousBase.clear();
     };
 
     const tileRenderer: TileRenderer<HTMLCanvasElement> = {
@@ -360,10 +375,17 @@ export function MapView({
       if ((props.current.tileSource ?? null) !== source) {
         lastDraw = props.current.drawTile;
         attachSource(props.current.tileSource ?? null);
+      } else if ((props.current.look ?? "atlas") !== lastLook) {
+        lastDraw = props.current.drawTile;
+        retireTiles(cache, previousBase);
+        failed.clear();
+        source?.reset();
+        lastWant = "";
       } else if (props.current.drawTile !== lastDraw) {
         lastDraw = props.current.drawTile;
         resetTiles();
       }
+      lastLook = props.current.look ?? "atlas";
       if (props.current.drawOverlay !== lastOverlay) {
         lastOverlay = props.current.drawOverlay;
         // The tiles drawn so far stand in for the new ones; older stand-ins give way to them.
@@ -378,6 +400,7 @@ export function MapView({
 
       const tiles = visibleTiles(c, vp, world, true);
       cache.setCapacity(cacheCapacityFor(tiles.length));
+      previousBase.setCapacity(cacheCapacityFor(tiles.length));
       // Render missing tiles, those nearest the centre of the view first, within the budget.
       const isMissing = (t: TileKey): boolean =>
         !failed.has(keyOf(t)) && cache.get(t) === undefined;
@@ -390,7 +413,7 @@ export function MapView({
         const list = wanted.map(keyOf).join(" ");
         if (list !== lastWant) {
           lastWant = list;
-          source.want(wanted);
+          source.want(wanted, lastLook);
         }
       } else renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
 
@@ -428,7 +451,7 @@ export function MapView({
           whole = false;
           if (!source) pending = true;
         }
-        drawPicked(pickTile(key, [cache]), key, x0, y0, x1 - x0, y1 - y0);
+        drawPicked(pickTile(key, [cache, previousBase]), key, x0, y0, x1 - x0, y1 - y0);
         if (!hasOverlay) continue;
         if (overlayMissing(key)) {
           whole = false;
@@ -437,6 +460,7 @@ export function MapView({
         // The overlay tile, else the previous state's, else the nearest coarser one of either.
         drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
       }
+      if (allSettled([...tiles, ...coarse], cache, failed)) previousBase.clear();
       // Once every visible overlay tile of the new state is there, the old state's are not needed.
       if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {
         previousOverlay.clear();

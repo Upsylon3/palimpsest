@@ -1,6 +1,6 @@
 import { context2d, makeCanvas, type AnyCanvas } from "../canvas.js";
 import type { WorldSize } from "../camera.js";
-import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
+import { baseScale, TILE_SIZE, tileSizeKm, type TileKey, type TileLook } from "../tiles.js";
 import { clipPolygon } from "./clip.js";
 import type { Bounds, LoopView, RiverView } from "./level-view.js";
 import {
@@ -10,6 +10,8 @@ import {
   LAKE_SHORE_WIDTH,
   LAND,
   LAND_MOTTLE,
+  PAINTED_SEA,
+  PAINTED_SEA_MOTTLE,
   RIPPLES,
   RIPPLE_HALF_WIDTH,
   RIVER_INK,
@@ -21,6 +23,7 @@ import {
 } from "./palette.js";
 import { drawGlyphs } from "./draw-glyphs.js";
 import { glyphIndexFor } from "./glyphs.js";
+import { shadeOf, type HeightGrid } from "./relief.js";
 import type { AtlasScene } from "./scene.js";
 
 let scratch: AnyCanvas | null = null;
@@ -143,11 +146,38 @@ function drawRivers(ctx: CanvasRenderingContext2D, rivers: RiverView[], f: Frame
   ctx.lineCap = "butt";
 }
 
+/** The shade of the hills is drawn at this many samples a tile and scaled up: it is soft anyway. */
+const SHADE_SAMPLES = TILE_SIZE / 2;
+let shadeCanvas: AnyCanvas | null = null;
+
+/** The light and shade of the ground over the land of a tile. */
+function drawShade(
+  ctx: CanvasRenderingContext2D,
+  heights: HeightGrid,
+  land: Path2D,
+  f: Frame,
+): void {
+  // One sample more on every side, so that scaling up joins with the neighbouring tiles.
+  const n = SHADE_SAMPLES + 2;
+  const px = f.size / SHADE_SAMPLES;
+  const pxKm = px / f.scale;
+  shadeCanvas ??= makeCanvas(n, n);
+  const c = context2d(shadeCanvas);
+  if (!c) throw new Error("A 2D canvas is not available");
+  c.putImageData(new ImageData(shadeOf(heights, f.left - pxKm, f.top - pxKm, pxKm, n), n, n), 0, 0);
+  ctx.save();
+  ctx.clip(land);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(shadeCanvas, -px, -px, n * px, n * px);
+  ctx.restore();
+}
+
 /**
  * Paints one tile of the atlas into a TILE_SIZE canvas: sea with water-lines off the coasts,
  * land, lakes, rivers, terrain symbols and the inked coastline, on mottled parchment. Everything is drawn in
  * device px at the tile's scale; the scene's lines are simplified for the level and clipped to
- * the tile plus a margin, so neighbouring tiles join without seams.
+ * the tile plus a margin, so neighbouring tiles join without seams. In the painted look the land is
+ * shaded instead of carrying symbols, and the water is blue-grey.
  */
 export function renderTile(
   ctx: CanvasRenderingContext2D,
@@ -155,7 +185,11 @@ export function renderTile(
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
+  look: TileLook = "atlas",
 ): void {
+  const painted = look === "painted";
+  const sea = painted ? PAINTED_SEA : SEA;
+  const seaMottle = painted ? PAINTED_SEA_MOTTLE : SEA_MOTTLE;
   const km = tileSizeKm(key.z, dims);
   const f: Frame = {
     left: key.tx * km,
@@ -180,9 +214,9 @@ export function renderTile(
   };
 
   // Sea.
-  ctx.fillStyle = SEA;
+  ctx.fillStyle = sea;
   ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-  mottle(null, SEA_MOTTLE);
+  mottle(null, seaMottle);
 
   const coast = loopsPath(view.coasts, f);
   if (coast) {
@@ -192,13 +226,14 @@ export function renderTile(
     ctx.fillStyle = LAND;
     ctx.fill(coast);
     mottle(coast, LAND_MOTTLE);
+    if (painted) drawShade(ctx, scene.heights, coast, f);
   }
 
   const lakes = loopsPath(view.lakes, f);
   if (lakes) {
-    ctx.fillStyle = SEA;
+    ctx.fillStyle = sea;
     ctx.fill(lakes);
-    mottle(lakes, SEA_MOTTLE);
+    mottle(lakes, seaMottle);
     // One water-line inside the shore: the ring around the shore, kept to the lake.
     // A lake too small to hold a ring inside its shore gets none.
     const ringed = loopsPath(view.lakes, f, LAKE_RIPPLE_MIN_EXTENT);
@@ -219,10 +254,12 @@ export function renderTile(
 
   // Terrain symbols over the rivers, before the coast's ink; every tile stacks the glyphs that
   // reach it in the same order, so what crosses a tile border joins.
-  drawGlyphs(ctx, glyphIndexFor(scene.glyphs, dims).forTile(key), (x, y) => [
-    (x - f.left) * f.scale,
-    (y - f.top) * f.scale,
-  ]);
+  if (!painted) {
+    drawGlyphs(ctx, glyphIndexFor(scene.glyphs, dims).forTile(key), (x, y) => [
+      (x - f.left) * f.scale,
+      (y - f.top) * f.scale,
+    ]);
+  }
 
   if (coast) {
     ctx.strokeStyle = INK;

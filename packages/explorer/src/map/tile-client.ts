@@ -61,10 +61,10 @@ export function startTileWorker(
   >();
   const tiles: WorkerTiles = {
     onTile: null,
-    want: (keys) => send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })) }),
+    want: (keys, look) => send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })), look }),
     reset: () => {
       epoch++;
-      send({ type: "want", epoch, keys: [] });
+      send({ type: "want", epoch, keys: [], look: "atlas" });
     },
     drawOne: (key) =>
       new Promise((resolve, reject) => {

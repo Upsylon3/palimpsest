@@ -40,11 +40,11 @@ The screen around the map: the hover panel, the timeline and the shared links, t
 
   **Copy link**, beside the seed chip, writes the address first and copies it with `navigator.clipboard`. Its button then says "Copied" for three seconds (a hidden `role="status"` line tells a screen reader), or a notice says that it could not: a text beside the button would push Save away on a phone. Dismissing a notice gives the focus to the button it was about, or to the map. **Save**, beside it, keeps the world in this browser.
 
-- **Views, legend and shortcuts.** `ViewSwitcher` is one button under the zoom buttons that names the view ("Map view: Faith") and opens the views as a radio group below it (the arrows change the view as they move; a click, Enter or Space on one, Escape or a click elsewhere closes it); closed, it keeps to one line, so names along the map's left edge are not hidden behind six buttons (the 800 x 600 look check caught a realm of 15 % left unnamed). `MapView`'s `onDigit` turns the keys 1 to 6 into a view.
+- **Views, legend and shortcuts.** `ViewSwitcher` is one button under the zoom buttons that names the view ("Map view: Faith") and opens the views as a radio group below it (the arrows change the view as they move; a click, Enter or Space on one, Escape or a click elsewhere closes it); closed, it keeps to one line, so names along the map's left edge are not hidden behind seven buttons (the 800 x 600 look check caught a realm of 15 % left unnamed). `MapView`'s `onDigit` turns the keys 1 to 7 into a view.
 
   The view lives in `useMapState` (from the link, else political); the overlay's colouring, the chips and the legend follow it.
 
-  `Legend` ("Legend: Faiths, by followers") sits under the view button outside the political view (and not while the list is open), clear of the timeline's bar, whose height changes with a notice; both are label exclusions.
+  `Legend` ("Legend: Faiths, by followers") sits under the view button outside the political and the painted view (and not while the list is open), clear of the timeline's bar, whose height changes with a notice; both are label exclusions.
 
   `RadioRow` (`ui/RadioRow.tsx`) is the radio group the view switcher, the event filters and the search filters share: one tab stop, the arrows, Home and End choose.
 

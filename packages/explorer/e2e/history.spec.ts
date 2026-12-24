@@ -1056,10 +1056,35 @@ test("a year in an event list moves the timeline and Back returns", async ({ pag
 const viewButton = (page: Page, label: string) =>
   page.getByRole("button", { name: `Map view: ${label}` });
 
+test("the painted view gives each realm's land its colour, on blue-grey water", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-pages");
+  const banded = await hook(page, "tintPixels");
+  /** The share of the map that has the colour of the painted view's sea. */
+  const sea = () =>
+    map(page).evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      let blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const near = [203, 210, 203].every((v, k) => Math.abs(data[i + k]! - v) <= 10);
+        if (near) blue++;
+      }
+      return (4 * blue) / data.length;
+    });
+  expect(await sea()).toBeLessThan(0.02);
+  await map(page).focus();
+  await page.keyboard.press("2");
+  await expect(viewButton(page, "Painted")).toBeVisible();
+  await expect.poll(() => page.url()).toMatch(/&view=painted(&|$)/);
+  await expect.poll(sea).toBeGreaterThan(0.2);
+  expect(await hook(page, "tintPixels")).toBeGreaterThan(1.5 * banded);
+});
+
 test("the faith view and its legend", async ({ page }) => {
   await generateTiny(page, "e2e-pages");
   await map(page).focus();
-  await page.keyboard.press("2");
+  await page.keyboard.press("3");
   await expect(viewButton(page, "Faith")).toBeVisible();
   await expect.poll(() => page.url()).toMatch(/&view=faith(&|$)/);
   // The legend lists the faiths, the largest first; hovering one lights its land, with its card.

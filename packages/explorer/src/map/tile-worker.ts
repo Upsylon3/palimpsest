@@ -3,7 +3,7 @@ import { renderTile } from "./atlas/render-tile.js";
 import type { AtlasScene } from "./atlas/scene.js";
 import type { WorldSize } from "./camera.js";
 import { context2d } from "./canvas.js";
-import { TILE_SIZE, keyOf, type TileKey } from "./tiles.js";
+import { TILE_SIZE, keyOf, type TileKey, type TileLook } from "./tiles.js";
 
 /**
  * To the tile worker: the scene (once, its buffers transferred), the tiles the map wants now (best
@@ -12,7 +12,7 @@ import { TILE_SIZE, keyOf, type TileKey } from "./tiles.js";
  */
 export type ToTileWorker =
   | { type: "scene"; scene: AtlasScene; size: WorldSize }
-  | { type: "want"; epoch: number; keys: TileKey[] }
+  | { type: "want"; epoch: number; keys: TileKey[]; look: TileLook }
   | { type: "one"; id: number; key: TileKey };
 
 /**
@@ -25,11 +25,16 @@ export type FromTileWorker =
   | { type: "one"; id: number; bitmap?: ImageBitmap; error?: string };
 
 /** Draws one base tile with the same `renderTile` the main thread uses, into an OffscreenCanvas. */
-export function drawTileBitmap(scene: AtlasScene, size: WorldSize, key: TileKey): ImageBitmap {
+export function drawTileBitmap(
+  scene: AtlasScene,
+  size: WorldSize,
+  key: TileKey,
+  look: TileLook,
+): ImageBitmap {
   const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
   const ctx = context2d(canvas);
   if (!ctx) throw new Error("no 2D context for the tile");
-  renderTile(ctx, scene, size, key, createPaperPattern(ctx));
+  renderTile(ctx, scene, size, key, createPaperPattern(ctx), look);
   return canvas.transferToImageBitmap();
 }
 
@@ -42,19 +47,20 @@ export function drawTileBitmap(scene: AtlasScene, size: WorldSize, key: TileKey)
 export function createTileHandler(
   post: (message: FromTileWorker, transfer: Transferable[]) => void,
   later: (step: () => void) => void,
-  draw: (scene: AtlasScene, size: WorldSize, key: TileKey) => ImageBitmap = drawTileBitmap,
+  draw: typeof drawTileBitmap = drawTileBitmap,
 ): (message: ToTileWorker) => void {
   let scene: AtlasScene | null = null;
   let size: WorldSize = { width: 1, height: 1 };
   let epoch = 0;
   let queue: TileKey[] = [];
+  let look: TileLook = "atlas";
   const ones: { id: number; key: TileKey }[] = [];
   let scheduled = false;
 
-  const drawn = (key: TileKey): { bitmap?: ImageBitmap; error?: string } => {
+  const drawn = (key: TileKey, look: TileLook): { bitmap?: ImageBitmap; error?: string } => {
     try {
       if (!scene) throw new Error("the tile worker has no scene");
-      return { bitmap: draw(scene, size, key) };
+      return { bitmap: draw(scene, size, key, look) };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -63,12 +69,12 @@ export function createTileHandler(
     scheduled = false;
     const one = ones.shift();
     if (one) {
-      const r = drawn(one.key);
+      const r = drawn(one.key, "atlas");
       post({ type: "one", id: one.id, ...r }, r.bitmap ? [r.bitmap] : []);
     } else {
       const key = queue.shift();
       if (key) {
-        const r = drawn(key);
+        const r = drawn(key, look);
         post({ type: "tile", epoch, key, ...r }, r.bitmap ? [r.bitmap] : []);
       }
     }
@@ -86,6 +92,7 @@ export function createTileHandler(
       size = message.size;
     } else if (message.type === "want") {
       epoch = message.epoch;
+      look = message.look;
       const seen = new Set<string>();
       queue = message.keys.filter((k) => !seen.has(keyOf(k)) && seen.add(keyOf(k)));
     } else {

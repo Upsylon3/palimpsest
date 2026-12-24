@@ -35,22 +35,24 @@ test.describe("in a small window", () => {
   // A few tiles at one pixel per CSS px: light enough for every engine on the CI runner.
   test.use({ viewport: { width: 480, height: 360 }, deviceScaleFactor: 1 });
 
-  test("the map is drawn, not blank: land, sea and ink", async ({ page }) => {
+  test("the map is drawn, not blank: land, sea and ink, and the painted view", async ({ page }) => {
     await generateTiny(page, "e2e-tiles");
-    const paint = () =>
-      map(page).evaluate((canvas: HTMLCanvasElement) => {
+    const paint = (sea: readonly number[]) =>
+      map(page).evaluate((canvas: HTMLCanvasElement, sea) => {
         const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
         const near = (i: number, colour: readonly number[]): boolean =>
           colour.every((v, k) => Math.abs(data[i + k]! - v) <= 12);
         const seen = { land: 0, sea: 0, ink: 0 };
         for (let i = 0; i < data.length; i += 4) {
           if (near(i, [239, 228, 198])) seen.land++;
-          else if (near(i, [224, 212, 182])) seen.sea++;
+          else if (near(i, sea)) seen.sea++;
           else if (data[i]! + data[i + 1]! + data[i + 2]! < 330) seen.ink++;
         }
         return Math.min(seen.land, seen.sea, 10 * seen.ink);
-      });
-    await expect.poll(paint).toBeGreaterThan(1000);
+      }, sea);
+    await expect.poll(() => paint([224, 212, 182])).toBeGreaterThan(1000);
+    await page.evaluate(() => window.__palimpsest!.setView("painted"));
+    await expect.poll(() => paint([203, 210, 203])).toBeGreaterThan(1000);
   });
 });
 

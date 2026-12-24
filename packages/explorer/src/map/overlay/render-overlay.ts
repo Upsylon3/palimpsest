@@ -21,6 +21,8 @@ import {
   VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
   VIEW_BORDER_SCALE,
+  WASH_RIMS,
+  WASH_VASSAL,
 } from "./palette.js";
 import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
 import {
@@ -32,6 +34,7 @@ import {
   type PlacedSymbol,
 } from "./symbols.js";
 import type { ViewColouring } from "./views.js";
+import { groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { ownerOf } from "../../state/year-state.js";
 
 export { TINTS };
@@ -286,6 +289,19 @@ export function symbolsFor(
   return list;
 }
 
+const BANDS = BAND_STEPS.map((d) => [d, BAND_ALPHA] as const);
+
+/** The outlines of every realm's land per state: the same for every tile of the year. */
+const washCache = new WeakMap<YearState, Map<number, WashLoop[]>>();
+function washesOf(scene: OverlayScene, state: YearState): Map<number, WashLoop[]> {
+  let washes = washCache.get(state);
+  if (!washes) {
+    washes = groupLoops(scene.chains, (p) => ownerOf(state, p));
+    washCache.set(state, washes);
+  }
+  return washes;
+}
+
 /** Strokes dotted lines along the given chains; each stretch carries its distance along the chain, so dots join across tiles. */
 function strokeDotted(
   ctx: CanvasRenderingContext2D,
@@ -327,7 +343,9 @@ function strokeDotted(
  * `view` (the political view when left out) picks what the bands follow: they run inside each
  * group's edge where two groups meet, in the group's colour. In any view but the political one
  * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
- * trade view has no bands and draws every open route from the first level, in its main good's ink.
+ * painted view has a wash over each realm's land instead of the bands (a vassal's paler, in its
+ * overlord's tint); the trade view has no bands and draws every open route from the first level, in
+ * its main good's ink.
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -341,6 +359,7 @@ export function renderOverlayTile(
   let drew = false;
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
+  const painted = colouring.kind === "painted";
   const trade = colouring.kind === "trade";
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
@@ -359,6 +378,13 @@ export function renderOverlayTile(
   ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
   ctx.globalAlpha = 1;
   ctx.lineJoin = "round";
+
+  if (painted) {
+    for (const [realm, loops] of washesOf(scene, state)) {
+      const strength = sphereOf(state, realm) === realm ? 1 : WASH_VASSAL;
+      drew = paintWash(ctx, loops, f, colouring.colourOf(realm), strength) || drew;
+    }
+  }
 
   // Sort the chains that reach the tile by what they are in this year.
   const bands = new Map<number, Array<{ id: number; side: number }>>();
@@ -398,7 +424,9 @@ export function renderOverlayTile(
     realmBorders.push(id);
   }
 
-  // Tint bands: per group, nested strips along its edges, strongest at the edge.
+  // Tint bands: per group, nested strips along its edges, strongest at the edge. In the painted
+  // view they are the pigment that gathers at the edge of a wash.
+  const steps = painted ? WASH_RIMS : BANDS;
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
@@ -412,8 +440,8 @@ export function renderOverlayTile(
     drew = true;
     const colour = colouring.colourOf(group);
     ctx.fillStyle = colour;
-    ctx.globalAlpha = BAND_ALPHA;
-    for (const d of BAND_STEPS) {
+    for (const [d, alpha] of steps) {
+      ctx.globalAlpha = alpha;
       ctx.beginPath();
       for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
@@ -439,6 +467,8 @@ export function renderOverlayTile(
       ctx.restore();
     }
   }
+
+  if (painted && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE);
 
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";

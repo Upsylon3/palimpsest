@@ -16,7 +16,7 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
-  /** Colours the map by a view ("political", "faith", "peoples", "wealth", "population", "trade"). */
+  /** Colours the map by a view ("political", "painted", "faith", "peoples", "wealth", "population", "trade"). */
   setView(view: MapViewKind): void;
   /** What a name in text has lit up on the map, or null. */
   highlighted(): { kind: EntityKind; id: number } | null;

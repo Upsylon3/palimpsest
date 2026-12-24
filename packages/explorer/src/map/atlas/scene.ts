@@ -4,6 +4,7 @@ import { detailLoops, roughen } from "./detail.js";
 import { ShoreIndex, endAtShore } from "./shore.js";
 import { buildLevelViews, riverFirstLevels, type LevelView } from "./level-view.js";
 import { placeGlyphs } from "./glyphs.js";
+import { buildHeightGrid, type HeightGrid } from "./relief.js";
 import { chaikin, chaikinStride } from "./smooth.js";
 
 export interface Polyline {
@@ -40,6 +41,8 @@ export interface AtlasScene {
   glyphs: Glyph[];
   /** The simplified view of each tile level, built with the scene so the main thread need not. */
   levels: LevelView[];
+  /** The heights, for the shaded land of the painted look. */
+  heights: HeightGrid;
 }
 
 /** Natural detail: levels of midpoint displacement and its size (share of segment length). */
@@ -191,5 +194,6 @@ export function buildAtlasScene(world: World): AtlasScene {
     shores: [...coastlines, ...lakeShores],
     rivers: rivers.map((r, i) => ({ points: r.points, level: riverLevels[i]! })),
   });
-  return { coastlines, lakeShores, rivers, glyphs, levels };
+  const heights = buildHeightGrid(world);
+  return { coastlines, lakeShores, rivers, glyphs, levels, heights };
 }

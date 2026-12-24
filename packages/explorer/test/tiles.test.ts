@@ -355,9 +355,9 @@ describe("the tile worker's queue", () => {
   it("draws the wanted tiles in order, one per step, and a new list replaces the queue", () => {
     const { out, handle, run } = setUp();
     handle({ type: "scene", scene, size });
-    handle({ type: "want", epoch: 0, keys: [k(1, 0, 0), k(1, 1, 0), k(1, 0, 1)] });
+    handle({ type: "want", epoch: 0, keys: [k(1, 0, 0), k(1, 1, 0), k(1, 0, 1)], look: "atlas" });
     run(1);
-    handle({ type: "want", epoch: 0, keys: [k(2, 3, 3), k(2, 3, 3)] });
+    handle({ type: "want", epoch: 0, keys: [k(2, 3, 3), k(2, 3, 3)], look: "atlas" });
     run(5);
     expect(drawn(out)).toEqual(["0:1/0/0", "0:2/3/3"]);
   });
@@ -365,7 +365,7 @@ describe("the tile worker's queue", () => {
   it("tags answers with their list's epoch, puts one-off requests first and reports a failed tile", () => {
     const { out, handle, run } = setUp(new Set(["1/1/0"]));
     handle({ type: "scene", scene, size });
-    handle({ type: "want", epoch: 3, keys: [k(1, 0, 0), k(1, 1, 0)] });
+    handle({ type: "want", epoch: 3, keys: [k(1, 0, 0), k(1, 1, 0)], look: "atlas" });
     handle({ type: "one", id: 7, key: k(0, 0, 0) });
     run(5);
     expect(drawn(out)).toEqual(["one7", "3:1/0/0", "3:1/1/0!"]);
