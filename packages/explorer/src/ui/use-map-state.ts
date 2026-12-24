@@ -1,7 +1,7 @@
 import type { EntityRef, World, YearState } from "@palimpsest/core";
 import { useMemo, useRef, useState } from "react";
-import type { Bounds } from "../map/camera.js";
-import type { Flight } from "../map/MapView.js";
+import type { Bounds, Camera } from "../map/camera.js";
+import type { Flight, Goal } from "../map/MapView.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
 import { placeOf } from "./pages/place-of.js";
@@ -51,6 +51,12 @@ export interface MapControls {
   forward(): void;
   /** Flies to a part of the map (km) and zooms to fit it; null is the whole map. */
   show(bounds: Bounds | null): void;
+  /** Flies to a point (km) and as close as the map gets to it. */
+  approach(at: { x: number; y: number }): void;
+  /** Is back at a view the map had. */
+  goBackTo(camera: Camera): void;
+  /** Pans to the place of the open page, unless that is `but`. */
+  toPage(but: EntityRef): void;
   /** Closes the page, and pans to `at`. */
   closePage(at: { x: number; y: number } | null): void;
   /** The map has a camera: it goes to the page a shared link opened. */
@@ -89,8 +95,7 @@ export function useMapState(
 
   const map = useMemo<MapControls>(() => {
     const within = (y: number): number => Math.min(years, Math.max(0, Math.round(y)));
-    const fly = (to: { x: number; y: number } | { bounds: Bounds | null }): void =>
-      setFlight((was) => ({ ...to, key: (was?.key ?? 0) + 1 }));
+    const fly = (to: Goal): void => setFlight((was) => ({ ...to, key: (was?.key ?? 0) + 1 }));
     const flyTo = (at: { x: number; y: number } | null): void => {
       if (at !== null) fly({ x: at.x, y: at.y });
     };
@@ -122,6 +127,12 @@ export function useMapState(
       back: () => step(back(now.current.pages)),
       forward: () => step(forward(now.current.pages)),
       show: (bounds) => fly({ bounds }),
+      approach: ({ x, y }) => fly({ x, y, isClosest: true }),
+      goBackTo: (camera) => fly({ camera }),
+      toPage: (but) => {
+        const page = openPage(now.current.pages);
+        if (refKey(page) !== refKey(but)) flyToPlace(page);
+      },
       closePage: (at) => {
         go(close(), false);
         // The pan starts once the panel is gone, so it covers nothing by then.

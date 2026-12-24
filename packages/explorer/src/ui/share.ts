@@ -9,7 +9,10 @@ import {
 } from "@palimpsest/core";
 import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
 
-/** What a link shares: the world's settings, the generator version, and the year, page and map view shown. */
+/**
+ * What a link shares: the world's settings, the generator version, and what is shown of it: the
+ * year, the page, the map view and the settlement seen up close.
+ */
 export interface SharedView {
   seed: string;
   size: WorldSize;
@@ -19,6 +22,8 @@ export interface SharedView {
   page?: EntityRef;
   /** The map view; left out (and never written) for the political view, the default. */
   view?: MapViewKind;
+  /** The settlement whose plan is open. */
+  plan?: number;
 }
 
 const PAGE_KINDS: readonly EntityKind[] = [
@@ -47,7 +52,7 @@ const PAGE_KINDS: readonly EntityKind[] = [
 const WHOLE = /^(0|[1-9]\d{0,8})$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
-/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith". */
+/** The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith&plan=7". */
 export function encodeView(v: SharedView): string {
   const p = new URLSearchParams();
   p.set("seed", v.seed);
@@ -57,6 +62,7 @@ export function encodeView(v: SharedView): string {
   if (v.year !== undefined) p.set("year", String(v.year));
   if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
   if (v.view !== undefined && v.view !== "political") p.set("view", v.view);
+  if (v.plan !== undefined) p.set("plan", String(v.plan));
   return `#${p.toString()}`;
 }
 
@@ -65,7 +71,7 @@ export function encodeView(v: SharedView): string {
  * seed, size or history length the settings refuse, a year outside the history, an unknown page
  * kind) makes the whole link invalid. Whether the page exists is only known once the world is
  * made (`pageExists`). A map view this version does not know is dropped, and the link opens in
- * the political view.
+ * the political view; so is a plan that is no number.
  */
 export function decodeView(hash: string): SharedView | null {
   const p = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -96,6 +102,8 @@ export function decodeView(hash: string): SharedView | null {
   }
   const kind = MAP_VIEWS.find((x) => x.kind === p.get("view"))?.kind;
   if (kind !== undefined && kind !== "political") view.view = kind;
+  const plan = p.get("plan");
+  if (plan !== null && WHOLE.test(plan)) view.plan = Number(plan);
   return view;
 }
 
