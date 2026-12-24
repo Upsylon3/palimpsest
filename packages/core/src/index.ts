@@ -9,6 +9,8 @@ export { STAGES } from "./world/types.js";
 export type { Geography, ProgressEvent, StageId, World } from "./world/types.js";
 export { createDetails } from "./plan/details.js";
 export type { Details } from "./plan/details.js";
+export { farmedIn, streetsIn } from "./plan/plan.js";
+export type { Plan } from "./plan/plan.js";
 export { decodeDetails, encodeDetails } from "./save/details.js";
 export { joinWorldFile, readWorldFileHead } from "./save/file.js";
 export { SaveError, decodeWorld, encodeWorld } from "./save/record.js";
