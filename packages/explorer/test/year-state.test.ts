@@ -144,7 +144,7 @@ describe("the hover panel's history rows", () => {
     const leads = (kind: MapViewKind, by?: WealthMeasure): [string, string][] => {
       const view = viewColouring(kind, world, overlay, present, by);
       const rows = hoverRows(world, present, view, town.cell, town.id);
-      expect(rows[0]!.ref, `${kind} has its colour`).toBeDefined();
+      expect(rows[0]!.colour, `${kind} has its colour`).toBeDefined();
       return rows.slice(0, 2).map((r) => [r.label, r.value]);
     };
     const density = present.provincePopulation[p]! / world.provinces.provinces[p]!.areaKm2;

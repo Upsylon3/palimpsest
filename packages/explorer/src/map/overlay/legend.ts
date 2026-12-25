@@ -9,6 +9,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { capitalise } from "../../ui/text.js";
+import { biomeName } from "../atlas/climate.js";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import { DENSITY_STEPS, WEALTH_STEPS } from "./palette.js";
 import { STEPS, type MapViewKind, type ViewColouring } from "./views.js";
@@ -20,10 +21,11 @@ export interface LegendEntry {
   text: string;
   /**
    * What to add in a softer ink: how a people lives when it does not farm, how many vassals a
-   * realm has, or that the entry the reader chose has nothing in this year.
+   * realm has, how much of the land has a climate, or that the entry the reader chose has nothing
+   * in this year.
    */
   aside?: string;
-  /** What the entry names, for the link to its page; null for a step and for a kind of goods. */
+  /** What the entry names, for the link to its page; null for a step, a climate and a kind of goods. */
   ref: EntityRef | null;
   /** The goods of a kind that a route mainly carries, each with its page. */
   goods?: { text: string; ref: EntityRef }[];
@@ -46,6 +48,7 @@ export const LEGEND_TITLES: Record<MapViewKind, string> = {
   wealth: "Provinces, by wealth",
   population: "People per km²",
   trade: "Routes, by main good",
+  land: "Climates, by area",
 };
 
 const WEALTH_TEXT = [
@@ -63,11 +66,13 @@ const EMPTY: Record<MapViewKind, string> = {
   wealth: "No people yet",
   population: "No people yet",
   trade: "No trade yet",
+  land: "No land",
 };
 
 const FOOT: Partial<Record<MapViewKind, string>> = {
   wealth: "What people have in a year beyond the food they eat. Ranked anew each year.",
   population: "The same steps in every year",
+  land: "The same in every year",
 };
 
 /** What an entry says that the reader chose and that has nothing in the year. */
@@ -101,6 +106,28 @@ function stepText(edges: readonly number[], step: number): string {
   return `${density(edges[step - 1]!)} to ${density(edges[step]!)}`;
 }
 
+/** How much of a world's land has each climate, by biome, the most first. */
+const climates = new WeakMap<World, [biome: number, share: number][]>();
+function climatesOf(world: World): [biome: number, share: number][] {
+  let known = climates.get(world);
+  if (known === undefined) {
+    const { biome, isLand } = world.geography;
+    const cells = new Map<number, number>();
+    let all = 0;
+    for (let c = 0; c < isLand.length; c++) {
+      if (isLand[c] !== 1) continue;
+      cells.set(biome[c]!, (cells.get(biome[c]!) ?? 0) + 1);
+      all++;
+    }
+    known = [...cells].map(([b, n]): [number, number] => [b, n / all]);
+    climates.set(
+      world,
+      known.sort((a, b) => b[1] - a[1] || a[0] - b[0]),
+    );
+  }
+  return known;
+}
+
 /** How many vassals a realm has in `state`, those of its vassals among them. */
 function vassalsOf(view: ViewColouring, state: YearState, lord: number): string | undefined {
   let n = 0;
@@ -113,7 +140,8 @@ function vassalsOf(view: ViewColouring, state: YearState, lord: number): string 
  * What the colours of `view` mean in the year of `state`: the realms with their vassals, by land;
  * the faiths or peoples the provinces hold, by followers or number; the fifths of the provinces by
  * wealth, richest first; the density steps with their figures, densest first; the kinds of goods
- * the open routes mainly carry, by routes. With `chosen`, the entry the reader left alone in
+ * the open routes mainly carry, by routes; the climates, by how much of the land has them. With
+ * `chosen`, the entry the reader left alone in
  * colour, that one is listed in every year, even one that has nothing of it. `view` is the whole
  * view, not one that `onlyEntry` made.
  */
@@ -202,6 +230,15 @@ export function legendOf(
         .sort((a, b) => many[b]! - many[a]!)
         .map(entry);
       missing = (id) => ({ ...entry(id), aside: NOTHING });
+      break;
+    }
+    case "land": {
+      const climate = (id: number): LegendEntry => plain(id, view.colourOf(id), biomeName(id));
+      entries = climatesOf(world).map(([id, share]) => ({
+        ...climate(id),
+        aside: share < 0.01 ? "under 1%" : `${Math.round(100 * share)}%`,
+      }));
+      missing = climate;
       break;
     }
   }

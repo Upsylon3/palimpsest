@@ -1,9 +1,13 @@
-import { cargoAt, type World, type YearState } from "@palimpsest/core";
+import { cargoAt, type Biome, type World, type YearState } from "@palimpsest/core";
+import type { Chains } from "./borders.js";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import type { OverlayScene } from "./overlay-scene.js";
 import {
+  CLIMATE_TINTS,
+  CLIMATE_WASH,
   DENSITY_STEPS,
   onLand,
+  PAINTED_LAND,
   STEP_WASH,
   TINT_WASH,
   TINTS,
@@ -11,11 +15,13 @@ import {
   type Wash,
 } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
+import { ROUTE_LEVEL } from "./routes.js";
 import { densityIn, partsOf, wealthIn, type WealthMeasure } from "../../state/province-figures.js";
 import type { MapStyle } from "../style.js";
 
 /** What colours the land. */
-export type MapViewKind = "political" | "faith" | "peoples" | "wealth" | "population" | "trade";
+export type MapViewKind =
+  "political" | "faith" | "peoples" | "wealth" | "population" | "trade" | "land";
 
 /** The views in their order, with the key that picks each while the map has the focus. */
 export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string }[] = [
@@ -25,21 +31,27 @@ export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string
   { kind: "wealth", label: "Wealth", key: "4" },
   { kind: "population", label: "Population", key: "5" },
   { kind: "trade", label: "Trade", key: "6" },
+  { kind: "land", label: "Land", key: "7" },
 ];
 
 /**
  * How a view colours the map in one year. The groups are realms (political), faiths, peoples,
- * steps (wealth, population) or, in the trade view, routes: no province belongs to one, and a
- * route's colour is the ink of the kind of goods it carries the most of (`GOOD_KINDS`).
+ * steps (wealth, population), climates (land) or, in the trade view, routes: no province belongs
+ * to one, and a route's colour is the ink of the kind of goods it carries the most of
+ * (`GOOD_KINDS`).
  */
 export interface ViewColouring {
   kind: MapViewKind;
-  /** The group a province belongs to in this view and year, or -1 for none. Bands run where groups differ. */
-  groupOf(province: number): number;
+  /**
+   * The group that a region of the land belongs to in this view and year, or -1 for none. A region
+   * is a province, or in the land view a biome (`regionAt`). Bands run where groups differ.
+   */
+  groupOf(region: number): number;
   colourOf(group: number): string;
   /**
    * The entry of the legend that lists a group, by an id that is the same in every year: the lord
-   * of a realm's sphere, a faith, a people, a step, or the kind of goods a route mainly carries.
+   * of a realm's sphere, a faith, a people, a step, a climate, or the kind of goods a route mainly
+   * carries.
    */
   entryOf(group: number): number;
   /** The one entry that has its colour, when the reader chose one (`onlyEntry`). */
@@ -50,6 +62,21 @@ export interface ViewColouring {
   edges?: readonly number[];
   /** What the wealth view goes by. */
   by?: WealthMeasure;
+}
+
+/** Whether a view draws the trade routes at a tile level: trade itself always, the land never. */
+export const showsRoutes = (kind: MapViewKind, level: number): boolean =>
+  kind !== "land" && level >= (kind === "trade" ? 0 : ROUTE_LEVEL);
+
+/** The region of the land (see `ViewColouring.groupOf`) that a cell lies in, or -1 on water. */
+export function regionAt(world: World, kind: MapViewKind, cell: number): number {
+  const province = cell < 0 ? -1 : (world.provinces.provinceOf[cell] ?? -1);
+  return kind === "land" && province >= 0 ? world.geography.biome[cell]! : province;
+}
+
+/** The lines where the groups of a view may meet: the borders of its regions. */
+export function linesOf(scene: OverlayScene, kind: MapViewKind): Chains {
+  return kind === "land" ? scene.climates : { chains: scene.chains, bounds: scene.chainBounds };
 }
 
 /** Whether a group of `view` comes under an entry of its legend. */
@@ -76,6 +103,7 @@ export function onlyEntry(view: ViewColouring, entry: number): ViewColouring {
  */
 export function washIn(kind: MapViewKind, style: MapStyle, alone = false): Wash | null {
   if (kind === "trade" || (style !== "painted" && !alone)) return null;
+  if (kind === "land") return CLIMATE_WASH;
   return kind === "wealth" || kind === "population" ? STEP_WASH : TINT_WASH;
 }
 
@@ -128,6 +156,9 @@ export function densityStep(edges: readonly number[], density: number): number {
   while (step < edges.length && density >= edges[step]!) step++;
   return step;
 }
+
+/** The land view of each world: the same in every year, so its outlines are joined once. */
+const landViews = new WeakMap<OverlayScene, ViewColouring>();
 
 /** How `kind` colours the land in the year of `state`; `by` is what the wealth view goes by. */
 export function viewColouring(
@@ -185,6 +216,18 @@ export function viewColouring(
         colourOf: (r) => (GOOD_KINDS[kindOfRoute(r)] ?? GOOD_KINDS[0]!).ink,
         entryOf: kindOfRoute,
       };
+    }
+    case "land": {
+      const known = landViews.get(scene);
+      if (known !== undefined) return known;
+      const view: ViewColouring = {
+        kind,
+        groupOf: (biome) => biome,
+        colourOf: (biome) => CLIMATE_TINTS[biome as Biome] ?? PAINTED_LAND,
+        entryOf: (biome) => biome,
+      };
+      landViews.set(scene, view);
+      return view;
     }
   }
 }

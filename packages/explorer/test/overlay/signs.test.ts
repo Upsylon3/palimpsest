@@ -1,0 +1,48 @@
+import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { beforeAll, expect, it } from "vitest";
+import { buildAtlasScene } from "../../src/map/atlas/scene.js";
+import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { signsOf } from "../../src/map/overlay/signs.js";
+import { MAP_VIEWS, viewColouring, type MapViewKind } from "../../src/map/overlay/views.js";
+import type { MapStyle } from "../../src/map/style.js";
+
+let world: World;
+let scene: OverlayScene;
+let present: YearState;
+
+beforeAll(() => {
+  world = generateWorld({ seed: "palimpsest", size: "standard" });
+  scene = buildOverlayScene(world, buildAtlasScene(world));
+  present = stateAt(world.society.history, world.society.history.years);
+}, 120_000);
+
+const key = (view: MapViewKind, level: number, style: MapStyle = "painted") =>
+  signsOf(world, scene, present, viewColouring(view, world, scene, present), style, level, 1);
+
+it("the key lists the signs that the map draws at its zoom, each once and somewhere", () => {
+  for (const { kind } of MAP_VIEWS) {
+    for (let level = 0; level <= 5; level++) {
+      const signs = key(kind, level, "classic");
+      for (const of of ["id", "text"] as const)
+        expect(new Set(signs.map((s) => s[of])).size).toBe(signs.length);
+      for (const { id, places } of signs) {
+        if (places === null) continue;
+        const { marks, lines, land } = places();
+        expect(marks.length + lines.length + land.length, `${id} in ${kind}`).toBeGreaterThan(0);
+      }
+    }
+  }
+  const ids = (view: MapViewKind, level: number, style?: MapStyle): string[] =>
+    key(view, level, style).map((s) => s.id);
+  expect(ids("political", 0)).toEqual(expect.arrayContaining(["capital", "city", "realm-border"]));
+  const closeIn = ["village", "ruin", "temple", "province-border"];
+  for (const id of closeIn) expect(ids("political", 0)).not.toContain(id);
+  expect(ids("political", 4)).toEqual(expect.arrayContaining([...closeIn, "vassal", "road"]));
+  // The land view has no borders and no routes, and shows the signs of the ground when painted too.
+  const land = ids("land", 4);
+  for (const id of ["realm-border", "province-border", "vassal", "road", "sea-route"])
+    expect(land).not.toContain(id);
+  expect(land).toEqual(expect.arrayContaining(["village", "river", "mountain", "broadleaf"]));
+  expect(ids("faith", 4)).not.toContain("mountain");
+  expect(ids("faith", 4, "classic")).toContain("mountain");
+});

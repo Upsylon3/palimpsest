@@ -173,20 +173,25 @@ The darker rim of a wash was first four strokes clipped to the realm's shape. Th
 
 The timed e2e test on the machine above, alone, seed `palimpsest`, standard: 48 overlay tiles at fit, median / p95 in ms. "Before" is the painted style with washes along the borders only.
 
-| View       | Painted, before | Painted, filled | Classic   |
-| ---------- | --------------- | --------------- | --------- |
-| Political  | 1.6 / 12.3      | 1.9 / 11.9      | 0.4 / 9.9 |
-| Faith      | 0.5 / 5.3       | 1.9 / 9.5       | 0.5 / 5.2 |
-| Peoples    | 0.7 / 8.5       | 1.8 / 12.9      | 0.4 / 7.8 |
-| Wealth     | 0.4 / 12.6      | 1.4 / 8.4       | 0.3 / 8.3 |
-| Population | 0.5 / 10.2      | 1.6 / 8.3       | 0.4 / 9.1 |
-| Trade      | 0.3 / 1.8       | 0.3 / 2.2       | 0.2 / 1.6 |
+| View       | Painted, before | Painted, filled | Classic    |
+| ---------- | --------------- | --------------- | ---------- |
+| Political  | 1.6 / 12.3      | 1.9 / 11.9      | 0.4 / 9.9  |
+| Faith      | 0.5 / 5.3       | 1.9 / 9.5       | 0.5 / 5.2  |
+| Peoples    | 0.7 / 8.5       | 1.8 / 12.9      | 0.4 / 7.8  |
+| Wealth     | 0.4 / 12.6      | 1.4 / 8.4       | 0.3 / 8.3  |
+| Population | 0.5 / 10.2      | 1.6 / 8.3       | 0.4 / 9.1  |
+| Trade      | 0.3 / 1.8       | 0.3 / 2.2       | 0.2 / 1.6  |
+| Land       |                 | 3.5 / 11.4      | 1.1 / 10.9 |
 
 A filled tile costs about 1 ms more than one with a band. The limits stay 16 and 48 ms. Cutting the paint to the land (`cutToLand`), which came with the legend, adds up to 1 ms on a tile with a coast: painted political is then at 2.6 / 13.8.
 
 **The legend.** Pointing at an entry draws its light with the names, in the next frame: 5 to 18 ms, once 25, against 2 ms for a frame without it (seed `palimpsest`, standard, the whole world in view at 1280 x 820, one pixel read back). Nothing of it is kept, since the map stands still while the pointer is on the legend.
 
 **Wealth by province.** `provinceWealth` takes 4 to 5 ms for a year of a standard world the first few times and 2 ms after that, and 5 to 9 ms for a deep one (seeds `palimpsest` and `b`, Node 26), once per year shown and only when something asks for it. A run through 120 years is as fast in the wealth view as in the population view. The ways of a land to its market need a graph without the open sea (`countryGraph`): 8 ms for a standard world and 14 for a deep one, once.
+
+**The land view.** The outlines of the climates take 28 to 47 ms for a standard world and 84 ms for a deep one, once, in the worker, and are as long as those of the provinces (584 chains of 100,735 points against 1,397 of 115,553). They are the same in every year, so they are joined once per world, in 4 to 8 ms. The row for Land in the table was measured on a day when the others came out at up to 3.1 / 16.5.
+
+**The key to the signs.** Listing the signs takes 1 ms at the opening zoom and 2 to 4 ms close in, once per level and year while the key is open.
 
 Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
 

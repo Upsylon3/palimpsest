@@ -68,8 +68,8 @@ Looked at in five worlds: the richest per person are great markets and the lands
 
 ## 6. The land, and a key to the signs
 
-- **The land** is a view of its own, with a legend of its climates. Painted leaves the climate's colours out of the other views, and this keeps them within reach.
-- **The key** lists the signs that are drawn at the current zoom, with the same small drawings: capital, city, town, village, ruin, landmarks, vassals, borders, roads and sea routes.
+- **The land** is a view of its own (key `7`), with a legend of its climates and the share each has of the land. Painted leaves the climate's colours out of the other views, and this keeps them within reach. Its colours lie over the small hills, woods and dunes of the atlas, and borders, roads and the names of realms stay away: rivers, ranges and lakes are named first.
+- **The key** lists the signs that are drawn at the current zoom, with the same small drawings: capital, city, town, village, ruin, landmarks, vassals, borders, roads and sea routes. It is folded under the legend and opens in its place. It works as the legend does: pointing at a sign lifts all of its kind off a pale map, a click keeps them so. The signs of the ground (hills, woods, rivers) are only named.
 
 ## 7. The timeline
 

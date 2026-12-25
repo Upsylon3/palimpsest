@@ -35,6 +35,26 @@ export const GROUND: readonly Rgb[] = (() => {
   return ground;
 })();
 
+const BIOME_NAMES: Record<Biome, string> = {
+  [Biome.Ocean]: "Sea",
+  [Biome.Lake]: "Lake",
+  [Biome.Ice]: "Ice",
+  [Biome.Tundra]: "Tundra",
+  [Biome.Taiga]: "Taiga",
+  [Biome.TemperateForest]: "Temperate forest",
+  [Biome.TemperateGrassland]: "Temperate grassland",
+  [Biome.Shrubland]: "Shrubland",
+  [Biome.Desert]: "Desert",
+  [Biome.Savanna]: "Savanna",
+  [Biome.TropicalForest]: "Tropical forest",
+  [Biome.Wetland]: "Wetland",
+  [Biome.Alpine]: "Alpine",
+};
+
+export function biomeName(biome: number): string {
+  return BIOME_NAMES[biome as Biome] ?? "Unknown";
+}
+
 /** How far a cell's colour reaches, in cell spacings: climates run into each other. */
 const REACH = 2.8;
 

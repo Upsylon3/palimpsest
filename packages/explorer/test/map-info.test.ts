@@ -1,12 +1,7 @@
 import { Biome, type Geography } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
-import {
-  RIVER_DISCHARGE,
-  SCALE_BAR_MAX_PX,
-  biomeName,
-  cellFigures,
-  scaleBar,
-} from "../src/ui/map-info.js";
+import { biomeName } from "../src/map/atlas/climate.js";
+import { RIVER_DISCHARGE, SCALE_BAR_MAX_PX, cellFigures, scaleBar } from "../src/ui/map-info.js";
 
 describe("scaleBar", () => {
   it("picks 1, 2 or 5 times a power of ten that fits in 120 px", () => {

@@ -21,9 +21,9 @@ import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import type { ViewColouring } from "../map/overlay/views.js";
-import { lookOf, type MapStyle } from "../map/style.js";
+import type { MapStyle } from "../map/style.js";
 import type { WorkerTiles } from "../map/tile-client.js";
-import { tileLevel, type TileKey } from "../map/tiles.js";
+import { tileLevel, type TileKey, type TileLook } from "../map/tiles.js";
 import {
   atlasTilePixels,
   countTintPixels,
@@ -50,6 +50,8 @@ export interface Drawing {
   /** What the map has in colour. */
   coloured: ViewColouring;
   style: MapStyle;
+  /** How its base tiles look. */
+  look: TileLook;
 }
 
 /** The parts of the map screen the test hook reads and drives. */
@@ -149,7 +151,7 @@ export function mapTestHook(parts: MapParts): TestHook {
       drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
     tileMode: () => (tiles ? "worker" : "main"),
     atlasTilePixels: (z, tx, ty) =>
-      atlasTilePixels(tiles, drawTile, { z, tx, ty }, lookOf(drawing.current.style)),
+      atlasTilePixels(tiles, drawTile, { z, tx, ty }, drawing.current.look),
     timeHighlight: (ref) => {
       // At fit, on a canvas the size of the map that has been drawn on before, as the label
       // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.

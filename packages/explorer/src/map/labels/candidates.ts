@@ -10,6 +10,7 @@ import {
 } from "@palimpsest/core";
 import { capitalise } from "../../ui/text.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
+import type { MapViewKind } from "../overlay/views.js";
 import type { RouteLine } from "../overlay/routes.js";
 import {
   STAR_RADIUS,
@@ -132,6 +133,9 @@ const TIER: Record<LabelKind, number> = {
   province: 20,
   village: 10,
 };
+
+/** What the land view adds to the priority of rivers, lakes, ranges and volcanoes: they come before the capitals. */
+const NATURE_FIRST = 31;
 
 /** Levels from which each kind is named (settlements: see `settlementShown`). */
 export const RIVER_LABEL_LEVEL = 2;
@@ -301,6 +305,8 @@ export function realmWordings(full: string, bare: string | undefined): string[][
  * (it is coined when a people first settles near them), and settlements only while they stand.
  * A settlement whose symbol is thinned away at the level has no label, except a realm's seat;
  * every symbol that is drawn is also listed, with empty text, so a label keeps clear of it.
+ * The trade view names the great roads as well. The land view names nature before all that people
+ * built, and neither realms nor provinces, whose borders it does not show.
  */
 export function labelCandidates(
   world: World,
@@ -310,8 +316,10 @@ export function labelCandidates(
   dpr = 1,
   scale?: number,
   measure: TextMeasure = modelMeasure,
-  trade = false,
+  view: MapViewKind = "political",
 ): LabelCandidate[] {
+  const isLand = view === "land";
+  const lift = isLand ? NATURE_FIRST : 0;
   const society = world.society;
   const mesh = world.geography.mesh;
   const s = overlay.labelSites;
@@ -334,7 +342,7 @@ export function labelCandidates(
   // realm is written in up to three ways, tried in this order: its full name ("KINGDOM OF X"),
   // the name alone ("X"), and the full name over two lines ("KINGDOM OF" above "X").
   const { sites: realmAt, area: realmArea } = realmSitesOf(world, state);
-  for (let r = 0; r < realmAt.cell.length; r++) {
+  for (let r = 0; !isLand && r < realmAt.cell.length; r++) {
     const cell = realmAt.cell[r]!;
     if (cell < 0 || state.realmAlive[r] !== 1) continue;
     const ref: EntityRef = { kind: "realm", id: r };
@@ -454,7 +462,7 @@ export function labelCandidates(
         y: mesh.y[cell]!,
         angle: 0,
         size: 11,
-        priority: TIER.lake + tie(lake.cells.length, 20),
+        priority: TIER.lake + lift + tie(lake.cells.length, 20),
         ref: { kind: "lake", id },
         anchorRadius: 0,
       });
@@ -474,7 +482,7 @@ export function labelCandidates(
         y: axis.y,
         angle: axis.angle,
         size: 11,
-        priority: TIER.range + tie(axis.length, 300),
+        priority: TIER.range + lift + tie(axis.length, 300),
         ref: { kind: "range", id },
         anchorRadius: 0,
         extent: axis.length,
@@ -494,7 +502,7 @@ export function labelCandidates(
         y: overlay.spotXY[2 * cell + 1]!,
         angle: 0,
         size: 11,
-        priority: TIER.volcano,
+        priority: TIER.volcano + lift,
         ref: { kind: "volcano", id },
         anchorRadius: VOLCANO_PX,
       });
@@ -522,7 +530,7 @@ export function labelCandidates(
         y: mesh.y[mid]!,
         angle,
         size: 10.5,
-        priority: TIER.river + tie(river.dischargeAtEnd, 400),
+        priority: TIER.river + lift + tie(river.dischargeAtEnd, 400),
         ref: { kind: "river", id },
         anchorRadius: 0,
         extent: 1.7 * Math.hypot(dx, dy),
@@ -532,7 +540,7 @@ export function labelCandidates(
 
   // Great roads, on the trade map alone: along the longest route on each, and from the third level
   // on along every one that has room for the name.
-  if (trade) {
+  if (view === "trade") {
     for (const road of society.history.roads) {
       if (!roadOpen(road, year)) continue;
       const legs = legsIn(society.history, roadCourse(road, year).stops, year)
@@ -558,7 +566,7 @@ export function labelCandidates(
   }
 
   // Provinces, once settled (that is when they are named).
-  if (level >= PROVINCE_LABEL_LEVEL) {
+  if (!isLand && level >= PROVINCE_LABEL_LEVEL) {
     world.provinces.provinces.forEach((p, id) => {
       const nameId = society.features.province[id]!;
       const cell = s.province.cell[id]!;

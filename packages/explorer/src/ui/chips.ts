@@ -23,7 +23,7 @@ function groupsHeld(view: ViewColouring, provinces: number): Set<number> {
  * - faith and peoples: a faith or people that holds a province, in its colour;
  * - wealth and population: a province with anyone in it, in its step's colour;
  * - trade: an open route, in its main good's ink.
- * Every other kind has none.
+ * Every other kind has none, and nothing has one in the land view.
  */
 export function chipColour(
   scene: Pick<OverlayScene, "realmTint">,
@@ -53,5 +53,7 @@ export function chipColour(
       return ref.kind === "route" && state.routeActive[ref.id] === 1
         ? view!.colourOf(ref.id)
         : null;
+    case "land":
+      return null;
   }
 }

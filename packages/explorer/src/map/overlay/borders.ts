@@ -1,4 +1,4 @@
-import type { MeshData, World } from "@palimpsest/core";
+import type { Geography, MeshData, World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { roughen } from "../atlas/detail.js";
 import {
@@ -10,8 +10,8 @@ import {
 import { chaikin } from "../atlas/smooth.js";
 
 /**
- * One stretch of boundary between two provinces (`b` is -1 where `a` meets water), as a smoothed
- * line of x,y points in km. `a` is on the left of the direction of travel (in the mesh's own
+ * One stretch of boundary between two provinces, or two lands of different climate (`b` is -1 where
+ * `a` meets water), as a smoothed line of x,y points in km. `a` is on the left of the direction of travel (in the mesh's own
  * orientation, where a counter-clockwise polygon has its cell on the left), `b` on the right, so
  * the side of a border a realm owns follows from the chain alone. An open chain starts and ends
  * at a junction (the same point for every chain that meets there); a closed one has its first
@@ -23,13 +23,17 @@ export interface BorderChain {
   points: Float32Array;
 }
 
-export interface BorderSet {
-  /** Every province-province and province-water boundary. */
+/** The lines between regions of the land. */
+export interface Chains {
+  /** Every boundary between two regions and between a region and water. */
   chains: BorderChain[];
-  /** Chain ids per province (row `p` holds the chains with `a` or `b` equal to `p`). */
-  chainsOfProvince: Csr;
   /** minX, minY, maxX, maxY per chain, km. */
   bounds: Float32Array;
+}
+
+export interface BorderSet extends Chains {
+  /** Chain ids per province (row `p` holds the chains with `a` or `b` equal to `p`). */
+  chainsOfProvince: Csr;
 }
 
 /** Voronoi vertices closer than this (km) are the same vertex. */
@@ -52,16 +56,14 @@ interface Edges {
 }
 
 /**
- * The boundary edges, each directed along the polygon of the cell of province `a` (so `a` is on
- * the left): for two provinces the one with the lower id is `a`; against water the province is.
- * The edge's point is the middle of the edge between provinces, and against water the point
+ * The boundary edges, each directed along the polygon of the cell of region `a` (so `a` is on
+ * the left): for two regions the one with the lower id is `a`; against water the region is.
+ * The edge's point is the middle of the edge between regions, and against water the point
  * on the segment between the two sites where the atlas puts its own coast point, so a coast
  * chain follows the drawn coastline.
  */
-function boundaryEdges(world: Pick<World, "geography" | "provinces">): Edges {
-  const mesh: MeshData = world.geography.mesh;
-  const g = world.geography;
-  const provinceOf = world.provinces.provinceOf;
+function boundaryEdges(g: Geography, regionOf: ArrayLike<number>): Edges {
+  const mesh: MeshData = g.mesh;
   const ids = new Map<string, number>();
   const e: Edges = { from: [], to: [], a: [], b: [], px: [], py: [], vx: [], vy: [] };
   const idOf = (x: number, y: number): number => {
@@ -76,17 +78,17 @@ function boundaryEdges(world: Pick<World, "geography" | "provinces">): Edges {
     return id;
   };
   for (let c = 0; c < mesh.cellCount; c++) {
-    const pc = provinceOf[c]!;
-    if (pc < 0) continue;
+    const rc = regionOf[c]!;
+    if (rc < 0) continue;
     const a0 = mesh.polygonStart[c]!;
     const a1 = mesh.polygonStart[c + 1]!;
     for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
       const nb = mesh.neighborList[k]!;
-      const pn = provinceOf[nb]!;
-      if (pn === pc || (pn >= 0 && pn < pc)) continue;
-      // `provinceOf` is -1 only on water, so a -1 neighbour is sea or a lake; a land cell without
-      // a province (none is expected) would make no chain rather than a false coast.
-      if (pn < 0 && g.isLand[nb] === 1) continue;
+      const rn = regionOf[nb]!;
+      if (rn === rc || (rn >= 0 && rn < rc)) continue;
+      // `regionOf` is -1 only on water, so a -1 neighbour is sea or a lake; a land cell without
+      // a region (none is expected) would make no chain rather than a false coast.
+      if (rn < 0 && g.isLand[nb] === 1) continue;
       const b0 = mesh.polygonStart[nb]!;
       const b1 = mesh.polygonStart[nb + 1]!;
       const hasVertex = (x: number, y: number): boolean => {
@@ -105,10 +107,10 @@ function boundaryEdges(world: Pick<World, "geography" | "provinces">): Edges {
         if (!(hasVertex(ax, ay) && hasVertex(bx, by))) continue;
         e.from.push(idOf(ax, ay));
         e.to.push(idOf(bx, by));
-        e.a.push(pc);
-        e.b.push(pn);
-        if (pn >= 0) {
-          // Between provinces: the middle of the Voronoi edge, so a chain runs on in order.
+        e.a.push(rc);
+        e.b.push(rn);
+        if (rn >= 0) {
+          // Between regions: the middle of the Voronoi edge, so a chain runs on in order.
           e.px.push((ax + bx) / 2);
           e.py.push((ay + by) / 2);
         } else {
@@ -235,9 +237,10 @@ function alongShore(
 }
 
 /**
- * Every boundary between provinces and between a province and water, as smoothed chains. The
- * boundary edges (Voronoi edges between cells of different provinces) are chained at the
- * vertices where the boundary branches (three or more edges, or a change of province pair). Each
+ * Every boundary between regions (`regionOf` says which one a cell is of, -1 on water) and between
+ * a region and water, as smoothed chains. The boundary edges (Voronoi edges between cells of
+ * different regions) are chained at the
+ * vertices where the boundary branches (three or more edges, or a change of region pair). Each
  * chain runs through one point per edge (the middle of the edge, or on the coast the atlas's
  * own coast point) instead of through the Voronoi vertices, whose sawtooth would show; both ends
  * sit at the junction, which is the Voronoi vertex, or for a junction on the coast the mean of
@@ -247,11 +250,12 @@ function alongShore(
  * up to the coast ends at its ink. Without them, or where the stretch cannot be told, it gets the
  * atlas's own detail and one Chaikin pass, which is close.
  */
-export function buildBorderChains(
-  world: Pick<World, "geography" | "provinces">,
-  shores: readonly Polyline[] = [],
-): BorderSet {
-  const edges = boundaryEdges(world);
+function buildChains(
+  geography: Geography,
+  regionOf: ArrayLike<number>,
+  shores: readonly Polyline[],
+): Chains {
+  const edges = boundaryEdges(geography, regionOf);
   const count = edges.from.length;
   const nv = edges.vx.length;
 
@@ -283,7 +287,7 @@ export function buildBorderChains(
   }
   const isJunction = (v: number): boolean => degree[v] !== 2 || mixed[v] === 1;
   // A junction on the coast sits on the drawn shore; where that is not known, amid the coast points.
-  const mesh = world.geography.mesh;
+  const { mesh } = geography;
   const reach = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
   const onCoast: number[] = [];
   for (let v = 0; v < nv; v++) if (coastN[v]! > 0 && isJunction(v)) onCoast.push(v);
@@ -336,7 +340,7 @@ export function buildBorderChains(
       emit(start, raw, false, v, end);
     }
   }
-  // What is left lies on loops with no junction (a province alone in the water, or inside another).
+  // What is left lies on loops with no junction (a region alone in the water, or inside another).
   for (let start = 0; start < count; start++) {
     if (used[start] === 1) continue;
     const raw: number[] = [];
@@ -389,7 +393,15 @@ export function buildBorderChains(
     }
     bounds.set([minX, minY, maxX, maxY], 4 * i);
   });
+  return { chains, bounds };
+}
 
+/** The boundaries of the provinces, with those of each. */
+export function buildBorderChains(
+  world: Pick<World, "geography" | "provinces">,
+  shores: readonly Polyline[] = [],
+): BorderSet {
+  const { chains, bounds } = buildChains(world.geography, world.provinces.provinceOf, shores);
   const provinces = world.provinces.provinces.length;
   const start = new Int32Array(provinces + 1);
   chains.forEach((c) => {
@@ -404,4 +416,14 @@ export function buildBorderChains(
     if (c.b >= 0) items[fill[c.b]!++] = i;
   });
   return { chains, chainsOfProvince: { start, items }, bounds };
+}
+
+/** The boundaries between the climates of the land: a region is a biome. */
+export function buildClimateChains(
+  { geography }: Pick<World, "geography">,
+  shores: readonly Polyline[] = [],
+): Chains {
+  const { biome, isLand } = geography;
+  const climateOf = Int32Array.from(biome, (b, c) => (isLand[c] === 1 ? b : -1));
+  return buildChains(geography, climateOf, shores);
 }

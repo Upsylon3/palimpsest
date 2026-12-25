@@ -1172,6 +1172,37 @@ test("a legend lights up what it lists, and leaves it alone in colour through th
   await expect(legendOf(page, "People per km²")).toBeVisible();
 });
 
+test("the land view lists the climates, and the key lifts the signs it names off the map", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-pages");
+  await map(page).focus();
+  await page.keyboard.press("7");
+  const legend = legendOf(page, "Climates, by area");
+  await expect(legend).toBeVisible();
+  await expect.poll(() => page.url()).toMatch(/&view=land(&|$)/);
+  await legend.getByRole("listitem").getByRole("button").first().hover();
+  await expect.poll(() => veiled(page)).toBeGreaterThan(0.8);
+  // The key opens in the place of the legend. Pointing at a sign makes the rest of the map pale.
+  const key = page.getByRole("group", { name: "Key to the map signs" });
+  await key.getByRole("button", { name: "Map signs" }).click();
+  await expect(legend.getByRole("listitem")).toHaveCount(0);
+  await expect.poll(() => veiled(page)).toBeLessThan(0.5);
+  const capital = key.getByRole("button", { name: "Capital" });
+  await capital.hover();
+  await expect.poll(() => veiled(page)).toBeGreaterThan(0.8);
+  // A click keeps it so, with the key folded as well, until Escape.
+  await capital.click();
+  await expect(capital).toHaveAttribute("aria-pressed", "true");
+  await legend.getByRole("button", { name: "Climates, by area" }).click();
+  await expect(key.getByRole("listitem")).toHaveCount(1);
+  await page.mouse.move(700, 700);
+  await expect.poll(() => veiled(page)).toBeGreaterThan(0.8);
+  await page.keyboard.press("Escape");
+  await expect(capital).toHaveCount(0);
+  await expect.poll(() => veiled(page)).toBeLessThan(0.5);
+});
+
 test("a shared link reopens the view", async ({ page, context }) => {
   await generateTiny(page, "e2e-share");
   await page.evaluate(() => window.__palimpsest!.setView("wealth"));

@@ -10,26 +10,19 @@ import {
   TRADE_ROUTE_ALPHA,
   TRADE_ROUTE_WIDTH_SCALE,
   OVERLAY_MARGIN,
-  PROVINCE_BORDER_ALPHA,
-  PROVINCE_BORDER_DASH,
   PROVINCE_BORDER_LEVEL,
-  PAPER,
-  PROVINCE_BORDER_WIDTH,
-  REALM_BORDER_ALPHA,
-  REALM_BORDER_CASING_ALPHA,
-  REALM_BORDER_CASING_WIDTH,
-  REALM_BORDER_DASH,
-  REALM_BORDER_WIDTH,
-  ROUTE_CASING_ALPHA,
-  ROUTE_CASING_SIDE,
   TINTS,
-  VASSAL_HATCH_ALPHA,
-  VASSAL_HATCH_GAP,
-  VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
-  VIEW_BORDER_SCALE,
 } from "./palette.js";
-import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
+import {
+  PROVINCE_BORDER,
+  realmBorder,
+  roadCasing,
+  routePen,
+  takePen,
+  vassalLines,
+} from "./pens.js";
+import { openRoutesIn, routeWidth } from "./routes.js";
 import {
   chooseLandmarks,
   chooseSymbols,
@@ -40,7 +33,8 @@ import {
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
-import { comesUnder, washIn, type ViewColouring } from "./views.js";
+import type { BorderChain } from "./borders.js";
+import { comesUnder, linesOf, showsRoutes, washIn, type ViewColouring } from "./views.js";
 import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
@@ -290,10 +284,13 @@ const BANDS = BAND_STEPS.map((d) => [d, BAND_ALPHA] as const);
 
 /** The outlines of every group's land per colouring: the same for every tile of the year. */
 const washCache = new WeakMap<ViewColouring, Map<number, WashLoop[]>>();
-function washesOf(scene: OverlayScene, colouring: ViewColouring): Map<number, WashLoop[]> {
+function washesOf(
+  chains: readonly BorderChain[],
+  colouring: ViewColouring,
+): Map<number, WashLoop[]> {
   let washes = washCache.get(colouring);
   if (!washes) {
-    washes = groupLoops(scene.chains, colouring.groupOf);
+    washes = groupLoops(chains, colouring.groupOf);
     washCache.set(colouring, washes);
   }
   return washes;
@@ -339,7 +336,8 @@ function strokeDotted(
  * `view` (the political view when left out) picks what the bands follow: they run inside each
  * group's edge where two groups meet, in the group's colour. In any view but the political one
  * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
- * trade view has no bands and draws every open route from the first level, in its main good's ink.
+ * trade view has no bands and draws every open route from the first level, in its main good's ink;
+ * the land view has neither borders nor routes, and its bands part the climates.
  *
  * In the painted `style` a wash covers the whole land of each group instead of the bands: a realm,
  * a faith or a people in its tint with the hills showing through (a vassal's hatched, in its
@@ -361,6 +359,7 @@ export function renderOverlayTile(
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
   const trade = colouring.kind === "trade";
+  const land = colouring.kind === "land";
   const { only } = colouring;
   const wash = washIn(colouring.kind, style, only !== undefined);
   // Every realm in its colour: its groups are the owners, which the borders need as well.
@@ -383,8 +382,9 @@ export function renderOverlayTile(
   ctx.globalAlpha = 1;
   ctx.lineJoin = "round";
 
+  const { chains, bounds: b } = linesOf(scene, colouring.kind);
   if (wash !== null) {
-    for (const [group, loops] of washesOf(scene, colouring)) {
+    for (const [group, loops] of washesOf(chains, colouring)) {
       const hatched = political && sphereOf(state, group) !== group ? dpr : 0;
       drew = paintWash(ctx, loops, f, colouring.colourOf(group), wash.alpha, hatched) || drew;
     }
@@ -395,8 +395,7 @@ export function renderOverlayTile(
   const realmBorders: number[] = [];
   const provinceBorders: number[] = [];
   let hasCoast = false;
-  const b = scene.chainBounds;
-  for (let id = 0; id < scene.chains.length; id++) {
+  for (let id = 0; id < chains.length; id++) {
     if (
       (b[4 * id + 2]! - f.left) * f.scale < -margin ||
       b[4 * id]! > f.left + km + marginKm ||
@@ -404,8 +403,8 @@ export function renderOverlayTile(
       b[4 * id + 1]! > f.top + km + marginKm
     )
       continue;
-    const chain = scene.chains[id]!;
-    const ra = ownerOf(state, chain.a);
+    const chain = chains[id]!;
+    const ra = land ? -1 : ownerOf(state, chain.a);
     const ga = realms ? ra : colouring.groupOf(chain.a);
     const addBand = (group: number, side: number): void => {
       let list = bands.get(group);
@@ -417,7 +416,7 @@ export function renderOverlayTile(
       if (ga >= 0) addBand(ga, 1);
       continue;
     }
-    const rb = ownerOf(state, chain.b);
+    const rb = land ? -1 : ownerOf(state, chain.b);
     const gb = realms ? rb : colouring.groupOf(chain.b);
     if (ga !== gb) {
       if (ga >= 0) addBand(ga, 1);
@@ -436,7 +435,7 @@ export function renderOverlayTile(
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
-      const points = scene.chains[id]!.points;
+      const points = chains[id]!.points;
       for (const run of runsOf(points, f, margin)) {
         const s = stripOf(runPixels(points, run, f, 1), side);
         if (s) strips.push(s);
@@ -459,17 +458,7 @@ export function renderOverlayTile(
       ctx.beginPath();
       for (const s of strips) addStrip(ctx, s, VASSAL_HATCH_REACH * dpr);
       ctx.clip();
-      ctx.globalAlpha = VASSAL_HATCH_ALPHA;
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = VASSAL_HATCH_LINE * dpr;
-      const gap = VASSAL_HATCH_GAP * dpr;
-      const start = (((-(f.left + f.top) * f.scale) % gap) + gap) % gap;
-      ctx.beginPath();
-      for (let c = start; c < 2 * f.size + gap; c += gap) {
-        ctx.moveTo(c, 0);
-        ctx.lineTo(c - f.size, f.size);
-      }
-      ctx.stroke();
+      vassalLines(ctx, colour, f.size, (f.left + f.top) * f.scale, dpr);
       ctx.restore();
     }
   }
@@ -479,27 +468,13 @@ export function renderOverlayTile(
     unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
   }
 
-  ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   if (provinceBorders.length > 0) {
-    ctx.globalAlpha = PROVINCE_BORDER_ALPHA;
-    ctx.lineWidth = PROVINCE_BORDER_WIDTH * dpr;
-    ctx.setLineDash(PROVINCE_BORDER_DASH.map((d) => d * dpr));
+    takePen(ctx, PROVINCE_BORDER, dpr);
     drew = strokeDotted(ctx, scene, provinceBorders, f, margin) || drew;
   }
-  if (realmBorders.length > 0) {
-    if (wash !== null && !political) {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = PAPER;
-      ctx.globalAlpha = REALM_BORDER_CASING_ALPHA;
-      ctx.lineWidth = REALM_BORDER_CASING_WIDTH * dpr;
-      strokeDotted(ctx, scene, realmBorders, f, margin);
-      ctx.strokeStyle = INK;
-    }
-    const thin = political === (wash !== null);
-    ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH * (thin ? VIEW_BORDER_SCALE : 1) * dpr;
-    ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
+  for (const pen of realmBorders.length > 0 ? realmBorder(political, wash !== null) : []) {
+    takePen(ctx, pen, dpr);
     drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }
   ctx.setLineDash([]);
@@ -508,7 +483,7 @@ export function renderOverlayTile(
 
   // Trade routes open in the year, from the second level (the first in the trade view): ink lines
   // (in the trade view, their main good's ink) as wide as their trade, a sea route dotted.
-  if (key.z >= (trade ? 0 : ROUTE_LEVEL)) {
+  if (showsRoutes(colouring.kind, key.z)) {
     const routes = world.society.history.routes;
     const open = openRoutesIn(
       scene.routes,
@@ -540,24 +515,19 @@ export function renderOverlayTile(
           }
         }
       };
+      const isSea = (id: number): boolean => scene.routes.lines[id]!.sea;
       if (wash !== null) {
-        ctx.strokeStyle = PAPER;
-        ctx.globalAlpha = ROUTE_CASING_ALPHA;
         for (const id of open) {
-          if (scene.routes.lines[id]!.sea) continue;
-          ctx.lineWidth = (widthOf(id) + 2 * ROUTE_CASING_SIDE) * dpr;
+          if (isSea(id)) continue;
+          takePen(ctx, roadCasing(widthOf(id)), dpr);
           strokeRoute(id);
         }
       }
       for (const id of open) {
-        ctx.strokeStyle = coloured(id) ? colouring.colourOf(id) : INK;
-        ctx.globalAlpha = coloured(id)
-          ? TRADE_ROUTE_ALPHA
-          : trade
-            ? OTHER_ROUTE_ALPHA
-            : ROUTE_ALPHA;
-        ctx.lineWidth = widthOf(id) * dpr;
-        ctx.setLineDash(scene.routes.lines[id]!.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
+        const pen = coloured(id)
+          ? routePen(widthOf(id), isSea(id), colouring.colourOf(id), TRADE_ROUTE_ALPHA)
+          : routePen(widthOf(id), isSea(id), INK, trade ? OTHER_ROUTE_ALPHA : undefined);
+        takePen(ctx, pen, dpr);
         strokeRoute(id);
       }
       ctx.setLineDash([]);

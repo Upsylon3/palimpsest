@@ -1,8 +1,11 @@
+import { Biome } from "@palimpsest/core";
 import { expect, it } from "vitest";
 import { PAINTED_SEA } from "../../src/map/atlas/palette.js";
 import { LABEL_STYLE } from "../../src/map/labels/candidates.js";
 import { LABEL_HALO } from "../../src/map/labels/draw-labels.js";
 import {
+  CLIMATE_TINTS,
+  CLIMATE_WASH,
   DENSITY_STEPS,
   NEAR_TINTS,
   onLand,
@@ -35,6 +38,44 @@ it("the tints stay apart on the map, for eyes weak in red or green too", () => {
   expect([...new Set(near)].sort()).toEqual(NEAR_TINTS.map((pair) => pair.join("/")).sort());
 });
 
+/** The climates that have the most border in common. */
+const MEET: readonly (readonly [Biome, Biome])[] = [
+  [Biome.TemperateForest, Biome.TemperateGrassland],
+  [Biome.TemperateForest, Biome.Taiga],
+  [Biome.TemperateForest, Biome.TropicalForest],
+  [Biome.TemperateForest, Biome.Shrubland],
+  [Biome.TemperateForest, Biome.Savanna],
+  [Biome.TemperateGrassland, Biome.Desert],
+  [Biome.TemperateGrassland, Biome.Shrubland],
+  [Biome.TemperateGrassland, Biome.Taiga],
+  [Biome.Taiga, Biome.Tundra],
+  [Biome.Taiga, Biome.Alpine],
+  [Biome.Tundra, Biome.Desert],
+  [Biome.Tundra, Biome.Alpine],
+  [Biome.Savanna, Biome.TropicalForest],
+  [Biome.Shrubland, Biome.Desert],
+];
+
+it("the climates stay apart on the map, most of all those that meet", () => {
+  const climates = Object.entries(CLIMATE_TINTS).map(([biome, tint]) => ({
+    biome: Number(biome),
+    drawn: rgbOf(onLand(tint, CLIMATE_WASH)),
+  }));
+  for (const sight of SIGHTS) {
+    const [apart, meeting] = sight === "full" ? [11, 13] : [6, 8.5];
+    climates.forEach(({ biome, drawn }, i) => {
+      expect(difference(drawn, sea, sight), `${biome} and the sea, ${sight}`).toBeGreaterThan(7.5);
+      for (const other of climates.slice(0, i)) {
+        const isMet = MEET.some((pair) => pair.every((b) => b === biome || b === other.biome));
+        expect(
+          difference(drawn, other.drawn, sight),
+          `${biome} and ${other.biome}, ${sight}`,
+        ).toBeGreaterThan(isMet ? meeting : apart);
+      }
+    });
+  }
+});
+
 it("the steps run evenly from light land to dark", () => {
   for (const steps of [DENSITY_STEPS, [...WEALTH_STEPS].reverse()]) {
     const land = steps.map((c) => rgbOf(onLand(c, STEP_WASH)));
@@ -55,6 +96,9 @@ it("the names on the map can be read on every colour", () => {
     ...TINTS.map((c) => over(rgbOf(c), TINT_WASH.alpha, rgbOf(PAINTED_LAND))),
     ...[...DENSITY_STEPS, ...WEALTH_STEPS].map((c) =>
       over(rgbOf(c), STEP_WASH.alpha, rgbOf(PAINTED_LAND)),
+    ),
+    ...Object.values(CLIMATE_TINTS).map((c) =>
+      over(rgbOf(c), CLIMATE_WASH.alpha, rgbOf(PAINTED_LAND)),
     ),
   ];
   const [halo, strength] = [rgbOf(LABEL_HALO), Number(/([\d.]+)\)$/.exec(LABEL_HALO)![1])];

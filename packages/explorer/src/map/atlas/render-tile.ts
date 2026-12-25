@@ -244,8 +244,8 @@ function sheetOf(
       else ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
       ctx.globalAlpha = 1;
     },
-    sea: look === "painted" ? PAINTED_SEA : SEA,
-    seaMottle: look === "painted" ? PAINTED_SEA_MOTTLE : SEA_MOTTLE,
+    sea: look === "atlas" ? SEA : PAINTED_SEA,
+    seaMottle: look === "atlas" ? SEA_MOTTLE : PAINTED_SEA_MOTTLE,
   };
 }
 
@@ -301,8 +301,9 @@ function inkCoast(ctx: CanvasRenderingContext2D, coast: Path2D | null): void {
  * Paints one tile of the atlas into a TILE_SIZE canvas: sea with water-lines off the coasts,
  * land, lakes, rivers, terrain symbols and the inked coastline, on mottled parchment. Everything is drawn in
  * device px at the tile's scale; the scene's lines are simplified for the level and clipped to
- * the tile plus a margin, so neighbouring tiles join without seams. In the painted look the land is
- * shaded instead of carrying symbols, and the water is blue-grey.
+ * the tile plus a margin, so neighbouring tiles join without seams. In the painted looks the land is
+ * shaded instead of coloured by its climates, and the water is blue-grey; the plain one leaves the
+ * terrain symbols out.
  */
 export function renderTile(
   ctx: CanvasRenderingContext2D,
@@ -312,7 +313,7 @@ export function renderTile(
   paper: CanvasPattern,
   look: TileLook,
 ): void {
-  const painted = look === "painted";
+  const painted = look !== "atlas";
   const view = scene.levels[key.z] ?? scene.levels[scene.levels.length - 1]!;
   ctx.save();
   const sheet = sheetOf(ctx, dims, key, paper, look);
@@ -327,7 +328,7 @@ export function renderTile(
   drawRivers(ctx, view.rivers, f);
   // Terrain symbols over the rivers, before the coast's ink; every tile stacks the glyphs that
   // reach it in the same order, so what crosses a tile border joins.
-  if (!painted) {
+  if (look !== "painted") {
     drawGlyphs(ctx, glyphIndexFor(scene.glyphs, dims).forTile(key), (x, y) => [
       (x - f.left) * f.scale,
       (y - f.top) * f.scale,
@@ -353,7 +354,7 @@ export function renderBareTile(
   look: TileLook,
 ): void {
   const { heights } = land;
-  const climate = look === "painted" ? null : land.climate;
+  const climate = look === "atlas" ? land.climate : null;
   for (const ctx of [ground, ink]) {
     ctx.save();
     const sheet = sheetOf(ctx, dims, key, paper, look);
