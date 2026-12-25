@@ -12,8 +12,9 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { ownerOf } from "../../../state/year-state.js";
-import { capitalise, grouped } from "../../text.js";
-import { andList, LIST_MAX, ROLE_NAMES, type Fact } from "./common.js";
+import { grouped } from "../../text.js";
+import { andList, joined, LIST_MAX, ROLE_NAMES, type Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import type { Life } from "./life.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
@@ -97,8 +98,8 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
   }
   if (living) {
     const { makes, lacks } = goodsOf(world, x.province, s);
-    if (makes.length > 0) facts.push({ label: "Makes", value: [capitalise(andList(makes))] });
-    if (lacks.length > 0) facts.push({ label: "Short of", value: [capitalise(andList(lacks))] });
+    if (makes.length > 0) facts.push({ label: "Makes", value: goodLinks(world, makes, year) });
+    if (lacks.length > 0) facts.push({ label: "Short of", value: goodLinks(world, lacks, year) });
     const trade = tradeOf(world, ref.id, s);
     if (trade.length > 0) facts.push({ label: "Trades with", value: trade });
   }
@@ -108,7 +109,10 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
   if (living && now.length > 0) {
     facts.push({
       label: "Known for",
-      value: [andList(now.map((c) => `its ${c.good} (since Year ${c.since})`))],
+      value: joined(
+        now.map((c) => ["its ", ...goodLinks(world, [c.good], year), ` (since Year ${c.since})`]),
+        " and ",
+      ),
       why: whyOf(world, "craft", now.at(-1)!.id, year),
     });
   }
@@ -131,7 +135,14 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
   if (once.length > 0) {
     facts.push({
       label: "Once known for",
-      value: [andList(once.map((c) => `its ${c.good} (Year ${c.since} to ${c.until})`))],
+      value: joined(
+        once.map((c) => [
+          "its ",
+          ...goodLinks(world, [c.good], year),
+          ` (Year ${c.since} to ${c.until})`,
+        ]),
+        ", ",
+      ),
       why: whyOf(world, "craft", once.at(-1)!.id, year),
     });
   }

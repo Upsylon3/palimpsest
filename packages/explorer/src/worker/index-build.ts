@@ -1,6 +1,8 @@
 import {
   PLACE_EVENTS,
   bookTitle,
+  CRAFTS,
+  GOODS,
   roadName,
   foldName,
   placesStruck,
@@ -9,6 +11,7 @@ import {
   settlementNameAt,
   INNOVATIONS,
   type EntityKind,
+  type Good,
   type HistoryEvent,
   type NameKind,
   type SubjectKind,
@@ -45,6 +48,7 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "volcano",
   "book",
   "road",
+  "good",
 ];
 
 /**
@@ -91,6 +95,7 @@ export interface WorldIndex {
   /** Those of a book are its writing, the loss of its last copy and what others learned from it. */
   byBook: Csr;
   byRoad: Csr;
+  byGood: Csr;
   /** The ids of the notable events, ascending: the world's own page lists them. */
   notable: Int32Array;
   /**
@@ -121,6 +126,28 @@ export interface WorldIndex {
 }
 
 /** Event ids per subject, in two passes over the log: count the rows, then fill them. */
+/**
+ * The goods that an event is about, by their place in `GOODS`: what a source gives, a craft makes
+ * or a great road brings, what the invention behind a craft makes, what a route turned to.
+ */
+function goodsIn(h: World["society"]["history"], e: HistoryEvent): number[] {
+  const out: (Good | undefined)[] = [];
+  const madeWith = (i: number): Good | undefined =>
+    CRAFTS.find((c) => c.takes !== null && c.takes === INNOVATIONS[i]?.id)?.good;
+  for (const x of e.effects) {
+    if (x.kind === "source") out.push(h.sources[x.source]?.good);
+    else if (x.kind === "craft") out.push(h.crafts[x.craft]?.good);
+    else if (x.kind === "road") out.push(h.roads[x.road]?.good);
+    else if (x.kind === "secret" || (x.kind === "innovation" && e.type === "innovation-appeared"))
+      out.push(madeWith(x.innovation));
+  }
+  if (e.type === "route-turned")
+    for (const x of e.subjects)
+      if (x.kind === "route")
+        out.push(h.routes[x.id]?.cargo.find((c) => c.year === e.year)?.goods[0]);
+  return out.flatMap((g) => (g === undefined ? [] : [GOODS.indexOf(g)]));
+}
+
 function eventsBy(
   events: readonly HistoryEvent[],
   rows: number,
@@ -240,6 +267,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   const byVolcano = subjects.volcano!;
   const byBook = subjects.book!;
   const byRoad = subjects.road!;
+  const byGood = eventsBy(h.events, h.goods, (e) => goodsIn(h, e));
   const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
@@ -300,6 +328,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   // With its article: "lake" alone asks for the lakes, not for "The Lake and the Hill".
   for (const b of h.books) other(bookTitle(world, b.id), "book", b.id);
   for (const r of h.roads) other(roadName(world, r.id), "road", r.id);
+  GOODS.slice(0, h.goods).forEach((g, i) => other(g, "good", i));
   INNOVATIONS.forEach((x, i) => {
     if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
       other(x.phrase.replace(/^the /, ""), "innovation", i);
@@ -323,6 +352,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     byVolcano,
     byBook,
     byRoad,
+    byGood,
     notable,
     names: {
       text: s.names.map((r) => r.text),

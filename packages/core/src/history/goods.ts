@@ -304,6 +304,13 @@ export function suitedLands(
   return out;
 }
 
+/** Whether a good comes only from sources that somebody has to find. */
+export const isRare = (good: Good): boolean => GOOD_DEFS[good].rare !== undefined;
+
+/** Whether a land still gives its rare good in `year`. */
+export const sourceOpen = (s: { found: number; spent: number }, year: number): boolean =>
+  s.found <= year && (s.spent < 0 || s.spent > year);
+
 /** Whether a town lives from a craft in `year`. */
 export const craftOpen = (c: { since: number; until: number }, year: number): boolean =>
   c.since <= year && (c.until < 0 || c.until > year);

@@ -45,6 +45,8 @@ export function subjectEvents(index: WorldIndex, ref: EntityRef): number[] {
       return row(index.byBook);
     case "road":
       return row(index.byRoad);
+    case "good":
+      return row(index.byGood);
     case "world":
       return Array.from(index.notable);
     case "event":

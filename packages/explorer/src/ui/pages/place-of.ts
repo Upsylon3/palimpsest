@@ -1,6 +1,9 @@
 import {
+  GOODS,
+  craftOpen,
   findRanges,
   roadCourse,
+  sourceOpen,
   type EntityRef,
   type World,
   type YearState,
@@ -115,6 +118,20 @@ export function placeOf(
       return at(h.landmarks[ref.id]?.cell ?? -1);
     case "book":
       return at(h.settlements[h.books[ref.id]?.settlement ?? -1]?.cell ?? -1);
+    case "good": {
+      // The greatest town that makes it, or the land of a source of it.
+      const good = GOODS[ref.id];
+      const { year } = state;
+      const towns = h.crafts.filter((c) => c.good === good && craftOpen(c, year));
+      const size = (id: number): number => state.settlementPopulation[id]!;
+      towns.sort((a, b) => size(b.settlement) - size(a.settlement));
+      if (towns[0] !== undefined)
+        return placeOf(world, scene, { kind: "settlement", id: towns[0].settlement }, state);
+      const source = h.sources.find((x) => x.good === good && sourceOpen(x, year));
+      return source === undefined
+        ? null
+        : placeOf(world, scene, { kind: "province", id: source.provinces[0]! }, state);
+    }
     case "road": {
       const road = h.roads[ref.id];
       const stops = road === undefined ? [] : roadCourse(road, state.year).stops;

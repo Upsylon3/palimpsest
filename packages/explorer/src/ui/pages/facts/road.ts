@@ -1,6 +1,7 @@
 import { legsIn, roadCourse, routeKm, type EntityRef, type World } from "@palimpsest/core";
-import { capitalise, grouped } from "../../text.js";
+import { grouped } from "../../text.js";
 import { joined, LIST_MAX, type Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import { link } from "./names.js";
 
 /** What a great road carried, from where to where, the markets on it and the ways it led before. */
@@ -14,7 +15,7 @@ export function roadFacts(world: World, ref: EntityRef, year: number): Fact[] {
   const town = (id: number) => link(world, "settlement", id, year);
   const before = road.courses.filter((c) => c.year < now.year).slice(-LIST_MAX);
   return [
-    { label: "The way of", value: [capitalise(road.good)] },
+    { label: "The way of", value: goodLinks(world, [road.good], year) },
     { label: "From", value: [town(stops[0]!), " to ", town(stops.at(-1)!)] },
     { label: "Length", value: [`${grouped.format(Math.round(km / 10) * 10)} km`] },
     ...(stops.length > 2

@@ -6,6 +6,7 @@ import { dynastyFacts } from "./dynasty.js";
 import { epidemicFacts } from "./epidemic.js";
 import { eventFacts } from "./event.js";
 import { featureFacts } from "./feature.js";
+import { goodFacts } from "./good.js";
 import { innovationFacts } from "./innovation.js";
 import { landmarkFacts } from "./landmark.js";
 import { languageFacts } from "./language.js";
@@ -88,6 +89,8 @@ export function keyFacts(
         return innovationFacts(world, index, ref, s);
       case "route":
         return routeFacts(world, ref, s);
+      case "good":
+        return goodFacts(world, ref, s);
       case "road":
         return roadFacts(world, ref, state.year);
       case "book":

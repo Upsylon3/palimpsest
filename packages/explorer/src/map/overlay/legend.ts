@@ -1,6 +1,7 @@
 import {
   cargoAt,
   displayName,
+  GOODS,
   LIVES_AS,
   type EntityRef,
   type Good,
@@ -21,8 +22,10 @@ export interface LegendEntry {
   text: string;
   /** How a people lives, when it does not farm. */
   way?: string;
-  /** What the entry names, for its link; null for a step or a good, which have no page. */
+  /** What the entry names, for its link; null for a step, which has no page. */
   ref: EntityRef | null;
+  /** The things that `text` names one after the other, each with its page: the goods of a kind. */
+  each?: { text: string; ref: EntityRef }[];
 }
 
 export interface Legend {
@@ -152,7 +155,15 @@ export function legendOf(view: ViewColouring, world: World, state: YearState): L
         }))
         .filter((k) => k.routes > 0)
         .sort((a, b) => b.routes - a.routes)
-        .map((k) => ({ colour: k.ink, text: capitalise(andList(k.goods)), ref: null }));
+        .map((k) => ({
+          colour: k.ink,
+          text: capitalise(andList(k.goods)),
+          ref: null,
+          each: k.goods.map((g, i) => ({
+            text: i === 0 ? capitalise(g) : g,
+            ref: { kind: "good" as const, id: GOODS.indexOf(g) },
+          })),
+        }));
       return capped(entries, "No trade yet");
     }
   }

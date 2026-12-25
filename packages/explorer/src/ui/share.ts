@@ -48,6 +48,7 @@ const PAGE_KINDS: readonly EntityKind[] = [
   "innovation",
   "book",
   "road",
+  "good",
 ];
 
 const WHOLE = /^(0|[1-9]\d{0,8})$/;
@@ -148,6 +149,7 @@ export function pageExists(world: World, ref: EntityRef): boolean {
     innovation: s.history.innovations.length,
     book: s.history.books.length,
     road: s.history.roads.length,
+    good: s.history.goods,
   };
   return ref.id < count[ref.kind];
 }

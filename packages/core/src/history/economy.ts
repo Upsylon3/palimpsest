@@ -2,7 +2,16 @@ import { Biome } from "../biomes/biomes";
 import type { Way } from "../peoples/ways";
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
-import { craftOpen, FOODS, GOOD, type Good, GOOD_DEFS, GOODS, suitedLands } from "./goods";
+import {
+  craftOpen,
+  FOODS,
+  GOOD,
+  type Good,
+  GOOD_DEFS,
+  GOODS,
+  sourceOpen,
+  suitedLands,
+} from "./goods";
 import type { SimContext } from "./simulate";
 import type { YearState } from "./state";
 import { warSides } from "./types";
@@ -200,7 +209,7 @@ export function economyYear(ctx: Reckoning, year: number): EconomyYear {
   }
   const rare = new Int32Array(P);
   for (const s of h.sources) {
-    if (s.found > year || (s.spent >= 0 && s.spent <= year)) continue;
+    if (!sourceOpen(s, year)) continue;
     for (const p of s.provinces) rare[p]! |= 1 << GOOD[s.good];
   }
   const made = new Map<number, [number, number][]>();
@@ -340,6 +349,19 @@ export function goodsOf(
   const named = (isIn: (g: number) => boolean): Good[] => order.filter(isIn).map((g) => GOODS[g]!);
   const short = (g: number): boolean => left[g]! < 0 && !GOOD_DEFS[GOODS[g]!].dear;
   return { makes: named((g) => supply[g]! > 0 && !short(g)), lacks: named(short) };
+}
+
+/** The provinces that make a good in the year of a state, the most first. */
+export function makersOf(world: World, good: Good, state: YearState): number[] {
+  const ctx = { world, society: world.society, state };
+  const year = economyYear(ctx, state.year);
+  const supply = new Float64Array(GOODS.length);
+  const made = world.provinces.provinces.map((_, p) => {
+    provinceSupply(ctx, p, supply, year);
+    return supply[GOOD[good]]!;
+  });
+  const makers = made.flatMap((units, p) => (units > 0 ? [p] : []));
+  return makers.sort((a, b) => made[b]! - made[a]! || a - b);
 }
 
 /** Realm wealth: what it earns and spends in a year, and what it adds to strength. */

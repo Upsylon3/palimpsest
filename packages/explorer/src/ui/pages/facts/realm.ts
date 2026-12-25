@@ -13,6 +13,7 @@ import {
 } from "@palimpsest/core";
 import { grouped, plural } from "../../text.js";
 import { joined, LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
 
@@ -107,7 +108,12 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const wares = joined(
     crafts
       .slice(0, LIST_MAX)
-      .map((c) => [`the ${c.good} of `, link(world, "settlement", c.settlement, year)]),
+      .map((c) => [
+        "the ",
+        ...goodLinks(world, [c.good], year),
+        " of ",
+        link(world, "settlement", c.settlement, year),
+      ]),
     ", ",
   );
   if (crafts.length > LIST_MAX) wares.push(` and ${crafts.length - LIST_MAX} more`);
