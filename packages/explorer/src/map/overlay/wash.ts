@@ -235,8 +235,7 @@ export function cutToLand(
   chains: readonly BorderChain[],
   f: WashFrame,
 ): void {
-  const path = washPath(coastOf(chains), f, 2);
-  if (path === null) return;
+  const path = washPath(coastOf(chains), f, 2) ?? new Path2D();
   ctx.globalCompositeOperation = "destination-in";
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#000";

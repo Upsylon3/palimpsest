@@ -30,16 +30,14 @@ interface Props {
   onOnly: (entry: number | null) => void;
 }
 
-/** Up and Down move between the entries of a list. */
+/** Up, Down, Home and End move between the entries of a list, which is one stop for Tab. */
 function moveInList(e: KeyboardEvent<HTMLElement>): void {
-  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-  if (step === 0) return;
   const entries = [...e.currentTarget.querySelectorAll<HTMLElement>(".legend-entry")];
   const at = entries.findIndex((el) => el.closest("li")!.contains(document.activeElement));
-  const to = entries[at + step];
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: entries.length - 1 }[e.key];
   if (at < 0 || to === undefined) return;
   e.preventDefault();
-  to.focus();
+  entries[to]?.focus();
 }
 
 /**
@@ -61,6 +59,7 @@ export function Legend({
 }: Props) {
   const id = useId();
   const [isWhole, setWhole] = useState(false);
+  const [last, setLast] = useState<number | null>(null);
   const first = isWhole ? entries : entries.slice(0, LEGEND_MAX);
   const chosen = entries.find((e) => e.id === only);
   const listed = !isOpen
@@ -69,6 +68,8 @@ export function Legend({
       ? first
       : [...first, chosen];
   const more = entries.length - listed.length;
+  // Tab stops at one entry: the one the keyboard was on last, else the chosen one, else the first.
+  const stop = (listed.find((e) => e.id === last) ?? chosen ?? listed[0])?.id;
   return (
     <div className="map-legend" role="group" aria-label={`Legend: ${title}`} data-cards="beside">
       <div className="legend-head">
@@ -97,7 +98,9 @@ export function Legend({
                 {...rest}
                 entry={entry}
                 isOnly={entry.id === only}
+                isStop={entry.id === stop}
                 onClick={() => onOnly(entry.id === only ? null : entry.id)}
+                onFocus={() => setLast(entry.id)}
               />
             ))}
           </ul>
@@ -121,18 +124,23 @@ export function Legend({
 function Row({
   entry,
   isOnly,
+  isStop,
   under,
   areLines,
   shown,
   onClick,
+  onFocus,
   onPoint,
 }: Pick<Props, "under" | "areLines" | "shown" | "onPoint"> & {
   entry: LegendEntry;
   isOnly: boolean;
+  isStop: boolean;
   onClick: () => void;
+  onFocus: () => void;
 }) {
   const reader = useReader();
   const { id, colour, text, aside, ref, goods = [] } = entry;
+  const tabIndex = isStop ? 0 : -1;
   const point = (good: EntityRef | null): void => onPoint({ id, colour, good });
   /** The light of the map, for as long as the pointer or the keyboard is on something of the row. */
   const lights = (good: EntityRef | null) => ({
@@ -159,11 +167,13 @@ function Row({
   return (
     <li
       className={id === under ? "legend-row is-under" : "legend-row"}
+      onFocus={onFocus}
       onPointerLeave={() => onPoint(null)}
     >
       <button
         type="button"
         className="legend-entry"
+        tabIndex={tabIndex}
         aria-pressed={isOnly}
         onClick={onClick}
         {...(ref === null ? lights(null) : names(ref, null))}
@@ -179,6 +189,7 @@ function Row({
       {ref !== null && (
         <a
           className="legend-page"
+          tabIndex={tabIndex}
           href={`#${ref.kind}-${ref.id}`}
           aria-label={`Page of ${text}`}
           onClick={open(ref)}
@@ -194,6 +205,7 @@ function Row({
               {i > 0 && ", "}
               <a
                 className="page-link"
+                tabIndex={tabIndex}
                 href={`#${good.ref.kind}-${good.ref.id}`}
                 onClick={open(good.ref)}
                 {...names(good.ref, good.ref)}

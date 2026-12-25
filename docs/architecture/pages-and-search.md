@@ -46,7 +46,7 @@ The screen around the map: the hover panel, the timeline and the shared links, t
 
   `Legend` ("Legend: Faiths, by followers") sits under the view button in every view (and not while the list is open), clear of the timeline's bar; both are label exclusions. Its heading folds it, and it starts folded in a window under 640 px. Each entry is a button that says whether it is pressed (`aria-pressed`):
 
-  - Pointing at it, or moving the focus to it with the keyboard (Up and Down go through the list), lights up on the map what comes under it. A finger lights nothing on its way to a tap.
+  - Pointing at it, or moving the focus to it with the keyboard, lights up on the map what comes under it. The list is one stop for Tab, and Up, Down, Home and End go through it. A finger lights nothing on its way to a tap.
   - A click, a tap or Enter leaves only that in colour. The same again, "Show all" or Escape brings the rest back; Escape first closes a page, the search, the list of views or the tour.
   - The arrow beside an entry opens its page, and in the trade view the names of the goods do. They stand beside the button, since a link may not lie inside one. The card of an entry opens beside the list (`data-cards="beside"`), or it would cover the next rows.
   - The row of the land under the pointer on the map is marked.

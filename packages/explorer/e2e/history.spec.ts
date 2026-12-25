@@ -715,7 +715,7 @@ test("a page opened with nothing focused hands the focus to the map when it clos
  */
 async function tabToMap(page: Page): Promise<void> {
   const onBody = await page.evaluate(() => document.activeElement === document.body);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 12; i++) {
     if (await map(page).evaluate((el) => el === document.activeElement)) break;
     await page.keyboard.press(onBody ? "Tab" : "Shift+Tab");
   }

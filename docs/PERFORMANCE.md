@@ -182,7 +182,9 @@ The timed e2e test on the machine above, alone, seed `palimpsest`, standard: 48 
 | Population | 0.5 / 10.2      | 1.6 / 8.3       | 0.4 / 9.1 |
 | Trade      | 0.3 / 1.8       | 0.3 / 2.2       | 0.2 / 1.6 |
 
-A filled tile costs about 1 ms more than one with a band. The limits stay 16 and 48 ms.
+A filled tile costs about 1 ms more than one with a band. The limits stay 16 and 48 ms. Cutting the paint to the land (`cutToLand`), which came with the legend, adds up to 1 ms on a tile with a coast: painted political is then at 2.6 / 13.8.
+
+**The legend.** Pointing at an entry draws its light with the names, in the next frame: 5 to 18 ms, once 25, against 2 ms for a frame without it (seed `palimpsest`, standard, the whole world in view at 1280 x 820, one pixel read back). Nothing of it is kept, since the map stands still while the pointer is on the legend.
 
 Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
 
