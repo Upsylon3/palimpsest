@@ -11,6 +11,8 @@ import { createDemographySystem, createExpansionSystem } from "../history/demogr
 import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
 import { createRealmsSystem } from "../history/realms";
+import { createHordesSystem } from "../history/hordes";
+import { createRaidsSystem } from "../history/raids";
 import { createUnrestSystem } from "../history/unrest";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
@@ -69,10 +71,12 @@ export function createHistorySystems(): HistorySystem[] {
     createSettlementsSystem(index),
     createSplitsSystem(),
     createRealmsSystem(),
+    createHordesSystem(),
     createCharacterSystem(),
     createMarriageSystem(),
     createUnrestSystem(),
     createWarSystem({ afterBattle: places.afterBattle }),
+    createRaidsSystem(index),
     createDiplomacySystem(),
     createTradeSystem(),
     createReligionSystem(),

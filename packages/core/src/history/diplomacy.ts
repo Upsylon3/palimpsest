@@ -1,6 +1,6 @@
 import type { World } from "../world/types";
 import { WEALTH, wealthFactor } from "./economy";
-import { LEVY_SHARE } from "./realms";
+import { levyOf } from "./realms";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { ROUTE_MIN, TRADE_INTERVAL } from "./trade";
 import {
@@ -90,6 +90,9 @@ export const VASSALAGE = {
 
 /** A peace that passes fewer than half the goal provinces makes the loser pay this share of its income for this many years. */
 export const TRIBUTE = { share: 0.15, years: 20 } as const;
+
+/** A realm so many times stronger than the raiders it pays stops paying them, with this yearly chance. */
+export const REFUSAL = { ratio: 2, chance: 0.1 } as const;
 
 /** A realm with no wealth sells a border province to a neighbour at `score` or more that has `incomeYears` of the province's income, with this yearly chance. */
 export const SALE = { score: 1, incomeYears: 20, chance: 0.005 } as const;
@@ -363,6 +366,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
   for (let r = 0; r < R; r++) if (state.realmAlive[r] === 1) alive.push(r);
   const provinces = new Int32Array(R);
   const population = new Float64Array(R);
+  const strength = new Float64Array(R);
   const peoples: Set<number>[] = Array.from({ length: R }, () => new Set());
   const borders = new Set<number>();
   for (let p = 0; p < state.provinceOwner.length; p++) {
@@ -370,6 +374,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
     if (o < 0) continue;
     provinces[o]!++;
     population[o]! += state.provincePopulation[p]!;
+    strength[o]! += levyOf(ctx, p);
     const people = state.provincePeople[p]!;
     if (people >= 0) peoples[o]!.add(people);
     for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
@@ -377,11 +382,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
       if (q >= 0 && q !== o) borders.add(pairKey(o, q));
     }
   }
-  const strength = new Float64Array(R);
-  for (const r of alive) {
-    strength[r] =
-      LEVY_SHARE * population[r]! * wealthFactor(state.realmWealth[r] ?? 0, population[r]!);
-  }
+  for (const r of alive) strength[r]! *= wealthFactor(state.realmWealth[r] ?? 0, population[r]!);
   const neighbours: number[][] = Array.from({ length: R }, () => []);
   for (const key of [...borders].sort((x, y) => x - y)) {
     const a = Math.floor(key / 1_000_000);
@@ -545,25 +546,32 @@ function logTreaty(
   });
 }
 
-/** Records a tribute of `payer` to `receiver` after war `war` and logs its `treaty-signed` event. */
+/** Per run, the years a tribute lasts when they are not `TRIBUTE.years`, by treaty. */
+const terms = new WeakMap<SimState, Map<number, number>>();
+
+/**
+ * Records a tribute of `payer` to `receiver` and logs its `treaty-signed` event, caused by `cause`:
+ * the peace of war `war`, or a raid (`war` -1), for `term.years` and that share of its income.
+ */
 export function imposeTribute(
   ctx: SimContext,
   payer: number,
   receiver: number,
   year: number,
   war: number,
-  peace: number,
+  cause: number,
+  term: { share: number; years: number } = TRIBUTE,
 ): void {
-  const t = recordTreaty(ctx, "tribute", year, [payer, receiver], {
-    war,
-    tribute: TRIBUTE.share,
-  });
+  const t = recordTreaty(ctx, "tribute", year, [payer, receiver], { war, tribute: term.share });
+  let mine = terms.get(ctx.state);
+  if (mine === undefined) terms.set(ctx.state, (mine = new Map()));
+  mine.set(t.id, term.years);
   logTreaty(
     ctx,
     "treaty-signed",
     year,
     [payer, receiver],
-    [{ kind: "event", event: peace }, about(ctx, "tribute", payer, TRIBUTE.years)],
+    [{ kind: "event", event: cause }, about(ctx, "tribute", payer, term.years)],
     [startEffect(t)],
     t.id,
     false,
@@ -574,7 +582,9 @@ export function imposeTribute(
  * The diplomacy system, every year after the wars (before trade, so payments follow the year's
  * treaties). It draws only from `ctx.rng("diplomacy")`. In order:
  *
- * - a tribute ends after 20 years (`treaty-ended`, cause `tribute`);
+ * - a tribute ends after 20 years, or those agreed on with raiders (`treaty-ended`, cause
+ *   `tribute`), or once the payer is twice as strong as the raiders, with chance 0.1 (cause
+ *   `strength-advantage`);
  * - an alliance ends when the score drops below 0.5 (cause `alliance`), or with chance 0.5 when a
  *   ruler of either side has died since the last year (cause `ruler-died`);
  * - a pair with a reason to be friends (`friendly`: trade, a marriage or a vassalage), allies of
@@ -606,13 +616,26 @@ export function createDiplomacySystem(opts: { saleChance?: number } = {}): Histo
       const side = warSideOf(ctx);
 
       for (const t of treatiesInForce(ctx, "tribute")) {
-        if (year - t.year < TRIBUTE.years) continue;
+        const [payer, receiver] = t.parties;
+        const ratio = y.strength[payer]! / Math.max(1, y.strength[receiver]!);
+        const refuses = t.war < 0 && ratio >= REFUSAL.ratio && rng.chance(REFUSAL.chance);
+        if (!refuses && year - t.year < (terms.get(state)?.get(t.id) ?? TRIBUTE.years)) continue;
+        const cause: Cause = refuses
+          ? {
+              kind: "condition",
+              code: "strength-advantage",
+              province: -1,
+              realm: receiver,
+              people: h.realms[payer]!.people,
+              value: ratio,
+            }
+          : about(ctx, "tribute", payer, year - t.year);
         logTreaty(
           ctx,
           "treaty-ended",
           year,
-          [t.parties[0], t.parties[1]],
-          [about(ctx, "tribute", t.parties[0], year - t.year)],
+          [payer, receiver],
+          [cause],
           [closeTreaty(ctx, t.id, year)],
           t.id,
           false,

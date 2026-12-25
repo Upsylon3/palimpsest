@@ -140,6 +140,8 @@ export interface LifeOf {
   /** The people a province needs to found a realm, and whether it needs a town. */
   realmFrom: number;
   realmNeedsTown: boolean;
+  /** How many go to war of as many people, against the farmers': whoever herds, rides. */
+  levy: number;
 }
 
 export const LIFE: Readonly<Record<Way, LifeOf>> = {
@@ -149,6 +151,7 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     towns: 1,
     realmFrom: 40_000,
     realmNeedsTown: true,
+    levy: 1,
   },
   herding: {
     settlersFrom: 0.2,
@@ -156,6 +159,7 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     towns: 0.25,
     realmFrom: 15_000,
     realmNeedsTown: false,
+    levy: 2,
   },
   fishing: {
     settlersFrom: 0.4,
@@ -163,6 +167,7 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     towns: 1.3,
     realmFrom: 20_000,
     realmNeedsTown: true,
+    levy: 1,
   },
   hills: {
     settlersFrom: 0.4,
@@ -170,6 +175,7 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     towns: 0.5,
     realmFrom: 15_000,
     realmNeedsTown: false,
+    levy: 1,
   },
   forest: {
     settlersFrom: 0.3,
@@ -177,5 +183,6 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     towns: 0.4,
     realmFrom: 8_000,
     realmNeedsTown: false,
+    levy: 1,
   },
 };

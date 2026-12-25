@@ -58,6 +58,7 @@ export const PLACE_EVENTS: ReadonlySet<EventType> = new Set([
   "fire",
   "flood",
   "earthquake",
+  "raid",
 ]);
 
 /** Every place an event of `PLACE_EVENTS` struck: its `settlements` name the worst three only. */
@@ -116,8 +117,31 @@ const isSeat = (state: SimState, settlement: number): boolean =>
   state.realmCapital.some((s, realm) => s === settlement && state.realmAlive[realm] === 1);
 
 /** A city or the seat of a living realm. */
-const isGreat = (state: SimState, settlement: number): boolean =>
+export const isGreat = (state: SimState, settlement: number): boolean =>
   state.settlementRole[settlement] === 2 || isSeat(state, settlement);
+
+const standing = (state: SimState, id: number): boolean =>
+  state.settlementAlive[id] === 1 && state.settlementPopulation[id]! >= PLACE_RULES.people;
+
+/**
+ * Destroys `share` of the houses of settlement `id` and tells the people it cost, `cost` for each
+ * house: the effect for the event that did it, which the caller then notes in `index.struck`.
+ * Nothing (undefined) for a place that does not stand or has hardly anyone in it.
+ */
+export function strikePlace(
+  ctx: SimContext,
+  index: SettlementIndex,
+  id: number,
+  share: number,
+  cost: number,
+): Extract<Effect, { kind: "damage" }> | undefined {
+  if (!standing(ctx.state, id)) return undefined;
+  const before = Math.round(ctx.state.settlementPopulation[id]!);
+  const after = Math.round(before * (1 - share * cost));
+  ctx.state.settlementPopulation[id] = after;
+  index.vigour[id] = (index.vigour[id]! * after) / before;
+  return { kind: "damage", settlement: id, share: Math.round(share * 100) / 100, before, after };
+}
 
 /**
  * The places system, every year, before the landmarks: what befalls single settlements. An army
@@ -139,18 +163,9 @@ export function createPlacesSystem(
   const floods: { river: number; coast: number }[] = [];
   const besieged: number[] = [];
 
-  /** Destroys `share` of the houses of a place, and tells the people it cost. */
-  const strike = (ctx: SimContext, id: number, share: number, cost: number): Effect => {
-    const people = ctx.state.settlementPopulation[id]!;
-    const before = Math.round(people);
-    const after = Math.round(before * (1 - share * cost));
-    ctx.state.settlementPopulation[id] = after;
-    index.vigour[id] = (index.vigour[id]! * after) / before;
-    return { kind: "damage", settlement: id, share: Math.round(share * 100) / 100, before, after };
-  };
-
-  const standing = (state: SimState, id: number): boolean =>
-    state.settlementAlive[id] === 1 && state.settlementPopulation[id]! >= R.people;
+  /** Strikes a place that is known to stand. */
+  const strike = (ctx: SimContext, id: number, share: number, cost: number): Effect =>
+    strikePlace(ctx, index, id, share, cost)!;
 
   /**
    * Logs an event of these places, the worst struck first, and notes it as the last to strike them.

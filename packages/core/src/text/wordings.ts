@@ -1,6 +1,8 @@
 import { bandAt } from "../history/culture";
+import { GOOD } from "../history/economy";
 import { INNOVATIONS } from "../history/innovations";
 import {
+  GOVERNMENT,
   SUCCESSION_LAWS,
   type CultureTrait,
   type EventType,
@@ -22,6 +24,19 @@ function formTaken(e: HistoryEvent): number | undefined {
   for (const effect of e.effects) if (effect.kind === "government") return effect.form;
   return undefined;
 }
+
+/** Whether an event came of a horde that fell apart when its ruler died. */
+const clansPart = (w: Writer): boolean =>
+  w.e.causes.some((c) => c.kind === "condition" && c.code === "clans-part");
+
+/** Whether a share of a divided realm went to a son of its late ruler, by its law. */
+const youngerSon = (w: Writer): boolean => !clansPart(w);
+
+/** Whether the first cause of an event is a raid. */
+const afterRaid = (w: Writer): boolean => {
+  const cause = w.e.causes[0];
+  return cause?.kind === "event" && w.world.society.history.events[cause.event]?.type === "raid";
+};
 
 /** What a `government-changed` event did, after the realm's name: " became a kingdom". */
 function becoming(e: HistoryEvent): string {
@@ -137,6 +152,18 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       say`Under ${w.realmPeople(0)}, ${w.realm(0)}${becoming(w.e)} and ruled from ${w.settlement(0)} in ${w.place()}`,
     (w) =>
       say`At its capital, ${w.settlement(0)} in ${w.place()}, ${w.realm(0)}${w.ofPeople(0, ", the realm of ")}${becoming(w.e)}`,
+    (w) =>
+      formTaken(w.e) !== GOVERNMENT.horde
+        ? null
+        : say`The clans of ${w.realmPeople(0)} gathered at ${w.settlement(0)} in ${w.place()}, and ${w.realm(0)}${becoming(w.e)}`,
+    (w) =>
+      formTaken(w.e) !== GOVERNMENT.horde
+        ? null
+        : say`${w.realmPeople(0)} came together under one leader at ${w.settlement(0)} in ${w.place()}, and ${w.realm(0)}${becoming(w.e)}`,
+    (w) =>
+      clansPart(w)
+        ? say`The clans of ${w.realmPeople(0)} went their own ways, and ${w.realm(0)}${becoming(w.e)}, ruled from ${w.settlement(0)} in ${w.place()}`
+        : null,
   ],
   "capital-moved": [
     (w) =>
@@ -398,11 +425,39 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`By a treaty made at ${w.place()}, ${w.realm(1)} was to have tribute from ${w.realm(0)}`,
     (w) => say`${w.realm(0)} had to pay tribute to ${w.realm(1)}, as agreed at ${w.place()}`,
+    (w) =>
+      afterRaid(w)
+        ? say`At ${w.place()}, ${w.realm(0)} bought peace from the riders of ${w.realm(1)} with a yearly tribute`
+        : null,
+    (w) =>
+      afterRaid(w)
+        ? say`${w.realm(0)} agreed at ${w.place()} to a yearly tribute, so that ${w.realm(1)} would raid it no more`
+        : null,
   ],
   "treaty-ended": [
     (w) => say`${w.realm(0)} paid its last tribute to ${w.realm(1)} at ${w.place()}`,
     (w) => say`At ${w.place()}, the tribute of ${w.realm(0)} to ${w.realm(1)} came to an end`,
     (w) => say`${w.realm(1)} received the last tribute of ${w.realm(0)} at ${w.place()}`,
+    (w) => {
+      const cause = w.e.causes[0];
+      return cause?.kind === "condition" && cause.code === "strength-advantage"
+        ? say`At ${w.place()}, ${w.realm(0)} refused ${w.realm(1)} any further tribute`
+        : null;
+    },
+  ],
+  // Realms: the raiders', then the one that held the province, if any; peoples: the raiders, then,
+  // where no realm held it, who lived there; settlements: the worst struck, three at most.
+  raid: [
+    (w) =>
+      say`Riders of ${w.people(0)} came out of ${w.realm(0)} to raid ${raided(w)}: they ${raidDone(w)}`,
+    (w) =>
+      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} raided ${raided(w)}: its riders ${raidDone(w)}`,
+    (w) => say`${raided(w, ",")} was raided by ${w.people(0)} of ${w.realm(0)}, who ${raidDone(w)}`,
+    (w) => say`${w.people(0)} of ${w.realm(0)} rode into ${raided(w, ",")} and ${raidDone(w)}`,
+    (w) =>
+      w.e.realms.length > 1
+        ? say`In ${w.place()}, which ${w.realm(1)} held, riders of ${w.people(0)} from ${w.realm(0)} ${raidDone(w)}`
+        : null,
   ],
   // Subjects: the epidemic; settlements: the market where it broke out.
   "epidemic-began": [
@@ -639,12 +694,16 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`In ${w.place()}, ${w.realm(1)} and ${w.realm(0)} came under one crown when ${w.subject(0)} succeeded ${w.subject(1)}${w.regentClause()}`,
   ],
-  // Subjects: the younger son; realms: the new realm, then the one it was carved from.
+  // Subjects: who took the share; realms: the new realm, then the one it was carved from.
   "realm-partitioned": [
     (w) =>
-      say`In ${w.place()}, ${w.subject(0)}, a younger son, took his share of ${w.realm(1)} as ${w.realm(0)}, ruled from ${w.settlement(0)}${w.ofPeople(0, ", a realm of ", false)}`,
+      say`In ${w.place()}, ${w.subject(0)}${youngerSon(w) ? ", a younger son, took his" : " took a"} share of ${w.realm(1)} as ${w.realm(0)}, ruled from ${w.settlement(0)}${w.ofPeople(0, ", a realm of ", false)}`,
     (w) =>
-      say`${w.realm(1)} was divided among the sons of its ruler, and ${w.subject(0)} took ${w.realm(0)} from it, with its seat at ${w.settlement(0)} in ${w.place()}${w.ofPeople(0, ", a realm of ", false)}`,
+      say`${w.realm(1)} ${youngerSon(w) ? "was divided among the sons of its ruler" : "fell apart when its ruler died"}, and ${w.subject(0)} took ${w.realm(0)} from it, with its seat at ${w.settlement(0)} in ${w.place()}${w.ofPeople(0, ", a realm of ", false)}`,
+    (w) =>
+      youngerSon(w)
+        ? null
+        : say`At ${w.settlement(0)} in ${w.place()}, ${w.subject(0)} broke with ${w.realm(1)} and ruled ${w.realm(0)}${w.ofPeople(0, ", a realm of ", false)}`,
   ],
   // Subjects: the ruler, the regent until now, then the new regent if there is one.
   regency: [
@@ -896,6 +955,31 @@ function lostShare(w: Writer): string {
 /** "about a third of its houses", "up to half of their houses". */
 const housesLost = (w: Writer): string =>
   `${lostShare(w)} of ${w.e.effects.length > 1 ? "their" : "its"} houses`;
+
+/** Where raiders came: "<province> in <realm>", or "<province>, home of <people>" and `closing`. */
+const raided = (w: Writer, closing = ""): Piece[] =>
+  w.e.realms.length > 1
+    ? say`${w.place()} in ${w.realm(1)}`
+    : say`${w.place()}, home of ${w.people(1)}${closing}`;
+
+/** What raiders do with each thing they carry off, by its place in `GOODS`. */
+const LOOT: Readonly<Record<number, string>> = {
+  [GOOD.grain]: "carried off the harvest",
+  [GOOD.livestock]: "drove off the herds",
+  [GOOD.salt]: "carried off the salt",
+  [GOOD.ore]: "carried off the ore",
+};
+
+/** What raiders did: "burned A and B and drove off the herds". */
+function raidDone(w: Writer): Piece[] {
+  const loot = w.e.effects.find((f) => f.kind === "loot");
+  const { good, lost } = loot?.kind === "loot" ? loot : { good: -1, lost: 0 };
+  const took =
+    LOOT[good] ?? (lost < 20 ? "led captives away" : `led about ${roughly(lost)} people away`);
+  if (w.e.settlements.length === 0) return [took];
+  const done = damageOf(w).share >= 0.4 ? "burned" : "plundered";
+  return say`${done} ${w.struckPlaces(false)}${w.e.settlements.length > 1 ? "," : ""} and ${took}`;
+}
 
 /** How a siege went and how long it lasted: "five months", "a year". */
 function siegeOf(w: Writer): { held: boolean; time: string } {

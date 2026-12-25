@@ -349,6 +349,27 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
       ` had lived ${way === undefined ? "another life" : `as ${LIVES_AS[way]}`} for ${counted(Math.round(c.value), "year", "years")}`,
     ];
   },
+  // The value is the ruler whom the clans followed.
+  "clan-leader": (w, c) => [
+    "the clans of the ",
+    w.link("people", c.people, "people"),
+    " followed ",
+    w.person(c.value, "one leader"),
+  ],
+  // The value is the heir they turned from.
+  "clans-part": (w, c) => [
+    "the clans of the ",
+    w.link("people", c.people, "people"),
+    " would not follow ",
+    w.person(c.value, "the heir"),
+  ],
+  plunder: (w, c) => [
+    "the ",
+    w.link("people", c.people, "raiders"),
+    " lived partly by raiding, and ",
+    w.link("province", c.province, "the land"),
+    " lay within reach",
+  ],
   kinship: (w, c) => [
     "the ",
     w.link("people", c.people, "people"),

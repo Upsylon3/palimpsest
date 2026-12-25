@@ -521,3 +521,11 @@ What the sameness check ([Stories](architecture/stories.md#the-sameness-check)) 
 For comparison, over 12 villages, 12 towns and 12 cities of two standard worlds: any two of a kind come to 0.55 to 0.63 in the middle, and a place and itself 60 years earlier to 0.98 or 0.99. The lowest of those, 0.58, are places that grew fast in the last 60 years.
 
 The table of 500 worlds was measured again. Weighed against that of 0.4.2, two tours had 0.86 stops in common, past the limit of 0.715, for the new events make some old rarities common. With the new table they have 0.66.
+
+## Hordes and raids at 1.1.0
+
+`HORDE_RULES` and `RAID_RULES`, measured in the standard worlds `alike-0`, `alike-1`, `alike-3` to `alike-5` and `alike-8` to `alike-12`:
+
+- **Raids**: 0 to 254 a world (none in the one without herders), 6 to 159 of them burned or plundered a place, 0 to 27 led to a tribute and 0 to 13 to a war. They come from 7 to 26 realms, a fifth or less of them in the years after a famine.
+- **Hordes**: 0 to 12 a world. The middle one of a world lasts 30 to 113 years, the longest 135; the widest held 30 provinces. Nearly all end as a chiefdom when a ruler dies, 2 of 33 settled down as a kingdom.
+- **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them.

@@ -106,6 +106,7 @@ const EVENT_TYPES: Record<EventType, true> = {
   "quarter-founded": true,
   "market-granted": true,
   "walls-raised": true,
+  raid: true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -178,6 +179,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   storm: true,
   "restless-ground": true,
   "other-way-of-life": true,
+  "clan-leader": true,
+  "clans-part": true,
+  plunder: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -945,6 +949,14 @@ function fixture(base: World): {
     causes: [{ kind: "event", event: siege.id }],
     effects: [{ kind: "walls", settlement: 0, wall: "stone", ring: 1, replaces: false }],
   });
+  add(437, "raid", {
+    ...town,
+    realms: [1, 0],
+    peoples: [1],
+    settlements: [0, 1],
+    causes: [cond("plunder", { province: p1, people: 1 })],
+    effects: [loss(0, 0.5), loss(1, 0.1), { kind: "loot", realm: 1, good: -1, lost: 240 }],
+  });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
@@ -1001,7 +1013,13 @@ describe("displayName", () => {
   });
 
   it("agrees with stateAt on every realm and year of real worlds", () => {
-    const forms = ["Chiefdom of ", "Kingdom of ", "", "City of "];
+    const named = (text: string): string[] => [
+      `Chiefdom of ${text}`,
+      `Kingdom of ${text}`,
+      `${text} Empire`,
+      `City of ${text}`,
+      `${text} Horde`,
+    ];
     let checked = 0;
     for (const world of worlds) {
       const h = world.society.history;
@@ -1009,8 +1027,8 @@ describe("displayName", () => {
         const text = world.society.names[realm.nameId]!.text;
         for (let year = realm.founded; year <= h.years; year += 13) {
           const form = stateAt(h, year).realmGovernment[realm.id]!;
-          const expected = form === 2 ? `${text} Empire` : `${forms[form]}${text}`;
-          expect(displayName(world, { kind: "realm", id: realm.id }, year)).toBe(expected);
+          const said = displayName(world, { kind: "realm", id: realm.id }, year);
+          expect(said).toBe(named(text)[form]);
           checked++;
         }
       }
@@ -1521,7 +1539,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "85bd634e7de87feb3f106b813530b7e4c912b4be655d62ca680854393df125bc",
+      "ba1c3c65e26553890032993f34ef014a59bbddbf746cfdbf52e1c1493740a03e",
     );
   });
 

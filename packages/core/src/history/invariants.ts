@@ -4,6 +4,7 @@ import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from ".
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
 import { closeKin } from "./family";
+import { HORDE_RULES } from "./hordes";
 import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
@@ -12,6 +13,7 @@ import { PLAGUE } from "./plague";
 import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
+  GOVERNMENT,
   SUCCESSION_LAWS,
   WALL_KINDS,
   ageAt,
@@ -84,7 +86,8 @@ const OVERFED_FACTOR = 1.05;
  * - `union-cycle`: a realm inheriting, in a year, a realm that has already inherited it that year.
  * - `route-endpoint-dead`: a route open in a year after one of its markets was abandoned.
  * - `wealth-negative`: a snapshot holding a realm's wealth below 0 (or not a number).
- * - `goal-too-large`: a war aiming at more than `WAR_RULES.goalProvinces` provinces.
+ * - `goal-too-large`: a war aiming at more than `WAR_RULES.goalProvinces` provinces, or
+ *   `HORDE_RULES.goal` for a realm that is or was a horde.
  * - `overlord-dead`: at the end of a year, a realm with an overlord where either is not alive.
  * - `vassal-cycle`: at the end of a year, a realm above itself in its chain of overlords.
  * - `ally-at-war-with-ally`: at the end of a year, two realms allied by a treaty in force on
@@ -100,7 +103,7 @@ const OVERFED_FACTOR = 1.05;
  *   ruined, or whose years or final state disagree with its events.
  * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
  * - `place-event`: a siege or a sack that is not by one side of its war against the other, holding
- *   the place; damage to none or more than all of a settlement's houses, or that left more people
+ *   the place; a raid on the raiders' own land, or on a place outside the province it names; damage to none or more than all of a settlement's houses, or that left more people
  *   than there were; walls weaker than the last, or not of the same ring or the next; a market in
  *   a province that has one; or any of these, or a quarter, in a settlement not standing.
  *
@@ -740,6 +743,17 @@ function checkPlaces(
   add: Add,
 ): void {
   const bad = (why: string): void => add("place-event", `${e.type} event ${e.id} ${why}`);
+  if (e.type === "raid") {
+    const [raider, holder] = e.realms;
+    const owner = state.provinceOwner[e.province]!;
+    if (owner === raider) bad(`strikes province ${e.province} of the raiders' own realm`);
+    if (owner !== (holder ?? -1)) bad(`names realm ${holder} as the holder of ${e.province}`);
+    for (const f of e.effects) {
+      if (f.kind !== "damage") continue;
+      const s = world.society.history.settlements[f.settlement];
+      if (s?.province !== e.province) bad(`strikes settlement ${f.settlement} elsewhere`);
+    }
+  }
   if (e.type === "siege" || e.type === "settlement-sacked") {
     const w = world.society.history.wars[e.wars[0] ?? -1];
     const [army, holder] = e.realms;
@@ -971,8 +985,15 @@ function checkRoutes(world: World, add: Add): void {
  */
 function checkDiplomacy(world: World, add: Add): void {
   const h = world.society.history;
+  const hordes = new Set<number>();
+  for (const e of h.events) {
+    for (const f of e.effects) {
+      if (f.kind === "government" && f.form === GOVERNMENT.horde) hordes.add(f.realm);
+    }
+  }
   for (const w of h.wars) {
-    if (w.goal.length > WAR_RULES.goalProvinces) {
+    const most = hordes.has(w.attacker) ? HORDE_RULES.goal : WAR_RULES.goalProvinces;
+    if (w.goal.length > most) {
       add("goal-too-large", `war ${w.id} aims at ${w.goal.length} provinces`);
     }
   }

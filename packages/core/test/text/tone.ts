@@ -23,7 +23,6 @@ export const TONE_BLOCKLIST = [
   "massacre",
   "atrocity",
   "genocide",
-  "horde",
   "terrible",
   "horrible",
   "amazing",

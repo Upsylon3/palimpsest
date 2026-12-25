@@ -31,6 +31,7 @@ export type SearchKind =
   | "kingdom"
   | "empire"
   | "city-state"
+  | "horde"
   | "village"
   | "town"
   | "city"
@@ -56,7 +57,7 @@ export type SearchKind =
   | "innovation";
 
 /** A reigning ruler's title as a kind: what "king" or "queen" lists. */
-type RulerWord = "chief" | "king" | "queen" | "emperor" | "empress" | "lord" | "lady";
+type RulerWord = "chief" | "king" | "queen" | "emperor" | "empress" | "lord" | "lady" | "khan";
 /** A landmark's kind in words, as its title says it ("temple", "standing stones"). */
 type LandmarkWord =
   | "standing stones"
@@ -71,7 +72,7 @@ type LandmarkWord =
   | "lighthouse"
   | "tomb";
 
-const REALM_FORMS: readonly SearchKind[] = ["chiefdom", "kingdom", "empire", "city-state"];
+const REALM_FORMS: readonly SearchKind[] = ["chiefdom", "kingdom", "empire", "city-state", "horde"];
 const SETTLEMENT_ROLES: readonly SearchKind[] = ["village", "town", "city"];
 const RULER_WORDS: readonly RulerWord[] = [
   "chief",
@@ -81,6 +82,7 @@ const RULER_WORDS: readonly RulerWord[] = [
   "empress",
   "lord",
   "lady",
+  "khan",
 ];
 /** A ruler's title by government and sex, indexed by `GovernmentForm`. */
 const TITLES: readonly (readonly [RulerWord, RulerWord])[] = [
@@ -88,6 +90,7 @@ const TITLES: readonly (readonly [RulerWord, RulerWord])[] = [
   ["king", "queen"],
   ["emperor", "empress"],
   ["lord", "lady"],
+  ["khan", "khan"],
 ];
 const LANDMARK_WORDS = Object.values(LANDMARK_TITLE).map((t) => t.toLowerCase()) as LandmarkWord[];
 const EPIDEMICS: readonly SearchKind[] = ["plague", "sickness"];
@@ -108,6 +111,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   chiefdoms: ["chiefdom"],
   "city-state": ["city-state"],
   "city-states": ["city-state"],
+  horde: ["horde"],
+  hordes: ["horde"],
   settlement: SETTLEMENT_ROLES,
   settlements: SETTLEMENT_ROLES,
   city: ["city"],
@@ -146,6 +151,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   emperor: ["emperor"],
   emperors: ["emperor"],
   empress: ["empress"],
+  khan: ["khan"],
+  khans: ["khan"],
   dynasty: ["house"],
   dynasties: ["house"],
   house: ["house"],
@@ -186,6 +193,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   kingdom: "realm",
   empire: "realm",
   "city-state": "realm",
+  horde: "realm",
   village: "settlement",
   town: "settlement",
   city: "settlement",
@@ -206,6 +214,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   empress: "character",
   lord: "character",
   lady: "character",
+  khan: "character",
   ruler: "character",
   person: "character",
   house: "dynasty",

@@ -14,7 +14,7 @@ import { LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
 
-const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state"] as const;
+const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state", "Horde"] as const;
 
 /** "1st", "2nd", "3rd", "11th". */
 function ordinal(n: number): string {

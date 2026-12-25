@@ -246,6 +246,7 @@ const BATTLES: ReadonlySet<EventType> = new Set(["battle"]);
 const BLOWS: ReadonlySet<EventType> = new Set([
   "siege",
   "settlement-sacked",
+  "raid",
   "fire",
   "flood",
   "earthquake",
@@ -254,7 +255,8 @@ const BLOWS: ReadonlySet<EventType> = new Set([
 /**
  * The chance that `e`, which struck settlement `s` this year (the one of its `effects`), damages a
  * standing landmark of `kind` there: a sack most things, a siege that broke through the walls, an
- * earthquake as much as it destroyed of the place, a fire half as much. Water leaves them standing.
+ * earthquake or a raid as much as it destroyed of the place, a fire half as much. Water leaves them
+ * standing.
  */
 function blowChance(e: HistoryEvent, effect: Effect, kind: LandmarkKind): number {
   if (effect.kind === "siege") {

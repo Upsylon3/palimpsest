@@ -65,7 +65,8 @@ export type EventType =
   | "earthquake"
   | "quarter-founded"
   | "market-granted"
-  | "walls-raised";
+  | "walls-raised"
+  | "raid";
 
 export type ConditionCode =
   | "fertile-land"
@@ -137,7 +138,10 @@ export type ConditionCode =
   | "high-water"
   | "storm"
   | "restless-ground"
-  | "other-way-of-life";
+  | "other-way-of-life"
+  | "clan-leader"
+  | "clans-part"
+  | "plunder";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -157,10 +161,10 @@ export type Cause =
 
 /** Village, town, city. */
 export type SettlementRole = 0 | 1 | 2;
-/** Chiefdom, kingdom, empire, city-state. */
-export type GovernmentForm = 0 | 1 | 2 | 3;
+/** Chiefdom, kingdom, empire, city-state, horde. */
+export type GovernmentForm = 0 | 1 | 2 | 3 | 4;
 /** The government forms by name (the numbers of `GovernmentForm`). */
-export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3 } as const;
+export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3, horde: 4 } as const;
 
 /** One change to the discrete state of the world; replaying them in order rebuilds `stateAt`. */
 export type Effect =
@@ -221,7 +225,12 @@ export type Effect =
    * Walls raised round a settlement: what they are, the how manieth ring from the inside, and
    * whether they stand on the line of the last ones, which they replaced.
    */
-  | { kind: "walls"; settlement: number; wall: WallKind; ring: number; replaces: boolean };
+  | { kind: "walls"; settlement: number; wall: WallKind; ring: number; replaces: boolean }
+  /**
+   * What the raiders of `realm` carried off, a good (an index of `GOODS`) or -1 for captives, and
+   * how many people died or were led away.
+   */
+  | { kind: "loot"; realm: number; good: number; lost: number };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;

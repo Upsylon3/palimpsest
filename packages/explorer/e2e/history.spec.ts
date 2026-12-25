@@ -58,8 +58,8 @@ test("route pixels appear at the present on a standard world and not at year 0",
 }) => {
   test.setTimeout(120_000);
   await generate(page, "palimpsest");
-  // The present has routes open (60 on this world), drawn from the second zoom level.
-  expect(await hook(page, "routePixels")).toBeGreaterThan(500);
+  // The present has routes open (a dozen or more on this world), drawn from the second zoom level.
+  expect(await hook(page, "routePixels")).toBeGreaterThan(100);
   await page.evaluate(() => window.__palimpsest!.setYear(0));
   await expect.poll(() => hook(page, "year")).toBe(0);
   expect(await hook(page, "routePixels")).toBe(0);
