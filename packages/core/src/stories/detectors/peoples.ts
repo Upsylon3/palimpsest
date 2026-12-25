@@ -1,3 +1,4 @@
+import { isUprising } from "../../history/types";
 import { countAt, endOf, idAt, peakOf, widest, type Chronicle } from "../chronicle";
 import { inWords, provinces, shareOf, years } from "../teller";
 import { define, refs, type Detector } from "./define";
@@ -152,7 +153,7 @@ export const PEOPLES: readonly Detector[] = [
         const p = c.world.society.peoples[id]!;
         const { founded, foundingEvent } = c.history.realms[realm]!;
         const from = c.history.events[foundingEvent]!.causes.find(
-          (x) => x.kind === "event" && c.history.events[x.event]!.type === "revolt",
+          (x) => x.kind === "event" && isUprising(c.history.events[x.event]),
         );
         const lord = from?.kind === "event" ? c.history.events[from.event]!.realms[0]! : -1;
         return {

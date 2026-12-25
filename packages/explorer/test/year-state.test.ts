@@ -293,7 +293,9 @@ describe("ruins on a standard world", () => {
     );
     expect(ruin, "a settlement abandoned by the present").toBeDefined();
     const rows = Object.fromEntries(hoverRows(world, present, ruin!.cell, ruin!.id));
-    expect(rows["Settlement"]).toBe(`Ruins of ${world.society.names[ruin!.nameId]!.text}`);
+    // By its last name: names change with their language.
+    const last = world.society.names[ruin!.names.at(-1)!.nameId]!;
+    expect(rows["Settlement"]).toBe(`Ruins of ${last.text}`);
     expect(rows["Role"]).toBeUndefined();
     expect(rows["Population"]).toBeUndefined();
     // Before it was abandoned it stands.

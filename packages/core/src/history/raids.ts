@@ -3,10 +3,13 @@ import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { imposeTribute, relationsOf, warSideOf } from "./diplomacy";
+import { seaReachKm } from "./demography";
 import { GOOD, GOODS, NEED, WEALTH, provinceSupply } from "./economy";
+import { onSea } from "./innovations";
 import { isGreat, strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
+import { seaPorts } from "./trade";
 import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
 import { alliesOf, treatiesInForce } from "./treaties";
 import { GOVERNMENT, type Cause, type Effect } from "./types";
@@ -14,7 +17,7 @@ import { GOVERNMENT, type Cause, type Effect } from "./types";
 /** What sends raiders out, and what they do. */
 export const RAID_RULES = {
   /** The yearly chance that a realm rides out against a neighbour, by the way of life of its people. */
-  yearly: { farming: 0, herding: 0.05, fishing: 0, hills: 0, forest: 0 } as Readonly<
+  yearly: { farming: 0, herding: 0.05, fishing: 0.05, hills: 0, forest: 0 } as Readonly<
     Record<Way, number>
   >,
   /** Times this for a horde, and for so many years after a famine at home. */
@@ -28,6 +31,8 @@ export const RAID_RULES = {
   lost: [0.003, 0.03],
   /** The chance that a place there is struck: open, behind a palisade, a stone wall, bastions. */
   struck: { open: 0.45, palisade: 0.25, stone: 0.08, bastion: 0.02 },
+  /** ...times this for a place inland, when the raiders come by ship. */
+  inland: 0.3,
   /** The least and the most of its houses, and the people gone for each house lost. */
   share: { least: 0.06, most: 0.7, cost: 0.6 },
   /** The booty: what the province pays its realm in so many years, at most this share of its wealth. */
@@ -98,12 +103,15 @@ function lootOf(ctx: SimContext, rng: Prng, province: number): number {
 
 /**
  * The raids system, every year after the wars. A realm whose people lives by its herds rides out
- * against a neighbour with a chance of 0.05 a year, times 3 for a horde, times 5 in the 3 years
- * after a famine at home, times its martial culture and its ruler's temper (`raid`; causes: the
- * famine, a weaker neighbour, the ruler, else `plunder`). It picks a province beside its own, the
+ * against a neighbour, and one that lives by the sea sails out against a coast, with a chance of
+ * 0.05 a year, times 3 for a horde, times 5 in the 3 years after a famine at home, times its
+ * martial culture and its ruler's temper (`raid`; causes: the famine, a weaker neighbour, the
+ * ruler, and `raid-by-sea` for ships or `plunder` when nothing else moved the riders). It picks a
+ * province beside its own, or over a sea link as far as its settlers would go (`seaReachKm`), the
  * fuller the likelier, of another people and another realm or of none: no ally, vassal or overlord,
  * nobody at war with it or who pays it tribute, and no realm 4 times stronger. Up to 3 % of the
- * people die or are led away; places without walls are often struck (`damage`), walled ones seldom;
+ * people die or are led away; places without walls are often struck (`damage`), walled ones seldom,
+ * and those away from the water seldom by ships;
  * and the raiders carry something off (`loot`), with a part of the realm's wealth. From the second
  * raid in 25 years on, a realm may buy itself off: tribute for 15 to 45 years (`treaty-signed`),
  * during which it is left in peace. Draws come from `ctx.rng("raids")`. Build one per run.
@@ -168,17 +176,23 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
             state.realmOverlord[o] !== raider &&
             !(side![raider]! >= 0 && side![raider]! >> 1 === side![o]! >> 1) &&
             strength[o]! <= R.dread * strength[raider]!);
-        const targets = new Set<number>();
-        for (const p of mine) {
-          for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
-            const q = pm.adjacency[i]!;
+        const ships = wayOf(people) === "fishing";
+        const start = ships ? pm.seaLinkStart : pm.adjacencyStart;
+        const reach = seaReachKm(cultureNow(ctx, people).seafaring);
+        /** The provinces within reach, each with the one the raiders leave and the km of sea. */
+        const targets = new Map<number, { from: number; km: number }>();
+        for (const from of mine) {
+          for (let i = start[from]!; i < start[from + 1]!; i++) {
+            const q = ships ? pm.seaLinks[i]! : pm.adjacency[i]!;
+            const km = ships ? pm.seaKm[i]! : 0;
             const living = state.provincePeople[q]!;
-            if (living < 0 || living === people || targets.has(q)) continue;
-            if (worth(state.provinceOwner[q]!)) targets.add(q);
+            if (living < 0 || living === people || km > reach) continue;
+            if ((targets.get(q)?.km ?? Infinity) <= km) continue;
+            if (worth(state.provinceOwner[q]!)) targets.set(q, { from, km });
           }
         }
         if (targets.size === 0) continue;
-        const list = [...targets].sort((a, b) => a - b);
+        const list = [...targets.keys()].sort((a, b) => a - b);
         let at = rng.next() * list.reduce((sum, q) => sum + state.provincePopulation[q]!, 0);
         const province = list.find((q) => (at -= state.provincePopulation[q]!) < 0) ?? list.at(-1)!;
         const victim = state.provinceOwner[province]!;
@@ -190,7 +204,9 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         state.provincePopulation[province]! -= lost;
         const struck: Extract<Effect, { kind: "damage" }>[] = [];
         for (const s of livingSettlements(ctx, index, province)) {
-          if (!rng.chance(R.struck[index.walls[s]!.kind ?? "open"])) continue;
+          const far = ships && !onSea(world.geography, society.history.settlements[s]!.cell);
+          if (!rng.chance(R.struck[index.walls[s]!.kind ?? "open"] * (far ? R.inland : 1)))
+            continue;
           const u = rng.next();
           const share = R.share.least + (R.share.most - R.share.least) * u * u;
           const damage = strikePlace(ctx, index, s, share, R.share.cost);
@@ -207,13 +223,14 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
           state.realmWealth[raider]! += booty;
         }
 
+        const sea = targets.get(province)!;
         const about = (
-          code: "strength-advantage" | "ruler-trait" | "plunder",
+          code: "strength-advantage" | "ruler-trait" | "plunder" | "raid-by-sea",
           value: number,
         ): Cause => ({
           kind: "condition",
           code,
-          province: code === "plunder" ? province : -1,
+          province: code === "plunder" ? province : code === "raid-by-sea" ? sea.from : -1,
           realm: code === "ruler-trait" ? raider : victim,
           people,
           value,
@@ -224,14 +241,16 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         if (ratio >= R.weak) causes.push(about("strength-advantage", ratio));
         const bold = traits.find((t) => (TRAIT_EFFECTS[t].war ?? 1) > 1);
         if (bold !== undefined) causes.push(about("ruler-trait", TRAITS.indexOf(bold)));
-        if (causes.length === 0) causes.push(about("plunder", 0));
+        if (ships) causes.push(about("raid-by-sea", sea.km));
+        else if (causes.length === 0) causes.push(about("plunder", 0));
 
         const first = society.history.settlements[struck[0]?.settlement ?? -1];
+        const landing = ships ? seaPorts(world).port[province]! : -1;
         const event = ctx.log.add({
           year,
           type: "raid",
           province,
-          cell: first?.cell ?? pm.provinces[province]!.seat,
+          cell: first?.cell ?? (landing >= 0 ? landing : pm.provinces[province]!.seat),
           realms: victim >= 0 ? [raider, victim] : [raider],
           // The people who live there are named by their realm, when they have one.
           peoples: victim >= 0 ? [people] : [people, state.provincePeople[province]!],

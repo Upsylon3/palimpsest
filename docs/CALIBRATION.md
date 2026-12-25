@@ -529,3 +529,12 @@ The table of 500 worlds was measured again. Weighed against that of 0.4.2, two t
 - **Raids**: 0 to 254 a world (none in the one without herders), 6 to 159 of them burned or plundered a place, 0 to 27 led to a tribute and 0 to 13 to a war. They come from 7 to 26 realms, a fifth or less of them in the years after a famine.
 - **Hordes**: 0 to 12 a world. The middle one of a world lasts 30 to 113 years, the longest 135; the widest held 30 provinces. Nearly all end as a chiefdom when a ruler dies, 2 of 33 settled down as a kingdom.
 - **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them.
+
+## Colonies and raids by sea at 1.1.0
+
+`COLONY_RULES`, `COLONY_CHANCE` and `RAID_RULES`, measured in the standard worlds `alike-0` to `alike-15`:
+
+- **Colonies**: 3 to 37 a world, and none in `alike-0`, where no people sails and nobody finds the compass. The middle one of a world lies 680 to 1 500 km from its mother town, the farthest 2 722 km. The first may come in the first centuries, from seafarers; the middle one dates from 800 to 1382, in fourteen of the fifteen worlds after 1100, when the compass can be found.
+- **Broken free**: 2 to 18 a world, the middle one after 70 to 167 years, 0 to 7 of them while the realm was at war. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
+- **Raids by sea**: 0 to 318 a world, 40 to 78 % of them burned or plundered a place. With them a world has up to 832 raids (`alike-4`), 3 % of its events.
+- **Empty land** at the present, as a share of what all land could feed: 32 % as before in `alike-0`; 1, 5, 6, 6, 0, 1 and 15 % in `alike-1` to `alike-7`, before 3, 7, 8, 22, 5, 1 and 20 %.

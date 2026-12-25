@@ -10,6 +10,7 @@ import {
   type QuarterKind,
   type WallKind,
 } from "../history/types";
+import { capitalise } from "./capitalise";
 import { formPhrase } from "./entity";
 import { counted, nth, roughly, say, years } from "./parts";
 import { CRAFTSMEN } from "./places";
@@ -445,18 +446,44 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         : null;
     },
   ],
+  // Settlements: the new town and the harbour it was founded from; provinces: the same.
+  "colony-founded": [
+    (w) =>
+      say`${w.realm(0)} sent settlers of ${w.people(0)} from ${w.settlement(1)} across the sea to found the colony of ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`Settlers of ${w.people(0)} from ${w.settlement(1)} in ${w.realm(0)} crossed the sea and founded the colony of ${w.settlement(0)} in ${w.place()}`,
+    (w) =>
+      say`${w.people(0)} of ${w.settlement(1)}, a harbour of ${w.realm(0)}, founded the colony of ${w.settlement(0)} across the sea in ${w.place()}`,
+    (w) =>
+      say`Ships of ${w.realm(0)} carried settlers of ${w.people(0)} from ${w.settlement(1)} across the sea to ${w.place()}, where they built ${w.settlement(0)}`,
+  ],
+  // Realms: the one it leaves; settlements: its seat, and the harbour it was founded from while
+  // the realm still holds that.
+  "colony-freed": [
+    (w) =>
+      say`${colony(w)} broke with ${w.realm(0)}, and ${w.people(0)} there chose rulers of their own`,
+    (w) =>
+      say`${w.people(0)} in ${colony(w)} would no longer obey ${w.realm(0)} across the sea and broke away`,
+    (w) =>
+      w.e.settlements.length > 1
+        ? say`${w.settlement(0)} in ${w.place()} closed its gates to the ships of ${w.settlement(1)}, and ${w.people(0)} of the colony freed themselves from ${w.realm(0)}`
+        : null,
+    (w) => say`${w.realm(0)} lost ${colony(w)}, where ${w.people(0)} ruled themselves from then on`,
+  ],
   // Realms: the raiders', then the one that held the province, if any; peoples: the raiders, then,
   // where no realm held it, who lived there; settlements: the worst struck, three at most.
   raid: [
     (w) =>
-      say`Riders of ${w.people(0)} came out of ${w.realm(0)} to raid ${raided(w)}: they ${raidDone(w)}`,
+      say`${capitalise(raiders(w).band)} of ${w.people(0)} came out of ${w.realm(0)} to raid ${raided(w)}: ${raiders(w).they} ${raidDone(w)}`,
     (w) =>
-      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} raided ${raided(w)}: its riders ${raidDone(w)}`,
-    (w) => say`${raided(w, ",")} was raided by ${w.people(0)} of ${w.realm(0)}, who ${raidDone(w)}`,
-    (w) => say`${w.people(0)} of ${w.realm(0)} rode into ${raided(w, ",")} and ${raidDone(w)}`,
+      say`${w.realm(0)}${w.ofPeople(0, ", the realm of ")} raided ${raided(w)}: its ${raiders(w).men} ${raidDone(w)}`,
+    (w) =>
+      say`${raided(w, ",")} was raided${raiders(w).from} by ${w.people(0)} of ${w.realm(0)}, who ${raidDone(w)}`,
+    (w) =>
+      say`${w.people(0)} of ${w.realm(0)} ${raiders(w).went} ${raided(w, ",")} and ${raidDone(w)}`,
     (w) =>
       w.e.realms.length > 1
-        ? say`In ${w.place()}, which ${w.realm(1)} held, riders of ${w.people(0)} from ${w.realm(0)} ${raidDone(w)}`
+        ? say`In ${w.place()}, which ${w.realm(1)} held, ${raiders(w).men} of ${w.people(0)} from ${w.realm(0)} ${raidDone(w)}`
         : null,
   ],
   // Subjects: the epidemic; settlements: the market where it broke out.
@@ -955,6 +982,27 @@ function lostShare(w: Writer): string {
 /** "about a third of its houses", "up to half of their houses". */
 const housesLost = (w: Writer): string =>
   `${lostShare(w)} of ${w.e.effects.length > 1 ? "their" : "its"} houses`;
+
+/** The colony that breaks free: "the colony of <harbour> around <seat> in <province>". */
+const colony = (w: Writer): Piece[] =>
+  say`the colony ${w.e.settlements.length > 1 ? say`of ${w.settlement(1)} ` : ""}around ${w.settlement(0)} in ${w.place()}`;
+
+/** How raiders come: on horseback, or by ship. */
+const RAIDERS = {
+  land: { band: "riders", they: "they", men: "riders", went: "rode into", from: "" },
+  sea: {
+    band: "ships",
+    they: "their crews",
+    men: "crews",
+    went: "landed in",
+    from: " from the sea",
+  },
+} as const;
+
+const raiders = (w: Writer): (typeof RAIDERS)["land" | "sea"] =>
+  RAIDERS[
+    w.e.causes.some((c) => c.kind === "condition" && c.code === "raid-by-sea") ? "sea" : "land"
+  ];
 
 /** Where raiders came: "<province> in <realm>", or "<province>, home of <people>" and `closing`. */
 const raided = (w: Writer, closing = ""): Piece[] =>

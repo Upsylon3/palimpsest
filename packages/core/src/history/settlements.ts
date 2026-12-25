@@ -334,8 +334,9 @@ function settlementTuples(
  * Founds a settlement at the best free site of `province` for the people living there, in
  * `year`, with `cause`: one `settlement-founded` event (effect `settlement-alive`), a new id and
  * a name coined in the people's language from the site's features, all drawn from `rng` (the
- * calling system's stream). Returns the new settlement's id, or -1 when the province has no
- * people or no free site. It does not set the population: `refreshPopulations` does.
+ * calling system's stream); `named`, the concepts of a name, are tried first. Returns the new
+ * settlement's id, or -1 when the province has no people or no free site. It does not set the
+ * population: `refreshPopulations` does.
  */
 export function foundSettlement(
   ctx: SimContext,
@@ -344,6 +345,7 @@ export function foundSettlement(
   province: number,
   year: number,
   cause: Cause,
+  named?: string[],
 ): number {
   const { state, society, book } = ctx;
   const people = state.provincePeople[province]!;
@@ -358,7 +360,7 @@ export function foundSettlement(
     book,
     language,
     "settlement",
-    settlementTuples(ctx, index, cell, people, rng),
+    [...(named === undefined ? [] : [named]), ...settlementTuples(ctx, index, cell, people, rng)],
     year,
     people,
     rng,

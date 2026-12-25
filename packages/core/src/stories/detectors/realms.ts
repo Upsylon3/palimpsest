@@ -1,4 +1,4 @@
-import type { HistoryEvent, War } from "../../history/types";
+import { isUprising, type HistoryEvent, type War } from "../../history/types";
 import type { EntityRef } from "../../text/entity";
 import type { Piece } from "../../text/parts";
 import {
@@ -65,7 +65,7 @@ interface Ways {
 /** The revolt that a realm was founded in, or its founding itself when it began in peace. */
 function revoltBehind(c: Chronicle, founding: HistoryEvent): number {
   for (const x of founding.causes) {
-    if (x.kind === "event" && c.history.events[x.event]!.type === "revolt") return x.event;
+    if (x.kind === "event" && isUprising(c.history.events[x.event])) return x.event;
   }
   return founding.id;
 }
@@ -304,7 +304,7 @@ export const REALMS: readonly Detector[] = [
     find: (c) =>
       c.history.realms.flatMap((r) => {
         const cause = c.history.events[r.foundingEvent]!.causes.find(
-          (x) => x.kind === "event" && c.history.events[x.event]!.type === "revolt",
+          (x) => x.kind === "event" && isUprising(c.history.events[x.event]),
         );
         if (cause?.kind !== "event") return [];
         const old = c.history.events[cause.event]!.realms[0]!;

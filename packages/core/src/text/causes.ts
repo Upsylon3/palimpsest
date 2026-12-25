@@ -370,6 +370,21 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("province", c.province, "the land"),
     " lay within reach",
   ],
+  // The province is the one that the ships left, the value the km of sea they crossed.
+  "raid-by-sea": (w, c) => [
+    "the ",
+    w.link("people", c.people, "raiders"),
+    " lived partly by raiding, and their ships lay in ",
+    w.link("province", c.province, "a harbour"),
+    `, ${group(Math.max(1, Math.round(c.value)))} km away`,
+  ],
+  // The value is the km of sea between them, 0 when the capital lies inland.
+  "rule-over-sea": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    " ruled ",
+    w.link("province", c.province, "the land"),
+    c.value < 1 ? " from across the sea" : ` from across ${group(Math.round(c.value))} km of sea`,
+  ],
   kinship: (w, c) => [
     "the ",
     w.link("people", c.people, "people"),
