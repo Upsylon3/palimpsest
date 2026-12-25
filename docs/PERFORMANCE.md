@@ -171,7 +171,7 @@ The darker rim of a wash was first four strokes clipped to the realm's shape. Th
 
 ## Every view filled (1.4.0)
 
-The timed e2e test on the slower machine of "Deep worlds" below (Intel Core i7-4790K at 2.2 GHz), alone, seed `palimpsest`, standard: 48 overlay tiles at fit, median / p95 in ms. "Before" is the painted style with washes along the borders only.
+The timed e2e test on the machine above, alone, seed `palimpsest`, standard: 48 overlay tiles at fit, median / p95 in ms. "Before" is the painted style with washes along the borders only.
 
 | View       | Painted, before | Painted, filled | Classic   |
 | ---------- | --------------- | --------------- | --------- |
