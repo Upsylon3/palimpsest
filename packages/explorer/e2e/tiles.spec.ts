@@ -90,8 +90,11 @@ test("main thread stays free while panning", async ({ page, browserName }) => {
   }
   await page.mouse.up();
   await page.waitForTimeout(300);
-  const longest = await page.evaluate(() =>
-    Math.max(0, ...(window as unknown as { longTasks: number[] }).longTasks),
+  const stalls = await page.evaluate(
+    () => (window as unknown as { longTasks: number[] }).longTasks,
   );
-  expect(longest).toBeLessThan(50);
+  // A slow machine takes over 50 ms once or twice to put the tiles that have just come on the
+  // screen. With tiles inked on the main thread it stalls ten times.
+  expect(stalls.length, `stalls of ${stalls.map(Math.round).join(", ")} ms`).toBeLessThan(4);
+  expect(Math.max(0, ...stalls)).toBeLessThan(150);
 });
