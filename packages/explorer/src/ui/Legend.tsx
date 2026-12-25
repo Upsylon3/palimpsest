@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Legend as LegendData } from "../map/overlay/legend.js";
 import { useReader } from "./reader.js";
 import { linkHandlers } from "./Sentence.js";
@@ -9,8 +10,8 @@ interface Props {
 
 /**
  * What the colours of the map view mean in the viewed year, in the lower left corner above the
- * scale bar. An entry that names a faith or a people is a link like any other: it lights its
- * provinces on the map, shows its card and opens its page.
+ * scale bar. An entry that names a faith, a people or goods is a link like any other: it lights its
+ * provinces or its routes on the map, shows its card and opens its page.
  */
 export function Legend({ title, legend }: Props) {
   const reader = useReader();
@@ -24,7 +25,22 @@ export function Legend({ title, legend }: Props) {
           {legend.entries.map((e, i) => (
             <li key={`${i}-${e.text}`}>
               <span className="chip" aria-hidden="true" style={{ backgroundColor: e.colour }} />
-              {e.ref === null ? (
+              {e.each !== undefined ? (
+                <span>
+                  {e.each.map((x, n) => (
+                    <Fragment key={x.text}>
+                      {n === 0 ? "" : n === e.each!.length - 1 ? " and " : ", "}
+                      <a
+                        className="page-link"
+                        href={`#${x.ref.kind}-${x.ref.id}`}
+                        {...linkHandlers(reader, x.ref)}
+                      >
+                        {x.text}
+                      </a>
+                    </Fragment>
+                  ))}
+                </span>
+              ) : e.ref === null ? (
                 <span>{e.text}</span>
               ) : (
                 <a

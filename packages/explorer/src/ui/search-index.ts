@@ -1,7 +1,9 @@
 import {
   FORM_NOUNS,
   LANDMARK_STATE,
+  GOODS,
   LANDMARK_TITLE,
+  cargoAt,
   displayName,
   findRanges,
   foldName,
@@ -20,7 +22,7 @@ import { INDEX_KINDS, type WorldIndex } from "../worker/index-build.js";
 import { lifeOf, titleOf } from "./pages/facts/index.js";
 import { provinceNameAt } from "./map-info.js";
 import { refKey } from "./refs.js";
-import { plural } from "./text.js";
+import { capitalise, plural } from "./text.js";
 
 /**
  * What a kind word lists, by the kind a hit shows (`SearchHit.kindLabel` without its years): a
@@ -60,6 +62,7 @@ export type SearchKind =
   | "sickness"
   | "route"
   | "road"
+  | "good"
   | "innovation"
   | "book";
 
@@ -227,6 +230,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   routes: ["route"],
   road: ["road"],
   roads: ["road"],
+  good: ["good"],
+  goods: ["good"],
   range: ["range"],
   ranges: ["range"],
   mountains: ["range"],
@@ -299,6 +304,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   sickness: "epidemic",
   route: "route",
   road: "road",
+  good: "good",
   innovation: "innovation",
   book: "book",
 };
@@ -373,6 +379,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   epidemic: "others",
   innovation: "others",
   book: "others",
+  good: "others",
 };
 
 const ROLE_LABELS = ["village", "town", "city"] as const;
@@ -394,6 +401,7 @@ const REST_ORDER = [
   "road",
   "route",
   "epidemic",
+  "good",
   "innovation",
   "book",
 ] as const satisfies readonly string[];
@@ -525,6 +533,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     volcano: index.byVolcano,
     book: index.byBook,
     road: index.byRoad,
+    good: index.byGood,
   };
   const row = rows[ref.kind];
   if (row === undefined || ref.id < 0 || ref.id + 1 >= row.start.length) return 0;
@@ -602,7 +611,7 @@ function regnalQuery(q: string): { name: string; number: number } | null {
   return n > 0 ? { name: m[1]!, number: n } : null;
 }
 
-/** A hit's text: its name in the viewed year, and for a shared place name which place it is. */
+/** A hit's text (before its capital, as its page is titled): its name in the viewed year, and for a shared place name which place it is. */
 function hitText(world: World, ref: EntityRef, text: string, year: number): string {
   const where = placeQualifier(world, ref, year);
   return where === null ? text : `${text}, ${where}`;
@@ -946,6 +955,15 @@ function listKinds(
       if (have > 0) add(ref, have, displayName(world, ref, year));
     }
   }
+  if (wants("good")) {
+    // What is on the roads of the year, by how many routes carry it.
+    const routes = h.routes.filter((r) => state.routeActive[r.id] === 1);
+    GOODS.slice(0, h.goods).forEach((g, i) => {
+      const carry = routes.filter((r) => cargoAt(r, year).includes(g)).length;
+      const ref: EntityRef = { kind: "good", id: i };
+      if (carry > 0) add(ref, carry, displayName(world, ref, year));
+    });
+  }
   if (wants("innovation")) {
     h.innovations.forEach((x, i) => {
       if (x.year < 0 || x.year > year) return;
@@ -1016,7 +1034,7 @@ export function search(
   return candidates.slice(0, limit).map((c) => ({
     ref: c.ref,
     // Only the hits shown are told apart from the places that share their name.
-    text: hitText(world, c.ref, c.shown?.() ?? c.text, year),
+    text: capitalise(hitText(world, c.ref, c.shown?.() ?? c.text, year)),
     kindLabel: kindLabelOf(world, index, c, stateNow()),
   }));
 }

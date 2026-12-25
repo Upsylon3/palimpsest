@@ -6,6 +6,7 @@ import type { EventType, GovernmentForm, History, Reign, Society, War } from "..
 import type { World } from "../world/types";
 import { bookTitle } from "./books";
 import { roadName } from "./roads";
+import { GOODS } from "../history/goods";
 import { epithet, regnalNumber, roman } from "./rulers";
 
 export type EntityKind =
@@ -31,7 +32,8 @@ export type EntityKind =
   | "range"
   | "volcano"
   | "book"
-  | "road";
+  | "road"
+  | "good";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -573,6 +575,8 @@ export function displayName(
       return bookTitle(world, ref.id);
     case "road":
       return `the ${roadName(world, ref.id)}`;
+    case "good":
+      return GOODS[ref.id] ?? "goods";
   }
 }
 

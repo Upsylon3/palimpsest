@@ -1,10 +1,11 @@
-import { cargoAt } from "../history/goods";
+import { cargoAt, GOODS, type Good } from "../history/goods";
 import { LANDMARK_STATE } from "../history/landmarks";
 import { roadCourse } from "../history/roads";
 import type { YearState } from "../history/state";
 import type { Character, Reign, War } from "../history/types";
 import { BOOK_WORDS } from "../text/books";
 import { describeEvent } from "../text/describe";
+import { GOOD_LINES } from "../text/goods";
 import {
   isYearPart,
   reignsOf,
@@ -205,6 +206,17 @@ function ledFor(t: Teller, id: number): number {
   }
   return -1;
 }
+
+const PLURAL_GOODS: ReadonlySet<Good> = new Set([
+  "livestock",
+  "furs",
+  "horses",
+  "dyes",
+  "spices",
+  "pearls",
+  "gems",
+  "arms",
+]);
 
 const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
   world: (t, _, s) => {
@@ -524,6 +536,10 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
       seen.length === 1 ? "in " : "last in ",
       t.year(last.year),
     ];
+  },
+  good: (t, id) => {
+    const good = GOODS[id]!;
+    return [t.name("good", id), PLURAL_GOODS.has(good) ? " are " : " is ", GOOD_LINES[good]];
   },
   road: (t, id) => {
     const r = t.c.history.roads[id]!;

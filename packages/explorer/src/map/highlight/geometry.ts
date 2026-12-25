@@ -1,7 +1,11 @@
 import {
+  GOODS,
+  cargoAt,
+  craftOpen,
   displayName,
   legsIn,
   roadCourse,
+  sourceOpen,
   type EntityRef,
   type World,
   type YearState,
@@ -267,6 +271,19 @@ export function computeHighlight(
     case "route":
       if (scene.routes.lines[ref.id] !== undefined) lit.routes.push(ref.id);
       break;
+    case "good": {
+      // The lands that give it, the towns that make it and every route that takes it along.
+      const good = GOODS[ref.id]!;
+      const lands = h.sources.filter((x) => x.good === good && sourceOpen(x, year));
+      if (lands.length > 0) outline([...new Set(lands.flatMap((x) => x.provinces))]);
+      for (const c of h.crafts)
+        if (c.good === good && craftOpen(c, year))
+          ring(placeOf(world, scene, { kind: "settlement", id: c.settlement }, state));
+      for (const r of h.routes)
+        if (state.routeActive[r.id] === 1 && cargoAt(r, year).includes(good))
+          if (scene.routes.lines[r.id] !== undefined) lit.routes.push(r.id);
+      break;
+    }
     case "road": {
       // Every route on it in the year, and its two ends.
       const road = h.roads[ref.id];

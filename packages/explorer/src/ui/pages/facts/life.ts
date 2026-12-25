@@ -47,6 +47,8 @@ export function recordExists(world: World, ref: EntityRef): boolean {
       return h.routes[ref.id] !== undefined;
     case "road":
       return h.roads[ref.id] !== undefined;
+    case "good":
+      return ref.id < h.goods;
     case "epidemic":
       return h.epidemics[ref.id] !== undefined;
     case "innovation":

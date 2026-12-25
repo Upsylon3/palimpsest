@@ -5,8 +5,9 @@ import {
   type World,
   type YearState,
 } from "@palimpsest/core";
-import { capitalise, grouped } from "../../text.js";
-import { andList, LIST_MAX, type Fact } from "./common.js";
+import { grouped } from "../../text.js";
+import { joined, LIST_MAX, type Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import { link, linkList } from "./names.js";
 
 const MODE_WORDS = { land: "Land", river: "River", sea: "Sea" } as const;
@@ -27,18 +28,21 @@ export function routeFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
       ],
     },
     { label: "By", value: [MODE_WORDS[r.mode]] },
-    { label: "Goods", value: [capitalise(andList(cargoAt(r, year)))] },
+    { label: "Goods", value: goodLinks(world, cargoAt(r, year), year) },
     ...(before.length === 0
       ? []
       : [
           {
             label: "Before",
-            value: [
+            value: joined(
               before
-                .map((c, i) => `${andList(c.goods)} (until Year ${r.cargo[i + 1]!.year})`)
-                .slice(-LIST_MAX)
-                .join("; "),
-            ],
+                .map((c, i) => [
+                  ...goodLinks(world, c.goods, year),
+                  ` (until Year ${r.cargo[i + 1]!.year})`,
+                ])
+                .slice(-LIST_MAX),
+              "; ",
+            ),
           },
         ]),
     { label: "Through", value: linkList(world, "province", r.provinces, year) },
