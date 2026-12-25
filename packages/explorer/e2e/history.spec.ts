@@ -925,7 +925,7 @@ test("the keyboard picks a landmark: the reticle names it and Enter opens its pa
   // It takes a landmark away from every settlement, such as a hillfort, or a settlement wins the
   // reticle. Not every tiny world has one, so a few are looked through.
   let name = "";
-  for (const seed of ["e2e-history", "e2e-fort", "e2e-castle", "e2e-bridge", "e2e-tower"]) {
+  for (const seed of ["e2e-crag", "e2e-history", "e2e-fort", "e2e-castle", "e2e-tower"]) {
     await generateTiny(page, seed);
     name = await reachLandmark(page);
     if (name !== "") break;

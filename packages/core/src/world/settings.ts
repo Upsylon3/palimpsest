@@ -60,12 +60,13 @@ const DRAWN = [
 ] as const;
 
 /**
- * Where a seed can put its world: how much land it draws, and the latitude of its middle. Until
- * 0.5.0 every world lay in the same mild belt, so that all their peoples farmed.
+ * What a seed can draw for its world: how much land it has, the latitude of its middle and how
+ * restless it is. Until 0.5.0 every world lay in the same mild belt, so that all their peoples
+ * farmed, and none was calm.
  */
 const PLACES = {
-  mild: { landFraction: [0.28, 0.45], latitudeCenter: [35, 55] },
-  any: { landFraction: [0.16, 0.48], latitudeCenter: [10, 60] },
+  mild: { landFraction: [0.28, 0.45], latitudeCenter: [35, 55], turbulence: [0.2, 0.8] },
+  any: { landFraction: [0.16, 0.48], latitudeCenter: [10, 60], turbulence: [0.05, 0.95] },
 } as const;
 
 /** What a seed draws from in a version of the generator (they went from 0.5.0 to 1.1.0). */
@@ -177,7 +178,7 @@ export function resolveSettings(
   const plateCount = rng.int(dims.plates[0], dims.plates[1]);
   // Drawn after the milestone 1 values, in this order, so those keep their draws.
   const drawnPeoples = rng.int(HISTORY_TABLE[size].peoples[0], HISTORY_TABLE[size].peoples[1]);
-  const drawnTurbulence = rng.range(0.2, 0.8);
+  const drawnTurbulence = rng.range(places.turbulence[0], places.turbulence[1]);
 
   const landFraction = input.landFraction ?? drawnLand;
   const latitudeCenter = input.latitudeCenter ?? drawnCenter;

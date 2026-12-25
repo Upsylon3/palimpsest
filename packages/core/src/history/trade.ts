@@ -78,6 +78,8 @@ export const ROUTE_MIN: Record<WorldSize, number> = {
   deep: 26_250,
 };
 export const CLOSE_SHARE = 0.5;
+/** Merchants wait out a war of fewer years than this before they give up a road across its front. */
+export const WAR_YEARS = 3;
 /** Only routes among the world's this many largest by volume have notable events. */
 export const NOTABLE_ROUTES = 20;
 
@@ -625,7 +627,8 @@ const CLASSES: readonly number[] = GOODS.map((_, g) => g).filter(
  * `min(surplus, shortfall)`. A search goes on while the searcher has more than `search` left to
  * give or take and some market not yet reached could take or give it; smaller amounts are dealt
  * on the way. The volumes add up per pair of markets and mode (`routeKey`). Markets in the same
- * province do not trade with each other.
+ * province do not trade with each other. Merchants go first where they went before: the pairs of
+ * `partners` (settlements, the oldest route first) deal with each other before anyone searches.
  */
 export function allocate(
   g: TradeGraph,
@@ -634,6 +637,7 @@ export function allocate(
   s: PathScratch,
   search = 0,
   cutoff: number = PATH.cutoff,
+  partners: readonly (readonly [number, number])[] = [],
 ): Map<string, Flow> {
   const surplus = markets.map((m) => m.net.map((v) => (v > EPS ? v : 0)));
   const want = markets.map((m) => m.net.map((v) => (v < -EPS ? -v : 0)));
@@ -716,6 +720,28 @@ export function allocate(
     }
   };
 
+  const index = new Map(markets.map((m, i) => [m.settlement, i]));
+  for (const [from, to] of partners) {
+    const [a, b] = [index.get(from), index.get(to)];
+    if (a === undefined || b === undefined) continue;
+    const there = markets[b]!.province;
+    explore(g, cost, markets[a]!.province, cutoff, s, (p) => {
+      if (p !== there) return true;
+      for (const [si, ci] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        for (const h of CLASSES) {
+          for (const k of SOURCES[h]!) {
+            const take = Math.min(surplus[si]![k]!, want[ci]![h]!);
+            if (take > EPS) deliver(si, ci, h, k, take, markets[a]!.province, p);
+          }
+        }
+      }
+      return false;
+    });
+  }
+
   for (const side of [0, 1]) {
     const classes = CLASSES.filter((h) => bySupplier[h] === side);
     if (classes.length === 0) continue;
@@ -777,9 +803,10 @@ export interface RouteBook {
 
 /**
  * Records interval `year / TRADE_INTERVAL`'s `flows` on the routes: each open route takes its
- * flow's volume and closes below `CLOSE_SHARE` x `min`; each flow of at least `min` with no open
- * route opens one (its goods those it carried, the most first). Returns the ids opened and
- * closed, and refreshes `book.top`. `slots` is the length of a new route's `volume`.
+ * flow's volume and closes below `CLOSE_SHARE` x `min`, unless its merchants wait (`waits`); each
+ * flow of at least `min` with no open route opens one (its goods those it carried, the most
+ * first). Returns the ids opened and closed, and refreshes `book.top`. `slots` is the length of a
+ * new route's `volume`.
  */
 export function settleRoutes(
   routes: Route[],
@@ -788,13 +815,14 @@ export function settleRoutes(
   year: number,
   min: number,
   slots: number,
+  waits: (route: Route) => boolean = () => false,
 ): { opened: number[]; closed: number[] } {
   const k = Math.floor(year / TRADE_INTERVAL);
   const closed: number[] = [];
   for (const [key, id] of book.open) {
     const v = flows.get(key)?.volume ?? 0;
     routes[id]!.volume[k] = v;
-    if (v < CLOSE_SHARE * min) {
+    if (v < CLOSE_SHARE * min && !waits(routes[id]!)) {
       routes[id]!.closed = year;
       book.open.delete(key);
       closed.push(id);
@@ -883,10 +911,18 @@ export function declarationOf(ctx: SimContext, war: number): number {
   return -1;
 }
 
+/** Where the way of a route first crosses the border of two realms at war, -1 for nowhere. */
+const frontAcross = (r: Route, { owner, atWar }: TradeLaws): number =>
+  r.provinces.findIndex((p, i) => {
+    if (i === 0) return false;
+    const [a, b] = [owner[r.provinces[i - 1]!]!, owner[p]!];
+    return a >= 0 && b >= 0 && a !== b && atWar(a, b);
+  });
+
 /**
  * The trade system, every year after the wars. Each year an open route closes when one of its
- * markets fell (abandoned, or no longer a town) or its path crosses the border of two realms now
- * at war (`war-closed-route`); every 10 years the markets trade (`allocate`) and the routes
+ * markets fell (abandoned, or no longer a town) or its path has crossed the border of two realms
+ * at war for 3 years (`war-closed-route`); every 10 years the markets trade (`allocate`) and the routes
  * open and close by volume (`settleRoutes`, `ROUTE_MIN`), each a `route-opened` or `route-closed`
  * event (notable for the 20 largest). Then every realm earns 0.02 per person and 0.1 per unit of
  * route volume through its provinces, and spends 0.05 per levy in a year of war; its wealth never
@@ -927,29 +963,27 @@ export function createTradeSystem(): HistorySystem {
           ]);
           continue;
         }
-        for (let i = 1; i < r.provinces.length; i++) {
-          const a = laws.owner[r.provinces[i - 1]!]!;
-          const b = laws.owner[r.provinces[i]!]!;
-          if (a < 0 || b < 0 || a === b || !laws.atWar(a, b)) continue;
-          const war = h.wars.find((w) => {
-            if (state.warActive[w.id] !== 1) return false;
-            const [x, y] = warSides(w);
-            return (x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a));
-          })!;
-          const declared = declarationOf(ctx, war.id);
-          const p = r.provinces[i]!;
-          const causes: Cause[] = declared < 0 ? [] : [{ kind: "event", event: declared }];
-          causes.push({
-            kind: "condition",
-            code: "war-closed-route",
-            province: p,
-            realm: b,
-            people: state.provincePeople[p]!,
-            value: war.id,
-          });
-          close(ctx, id, key, year, causes);
-          break;
-        }
+        const front = frontAcross(r, laws);
+        if (front < 0) continue;
+        const p = r.provinces[front]!;
+        const [a, b] = [laws.owner[r.provinces[front - 1]!]!, laws.owner[p]!];
+        const war = h.wars.find((w) => {
+          if (state.warActive[w.id] !== 1) return false;
+          const [x, y] = warSides(w);
+          return (x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a));
+        })!;
+        if (year - war.started < WAR_YEARS) continue;
+        const declared = declarationOf(ctx, war.id);
+        const causes: Cause[] = declared < 0 ? [] : [{ kind: "event", event: declared }];
+        causes.push({
+          kind: "condition",
+          code: "war-closed-route",
+          province: p,
+          realm: b,
+          people: state.provincePeople[p]!,
+          value: war.id,
+        });
+        close(ctx, id, key, year, causes);
       }
 
       if (year % TRADE_INTERVAL === 0) {
@@ -957,9 +991,15 @@ export function createTradeSystem(): HistorySystem {
         const econ = economyYear(ctx);
         const settings = ctx.world.settings;
         const min = ROUTE_MIN[settings.size];
-        const flows = allocate(g, laws, marketsOf(ctx, econ), scratch, SEARCH_SHARE * min);
+        const partners = [...book.open.values()]
+          .sort((a, b) => a - b)
+          .map((id) => [h.routes[id]!.from, h.routes[id]!.to] as const);
+        const markets = marketsOf(ctx, econ);
+        const search = SEARCH_SHARE * min;
+        const flows = allocate(g, laws, markets, scratch, search, PATH.cutoff, partners);
         const slots = Math.floor(settings.historyYears / TRADE_INTERVAL) + 1;
-        const { opened, closed } = settleRoutes(h.routes, book, flows, year, min, slots);
+        const waits = (r: Route): boolean => frontAcross(r, laws) >= 0;
+        const { opened, closed } = settleRoutes(h.routes, book, flows, year, min, slots, waits);
         const k = Math.floor(year / TRADE_INTERVAL);
         for (const id of closed) {
           const r = h.routes[id]!;

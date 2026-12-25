@@ -499,7 +499,8 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
       const [a, b] = [e.settlements[0]!, e.settlements[1]!];
       const last = p.before(e, `route ${pair(a, b)}`).at(-1);
       const closed = last && p.c.history.routes[last.subjects[0]!.id]!.closed;
-      if (closed === undefined || closed < 0) return null;
+      // Another way between the two may still be open, and close later.
+      if (closed === undefined || closed < 0 || closed > e.year) return null;
       const year = yearSaid(closed);
       return told(
         p,

@@ -31,11 +31,13 @@ export const RUIN_YEARS = 100;
 /** A province is thinned out when its population is below this share of what its settlements need. */
 export const ABANDON_SHARE = 0.6;
 /** A settlement falls back a role only below this share of the threshold, so it does not flicker. */
-export const ROLE_HYSTERESIS = 0.9;
+export const ROLE_HYSTERESIS = 0.75;
 /** Years back to look for the famine or conquest that emptied a settlement. */
 export const ABANDON_LOOKBACK = 20;
 /** The share of a province's people who live in its settlements, where they farm (`LIFE`). */
 export const URBAN_SHARE = { base: 0.12, capital: 0.08, harbour: 0.04 };
+/** ...times this among a people as mercantile as that: who trades, lives in towns. */
+const townsOf = (mercantile: number): number => 0.55 + 0.9 * mercantile;
 /** A coastal people at least this mercantile gets the harbour bonus. */
 export const HARBOUR_MERCANTILE = 0.6;
 /** Site fertility from which "field" and "green" name a settlement. */
@@ -528,7 +530,7 @@ function giveUp(
   });
 }
 
-/** The role a settlement of `population` has, moving up at a threshold and down only below 90 % of it. */
+/** The role a settlement of `population` has, moving up at a threshold and down only below 75 % of it. */
 function roleFor(current: number, population: number): SettlementRole {
   const thresholds = [ROLE_THRESHOLDS.town, ROLE_THRESHOLDS.city];
   let role = current;
@@ -540,9 +542,10 @@ function roleFor(current: number, population: number): SettlementRole {
 /**
  * Sets the population of every living settlement of `province`: the province's people times its
  * urban share (0.12, +0.08 when a realm capital stands in it, +0.04 when it is coastal and its
- * people are at least 0.6 mercantile) split by `siteQuality^2 / rank`, rank 1 being the oldest,
- * times what draws people to each (`DRAW`), times the settlement's own vigour (`VIGOUR`): who is
- * missing in one lives in the country around it.
+ * people are at least 0.6 mercantile; all of it 0.55 to 1.45 times, by how mercantile they are)
+ * split by `siteQuality^2 / rank`, rank 1 being the oldest, times what draws people to each
+ * (`DRAW`), times the settlement's own vigour (`VIGOUR`): who is missing in one lives in the
+ * country around it.
  * A settlement that crosses a role threshold gets a `settlement-grew` or `settlement-declined`
  * event (effect `settlement-role`), caused by what struck it when that made it decline.
  */
@@ -573,7 +576,7 @@ export function refreshPopulations(
     culture.mercantile >= HARBOUR_MERCANTILE
   )
     share += URBAN_SHARE.harbour;
-  if (culture !== undefined) share *= LIFE[culture.subsistence].towns;
+  if (culture !== undefined) share *= LIFE[culture.subsistence].towns * townsOf(culture.mercantile);
 
   const weights = living.map((id, i) => {
     const q = quality[settlements[id]!.cell]!;

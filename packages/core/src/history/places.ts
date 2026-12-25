@@ -1,6 +1,7 @@
 import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, Resource } from "../land/land";
+import { LIFE } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
@@ -252,11 +253,13 @@ export function createPlacesSystem(
 
   /** How likely a place is to burn or to be flooded, by where it lies. */
   const lookAt = (ctx: SimContext, id: number, river: Int32Array): void => {
-    const { cell } = ctx.society.history.settlements[id]!;
+    const { cell, people } = ctx.society.history.settlements[id]!;
     const { hydrology, biome } = ctx.world.geography;
     const b = biome[cell]!;
     sea[id] = seaBeside(ctx, cell);
-    burns[id] = isForest(b) ? R.timber : b === Biome.Desert || b === Biome.Savanna ? R.earth : 1;
+    const { burns: built } = LIFE[ctx.society.peoples[people]!.culture.subsistence];
+    burns[id] =
+      built * (isForest(b) ? R.timber : b === Biome.Desert || b === Biome.Savanna ? R.earth : 1);
     const onRiver = river[cell]! >= 0 && hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE;
     const plain = (ctx.world.land.resources[cell]! & Resource.Floodplain) !== 0;
     floods[id] = {

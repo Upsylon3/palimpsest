@@ -424,6 +424,18 @@ describe("young realms", () => {
   });
 });
 
+describe("a restless world", () => {
+  it("has many times the wars of a calm one", () => {
+    for (const seed of ["a", "look-20"]) {
+      const [calm, wild] = [0.05, 0.95].map((turbulence) => {
+        const settings = { seed, size: "tiny", historyYears: 1500, turbulence } as const;
+        return generateWorld(settings).society.history.wars.length;
+      });
+      expect(wild, seed).toBeGreaterThan(4 * calm!);
+    }
+  });
+});
+
 describe("the ruler's temper in war", () => {
   /** A chance low enough that the declarations do not saturate. */
   const MILD = 0.02;

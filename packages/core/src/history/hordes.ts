@@ -19,9 +19,9 @@ import { ADULT_AGE, GOVERNMENT, ageAt, type Cause, type Trait } from "./types";
 export const HORDE_RULES = {
   /** A chiefdom of a people at least this martial, with so many provinces, may gather... */
   martial: 0.4,
-  provinces: 3,
+  provinces: 4,
   /** ...with this yearly chance, while an adult with one of these traits rules it. */
-  gather: 0.12,
+  gather: 0.04,
   /** Times this for so many years after hunger in one of its provinces (`hungerAt`). */
   hungry: { times: 3, years: 3 },
   leaders: ["ambitious", "brave"] as readonly Trait[],
@@ -40,10 +40,14 @@ export const HORDE_RULES = {
   floor: 2,
   /** One that has held a city for so many years, three generations, is a kingdom. */
   settled: 75,
-  /** In war: how often it declares one, the provinces it goes for, the years a peace lasts it... */
-  war: 3,
-  goal: 6,
-  peaceYears: 8,
+  /**
+   * In war: how often it declares one, the provinces it goes for, the years a peace lasts it, the
+   * battles its riders fight in a year. It does not stop before all it went for is taken...
+   */
+  war: 5,
+  goal: 8,
+  peaceYears: 3,
+  battles: 3,
   /** ...and what its riders add to the odds of a battle on open land. */
   open: 0.12,
 } as const;
@@ -59,8 +63,8 @@ export function leaderTrait(ctx: SimContext, realm: number, year: number): Trait
 
 /**
  * The hordes system, every year after the realms and before anyone dies. A chiefdom of herders, at
- * least 0.4 martial and with 3 provinces or more, that is nobody's vassal becomes a horde under an
- * ambitious or brave ruler with a chance of 0.12 a year (`government-changed`, causes `clan-leader`
+ * least 0.4 martial and with 4 provinces or more, that is nobody's vassal becomes a horde under an
+ * ambitious or brave ruler with a chance of 0.04 a year (`government-changed`, causes `clan-leader`
  * and `ruler-trait`): clans that belong to no realm join it fast (`realms.ts`), and weaker
  * chiefdoms of herders beside it swear to it (`vassal-sworn`, cause `protection`). It goes to war
  * more often, for more, and its riders are strong on open land (`war.ts`). Few outlive the leader

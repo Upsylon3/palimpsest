@@ -25,11 +25,13 @@ describe("checkHistoryInvariants", () => {
     }
   }, 120_000);
 
-  it("passes on a world with one founding people, on a turbulent one and on a calm one", () => {
+  it("passes with one founding people, wild and calm, on crowded islets and near a pole", () => {
     const settings: Partial<WorldSettingsInput>[] = [
       { foundingPeoples: 1 },
       { turbulence: 1 },
       { turbulence: 0 },
+      { landFraction: 0.1, foundingPeoples: 16 },
+      { latitudeCenter: 75, latitudeSpan: 20, historyYears: 1500 },
     ];
     for (const extra of settings) {
       const world = generateWorld({ seed: "inv-2", size: "tiny", ...extra });

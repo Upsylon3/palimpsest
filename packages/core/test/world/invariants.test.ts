@@ -13,10 +13,10 @@ function summary(world: World): string {
 // Default settings are checked over 30 tiny worlds and two standard ones in sweep.test.ts.
 describe("checkGeographyInvariants", () => {
   const edges: Partial<WorldSettingsInput>[] = [
-    { landFraction: 0.28 },
-    { landFraction: 0.45 },
-    { latitudeCenter: 35, latitudeSpan: 22 },
-    { latitudeCenter: 55, latitudeSpan: 34 },
+    { landFraction: 0.16 },
+    { landFraction: 0.48 },
+    { latitudeCenter: 10, latitudeSpan: 22 },
+    { latitudeCenter: 60, latitudeSpan: 34 },
   ];
   it("passes every invariant at the edges of the parameter ranges", () => {
     for (const edge of edges) {

@@ -136,6 +136,12 @@ export function terrainFactor(world: Pick<World, "geography">, cell: number): nu
   return t;
 }
 
+/** How often wars start in a world this restless: ten times as often in the wildest as in the calmest. */
+export const warsIn = (turbulence: number): number => 0.2 + 1.9 * turbulence * turbulence;
+
+/** ...and on the side of a people this martial. */
+export const warsOf = (martial: number): number => 0.3 + 1.4 * martial;
+
 export interface WarOptions {
   /** The base declaration chance, `DECLARE_CHANCE` by default; tests raise it. */
   declareChance?: number;
@@ -293,10 +299,10 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * is neither its ally nor below it among its vassals. The motives are `claim-on-kin` (weight 3:
  * the target holds a province of the attacker's people), `grievance` (2: the attacker lost to
  * the target within 100 years, citing that `peace`), `strength-advantage` (2: levy ratio at
- * least 1.5), `border-dispute` (1: a land border) and the target's last raid (2: within 15 years). The chance is `DECLARE_CHANCE x (0.5 +
- * turbulence) x (0.5 + martial) x sum / 3 x traitFactor(actor, "war")`, with `DECLARE_CHANCE`
- * 0.01 (the plan said 0.02; see CALIBRATION.md); each trait that moved it is a `ruler-trait`
- * cause. The goal is the claimed provinces nearest the attacker (`claim`), else up to 3 of the
+ * least 1.5), `border-dispute` (1: a land border) and the target's last raid (2: within 15
+ * years). The chance is `DECLARE_CHANCE x warsIn(turbulence) x warsOf(martial) x sum / 3 x
+ * traitFactor(actor, "war")`, with `DECLARE_CHANCE` 0.01 (the plan said 0.02; see
+ * CALIBRATION.md); each trait that moved it is a `ruler-trait` cause. The goal is the claimed provinces nearest the attacker (`claim`), else up to 3 of the
  * target's provinces next to the attacker (`conquest`), never more than 3. A war on a realm that
  * broke away from the attacker by revolt is a `revolt` war, and one whose attacker's ruler is a
  * close blood relative of the target's (`isBloodRelative` within `CLAIM_STEPS`) a `succession` war with that ruler as
@@ -304,10 +310,11 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * independence: when the overlord's levy is under twice its own and their score is below 0, with
  * chance 0.01 x `traitFactor(actor, "war")` (cause `alliance`). A realm founded less than 30
  * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
- * A horde declares 3 times as often, 8 years after a peace, on up to 6 provinces, and its riders
- * add 0.12 to the odds on open land (`HORDE_RULES`). Who fights for land of his own people has 0.2
- * more in the hills and 0.12 in the woods of the cold, where others start half as many wars; a war
- * on a forest people takes one province at the most, and mostly makes a vassal of it (`LIFE`).
+ * A horde declares 5 times as often, 3 years after a peace, on up to 8 provinces, all of which it
+ * means to take, in 3 battles a year; its riders add 0.12 to the odds on open land (`HORDE_RULES`).
+ * Who fights for land of his own people has 0.2 more in the hills and 0.12 in the woods of the
+ * cold, where others start half as many wars; a war on a forest people takes one province at the
+ * most, and mostly makes a vassal of it (`LIFE`).
  *
  * Joining. At the declaration the attacker's vassals and its allies at a score of 4 or more join
  * its side; the target's vassals, its overlord and its allies at a score of 3 or more (or whose
@@ -703,7 +710,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     if (goals.every((p) => state.occupiedBy[p] === war.attacker)) {
       return { outcome: "attacker", tired: false };
     }
-    if (w.score >= 1) return { outcome: "attacker", tired: false };
+    if (w.score >= 1 && !isHorde(ctx, war.attacker)) return { outcome: "attacker", tired: false };
     if (w.score <= -1) return { outcome: "defender", tired: false };
     if (year - war.started >= WAR_RULES.maxYears) return { outcome: "white-peace", tired: false };
     const willing = factorOf(ctx, actorOf(state, war.attacker), "peace");
@@ -833,7 +840,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         w.exhaustion += WAR_RULES.exhaustionPerYear;
         const a = strengthOfSide(ctx, w, 0);
         const d = strengthOfSide(ctx, w, 1);
-        const battles = a > WAR_RULES.twoBattles && d > WAR_RULES.twoBattles ? 2 : 1;
+        const many = a > WAR_RULES.twoBattles && d > WAR_RULES.twoBattles ? 2 : 1;
+        const battles = isHorde(ctx, w.war.attacker) ? HORDE_RULES.battles : many;
         for (let i = 0; i < battles; i++) if (!fight(ctx, w, year, rng)) break;
         const v = verdict(ctx, w, year);
         if (v === undefined) continue;
@@ -956,8 +964,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           const chance =
             (declareChance *
               (isHorde(ctx, attacker) ? HORDE_RULES.war : 1) *
-              (0.5 + world.settings.turbulence) *
-              (0.5 + culture.martial) *
+              warsIn(world.settings.turbulence) *
+              warsOf(culture.martial) *
               lifeOf(ctx, history.realms[target]!.people).attacked *
               sum *
               temper) /

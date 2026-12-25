@@ -58,12 +58,16 @@ describe("resolveSettings", () => {
       expect(chosenSettings(old, version)).toEqual({});
       expect(chosenSettings({ ...old, turbulence: 0.9 }, version)).toEqual({ turbulence: 0.9 });
     }
-    // The same seed draws another land and climate now, and what it drew of the rest stays.
-    const { landFraction, latitudeCenter } = DRAWN;
-    expect(chosenSettings(old, GENERATOR_VERSION)).toEqual({ landFraction, latitudeCenter });
+    // The same seed draws another land, climate and unrest now, and what it drew of the rest stays.
+    const { landFraction, latitudeCenter, turbulence } = DRAWN;
+    expect(chosenSettings(old, GENERATOR_VERSION)).toEqual({
+      landFraction,
+      latitudeCenter,
+      turbulence,
+    });
   });
 
-  it("puts worlds anywhere from the tropics to the cold, with little land or much", () => {
+  it("puts worlds anywhere from the tropics to the cold, with little land or much, calm or wild", () => {
     const drawn = Array.from({ length: 200 }, (_, i) => resolveSettings({ seed: `range-${i}` }));
     const share = (is: (s: (typeof drawn)[number]) => boolean): number =>
       drawn.filter(is).length / drawn.length;
@@ -71,6 +75,8 @@ describe("resolveSettings", () => {
     expect(share((s) => s.latitudeCenter > 50)).toBeGreaterThan(0.1);
     expect(share((s) => s.landFraction < 0.22)).toBeGreaterThan(0.1);
     expect(share((s) => s.landFraction > 0.42)).toBeGreaterThan(0.1);
+    expect(share((s) => s.turbulence < 0.2)).toBeGreaterThan(0.1);
+    expect(share((s) => s.turbulence > 0.8)).toBeGreaterThan(0.1);
   });
 
   it("draws every value inside its range over 200 seeds of each size", () => {
@@ -86,7 +92,7 @@ describe("resolveSettings", () => {
           ["continentalShare", 0.3, 0.5],
           ["maxPeak", 3500, 6000],
           ["maxDepth", 4000, 6000],
-          ["turbulence", 0.2, 0.8],
+          ["turbulence", 0.05, 0.95],
           ["plateCount", SIZE_TABLE[size].plates[0], SIZE_TABLE[size].plates[1] + 1],
           ["foundingPeoples", peoples[size][0], peoples[size][1] + 1],
         ] as const) {

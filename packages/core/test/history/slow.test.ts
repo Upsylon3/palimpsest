@@ -421,10 +421,10 @@ describe.skipIf(!slow)(
       for (const c of carracks) if (c.year >= 0) expect(c.year).toBeGreaterThanOrEqual(1300);
     });
 
-    it("has 30 to 300 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
+    it("has 30 to 450 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
       for (const n of landmarks) {
         expect(n).toBeGreaterThanOrEqual(30);
-        expect(n).toBeLessThanOrEqual(300);
+        expect(n).toBeLessThanOrEqual(450);
       }
       const share = ruins / landmarks.reduce((a, b) => a + b, 0);
       expect(share).toBeGreaterThanOrEqual(0.1);
@@ -451,8 +451,9 @@ describe.skipIf(!slow)(
       expect(lives[lives.length >> 1]).toBeGreaterThanOrEqual(80);
     });
 
-    it("keeps every law under 60 % of a world's realms and each law on 4 seeds", () => {
-      for (const share of topLaw) expect(share).toBeLessThanOrEqual(0.6);
+    // In a calm world most peoples are peaceful, and the chiefdoms of those elect.
+    it("keeps every law under 70 % of a world's realms and each law on 4 seeds", () => {
+      for (const share of topLaw) expect(share).toBeLessThanOrEqual(0.7);
       for (const law of SUCCESSION_LAWS)
         expect(lawSeeds.get(law) ?? 0, law).toBeGreaterThanOrEqual(4);
     });

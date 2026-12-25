@@ -1,5 +1,6 @@
 import type { Prng } from "../rng/prng";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
+import { LIFE } from "../peoples/ways";
 import { actorOf } from "./characters";
 import { GOODS } from "./economy";
 import { knows } from "./innovations";
@@ -48,7 +49,7 @@ export const TOWN_RULES = {
     stone: 3_000,
     bastion: 8_000,
     /** The yearly chance of walls, or better ones, in fear; in peace, for a city. */
-    raise: 0.03,
+    raise: 0.015,
     peace: 0.004,
     city: 10_000,
     /** A ring is too narrow once a place has so many times the people it had when it was built. */
@@ -322,7 +323,9 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
             : "palisade";
       const better = w.kind === null || WALL_KINDS.indexOf(wall) > WALL_KINDS.indexOf(w.kind);
       const wider = w.kind !== null && people >= W.wider * w.people;
-      if ((!better && !wider) || !rng.chance(afraid ? W.raise : W.peace)) continue;
+      if (!better && !wider) continue;
+      const { walls } = LIFE[ctx.society.peoples[settlements[s]!.people]!.culture.subsistence];
+      if (!rng.chance((afraid ? W.raise : W.peace) * walls)) continue;
       // Better walls stand on the line of the old ones; a wider ring and bastions go round the town.
       const replaces = w.kind !== null && !wider && wall !== "bastion";
       if (!replaces) w.ring++;

@@ -221,7 +221,7 @@ The rules of `packages/core/src/history/war.ts`. Every value is the plan's excep
 
 | Constant           | Value                                                                                                                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Declaration chance | 0.01 (plan 0.02) x (0.5 + turbulence) x (0.5 + martial) x sum of the motive weights / 3, per neighbour and year                                                                                     |
+| Declaration chance | 0.01 (plan 0.02) x (0.2 + 1.9 x turbulence²) x (0.3 + 1.4 x martial) x sum of the motive weights / 3, per neighbour and year; before 1.1.0 (0.5 + turbulence) x (0.5 + martial)                     |
 | Motive weights     | claim-on-kin 3, grievance 2, strength-advantage 2 (levy ratio at least 1.5), border-dispute 1                                                                                                       |
 | Neighbours         | a land border, or a sea link when the attacker's people has seafaring of at least 0.4                                                                                                               |
 | Waits              | no war on a realm at peace with it for under 20 years, and none on a realm founded less than 30 years ago; grievance counts a defeat of the last 100 years                                          |
@@ -391,7 +391,7 @@ Epidemics also unsettle the realms: with them, `palimpsest` has 102 realms ever 
 
 ## History: culture
 
-The knobs are in `CULTURE` (`packages/core/src/history/culture.ts`): drift σ 0.02 and pull 0.05 every 10 years, band edges 0.33 and 0.67 with a hysteresis of 0.05, assimilation 0.004 a year (x2 sharing the realm's faith) after 50 years, renaming 0.005 a year after 100 years. The unit test checks the drift: from 0.1 toward a target of 0.9, 100 drifts end above 0.6 on average over 50 seeds.
+The knobs are in `CULTURE` (`packages/core/src/history/culture.ts`): drift σ 0.02 and pull 0.05 every 10 years (since 1.1.0 for 0.6 toward the people's own nature), band edges 0.33 and 0.67 with a hysteresis of 0.05, assimilation 0.004 a year (x2 sharing the realm's faith) after 50 years, renaming 0.005 a year after 100 years. The unit test checks the drift: from 0.1 toward a target of 0.9, 100 drifts end above 0.6 on average over 50 seeds.
 
 The plan's assimilation rule (the realm's people takes a province held 50 years) set off a cycle on standard worlds. A realm's people took in conquered provinces far from its origin or across the sea; those provinces then split off as a new people (`splits.ts`: more than `SPLIT_KM` from the origin, or cut off by the sea for 100 years); and the new people was taken in again at once, since the realm had held its provinces for long. On `palimpsest` that gave 53 splits, 56 peoples and 19 peoples assimilated away (8 splits and 11 peoples without the culture system); on `a`, 25 splits. Three conditions were added: the 50 years also count from the year the province's people came; the province must share a land border with a province of the realm's people; and it must lie within `SPLIT_KM` of that people's origin. With them, at 1 500 years:
 
@@ -466,6 +466,7 @@ Pooled, the reigns have a median of 18 years, 13.6 % last 40 years or more, 12.1
 - **Continents settled.** The provinces of the cradle continents with a people at the present averaged 91.0 % at the start of the milestone and 89.3 % now. Epidemics set the frontier back: an empty province is settled only from a neighbour 0.4 full, and the frontier's provinces sit at a median 0.2 to 0.3. On `palimpsest` it went 80.9, 81.8, 79.2, 80.7, 78.9, 77.4 and 78.0 % as the systems of 0.3.0 were added, with colonists still going out in year 1 495, so its slow-suite floor became 75 %. At 0.4.2 it is 72.9 %, one of 2 standard worlds in 140 under 75 %, and the floor is 65 %.
 - **Name lengths.** Lakes took a colour only, and 12.4 % of their names had 4 syllables (target 10 %). They now take a colour or a quality, as rivers do: 6.3 %, and 93.8 % at 3 or fewer. Their mean, 2.80, is at the ceiling, but the 96 lake names take their head word from a few dozen languages, so the mean range now applies to the kinds of 500 names or more. The 4-syllable floor applies to those of 1 500 or more since 0.4.0: dynasties have about 1 000, and 2.0 % of theirs have 4 syllables, right on the floor.
 - **At the extremes**, the invariants pass on tiny `palimpsest`, `a` and `c` with 100 and 3 000 years of history.
+- **At 1.1.0** two limits of the slow suite were widened, for calm worlds and busy ones differ more: the commonest law to 70 % of a world's realms (64 % on `palimpsest`, now a calm world whose peaceful chiefdoms elect), and the landmarks to 450 (344 on `perf-1`).
 
 ## History: missionary faiths and holy wars at 0.4.0
 
@@ -522,38 +523,77 @@ For comparison, over 12 villages, 12 towns and 12 cities of two standard worlds:
 
 The table of 500 worlds was measured again. Weighed against that of 0.4.2, two tours had 0.86 stops in common, past the limit of 0.715, for the new events make some old rarities common. With the new table they have 0.66.
 
-## Hordes and raids at 1.1.0
+## Worlds that differ, at 1.1.0
 
-`HORDE_RULES` and `RAID_RULES`, measured in the standard worlds `alike-0`, `alike-1`, `alike-3` to `alike-5` and `alike-8` to `alike-12`:
+Measured in 40 standard worlds of 1 500 years, `sameness-0` to `sameness-39`, whose seeds draw their land, climate and restlessness from the whole range. None breaks an invariant.
 
-- **Raids**: 0 to 254 a world (none in the one without herders), 6 to 159 of them burned or plundered a place, 0 to 27 led to a tribute and 0 to 13 to a war. They come from 7 to 26 realms, a fifth or less of them in the years after a famine.
-- **Hordes**: 0 to 12 a world. The middle one of a world lasts 30 to 113 years, the longest 135; the widest held 30 provinces. Nearly all end as a chiefdom when a ruler dies, 2 of 33 settled down as a kingdom.
-- **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them.
+| In a world                                    | Least      | Middle     | Most        |
+| --------------------------------------------- | ---------- | ---------- | ----------- |
+| Events                                        | 7 726      | 18 861     | 36 038      |
+| Wars                                          | 78         | 431        | 1 097       |
+| Realms ever                                   | 76         | 193        | 433         |
+| Realms at the present                         | 26         | 53         | 96          |
+| Peoples at the present                        | 15         | 28         | 56          |
+| People at the present                         | 22 million | 65 million | 144 million |
+| The largest city                              | 38 400     | 102 100    | 343 800     |
+| Trade routes opened                           | 11         | 72         | 751         |
+| Trade routes open at the present              | 2          | 21         | 104         |
+| Raids                                         | 0          | 246        | 1 119       |
+| Hordes                                        | 0          | 3          | 32          |
+| Colonies                                      | 0          | 13         | 37          |
+| Soldiers hired                                | 0          | 35         | 143         |
+| Feuds                                         | 0          | 17         | 56          |
+| Famines                                       | 21         | 82         | 154         |
+| Droughts                                      | 0          | 9          | 19          |
+| Great winters                                 | 0          | 6          | 14          |
+| Eruptions told                                | 0          | 11         | 26          |
+| Great fires                                   | 501        | 833        | 2 017       |
+| Great floods                                  | 245        | 459        | 1 011       |
+| Walls raised                                  | 431        | 1 171      | 3 028       |
+| Weddings of rulers and heirs                  | 441        | 1 143      | 2 202       |
+| Landmarks                                     | 78         | 235        | 445         |
+| Realms that follow the commonest law (of all) | 29 %       | 39 %       | 57 %        |
 
-## Colonies and raids by sea at 1.1.0
+### What makes them differ
 
-`COLONY_RULES`, `COLONY_CHANCE` and `RAID_RULES`, measured in the standard worlds `alike-0` to `alike-15`:
+The mix of events two worlds share (`tools/sameness`) fell from 0.839 to 0.829 over the 100 worlds of the check, the shapes of sentences they share from 0.443 to 0.432, and the spread of their numbers of wars rose from 0.467 to 0.633. The design asked for 0.75 in the mix. The founding of places, raising of walls and weddings that every history is made of keep it above that, and to make them rarer would leave less to read of each place.
 
-- **Colonies**: 3 to 37 a world, and none in `alike-0`, where no people sails and nobody finds the compass. The middle one of a world lies 680 to 1 500 km from its mother town, the farthest 2 722 km. The first may come in the first centuries, from seafarers; the middle one dates from 800 to 1382, in fourteen of the fifteen worlds after 1100, when the compass can be found.
-- **Broken free**: 2 to 18 a world, the middle one after 70 to 167 years, 0 to 7 of them while the realm was at war. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
-- **Raids by sea**: 0 to 318 a world, 40 to 78 % of them burned or plundered a place. With them a world has up to 832 raids (`alike-4`), 3 % of its events.
-- **Empty land** at the present, as a share of what all land could feed: 32 % as before in `alike-0`; 1, 5, 6, 6, 0, 1 and 15 % in `alike-1` to `alike-7`, before 3, 7, 8, 22, 5, 1 and 20 %.
+- **Restlessness** (`warsIn`, `PLACES.any`): 0.05 to 0.95, where it was 0.2 to 0.8, and it weighs ten to one where it weighed less than two to one. In `alike-4` 0 gives 226 wars, 0.05 gives 134, 0.5 gives 623 and 1 gives 1 323. The seven calmest of the 40 worlds have 78 to 176 wars, the seven wildest 394 to 971.
+- **Nature** (`CULTURE.nature`, `APART`): the traits of all peoples drifted to the same few values within some centuries, for all live by the coast, trade and fight. With 0.6 of the pull toward what a people was as it began, what the living peoples of four worlds were and what they are now go together by 0.63 to 0.93 (correlation, by trait).
+- **Towns** follow how mercantile a people is, and fall back to a village only below 75 % of 2 000 people, so that places on the edge do not go back and forth.
 
-## Hills and cold woods at 1.1.0
+### What was too much
 
-`LIFE`, `HIRE_RULES`, `FEUD_RULES` and the furs of `SUPPLY` and `NEED`, measured in the standard worlds `alike-0` to `alike-11`:
+- **Roads** opened and closed over and over. In `sameness-3` 2 853 were opened, now 713. The middle one of a world lasts 25 to 100 years; it lasted 10 to 30 in those looked at before. Merchants deal first with the partners they have, and wait out a war of less than 3 years.
+- **Weddings**: the five commonest sentences of all worlds told of them. Those of a ruler's kin who neither rule nor stand to are not told any more, nor do they bind the realms.
+- **Famines**: up to 714 a world, for the smallest island had as many as a continent.
+- **Walls** are raised with half the chance a year.
 
-- **Hills under strangers**: of the provinces where a hill people lives, 76 of 575 (13 %) belong to a realm of another people in the year 1500 of `alike-0` to `alike-7`; before the hills had an edge in battle, twice the unrest and half the wars, 184 of 514 (36 %).
-- **Soldiers for hire**: 4 to 112 times a world, in 3 to 15 % of its wars (4 of 831 in `alike-11`). The side that hired them won 228 of 497 wars, though it was the weaker one in all. 1 to 24 times a world they went unpaid and robbed their employer. When any side 1.2 times weaker could hire at any time, 31 to 46 % of the wars of the first eleven worlds had hired soldiers, and their side won one in seven.
-- **Feuds**: 1 to 42 a world, about half of them burned a place; one in five followed a famine or began under a ruler who was a child.
-- **Cold woods**: only `alike-10` and `alike-11` have peoples who live from them (4 and 69 realms). In `alike-11` 189 wars were started on such realms and 80 won; no war took more than one province.
-- **Furs** are among the goods of 44 of the 202 routes of `alike-11`, of 3 of 59 in `alike-10` and of 3 of 340 in `alike-8`, and of none elsewhere.
+### Hordes and raids
 
-## Disasters at 1.1.0
+- **Raids**: none in 2 of the 40 worlds. 58 % burned or plundered a place, 15 % followed a famine, drought or great winter, up to 122 a world led to a tribute and up to 60 to a war. They come from up to 109 realms.
+- **By sea**: in 28 worlds, up to 339, 56 % of which burned or plundered a place.
+- **Hordes**: 236 in 22 worlds. The middle one of a world lasts 1 to 91 years, the longest 236. The widest held 76 provinces; the middle one grows from 7 to 14, and 28 % never grow. With the first rules (3 provinces to gather, 6 to take in a war, 8 years between two) 412 grew from 5 to 8, and 42 % never did.
+- **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them. 17 of the 236 settled down as a kingdom.
 
-`DISASTER_RULES`, `VOLCANO_RULES` and the new fires and floods of `PLACE_RULES`, measured in the standard worlds `alike-0` to `alike-11`:
+### Colonies
 
-- **Droughts**: 0 to 26 a world (none in the two without dry lands). The worst of a world killed 0.1 to 1.3 million people. **Great winters**: 0 to 13, the worst 451 000 dead in `alike-11`, the coldest world.
-- **Volcanoes**: 1 to 8 a world. 5 to 29 eruptions are told, 1 to 19 of them destroyed places, and 0 to 9 places a world were given up for good after one.
-- **In their wake**: droughts and great winters caused up to 36 raids a world, and with the famines up to 26 settlings of new land; seldom a horde, a feud or a new faith.
-- **Fires and floods**: 403 to 1 712 and 267 to 707 a world, where all of them were told before (2 944 and 1 247 on average at 0.5.0). With one great fire in 1 600 years for a town, towns came to look more alike: over eight times 24 tiny worlds the closest twin of a town rose from 0.716 to 0.748. With one in 900 it is 0.726.
+- None in three worlds. The middle colony of a world lies 390 to 1 720 km from its mother town, the farthest of all 2 708 km. The first may come in the first centuries, from seafarers; in 32 of the 37 worlds the middle one dates from after 1100, when the compass can be found.
+- Up to 21 a world broke free, the middle one after 57 to 196 years. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
+- **Empty land** at the present, as a share of what all land could feed: 0 to 39 %, 9 % in the middle.
+
+### Hills and cold woods
+
+- **Hills under strangers**: of the provinces where a hill people lives, 264 of 2 015 (13 %) belong to a realm of another people at the present. Before the hills had an edge in battle, twice the unrest and half the wars, it was 36 % (in `alike-0` to `alike-7`).
+- **Soldiers for hire** fought in 9 % of all wars. The side that hired them won 45 % of those, though it was the weaker one in all, and 16 % went unpaid and robbed their employer. When any side 1.2 times weaker could hire at any time, up to 46 % of the wars of a world had hired soldiers, and their side won one in seven.
+- **Cold woods**: five of the 40 worlds have realms of peoples who live from them, up to 79. **Furs** are among the goods of 54 of the 1 404 routes open at the present, in 14 worlds.
+
+### Disasters
+
+- **Droughts**: none in 4 worlds; the worst killed 941 000 people. **Great winters**: none in 10; the worst killed 621 000. In their wake came up to 89 raids a world.
+- **Volcanoes**: 1 to 10 a world. 46 % of the eruptions that are told destroyed places, and up to 8 places a world were given up for good after one.
+- **Fires and floods** are told only when they take a quarter of a place or more; all of them were told before (2 944 and 1 247 a world on average at 0.5.0). With one great fire in 1 600 years for a town, towns came to look more alike: over eight times 24 tiny worlds the closest twin of a town rose from 0.716 to 0.748. With one in 900 it is 0.726.
+
+### Trade, still much the same everywhere
+
+Of the 1 404 routes open at the present in the 40 worlds, 87 % carry fish and 48 % grain, 20 % ore, 7 % livestock, 4 % furs, 3 % each salt and stone, and 0.5 % timber. Three in four carry nothing but food.
