@@ -121,6 +121,8 @@ describe("buildWorldIndex names", () => {
           return s.features.river[id];
         case "range":
           return s.features.range[id];
+        case "volcano":
+          return s.features.volcano[id];
         case "dynasty":
           return h.dynasties[id]?.nameId;
         case "religion":

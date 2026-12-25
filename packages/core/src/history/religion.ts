@@ -1,3 +1,4 @@
+import { HUNGER } from "./hunger";
 import { eraYear } from "./innovations";
 import { Biome } from "../biomes/biomes";
 import { conceptsOf } from "../language/concepts";
@@ -287,7 +288,7 @@ function workOf(ctx: SimContext): Work {
 }
 
 /**
- * Records the crises: the famines and conquests logged since the last read (and the foundings of
+ * Records the crises: the hungers and conquests logged since the last read (and the foundings of
  * religions among those events), then the provinces sick this year (the plague system runs earlier
  * in the year), caused by the event that brought the sickness there.
  */
@@ -299,8 +300,11 @@ function readCrises(ctx: SimContext, w: Work, year: number): void {
       w.founding.set(e.subjects[0]!.id, e.id);
       continue;
     }
-    const kind: Crisis | undefined =
-      e.type === "famine" ? "famine" : e.type === "province-conquered" ? "conquest" : undefined;
+    const kind: Crisis | undefined = HUNGER.has(e.type)
+      ? "famine"
+      : e.type === "province-conquered"
+        ? "conquest"
+        : undefined;
     if (kind === undefined) continue;
     const hit = e.provinces.length > 0 ? e.provinces : e.province >= 0 ? [e.province] : [];
     for (const p of hit) {

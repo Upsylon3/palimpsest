@@ -22,7 +22,8 @@ export type NameKind =
   | "dynasty"
   | "religion"
   | "landmark"
-  | "range";
+  | "range"
+  | "volcano";
 
 export interface NameRecord {
   id: number;
@@ -97,6 +98,7 @@ export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
   religion: "world",
   landmark: "local",
   range: "world",
+  volcano: "world",
 };
 
 /** A place name may repeat only where every other place with the same text is this far, km. */

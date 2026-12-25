@@ -8,7 +8,7 @@ import type { Land } from "./land";
  * How good a place each land cell is for a settlement, 0..1: fertility plus water, a sheltered
  * coast, a river mouth, a confluence and a defensible hill, minus wetland and alpine ground.
  * A hill is judged against the land around it only: a coastal cell does not rise above the
- * seabed. Water cells score 0.
+ * seabed. Water cells and volcanoes score 0.
  */
 export function computeSiteQuality(
   mesh: Mesh,
@@ -21,7 +21,7 @@ export function computeSiteQuality(
   const downhill = g.hydrology.downhill;
 
   for (let c = 0; c < n; c++) {
-    if (g.isLand[c] !== 1) continue;
+    if (g.isLand[c] !== 1 || g.volcanoes.includes(c)) continue;
     const from = mesh.neighborStart[c]!;
     const to = mesh.neighborStart[c + 1]!;
 

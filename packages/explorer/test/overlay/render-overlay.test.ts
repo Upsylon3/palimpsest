@@ -206,7 +206,7 @@ describe("renderOverlayTile", () => {
     expect(none.filter(isRealmBorder)).toHaveLength(0);
   });
 
-  it("draws exactly the chosen symbols of each tile, at their places", () => {
+  it("draws exactly the chosen symbols and the volcanoes of each tile, at their places", () => {
     const z = 3;
     const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
     const scale = baseScale(dims) * 2 ** z;
@@ -222,10 +222,16 @@ describe("renderOverlayTile", () => {
     // Landmarks are drawn the same way (a translate, then the symbol), from level 2.
     const marks = landmarksFor(scene, world, present, z, scale);
     expect(marks.length).toBeGreaterThan(0);
+    const volcanoes = Array.from(world.geography.volcanoes, (c) => ({
+      x: scene.spotXY[2 * c]!,
+      y: scene.spotXY[2 * c + 1]!,
+    }));
+    expect(volcanoes.length).toBeGreaterThan(0);
     const near = (p: { x: number; y: number }, x: number, y: number): boolean =>
       Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01;
     const drawn = new Set<number>();
     const drawnMarks = new Set<number>();
+    const drawnVolcanoes = new Set<number>();
     for (const key of allTiles(world, z)) {
       const { ctx, ops } = recorder();
       renderOverlayTile(ctx, scene, world, present, key);
@@ -238,6 +244,11 @@ describe("renderOverlayTile", () => {
           drawnMarks.add(mark.id);
           continue;
         }
+        const volcano = volcanoes.findIndex((v) => near(v, x, y));
+        if (volcano >= 0) {
+          drawnVolcanoes.add(volcano);
+          continue;
+        }
         const hit = wanted.find((s) => near(s, x, y));
         expect(hit, `a symbol at ${x},${y} that was not chosen`).toBeDefined();
         drawn.add(hit!.id);
@@ -245,6 +256,7 @@ describe("renderOverlayTile", () => {
     }
     expect(drawn).toEqual(new Set(wanted.map((s) => s.id)));
     expect(drawnMarks).toEqual(new Set(marks.map((l) => l.id)));
+    expect(drawnVolcanoes.size).toBe(volcanoes.length);
   });
 });
 
@@ -431,6 +443,7 @@ describe("chooseSymbols", () => {
   it("keeps one symbol per 24 x 24 px, the more populous winning, at every level", () => {
     const h = world.society.history;
     const state = stateAt(h, h.years);
+    const seats = new Set(state.realmCapital.filter((_, r) => state.realmAlive[r] === 1));
     for (let z = 0; z <= 6; z++) {
       const scale = scaleOf(z);
       const out = choose(h.years, z);
@@ -448,7 +461,8 @@ describe("chooseSymbols", () => {
       // 24 px that is at least as populous.
       const chosen = new Map(out.map((s) => [s.id, s]));
       h.settlements.forEach((_s, id) => {
-        if (state.settlementAlive[id] !== 1 || chosen.has(id)) return;
+        // Seats crowd each other out by a rule of their own (the next test).
+        if (state.settlementAlive[id] !== 1 || chosen.has(id) || seats.has(id)) return;
         const role = state.settlementRole[id]!;
         if (role === 0 && z < VILLAGE_LEVEL) return;
         if (role === 1 && z < TOWN_LEVEL) return;

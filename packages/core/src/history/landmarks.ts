@@ -4,7 +4,7 @@ import { coinName } from "../language/names";
 import { isForest } from "../land/land";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
-import { nameRemainingRanges } from "./features";
+import { nameRemainingHeights } from "./features";
 import { eraYear, knows, landOf, onSea } from "./innovations";
 import { eventsThisYear } from "./log";
 import { ASPECT_CONCEPT } from "./religion";
@@ -151,12 +151,12 @@ function ruggedOf(world: SimContext["world"]): Uint8Array {
   return out;
 }
 
-/** The highest land cell of a province (a hillfort's hill, a monastery's retreat). */
+/** The highest land cell of a province (a hillfort's hill, a monastery's retreat) but for a volcano. */
 function highestCell(world: SimContext["world"], province: number): number {
   const g = world.geography;
   let best = world.provinces.provinces[province]!.seat;
   for (const c of world.provinces.provinces[province]!.cells) {
-    if (g.elevation[c]! > g.elevation[best]!) best = c;
+    if (g.elevation[c]! > g.elevation[best]! && !g.volcanoes.includes(c)) best = c;
   }
   return best;
 }
@@ -250,12 +250,13 @@ const BLOWS: ReadonlySet<EventType> = new Set([
   "fire",
   "flood",
   "earthquake",
+  "eruption",
 ]);
 
 /**
  * The chance that `e`, which struck settlement `s` this year (the one of its `effects`), damages a
  * standing landmark of `kind` there: a sack most things, a siege that broke through the walls, an
- * earthquake or a raid as much as it destroyed of the place, a fire half as much. Water leaves them
+ * earthquake, an eruption or a raid as much as it destroyed of the place, a fire half as much. Water leaves them
  * standing.
  */
 function blowChance(e: HistoryEvent, effect: Effect, kind: LandmarkKind): number {
@@ -957,7 +958,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
  * The landmarks system (`history.landmarks`, every year, after the innovations): first the year's
  * ruin and damage (abandoned settlements, occupation in battle, neglect of a fallen realm's works,
  * a hundred years of disrepair), then works finished and damaged ones mended, then new projects.
- * In the last year it names the ranges no people settled beside (`nameRemainingRanges`).
+ * In the last year it names the ranges and volcanoes no people settled beside (`nameRemainingHeights`).
  */
 export function createLandmarkSystem(): HistorySystem {
   return {
@@ -969,7 +970,7 @@ export function createLandmarkSystem(): HistorySystem {
       mend(ctx, rng, year);
       build(ctx, rng, year);
       workOf(ctx).ownerOf.set(ctx.state.provinceOwner);
-      if (year === ctx.world.settings.historyYears) nameRemainingRanges(ctx, year);
+      if (year === ctx.world.settings.historyYears) nameRemainingHeights(ctx, year);
     },
   };
 }

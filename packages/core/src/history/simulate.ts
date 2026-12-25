@@ -335,6 +335,7 @@ export function createSociety(
       lake: unnamed(g.hydrology.lakes.length),
       province: unnamed(world.provinces.provinces.length),
       range: unnamed(findRanges(world).start.length - 1),
+      volcano: unnamed(g.volcanoes.length),
     },
     history: {
       years: world.settings.historyYears,

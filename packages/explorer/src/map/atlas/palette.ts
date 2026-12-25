@@ -34,5 +34,7 @@ export const TILE_MARGIN = RIPPLES[RIPPLES.length - 1]![0] + RIPPLE_HALF_WIDTH +
 
 /** Terrain glyphs: ink as above, mountains filled with the land's paper, tree crowns tinted. */
 export const TREE_CROWN = "rgba(120,140,90,.55)";
+/** The fire of a volcano, the one red of the bare land. */
+export const EMBER = "rgb(172,60,34)";
 export const GLYPH_LINE_WIDTH = 1;
 export const GLYPH_HATCH_WIDTH = 0.7;

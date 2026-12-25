@@ -48,6 +48,7 @@ const KINDS: EntityKind[] = [
   "epidemic",
   "innovation",
   "range",
+  "volcano",
 ];
 
 function renderPage(kind: EntityKind, id: number, year: number, goToYear = vi.fn()) {

@@ -5,6 +5,7 @@ import { actorOf } from "./characters";
 import { imposeTribute, relationsOf, warSideOf } from "./diplomacy";
 import { seaReachKm } from "./demography";
 import { GOOD, GOODS, NEED, WEALTH, provinceSupply } from "./economy";
+import { hungerAt } from "./hunger";
 import { onSea } from "./innovations";
 import { isGreat, strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
@@ -20,7 +21,7 @@ export const RAID_RULES = {
   yearly: { farming: 0, herding: 0.05, fishing: 0.05, hills: 0, forest: 0 } as Readonly<
     Record<Way, number>
   >,
-  /** Times this for a horde, and for so many years after a famine at home. */
+  /** Times this for a horde, and for so many years after hunger at home (`hungerAt`). */
   horde: 3,
   hungry: { times: 5, years: 3 },
   /** A realm so many times stronger is left alone. */
@@ -176,8 +177,8 @@ export function raidLand(
 /**
  * The raids system, every year after the wars. A realm whose people lives by its herds rides out
  * against a neighbour, and one that lives by the sea sails out against a coast, with a chance of
- * 0.05 a year, times 3 for a horde, times 5 in the 3 years after a famine at home, times its
- * martial culture and its ruler's temper (`raid`; causes: the famine, a weaker neighbour, the
+ * 0.05 a year, times 3 for a horde, times 5 in the 3 years after hunger at home, times its
+ * martial culture and its ruler's temper (`raid`; causes: the hunger, a weaker neighbour, the
  * ruler, and `raid-by-sea` for ships or `plunder` when nothing else moved the riders). It picks a
  * province beside its own, or over a sea link as far as its settlers would go (`seaReachKm`), the
  * fuller the likelier, of another people and another realm or of none: no ally, vassal or overlord,
@@ -190,22 +191,12 @@ export function raidLand(
  */
 export function createRaidsSystem(index: SettlementIndex): HistorySystem {
   const R = RAID_RULES;
-  /** Per province, the last famine there, -1 for none, and the events seen so far. */
-  let hunger: Int32Array | undefined;
-  let scanned = 0;
-
   return {
     name: "raids",
     every: 1,
     step(ctx, year) {
       const { state, society, world } = ctx;
-      const { events } = ctx.log;
       const { realms, characters } = society.history;
-      hunger ??= new Int32Array(state.provinceOwner.length).fill(-1);
-      for (; scanned < events.length; scanned++) {
-        const e = events[scanned]!;
-        if (e.type === "famine") for (const p of e.provinces) hunger[p] = e.id;
-      }
 
       const wayOf = (people: number): Way => society.peoples[people]!.culture.subsistence;
       const raiders = realms.filter(
@@ -218,19 +209,18 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
 
       for (const { id: raider, people } of raiders) {
         const mine: number[] = [];
-        let famine = -1;
+        let hunger = -1;
         for (let p = 0; p < state.provinceOwner.length; p++) {
           if (state.provinceOwner[p] !== raider) continue;
           mine.push(p);
-          famine = Math.max(famine, hunger[p]!);
+          hunger = Math.max(hunger, hungerAt(ctx, p, year, R.hungry.years));
         }
-        if (famine >= 0 && year - events[famine]!.year > R.hungry.years) famine = -1;
         const actor = actorOf(state, raider);
         const traits = characters[actor]?.traits ?? [];
         const chance =
           R.yearly[wayOf(people)] *
           (state.realmGovernment[raider] === GOVERNMENT.horde ? R.horde : 1) *
-          (famine >= 0 ? R.hungry.times : 1) *
+          (hunger >= 0 ? R.hungry.times : 1) *
           (0.5 + cultureNow(ctx, people).martial) *
           traitFactor(traits, "war");
         if (!rng.chance(Math.min(1, chance))) continue;
@@ -282,7 +272,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
           value,
         });
         const causes: Cause[] = [];
-        if (famine >= 0) causes.push({ kind: "event", event: famine });
+        if (hunger >= 0) causes.push({ kind: "event", event: hunger });
         const ratio = victim < 0 ? 0 : strength[raider]! / Math.max(1, strength[victim]!);
         if (ratio >= R.weak) causes.push(about("strength-advantage", ratio));
         const bold = traits.find((t) => (TRAIT_EFFECTS[t].war ?? 1) > 1);

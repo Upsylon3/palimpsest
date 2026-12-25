@@ -39,6 +39,8 @@ export function subjectEvents(index: WorldIndex, ref: EntityRef): number[] {
       return row(index.byEpidemic);
     case "innovation":
       return row(index.byInnovation);
+    case "volcano":
+      return row(index.byVolcano);
     case "world":
       return Array.from(index.notable);
     case "event":

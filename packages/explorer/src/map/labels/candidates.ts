@@ -6,7 +6,13 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
-import { STAR_RADIUS, STAR_UP, SYMBOL_RADIUS, chooseSymbols } from "../overlay/symbols.js";
+import {
+  STAR_RADIUS,
+  STAR_UP,
+  SYMBOL_RADIUS,
+  VOLCANO_PX,
+  chooseSymbols,
+} from "../overlay/symbols.js";
 import { baseScale } from "../tiles.js";
 import { LABEL_SLACK, modelMeasure, type TextMeasure } from "./measure.js";
 import { realmSitesOf, type Sites } from "./sites.js";
@@ -22,6 +28,7 @@ export type LabelKind =
   | "lake"
   | "range"
   | "town"
+  | "volcano"
   | "province"
   | "village";
 
@@ -97,6 +104,7 @@ export const LABEL_STYLE: Record<LabelKind, LabelStyle> = {
   lake: { italic: true, bold: false, spacing: 0.04, colour: WATER_INK },
   range: { italic: false, bold: false, spacing: 0.42, colour: INK_SOFT },
   town: { italic: false, bold: false, spacing: 0, colour: INK },
+  volcano: { italic: true, bold: false, spacing: 0.04, colour: INK_SOFT },
   province: { italic: false, bold: false, spacing: 0.16, colour: INK_SOFT },
   village: { italic: false, bold: false, spacing: 0, colour: INK_SOFT },
 };
@@ -111,6 +119,7 @@ const TIER: Record<LabelKind, number> = {
   river: 50,
   lake: 40,
   range: 40,
+  volcano: 40,
   town: 30,
   province: 20,
   village: 10,
@@ -121,6 +130,7 @@ export const RIVER_LABEL_LEVEL = 2;
 export const PROVINCE_LABEL_LEVEL = 3;
 export const LAKE_LABEL_LEVEL = 1;
 export const RANGE_LABEL_LEVEL = 1;
+export const VOLCANO_LABEL_LEVEL = 2;
 export const CITY_LEVEL = 1;
 export const TOWN_LABEL_LEVEL = 2;
 export const VILLAGE_LABEL_LEVEL = 4;
@@ -441,6 +451,25 @@ export function labelCandidates(
         ref: { kind: "range", id },
         anchorRadius: 0,
         extent: axis.length,
+      });
+    });
+  }
+
+  // Volcanoes, once named: beside their mark.
+  if (level >= VOLCANO_LABEL_LEVEL) {
+    society.features.volcano.forEach((nameId, id) => {
+      if (!named(nameId)) return;
+      const cell = world.geography.volcanoes[id]!;
+      out.push({
+        kind: "volcano",
+        text: society.names[nameId]!.text,
+        x: overlay.spotXY[2 * cell]!,
+        y: overlay.spotXY[2 * cell + 1]!,
+        angle: 0,
+        size: 11,
+        priority: TIER.volcano,
+        ref: { kind: "volcano", id },
+        anchorRadius: VOLCANO_PX,
       });
     });
   }

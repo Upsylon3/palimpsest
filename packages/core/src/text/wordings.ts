@@ -121,6 +121,33 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${w.peopleList()} of ${w.provinces()} went hungry in a famine`,
     (w) => say`There was famine in ${w.provinces()}, among ${w.peopleList()}`,
   ],
+  // Provinces: all that went dry; the effect: for how long, and the people it cost.
+  drought: [
+    (w) => {
+      const { time, lost } = hungerOf(w);
+      return say`The rains failed in ${w.provinces()} for ${time}, and ${w.peopleList()} lost about ${lost} people`;
+    },
+    (w) =>
+      say`For ${hungerOf(w).time}, hardly any rain fell in ${w.provinces()}, where ${w.peopleList()} lived`,
+    (w) =>
+      say`A drought of ${hungerOf(w).time} dried up the wells of ${w.provinces()} and drove many of ${w.peopleList()} from their homes`,
+    (w) =>
+      allHerd(w)
+        ? say`The grass withered in ${w.provinces()} for ${hungerOf(w).time}, and the herds of ${w.peopleList()} starved`
+        : null,
+  ],
+  "great-winter": [
+    (w) =>
+      say`A great winter lay on ${w.provinces()}, and about ${hungerOf(w).lost} of ${w.peopleList()} did not live to see the spring`,
+    (w) =>
+      say`In ${w.provinces()}, where ${w.peopleList()} lived, the snow lay until the summer and the seed was lost`,
+    (w) =>
+      say`The cold of a great winter killed about ${hungerOf(w).lost} people in ${w.provinces()}, among ${w.peopleList()}`,
+    (w) =>
+      allHerd(w)
+        ? say`In a great winter, the herds of ${w.peopleList()} froze to death in ${w.provinces()}`
+        : null,
+  ],
   "people-split": [
     (w) =>
       say`In ${w.provinces()}, ${w.people(1)} broke away from ${w.people(0)} and became a people of their own${
@@ -704,6 +731,27 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`In an earthquake, ${lostShare(w)} of the houses fell at ${w.struckPlaces()}${w.realmsTail()}`,
   ],
+  // Subjects: the volcano; settlements: the worst struck, three at most; the effects: what every
+  // place lost, then how far the ash fell.
+  eruption: [
+    (w) => {
+      const at = say`${theVolcano(w)} erupted in ${w.place()}${w.realmsTail()}`;
+      const ash = `ash fell as far as ${ashOf(w)} km away`;
+      return w.e.settlements.length === 0
+        ? say`${at}, and its ${ash}`
+        : say`When ${at}, ${buried(w)}, and ${ash}`;
+    },
+    (w) => {
+      const from = say`Fire and ash rose from ${theVolcano(w)} in ${w.place()}${w.realmsTail()}`;
+      return w.e.settlements.length === 0
+        ? say`${from}, and the sky was dark as far as ${ashOf(w)} km away`
+        : say`${from}, and ${buried(w)}`;
+    },
+    (w) =>
+      w.e.settlements.length === 0
+        ? null
+        : say`${theVolcano(w)}, the mountain above ${w.place()}${w.realmsTail()}, burst open, and ${buried(w)}`,
+  ],
   // Settlements: the place, then where its trade goes or its newcomers left; the effect: why.
   "quarter-founded": [0, 1, 2].map((i) => (w: Writer) => {
     const f = w.e.effects[0]!;
@@ -916,6 +964,8 @@ function harmOf(w: Writer): Piece[] | null {
       return [" in a great fire"];
     case "earthquake":
       return [" by an earthquake"];
+    case "eruption":
+      return [" under falling ash"];
     case "flood":
       return [" by a flood"];
     default:
@@ -1001,6 +1051,39 @@ function shareSaid(share: number): string {
 function damageOf(w: Writer): { share: number; before: number; after: number } {
   for (const f of w.e.effects) if (f.kind === "damage") return f;
   return { share: 0.1, before: 0, after: 0 };
+}
+
+/** How long a hunger lasted ("a year", "five years") and about how many people it cost ("12,000"). */
+function hungerOf(w: Writer): { time: string; lost: string } {
+  for (const f of w.e.effects) {
+    if (f.kind !== "hunger") continue;
+    return { time: f.years === 1 ? "a year" : years(f.years), lost: roughly(f.lost) };
+  }
+  return { time: "a year", lost: "many" };
+}
+
+/** Whether every people of the event lives from its herds. */
+const allHerd = (w: Writer): boolean => w.e.peoples.every((_, i) => livesFrom(w, i) === "herding");
+
+/** The volcano of an eruption, by its name. */
+const theVolcano = (w: Writer): Piece[] => w.volcano(w.e.subjects[0]!.id);
+
+/** What an eruption did to the places near it: "A, B and two other places were buried". */
+function buried(w: Writer): Piece[] {
+  const places = w.struckPlaces(false);
+  const one = w.e.effects.filter((f) => f.kind === "damage").length === 1;
+  return damageOf(w).share >= 0.9
+    ? one
+      ? say`${places} was buried in ash`
+      : say`${places} were struck, the worst of them buried in ash`
+    : say`${lostShare(w)} of the houses fell at ${places}`;
+}
+
+/** How far the ash of an eruption fell, km, to the nearest ten. */
+function ashOf(w: Writer): string {
+  for (const f of w.e.effects)
+    if (f.kind === "eruption") return String(Math.round(f.ash / 10) * 10);
+  return "many";
 }
 
 /** The smallest share with a name that is not less: "up to a third" for 0.27. */

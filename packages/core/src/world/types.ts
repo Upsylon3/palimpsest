@@ -33,6 +33,8 @@ export interface Geography {
   landmasses: Landmass[];
   waterBodyOf: Int32Array;
   waterBodies: WaterBody[];
+  /** The cells that volcanoes stand on, ascending (`terrain/volcanoes.ts`). */
+  volcanoes: Int32Array;
 }
 
 export interface World {

@@ -494,4 +494,20 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     const named = name !== undefined && name.coinedYear <= t.now;
     return [named ? t.name("range", id) : "this", " is a mountain range"];
   },
+  volcano: (t, id) => {
+    const { features, names, history } = t.c.world.society;
+    const name = names[features.volcano[id] ?? -1];
+    const it = name !== undefined && name.coinedYear <= t.now ? t.name("volcano", id) : "this";
+    const seen = history.events.filter(
+      (e) => e.type === "eruption" && e.subjects[0]!.id === id && e.year <= t.now,
+    );
+    const last = seen.at(-1);
+    if (last === undefined) return [it, " is a volcano that nobody has seen erupt"];
+    return [
+      it,
+      ` is a volcano that has erupted ${seen.length === 1 ? "once" : `${inWords(seen.length)} times`}, `,
+      seen.length === 1 ? "in " : "last in ",
+      t.year(last.year),
+    ];
+  },
 };

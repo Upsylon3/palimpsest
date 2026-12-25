@@ -1,6 +1,7 @@
 import { cultureNow } from "../peoples/culture";
 import { warSideOf } from "./diplomacy";
 import { alive } from "./family";
+import { hungerAt } from "./hunger";
 import {
   changeGovernment,
   herdersLive,
@@ -21,6 +22,8 @@ export const HORDE_RULES = {
   provinces: 3,
   /** ...with this yearly chance, while an adult with one of these traits rules it. */
   gather: 0.12,
+  /** Times this for so many years after hunger in one of its provinces (`hungerAt`). */
+  hungry: { times: 3, years: 3 },
   leaders: ["ambitious", "brave"] as readonly Trait[],
   /** A chiefdom of herders beside it with less than `share` of its riders swears to it, with this yearly chance. */
   sworn: { share: 0.7, chance: 0.08 },
@@ -123,8 +126,11 @@ export function createHordesSystem(): HistorySystem {
           if (state.settlementRole[seat] === ROLE_CITY) continue;
           if (cultureNow(ctx, realms[r]!.people).martial < R.martial) continue;
           const trait = leaderTrait(ctx, r, year);
-          if (trait === undefined || !rng.chance(R.gather)) continue;
+          if (trait === undefined) continue;
+          const hunger = Math.max(...mine.map((p) => hungerAt(ctx, p, year, R.hungry.years)));
+          if (!rng.chance(R.gather * (hunger >= 0 ? R.hungry.times : 1))) continue;
           changeGovernment(ctx, r, GOVERNMENT.horde, year, [
+            ...(hunger >= 0 ? [{ kind: "event" as const, event: hunger }] : []),
             about(r, "clan-leader", state.realmRuler[r]!),
             about(r, "ruler-trait", TRAITS.indexOf(trait)),
           ]);

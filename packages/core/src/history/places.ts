@@ -23,19 +23,19 @@ export const PLACE_RULES = {
   sackAfterFall: 0.6,
   raid: 0.12,
   sack: { least: 0.15, most: 0.85, cost: 0.85 },
-  /** Great fires a year, by role: the more crowded, the likelier. */
-  fire: { yearly: [1 / 1400, 1 / 560, 1 / 280], least: 0.08, most: 0.7, cost: 0.25 },
+  /** Great fires a year, by role: the more crowded, the likelier. Only those that take a quarter of a place are told. */
+  fire: { yearly: [1 / 4000, 1 / 900, 1 / 800], least: 0.25, most: 0.7, cost: 0.25 },
   /** Among forests houses are built of timber; in deserts and savannas of earth. */
   timber: 1.3,
   earth: 0.6,
-  /** Floods a year for a place on a river, on a floodplain and on a coast, and how far one reaches, km. */
+  /** Floods a year for a place on a river, on a floodplain and on a coast, and how far one reaches, km. Again from a quarter on. */
   flood: {
-    river: 1 / 1300,
-    plain: 1 / 650,
-    coast: 1 / 1600,
+    river: 1 / 3400,
+    plain: 1 / 1700,
+    coast: 1 / 4200,
     reach: 120,
     others: 0.5,
-    least: 0.06,
+    least: 0.25,
     most: 0.55,
     cost: 0.35,
   },
@@ -59,6 +59,7 @@ export const PLACE_EVENTS: ReadonlySet<EventType> = new Set([
   "flood",
   "earthquake",
   "raid",
+  "eruption",
 ]);
 
 /** Every place an event of `PLACE_EVENTS` struck: its `settlements` name the worst three only. */
@@ -288,7 +289,7 @@ export function createPlacesSystem(
   const fire = (ctx: SimContext, rng: Prng, year: number, id: number): void => {
     const { state } = ctx;
     const u = rng.next();
-    const share = R.fire.least + (R.fire.most - R.fire.least) * u * u * u;
+    const share = R.fire.least + (R.fire.most - R.fire.least) * u * u;
     const cell = ctx.society.history.settlements[id]!.cell;
     const why = rng.next();
     const cause =
@@ -321,10 +322,7 @@ export function createPlacesSystem(
     const f = floods[id]!;
     const byRiver = rng.next() * (f.river + f.coast) < f.river;
     const water = byRiver ? river[settlements[id]!.cell]! : sea[id]!;
-    const share = (): number => {
-      const u = rng.next();
-      return R.flood.least + (R.flood.most - R.flood.least) * u * u;
-    };
+    const share = (): number => rng.range(R.flood.least, R.flood.most);
     const struck = [{ id, share: share() }];
     const same = (s: number): boolean =>
       byRiver ? river[settlements[s]!.cell]! === water : sea[s] === water;

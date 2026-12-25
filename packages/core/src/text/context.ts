@@ -6,6 +6,7 @@ import type {
   SuccessionLaw,
   War,
 } from "../history/types";
+import { HUNGER } from "../history/hunger";
 import { PLACE_EVENTS, placesStruck } from "../history/places";
 import { chronicleOf, idAt, type Chronicle, type Hold } from "../stories/chronicle";
 import type { World } from "../world/types";
@@ -34,11 +35,12 @@ function keysOf(c: Chronicle, e: HistoryEvent): string[] {
   else if (e.type === "royal-marriage") keys.push(`wed ${pair(e.realms[0]!, e.realms[1]!)}`);
   else if (e.type === "revolt") keys.push(`revolt ${e.realms[0]!}`);
   else if (e.type === "usurpation") keys.push(`seized ${e.realms[0]!}`);
-  else if (e.type === "famine") for (const p of e.provinces) keys.push(`famine at ${p}`);
+  else if (HUNGER.has(e.type)) for (const p of e.provinces) keys.push(`${e.type} at ${p}`);
   else if (e.type === "landmark-damaged") keys.push(`damaged ${e.subjects[0]!.id}`);
   else if (PLACE_EVENTS.has(e.type)) {
     for (const s of placesStruck(e)) keys.push(`${e.type} at ${s}`);
     if (e.type === "raid") keys.push(`raided ${e.province}`);
+    if (e.type === "eruption") keys.push(`eruption of ${e.subjects[0]!.id}`);
   } else if (e.type === "route-opened") {
     const { mode } = c.history.routes[e.subjects[0]!.id]!;
     keys.push(`route ${pair(e.settlements[0]!, e.settlements[1]!)}`, `route by ${mode}`);
@@ -646,6 +648,40 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   fire: [again("great fire there")],
   flood: [again("flood there")],
   earthquake: [again("earthquake there")],
+  eruption: [
+    (p, e) => {
+      const last = p.before(e, `eruption of ${e.subjects[0]!.id}`).at(-1);
+      return last === undefined
+        ? told(
+            p,
+            e,
+            "Nobody had known it to do so before",
+            "It had been quiet for as long as anyone could tell",
+          )
+        : told(
+            p,
+            e,
+            ["It had last done so in ", yearSaid(last.year)],
+            `It had been quiet for ${counted(e.year - last.year, "year", "years")}`,
+          );
+    },
+  ],
+  drought: [
+    inCentury(
+      (e) => `drought at ${e.province}`,
+      2,
+      (n) => `it was the ${nth(n)} drought there in a century`,
+      (n) => `it was the ${nth(n)} in the space of a hundred years`,
+    ),
+  ],
+  "great-winter": [
+    inCentury(
+      (e) => `great-winter at ${e.province}`,
+      2,
+      (n) => `it was the ${nth(n)} such winter there in a century`,
+      (n) => `it was the ${nth(n)} in the space of a hundred years`,
+    ),
+  ],
   "landmark-ruined": [stoodFor],
   "landmark-rebuilt": [
     (p, e) => {

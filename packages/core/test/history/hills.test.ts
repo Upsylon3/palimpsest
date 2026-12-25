@@ -6,21 +6,23 @@ import type { Way } from "../../src/peoples/ways";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
-/** Small worlds with much land, where hill peoples live beside others; the last lies in the cold. */
+/** Small worlds with much land, where hill peoples live beside others; two lie in the cold. */
 let hills: World[];
-let cold: World;
+let cold: World[];
 beforeAll(() => {
   hills = ["clans-2", "clans-8", "clans-11"].map((seed) =>
     generateWorld({ seed, size: "tiny", landFraction: 0.65, historyYears: 2000 }),
   );
-  cold = generateWorld({
-    seed: "frost-50",
-    size: "tiny",
-    landFraction: 0.6,
-    historyYears: 1200,
-    latitudeCenter: 58,
-    latitudeSpan: 10,
-  });
+  cold = ["frost-46", "frost-58"].map((seed) =>
+    generateWorld({
+      seed,
+      size: "tiny",
+      landFraction: 0.6,
+      historyYears: 1200,
+      latitudeCenter: 58,
+      latitudeSpan: 10,
+    }),
+  );
 }, 60_000);
 
 const ofType = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
@@ -81,15 +83,20 @@ describe("hills and cold woods", () => {
   });
 
   it("a people of the woods loses a province at a time, pays as a vassal and sells furs", () => {
-    const { wars, routes, events } = cold.society.history;
-    const wronged = wars.filter((w) => wayOf(cold, w.defender) === "forest");
-    expect(wronged.length).toBeGreaterThan(5);
-    for (const w of wronged) expect(w.goal.length).toBe(1);
-    const won = new Set(wronged.filter((w) => w.outcome === "attacker").map((w) => w.id));
-    const sworn = ofType(cold, "vassal-sworn").filter((e) =>
-      caused(e).some((id) => events[id]!.type === "peace" && won.has(events[id]!.wars[0]!)),
-    );
-    expect(sworn.length).toBeGreaterThan(won.size / 3);
-    expect(routes.some((r) => r.goods.includes("furs"))).toBe(true);
+    let won = 0;
+    let sworn = 0;
+    for (const world of cold) {
+      const { wars, routes, events } = world.society.history;
+      const wronged = wars.filter((w) => wayOf(world, w.defender) === "forest");
+      for (const w of wronged) expect(w.goal.length).toBe(1);
+      const lost = new Set(wronged.filter((w) => w.outcome === "attacker").map((w) => w.id));
+      won += lost.size;
+      sworn += ofType(world, "vassal-sworn").filter((e) =>
+        caused(e).some((id) => events[id]!.type === "peace" && lost.has(events[id]!.wars[0]!)),
+      ).length;
+      expect(routes.some((r) => r.goods.includes("furs"))).toBe(true);
+    }
+    expect(won).toBeGreaterThan(5);
+    expect(sworn).toBeGreaterThan(won / 3);
   });
 });

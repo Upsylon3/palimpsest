@@ -94,7 +94,7 @@ function feedSociety(h: Hasher, so: Society): void {
 
   const f = so.features;
   h.update(f.landmass).update(f.waterBody).update(f.river).update(f.lake).update(f.province);
-  h.update(f.range);
+  h.update(f.range).update(f.volcano);
 
   const hi = so.history;
   h.update(hi.years);
@@ -223,17 +223,18 @@ export function geographyDigest(world: World): string {
  *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
  *    cells, endsIn, joins, dischargeAtEnd each);
  * 7. the landmasses (id, cellCount, areaKm2, kind) and the water bodies (id, kind, areaKm2);
- * 8. the land: fertility, capacity, resources, siteQuality;
- * 9. the provinces: provinceOf, the count, then id, cells, seat, landmass, areaKm2, capacity and
+ * 8. the cells of the volcanoes;
+ * 9. the land: fertility, capacity, resources, siteQuality;
+ * 10. the provinces: provinceOf, the count, then id, cells, seat, landmass, areaKm2, capacity and
  *    coastal of each, then adjacencyStart, adjacency, borderKm, seaLinkStart, seaLinks, seaKm;
- * 10. the society, in this order:
+ * 11. the society, in this order:
  *     - languages: the count, then per language id, parent, born, nameId, and its phonology,
  *       orthography, morphology, lexicon and changes each as canonical JSON (keys sorted);
  *     - peoples: the count, then per people id, nameId, languageId, parent, originProvince,
  *       founded, ended, and the culture's subsistence, seafaring, martial and mercantile;
  *     - names: the count, then per record id, text, gloss, languageId, the number of concepts and
  *       each concept, kind, coinedYear, coinedBy;
- *     - feature names: landmass, waterBody, river, lake, province, range;
+ *     - feature names: landmass, waterBody, river, lake, province, range, volcano;
  *     - history: years; the event count, then per event id, year, type, province, cell, the
  *       realms, peoples, settlements, wars and provinces lists as Int32 arrays, the causes and
  *       the effects each as canonical JSON, notable (0 or 1), the subjects as canonical JSON,
@@ -279,6 +280,7 @@ export function worldDigest(world: World): string {
   }
 
   feedGeography(h, g);
+  h.update(g.volcanoes);
 
   const land = world.land;
   h.update(land.fertility).update(land.capacity);
