@@ -102,7 +102,10 @@ export function cultureFor(province: number, world: FoundingWorld, rng: Prng): C
  * traits as they have drifted (`SimState.peopleCulture`), else as it was founded.
  */
 export function cultureNow(
-  ctx: { society: { peoples: readonly People[] }; state: Pick<SimState, "peopleCulture"> },
+  ctx: {
+    society: { peoples: readonly People[] };
+    state: { peopleCulture: ArrayLike<number> };
+  },
   people: number,
 ): Culture {
   const founded = ctx.society.peoples[people]!.culture;

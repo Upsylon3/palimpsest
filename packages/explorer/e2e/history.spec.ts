@@ -31,7 +31,8 @@ test("year 0 has no realm tint and names the people with No realm; the present h
   await expect.poll(() => hook(page, "year")).toBe(0);
   await expect.poll(() => hook(page, "tintPixels")).toBe(0);
 
-  // Over a cradle the panel names the people and says No realm; where nobody lives, Uninhabited.
+  // Over a cradle the card names the province and its people and says No realm; where nobody lives,
+  // Uninhabited.
   let cradle: string | null = null;
   let empty: string | null = null;
   for (let j = 1; j <= 14 && cradle === null; j++) {
@@ -44,7 +45,7 @@ test("year 0 has no realm tint and names the people with No realm; the present h
     }
   }
   expect(cradle, "no cradle found on the grid").not.toBeNull();
-  expect(cradle).toMatch(/Province \S+/);
+  expect(cradle).toMatch(/^\S.* province Ruled by/);
   expect(cradle).toMatch(/People \S+/);
   if (empty !== null) expect(empty).not.toMatch(/People /);
 
@@ -196,12 +197,10 @@ test("the hover panel names the settlement under the pointer, the province, the 
   await page.mouse.move(box.x + town!.x, box.y + town!.y);
   await nextFrames(page);
   const text = (await details(page).innerText()).replace(/\s+/g, " ");
-  expect(text).toContain(`Settlement ${town!.name}`);
-  expect(text).toMatch(/Province (?!Unnamed)\S+/);
-  expect(text).toMatch(/Ruled by \S+/);
+  expect(text).toMatch(/^(?!Unnamed).+ province Ruled by \S+/);
   expect(text).toMatch(/People \S+/);
-  expect(text).toContain(`Role ${town!.role}`);
-  expect(text).toMatch(/Population [\d,]+/);
+  const its = text.slice(text.indexOf(`${town!.role} ${town!.name}, `));
+  expect(its).toMatch(/, [\d,]+ people/);
 
   // The overlay tile drawn with and without the symbols differs under this symbol (borders,
   // coasts and rivers are in both and cancel), and not on open ground far from every symbol but
@@ -230,7 +229,7 @@ test("the hover panel names the settlement under the pointer, the province, the 
   await expect(details(page)).toBeVisible();
   // Its row, that is: a house named after its seat may still name the place (the ruler's row).
   expect((await details(page).innerText()).replace(/\s+/g, " ")).not.toContain(
-    `Settlement ${alone!.name}`,
+    `${alone!.role} ${alone!.name.replace("Ruins of ", "")}`,
   );
 });
 
@@ -736,11 +735,10 @@ test("keyboard picks a place: the reticle names what is at the middle and Enter 
   await placeAtRest(page, realm);
   await tabToMap(page);
   await expect(map(page)).toHaveAttribute("data-reticle", "on");
-  await expect(details(page)).toContainText("Settlement");
   const row = details(page).locator("div", {
-    has: page.locator("dt", { hasText: /^Settlement$/ }),
+    has: page.locator("dt", { hasText: /^(Village|Town|City)$/ }),
   });
-  const name = (await row.locator("dd").innerText()).trim();
+  const name = (await row.locator("dd").innerText()).replace(/, [\d,]+ people$/, "");
   await page.keyboard.press("Enter");
   await expect(pageTitle(page)).toHaveText(name);
   // The pointer takes over from the keys.
@@ -1178,11 +1176,17 @@ test("a shared link reopens the view", async ({ page, context }) => {
   await generateTiny(page, "e2e-share");
   await page.evaluate(() => window.__palimpsest!.setView("wealth"));
   await expect.poll(() => page.url()).toMatch(/&view=wealth(&|$)/);
+  // Wealth goes by what a person has, until the reader asks what all have.
+  const by = (at: Page, name: string) =>
+    legendOf(at, "Provinces, by wealth").getByRole("radio", { name });
+  await expect(by(page, "Per person")).toBeChecked();
+  await by(page, "In all").click();
+  await expect.poll(() => page.url()).toMatch(/&view=wealth&wealth=all(&|$)/);
   const other = await context.newPage();
   await other.goto(page.url());
   await expect(map(other)).toBeVisible();
   await expect(viewButton(other, "Wealth")).toBeVisible();
-  await expect(legendOf(other, "Realms, by wealth")).toBeVisible();
+  await expect(by(other, "In all")).toBeChecked();
 });
 
 test("on a phone the timeline and its buttons have the whole width", async ({ page, context }) => {

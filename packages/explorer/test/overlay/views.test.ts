@@ -6,8 +6,9 @@ import { GOOD_KINDS } from "../../src/map/overlay/good-kinds.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
 import { legendOf } from "../../src/map/overlay/legend.js";
-import { onlyEntry, viewColouring } from "../../src/map/overlay/views.js";
+import { onlyEntry, STEPS, viewColouring } from "../../src/map/overlay/views.js";
 import { visibleTiles } from "../../src/map/tiles.js";
+import { wealthIn } from "../../src/state/province-figures.js";
 import { isUnder } from "../../src/state/year-state.js";
 
 interface Op {
@@ -119,6 +120,45 @@ describe("map views", () => {
     expect(trade.ops.some((o) => o.name === "fill" && TINTS.includes(o.fillStyle as string))).toBe(
       false,
     );
+  });
+
+  it("the wealth view ranks provinces, by what a person has or by what all have", () => {
+    const wealth = wealthIn(world, present);
+    const perStep: number[][] = [];
+    for (const by of ["person", "all"] as const) {
+      const view = viewColouring("wealth", world, scene, present, by);
+      const best = Array.from({ length: STEPS }, () => -Infinity);
+      const worst = Array.from({ length: STEPS }, () => Infinity);
+      const many = Array.from({ length: STEPS }, () => 0);
+      present.provincePopulation.forEach((people, p) => {
+        const step = view.groupOf(p);
+        expect(step >= 0, `province ${p}`).toBe(people > 0);
+        if (step < 0) return;
+        best[step] = Math.max(best[step]!, wealth[by][p]!);
+        worst[step] = Math.min(worst[step]!, wealth[by][p]!);
+        many[step]!++;
+      });
+      for (let s = 1; s < STEPS; s++) expect(best[s]).toBeLessThan(worst[s - 1]!);
+      const legend = legendOf(view, world, present);
+      expect(legend.entries.map((e) => e.text)).toEqual([
+        "Richest fifth",
+        "Second fifth",
+        "Middle fifth",
+        "Fourth fifth",
+        "Poorest fifth",
+      ]);
+      perStep.push(many);
+    }
+    // The two are not the same map, and each is cut in fifths, but for those that are alike.
+    const [person, all] = (["person", "all"] as const).map((by) =>
+      viewColouring("wealth", world, scene, present, by),
+    );
+    const moved = [...present.provincePopulation.keys()].filter(
+      (p) => person!.groupOf(p) !== all!.groupOf(p),
+    );
+    expect(moved.length).toBeGreaterThan(20);
+    const peopled = present.provincePopulation.filter((n) => n > 0).length;
+    for (const n of perStep.flat()) expect(Math.abs(n - peopled / STEPS)).toBeLessThan(10);
   });
 
   it("faith legend by followers", () => {

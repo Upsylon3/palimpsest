@@ -3,14 +3,18 @@ import {
   LANDMARK_STATE,
   displayName,
   houseName,
+  type EntityRef,
   type Geography,
   type World,
   type YearState,
 } from "@palimpsest/core";
 import { landmarksFor, symbolsFor } from "../map/overlay/render-overlay.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import type { MapViewKind, ViewColouring } from "../map/overlay/views.js";
 import { baseScale } from "../map/tiles.js";
-import { capitalise, grouped } from "./text.js";
+import { densityIn, wealthIn } from "../state/province-figures.js";
+import { densityText, inAllText, perPersonText, rankText } from "./figures-text.js";
+import { capitalise, grouped, plural } from "./text.js";
 
 /** The scale bar is at most this wide, CSS px. */
 export const SCALE_BAR_MAX_PX = 120;
@@ -66,7 +70,9 @@ export function biomeName(biome: number): string {
   return BIOME_NAMES[biome as Biome] ?? "Unknown";
 }
 
+/** What the card at the pointer says of the ground, the last of its rows. */
 export interface CellFigures {
+  /** What it is when no province has it: "Sea", "Lake". */
   title: string;
   rows: Array<[label: string, value: string]>;
 }
@@ -76,7 +82,7 @@ type FigureSource = Pick<
   "elevation" | "temperature" | "precipitation" | "biome" | "hydrology"
 >;
 
-/** What the hover panel says about a cell, or null when the pointer is over no cell. */
+/** What the card says of the ground of a cell, or null when the pointer is over no cell. */
 export function cellFigures(g: FigureSource, cell: number): CellFigures | null {
   if (cell < 0 || cell >= g.elevation.length) return null;
   const elevation = g.elevation[cell]!;
@@ -89,25 +95,27 @@ export function cellFigures(g: FigureSource, cell: number): CellFigures | null {
   if (g.biome[cell] === Biome.Ocean) {
     return { title: "Sea", rows: [["Depth", `${grouped.format(Math.max(0, -elevation))} m`]] };
   }
+  const title = biomeName(g.biome[cell]!);
+  const warmth = `${oneDecimal(g.temperature[cell]!)} °C`;
   const rows: CellFigures["rows"] = [
-    ["Elevation", `${grouped.format(elevation)} m`],
-    ["Temperature", `${oneDecimal(g.temperature[cell]!)} °C`],
-    ["Precipitation", `${grouped.format(g.precipitation[cell]!)} mm/yr`],
+    ["Land", `${title}, ${grouped.format(elevation)} m`],
+    ["Climate", `${warmth}, ${grouped.format(g.precipitation[cell]!)} mm/yr`],
   ];
   const discharge = g.hydrology.discharge[cell]!;
   if (discharge >= RIVER_DISCHARGE) rows.push(["River", `${grouped.format(discharge)} m³/s`]);
-  return { title: biomeName(g.biome[cell]!), rows };
+  return { title, rows };
 }
 
 /** A settlement counts as under the pointer when its symbol is at most this far off, CSS px. */
 export const SETTLEMENT_REACH_PX = 10;
 
 /**
- * The most rows the hover panel can show: a river's cell with a province, its realm, its ruler
- * (with the house), the people and their faith, and a settlement (a landmark takes one row, only
- * where no settlement is under the pointer).
+ * The most rows the card can show: three figures of the view, a province's realm, ruler, people and
+ * faith, a settlement (or, where none is under the pointer, a landmark), and three of the ground.
  */
-export const HOVER_ROWS_MAX = 12;
+export const HOVER_ROWS_MAX = 11;
+/** The most that are left beside an open page, which says the rest: those that are not `isMore`. */
+export const HOVER_ROWS_SHORT = 5;
 
 const ROLE_NAMES = ["Village", "Town", "City"] as const;
 
@@ -187,69 +195,150 @@ export function provinceNameAt(world: World, province: number, year: number): st
   return displayName(world, { kind: "province", id: province }, year);
 }
 
+/** One row of the card at the pointer. */
+export interface HoverRow {
+  label: string;
+  value: string;
+  /** What the view colours the land by: its colour goes before the label. */
+  ref?: EntityRef;
+  /** Left out beside an open page. */
+  isMore?: boolean;
+}
+
+/** The figures that the view colours a province by, the one that counts first; none in other views. */
+function figureRows(
+  world: World,
+  state: YearState,
+  view: ViewColouring,
+  province: number,
+): HoverRow[] {
+  const people = state.provincePopulation[province]!;
+  const ref: EntityRef = { kind: "province", id: province };
+  if (!(people > 0)) return [];
+  if (view.kind === "population") {
+    const density = densityIn(world, state);
+    return [
+      { label: "People per km²", value: densityText(density[province]!), ref },
+      { label: "In all", value: grouped.format(people) },
+      { label: "Rank", value: `${rankText(density, province)} provinces` },
+    ];
+  }
+  if (view.kind !== "wealth") return [];
+  const wealth = wealthIn(world, state);
+  const by = view.by ?? "person";
+  const rows = [
+    { label: "Wealth per person", value: perPersonText(wealth.person[province]!) },
+    { label: "Wealth in all", value: inAllText(wealth.all[province]!) },
+  ];
+  if (by === "all") rows.reverse();
+  return [
+    { ...rows[0]!, ref },
+    { ...rows[1]!, label: by === "all" ? "Per person" : "In all" },
+    { label: "Rank", value: `${rankText(wealth[by], province)} provinces` },
+  ];
+}
+
 /**
- * What the hover panel adds about a cell in the year of `state`: its province, who rules it ("No
- * realm" before a realm takes it, "Uninhabited" where no people lives) with the realm's ruler and
- * the ruler's house in one row, the people living there and their faith, then the settlement
- * under the pointer (`settlement`, an id or -1): its name, role and population, or "Ruins of" its
- * name when it was abandoned by then, or, where there is none, the landmark under it (`landmark`,
- * an id or -1) with its state. Names are those `displayName` gives for that year. A cell outside
- * the provinces (sea, lake) has none of the first rows.
+ * What the card adds about a cell in the year of `state`. Of its province: first what `view`
+ * colours it by (its people per km², its wealth, its realm, people or faith), then who rules it
+ * ("No realm" before a realm takes it, "Uninhabited" where no people lives) with the realm's ruler
+ * and the ruler's house in one row, the people living there and their faith. Then the settlement
+ * under the pointer (`settlement`, an id or -1), by its role, with its own population, or as ruins
+ * when it was abandoned by then, or, where there is none, the landmark under it (`landmark`, an id
+ * or -1) with its state. Names are those `displayName` gives for that year. A cell outside the
+ * provinces (sea, lake) has none of the first rows.
  */
 export function hoverRows(
   world: World,
   state: YearState,
+  view: ViewColouring,
   cell: number,
   settlement: number,
   landmark = -1,
-): Array<[label: string, value: string]> {
-  const rows: Array<[string, string]> = [];
+): HoverRow[] {
+  const rows: HoverRow[] = [];
   const province = cell >= 0 ? (world.provinces.provinceOf[cell] ?? -1) : -1;
+  const nameOf = (ref: EntityRef): string => displayName(world, ref, state.year);
   if (province >= 0) {
-    rows.push(["Province", provinceNameAt(world, province, state.year) ?? "Unnamed"]);
+    rows.push(...figureRows(world, state, view, province));
     const people = state.provincePeople[province]!;
     const owner = state.provinceOwner[province]!;
+    const faith = state.provinceReligion[province] ?? -1;
+    const told: (HoverRow & { of?: MapViewKind })[] = [];
     if (owner >= 0 && state.realmAlive[owner] === 1) {
-      rows.push(["Ruled by", displayName(world, { kind: "realm", id: owner }, state.year)]);
+      const realm: EntityRef = { kind: "realm", id: owner };
+      told.push({ of: "political", label: "Ruled by", value: nameOf(realm), ref: realm });
       const ruler = state.realmRuler[owner] ?? -1;
       const person = ruler >= 0 ? world.society.history.characters[ruler] : undefined;
       if (person !== undefined) {
-        const name = displayName(world, { kind: "character", id: ruler }, state.year);
+        const name = nameOf({ kind: "character", id: ruler });
         const house = person.dynasty >= 0 ? houseName(world, person.dynasty, "") : "";
-        rows.push(["Ruler", house === "" ? name : `${name} of ${house}`]);
+        const value = house === "" ? name : `${name} of ${house}`;
+        told.push({ label: "Ruler", value, isMore: true });
       }
     } else {
-      rows.push(["Ruled by", people >= 0 ? "No realm" : "Uninhabited"]);
+      told.push({ label: "Ruled by", value: people >= 0 ? "No realm" : "Uninhabited" });
     }
     if (people >= 0) {
-      rows.push(["People", displayName(world, { kind: "people", id: people }, state.year)]);
+      const ref: EntityRef = { kind: "people", id: people };
+      told.push({ of: "peoples", label: "People", value: nameOf(ref), ref, isMore: true });
     }
-    const faith = state.provinceReligion[province] ?? -1;
     if (faith >= 0) {
-      rows.push([
-        "Faith",
-        capitalise(displayName(world, { kind: "religion", id: faith }, state.year)),
-      ]);
+      const ref: EntityRef = { kind: "religion", id: faith };
+      told.push({ of: "faith", label: "Faith", value: capitalise(nameOf(ref)), ref, isMore: true });
     }
+    // What the view colours the land by leads, with its colour.
+    const lead = told.find((row) => row.of === view.kind);
+    if (lead !== undefined) rows.push({ label: lead.label, value: lead.value, ref: lead.ref! });
+    for (const { label, value, isMore = false } of told.filter((row) => row !== lead))
+      rows.push({ label, value, isMore });
   }
   const record = settlement >= 0 ? world.society.history.settlements[settlement] : undefined;
   if (record !== undefined && record.founded <= state.year) {
-    const name = displayName(world, { kind: "settlement", id: record.id }, state.year);
+    const name = nameOf({ kind: "settlement", id: record.id });
     if (state.settlementAlive[record.id] === 1) {
-      rows.push(["Settlement", name]);
-      rows.push(["Role", ROLE_NAMES[state.settlementRole[record.id]!] ?? "Village"]);
-      rows.push(["Population", grouped.format(state.settlementPopulation[record.id]!)]);
-    } else if (record.abandoned >= 0 && record.abandoned <= state.year) {
-      rows.push(["Settlement", `Ruins of ${name}`]);
+      const people = plural(Math.round(state.settlementPopulation[record.id]!), "person", "people");
+      const label = ROLE_NAMES[state.settlementRole[record.id]!] ?? "Village";
+      return [...rows, { label, value: `${name}, ${people}` }];
     }
+    if (record.abandoned >= 0 && record.abandoned <= state.year)
+      return [...rows, { label: "Ruins", value: name }];
   }
-  const shown = rows.some(([label]) => label === "Settlement");
-  const mark = landmark >= 0 && !shown ? (state.landmarkState[landmark] ?? LANDMARK_STATE.none) : 0;
+  const mark = landmark >= 0 ? (state.landmarkState[landmark] ?? LANDMARK_STATE.none) : 0;
   if (mark >= LANDMARK_STATE.standing) {
-    const name = capitalise(displayName(world, { kind: "landmark", id: landmark }, state.year));
+    const name = capitalise(nameOf({ kind: "landmark", id: landmark }));
     const word =
       mark === LANDMARK_STATE.ruined ? "ruined" : mark === LANDMARK_STATE.damaged ? "damaged" : "";
-    rows.push(["Landmark", word === "" ? name : `${name} (${word})`]);
+    rows.push({ label: "Landmark", value: word === "" ? name : `${name} (${word})` });
   }
   return rows;
+}
+
+/** The card at the pointer: whose land it is over, and what there is to say of it. */
+export interface HoverCard {
+  title: string;
+  /** Whether the title is the name of a province. */
+  isProvince: boolean;
+  rows: HoverRow[];
+}
+
+/** The card for what is under the pointer (ids, -1 for none), or null over no cell. */
+export function hoverCard(
+  world: World,
+  state: YearState,
+  view: ViewColouring,
+  { cell, settlement, landmark }: { cell: number; settlement: number; landmark: number },
+): HoverCard | null {
+  const ground = cellFigures(world.geography, cell);
+  if (ground === null) return null;
+  const province = world.provinces.provinceOf[cell] ?? -1;
+  const isProvince = province >= 0;
+  return {
+    title: isProvince ? (provinceNameAt(world, province, state.year) ?? "Unnamed") : ground.title,
+    isProvince,
+    rows: [
+      ...hoverRows(world, state, view, cell, settlement, landmark),
+      ...ground.rows.map(([label, value]) => ({ label, value, isMore: isProvince })),
+    ],
+  };
 }

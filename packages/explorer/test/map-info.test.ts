@@ -86,9 +86,8 @@ describe("cellFigures", () => {
     expect(cellFigures(g, 2)).toEqual({
       title: "Tundra",
       rows: [
-        ["Elevation", "1,235 m"],
-        ["Temperature", "-3.3 °C"],
-        ["Precipitation", "412 mm/yr"],
+        ["Land", "Tundra, 1,235 m"],
+        ["Climate", "-3.3 °C, 412 mm/yr"],
       ],
     });
   });

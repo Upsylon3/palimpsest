@@ -11,7 +11,7 @@ import {
   type Wash,
 } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
-import { ownerOf } from "../../state/year-state.js";
+import { densityIn, partsOf, wealthIn, type WealthMeasure } from "../../state/province-figures.js";
 import type { MapStyle } from "../style.js";
 
 /** What colours the land. */
@@ -28,9 +28,9 @@ export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string
 ];
 
 /**
- * How a view colours the map in one year. The groups are realms (political, wealth), faiths,
- * peoples, density steps (population) or, in the trade view, routes: no province belongs to one,
- * and a route's colour is the ink of the kind of goods it carries the most of (`GOOD_KINDS`).
+ * How a view colours the map in one year. The groups are realms (political), faiths, peoples,
+ * steps (wealth, population) or, in the trade view, routes: no province belongs to one, and a
+ * route's colour is the ink of the kind of goods it carries the most of (`GOOD_KINDS`).
  */
 export interface ViewColouring {
   kind: MapViewKind;
@@ -48,6 +48,8 @@ export interface ViewColouring {
   isIn?(group: number, entry: number): boolean;
   /** The population view's density edges (`ViewPalettes.densitySteps`), for its legend. */
   edges?: readonly number[];
+  /** What the wealth view goes by. */
+  by?: WealthMeasure;
 }
 
 /** Whether a group of `view` comes under an entry of its legend. */
@@ -127,25 +129,13 @@ export function densityStep(edges: readonly number[], density: number): number {
   return step;
 }
 
-/** Per realm, its wealth step in `state` (0 the richest fifth of the living realms), -1 when it is not alive. */
-export function wealthSteps(state: YearState): Int8Array {
-  const n = state.realmAlive.length;
-  const living: number[] = [];
-  for (let r = 0; r < n; r++) if (state.realmAlive[r] === 1) living.push(r);
-  living.sort((a, b) => state.realmWealth[b]! - state.realmWealth[a]! || a - b);
-  const steps = new Int8Array(n).fill(-1);
-  living.forEach((r, rank) => {
-    steps[r] = Math.floor((rank * STEPS) / living.length);
-  });
-  return steps;
-}
-
-/** How `kind` colours the land in the year of `state`. */
+/** How `kind` colours the land in the year of `state`; `by` is what the wealth view goes by. */
 export function viewColouring(
   kind: MapViewKind,
   world: World,
   scene: OverlayScene,
   state: YearState,
+  by: WealthMeasure = "person",
 ): ViewColouring {
   switch (kind) {
     case "political":
@@ -165,23 +155,22 @@ export function viewColouring(
         colourOf: (g) => TINTS[scene.palettes.people[g]! % TINTS.length]!,
       };
     case "wealth": {
-      const steps = wealthSteps(state);
+      // The fifths of the year, 0 the richest.
+      const steps = partsOf(wealthIn(world, state)[by], STEPS);
       return {
         kind,
-        groupOf: (p) => ownerOf(state, p),
-        colourOf: (r) => WEALTH_STEPS[steps[r]!]!,
-        entryOf: (r) => steps[r]!,
+        groupOf: (p) => steps[p]!,
+        colourOf: (s) => WEALTH_STEPS[s]!,
+        entryOf: (s) => s,
+        by,
       };
     }
     case "population": {
       const edges = scene.palettes.densitySteps;
-      const provinces = world.provinces.provinces;
+      const density = densityIn(world, state);
       return {
         kind,
-        groupOf: (p) => {
-          const people = state.provincePopulation[p]!;
-          return people > 0 ? densityStep(edges, people / provinces[p]!.areaKm2) : -1;
-        },
+        groupOf: (p) => (Number.isNaN(density[p]!) ? -1 : densityStep(edges, density[p]!)),
         colourOf: (s) => DENSITY_STEPS[s]!,
         entryOf: (s) => s,
         edges,

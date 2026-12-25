@@ -11,7 +11,7 @@ import {
 import { capitalise } from "../../ui/text.js";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import { DENSITY_STEPS, WEALTH_STEPS } from "./palette.js";
-import { STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
+import { STEPS, type MapViewKind, type ViewColouring } from "./views.js";
 
 export interface LegendEntry {
   /** What tells it from the other entries of its view, in every year (`ViewColouring.entryOf`). */
@@ -34,7 +34,7 @@ export interface Legend {
   entries: LegendEntry[];
   /** What to say instead of entries ("No faith yet"), or null. */
   note: string | null;
-  /** Whether a step means the same in every year, where the entries are steps; else null. */
+  /** What the steps say, where the entries are steps, and whether that is the same in every year; else null. */
   foot: string | null;
 }
 
@@ -43,7 +43,7 @@ export const LEGEND_TITLES: Record<MapViewKind, string> = {
   political: "Realms, by land",
   faith: "Faiths, by followers",
   peoples: "Peoples, by number",
-  wealth: "Realms, by wealth",
+  wealth: "Provinces, by wealth",
   population: "People per km²",
   trade: "Routes, by main good",
 };
@@ -60,13 +60,13 @@ const EMPTY: Record<MapViewKind, string> = {
   political: "No realm yet",
   faith: "No faith yet",
   peoples: "No people yet",
-  wealth: "No realm yet",
+  wealth: "No people yet",
   population: "No people yet",
   trade: "No trade yet",
 };
 
 const FOOT: Partial<Record<MapViewKind, string>> = {
-  wealth: "Ranked anew each year",
+  wealth: "What people have in a year beyond the food they eat. Ranked anew each year.",
   population: "The same steps in every year",
 };
 
@@ -111,8 +111,8 @@ function vassalsOf(view: ViewColouring, state: YearState, lord: number): string 
 
 /**
  * What the colours of `view` mean in the year of `state`: the realms with their vassals, by land;
- * the faiths or peoples the provinces hold, by followers or number; the wealth steps that have a
- * realm, richest first; the density steps with their figures, densest first; the kinds of goods
+ * the faiths or peoples the provinces hold, by followers or number; the fifths of the provinces by
+ * wealth, richest first; the density steps with their figures, densest first; the kinds of goods
  * the open routes mainly carry, by routes. With `chosen`, the entry the reader left alone in
  * colour, that one is listed in every year, even one that has nothing of it. `view` is the whole
  * view, not one that `onlyEntry` made.
@@ -165,7 +165,7 @@ export function legendOf(
     }
     case "wealth": {
       const step = (id: number): LegendEntry => plain(id, WEALTH_STEPS[id]!, WEALTH_TEXT[id]!);
-      const held = new Set(wealthSteps(state));
+      const held = new Set(Array.from(state.provinceOwner, (_, p) => view.groupOf(p)));
       for (let s = 0; s < STEPS; s++) if (held.has(s)) entries.push(step(s));
       missing = (id) => ({ ...step(id), aside: NOTHING });
       break;

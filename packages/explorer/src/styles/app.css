@@ -832,10 +832,44 @@ img.world-picture {
   padding: 0 0.6rem 0.35rem;
 }
 
+/* As wide as the rest of the legend, however long it is. */
 .legend-foot {
+  width: 0;
+  min-width: 100%;
   padding-top: 0.2rem;
   font-size: 0.92em;
   color: var(--ink-soft);
+}
+
+/* What the view can go by, as one bar with the part in force pressed. */
+.legend-switch {
+  display: flex;
+  margin: 0 0.6rem 0.35rem;
+}
+
+.map-legend .legend-switch button {
+  flex: 1;
+  padding: 0 0.3rem;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  border: 1px solid var(--ink-soft);
+}
+
+.map-legend .legend-switch button + button {
+  margin-left: -1px;
+}
+
+.legend-switch button:hover {
+  background: rgba(107, 90, 68, 0.14);
+}
+
+.map-legend .legend-switch button[aria-checked="true"] {
+  position: relative;
+  z-index: 1;
+  color: var(--ink);
+  background: var(--sea);
+  border-color: var(--ink);
 }
 
 /* The whole list of a view with many entries scrolls: it ends above the scale bar, or above the
@@ -1386,11 +1420,17 @@ button.timeline-year:focus-visible {
   right: 0.75rem;
   width: 17rem;
   max-width: calc(100% - 1.5rem);
+  padding-left: 1.1rem;
 }
 
 /* The same panel with the most rows it can have, unseen: the labels keep its corner free. */
 .hover-sizer {
   visibility: hidden;
+}
+
+/* A page is open: it says the rest. */
+.page-open .hover-panel .is-more {
+  display: none;
 }
 
 .hover-title {
@@ -1399,14 +1439,37 @@ button.timeline-year:focus-visible {
   font-style: italic;
 }
 
+.hover-title.is-plain,
+.hover-title span {
+  font-style: normal;
+}
+
+.hover-title span {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
 .hover-panel dl {
   margin: 0;
 }
 
 .hover-panel dl > div {
+  position: relative;
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
+}
+
+/* What the view colours the land by, with its colour in the margin. */
+.hover-panel .is-lead dd {
+  font-weight: 600;
+}
+
+.hover-panel .chip {
+  position: absolute;
+  top: 0.4em;
+  left: -0.85em;
+  margin: 0;
 }
 
 .hover-panel dt {

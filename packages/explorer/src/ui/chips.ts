@@ -21,8 +21,7 @@ function groupsHeld(view: ViewColouring, provinces: number): Set<number> {
  * out), for the chip before its name, or null when it has none there:
  * - political: a living realm's tint (a vassal wears its overlord's);
  * - faith and peoples: a faith or people that holds a province, in its colour;
- * - wealth: a living realm, in its wealth step's colour;
- * - population: a province with anyone in it, in its density step's colour;
+ * - wealth and population: a province with anyone in it, in its step's colour;
  * - trade: an open route, in its main good's ink.
  * Every other kind has none.
  */
@@ -45,7 +44,6 @@ export function chipColour(
         : null;
     }
     case "wealth":
-      return alive ? view!.colourOf(ref.id) : null;
     case "population": {
       if (ref.kind !== "province") return null;
       const step = view!.groupOf(ref.id);

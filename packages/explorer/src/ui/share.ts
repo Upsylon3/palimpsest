@@ -9,6 +9,7 @@ import {
 } from "@palimpsest/core";
 import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
 import { FIRST_STYLE, MAP_STYLES, type MapStyle } from "../map/style.js";
+import type { WealthMeasure } from "../state/province-figures.js";
 import { readChosen, writeChosen } from "../saves/chosen-settings.js";
 import type { Recipe } from "../saves/kept-world.js";
 
@@ -21,6 +22,8 @@ export interface SharedView extends Recipe {
   page?: EntityRef;
   /** The map view; left out (and never written) for the political view, the default. */
   view?: MapViewKind;
+  /** What the wealth view goes by; left out (and never written) for wealth per person, the first. */
+  wealth?: WealthMeasure;
   /** How the map is drawn; left out (and never written) for the painted style, the first. */
   style?: MapStyle;
   /** The settlement whose plan is open. */
@@ -72,6 +75,7 @@ export function encodeView(v: SharedView): string {
   if (v.year !== undefined) p.set("year", String(v.year));
   if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
   if (v.view !== undefined && v.view !== "political") p.set("view", v.view);
+  if (v.view === "wealth" && v.wealth === "all") p.set("wealth", v.wealth);
   if (v.style !== undefined && v.style !== FIRST_STYLE) p.set("style", v.style);
   if (v.plan !== undefined) p.set("plan", String(v.plan));
   return `#${p.toString()}`;
@@ -117,6 +121,7 @@ export function decodeView(hash: string): SharedView | null {
   }
   const kind = MAP_VIEWS.find((x) => x.kind === p.get("view"))?.kind;
   if (kind !== undefined && kind !== "political") view.view = kind;
+  if (kind === "wealth" && p.get("wealth") === "all") view.wealth = "all";
   const style = MAP_STYLES.find((x) => x.style === p.get("style"))?.style;
   if (style !== undefined && style !== FIRST_STYLE) view.style = style;
   const plan = p.get("plan");

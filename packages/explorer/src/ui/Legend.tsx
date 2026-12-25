@@ -1,5 +1,12 @@
 import type { EntityRef } from "@palimpsest/core";
-import { useId, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useId,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import type { Legend as LegendData, LegendEntry } from "../map/overlay/legend.js";
 import { LEGEND_MAX } from "../map/overlay/tints.js";
 import { useReader } from "./reader.js";
@@ -28,6 +35,8 @@ interface Props {
   onOpen: (isOpen: boolean) => void;
   onPoint: (at: Pointed | null) => void;
   onOnly: (entry: number | null) => void;
+  /** What the view can go by, between the heading and the entries. */
+  children?: ReactNode;
 }
 
 /** Up, Down, Home and End move between the entries of a list, which is one stop for Tab. */
@@ -46,7 +55,8 @@ function moveInList(e: KeyboardEvent<HTMLElement>): void {
  * and a click leaves only that in colour, until the next click on it, "Show all" or Escape. An
  * arrow beside an entry that names something opens its page; a kind of goods has the names of its
  * goods there instead. The first LEGEND_MAX entries are listed until the reader asks for the rest.
- * Folded, it keeps its heading, and the entry that is alone in colour.
+ * Folded, it keeps its heading, and the entry that is alone in colour. `children` is a switch of the
+ * view's own.
  */
 export function Legend({
   title,
@@ -55,6 +65,7 @@ export function Legend({
   isOpen,
   onOpen,
   onOnly,
+  children,
   ...rest
 }: Props) {
   const id = useId();
@@ -89,6 +100,7 @@ export function Legend({
         )}
       </div>
       <div id={id}>
+        {isOpen && children}
         {isOpen && note !== null && <p className="legend-note">{note}</p>}
         {listed.length > 0 && (
           <ul className={only === null ? "" : "has-only"} onKeyDown={moveInList}>
