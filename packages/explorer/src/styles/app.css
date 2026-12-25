@@ -973,6 +973,35 @@ img.world-picture {
   opacity: 0.35;
 }
 
+/* The key to the map's signs, under the legend: two columns of small drawings. */
+.map-key {
+  max-width: 20.5rem;
+}
+
+.map-key ul {
+  columns: 2;
+  column-gap: 0;
+}
+
+.map-key .legend-row {
+  break-inside: avoid;
+}
+
+.map-key .legend-entry {
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.3rem;
+}
+
+.map-key span.legend-entry {
+  display: flex;
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+.map-key .sign {
+  flex: none;
+}
+
 /* Room for a finger. */
 @media (pointer: coarse), (max-width: 639.98px) {
   .map-legend button {
@@ -2434,6 +2463,10 @@ button.timeline-year:focus-visible {
   top: -4.75rem;
   left: calc(100% + 0.5rem);
   margin-top: 0;
+}
+
+.tour-open .map-key {
+  display: none;
 }
 
 /* Beside the zoom buttons where there is no more room; it is folded there. */

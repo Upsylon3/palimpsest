@@ -10,26 +10,19 @@ import {
   TRADE_ROUTE_ALPHA,
   TRADE_ROUTE_WIDTH_SCALE,
   OVERLAY_MARGIN,
-  PROVINCE_BORDER_ALPHA,
-  PROVINCE_BORDER_DASH,
   PROVINCE_BORDER_LEVEL,
-  PAPER,
-  PROVINCE_BORDER_WIDTH,
-  REALM_BORDER_ALPHA,
-  REALM_BORDER_CASING_ALPHA,
-  REALM_BORDER_CASING_WIDTH,
-  REALM_BORDER_DASH,
-  REALM_BORDER_WIDTH,
-  ROUTE_CASING_ALPHA,
-  ROUTE_CASING_SIDE,
   TINTS,
-  VASSAL_HATCH_ALPHA,
-  VASSAL_HATCH_GAP,
-  VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
-  VIEW_BORDER_SCALE,
 } from "./palette.js";
-import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
+import {
+  PROVINCE_BORDER,
+  realmBorder,
+  roadCasing,
+  routePen,
+  takePen,
+  vassalLines,
+} from "./pens.js";
+import { openRoutesIn, routeWidth } from "./routes.js";
 import {
   chooseLandmarks,
   chooseSymbols,
@@ -41,7 +34,7 @@ import {
   type PlacedSymbol,
 } from "./symbols.js";
 import type { BorderChain } from "./borders.js";
-import { comesUnder, linesOf, washIn, type ViewColouring } from "./views.js";
+import { comesUnder, linesOf, showsRoutes, washIn, type ViewColouring } from "./views.js";
 import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
@@ -465,17 +458,7 @@ export function renderOverlayTile(
       ctx.beginPath();
       for (const s of strips) addStrip(ctx, s, VASSAL_HATCH_REACH * dpr);
       ctx.clip();
-      ctx.globalAlpha = VASSAL_HATCH_ALPHA;
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = VASSAL_HATCH_LINE * dpr;
-      const gap = VASSAL_HATCH_GAP * dpr;
-      const start = (((-(f.left + f.top) * f.scale) % gap) + gap) % gap;
-      ctx.beginPath();
-      for (let c = start; c < 2 * f.size + gap; c += gap) {
-        ctx.moveTo(c, 0);
-        ctx.lineTo(c - f.size, f.size);
-      }
-      ctx.stroke();
+      vassalLines(ctx, colour, f.size, (f.left + f.top) * f.scale, dpr);
       ctx.restore();
     }
   }
@@ -485,27 +468,13 @@ export function renderOverlayTile(
     unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
   }
 
-  ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   if (provinceBorders.length > 0) {
-    ctx.globalAlpha = PROVINCE_BORDER_ALPHA;
-    ctx.lineWidth = PROVINCE_BORDER_WIDTH * dpr;
-    ctx.setLineDash(PROVINCE_BORDER_DASH.map((d) => d * dpr));
+    takePen(ctx, PROVINCE_BORDER, dpr);
     drew = strokeDotted(ctx, scene, provinceBorders, f, margin) || drew;
   }
-  if (realmBorders.length > 0) {
-    if (wash !== null && !political) {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = PAPER;
-      ctx.globalAlpha = REALM_BORDER_CASING_ALPHA;
-      ctx.lineWidth = REALM_BORDER_CASING_WIDTH * dpr;
-      strokeDotted(ctx, scene, realmBorders, f, margin);
-      ctx.strokeStyle = INK;
-    }
-    const thin = political === (wash !== null);
-    ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH * (thin ? VIEW_BORDER_SCALE : 1) * dpr;
-    ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
+  for (const pen of realmBorders.length > 0 ? realmBorder(political, wash !== null) : []) {
+    takePen(ctx, pen, dpr);
     drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }
   ctx.setLineDash([]);
@@ -514,7 +483,7 @@ export function renderOverlayTile(
 
   // Trade routes open in the year, from the second level (the first in the trade view): ink lines
   // (in the trade view, their main good's ink) as wide as their trade, a sea route dotted.
-  if (!land && key.z >= (trade ? 0 : ROUTE_LEVEL)) {
+  if (showsRoutes(colouring.kind, key.z)) {
     const routes = world.society.history.routes;
     const open = openRoutesIn(
       scene.routes,
@@ -546,24 +515,19 @@ export function renderOverlayTile(
           }
         }
       };
+      const isSea = (id: number): boolean => scene.routes.lines[id]!.sea;
       if (wash !== null) {
-        ctx.strokeStyle = PAPER;
-        ctx.globalAlpha = ROUTE_CASING_ALPHA;
         for (const id of open) {
-          if (scene.routes.lines[id]!.sea) continue;
-          ctx.lineWidth = (widthOf(id) + 2 * ROUTE_CASING_SIDE) * dpr;
+          if (isSea(id)) continue;
+          takePen(ctx, roadCasing(widthOf(id)), dpr);
           strokeRoute(id);
         }
       }
       for (const id of open) {
-        ctx.strokeStyle = coloured(id) ? colouring.colourOf(id) : INK;
-        ctx.globalAlpha = coloured(id)
-          ? TRADE_ROUTE_ALPHA
-          : trade
-            ? OTHER_ROUTE_ALPHA
-            : ROUTE_ALPHA;
-        ctx.lineWidth = widthOf(id) * dpr;
-        ctx.setLineDash(scene.routes.lines[id]!.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
+        const pen = coloured(id)
+          ? routePen(widthOf(id), isSea(id), colouring.colourOf(id), TRADE_ROUTE_ALPHA)
+          : routePen(widthOf(id), isSea(id), INK, trade ? OTHER_ROUTE_ALPHA : undefined);
+        takePen(ctx, pen, dpr);
         strokeRoute(id);
       }
       ctx.setLineDash([]);

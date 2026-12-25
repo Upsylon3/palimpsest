@@ -23,6 +23,7 @@ import {
 import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
+import { hasMoreSigns, signsOf } from "../map/overlay/signs.js";
 import { MAP_VIEWS, onlyEntry, onMap, regionAt, viewColouring } from "../map/overlay/views.js";
 import {
   boxesOf,
@@ -33,7 +34,7 @@ import {
   type LitName,
 } from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
-import { drawLight, lightOf, lightOfGood } from "../map/highlight/light.js";
+import { drawLight, drawSign, lightOf, lightOfGood } from "../map/highlight/light.js";
 import { MapView, type LitNames } from "../map/MapView.js";
 import { lookOf } from "../map/style.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
@@ -54,6 +55,7 @@ import { ViewSwitcher } from "./ViewSwitcher.js";
 import { mapTestHook } from "./map-test-hook.js";
 import type { Reader } from "./reader.js";
 import { Search } from "./Search.js";
+import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
@@ -372,11 +374,22 @@ export function MapScreen({
     // A new view or style makes a new reader, so every chip in text takes its colour.
     [map, overlay, view, wealthBy, style],
   );
+  // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
+  const [scale, setScale] = useState<number | null>(null);
   const legend = useMemo(
     () => legendOf(colouring, world, state, only),
     [colouring, world, state, only],
   );
   const [isLegendOpen, setLegendOpen] = useState(legendStartsOpen);
+  // The key to the signs opens in the place of the legend, which comes back when it is folded.
+  const [isKeyOpen, setKeyOpen] = useState(false);
+  const [pointedSign, setPointedSign] = useState<string | null>(null);
+  const [keptSign, setKeptSign] = useState<string | null>(null);
+  const openKey = (isOpen: boolean): void => {
+    setKeyOpen(isOpen);
+    setPointedSign(null);
+    setKeptSign(null);
+  };
   const [pointed, setPointed] = useState<Pointed | null>(null);
   // What the reader points at in the legend, while the year has it. What is alone in colour
   // stands out by itself: it is shown as it will stay.
@@ -386,6 +399,15 @@ export function MapScreen({
     legend.entries.some((e) => e.id === pointed.id)
       ? pointed
       : null;
+  const level = scale === null ? 0 : tileLevel(scale, window.devicePixelRatio || 1, size);
+  const signs = useMemo(
+    () =>
+      isKeyOpen
+        ? signsOf(world, overlay, state, colouring, style, level, window.devicePixelRatio || 1)
+        : [],
+    [isKeyOpen, world, overlay, state, colouring, style, level],
+  );
+  const litSign = signs.find((s) => s.id === (pointedSign ?? keptSign)) ?? null;
   // What is lit, drawn each frame; the test hook reads the names drawn last.
   const highlightDrawn = useRef<readonly LitName[]>([]);
   const subject = openPage(pages);
@@ -406,7 +428,8 @@ export function MapScreen({
   const lit = subject ?? tourAt?.story.subject ?? null;
   const pointedKey =
     pointedNow === null ? "" : `${pointedNow.id}:${refKey(pointedNow.good)}:${view}:${style}`;
-  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}|${only}|${pointedKey}`;
+  const signKey = litSign === null ? "" : `${litSign.id}:${level}:${view}:${style}`;
+  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}|${only}|${pointedKey}|${signKey}`;
   const drawHighlights = useCallback(
     (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string): LitNames => {
       if (pointedNow !== null) {
@@ -417,7 +440,7 @@ export function MapScreen({
             : lightOfGood(highlightOf(world, overlay, yearStates, good, year), colour);
         const isFilled = style === "painted" && only === null && good === null;
         drawLight(ctx, light, overlay, camera, vp, view, style, isFilled);
-      }
+      } else if (litSign?.places) drawSign(ctx, litSign.places(), overlay, camera, vp, style);
       const items: DrawnHighlight[] = [];
       if (lit !== null && refKey(lit) !== refKey(highlighted)) {
         const highlight = highlightOf(world, overlay, yearStates, lit, year);
@@ -440,16 +463,18 @@ export function MapScreen({
     // The key stands for the subject and for what is pointed at, new objects on every render.
     [world, overlay, state, colouring, yearStates, highlightKey, inset],
   );
-  // Escape brings every colour back, when nothing that is open has a use for the key.
+  // Escape brings every colour and sign back, when nothing that is open has a use for the key.
   const isTour = tourAt !== null;
   useEffect(() => {
-    if (only === null || isTour || planShown !== null) return;
+    if ((only === null && keptSign === null) || isTour || planShown !== null) return;
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === "Escape" && !e.defaultPrevented) map.showOnly(null);
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (keptSign !== null) setKeptSign(null);
+      else map.showOnly(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [only, isTour, planShown, map]);
+  }, [only, keptSign, isTour, planShown, map]);
   const cardFor = useCallback(
     (ref: EntityRef) => cardText(world, index, state, ref),
     [world, index, state],
@@ -491,8 +516,6 @@ export function MapScreen({
     );
   }, [world, overlay, size, map, tiles, drawTile, measure, labelExclusions, plan]);
 
-  // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
-  const [scale, setScale] = useState<number | null>(null);
   const onCameraChange = useCallback(
     (c: Camera) => {
       camera.current = c;
@@ -665,8 +688,11 @@ export function MapScreen({
             under={entryUnder}
             areLines={view === "trade"}
             shown={(colour) => onMap(colour, view, style)}
-            isOpen={isLegendOpen}
-            onOpen={setLegendOpen}
+            isOpen={isLegendOpen && !isKeyOpen}
+            onOpen={(isOpen) => {
+              setLegendOpen(isOpen);
+              openKey(false);
+            }}
             onPoint={setPointed}
             onOnly={map.showOnly}
           >
@@ -680,6 +706,15 @@ export function MapScreen({
               />
             )}
           </Legend>
+          <SignKey
+            signs={signs}
+            hasMore={hasMoreSigns(level)}
+            kept={keptSign}
+            isOpen={isKeyOpen}
+            onOpen={openKey}
+            onPoint={setPointedSign}
+            onKeep={setKeptSign}
+          />
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

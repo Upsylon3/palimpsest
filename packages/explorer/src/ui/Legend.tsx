@@ -40,8 +40,8 @@ interface Props {
 }
 
 /** Up, Down, Home and End move between the entries of a list, which is one stop for Tab. */
-function moveInList(e: KeyboardEvent<HTMLElement>): void {
-  const entries = [...e.currentTarget.querySelectorAll<HTMLElement>(".legend-entry")];
+export function moveInList(e: KeyboardEvent<HTMLElement>): void {
+  const entries = [...e.currentTarget.querySelectorAll<HTMLElement>("button.legend-entry")];
   const at = entries.findIndex((el) => el.closest("li")!.contains(document.activeElement));
   const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: entries.length - 1 }[e.key];
   if (at < 0 || to === undefined) return;

@@ -1,7 +1,7 @@
 import type { World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
-import type { AtlasScene } from "../atlas/scene.js";
+import type { AtlasScene, GlyphKind } from "../atlas/scene.js";
 import type { Bounds } from "../camera.js";
 import {
   buildBorderChains,
@@ -38,6 +38,11 @@ export interface OverlayScene {
    * label never names a river that is not on the map yet. All zeros when built without the atlas.
    */
   riverLevel: Uint8Array;
+  /**
+   * The first tile level at which the atlas draws each of its signs of the ground, for the key to
+   * the signs. Empty when built without the atlas.
+   */
+  groundLevel: Partial<Record<GlyphKind, number>>;
   /** Where labels go that do not depend on the year (landmasses, provinces, lakes, seas). */
   labelSites: LabelSites;
   /**
@@ -67,12 +72,12 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
  * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
- * drawn shores, for the harbours and the borders along a coast, and the level each river first
- * appears at, for the labels.
+ * drawn shores, for the harbours and the borders along a coast, and the level at which each river
+ * and each kind of ground first appears, for the labels and the key.
  */
 export function buildOverlayScene(
   world: World,
-  atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores">,
+  atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores" | "glyphs">,
   borders?: BorderSet,
 ): OverlayScene {
   const mesh = world.geography.mesh;
@@ -84,6 +89,9 @@ export function buildOverlayScene(
     h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
   );
   const tints = giveTints(world, TINTS.length);
+  const groundLevel: OverlayScene["groundLevel"] = {};
+  for (const { kind, level } of atlas?.glyphs ?? [])
+    groundLevel[kind] = Math.min(level, groundLevel[kind] ?? level);
   return {
     chains: set.chains,
     chainBounds: set.bounds,
@@ -95,6 +103,7 @@ export function buildOverlayScene(
       atlas === undefined
         ? new Uint8Array(world.geography.hydrology.rivers.length)
         : riverFirstLevels(atlas.rivers, { width: mesh.width, height: mesh.height }),
+    groundLevel,
     labelSites: buildLabelSites(world),
     realmTint: tints.realms,
     routes: buildRouteLayer(world, spotXY),

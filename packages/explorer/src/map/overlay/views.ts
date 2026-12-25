@@ -15,6 +15,7 @@ import {
   type Wash,
 } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
+import { ROUTE_LEVEL } from "./routes.js";
 import { densityIn, partsOf, wealthIn, type WealthMeasure } from "../../state/province-figures.js";
 import type { MapStyle } from "../style.js";
 
@@ -62,6 +63,10 @@ export interface ViewColouring {
   /** What the wealth view goes by. */
   by?: WealthMeasure;
 }
+
+/** Whether a view draws the trade routes at a tile level: trade itself always, the land never. */
+export const showsRoutes = (kind: MapViewKind, level: number): boolean =>
+  kind !== "land" && level >= (kind === "trade" ? 0 : ROUTE_LEVEL);
 
 /** The region of the land (see `ViewColouring.groupOf`) that a cell lies in, or -1 on water. */
 export function regionAt(world: World, kind: MapViewKind, cell: number): number {
