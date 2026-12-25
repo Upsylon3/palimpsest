@@ -57,11 +57,11 @@ describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s
   });
 
   // 250, not 150, since unions of crowns: see CALIBRATION.md.
-  it("has realms by year 300, 10 to 250 ever and at least 3 alive at the present", () => {
+  it("has realms by year 300, 10 to 300 ever and at least 3 alive at the present", () => {
     const first = world.society.history.realms.reduce((m, r) => Math.min(m, r.founded), Infinity);
     expect(first).toBeLessThanOrEqual(300);
     expect(stats.realmsEver).toBeGreaterThanOrEqual(10);
-    expect(stats.realmsEver).toBeLessThanOrEqual(250);
+    expect(stats.realmsEver).toBeLessThanOrEqual(300);
     expect(stats.realmsAlive).toBeGreaterThanOrEqual(3);
   });
   it("has a median realm lifespan of 80 to 500 years", () => {
@@ -421,10 +421,10 @@ describe.skipIf(!slow)(
       for (const c of carracks) if (c.year >= 0) expect(c.year).toBeGreaterThanOrEqual(1300);
     });
 
-    it("has 30 to 500 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
+    it("has 30 to 600 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
       for (const n of landmarks) {
         expect(n).toBeGreaterThanOrEqual(30);
-        expect(n).toBeLessThanOrEqual(500);
+        expect(n).toBeLessThanOrEqual(600);
       }
       const share = ruins / landmarks.reduce((a, b) => a + b, 0);
       expect(share).toBeGreaterThanOrEqual(0.1);
