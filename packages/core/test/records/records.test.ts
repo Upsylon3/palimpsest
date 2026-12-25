@@ -150,6 +150,15 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
           if (l.built >= 0 && l.built <= year) add(of, l.id, length(l.built, l.ruined));
         }),
     ),
+    book: count(
+      () => true,
+      (of) =>
+        h.books.forEach((b) =>
+          b.copies.forEach((c) => {
+            if (c.from <= year && (c.until < 0 || c.until > year)) add(of, b.id);
+          }),
+        ),
+    ),
   };
 }
 

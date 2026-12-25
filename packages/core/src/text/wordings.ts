@@ -580,7 +580,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`${w.subject(0)} finished ${bookOf(w)} at ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}`,
     (w) =>
-      say`The school at ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}, had a new book: ${bookOf(w)}, by ${w.subject(0)}`,
+      say`A new book came out of the school at ${w.settlement(0)} in ${w.place()}${w.realmsTail()}: ${bookOf(w)}, by ${w.subject(0)}`,
   ],
   // Subjects: the books whose last copy was lost, three at most.
   "library-burned": [

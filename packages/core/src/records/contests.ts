@@ -1,6 +1,6 @@
 import { everyYear, stateAt, type YearState } from "../history/state";
 import { TRADE_INTERVAL } from "../history/trade";
-import { warSides, type History, type Reign } from "../history/types";
+import { warSides, type Book, type History, type Reign } from "../history/types";
 import { chronicleOf, conquestsOf, entryAt } from "../stories/chronicle";
 import type { EntityKind } from "../text/entity";
 import type { World } from "../world/types";
@@ -26,7 +26,8 @@ export type RecordKey =
   | "taken"
   | "plague"
   | "route"
-  | "landmark";
+  | "landmark"
+  | "book";
 
 /** A figure somebody reached, and the first year they did. */
 export interface Peak {
@@ -59,6 +60,10 @@ function peaksOf(steps: Iterable<Peak>): Peak[] {
   for (const step of steps) if (step.value > (out.at(-1)?.value ?? 0)) out.push(step);
   return out;
 }
+
+/** How many places have a copy of a book in `year`. */
+const copiesIn = (b: Book, year: number): number =>
+  b.copies.filter((c) => underWay([c.from, c.until], year)).length;
 
 /** What `items` hold for each of `n` competitors, those of nobody left out. */
 function shared<T, U>(
@@ -357,6 +362,14 @@ export function contestsOf(world: World): Contest[] {
       key: "landmark",
       kind: "landmark",
       ...longest(h.landmarks.map((l) => (standing(l) ? [[l.built, l.ruined]] : []))),
+    },
+    {
+      key: "book",
+      kind: "book",
+      peaks: h.books.map((b) =>
+        peaksOf(b.copies.map(({ from }) => ({ year: from, value: copiesIn(b, from) }))),
+      ),
+      now: (s) => h.books.map((b) => copiesIn(b, s.year)),
     },
   ];
   contests.set(world, all);

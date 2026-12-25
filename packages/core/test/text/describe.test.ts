@@ -11,6 +11,7 @@ import { stateAt } from "../../src/history/state";
 import type {
   Cause,
   Character,
+  Book,
   ConditionCode,
   Dynasty,
   Route,
@@ -229,6 +230,7 @@ function allowed(e: HistoryEvent): Set<string> {
   for (const p of e.peoples) add("people", p);
   for (const s of e.settlements) add("settlement", s);
   for (const w of e.wars) add("war", w);
+  for (const x of e.subjects) if (x.kind === "book") add("book", x.id);
   for (const c of e.causes) {
     if (c.kind === "event") add("event", c.event);
     else {
@@ -1101,6 +1103,38 @@ function fixture(base: World): {
     ],
   });
 
+  // A chronicle that ruler 1 wrote, of which one copy burned and one is left.
+  const books: Book[] = [
+    {
+      id: 0,
+      kind: "chronicle",
+      author: 1,
+      year: 531,
+      settlement: 1,
+      about: { kind: "realm", id: 1 },
+      form: 0,
+      words: [],
+      copies: [{ settlement: 1, from: 531, until: 532 }],
+      lost: -1,
+    },
+  ];
+  add(531, "book-written", {
+    ...town,
+    realms: [1],
+    settlements: [1],
+    causes: [cond("school", { province: p1, realm: 1, value: 0 })],
+    subjects: [
+      { kind: "character", id: 1 },
+      { kind: "book", id: 0 },
+    ],
+  });
+  books[0]!.lost = add(532, "library-burned", {
+    ...town,
+    settlements: [1],
+    effects: [{ kind: "books", settlement: 1, burned: 4, lost: [0] }],
+    subjects: [{ kind: "book", id: 0 }],
+  }).id;
+
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
   const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
@@ -1131,6 +1165,7 @@ function fixture(base: World): {
     epidemics,
     innovations: base.society.history.innovations,
     landmarks,
+    books,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
@@ -1761,8 +1796,8 @@ describe("describeCause", () => {
         [p, -1, 0],
         [-1, 1, -1],
       ] as const) {
-        // The value of a school is its landmark.
-        const value = code === "school" ? 0 : 3.5;
+        // The value of a school is its landmark, that of a book the book.
+        const value = code === "school" || code === "learned-from-book" ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };
         const parts = describeCause(world, cause, 205);
         const text = textOf(parts);
@@ -1770,7 +1805,10 @@ describe("describeCause", () => {
         expect(text).not.toMatch(BANNED);
         expect(text).not.toMatch(/undefined|NaN|-1/);
         for (const link of linksOf(parts)) {
-          const own = { province, realm, people, landmark: value } as Record<string, number>;
+          const own = { province, realm, people, landmark: value, book: value } as Record<
+            string,
+            number
+          >;
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));
         }

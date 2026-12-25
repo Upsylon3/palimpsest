@@ -1,7 +1,8 @@
 import { conceptById } from "../language/concepts";
-import type { Book, BookKind } from "../history/types";
+import type { Book, BookKind, War } from "../history/types";
 import type { World } from "../world/types";
 import { displayName, warGoalName, type EntityRef } from "./entity";
+import { nth } from "./parts";
 
 /** Words that stay small inside a title. */
 const SMALL = new Set(["the", "of", "for", "and", "to", "in", "on", "with", "a", "between"]);
@@ -29,12 +30,19 @@ function topicOf(world: World, book: Book): string {
   if (about === null) return "";
   if (about.kind === "war") {
     const war = world.society.history.wars[about.id]!;
-    const words = warGoalName(world, war, year);
-    const realm = `the ${displayName(world, { kind: "realm", id: war.defender }, year)}`;
     // A war for a throne or for freedom does not say whose.
-    return war.goalKind === "succession" || war.goalKind === "independence"
-      ? `${words} in ${realm}`
-      : words;
+    const whose = war.goalKind === "succession" || war.goalKind === "independence";
+    const same = (w: War): boolean =>
+      whose
+        ? w.goalKind === war.goalKind && w.defender === war.defender
+        : w.goal[0] === war.goal[0] &&
+          (w.goalKind === "holy-war") === (war.goalKind === "holy-war");
+    const before = world.society.history.wars.filter((w) => w.id < war.id && same(w)).length;
+    const words = warGoalName(world, war, year);
+    const counted = before === 0 ? words : words.replace(/^the /, `the ${nth(before + 1)} `);
+    return whose
+      ? `${counted} in the ${displayName(world, { kind: "realm", id: war.defender }, year)}`
+      : counted;
   }
   const name = displayName(world, about satisfies EntityRef, year);
   return about.kind === "realm" ? `the ${name}` : name;
