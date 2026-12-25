@@ -11,7 +11,7 @@ import {
   type Wash,
 } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
-import { ownerOf } from "../../state/year-state.js";
+import { isUnder, ownerOf } from "../../state/year-state.js";
 import type { MapStyle } from "../style.js";
 
 /** What colours the land. */
@@ -37,13 +37,43 @@ export interface ViewColouring {
   /** The group a province belongs to in this view and year, or -1 for none. Bands run where groups differ. */
   groupOf(province: number): number;
   colourOf(group: number): string;
+  /**
+   * The entry of the legend that lists a group, by an id that is the same in every year: the lord
+   * of a realm's sphere, a faith, a people, a step, or the kind of goods a route mainly carries.
+   */
+  entryOf(group: number): number;
+  /** The one entry that has its colour, when the reader chose one (`onlyEntry`). */
+  only?: number;
+  /** Whether a group comes under an entry; when left out, that is what `entryOf` says. */
+  isIn?(group: number, entry: number): boolean;
   /** The population view's density edges (`ViewPalettes.densitySteps`), for its legend. */
   edges?: readonly number[];
 }
 
-/** What covers the land of a view: null on a classic map, and for trade, which leaves the land bare. */
-export function washIn(kind: MapViewKind, style: MapStyle): Wash | null {
-  if (style !== "painted" || kind === "trade") return null;
+/** Whether a group of `view` comes under an entry of its legend. */
+export function comesUnder(view: ViewColouring, group: number, entry: number): boolean {
+  if (group < 0) return false;
+  return view.isIn?.(group, entry) ?? view.entryOf(group) === entry;
+}
+
+/** `view` with nothing in colour but what comes under one entry of its legend. */
+export function onlyEntry(view: ViewColouring, entry: number): ViewColouring {
+  return {
+    ...view,
+    only: entry,
+    groupOf: (p) => {
+      const group = view.groupOf(p);
+      return comesUnder(view, group, entry) ? group : -1;
+    },
+  };
+}
+
+/**
+ * What covers the land of a view, or null: nothing for trade, which leaves the land bare, and
+ * nothing on a classic map, whose bands tell it, but for an entry that is `alone` in colour.
+ */
+export function washIn(kind: MapViewKind, style: MapStyle, alone = false): Wash | null {
+  if (kind === "trade" || (style !== "painted" && !alone)) return null;
   return kind === "wealth" || kind === "population" ? STEP_WASH : TINT_WASH;
 }
 
@@ -124,12 +154,14 @@ export function viewColouring(
       return {
         kind,
         groupOf: (p) => state.provinceReligion[p]!,
+        entryOf: (g) => g,
         colourOf: (g) => TINTS[scene.palettes.faith[g]! % TINTS.length]!,
       };
     case "peoples":
       return {
         kind,
         groupOf: (p) => state.provincePeople[p]!,
+        entryOf: (g) => g,
         colourOf: (g) => TINTS[scene.palettes.people[g]! % TINTS.length]!,
       };
     case "wealth": {
@@ -138,6 +170,7 @@ export function viewColouring(
         kind,
         groupOf: (p) => ownerOf(state, p),
         colourOf: (r) => WEALTH_STEPS[steps[r]!]!,
+        entryOf: (r) => steps[r]!,
       };
     }
     case "population": {
@@ -150,16 +183,18 @@ export function viewColouring(
           return people > 0 ? densityStep(edges, people / provinces[p]!.areaKm2) : -1;
         },
         colourOf: (s) => DENSITY_STEPS[s]!,
+        entryOf: (s) => s,
         edges,
       };
     }
     case "trade": {
       const routes = world.society.history.routes;
+      const kindOfRoute = (r: number): number => kindOf(cargoAt(routes[r]!, state.year));
       return {
         kind,
         groupOf: () => -1,
-        colourOf: (r) =>
-          (GOOD_KINDS[kindOf(cargoAt(routes[r]!, state.year))] ?? GOOD_KINDS[0]!).ink,
+        colourOf: (r) => (GOOD_KINDS[kindOfRoute(r)] ?? GOOD_KINDS[0]!).ink,
+        entryOf: kindOfRoute,
       };
     }
   }

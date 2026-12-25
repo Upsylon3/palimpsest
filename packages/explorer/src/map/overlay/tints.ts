@@ -1,5 +1,5 @@
 import { applyEffects, stateAt, type Effect, type World, type YearState } from "@palimpsest/core";
-import { ownerOf, sphereOf } from "../../state/year-state.js";
+import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 import { NEAR_TINTS } from "./palette.js";
 
 /** The most entries a legend lists at first; no two of them share a tint. */
@@ -47,14 +47,6 @@ const PEOPLES = (world: World): Grouping => ({
   effect: "people",
   by: "people",
 });
-
-/** Whether `realm` is `lord` or below it, over any number of overlords, living or not. */
-function isUnder(s: GroupState, realm: number, lord: number): boolean {
-  for (let r = realm, step = 0; r >= 0 && step < 8; r = s.realmOverlord[r]!, step++) {
-    if (r === lord) return true;
-  }
-  return false;
-}
 
 /** Years between two looks at which groups a legend would list. */
 const LOOK = 2;

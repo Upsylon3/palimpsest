@@ -8,35 +8,37 @@ import {
   type World,
   type YearState,
 } from "@palimpsest/core";
-import { GOOD_KINDS, kindOf } from "./good-kinds.js";
-import { WEALTH_STEPS } from "./palette.js";
-import { LEGEND_MAX } from "./tints.js";
-import { STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
-import { andList } from "../../ui/pages/facts/common.js";
 import { capitalise } from "../../ui/text.js";
+import { GOOD_KINDS, kindOf } from "./good-kinds.js";
+import { DENSITY_STEPS, WEALTH_STEPS } from "./palette.js";
+import { STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
 
 export interface LegendEntry {
+  /** What tells it from the other entries of its view, in every year (`ViewColouring.entryOf`). */
+  id: number;
   colour: string;
   text: string;
-  /** How a people lives, when it does not farm. */
-  way?: string;
-  /** What the entry names, for its link; null for a step, which has no page. */
+  /**
+   * What to add in a softer ink: how a people lives when it does not farm, how many vassals a
+   * realm has, or that the entry the reader chose has nothing in this year.
+   */
+  aside?: string;
+  /** What the entry names, for the link to its page; null for a step and for a kind of goods. */
   ref: EntityRef | null;
-  /** The things that `text` names one after the other, each with its page: the goods of a kind. */
-  each?: { text: string; ref: EntityRef }[];
+  /** The goods of a kind that a route mainly carries, each with its page. */
+  goods?: { text: string; ref: EntityRef }[];
 }
 
 export interface Legend {
+  /** Every entry, the largest first. */
   entries: LegendEntry[];
-  /** How many more there are than the entries listed. */
-  more: number;
   /** What to say instead of entries ("No faith yet"), or null. */
   note: string | null;
 }
 
-/** The legend's heading per view (the political view has none). */
+/** The legend's heading per view. */
 export const LEGEND_TITLES: Record<MapViewKind, string> = {
-  political: "",
+  political: "Realms, by land",
   faith: "Faiths, by followers",
   peoples: "Peoples, by number",
   wealth: "Realms, by wealth",
@@ -52,26 +54,32 @@ const WEALTH_TEXT = [
   "Poorest fifth",
 ];
 
-const NONE: Legend = { entries: [], more: 0, note: null };
+const EMPTY: Record<MapViewKind, string> = {
+  political: "No realm yet",
+  faith: "No faith yet",
+  peoples: "No people yet",
+  wealth: "No realm yet",
+  population: "No people yet",
+  trade: "No trade yet",
+};
 
-/** The first `LEGEND_MAX` entries, the rest counted; `note` when there are none. */
-function capped(entries: LegendEntry[], note: string): Legend {
-  if (entries.length === 0) return { entries: [], more: 0, note };
-  return {
-    entries: entries.slice(0, LEGEND_MAX),
-    more: Math.max(0, entries.length - LEGEND_MAX),
-    note: null,
-  };
-}
+/** What an entry says that the reader chose and that has nothing in the year. */
+const NOTHING = "none this year";
 
-/** The groups the provinces hold in `state` (by `groupOf`), the most people first (ties: lower id). */
-function byPeople(state: YearState, groupOf: (p: number) => number): number[] {
-  const people = new Map<number, number>();
-  for (let p = 0; p < state.provincePopulation.length; p++) {
-    const g = groupOf(p);
-    if (g >= 0) people.set(g, (people.get(g) ?? 0) + state.provincePopulation[p]!);
+/** The entries that hold provinces, the largest by `sizeOf` its provinces first (ties: lower id). */
+function ranked(
+  view: ViewColouring,
+  state: YearState,
+  sizeOf: (province: number) => number,
+): number[] {
+  const sizes = new Map<number, number>();
+  for (let p = 0; p < state.provinceOwner.length; p++) {
+    const group = view.groupOf(p);
+    if (group < 0) continue;
+    const entry = view.entryOf(group);
+    sizes.set(entry, (sizes.get(entry) ?? 0) + sizeOf(p));
   }
-  return [...people].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([g]) => g);
+  return [...sizes].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([entry]) => entry);
 }
 
 /** A density as the legend writes it: one decimal under 10, whole above. */
@@ -79,88 +87,124 @@ function density(d: number): string {
   return d < 10 ? d.toFixed(1) : String(Math.round(d));
 }
 
+/** What a density step holds: "3.2 to 6.3", with an open end at either side. */
+function stepText(edges: readonly number[], step: number): string {
+  if (step === 0) return `Under ${density(edges[0]!)}`;
+  if (step === edges.length) return `${density(edges[step - 1]!)} or more`;
+  return `${density(edges[step - 1]!)} to ${density(edges[step]!)}`;
+}
+
+/** How many vassals a realm has in `state`, those of its vassals among them. */
+function vassalsOf(view: ViewColouring, state: YearState, lord: number): string | undefined {
+  let n = 0;
+  for (let r = 0; r < state.realmAlive.length; r++)
+    if (r !== lord && state.realmAlive[r] === 1 && view.entryOf(r) === lord) n++;
+  return n === 0 ? undefined : n === 1 ? "1 vassal" : `${n} vassals`;
+}
+
 /**
- * What the colours of `view` mean in the year of `state`: the faiths or peoples the provinces
- * hold, by followers or number; the wealth steps that have a realm, richest first; the density
- * steps with their figures, densest first; the goods the open routes mainly carry, by routes.
- * The political view has no legend.
+ * What the colours of `view` mean in the year of `state`: the realms with their vassals, by land;
+ * the faiths or peoples the provinces hold, by followers or number; the wealth steps that have a
+ * realm, richest first; the density steps with their figures, densest first; the kinds of goods
+ * the open routes mainly carry, by routes. With `chosen`, the entry the reader left alone in
+ * colour, that one is listed in every year, even one that has nothing of it. `view` is the whole
+ * view, not one that `onlyEntry` made.
  */
-export function legendOf(view: ViewColouring, world: World, state: YearState): Legend {
-  const year = state.year;
-  switch (view.kind) {
-    case "political":
-      return NONE;
+export function legendOf(
+  view: ViewColouring,
+  world: World,
+  state: YearState,
+  chosen: number | null = null,
+): Legend {
+  const { kind } = view;
+  const { year } = state;
+  /** An entry that names something with a page. */
+  const named = (of: "realm" | "religion" | "people", id: number, aside?: string): LegendEntry => {
+    const ref: EntityRef = { kind: of, id };
+    const text = capitalise(displayName(world, ref, year));
+    return { id, colour: view.colourOf(id), text, ...(aside ? { aside } : {}), ref };
+  };
+  let entries: LegendEntry[] = [];
+  /** The entry of what the reader chose, when the year does not list it. */
+  let missing: (id: number) => LegendEntry;
+  switch (kind) {
+    case "political": {
+      const { provinces } = world.provinces;
+      entries = ranked(view, state, (p) => provinces[p]!.areaKm2).map((id) =>
+        named("realm", id, vassalsOf(view, state, id)),
+      );
+      // It may be there all the same, in the sphere of another.
+      missing = (id) =>
+        named("realm", id, state.realmAlive[id] === 1 ? "a vassal this year" : NOTHING);
+      break;
+    }
     case "faith":
     case "peoples": {
-      const kind = view.kind === "faith" ? "religion" : "people";
-      const entries = byPeople(state, (p) => view.groupOf(p)).map((id) => {
-        const ref: EntityRef = { kind, id };
-        const lives =
-          kind === "people" ? world.society.peoples[id]!.culture.subsistence : "farming";
-        return {
-          colour: view.colourOf(id),
-          text: capitalise(displayName(world, ref, year)),
-          ...(lives === "farming" ? {} : { way: LIVES_AS[lives] }),
-          ref,
-        };
-      });
-      return capped(entries, view.kind === "faith" ? "No faith yet" : "No people yet");
+      const of = kind === "faith" ? "religion" : "people";
+      const lives = (id: number): string | undefined => {
+        const by = kind === "faith" ? "farming" : world.society.peoples[id]!.culture.subsistence;
+        return by === "farming" ? undefined : LIVES_AS[by];
+      };
+      entries = ranked(view, state, (p) => state.provincePopulation[p]!).map((id) =>
+        named(of, id, lives(id)),
+      );
+      missing = (id) => named(of, id, NOTHING);
+      break;
     }
     case "wealth": {
-      const held = new Set<number>();
-      for (const s of wealthSteps(state)) if (s >= 0) held.add(s);
-      const entries: LegendEntry[] = [];
-      for (let s = 0; s < STEPS; s++) {
-        if (held.has(s))
-          entries.push({ colour: WEALTH_STEPS[s]!, text: WEALTH_TEXT[s]!, ref: null });
-      }
-      return capped(entries, "No realm yet");
+      const step = (id: number): LegendEntry => ({
+        ...{ id, colour: WEALTH_STEPS[id]!, text: WEALTH_TEXT[id]!, ref: null },
+      });
+      const held = new Set(wealthSteps(state));
+      for (let s = 0; s < STEPS; s++) if (held.has(s)) entries.push(step(s));
+      missing = (id) => ({ ...step(id), aside: NOTHING });
+      break;
     }
     case "population": {
       const edges = view.edges ?? [];
-      let anyone = false;
-      for (const n of state.provincePopulation) if (n > 0) anyone = true;
-      if (edges.length === 0 || !anyone) return capped([], "No people yet");
-      const entries: LegendEntry[] = [];
-      for (let s = edges.length; s >= 0; s--) {
-        const text =
-          s === edges.length
-            ? `${density(edges[s - 1]!)} or more`
-            : s === 0
-              ? `Under ${density(edges[0]!)}`
-              : `${density(edges[s - 1]!)} to ${density(edges[s]!)}`;
-        entries.push({ colour: view.colourOf(s), text, ref: null });
+      if (edges.length > 0 && state.provincePopulation.some((n) => n > 0)) {
+        for (let id = edges.length; id >= 0; id--)
+          entries.push({ id, colour: DENSITY_STEPS[id]!, text: stepText(edges, id), ref: null });
       }
-      return capped(entries, "No people yet");
+      missing = (id) => ({
+        ...{ id, colour: DENSITY_STEPS[id]!, text: stepText(edges, id), ref: null },
+        aside: NOTHING,
+      });
+      break;
     }
     case "trade": {
-      const routes = world.society.history.routes;
+      const { routes } = world.society.history;
       // Per kind of goods, the goods that open routes carry the most of, and how many do.
       const led = GOOD_KINDS.map(() => new Map<Good, number>());
       for (let r = 0; r < routes.length; r++) {
         if (state.routeActive[r] !== 1) continue;
-        const cargo = cargoAt(routes[r]!, state.year);
-        const kind = led[kindOf(cargo)];
-        kind?.set(cargo[0]!, (kind.get(cargo[0]!) ?? 0) + 1);
+        const cargo = cargoAt(routes[r]!, year);
+        const goods = led[kindOf(cargo)];
+        goods?.set(cargo[0]!, (goods.get(cargo[0]!) ?? 0) + 1);
       }
-      const entries = led
-        .map((goods, k) => ({
-          ink: GOOD_KINDS[k]!.ink,
-          goods: [...goods.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g),
-          routes: [...goods.values()].reduce((sum, n) => sum + n, 0),
-        }))
-        .filter((k) => k.routes > 0)
-        .sort((a, b) => b.routes - a.routes)
-        .map((k) => ({
-          colour: k.ink,
-          text: capitalise(andList(k.goods)),
-          ref: null,
-          each: k.goods.map((g, i) => ({
-            text: i === 0 ? capitalise(g) : g,
-            ref: { kind: "good" as const, id: GOODS.indexOf(g) },
-          })),
-        }));
-      return capped(entries, "No trade yet");
+      const linked = (g: Good): { text: string; ref: EntityRef } => ({
+        ...{ text: g, ref: { kind: "good", id: GOODS.indexOf(g) } },
+      });
+      const entry = (id: number): LegendEntry => {
+        const { name, ink, goods } = GOOD_KINDS[id]!;
+        // A kind of a single good is that good, with its page.
+        return goods.length === 1
+          ? { id, colour: ink, text: name, ref: linked(goods[0]!).ref }
+          : {
+              ...{ id, colour: ink, text: name, ref: null },
+              goods: [...led[id]!].sort((a, b) => b[1] - a[1]).map(([g]) => linked(g)),
+            };
+      };
+      const many = led.map((goods) => [...goods.values()].reduce((sum, n) => sum + n, 0));
+      entries = GOOD_KINDS.map((_, id) => id)
+        .filter((id) => many[id]! > 0)
+        .sort((a, b) => many[b]! - many[a]!)
+        .map(entry);
+      missing = (id) => ({ ...entry(id), aside: NOTHING });
+      break;
     }
   }
+  const note = entries.length === 0 ? EMPTY[kind] : null;
+  if (chosen !== null && !entries.some((e) => e.id === chosen)) entries.push(missing(chosen));
+  return { entries, note };
 }

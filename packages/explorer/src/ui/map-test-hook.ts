@@ -6,7 +6,7 @@ import {
   type Viewport,
   type WorldSize,
 } from "../map/camera.js";
-import { drawHighlights } from "../map/highlight/draw.js";
+import { drawMarks, type LitName } from "../map/highlight/draw.js";
 import { computeHighlight } from "../map/highlight/geometry.js";
 import { placeAt } from "../map/labels/at.js";
 import {
@@ -47,7 +47,8 @@ export interface Drawing {
   drawOverlay: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
   labels: (level: number, dpr: number, scale: number) => PlacedLabel[];
   labelInRealm: InRealm;
-  colouring: ViewColouring;
+  /** What the map has in colour. */
+  coloured: ViewColouring;
   style: MapStyle;
 }
 
@@ -64,7 +65,7 @@ export interface MapParts {
   labelExclusions(): readonly DOMRectReadOnly[];
   drawing: { readonly current: Drawing };
   camera: { readonly current: Camera | null };
-  highlightDrawn: { readonly current: ReturnType<typeof drawHighlights> };
+  highlightDrawn: { readonly current: readonly LitName[] };
   /** How many years the timeline has handed over. */
   applications: { current: number };
   plan: Pick<PlanControls, "stage">;
@@ -84,8 +85,8 @@ export function mapTestHook(parts: MapParts): TestHook {
   const drawAs =
     (state: YearState) =>
     (ctx: CanvasRenderingContext2D, key: TileKey): boolean => {
-      const { colouring, style } = drawing.current;
-      return renderOverlayTile(ctx, overlay, world, state, key, dprNow(), colouring, style);
+      const { coloured, style } = drawing.current;
+      return renderOverlayTile(ctx, overlay, world, state, key, dprNow(), coloured, style);
     };
   let timingCanvas: HTMLCanvasElement | null = null;
   return {
@@ -95,7 +96,12 @@ export function mapTestHook(parts: MapParts): TestHook {
     setView: map.setView,
     setStyle: map.setStyle,
     highlighted: () => now.current.highlighted,
-    highlightDrawn: () => highlightDrawn.current,
+    highlightDrawn: () => ({
+      names: highlightDrawn.current.filter((n) => n.arrow === null).map((n) => n.text),
+      arrows: highlightDrawn.current.flatMap(({ text, arrow }) =>
+        arrow === null ? [] : [{ text, x: arrow.x, y: arrow.y }],
+      ),
+    }),
     placedLabels: () => {
       const dpr = dprNow();
       const level = tileLevel(camera.current?.scale ?? 0, dpr, size);
@@ -155,11 +161,10 @@ export function mapTestHook(parts: MapParts): TestHook {
       canvas.width = vp.widthCss;
       canvas.height = vp.heightCss;
       const ctx = canvas.getContext("2d")!;
-      const none = { left: 0, top: 0, right: 0, bottom: 0 };
       const items = [{ highlight, strength: "hover" as const }];
       const draw = (): void => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        drawHighlights(ctx, items, overlay, fitCamera(size, vp), vp, none, "serif");
+        drawMarks(ctx, items, overlay, fitCamera(size, vp), vp);
         ctx.getImageData(0, 0, 1, 1);
       };
       draw();

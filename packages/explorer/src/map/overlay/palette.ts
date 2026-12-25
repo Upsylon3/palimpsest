@@ -88,6 +88,8 @@ export const DENSITY_STEPS: readonly string[] = [
 /** In the trade view the routes are the subject: this much wider, and this strong. */
 export const TRADE_ROUTE_WIDTH_SCALE = 1.6;
 export const TRADE_ROUTE_ALPHA = 0.9;
+/** How strong the other routes stay, in plain ink, while one kind of goods is alone in colour. */
+export const OTHER_ROUTE_ALPHA = 0.28;
 
 /** How a painted map covers the land of a group with its colour. */
 export interface Wash {
@@ -125,16 +127,28 @@ export const STEP_WASH: Wash = {
 export const UNEVEN_MEAN = 0.36;
 
 /** Flat land on a painted map, as it is drawn. */
-export const PAINTED_LAND: readonly [r: number, g: number, b: number] = [243, 233, 207];
+export const PAINTED_LAND = "rgb(243,233,207)";
+
+/** `colour` with `share` of it taken by `other`. */
+export function mixed(colour: string, other: string, share: number): string {
+  const parts = (c: string): number[] => (c.match(/\d+/g) ?? []).map(Number);
+  const to = parts(other);
+  return `rgb(${parts(colour)
+    .map((v, i) => Math.round(v * (1 - share) + to[i]! * share))
+    .join(",")})`;
+}
 
 /** The colour that `colour` makes on flat land under `wash`, for what stands beside the map. */
 export function onLand(colour: string, wash: Wash): string {
-  const strength = wash.alpha * (1 - wash.uneven * UNEVEN_MEAN);
-  const [r, g, b] = (colour.match(/\d+/g) ?? []).map((v, i) =>
-    Math.round(Number(v) * strength + PAINTED_LAND[i]! * (1 - strength)),
-  );
-  return `rgb(${r},${g},${b})`;
+  return mixed(PAINTED_LAND, colour, wash.alpha * (1 - wash.uneven * UNEVEN_MEAN));
 }
+
+/** While an entry of the legend is lit, how much of the rest of the map lies under thin paper. */
+export const VEIL_ALPHA = 0.62;
+/** How much more of its colour the lit land takes where the map has filled it already. */
+export const LIT_ALPHA = 0.35;
+/** How much ink the edge of what is lit has in its colour. */
+export const LIT_EDGE_INK = 0.5;
 
 /**
  * On a painted map a vassal's land has its overlord's wash, with diagonal lines through it where
