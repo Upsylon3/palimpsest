@@ -203,13 +203,14 @@ export function MapScreen({
       },
     [world, overlay, state, size, measure],
   );
-  // A realm's name slides only where its whole box stays in the realm in the year shown.
+  // A realm's name slides only where its box stays off the other realms' land in the year shown.
   const labelInRealm = useMemo(
     () =>
-      (realm: number, x: number, y: number): boolean => {
+      (realm: number, x: number, y: number): boolean | null => {
         const cell = mesh.cellAt(x, y);
         const province = cell < 0 ? -1 : (world.provinces.provinceOf[cell] ?? -1);
-        return province >= 0 && state.provinceOwner[province] === realm;
+        const owner = province < 0 ? -1 : (state.provinceOwner[province] ?? -1);
+        return owner < 0 ? null : owner === realm;
       },
     [mesh, world, state],
   );

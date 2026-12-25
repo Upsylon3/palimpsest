@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { generate, generateTiny, hook, map } from "./helpers.js";
 
-/** The digests of the four middle tiles of level 2. */
-const digests = (page: Page) =>
-  page.evaluate(async () => {
+/** The RGBA bytes of the four middle tiles of level 2. */
+const middleTiles = async (page: Page): Promise<Buffer> => {
+  const tiles = await page.evaluate(async () => {
     const out: string[] = [];
     for (const [tx, ty] of [
       [1, 1],
@@ -11,24 +11,30 @@ const digests = (page: Page) =>
       [1, 2],
       [2, 2],
     ] as const) {
-      out.push(await window.__palimpsest!.atlasTileDigest(2, tx, ty));
+      out.push(await window.__palimpsest!.atlasTilePixels(2, tx, ty));
     }
     return out;
   });
+  return Buffer.concat(tiles.map((t) => Buffer.from(t, "base64")));
+};
 
-test("worker and main thread draw identical tiles", async ({ page, context, browserName }) => {
+test("worker and main thread draw the same tiles", async ({ page, context, browserName }) => {
   // Playwright's WebKit draws on the main thread, for want of OffscreenCanvas, so both pages would
   // draw the same way; and eight tiles more at its two pixels per CSS px are too much for it on
   // the CI runner, where the page died in 4 runs of 11.
   test.skip(browserName === "webkit", "Playwright's WebKit has no tile worker");
   await generateTiny(page, "e2e-tiles");
   expect(await hook(page, "tileMode")).toBe("worker");
-  const fromWorker = await digests(page);
+  const fromWorker = await middleTiles(page);
 
   const main = await context.newPage();
   await generateTiny(main, "e2e-tiles", "&tiles=main");
   expect(await hook(main, "tileMode")).toBe("main");
-  expect(await digests(main)).toEqual(fromWorker);
+  const fromPage = await middleTiles(main);
+  // A picture scaled up (the colours of the ground) may round otherwise on the graphics card.
+  let most = 0;
+  fromPage.forEach((v, i) => (most = Math.max(most, Math.abs(v - fromWorker[i]!))));
+  expect(most).toBeLessThanOrEqual(2);
 });
 
 test.describe("in a small window", () => {
@@ -37,6 +43,8 @@ test.describe("in a small window", () => {
 
   test("the map is drawn, not blank: land, sea and ink, and the painted view", async ({ page }) => {
     await generateTiny(page, "e2e-tiles");
+    // Before the first realm, so that nothing but the ground colours the land.
+    await page.evaluate(() => window.__palimpsest!.setYear(0));
     const paint = (sea: readonly number[]) =>
       map(page).evaluate((canvas: HTMLCanvasElement, sea) => {
         const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);

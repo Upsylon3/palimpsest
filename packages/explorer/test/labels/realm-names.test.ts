@@ -2,7 +2,12 @@ import { generateWorld, meshFromData, stateAt, type World, type YearState } from
 import { beforeAll, describe, expect, it } from "vitest";
 import { fitCamera, type Camera, type Viewport } from "../../src/map/camera.js";
 import { placeAt } from "../../src/map/labels/at.js";
-import { visibleLabels, type DrawnLabel, type Rect } from "../../src/map/labels/draw-labels.js";
+import {
+  visibleLabels,
+  type DrawnLabel,
+  type Rect,
+  type InRealm,
+} from "../../src/map/labels/draw-labels.js";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { tileLevel } from "../../src/map/tiles.js";
@@ -57,15 +62,15 @@ for (const seed of ["palimpsest", "look-2"]) {
     let world: World;
     let overlay: OverlayScene;
     let state: YearState;
-    let inRealm: (realm: number, x: number, y: number) => boolean;
+    let inRealm: InRealm;
     beforeAll(() => {
       world = generateWorld({ seed, size: "standard" });
       overlay = buildOverlayScene(world, buildAtlasScene(world));
       state = stateAt(world.society.history, world.society.history.years);
       const mesh = meshFromData(world.geography.mesh);
       inRealm = (realm, x, y) => {
-        const province = world.provinces.provinceOf[mesh.cellAt(x, y)] ?? -1;
-        return province >= 0 && state.provinceOwner[province] === realm;
+        const owner = state.provinceOwner[world.provinces.provinceOf[mesh.cellAt(x, y)] ?? -1];
+        return owner === undefined || owner < 0 ? null : owner === realm;
       };
     }, 120_000);
 

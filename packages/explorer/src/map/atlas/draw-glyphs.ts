@@ -60,6 +60,40 @@ function tree(ctx: CanvasRenderingContext2D, x: number, y: number, pointed: bool
   ctx.stroke();
 }
 
+/** A palm: a bent stem and five fronds that hang from its top. */
+function palm(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.lineWidth = GLYPH_LINE_WIDTH - 0.1;
+  ctx.beginPath();
+  ctx.moveTo(x - 0.8, y + 4.5);
+  ctx.quadraticCurveTo(x - 0.6, y + 1, x + 0.6, y - 1.6);
+  for (const [bendX, bendY, tipX, tipY] of [
+    [-2.4, -3.6, -3.6, 0.2],
+    [-1.6, -4.6, -3, -3.4],
+    [0.6, -5, 1.4, -5],
+    [3, -4.6, 4.2, -3],
+    [3.6, -3.2, 4.6, 0.4],
+  ] as const) {
+    ctx.moveTo(x + 0.6, y - 1.6);
+    ctx.quadraticCurveTo(x + bendX, y + bendY, x + tipX, y + tipY);
+  }
+  ctx.stroke();
+}
+
+/** Grass: three blades that lean apart. */
+function grass(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.lineWidth = GLYPH_HATCH_WIDTH + 0.1;
+  ctx.beginPath();
+  for (const [foot, tip, high] of [
+    [-1.2, -3.2, 2],
+    [0, 0.3, 3.2],
+    [1.2, 3.4, 2.2],
+  ] as const) {
+    ctx.moveTo(x + foot, y + 1.8);
+    ctx.quadraticCurveTo(x + foot, y - high / 2, x + tip, y - high);
+  }
+  ctx.stroke();
+}
+
 /** Two trees, as in the reference: the second a little to the side and below the first. */
 function trees(ctx: CanvasRenderingContext2D, g: Glyph, x: number, y: number): void {
   const pointed = g.kind === "conifer";
@@ -147,6 +181,13 @@ export function drawGlyphs(
       case "broadleaf":
       case "conifer":
         trees(ctx, g, x, y);
+        break;
+      case "palm":
+        palm(ctx, x, y);
+        palm(ctx, x + (leansLeft(g) ? -5.5 : 5.5), y + 3);
+        break;
+      case "grass":
+        grass(ctx, x, y);
         break;
       case "marsh":
         marsh(ctx, g, x, y);

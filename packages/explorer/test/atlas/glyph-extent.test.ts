@@ -35,6 +35,11 @@ function recorder(): { ctx: CanvasRenderingContext2D; box: Box } {
     closePath: () => {},
     moveTo: add,
     lineTo: add,
+    // A curve never leaves the triangle of where it starts, bends and ends.
+    quadraticCurveTo: (bendX: number, bendY: number, x: number, y: number) => {
+      add(bendX, bendY);
+      add(x, y);
+    },
     arc: (x: number, y: number, r: number, a0: number, a1: number) => {
       const full = a1 - a0 >= 2 * Math.PI;
       const steps = 64;
@@ -56,7 +61,10 @@ function recorder(): { ctx: CanvasRenderingContext2D; box: Box } {
   return { ctx, box };
 }
 
-const KINDS: GlyphKind[] = ["mountain", "hill", "broadleaf", "conifer", "marsh", "dunes", "ice"];
+const KINDS: GlyphKind[] = [
+  ...(["mountain", "hill", "broadleaf", "palm", "conifer", "grass"] as const),
+  ...(["marsh", "dunes", "ice"] as const),
+];
 
 describe("glyph extents", () => {
   for (const kind of KINDS) {

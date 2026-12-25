@@ -11,7 +11,6 @@ import {
   openSettings,
 } from "./helpers.js";
 
-const LAND = [239, 228, 198];
 const SEA = [224, 212, 182];
 const TOLERANCE = 12;
 
@@ -36,16 +35,18 @@ async function medianColour(page: Page, fx: number, fy: number): Promise<number[
   );
 }
 
-const luminance = (c: number[]): number => (c[0]! + c[1]! + c[2]!) / 3;
+/** How far apart two colours are in the channel that differs most. */
+const apart = (a: number[], b: number[]): number =>
+  Math.max(...a.map((v, k) => Math.abs(v - b[k]!)));
 const medianOf = (values: number[]): number =>
   [...values].sort((p, q) => p - q)[values.length >> 1]!;
 
 /**
- * Samples the canvas where the hover panel says Sea and where it says land, and compares the
- * two: the paint under the pointer must be land-coloured on land, sea-coloured on the sea, and
- * land must be clearly paler than sea. Returns null until there are at least three of each.
+ * Samples the canvas where the hover panel says Sea and where it says land: the sea's colour, and
+ * how far the land's is from it at the usual spot (the land has another in each climate). Null
+ * until there are at least three of each.
  */
-async function landSeaPaint(page: Page): Promise<{ land: number[]; sea: number[] } | null> {
+async function landSeaPaint(page: Page): Promise<{ sea: number[]; landApart: number } | null> {
   const land: number[][] = [];
   const sea: number[][] = [];
   for (let i = 1; i <= 11; i++) {
@@ -57,9 +58,8 @@ async function landSeaPaint(page: Page): Promise<{ land: number[]; sea: number[]
     }
   }
   if (land.length < 3 || sea.length < 3) return null;
-  const channels = (colours: number[][]): number[] =>
-    [0, 1, 2].map((k) => medianOf(colours.map((c) => c[k]!)));
-  return { land: channels(land), sea: channels(sea) };
+  const usualSea = [0, 1, 2].map((k) => medianOf(sea.map((c) => c[k]!)));
+  return { sea: usualSea, landApart: medianOf(land.map((c) => apart(c, usualSea))) };
 }
 
 const within = (colour: number[], target: number[]): boolean =>
@@ -117,17 +117,12 @@ test("generates a world and shows the atlas", async ({ page }) => {
   await page.getByRole("button", { name: "New world" }).click();
 
   await expect(map(page)).toBeVisible();
-  // Land is land-coloured where the panel says land, sea is sea-coloured where it says Sea, and
-  // land is clearly paler than sea (the two colours differ by about 16 per channel).
+  // The sea is sea-coloured where the panel says Sea, and the land, whose colour depends on its
+  // climate, is clearly another where it says land.
   await expect
     .poll(async () => {
       const paint = await landSeaPaint(page);
-      return (
-        paint !== null &&
-        within(paint.land, LAND) &&
-        within(paint.sea, SEA) &&
-        luminance(paint.land) - luminance(paint.sea) >= 8
-      );
+      return paint !== null && within(paint.sea, SEA) && paint.landApart >= 8;
     })
     .toBe(true);
 });

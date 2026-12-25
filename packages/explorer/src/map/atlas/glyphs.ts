@@ -59,6 +59,12 @@ export function glyphExtent(g: Glyph): GlyphExtent {
       return leansLeft(g)
         ? { left: 8, right: 4, up: 4, down: 8 }
         : { left: 4, right: 8, up: 4, down: 8 };
+    case "palm":
+      return leansLeft(g)
+        ? { left: 10, right: 6, up: 6, down: 8 }
+        : { left: 5, right: 11, up: 6, down: 8 };
+    case "grass":
+      return { left: 5, right: 5, up: 4, down: 3 };
     case "marsh":
       return { left: 8, right: 7, up: 6, down: 4 };
     case "dunes":
@@ -80,7 +86,7 @@ function footprintRadiusPx(kind: GlyphKind, size: number): number {
  */
 function rankOf(kind: GlyphKind, drawn: number): number {
   if (kind === "mountain") return 0.3 * drawn;
-  if (kind === "hill") return 0.6 + 0.4 * drawn;
+  if (kind === "hill" || kind === "grass") return 0.6 + 0.4 * drawn;
   return 0.3 + 0.3 * drawn;
 }
 
@@ -90,7 +96,9 @@ function kindOf(elevation: number, biome: number): GlyphKind | null {
   if (elevation >= HILL_FROM) return "hill";
   if (biome === Biome.Ice || biome === Biome.Alpine) return "ice";
   if (biome === Biome.Taiga) return "conifer";
-  if (biome === Biome.TemperateForest || biome === Biome.TropicalForest) return "broadleaf";
+  if (biome === Biome.TemperateForest) return "broadleaf";
+  if (biome === Biome.TropicalForest) return "palm";
+  if (biome === Biome.TemperateGrassland || biome === Biome.Savanna) return "grass";
   if (biome === Biome.Wetland) return "marsh";
   if (biome === Biome.Desert) return "dunes";
   return null;
@@ -98,7 +106,7 @@ function kindOf(elevation: number, biome: number): GlyphKind | null {
 
 /** Whether a kind fills in at close zoom: woods, hills and marshes, which cover ground evenly. */
 function fillsIn(kind: GlyphKind): boolean {
-  return kind === "hill" || kind === "broadleaf" || kind === "conifer" || kind === "marsh";
+  return kind !== "mountain" && kind !== "grass" && kind !== "dunes" && kind !== "ice";
 }
 
 /**

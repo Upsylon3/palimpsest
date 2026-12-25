@@ -60,11 +60,11 @@ describe("placeGlyphs: kinds", () => {
         4: [399, Biome.Ice], // ice
         5: [100, Biome.Taiga], // conifer
         6: [100, Biome.TemperateForest], // broadleaf
-        7: [100, Biome.TropicalForest], // broadleaf
+        7: [100, Biome.TropicalForest], // palm
         8: [100, Biome.Wetland], // marsh
         9: [100, Biome.Desert], // dunes
-        10: [100, Biome.Savanna], // none
-        11: [100, Biome.TemperateGrassland], // none
+        10: [100, Biome.Savanna], // grass
+        11: [100, Biome.TemperateGrassland], // grass
         12: [100, Biome.Tundra], // none
         13: [100, Biome.Shrubland], // none
       },
@@ -86,9 +86,11 @@ describe("placeGlyphs: kinds", () => {
       [4, "ice"],
       [5, "conifer"],
       [6, "broadleaf"],
-      [7, "broadleaf"],
+      [7, "palm"],
       [8, "marsh"],
       [9, "dunes"],
+      [10, "grass"],
+      [11, "grass"],
     ]);
   });
 

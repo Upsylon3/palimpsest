@@ -4,6 +4,7 @@ import { detailLoops, roughen } from "./detail.js";
 import { ShoreIndex, endAtShore } from "./shore.js";
 import { buildLevelViews, riverFirstLevels, type LevelView } from "./level-view.js";
 import { placeGlyphs } from "./glyphs.js";
+import { buildClimateGrid, type ClimateGrid } from "./climate.js";
 import { buildHeightGrid, type HeightGrid } from "./relief.js";
 import { chaikin, chaikinStride } from "./smooth.js";
 
@@ -23,7 +24,8 @@ export interface RiverLine {
   /** Ends in the sea. */
   endsInSea: boolean;
 } // widths 0..1 per vertex (√discharge normalised)
-export type GlyphKind = "mountain" | "hill" | "broadleaf" | "conifer" | "marsh" | "dunes" | "ice";
+export type GlyphKind =
+  "mountain" | "hill" | "broadleaf" | "palm" | "conifer" | "grass" | "marsh" | "dunes" | "ice";
 export interface Glyph {
   kind: GlyphKind;
   x: number;
@@ -43,6 +45,8 @@ export interface AtlasScene {
   levels: LevelView[];
   /** The heights, for the shaded land of the painted look. */
   heights: HeightGrid;
+  /** The colour of the ground by its climate, for the atlas look. */
+  climate: ClimateGrid;
 }
 
 /** Natural detail: levels of midpoint displacement and its size (share of segment length). */
@@ -195,5 +199,6 @@ export function buildAtlasScene(world: Pick<World, "geography" | "settings">): A
     rivers: rivers.map((r, i) => ({ points: r.points, level: riverLevels[i]! })),
   });
   const heights = buildHeightGrid(g);
-  return { coastlines, lakeShores, rivers, glyphs, levels, heights };
+  const climate = buildClimateGrid(g);
+  return { coastlines, lakeShores, rivers, glyphs, levels, heights, climate };
 }

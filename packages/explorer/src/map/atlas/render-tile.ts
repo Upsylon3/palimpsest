@@ -1,6 +1,7 @@
 import { context2d, makeCanvas, type AnyCanvas } from "../canvas.js";
 import type { WorldSize } from "../camera.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey, type TileLook } from "../tiles.js";
+import type { ClimateGrid } from "./climate.js";
 import { clipPolygon } from "./clip.js";
 import type { Bounds, LevelView, LoopView, RiverView } from "./level-view.js";
 import {
@@ -172,6 +173,39 @@ function drawShade(
   ctx.restore();
 }
 
+/** Each world's picture of its climates, painted once. */
+const climatePictures = new WeakMap<ClimateGrid, AnyCanvas>();
+
+/** The land of a tile in the colours of its climates, or in the one of the paper. */
+function drawLand(
+  ctx: CanvasRenderingContext2D,
+  climate: ClimateGrid | null,
+  land: Path2D,
+  f: Frame,
+): void {
+  ctx.fillStyle = LAND;
+  ctx.fill(land);
+  if (!climate) return;
+  const { width, height, step, rgba } = climate;
+  let picture = climatePictures.get(climate);
+  if (!picture) {
+    picture = makeCanvas(width, height);
+    const c = context2d(picture);
+    if (!c) throw new Error("A 2D canvas is not available");
+    c.putImageData(new ImageData(rgba, width, height), 0, 0);
+    climatePictures.set(climate, picture);
+  }
+  // The whole picture at the tile's scale, not a part of it: so it goes on across tile borders.
+  // The middle of its pixel (i, j) belongs at (i * step, j * step).
+  const px = step * f.scale;
+  const at = (corner: number): number => -corner * f.scale - px / 2;
+  ctx.save();
+  ctx.clip(land);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture, at(f.left), at(f.top), width * px, height * px);
+  ctx.restore();
+}
+
 /** A tile about to be painted: where it lies, and the paper anchored to the world. */
 interface Sheet {
   ctx: CanvasRenderingContext2D;
@@ -215,12 +249,12 @@ function sheetOf(
   };
 }
 
-/** The sea with its water-lines and the land, shaded when there are heights. */
+/** The sea with its water-lines, and the land: coloured by climate, shaded by height, or neither. */
 function paintGround(
   { ctx, f, mottle, sea, seaMottle }: Sheet,
   view: LevelView,
   coast: Path2D | null,
-  heights: HeightGrid | null,
+  { heights, climate }: { heights: HeightGrid | null; climate: ClimateGrid | null },
 ): void {
   ctx.fillStyle = sea;
   ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
@@ -229,8 +263,7 @@ function paintGround(
   // Water-lines, cut off at the land by painting the land over them.
   const rl = rippleLayer(TILE_SIZE, loopsPath(view.coastsCoarse, f) ?? coast, RIPPLES);
   ctx.drawImage(rl, 0, 0);
-  ctx.fillStyle = LAND;
-  ctx.fill(coast);
+  drawLand(ctx, climate, coast, f);
   mottle(coast, LAND_MOTTLE);
   if (heights) drawShade(ctx, heights, coast, f);
 }
@@ -285,7 +318,11 @@ export function renderTile(
   const sheet = sheetOf(ctx, dims, key, paper, look);
   const { f } = sheet;
   const coast = loopsPath(view.coasts, f);
-  paintGround(sheet, view, coast, painted ? scene.heights : null);
+  // The painted look shows who rules where: the ground lends that no colour of its own.
+  paintGround(sheet, view, coast, {
+    heights: painted ? scene.heights : null,
+    climate: painted ? null : scene.climate,
+  });
   paintLakes(sheet, view);
   drawRivers(ctx, view.rivers, f);
   // Terrain symbols over the rivers, before the coast's ink; every tile stacks the glyphs that
@@ -302,13 +339,13 @@ export function renderTile(
 
 /**
  * One tile of a world in the making, as the finished atlas will have it, in two parts: its ground
- * with light and shade on the hills, and the lakes and coasts that go over it, on a clear canvas.
+ * in the colours of its climates with light and shade on the hills, and the lakes and coasts that go over it, on a clear canvas.
  */
 export function renderBareTile(
   ground: CanvasRenderingContext2D,
   ink: CanvasRenderingContext2D,
   view: LevelView,
-  heights: HeightGrid,
+  land: Pick<AtlasScene, "heights" | "climate">,
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
@@ -317,7 +354,7 @@ export function renderBareTile(
     ctx.save();
     const sheet = sheetOf(ctx, dims, key, paper, "atlas");
     const coast = loopsPath(view.coasts, sheet.f);
-    if (ctx === ground) paintGround(sheet, view, coast, heights);
+    if (ctx === ground) paintGround(sheet, view, coast, land);
     else {
       ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
       paintLakes(sheet, view);

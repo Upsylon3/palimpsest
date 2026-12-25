@@ -161,7 +161,7 @@ export class Show {
       if (this.rise) this.rise.wear(part.heights);
       else this.rise = new Rise(part.heights, place, this.paper);
     } else if (part.kind === "lines") {
-      this.ground = new Ground(part.view, part.heights, place, box);
+      this.ground = new Ground(part.view, part.land, place, box);
     } else if (part.kind === "borders") {
       const { scale, left, top, overlayPx } = place;
       this.washes = new Washes(part.borders, scale, left - box.x, top - box.y, overlayPx);
