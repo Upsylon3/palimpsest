@@ -1,4 +1,5 @@
 import type { Detector } from "./define";
+import { DISASTERS } from "./disasters";
 import { FAITHS } from "./faiths";
 import { PEOPLES } from "./peoples";
 import { PLACES } from "./places";
@@ -6,6 +7,7 @@ import { REALMS } from "./realms";
 import { RULERS } from "./rulers";
 import { TIMES } from "./times";
 import { WARS } from "./wars";
+import { WAYS_OF_LIFE } from "./ways";
 
 export type { Detector } from "./define";
 
@@ -18,4 +20,6 @@ export const DETECTORS: readonly Detector[] = [
   ...PEOPLES,
   ...FAITHS,
   ...TIMES,
+  ...WAYS_OF_LIFE,
+  ...DISASTERS,
 ];

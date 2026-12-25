@@ -86,6 +86,8 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [...new Set(h.epidemics[id]!.provinces)];
     case "landmark":
       return [h.landmarks[id]!.province];
+    case "volcano":
+      return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {
       const realms = f.others.filter((o) => o.kind === "realm");
       return [...new Set(realms.flatMap((o) => lands(o.id, Math.max(f.from, f.to - 1))))];

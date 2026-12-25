@@ -22,13 +22,16 @@ interface Place {
 let world: World;
 let places: Place[];
 
+/** A small world of many kinds of events: raids, sieges, floods, fires, new faiths. */
+const SEED = "look-22";
+
 beforeAll(() => {
-  world = generateWorld({ seed: "a", size: "tiny" });
+  world = generateWorld({ seed: SEED, size: "tiny" });
   places = world.society.history.settlements
     .filter(({ id }) => Math.max(...recordOf(world, id).people) < 6000)
     .map(({ id }) => {
       const plan = createPlan(world, id);
-      const streams = createStreams(`a/plan/${id}`);
+      const streams = createStreams(`${SEED}/plan/${id}`);
       const families = familiesOf(world, plan, streams);
       const legends = legendsOf(world, plan, families, streams);
       return { plan, families, legends, told: tellLegends(world, plan, families, legends) };
@@ -48,8 +51,10 @@ describe("the families of a settlement", () => {
           expect(d.year, `${f.name} ${d.kind}`).toBeLessThanOrEqual(f.to);
           if (d.event < 0) continue;
           expect(events[d.event]!.year).toBeLessThanOrEqual(d.year);
+          const { settlements, effects } = events[d.event]!;
           const here =
-            events[d.event]!.settlements.includes(plan.settlement) ||
+            settlements.includes(plan.settlement) ||
+            effects.some((x) => x.kind === "damage" && x.settlement === plan.settlement) ||
             plan.works.some((w) => w.event === d.event);
           expect(here, `${f.name} ${d.kind}`).toBe(true);
         }
@@ -81,6 +86,8 @@ describe("the legends of a settlement", () => {
         expect(tale).not.toMatch(/[{}]|undefined| {2}|\.\.|,\./);
       });
     expect(legends).toBeGreaterThan(20);
+    const kinds = places.flatMap((p) => p.legends.map((l) => h.events[l.event]?.type));
+    expect(kinds).toContain("raid");
   });
 
   it("are hardly ever the same in two places, nor alike by more than half", () => {

@@ -774,8 +774,15 @@ img.world-picture {
 }
 
 .legend-note,
-.legend-more {
+.legend-more,
+.legend-way {
   color: var(--ink-soft);
+}
+
+.legend-way {
+  margin-left: 0.4em;
+  font-size: 0.92em;
+  font-style: italic;
 }
 
 /* A settlement up close: over the map, and under the controls. While the map flies into it both

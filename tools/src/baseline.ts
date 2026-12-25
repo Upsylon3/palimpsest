@@ -43,6 +43,7 @@ export function sampleOf(world: World): Sample {
       epidemic: h.epidemics.length,
       landmark: h.landmarks.length,
       innovation: h.innovations.length,
+      volcano: world.geography.volcanoes.length,
     },
     values: measureStories(world),
   };

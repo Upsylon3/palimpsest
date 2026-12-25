@@ -61,6 +61,8 @@ function lossSaid({ type, year }: HistoryEvent): Piece[] {
     siege: "the siege",
     "settlement-sacked": "the sack",
     raid: "the raid",
+    eruption: "the eruption",
+    feud: "the feud",
   };
   return say`${what[type] ?? "the troubles"} of ${yearSaid(year)}`;
 }
