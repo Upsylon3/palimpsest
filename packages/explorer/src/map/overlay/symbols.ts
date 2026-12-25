@@ -311,7 +311,7 @@ export const LANDMARK_THIN_PX = 14;
 export const LANDMARK_OFFSET_PX = 8;
 
 /** The atlas symbol a landmark is drawn with. */
-export type LandmarkSymbol = "stones" | "temple" | "castle" | "tower" | "bridge";
+export type LandmarkSymbol = "stones" | "temple" | "castle" | "tower" | "bridge" | "book";
 
 export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
   "standing-stones": "stones",
@@ -325,6 +325,7 @@ export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
   walls: "castle",
   lighthouse: "tower",
   bridge: "bridge",
+  school: "book",
 };
 
 export interface PlacedLandmark {
@@ -382,7 +383,8 @@ export function chooseLandmarks(
 /**
  * Draws a landmark's symbol with its centre at (x, y) tile px, in ink (faded for a ruin), a few
  * CSS px across, times `k`: standing stones as three uprights, a temple as a pediment on two
- * columns, a castle as a crenellated keep, a tower as a tall narrow keep, a bridge as an arch.
+ * columns, a castle as a crenellated keep, a tower as a tall narrow keep, a bridge as an arch,
+ * a school as an open book.
  */
 export function drawLandmark(
   ctx: CanvasRenderingContext2D,
@@ -415,6 +417,16 @@ export function drawLandmark(
       ctx.rect(-3, -0.5, 1.2, 3.5);
       ctx.rect(1.8, -0.5, 1.2, 3.5);
       ctx.rect(-4, 3, 8, 1);
+      ctx.fill();
+      break;
+    case "book":
+      for (const side of [-1, 1]) {
+        ctx.moveTo(side * 0.4, -1.6);
+        ctx.lineTo(side * 4, -2.8);
+        ctx.lineTo(side * 4, 1.8);
+        ctx.lineTo(side * 0.4, 3);
+        ctx.closePath();
+      }
       ctx.fill();
       break;
     case "castle":

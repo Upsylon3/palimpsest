@@ -23,7 +23,7 @@ import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import { contextFor } from "./helpers";
 
 /**
- * One standard history, run once: seed `hello`, 1500 years, long enough for independence wars and
+ * One standard history, run once: seed `a`, 1500 years, long enough for independence wars and
  * for allies who join in. The systems are the default ones, with the sale chance raised and a last
  * system that empties the treasury of every even-numbered realm each year, so that sales happen
  * (wealth has no other sink yet). Every test below checks a rule on it.
@@ -31,7 +31,7 @@ import { contextFor } from "./helpers";
 let ctx: SimContext;
 let h: History;
 beforeAll(() => {
-  const base = generateWorld({ seed: "hello", size: "standard", historyYears: 100 });
+  const base = generateWorld({ seed: "a", size: "standard", historyYears: 100 });
   ctx = contextFor(base, 1500);
   foundPeoples(ctx, ctx.streams("peoples"));
   const drain: HistorySystem = {

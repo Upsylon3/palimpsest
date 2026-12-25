@@ -1,6 +1,7 @@
 import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import type { Prng } from "../rng/prng";
+import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL } from "./trade";
 import { warSides, type Cause, type Effect } from "./types";
@@ -96,6 +97,8 @@ export const INNOVATION_RULES = {
   trade: 0.03,
   /** ...plus this when its overlord or a vassal knows it. */
   overlord: 0.01,
+  /** A realm with a standing school makes one so many times as readily, and adopts it so many times. */
+  school: { appear: 2, adopt: 1.5 },
   /** The first this many adopters of an innovation get a notable event. */
   notableAdopters: 3,
   /** Ships and instruments appear with a seafaring people and a port of this many... */
@@ -450,7 +453,7 @@ function warringRealms(ctx: SimContext, year: number): Set<number> {
 /**
  * Each innovation whose era has come and that has not appeared yet appears, at most once a year,
  * in the first living realm (by id) that knows what it requires, has a province that suits it
- * (`suits`) and draws `appear`: a notable `innovation-appeared` (cause `suitable-land`, whose
+ * (`suits`) and draws `appear` (twice as likely with a school that stands): a notable `innovation-appeared` (cause `suitable-land`, whose
  * value is the innovation).
  */
 function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
@@ -459,10 +462,12 @@ function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
   const pm = ctx.world.provinces.provinces;
   let facts: Facts | undefined;
   let warred: Set<number> | undefined;
+  let schools: Map<number, number> | undefined;
   INNOVATIONS.forEach((def, i) => {
     if (h.innovations[i]!.year >= 0 || era < def.era) return;
     facts ??= factsOf(ctx);
     warred ??= warringRealms(ctx, year);
+    schools ??= schoolsOf(ctx);
     // Per realm, its most populous province that suits the innovation.
     const best = new Int32Array(state.realmAlive.length).fill(-1);
     for (let p = 0; p < state.provinceOwner.length; p++) {
@@ -474,9 +479,10 @@ function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
     for (let r = 0; r < state.realmAlive.length; r++) {
       const p = best[r]!;
       if (p < 0 || state.realmAlive[r] !== 1) continue;
-      if (!requirementsMet(state.realmInnovations[r]!, i) || !rng.chance(INNOVATION_RULES.appear)) {
-        continue;
-      }
+      const { appear: chance, school } = INNOVATION_RULES;
+      const taught = schools.get(r);
+      if (!requirementsMet(state.realmInnovations[r]!, i)) continue;
+      if (!rng.chance(chance * (taught === undefined ? 1 : school.appear))) continue;
       teach(ctx, r, i);
       h.innovations[i] = { innovation: i, year, realm: r, province: p };
       ctx.log.add({
@@ -491,6 +497,7 @@ function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
         provinces: [],
         causes: [
           { kind: "condition", code: "suitable-land", province: p, realm: r, people: -1, value: i },
+          ...schooling(ctx, r, taught),
         ],
         effects: [{ kind: "innovation", realm: r, innovation: i }],
         notable: true,
@@ -501,6 +508,33 @@ function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
     }
   });
 }
+
+/** The realms with a school that stands, each with its first one. */
+function schoolsOf(ctx: SimContext): Map<number, number> {
+  const { state, society } = ctx;
+  const out = new Map<number, number>();
+  for (const l of society.history.landmarks) {
+    if (l.kind !== "school" || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
+    const realm = state.provinceOwner[l.province]!;
+    if (realm >= 0 && !out.has(realm)) out.set(realm, l.id);
+  }
+  return out;
+}
+
+/** What a realm's school had to do with an innovation, when it has one (the value). */
+const schooling = (ctx: SimContext, realm: number, school: number | undefined): Cause[] =>
+  school === undefined
+    ? []
+    : [
+        {
+          kind: "condition",
+          code: "school",
+          province: ctx.society.history.landmarks[school]!.province,
+          realm,
+          people: -1,
+          value: school,
+        },
+      ];
 
 /** Per realm, its provinces now, ascending. */
 function provincesOf(ctx: SimContext): number[][] {
@@ -566,7 +600,7 @@ function tradeOf(ctx: SimContext, year: number): Map<number, Map<number, number>
  * Each living realm that does not know an innovation that has appeared, whose era has come and
  * whose requirements it knows, adopts it with chance `neighbour x min(3, neighbours that know it)
  * + trade x the share of its foreign trade done with knowers + overlord x [its overlord or a
- * vassal knows it]`: an `innovation-adopted` (cause `contact`, naming the neighbour, the trading
+ * vassal knows it]`, 1.5 times that with a school that stands (cause `school`): an `innovation-adopted` (cause `contact`, naming the neighbour, the trading
  * partner or the overlord or vassal it came from), notable for the first 3 adopters. What a realm
  * adopts this year is taught to others only from next year.
  */
@@ -586,6 +620,7 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   }
   if (learners.length === 0) return;
   const owned = provincesOf(ctx);
+  const schools = schoolsOf(ctx);
   const stamp = new Int32Array(state.realmAlive.length).fill(-1);
   const trade = tradeOf(ctx, year);
   const vassals = new Map<number, number[]>();
@@ -618,10 +653,12 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
         }
       }
       const kin = [state.realmOverlord[r]!, ...(vassals.get(r) ?? [])].filter(knowing);
+      const taught = schools.get(r);
       const chance =
-        R.neighbour * Math.min(R.neighbours, near.length) +
-        (total > 0 ? (R.trade * withKnowers) / total : 0) +
-        (kin.length > 0 ? R.overlord : 0);
+        (R.neighbour * Math.min(R.neighbours, near.length) +
+          (total > 0 ? (R.trade * withKnowers) / total : 0) +
+          (kin.length > 0 ? R.overlord : 0)) *
+        (taught === undefined ? 1 : R.school.adopt);
       if (!(chance > 0) || !rng.chance(chance)) return;
       const [source, kind] =
         near.length > 0
@@ -641,7 +678,7 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
         settlements: [],
         wars: [],
         provinces: [],
-        causes: [contact(source, p, kind)],
+        causes: [contact(source, p, kind), ...schooling(ctx, r, taught)],
         effects: [{ kind: "innovation", realm: r, innovation: i }],
         notable: w.adopters[i]! < R.notableAdopters,
         subjects: [],

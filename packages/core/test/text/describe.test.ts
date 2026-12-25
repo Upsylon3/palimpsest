@@ -210,6 +210,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "raids-over": true,
   piracy: true,
   "raiders-nest": true,
+  "rich-city": true,
+  school: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -1677,7 +1679,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "84f0535c36449b9f346c76a19eaee1a6b2d9688724a435ebfb8bad8dcf54561c",
+      "9dd638c3baed215c771d593b01349bc0a4601dec0c29c2131be60d87f60c3c13",
     );
   });
 
@@ -1756,14 +1758,16 @@ describe("describeCause", () => {
         [p, -1, 0],
         [-1, 1, -1],
       ] as const) {
-        const cause: Cause = { kind: "condition", code, province, realm, people, value: 3.5 };
+        // The value of a school is its landmark.
+        const value = code === "school" ? 0 : 3.5;
+        const cause: Cause = { kind: "condition", code, province, realm, people, value };
         const parts = describeCause(world, cause, 205);
         const text = textOf(parts);
         expect(text.length, code).toBeGreaterThan(5);
         expect(text).not.toMatch(BANNED);
         expect(text).not.toMatch(/undefined|NaN|-1/);
         for (const link of linksOf(parts)) {
-          const own = { province, realm, people } as Record<string, number>;
+          const own = { province, realm, people, landmark: value } as Record<string, number>;
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));
         }

@@ -40,6 +40,7 @@ export const LANDMARK_KINDS: readonly LandmarkKind[] = [
   "bridge",
   "lighthouse",
   "tomb",
+  "school",
 ];
 
 /** Per kind, its cost as a multiple of the builder's yearly income, and the years the work takes. */
@@ -55,6 +56,7 @@ export const LANDMARK_COST: Readonly<Record<LandmarkKind, { wealth: number; year
   temple: { wealth: 5, years: 20 },
   tomb: { wealth: 3, years: 6 },
   palace: { wealth: 6, years: 15 },
+  school: { wealth: 3, years: 6 },
 };
 
 export const LANDMARK_RULES = {
@@ -68,6 +70,9 @@ export const LANDMARK_RULES = {
   wallsCity: 10000,
   /** A lighthouse goes up at a port among this share of the busiest (by route volume). */
   portShare: 0.1,
+  /** A city of at least so many people can pay the teachers of a realm, from this era on (`eraYear`). */
+  schoolCity: 15000,
+  schoolEra: 300,
   /** A tomb honours a ruler who reigned at least this many years... */
   tombReign: 30,
   /** ...and is begun within this many years of the death. */
@@ -129,6 +134,7 @@ export const LANDMARK_TITLE: Readonly<Record<LandmarkKind, string>> = {
   bridge: "Bridge",
   lighthouse: "Lighthouse",
   tomb: "Tomb",
+  school: "School",
 };
 
 /** Per province, whether its land is rugged (hills or forest), worked out once per world. */
@@ -788,6 +794,19 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
     out.push(base("lighthouse", site.province, port, site.cell, "port-traffic", r, 0));
   }
 
+  // A rich city: a school in the largest of a realm that has none.
+  if (
+    eraYear(year, world.settings.historyYears) >= R.schoolEra &&
+    !towns.some((s) => has(y.sites.inSettlement, s, "school"))
+  ) {
+    const city = towns.find((s) => state.settlementPopulation[s]! >= R.schoolCity);
+    if (city !== undefined) {
+      const site = h.settlements[city]!;
+      const people = Math.round(state.settlementPopulation[city]!);
+      out.push(base("school", site.province, city, site.cell, "rich-city", r, people));
+    }
+  }
+
   // A great reign: a tomb at the capital for a ruler of 30 years or more, ambitious or pious, who
   // died in the last 20 years.
   if (capital >= 0 && state.settlementAlive[capital] === 1) {
@@ -868,6 +887,8 @@ function conceptsFor(ctx: SimContext, p: Project, rng: Prng): string[][] {
       return tuples("tower", COLOURS_AND_QUALITIES, rng);
     case "tomb":
       return tuples("hill", QUALITIES, rng);
+    case "school":
+      return tuples("hall", [...QUALITIES, "bright"], rng);
   }
 }
 

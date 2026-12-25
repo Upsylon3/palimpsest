@@ -169,7 +169,9 @@ export type ConditionCode =
   | "lives-by-plunder"
   | "raids-over"
   | "piracy"
-  | "raiders-nest";
+  | "raiders-nest"
+  | "rich-city"
+  | "school";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -737,7 +739,8 @@ export type LandmarkKind =
   | "walls"
   | "bridge"
   | "lighthouse"
-  | "tomb";
+  | "tomb"
+  | "school";
 
 /** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
 export type LandmarkStateCode = 1 | 2 | 3 | 4;

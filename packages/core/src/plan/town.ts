@@ -111,6 +111,7 @@ export type SiteKind =
   | "tomb"
   | "lighthouse"
   | "standing-stones"
+  | "school"
   | "watermill"
   | "windmill"
   | "graves";
@@ -1655,6 +1656,9 @@ export class Town {
         break;
       case "standing-stones":
         add(kind, 40, 40, this.spot(40, 40, R + 40, R * 1.3 + 180, used, high), act.landmark);
+        break;
+      case "school":
+        add(kind, 46, 38, this.spot(46, 38, R * 0.15, R * 0.9 + 30, used, by), act.landmark);
         break;
       case "tomb":
         add(kind, 26, 22, this.spot(26, 22, R * 0.5, R * 1.2 + 60, used, by), act.landmark);
