@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WORLDS, portraitAt, readLimits } from "../src/sameness";
-import { pastLimits, samenessOf, tightened } from "../src/sameness-measures";
+import { mixTheyShare, pastLimits, samenessOf, tightened } from "../src/sameness-measures";
 import { TURNS, likeness } from "../src/sameness-plans";
 
 describe("the sameness check", () => {
@@ -8,6 +8,12 @@ describe("the sameness check", () => {
     const worlds = Array.from({ length: WORLDS.tiny }, (_, i) => portraitAt("tiny", i));
     expect(pastLimits(samenessOf(worlds), readLimits().tiny)).toEqual([]);
   }, 240_000);
+
+  it("compares what fills two histories, however long they are", () => {
+    expect(mixTheyShare({ fire: 1, battle: 1 }, { fire: 300, flood: 100 })).toBe(0.5);
+    expect(mixTheyShare({ fire: 2, battle: 6 }, { fire: 1, battle: 3 })).toBe(1);
+    expect(mixTheyShare({ fire: 2 }, { flood: 5 })).toBe(0);
+  });
 
   it("knows a plan again when it is turned and mirrored", () => {
     const { town, city } = portraitAt("tiny", 0).places;

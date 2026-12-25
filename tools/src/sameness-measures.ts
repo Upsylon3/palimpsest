@@ -15,6 +15,8 @@ const COUNTS = ["realms", "peoples", "wars", "faiths", "the largest city"] as co
 export interface Portrait {
   /** How many sentences its record has in each shape. */
   shapes: Record<string, number>;
+  /** How many events of each kind its history has. */
+  events: Record<string, number>;
   /** The rules that the stories of its tour tell of, the leading story first. */
   tour: string[];
   /** The names its settlements were founded with. */
@@ -58,12 +60,16 @@ export function portraitOf(world: World): Portrait {
   const { history, names, peoples } = world.society;
   const own = new Set([...names.map((n) => n.text), ...history.routes.flatMap((r) => r.goods)]);
   const shapes: Record<string, number> = {};
-  for (const e of history.events)
+  const events: Record<string, number> = {};
+  for (const e of history.events) {
+    events[e.type] = (events[e.type] ?? 0) + 1;
     for (const shape of shapesOf(describeEvent(world, e), own))
       shapes[shape] = (shapes[shape] ?? 0) + 1;
+  }
   const largest = Math.max(...history.snapshots.map((s) => Math.max(...s.settlementPopulation)));
   return {
     shapes,
+    events,
     tour: findStories(world).tour.map((story) => story.findings[0]!.detector),
     names: history.settlements.map((s) => names[s.nameId]!.text),
     places: placesOf(world),
@@ -101,24 +107,35 @@ function overPairs<T>(items: readonly T[], measure: (a: T, b: T) => number): num
   return sum / Math.max(1, pairs);
 }
 
-/** How large a share of a world's sentences each shape makes up. */
-function sharesOf({ shapes }: Portrait): Map<string, number> {
-  const all = Object.values(shapes).reduce((sum, n) => sum + n, 0);
-  return new Map(Object.entries(shapes).map(([shape, n]) => [shape, n / all]));
+/** How large a share of all that was counted each thing makes up. */
+function sharesOf(counts: Record<string, number>): Map<string, number> {
+  const all = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  return new Map(Object.entries(counts).map(([what, n]) => [what, n / all]));
 }
+
+/** The part of two mixes that is the same: 1 for the same shares of the same things. */
+function inCommon(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number {
+  let shared = 0;
+  for (const [what, share] of a) shared += Math.min(share, b.get(what) ?? 0);
+  return shared;
+}
+
+/** `inCommon` for what was counted in two worlds. */
+export const mixTheyShare = (a: Record<string, number>, b: Record<string, number>): number =>
+  inCommon(sharesOf(a), sharesOf(b));
 
 /** How alike the worlds are, each measure on average over them or over every two of them. */
 export function samenessOf(portraits: readonly Portrait[]): Sameness {
-  const shares = portraits.map(sharesOf);
+  const shares = portraits.map((p) => sharesOf(p.shapes));
   const tours = portraits.map((p) => p.tour).filter((t) => t.length > 0);
   const leads = new Map<string, number>();
   for (const [lead] of tours) leads.set(lead!, (leads.get(lead!) ?? 0) + 1);
   const measured: Sameness = {
-    "sentence shapes two worlds share": overPairs(shares, (a, b) => {
-      let shared = 0;
-      for (const [shape, share] of a) shared += Math.min(share, b.get(shape) ?? 0);
-      return shared;
-    }),
+    "sentence shapes two worlds share": overPairs(shares, inCommon),
+    "mix of events two worlds share": overPairs(
+      portraits.map((p) => sharesOf(p.events)),
+      inCommon,
+    ),
     "ten commonest shapes of a world": mean(
       shares.map((s) => {
         const down = [...s.values()].sort((a, b) => b - a);
@@ -156,7 +173,7 @@ export function samenessOf(portraits: readonly Portrait[]): Sameness {
 export function commonest(portraits: readonly Portrait[], most = 10): [string, number][] {
   const total = new Map<string, number>();
   for (const p of portraits)
-    for (const [shape, share] of sharesOf(p))
+    for (const [shape, share] of sharesOf(p.shapes))
       total.set(shape, (total.get(shape) ?? 0) + share / portraits.length);
   return [...total].sort((a, b) => b[1] - a[1]).slice(0, most);
 }
