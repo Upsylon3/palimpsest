@@ -604,6 +604,17 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         )!.id;
       },
     ],
+    [
+      "book-copies",
+      (w) => {
+        // The only copy of a book is gone, and yet the book is not lost.
+        const { books, settlements } = w.society.history;
+        const year = settlements[0]!.founded;
+        const copies = [{ settlement: 0, from: year, until: year }];
+        const book = { author: 0, year, settlement: 0, about: null, form: 0, copies, lost: -1 };
+        books.push({ id: books.length, kind: "songs", words: ["wolf", "river"], ...book });
+      },
+    ],
   ];
 
   it("names what is wrong", () => {

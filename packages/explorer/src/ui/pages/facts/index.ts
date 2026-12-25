@@ -18,6 +18,7 @@ import { routeFacts } from "./route.js";
 import { settlementFacts } from "./settlement.js";
 import { warFacts } from "./war.js";
 import { worldFacts } from "./world.js";
+import { bookFacts, bookLists } from "./book.js";
 
 export { STATUS_LABEL, yearsText, type Fact } from "./common.js";
 export { link, nameLine, titleOf } from "./names.js";
@@ -86,10 +87,13 @@ export function keyFacts(
         return innovationFacts(world, index, ref, s);
       case "route":
         return routeFacts(world, ref, s);
+      case "book":
+        return bookFacts(world, ref, state.year);
       default:
         return [];
     }
   })();
+  facts.push(...bookLists(world, ref, state.year));
   const told = facts.map((f) =>
     f.label === "Sample words" ? f : { ...f, value: withYears(capitaliseValue(f.value)) },
   );

@@ -311,6 +311,7 @@ export function simulateHistory(
     epidemics: h.epidemics,
     innovations: h.innovations,
     landmarks: h.landmarks,
+    books: h.books,
   };
 }
 
@@ -359,6 +360,7 @@ export function createSociety(
         province: -1,
       })),
       landmarks: [],
+      books: [],
     },
   };
 }

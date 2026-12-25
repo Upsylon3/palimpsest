@@ -38,7 +38,10 @@ export type StoryFamily =
   | "divided"
   | "masters"
   | "volcanoes"
-  | "weather";
+  | "weather"
+  | "books"
+  | "libraries"
+  | "schools";
 
 /** The numbers a finding's sentences need, by name. */
 export type Facts = Readonly<Record<string, number>>;

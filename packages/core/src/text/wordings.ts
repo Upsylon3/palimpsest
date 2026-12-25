@@ -13,7 +13,7 @@ import {
 import type { Way } from "../peoples/ways";
 import { capitalise } from "./capitalise";
 import { formPhrase, governmentAt } from "./entity";
-import { counted, nth, roughly, say, years } from "./parts";
+import { counted, inWords, joinList, nth, roughly, say, years } from "./parts";
 import { CRAFTSMEN } from "./places";
 import type { Piece } from "./parts";
 import { pluralLandmark, type Writer } from "./writer";
@@ -573,6 +573,27 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`At ${w.settlement(0)} in ${w.place()}, holy to ${w.faith(w.e.subjects[1]?.id)}, ${w.people(0)} would obey only their priests: they left ${w.realm(1)}, and ${w.realm(0)} began under ${w.ruler(0)}${w.others(", over ")}`,
   ],
+  // Subjects: the author, then the book; settlement: the place it was written in.
+  "book-written": [
+    (w) =>
+      say`At ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}, ${w.subject(0)} wrote ${bookOf(w)}`,
+    (w) =>
+      say`${w.subject(0)} finished ${bookOf(w)} at ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}`,
+    (w) =>
+      say`A new book came out of the school at ${w.settlement(0)} in ${w.place()}${w.realmsTail()}: ${bookOf(w)}, by ${w.subject(0)}`,
+  ],
+  // Subjects: the books whose last copy was lost, three at most.
+  "library-burned": [
+    (w) => say`${w.settlement(0)}, in ${w.place()}, lost ${booksLost(w)}${lastCopies(w)}`,
+    (w) => {
+      const { burned } = libraryLoss(w);
+      return say`At ${w.settlement(0)}, in ${w.place()}, ${booksLost(w)} ${burned === 1 ? "was" : "were"} destroyed${lastCopies(w)}`;
+    },
+    (w) =>
+      w.e.subjects.length === 0
+        ? null
+        : say`At ${w.settlement(0)}, in ${w.place()}, the last copy of ${bookOf(w)} was lost${othersLost(w)}`,
+  ],
   // Realms: the raiders', then the one that held the province, if any; peoples: the raiders, then,
   // where no realm held it, who lived there; settlements: the worst struck, three at most.
   raid: [
@@ -980,6 +1001,34 @@ function innovationWords(w: Writer): { phrase: string; done: string; act: string
 /** The landmark that is the event's first subject, by name. */
 function landmarkName(w: Writer): string {
   return w.landmark(w.e.subjects[0]?.kind === "landmark" ? w.e.subjects[0].id : undefined);
+}
+
+/** A link to the first book among the event's subjects. */
+const bookOf = (w: Writer): Piece[] =>
+  w.link("book", w.e.subjects.find((s) => s.kind === "book")?.id, "a book");
+
+/** How many copies of books the event destroyed, and how many of them were the last. */
+function libraryLoss(w: Writer): { burned: number; lost: number } {
+  const f = w.e.effects.find((x) => x.kind === "books");
+  return { burned: f?.burned ?? 1, lost: f?.lost.length ?? 0 };
+}
+
+const booksLost = (w: Writer): string => counted(libraryLoss(w).burned, "book", "books");
+
+/** ", and nobody else had a copy of A, B or C" when some of the copies were the last. */
+function lastCopies(w: Writer): Piece[] {
+  const { lost } = libraryLoss(w);
+  if (lost === 0) return [];
+  const named = w.e.subjects.map((s) => w.link("book", s.id, "a book"));
+  const more = lost - named.length;
+  const list = more > 0 ? [...named, [`${inWords(more)} more`]] : named;
+  return [", and nobody else had a copy of ", ...joinList(list, "or")];
+}
+
+/** ", with N other books" after the one that is named. */
+function othersLost(w: Writer): string {
+  const others = libraryLoss(w).burned - 1;
+  return others === 0 ? "" : `, with ${counted(others, "other book", "other books")}`;
 }
 
 /** The landmark that is the event's first subject. */

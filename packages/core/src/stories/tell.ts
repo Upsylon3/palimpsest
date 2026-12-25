@@ -85,6 +85,7 @@ const LIKE: Partial<Record<EntityKind, string>> = {
   landmark: "a landmark",
   innovation: "an idea",
   volcano: "a volcano",
+  book: "a book",
 };
 
 /** The numbers "about 1 world in N" is rounded to. */

@@ -52,6 +52,7 @@ const WORDINGS: Record<RecordKey, Wording> = {
   plague: { label: "Deadliest epidemic", figure: count("death", "deaths") },
   route: { label: "Busiest trade route", figure: (n) => `${plural(n, "load", "loads")} a year` },
   landmark: { label: "Longest-standing landmark", figure: years, lasted: true },
+  book: { label: "Most copied book", figure: count("copy", "copies") },
 };
 
 const GROUPS: readonly { title: string; keys: readonly RecordKey[] }[] = [
@@ -73,7 +74,7 @@ const GROUPS: readonly { title: string; keys: readonly RecordKey[] }[] = [
   },
   { title: "Faiths and peoples", keys: ["faith", "people"] },
   { title: "War and disease", keys: ["war", "taken", "plague"] },
-  { title: "Trade and landmarks", keys: ["route", "landmark"] },
+  { title: "Trade, landmarks and books", keys: ["route", "landmark", "book"] },
 ];
 
 const inUnits =

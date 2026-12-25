@@ -1,14 +1,16 @@
-import { familyLine, tellLegends, type Details, type World } from "@palimpsest/core";
+import { familyLine, tellLegends, yearPart, type Details, type World } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { landingCamera } from "../../plan/camera.js";
 import type { PlanControls } from "../plan/use-plan.js";
 import { Sentence } from "../Sentence.js";
+import { libraryOf } from "./facts/book.js";
+import { link } from "./facts/index.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
 
 /** How long a page is open before its plan is made, and a year shown before it is drawn, ms. */
 const RESTS = { page: 150, year: 100 };
-/** The families and legends that a page shows at first. */
-const SHOWN = { families: 5, legends: 3 };
+/** The families, legends and books that a page shows at first. */
+const SHOWN = { families: 5, legends: 3, books: 5 };
 
 /** The plan, families and legends of the settlement, once they are made. */
 function useDetails(plan: PlanControls | undefined, settlement: number): Details | null {
@@ -156,9 +158,37 @@ function Legends({ world, details, year }: { world: World; details: Details; yea
   );
 }
 
+/** The books that lie here, the newest first. */
+function Library({ world, settlement, year }: { world: World; settlement: number; year: number }) {
+  const books = useMemo(() => libraryOf(world, settlement, year), [world, settlement, year]);
+  const { shown, more } = useFew(books, SHOWN.books, "books");
+  if (books.length === 0) return null;
+  return (
+    <section className="page-part">
+      <h3>Library</h3>
+      <ul className="family-list">
+        {shown.map((b) => (
+          <li key={b.id}>
+            <Sentence
+              parts={[
+                link(world, "book", b.id, year),
+                ", by ",
+                link(world, "character", b.author, year),
+                ", ",
+                yearPart(b.year, `Year ${b.year}`),
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+      {more}
+    </section>
+  );
+}
+
 /**
  * The page of a settlement: its plan, small, then its facts at the viewed year and its people over
- * time, its families, its legends beside the truth, and its history.
+ * time, its families, its legends beside the truth, its library, and its history.
  */
 export function SettlementPage(props: PageProps) {
   const { world, entity, state, plan, planOf } = props;
@@ -180,6 +210,7 @@ export function SettlementPage(props: PageProps) {
           <Legends {...{ world, details, year }} />
         </>
       )}
+      <Library {...{ world, settlement, year }} />
     </PageFrame>
   );
 }

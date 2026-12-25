@@ -1,5 +1,6 @@
 import {
   PLACE_EVENTS,
+  bookTitle,
   foldName,
   placesStruck,
   reignsOf,
@@ -41,6 +42,7 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "character",
   "innovation",
   "volcano",
+  "book",
 ];
 
 /**
@@ -84,6 +86,8 @@ export interface WorldIndex {
   byEpidemic: Csr;
   byInnovation: Csr;
   byVolcano: Csr;
+  /** Those of a book are its writing, the loss of its last copy and what others learned from it. */
+  byBook: Csr;
   /** The ids of the notable events, ascending: the world's own page lists them. */
   notable: Int32Array;
   /**
@@ -169,6 +173,8 @@ function eventsBySubject(
       // realm that learned it.
       take(e, "character", e.actor);
       for (const x of e.effects) if (x.kind === "innovation") take(e, "innovation", x.innovation);
+      for (const c of e.causes)
+        if (c.kind === "condition" && c.code === "learned-from-book") take(e, "book", c.value);
     }
   };
   each((start, _, id) => start[id + 1]!++);
@@ -217,6 +223,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     epidemic: h.epidemics.length,
     innovation: INNOVATIONS.length,
     volcano: s.features.volcano.length,
+    book: h.books.length,
   });
   const byCharacter = subjects.character!;
   const byDynasty = subjects.dynasty!;
@@ -226,6 +233,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   const byEpidemic = subjects.epidemic!;
   const byInnovation = subjects.innovation!;
   const byVolcano = subjects.volcano!;
+  const byBook = subjects.book!;
   const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
@@ -283,6 +291,8 @@ export function buildWorldIndex(world: World): WorldIndex {
     if (d.nameId >= 0) continue;
     other(s.names[settlementNameAt(h, d.seat, d.founded)]?.text, "dynasty", d.id);
   }
+  // With its article: "lake" alone asks for the lakes, not for "The Lake and the Hill".
+  for (const b of h.books) other(bookTitle(world, b.id), "book", b.id);
   INNOVATIONS.forEach((x, i) => {
     if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
       other(x.phrase.replace(/^the /, ""), "innovation", i);
@@ -304,6 +314,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     byEpidemic,
     byInnovation,
     byVolcano,
+    byBook,
     notable,
     names: {
       text: s.names.map((r) => r.text),

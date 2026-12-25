@@ -301,7 +301,34 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkCulture(world, add);
   checkInnovations(world, add);
   checkLandmarks(world, add);
+  checkBooks(world, add);
   return out;
+}
+
+/**
+ * `book-copies`: a book whose author was not alive when it was written, whose first copy is not the
+ * author's own, with two copies in one place at once or a copy in a place that did not stand, or
+ * that is lost while a copy is left (or the other way round).
+ */
+function checkBooks(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const b of h.books) {
+    const wrong = (what: string): void => add("book-copies", `book ${b.id} ${what}`);
+    const by = h.characters[b.author];
+    if (by === undefined || by.born > b.year || (by.died >= 0 && by.died < b.year))
+      wrong(`was written in ${b.year} by someone who was not alive`);
+    const own = b.copies[0];
+    if (own?.settlement !== b.settlement || own.from !== b.year) wrong("has no copy of its author");
+    for (const [i, c] of b.copies.entries()) {
+      const place = h.settlements[c.settlement]!;
+      const end = c.until < 0 ? h.years : c.until;
+      if (c.from < place.founded || (place.abandoned >= 0 && place.abandoned < end))
+        wrong(`has a copy in a place that does not stand (${c.settlement})`);
+      if (b.copies.some((o, j) => j > i && o.settlement === c.settlement && o.from < end))
+        wrong(`has two copies in one place (${c.settlement})`);
+    }
+    if (b.lost >= 0 !== b.copies.every((c) => c.until >= 0)) wrong("is lost or not, but not both");
+  }
 }
 
 /** The states a landmark may move to from each state (0 none, 1 building, 2 standing, 3 damaged, 4 ruined). */

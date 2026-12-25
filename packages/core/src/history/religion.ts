@@ -324,7 +324,8 @@ function readCrises(ctx: SimContext, w: Work, year: number): void {
   }
 }
 
-function km(ctx: SimContext, a: number, b: number): number {
+/** The distance between two cells, km. */
+export function km(ctx: SimContext, a: number, b: number): number {
   const mesh = ctx.world.geography.mesh;
   const dx = mesh.x[a]! - mesh.x[b]!;
   const dy = mesh.y[a]! - mesh.y[b]!;

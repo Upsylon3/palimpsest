@@ -1503,6 +1503,10 @@ button.timeline-year:focus-visible {
   text-underline-offset: 2px;
 }
 
+.book-title {
+  font-style: italic;
+}
+
 .page-link:hover {
   background: var(--land);
 }
