@@ -1,5 +1,5 @@
-import type { Plan } from "@palimpsest/core";
-import { chanceAt, ink, type Point, type Sheet } from "./sheet.js";
+import { isFarm, type Plan } from "@palimpsest/core";
+import { chanceAt, drawBeasts, ink, type Point, type Sheet } from "./sheet.js";
 
 /** Each kind of roof on the side the light falls on, and on the other. */
 const ROOFS: Record<Plan["manners"][number]["roof"], readonly [string, string]> = {
@@ -9,6 +9,10 @@ const ROOFS: Record<Plan["manners"][number]["roof"], readonly [string, string]> 
   mud: ["#e3c69a", "#c5a274"],
   shingle: ["#bd9a70", "#977551"],
 };
+/** Felt in the light and in the shade, the walls of tower houses, the planks of boats. */
+const FELT = ["#f1ead8", "#d3c8ad"] as const;
+const STONE = "#cdbf9f";
+const PLANK = "#b9986a";
 /** Yards and gardens; in a city they are mostly trodden. */
 const GARDEN = "#dfdcb2";
 const YARD = "#e6d8b4";
@@ -67,6 +71,8 @@ class Roofs {
   private readonly edges = new Batches();
   private readonly shadows = new Batches();
   private readonly sides = new Map<string, Batches>();
+  private readonly fences = new Batches();
+  private readonly beasts: Point[] = [];
 
   /** A house on a plot: its middle, its size along the street and away from it, and its ridge. */
   add(
@@ -110,7 +116,71 @@ class Roofs {
     this.side(ROOFS[roof][0]).add(round);
   }
 
-  draw({ c, scale, px }: Sheet): void {
+  /** A felt tent, half in the shade, with the smoke hole at its top. */
+  addTent(lot: Lot, along: number, back: number, r: number): void {
+    const [x, y] = lot.at(along, back);
+    const ring = (from: number, count: number, k: number): Point[] =>
+      Array.from({ length: count }, (_, i) => {
+        const turn = ((i + from) * Math.PI) / 8;
+        return [x + Math.cos(turn) * r * k, y + Math.sin(turn) * r * k];
+      });
+    this.outline(ring(0, 16, 1), 1.1, 1.3);
+    this.side(FELT[0]).add(ring(0, 16, 1));
+    this.side(FELT[1]).add(ring(-2, 9, 1));
+    this.edges.add(ring(0, 16, 0.2));
+  }
+
+  /** A fold: a ring of hurdles with animals in it. */
+  addFold(lot: Lot, along: number, back: number, r: number, turned: number): void {
+    const [x, y] = lot.at(along, back);
+    this.fences.add(
+      Array.from({ length: 14 }, (_, i): Point => [
+        x + Math.cos(i * 0.4488) * r,
+        y + Math.sin(i * 0.4488) * r,
+      ]),
+    );
+    const many = 5 + Math.floor(r);
+    for (let k = 0; k < many; k++) {
+      const turn = k * 2.4 + turned * 6;
+      const far = r * 0.78 * Math.sqrt((k + 0.5) / many);
+      this.beasts.push([x + Math.cos(turn) * far, y + Math.sin(turn) * far]);
+    }
+  }
+
+  /** A tower house: walls of stone round a small roof, and the long shadow of its height. */
+  addTower(lot: Lot, roof: keyof typeof ROOFS, along: number, back: number, wide: number): void {
+    const box = (k: number): Point[] => {
+      const r = (wide / 2) * k;
+      return [
+        lot.at(along - r, back - r),
+        lot.at(along + r, back - r),
+        lot.at(along + r, back + r),
+        lot.at(along - r, back + r),
+      ];
+    };
+    this.outline(box(1), 3.2, 3.9);
+    this.side(STONE).add(box(1));
+    this.side(ROOFS[roof][1]).add(box(0.55));
+    this.edges.add(box(0.55));
+  }
+
+  /** A boat drawn up on land. */
+  addBoat(lot: Lot, along: number, back: number, long: number): void {
+    const hull = [
+      [0, -0.5],
+      [0.14, -0.22],
+      [0.17, 0.08],
+      [0.1, 0.42],
+      [-0.1, 0.42],
+      [-0.17, 0.08],
+      [-0.14, -0.22],
+    ].map(([a, b]) => lot.at(along + a! * long, back + b! * long));
+    this.outline(hull, 0.7, 0.8);
+    this.side(PLANK).add(hull);
+  }
+
+  draw(sheet: Sheet): void {
+    const { c, scale, px } = sheet;
     if (scale > 0.25) {
       c.fillStyle = ink(0.3);
       for (const path of this.shadows.paths) c.fill(path);
@@ -122,6 +192,10 @@ class Roofs {
     c.strokeStyle = ink(scale > 1 ? 0.85 : 0.35 + 0.5 * scale);
     c.lineWidth = scale < 0.5 ? Math.min(0.8 * px, 0.45 * px + 0.2) : 0.8 * px;
     for (const path of this.edges.paths) c.stroke(path);
+    c.setLineDash([1.6 * px, 1.1 * px]);
+    for (const path of this.fences.paths) c.stroke(path);
+    c.setLineDash([]);
+    if (scale > 0.45) drawBeasts(sheet, this.beasts);
   }
 
   private side(colour: string): Batches {
@@ -150,9 +224,60 @@ function build(roofs: Roofs, plan: Plan, i: number, lot: Lot): void {
   const { front, depth } = lot;
   const setback = manner.setback * r2;
 
+  const farm = isFarm(plan, i);
+  // A camp: tents before the fold where the herd stands at night.
+  if (farm && manner.way === "herding") {
+    const r = Math.min(front * 0.27, depth * 0.2, 8.5);
+    const fold = depth * 0.62;
+    const reach = Math.min(r + 5, front / 2 - 2.5);
+    roofs.addFold(lot, 0, fold, r, r0);
+    const tents = 2 + Math.floor(r1 * 3.4);
+    for (let k = 0; k < tents; k++) {
+      const turn = Math.PI * (1.12 + (0.76 * (k + 0.5)) / tents);
+      const back = Math.max(4, fold + Math.sin(turn) * (r + 5));
+      roofs.addTent(lot, Math.cos(turn) * reach, back, 2.5 + 1.1 * chanceAt(k + r0, r1));
+    }
+    return;
+  }
+
+  // A tower to hold out in, with a low house against it.
+  if (farm && manner.way === "hills") {
+    const tower = 5.6 + 2.2 * r0;
+    const side = r1 < 0.5 ? -1 : 1;
+    const wide = Math.min(front - tower - 1.5, 7 + 5 * r2);
+    const deep = 6 + 3 * r3;
+    const at = wide > 4 ? (-side * wide) / 2 : 0;
+    if (wide > 4)
+      roofs.add(lot, roof, (side * tower) / 2, setback + 1 + deep / 2, wide, deep, wide > deep);
+    roofs.addTower(lot, roof, at, setback + 1 + tower / 2, tower);
+    if (depth > deep + 15 && r0 > 0.4)
+      roofs.add(lot, roof, side * front * 0.18, setback + deep + 9, 7 + 3 * r2, 5, true);
+    return;
+  }
+
+  // One long house of logs, and a store on posts.
+  if (farm && manner.way === "forest") {
+    const short = 6.4 + 1.6 * r0;
+    const room = (manner.gable ? depth : front) * 0.82;
+    const long = Math.min(room, short * manner.aspect * 1.2);
+    const [wide, deep] = manner.gable ? [short, long] : [long, short];
+    const along = (r2 - 0.5) * (front - wide) * 0.6;
+    roofs.add(lot, roof, along, setback + 1.5 + deep / 2, wide, deep, !manner.gable);
+    const store = 3.2 + r1;
+    const beside = (along > 0 ? -1 : 1) * (front / 2 - store);
+    const clear = Math.abs(beside - along) > (wide + store) / 2 + 1;
+    const back = clear ? setback + 5 + 8 * r3 : setback + deep + 5 + store;
+    if (back + store < depth) roofs.add(lot, roof, beside, back, store, store, false);
+    return;
+  }
+
+  // A boat behind the house of whoever fishes.
+  const { shore, rivers } = plan.ground;
+  if (manner.way === "fishing" && (shore || rivers.length > 0) && r0 > 0.4 && depth > 20)
+    roofs.addBoat(lot, (r1 - 0.5) * front * 0.5, depth - 5.5, 5.4 + 2.8 * r2);
+
   // Round huts about a yard.
-  const isFarm = manner.farm > 0.35 && front > 11;
-  if (isFarm && r3 < manner.round) {
+  if (farm && r3 < manner.round) {
     const huts = 3 + Math.floor(r1 * 4);
     for (let k = 0; k < huts; k++) {
       const turn = (k / huts) * 6.28 + r2 * 6;
@@ -164,7 +289,7 @@ function build(roofs: Roofs, plan: Plan, i: number, lot: Lot): void {
   }
 
   // A farm: the house by the street, a barn along the side, a shed across the yard.
-  if (isFarm) {
+  if (farm) {
     const short = 6 + 2.5 * r0;
     const long = Math.min(front * 0.86, short * (1.3 + manner.aspect * 0.55));
     const gable = manner.gable ? r1 < 0.85 : r1 < 0.15;
@@ -188,8 +313,15 @@ function build(roofs: Roofs, plan: Plan, i: number, lot: Lot): void {
   }
 
   // A town house, round a court or with a wing behind it.
-  const wide = front * (1 - manner.gap * (0.45 + 0.6 * r0));
-  const along = (r1 - 0.5) * (front - wide);
+  let wide = front * (1 - manner.gap * (0.45 + 0.6 * r0));
+  let along = (r1 - 0.5) * (front - wide);
+  if (manner.way === "hills" && r3 < 0.32 && wide > 10) {
+    const tower = 4.6 + 1.6 * r1;
+    const side = r0 < 0.5 ? -1 : 1;
+    roofs.addTower(lot, roof, along + (side * (wide - tower)) / 2, setback + tower / 2, tower);
+    wide -= tower;
+    along -= (side * tower) / 2;
+  }
   if (r3 > 1 - manner.court && front > 8 && depth > 14) {
     const deep = Math.min(depth * 0.94, wide * 1.35);
     const wing = Math.min(wide, deep) * 0.29;
@@ -233,7 +365,9 @@ export function drawHouses(sheet: Sheet): void {
   }
 
   const plots = new Batches();
-  for (const [, { at, front, depth }] of standing) {
+  for (const [id, { at, front, depth }] of standing) {
+    // A camp has no gardens: its tents stand on the grass.
+    if (isFarm(plan, id) && plan.manners[plan.lotManner[id]!]!.way === "herding") continue;
     const f = front / 2;
     plots.add([at(-f, 0), at(f, 0), at(f, depth), at(-f, depth)]);
   }

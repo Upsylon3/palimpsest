@@ -1,5 +1,5 @@
 import type { StreamFactory } from "../rng/streams";
-import { Buckets, clamp, span, type Point } from "./geometry";
+import { Buckets, span, type Point } from "./geometry";
 import { woodsOf, type Ground } from "./ground";
 import type { Habits } from "./habits";
 
@@ -177,6 +177,6 @@ export function treesOf(
   return out;
 }
 
-/** How far out a place works its land for so many people, metres: some 0.6 ha each. */
-export const farmedReach = (people: number): number =>
-  clamp(Math.sqrt((people * 6000) / 3.14159), 230, 99999);
+/** How far out a place works its land for so many people, metres: some 0.6 ha each, times `acre`. */
+export const farmedReach = (people: number, acre: number): number =>
+  Math.max(230 * Math.sqrt(acre), Math.sqrt((people * 6000 * acre) / 3.14159));

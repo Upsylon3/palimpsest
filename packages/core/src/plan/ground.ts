@@ -117,7 +117,7 @@ function round(river: River, gap: number, reach: number): River[] {
 /**
  * The land around a settlement: its cell's slope, coast and rivers at their true directions and
  * size, with everything smaller than a cell drawn by chance. `brook` asks for a stream where the
- * map has none, which is too small for it.
+ * map has none, which is too small for it, and `high` for a height to build on.
  */
 export function groundOf(
   world: World,
@@ -125,6 +125,7 @@ export function groundOf(
   half: number,
   streams: StreamFactory,
   brook: boolean,
+  high: boolean,
 ): Ground {
   const g = world.geography;
   const m = g.mesh;
@@ -166,11 +167,11 @@ export function groundOf(
     mean += o.up / around.length;
   }
   const rough = Math.min(1, uneven / 350);
-  const hill = mean <= -60;
+  const hill = high || mean <= -60;
   const swell = 4 + 75 * rough;
-  const knoll = hill ? Math.min(70, -mean * 0.35) : 0;
+  const knoll = high ? clamp(52 - mean * 0.3, 40, 90) : hill ? Math.min(70, -mean * 0.35) : 0;
   const knollAt: Point = [rng.range(-160, 160), rng.range(-160, 160)];
-  const knollSize = rng.range(260, 620);
+  const knollSize = rng.range(260, 620) * (high ? 0.75 : 1);
 
   // Rivers: from the largest one that flows in to where the cell drains, past the middle.
   const rivers: River[] = [];
@@ -252,7 +253,7 @@ export function groundOf(
   const cells = clamp(Math.round((2 * half) / 14), 90, 220);
   const step = (2 * half) / cells;
   const row = cells + 1;
-  const high = new Float32Array(row * row);
+  const heights = new Float32Array(row * row);
   const sea = new Float32Array(row * row).fill(-9999);
   for (let j = 0; j < row; j++) {
     for (let i = 0; i < row; i++) {
@@ -261,7 +262,7 @@ export function groundOf(
       const k = j * row + i;
       const kx = (x - knollAt[0]) / knollSize;
       const ky = (y - knollAt[1]) / knollSize;
-      high[k] =
+      heights[k] =
         ((gx * x + gy * y) / 1000) * 1.6 +
         swell * n1(x / 900, y / 900) +
         swell * 0.35 * n1(x / 310 + 9, y / 310) +
@@ -307,7 +308,7 @@ export function groundOf(
       }
     }
   }
-  const height = (x: number, y: number): number => sample(high, x, y);
+  const height = (x: number, y: number): number => sample(heights, x, y);
   const shore = lines.length > 0;
   const water = (x: number, y: number): number => {
     let v = shore ? sample(sea, x, y) : -9999;
@@ -324,8 +325,8 @@ export function groundOf(
   const slope = (x: number, y: number): Point => {
     const e = step * 1.5;
     return [
-      (sample(high, x + e, y) - sample(high, x - e, y)) / (2 * e),
-      (sample(high, x, y + e) - sample(high, x, y - e)) / (2 * e),
+      (sample(heights, x + e, y) - sample(heights, x - e, y)) / (2 * e),
+      (sample(heights, x, y + e) - sample(heights, x, y - e)) / (2 * e),
     ];
   };
   const toWater = (x: number, y: number): Point => {
@@ -345,7 +346,7 @@ export function groundOf(
       const v = water(x, y);
       if (v > -28) continue;
       const [a, b] = slope(x, y);
-      const by = v > -400 ? 60 - Math.abs(-v - 70) * 0.35 : -60;
+      const by = (v > -400 ? 60 - Math.abs(-v - 70) * 0.35 : -60) * (high ? 0.3 : 1);
       const score = by - span(a, b) * 380 - span(x, y) * 0.12 + (hill ? height(x, y) * 1.4 : 0);
       if (score > best) {
         best = score;
@@ -357,7 +358,7 @@ export function groundOf(
     half,
     cells,
     step,
-    high,
+    high: heights,
     sea,
     rivers,
     shore,

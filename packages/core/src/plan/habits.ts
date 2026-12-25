@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { createStreams } from "../rng/streams";
+import type { Way } from "../peoples/ways";
 import type { World } from "../world/types";
 import { clamp, mix } from "./geometry";
 
@@ -86,15 +87,83 @@ export interface Habits {
   radial: boolean;
   orchard: number;
   roof: Roof;
-  /** Whether it lives by its herds, or by fishing. */
-  herds: boolean;
-  fishes: boolean;
+  /** What it lives by, which tells what a home in its villages is. */
+  way: Way;
+  /** The land it works for each of its people, against what farmers need. */
+  acre: number;
 }
+
+const ACRE: Readonly<Record<Way, number>> = {
+  farming: 1,
+  herding: 0.1,
+  fishing: 0.5,
+  hills: 0.7,
+  forest: 0.35,
+};
+
+/** What a way of life makes of the habits that chance and the land gave a people. */
+const BENT: Readonly<Record<Way, (h: Habits, raw: Raw) => Partial<Habits>>> = {
+  farming: () => ({}),
+  // Rings of tents about a wide green, where the herds stand at night.
+  herding: (h, raw) => ({
+    regular: h.regular * 0.35,
+    ring: mix(0.7, 1, raw.ring),
+    axis: h.axis * 0.4,
+    depth: h.depth * 1.2,
+    front: h.front * 1.45,
+    court: 0,
+    round: 0,
+    scatter: clamp(h.scatter + 0.25, 0, 1),
+    open: mix(44, 84, raw.open),
+    openLong: mix(1, 1.5, raw.openLong),
+    openRound: 1,
+    facing: -1,
+  }),
+  // Strung along the shore, narrow, with the gable to the water.
+  fishing: (h) => ({
+    axis: clamp(h.axis + 0.3, 0, 1),
+    front: h.front * 0.85,
+    gable: true,
+    scatter: h.scatter * 0.6,
+  }),
+  // Close together on a height, over small walled fields.
+  hills: (h, raw) => ({
+    regular: h.regular * 0.4,
+    axis: h.axis * 0.5,
+    block: h.block * 0.75,
+    depth: h.depth * 0.8,
+    front: h.front * 0.85,
+    gap: h.gap * 0.5,
+    aspect: mix(0.9, 1.4, raw.aspect),
+    round: 0,
+    scatter: 0,
+    alley: clamp(h.alley + 0.3, 0, 1),
+    open: h.open * 0.7,
+    parcel: h.parcel * 0.6,
+    hedge: mix(0.55, 1, raw.hedge),
+    strip: h.strip * 0.5,
+    radial: false,
+    roof: h.roof === "mud" ? "mud" : "slate",
+  }),
+  // Long houses of logs, far apart, with little cleared between them.
+  forest: (h, raw) => ({
+    depth: h.depth * 1.15,
+    front: h.front * 1.3,
+    gap: clamp(h.gap + 0.15, 0, 0.75),
+    aspect: mix(2.2, 3.4, raw.aspect),
+    court: 0,
+    round: 0,
+    scatter: clamp(h.scatter + 0.5, 0, 1),
+    open: h.open * 0.8,
+    radial: false,
+    roof: raw.roof > 0.3 ? "shingle" : "thatch",
+  }),
+};
 
 /**
  * How a people builds. The first peoples draw their habits by chance; a daughter people has its
- * parent's, each a little changed, so that a region looks related. The land and the way of life
- * they come from bend them: no gaps in dry heat, wide plots for herds, wood where forests grow.
+ * parent's, each a little changed, so that a region looks related. The land they come from bends
+ * them (no gaps in dry heat, wood where forests grow), and so does what they live by (`BENT`).
  */
 export function habitsOf(world: World, people: number): Habits {
   const { peoples } = world.society;
@@ -111,24 +180,23 @@ export function habitsOf(world: World, people: number): Habits {
   const dry = biome === Biome.Desert || biome === Biome.Savanna || biome === Biome.Shrubland;
   const wood =
     biome === Biome.Taiga || biome === Biome.TemperateForest || biome === Biome.TropicalForest;
-  const herds = culture.subsistence === "herding";
-  const fishes = culture.subsistence === "fishing";
+  const way = culture.subsistence;
   const trade = culture.mercantile;
-  return {
+  const habits: Habits = {
     regular: clamp(raw.regular * 1.1 - 0.15 + 0.2 * culture.martial, 0, 1),
     ring: raw.ring,
-    axis: clamp(raw.axis + (fishes ? 0.3 : 0), 0, 1),
+    axis: raw.axis,
     block: mix(45, 130, raw.block),
     side: mix(80, 360, raw.side),
-    depth: mix(20, 52, raw.depth) * (1 - 0.2 * trade + (herds ? 0.2 : 0)),
-    front: mix(8, 18, raw.front) * (1 - 0.2 * trade + (herds ? 0.3 : 0)),
+    depth: mix(20, 52, raw.depth) * (1 - 0.2 * trade),
+    front: mix(8, 18, raw.front) * (1 - 0.2 * trade),
     gap: clamp(raw.gap * 0.75 + (wood ? 0.15 : 0) - (dry ? 0.3 : 0), 0, 0.7),
     setback: raw.setback < 0.5 ? 0 : (raw.setback - 0.5) * 14,
     aspect: mix(0.9, 2.6, raw.aspect),
     gable: raw.gable > 0.5,
     court: clamp(raw.court * 1.1 - 0.55 + (dry ? 0.45 : 0), 0, 0.9),
-    round: herds && raw.round > 0.45 ? 0.85 : raw.round > 0.93 ? 0.6 : 0,
-    scatter: clamp(raw.scatter * 1.5 - 0.55 + (herds ? 0.15 : 0), 0, 1),
+    round: raw.round > 0.93 ? 0.6 : 0,
+    scatter: clamp(raw.scatter * 1.5 - 0.55, 0, 1),
     alley: clamp(raw.alley * 1.2 - 0.4 + (dry ? 0.3 : 0), 0, 1),
     open: raw.open < 0.22 ? 0 : mix(16, 46, raw.open) * (1 + 0.4 * trade),
     openLong: mix(1, 4.4, raw.openLong * raw.openLong),
@@ -156,7 +224,8 @@ export function habitsOf(world: World, people: number): Habits {
           : raw.roof > 0.4
             ? "tile"
             : "thatch",
-    herds,
-    fishes,
+    way,
+    acre: ACRE[way],
   };
+  return { ...habits, ...BENT[way](habits, raw) };
 }

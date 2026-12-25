@@ -9,7 +9,7 @@ import type { OverlayScene } from "../overlay/overlay-scene.js";
 import {
   STAR_RADIUS,
   STAR_UP,
-  SYMBOL_RADIUS,
+  symbolRadius,
   VOLCANO_PX,
   chooseSymbols,
 } from "../overlay/symbols.js";
@@ -531,6 +531,7 @@ export function labelCandidates(
     state,
     level,
     top,
+    society.peoples,
   );
   for (const sym of symbols) {
     const population = state.settlementPopulation[sym.id]!;
@@ -552,7 +553,7 @@ export function labelCandidates(
       size: kind === "capital" ? 13.5 : kind === "city" ? 12.5 : kind === "town" ? 11.5 : 10.5,
       priority: TIER[kind] + tie(population, 5_000),
       ref,
-      anchorRadius: SYMBOL_RADIUS[sym.kind] * symbolCss + SYMBOL_AIR,
+      anchorRadius: symbolRadius(sym) * symbolCss + SYMBOL_AIR,
       ...(sym.capital
         ? {
             star: {
