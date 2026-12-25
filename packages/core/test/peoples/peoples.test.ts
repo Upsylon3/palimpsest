@@ -5,6 +5,7 @@ import { effectiveCapacity } from "../../src/history/demography";
 import {
   FOUNDING_POPULATION,
   chooseCradles,
+  cradleLandmassIds,
   cradleCount,
   cradleSites,
 } from "../../src/peoples/peoples";
@@ -47,14 +48,9 @@ describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (
     for (const lm of sites.landmasses) {
       expect(cradles.some((c) => provinces[c]!.landmass === lm)).toBe(true);
     }
-    // Continents and large landmasses are covered; islands (below the cutoff) never get one.
-    for (const m of world.geography.landmasses) {
-      if (m.kind === "continent" && sites.landmasses.length > 0 && !sites.landmasses.includes(m.id))
-        continue;
-      if (m.kind !== "continent" && !sites.landmasses.includes(m.id)) {
-        expect(cradles.some((c) => provinces[c]!.landmass === m.id)).toBe(false);
-      }
-    }
+    // Islands (below the cutoff) never get one.
+    const large = cradleLandmassIds(world);
+    for (const c of cradles) expect(large.has(provinces[c]!.landmass)).toBe(true);
   });
 
   it("has max(foundingPeoples, cradle landmasses) peoples while qualifying provinces last", () => {

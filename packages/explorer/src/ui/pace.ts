@@ -18,7 +18,7 @@ export function workOf(input: Omit<WorldSettingsInput, "seed">): {
   map: number;
 } {
   const { size = "standard", historyYears = 1500, foundingPeoples = 5.5 } = input;
-  const { landFraction = 0.36, latitudeCenter = 45, turbulence = 0.5 } = input;
+  const { landFraction = 0.32, latitudeCenter = 35, turbulence = 0.5 } = input;
   const usual = USUAL[size];
   const years = (historyYears / 1500) ** 1.65;
   const room = (landFraction / 0.36) ** 0.7;

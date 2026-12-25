@@ -30,7 +30,7 @@ Whoever opens three worlds can say in one sentence what each of them is: the one
 
 ## 4. Version 1.1.0: lands, ways of life, disasters
 
-**Lands.** The centre of a world is drawn between 10° and 62° of latitude, and its land between 16 and 48 % (now 28 to 45 %). So there are dry worlds, hot ones, cold ones and worlds of islands. On eight seeds, farmers hold 85 to 100 % of the land today, and nobody lives on the rest; with the wider draw, 40 to 86 % of it suits farmers best.
+**Lands.** The centre of a world is drawn between 10° and 60° of latitude, and its land between 16 and 48 % (now 28 to 45 %). So there are dry worlds, hot ones, cold ones and worlds of islands. On eight seeds, farmers hold 85 to 100 % of the land today, and nobody lives on the rest; with the wider draw, 40 to 86 % of it suits farmers best.
 
 **Ways of life.** Each region suits one of five, by its climate, height and coast. A people has the way of its homeland, spreads fastest into land that suits it, and takes up another way only slowly, as an event of its own.
 

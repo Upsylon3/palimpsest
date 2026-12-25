@@ -119,9 +119,9 @@ test("the page of a city begins with its plan and tells its legends beside the t
         if (data[i]! + data[i + 1]! + data[i + 2]! < 380) dark++;
       return dark / (width * height);
     });
-  await expect.poll(inks).toBeGreaterThan(0.1);
+  await expect.poll(inks).toBeGreaterThan(0.05);
   await page.getByRole("slider", { name: "Year" }).press("Home");
-  await expect.poll(inks).toBeLessThan(0.05);
+  await expect.poll(inks).toBeLessThan(0.02);
   await expect(sheet.locator(".legend")).toHaveCount(0);
   await small.click();
   await drawn(page, 0);

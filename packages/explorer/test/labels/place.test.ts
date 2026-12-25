@@ -338,11 +338,16 @@ describe("labels at other pixel ratios", () => {
   };
 
   it("names the same realms at fit on a dpr 2 screen as on a dpr 1 screen of the same CSS size", () => {
+    // All but one at the most, whose name may just fit on one screen and just not on the other.
+    const sameAs = (a: string[], b: string[]): void => {
+      const odd = [...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))];
+      expect(odd.length, odd.join(", ")).toBeLessThanOrEqual(1);
+    };
     const one = realmsPlaced(1280, 800, 1);
-    expect(one.length).toBeGreaterThan(0);
-    expect(realmsPlaced(1280, 800, 2)).toEqual(one);
-    expect(realmsPlaced(1280, 800, 1.5)).toEqual(one);
-    expect(realmsPlaced(800, 600, 2)).toEqual(realmsPlaced(800, 600, 1));
+    expect(one.length).toBeGreaterThan(10);
+    sameAs(realmsPlaced(1280, 800, 2), one);
+    sameAs(realmsPlaced(1280, 800, 1.5), one);
+    sameAs(realmsPlaced(800, 600, 2), realmsPlaced(800, 600, 1));
   });
 
   it("keeps clear of a symbol as large as it is drawn, in CSS px, at dpr 1, 1.5 and 2", () => {

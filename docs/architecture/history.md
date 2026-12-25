@@ -53,7 +53,7 @@ Section 10 is the society, in this order:
 
 The digests of tiny and standard `palimpsest-golden` are pinned for the current `GENERATOR_VERSION` in `test/world/generate.test.ts`, which keeps the entries of the older versions.
 
-`geographyDigest(world)` hashes sections 3 to 7 only, without the version or the settings; it must keep its milestone 1 value for every seed, and a test pins it for `palimpsest-golden` (tiny) and `det-0` (standard).
+`geographyDigest(world)` hashes sections 3 to 7 only, without the version or the settings; the same share of land at the same latitude must keep its milestone 1 value for every seed, and a test pins it for `palimpsest-golden` (tiny) and `det-0` (standard) where they lay until 0.5.0. Since 1.1.0 a seed draws both from wider ranges.
 
 ## Invariants
 
