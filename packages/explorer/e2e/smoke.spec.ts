@@ -11,7 +11,8 @@ import {
   openSettings,
 } from "./helpers.js";
 
-const SEA = [224, 212, 182];
+/** The water of a painted map, which is how a world opens. */
+const SEA = [203, 210, 203];
 const TOLERANCE = 12;
 
 const scaleLabel = (page: Page) => page.getByRole("group", { name: "Scale" });
@@ -43,8 +44,8 @@ const medianOf = (values: number[]): number =>
 
 /**
  * Samples the canvas where the hover panel says Sea and where it says land: the sea's colour, and
- * how far the land's is from it at the usual spot (the land has another in each climate). Null
- * until there are at least three of each.
+ * how far the land's is from it at the usual spot (each realm's land has another). Null until there
+ * are at least three of each.
  */
 async function landSeaPaint(page: Page): Promise<{ sea: number[]; landApart: number } | null> {
   const land: number[][] = [];
@@ -110,15 +111,15 @@ test("a world made with other settings comes back from its link", async ({ page,
   await expect(page.getByRole("textbox", { name: "Seed" })).toHaveValue("");
 });
 
-test("generates a world and shows the atlas", async ({ page }) => {
+test("generates a world and shows the map", async ({ page }) => {
   await page.goto("?size=tiny&tour=off");
   await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-atlas");
   await page.getByRole("button", { name: "New world" }).click();
 
   await expect(map(page)).toBeVisible();
-  // The sea is sea-coloured where the panel says Sea, and the land, whose colour depends on its
-  // climate, is clearly another where it says land.
+  // The sea is sea-coloured where the panel says Sea, and the land, whose colour depends on who
+  // rules it, is clearly another where it says land.
   await expect
     .poll(async () => {
       const paint = await landSeaPaint(page);
@@ -236,13 +237,14 @@ async function fingerprint(page: Page): Promise<string> {
   return texts.join(" | ");
 }
 
-/** How many px of the show have a green or blue tint, which bare land, sea and ink have not. */
+/** How many px of the show are red, green or blue enough to be a realm's, not bare land, sea or ink. */
 const tinted = (page: Page): Promise<number> =>
   page.getByRole("img", { name: /taking shape/ }).evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 1]! > data[i]! + 3 && data[i]! > 100) count++;
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      if (r > 100 && (r - g > 28 || g - r > 10 || b - r > 10)) count++;
     }
     return count;
   });

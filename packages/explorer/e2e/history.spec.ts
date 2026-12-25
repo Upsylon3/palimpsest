@@ -67,7 +67,7 @@ test("route pixels appear at the present on a standard world and not at year 0",
 
 test("dragging the slider to the middle and back never leaves the map blank", async ({ page }) => {
   await generateTiny(page, "e2e-drag");
-  // Watch every animation frame: the map canvas must always hold paper (land), sea and ink.
+  // Watch every animation frame: the map canvas must always hold land, sea and ink.
   await page.evaluate(() => {
     const seen = { frames: 0, worst: { land: 1e9, sea: 1e9, ink: 1e9 } };
     (window as unknown as { __watch: { seen: typeof seen; stop(): void } }).__watch = {
@@ -88,9 +88,9 @@ test("dragging the slider to the middle and back never leaves the map blank", as
         const r = data[i]!;
         const g = data[i + 1]!;
         const b = data[i + 2]!;
-        if (near(r, 239) && near(g, 228) && near(b, 198)) land++;
-        else if (near(r, 224) && near(g, 212) && near(b, 182)) sea++;
-        else if (r + g + b < 330) ink++;
+        if (r + g + b < 330) ink++;
+        else if (near(r, 203) && near(g, 210) && near(b, 203)) sea++;
+        else if (r - b > 20) land++;
       }
       seen.frames++;
       seen.worst.land = Math.min(seen.worst.land, land);
