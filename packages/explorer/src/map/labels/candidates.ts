@@ -134,6 +134,9 @@ const TIER: Record<LabelKind, number> = {
   village: 10,
 };
 
+/** What the land view adds to the priority of rivers, lakes, ranges and volcanoes: they come before the capitals. */
+const NATURE_FIRST = 31;
+
 /** Levels from which each kind is named (settlements: see `settlementShown`). */
 export const RIVER_LABEL_LEVEL = 2;
 export const PROVINCE_LABEL_LEVEL = 3;
@@ -316,6 +319,7 @@ export function labelCandidates(
   view: MapViewKind = "political",
 ): LabelCandidate[] {
   const isLand = view === "land";
+  const lift = isLand ? NATURE_FIRST : 0;
   const society = world.society;
   const mesh = world.geography.mesh;
   const s = overlay.labelSites;
@@ -458,7 +462,7 @@ export function labelCandidates(
         y: mesh.y[cell]!,
         angle: 0,
         size: 11,
-        priority: TIER.lake + tie(lake.cells.length, 20),
+        priority: TIER.lake + lift + tie(lake.cells.length, 20),
         ref: { kind: "lake", id },
         anchorRadius: 0,
       });
@@ -478,7 +482,7 @@ export function labelCandidates(
         y: axis.y,
         angle: axis.angle,
         size: 11,
-        priority: TIER.range + tie(axis.length, 300),
+        priority: TIER.range + lift + tie(axis.length, 300),
         ref: { kind: "range", id },
         anchorRadius: 0,
         extent: axis.length,
@@ -498,7 +502,7 @@ export function labelCandidates(
         y: overlay.spotXY[2 * cell + 1]!,
         angle: 0,
         size: 11,
-        priority: TIER.volcano,
+        priority: TIER.volcano + lift,
         ref: { kind: "volcano", id },
         anchorRadius: VOLCANO_PX,
       });
@@ -526,7 +530,7 @@ export function labelCandidates(
         y: mesh.y[mid]!,
         angle,
         size: 10.5,
-        priority: TIER.river + tie(river.dischargeAtEnd, 400),
+        priority: TIER.river + lift + tie(river.dischargeAtEnd, 400),
         ref: { kind: "river", id },
         anchorRadius: 0,
         extent: 1.7 * Math.hypot(dx, dy),

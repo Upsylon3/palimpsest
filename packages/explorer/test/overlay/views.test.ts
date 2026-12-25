@@ -7,6 +7,7 @@ import { TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
 import { legendOf } from "../../src/map/overlay/legend.js";
 import { onlyEntry, STEPS, viewColouring } from "../../src/map/overlay/views.js";
+import { groupLoops } from "../../src/map/overlay/wash.js";
 import { visibleTiles } from "../../src/map/tiles.js";
 import { wealthIn } from "../../src/state/province-figures.js";
 import { isUnder } from "../../src/state/year-state.js";
@@ -120,6 +121,33 @@ describe("map views", () => {
     expect(trade.ops.some((o) => o.name === "fill" && TINTS.includes(o.fillStyle as string))).toBe(
       false,
     );
+  });
+
+  it("the land view covers all the land with its climates, listed by how much each has", () => {
+    const land = viewColouring("land", world, scene, present);
+    const areasOf = (chains: OverlayScene["chains"], groupOf: (region: number) => number) =>
+      [...groupLoops(chains, groupOf)].map(([group, loops]): [group: number, km2: number] => {
+        let km2 = 0;
+        for (const { points: p } of loops)
+          for (let i = 0; i + 3 < p.length; i += 2)
+            km2 += (p[i]! * p[i + 3]! - p[i + 2]! * p[i + 1]!) / 2;
+        return [group, Math.abs(km2)];
+      });
+    const areas = areasOf(scene.climates.chains, land.groupOf);
+    const all = areas.reduce((sum, [, km2]) => sum + km2, 0);
+    // As much land as the provinces have between them, on the same coasts.
+    expect(all / areasOf(scene.chains, () => 0)[0]![1]).toBeCloseTo(1, 3);
+
+    const { entries } = legendOf(land, world, present);
+    expect(entries.map((e) => e.id).sort()).toEqual(areas.map(([climate]) => climate).sort());
+    for (const [climate, km2] of areas) {
+      const { text, aside } = entries.find((e) => e.id === climate)!;
+      const share = (100 * km2) / all;
+      if (aside === "under 1%") expect(share, text).toBeLessThan(1.5);
+      else expect(Math.abs(Number.parseInt(aside!) - share), text).toBeLessThan(1.5);
+    }
+    const shares = entries.map((e) => Number.parseInt(e.aside!) || 0);
+    expect(shares).toEqual([...shares].sort((a, b) => b - a));
   });
 
   it("the wealth view ranks provinces, by what a person has or by what all have", () => {

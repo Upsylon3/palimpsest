@@ -48,7 +48,7 @@ import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
-import { Legend, type Pointed } from "./Legend.js";
+import { Legend, samePointed, type Pointed } from "./Legend.js";
 import { RadioRow } from "./RadioRow.js";
 import { Shortcuts } from "./Shortcuts.js";
 import { ViewSwitcher } from "./ViewSwitcher.js";
@@ -385,12 +385,11 @@ export function MapScreen({
   const [isKeyOpen, setKeyOpen] = useState(false);
   const [pointedSign, setPointedSign] = useState<string | null>(null);
   const [keptSign, setKeptSign] = useState<string | null>(null);
-  const openKey = (isOpen: boolean): void => {
-    setKeyOpen(isOpen);
-    setPointedSign(null);
-    setKeptSign(null);
-  };
   const [pointed, setPointed] = useState<Pointed | null>(null);
+  const point = useCallback(
+    (at: Pointed | null) => setPointed((was) => (samePointed(was, at) ? was : at)),
+    [],
+  );
   // What the reader points at in the legend, while the year has it. What is alone in colour
   // stands out by itself: it is shown as it will stay.
   const pointedNow =
@@ -400,12 +399,14 @@ export function MapScreen({
       ? pointed
       : null;
   const level = scale === null ? 0 : tileLevel(scale, window.devicePixelRatio || 1, size);
+  // The tour has the map for its story, and the key is not shown.
+  const hasSigns = tourAt === null && (isKeyOpen || keptSign !== null);
   const signs = useMemo(
     () =>
-      isKeyOpen
+      hasSigns
         ? signsOf(world, overlay, state, colouring, style, level, window.devicePixelRatio || 1)
         : [],
-    [isKeyOpen, world, overlay, state, colouring, style, level],
+    [hasSigns, world, overlay, state, colouring, style, level],
   );
   const litSign = signs.find((s) => s.id === (pointedSign ?? keptSign)) ?? null;
   // What is lit, drawn each frame; the test hook reads the names drawn last.
@@ -691,9 +692,9 @@ export function MapScreen({
             isOpen={isLegendOpen && !isKeyOpen}
             onOpen={(isOpen) => {
               setLegendOpen(isOpen);
-              openKey(false);
+              setKeyOpen(false);
             }}
-            onPoint={setPointed}
+            onPoint={point}
             onOnly={map.showOnly}
           >
             {view === "wealth" && (
@@ -711,7 +712,7 @@ export function MapScreen({
             hasMore={hasMoreSigns(level)}
             kept={keptSign}
             isOpen={isKeyOpen}
-            onOpen={openKey}
+            onOpen={setKeyOpen}
             onPoint={setPointedSign}
             onKeep={setKeptSign}
           />

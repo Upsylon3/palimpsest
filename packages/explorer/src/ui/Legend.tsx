@@ -1,5 +1,6 @@
 import type { EntityRef } from "@palimpsest/core";
 import {
+  useEffect,
   useId,
   useState,
   type FocusEvent,
@@ -10,6 +11,7 @@ import {
 import type { Legend as LegendData, LegendEntry } from "../map/overlay/legend.js";
 import { LEGEND_MAX } from "../map/overlay/tints.js";
 import { useReader } from "./reader.js";
+import { refKey } from "./refs.js";
 import { linkHandlers } from "./Sentence.js";
 
 /** What the reader points at in the legend: an entry, or one good of a kind. */
@@ -38,6 +40,10 @@ interface Props {
   /** What the view can go by, between the heading and the entries. */
   children?: ReactNode;
 }
+
+/** Whether two are the same: the pointer goes on moving within what it points at. */
+export const samePointed = (a: Pointed | null, b: Pointed | null): boolean =>
+  a?.id === b?.id && a?.colour === b?.colour && refKey(a?.good ?? null) === refKey(b?.good ?? null);
 
 /** Up, Down, Home and End move between the entries of a list, which is one stop for Tab. */
 export function moveInList(e: KeyboardEvent<HTMLElement>): void {
@@ -69,6 +75,8 @@ export function Legend({
   ...rest
 }: Props) {
   const id = useId();
+  const { onPoint } = rest;
+  useEffect(() => () => onPoint(null), [onPoint]);
   const [isWhole, setWhole] = useState(false);
   const [last, setLast] = useState<number | null>(null);
   const first = isWhole ? entries : entries.slice(0, LEGEND_MAX);
@@ -156,8 +164,9 @@ function Row({
   const point = (good: EntityRef | null): void => onPoint({ id, colour, good });
   /** The light of the map, for as long as the pointer or the keyboard is on something of the row. */
   const lights = (good: EntityRef | null) => ({
-    // A finger does not rest on an entry: it lights nothing on its way to a tap.
-    onPointerEnter: (e: PointerEvent) => e.pointerType !== "touch" && point(good),
+    // A finger does not rest on an entry: it lights nothing on its way to a tap. Nor does an entry
+    // that comes to lie under the pointer, as when the list of views closes: the pointer has to move.
+    onPointerMove: (e: PointerEvent) => e.pointerType !== "touch" && point(good),
     onFocus: (e: FocusEvent) => e.currentTarget.matches(":focus-visible") && point(good),
     onBlur: () => onPoint(null),
   });
@@ -166,7 +175,8 @@ function Row({
     const { onPointerEnter, onPointerLeave, onFocus, onBlur } = linkHandlers(reader, of);
     const light = lights(good);
     return {
-      onPointerEnter: (e: PointerEvent) => (onPointerEnter(e), light.onPointerEnter(e)),
+      ...light,
+      onPointerEnter,
       onPointerLeave,
       onFocus: (e: FocusEvent) => (onFocus(e), light.onFocus(e)),
       onBlur: () => (onBlur(), light.onBlur()),

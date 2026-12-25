@@ -368,6 +368,7 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
     ["wealth", "Wealth"],
     ["population", "Population"],
     ["trade", "Trade"],
+    ["land", "Land"],
   ] as const;
   const styles = ["painted", "classic"] as const;
   for (const [style, kind, label] of styles.flatMap((s) => views.map((v) => [s, ...v] as const))) {

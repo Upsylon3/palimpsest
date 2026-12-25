@@ -787,9 +787,12 @@ img.world-picture {
   border-radius: 2px;
 }
 
+.map-legend :is(button, .legend-entry) {
+  min-height: 1.75rem;
+}
+
 .map-legend button {
   padding: 0 0.6rem;
-  min-height: 1.75rem;
   text-align: left;
   color: inherit;
   background: none;
@@ -992,19 +995,13 @@ img.world-picture {
   padding: 0 0.6rem 0 0.3rem;
 }
 
-.map-key span.legend-entry {
-  display: flex;
-  align-items: center;
-  min-height: 1.75rem;
-}
-
 .map-key .sign {
   flex: none;
 }
 
 /* Room for a finger. */
 @media (pointer: coarse), (max-width: 639.98px) {
-  .map-legend button {
+  .map-legend :is(button, .legend-entry) {
     min-height: 2.5rem;
   }
 

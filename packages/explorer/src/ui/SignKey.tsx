@@ -3,7 +3,7 @@ import { KEY_SCALE, SIGN_HEIGHT, SIGN_WIDTH, type Sign } from "../map/overlay/si
 import { moveInList } from "./Legend.js";
 
 interface Props {
-  /** The signs that the map draws now; empty while the key is folded. */
+  /** The signs that the map draws now; none need be told of while the key is folded and empty. */
   signs: readonly Sign[];
   /** Whether a closer look shows more of them. */
   hasMore: boolean;
@@ -19,12 +19,14 @@ interface Props {
  * What the small drawings on the map mean, under the legend: the signs that the map draws at the
  * zoom, in the view and in the year it shows, each as the map draws it. Pointing at one (or moving
  * the focus to it) makes it stand out on the map, and a click keeps it so until the next click on
- * it or Escape. The signs of the ground, such as hills and woods, are only named.
+ * it or Escape. The signs of the ground, such as hills and woods, are only named. Folded, it keeps
+ * its heading, and the sign that stands out.
  */
 export function SignKey({ signs, hasMore, kept, isOpen, onOpen, onPoint, onKeep }: Props) {
   const id = useId();
   const [last, setLast] = useState<string | null>(null);
-  const tools = signs.filter((s) => s.places !== null);
+  const listed = isOpen ? signs : signs.filter((s) => s.id === kept);
+  const tools = listed.filter((s) => s.places !== null);
   const stop = (tools.find((s) => s.id === last) ?? tools.find((s) => s.id === kept) ?? tools[0])
     ?.id;
   return (
@@ -41,9 +43,9 @@ export function SignKey({ signs, hasMore, kept, isOpen, onOpen, onPoint, onKeep 
         </button>
       </div>
       <div id={id}>
-        {isOpen && (
+        {listed.length > 0 && (
           <ul onKeyDown={moveInList}>
-            {signs.map((sign) => (
+            {listed.map((sign) => (
               <li key={sign.id} className="legend-row">
                 {sign.places === null ? (
                   <span className="legend-entry">
@@ -57,8 +59,8 @@ export function SignKey({ signs, hasMore, kept, isOpen, onOpen, onPoint, onKeep 
                     tabIndex={sign.id === stop ? 0 : -1}
                     aria-pressed={sign.id === kept}
                     onClick={() => onKeep(sign.id === kept ? null : sign.id)}
-                    // A finger does not rest on a sign: only its tap makes one stand out.
-                    onPointerEnter={(e) => e.pointerType !== "touch" && onPoint(sign.id)}
+                    // As in the legend: no finger, and only a pointer that moves.
+                    onPointerMove={(e) => e.pointerType !== "touch" && onPoint(sign.id)}
                     onPointerLeave={() => onPoint(null)}
                     onFocus={(e) => {
                       setLast(sign.id);
