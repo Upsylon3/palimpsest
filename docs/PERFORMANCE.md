@@ -169,6 +169,23 @@ The height grid adds 35 ms to the making of a standard world and 110 ms to a dee
 
 The darker rim of a wash was first four strokes clipped to the realm's shape. That made a frame of the timeline 121 ms long, which the time spent in the drawing code did not show, since the browser paints later. Compare whole frames, or read a pixel back.
 
+## Every view filled (1.4.0)
+
+The timed e2e test on the slower machine of "Deep worlds" below (Intel Core i7-4790K at 2.2 GHz), alone, seed `palimpsest`, standard: 48 overlay tiles at fit, median / p95 in ms. "Before" is the painted style with washes along the borders only.
+
+| View       | Painted, before | Painted, filled | Classic   |
+| ---------- | --------------- | --------------- | --------- |
+| Political  | 1.6 / 12.3      | 1.9 / 11.9      | 0.4 / 9.9 |
+| Faith      | 0.5 / 5.3       | 1.9 / 9.5       | 0.5 / 5.2 |
+| Peoples    | 0.7 / 8.5       | 1.8 / 12.9      | 0.4 / 7.8 |
+| Wealth     | 0.4 / 12.6      | 1.4 / 8.4       | 0.3 / 8.3 |
+| Population | 0.5 / 10.2      | 1.6 / 8.3       | 0.4 / 9.1 |
+| Trade      | 0.3 / 1.8       | 0.3 / 2.2       | 0.2 / 1.6 |
+
+A filled tile costs about 1 ms more than one with a band. The limits stay 16 and 48 ms.
+
+Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
+
 ## A world in the making (0.8.0)
 
 Seconds from the request to the finished world, production builds in headless Chromium at 1280×820 on the same machine:

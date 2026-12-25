@@ -326,8 +326,8 @@ export function MapScreen({
         return colour === null ? null : onMap(colour, colouring.kind, style);
       },
     }),
-    // A new view makes a new reader, so every chip in text takes the view's colour.
-    [map, overlay, view],
+    // A new view or style makes a new reader, so every chip in text takes its colour.
+    [map, overlay, view, style],
   );
   const legend = useMemo(() => legendOf(colouring, world, state), [colouring, world, state]);
   // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
