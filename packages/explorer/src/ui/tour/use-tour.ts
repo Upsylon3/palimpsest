@@ -73,7 +73,7 @@ export function useTour(
         map.show(null);
       } else if (is.visit !== was.visit) {
         const story = stories[is.stop]!;
-        if (openPage(map.now.current.pages) !== null) map.closePage(null);
+        if (openPage(map.now.current.pages) !== null) map.closePage(true);
         set.current.page = refKey(null);
         map.setView(viewOfStory(story));
         // Where less motion is asked for, the years play only when the reader asks.

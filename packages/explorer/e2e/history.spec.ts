@@ -770,8 +770,8 @@ test("keyboard picks a place: the reticle names what is at the middle and Enter 
   await page.keyboard.press("Escape");
   await expect(map(page)).toBeFocused();
   const box = (await map(page).boundingBox())!;
-  await page.mouse.move(box.x + 50, box.y + 50);
-  await page.mouse.move(box.x + 80, box.y + 90);
+  await page.mouse.move(box.x + 0.5 * box.width, box.y + 0.4 * box.height);
+  await page.mouse.move(box.x + 0.5 * box.width + 30, box.y + 0.4 * box.height + 40);
   await expect(map(page)).toHaveAttribute("data-reticle", "off");
 });
 
@@ -1292,4 +1292,59 @@ test("on a phone the timeline and its buttons have the whole width", async ({ pa
   const sentence = await box(page.getByText(/could not be copied/));
   expect(sentence.x).toBeGreaterThanOrEqual(bar.x);
   expect(sentence.x + sentence.width).toBeLessThanOrEqual(bar.x + bar.width);
+});
+
+test.describe("by finger on a phone", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+
+  /** The buttons and fields that can be reached now and are less than 40 px high. */
+  const tooSmall = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("button, input, [role=option]")].flatMap((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        if (width === 0 || !el.contains(hit) || height >= 39.5) return [];
+        return [`${el.getAttribute("aria-label") ?? el.textContent}: ${height}`];
+      }),
+    );
+
+  test("the town tapped stays in sight above its page, and the map comes back once it closes", async ({
+    page,
+  }) => {
+    await generateTiny(page, "hello");
+    expect(await tooSmall(page)).toEqual([]);
+    const towns = await hook(page, "drawnSettlements");
+    const lowest = towns.reduce((a, b) => (b.y > a.y ? b : a));
+    await page.touchscreen.tap(lowest.x, lowest.y);
+    await expect(panel(page)).toBeVisible();
+    const town = (await opened(page))!;
+    expect(town.kind).toBe("settlement");
+    const sheet = (await panel(page).boundingBox())!;
+    expect(lowest.y).toBeGreaterThan(sheet.y);
+    const at = await placeAtRest(page, town);
+    expect(at.y).toBeLessThan(sheet.y - 40);
+    expect(at.y).toBeGreaterThan(60);
+    expect(await tooSmall(page)).toEqual([]);
+
+    await panel(page).getByRole("button", { name: "Close page" }).tap();
+    await expect(panel(page)).toBeHidden();
+    const back = await placeAtRest(page, town);
+    expect(Math.hypot(back.x - lowest.x, back.y - lowest.y)).toBeLessThan(2);
+  });
+
+  test("the legend folds once something is chosen in it, and keeps that in sight", async ({
+    page,
+  }) => {
+    await generateTiny(page, "hello");
+    const legend = page.getByRole("group", { name: /^Legend: Realms/ });
+    await legend.getByRole("button", { name: /^Realms/ }).tap();
+    const entries = legend.locator("button.legend-entry");
+    expect(await entries.count()).toBeGreaterThan(2);
+    const chosen = await entries.nth(1).innerText();
+    await entries.nth(1).tap();
+    await expect(entries).toHaveCount(1);
+    expect(await entries.innerText()).toBe(chosen);
+    await legend.getByRole("button", { name: "Show all" }).tap();
+    await expect(entries).toHaveCount(0);
+  });
 });

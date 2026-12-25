@@ -79,7 +79,9 @@ The line under the thumb is drawn like the frame of an old map, dark and light f
 
 ## 8. The phone
 
-What a finger must hit is at least 40 px high. The map slides so that the place that was tapped stays in sight above its page. The legend folds, and leaves the world free.
+What a finger must hit is at least 40 px high. The map slides so that the place that was tapped stays in sight above its page, and only if the page would hide it; when the page closes, the map comes back by as much. The same goes on a computer, where closing a page used to move the map even if opening it had not.
+
+The legend folds, and leaves the world free; it folds again once something is chosen in it. "Zoom in" and "Zoom out" are a + and a −, which makes room for the view and the style beside them on every screen. A phone on its side has its page at the side and its timeline in one row. A page that can be pulled to several heights is left out: it costs much, and the map moving out of the way does the same for the reader.
 
 ## 9. The first screen, menus and pages
 

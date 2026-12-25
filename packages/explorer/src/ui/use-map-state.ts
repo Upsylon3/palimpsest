@@ -1,6 +1,6 @@
 import type { EntityRef, World, YearState } from "@palimpsest/core";
 import { useMemo, useRef, useState } from "react";
-import type { Bounds, Camera } from "../map/camera.js";
+import type { Bounds, Camera, Point } from "../map/camera.js";
 import type { Flight, Goal } from "../map/MapView.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { MapViewKind } from "../map/overlay/views.js";
@@ -64,6 +64,8 @@ export interface MapControls {
   setStyle(style: MapStyle): void;
   /** Opens a page; with `pan`, the map also goes to its place. */
   open(ref: EntityRef, pan: boolean): void;
+  /** Opens the page of what the reader picked at a point of the map (km), which stays in sight. */
+  pick(ref: EntityRef, at: Point): void;
   back(): void;
   forward(): void;
   /** Flies to a part of the map (km) and zooms to fit it; null is the whole map. */
@@ -72,10 +74,10 @@ export interface MapControls {
   approach(at: { x: number; y: number }): void;
   /** Is back at a view the map had. */
   goBackTo(camera: Camera): void;
-  /** Pans to the place of the open page, unless that is `but`. */
-  toPage(but: EntityRef): void;
-  /** Closes the page, and pans to `at`. */
-  closePage(at: { x: number; y: number } | null): void;
+  /** The town's plan of `but` is gone: pans to the place of the page that is open, unless it is that. */
+  backFrom(but: EntityRef): void;
+  /** Closes the page, and has the map come back from where it made way for it, unless it `stays`. */
+  closePage(stays?: boolean): void;
   /** The map has a camera: it goes to the page a shared link opened. */
   cameraReady(): void;
   hover(ref: EntityRef): void;
@@ -117,14 +119,16 @@ export function useMapState(
   const map = useMemo<MapControls>(() => {
     const within = (y: number): number => Math.min(years, Math.max(0, Math.round(y)));
     const fly = (to: Goal): void => setFlight((was) => ({ ...to, key: (was?.key ?? 0) + 1 }));
-    const flyTo = (at: { x: number; y: number } | null): void => {
+    const flyToPlace = (ref: EntityRef | null): boolean => {
+      const at = ref === null ? null : placeOf(world, overlay, ref, now.current.state);
       if (at !== null) fly({ x: at.x, y: at.y });
+      return at !== null;
     };
-    const flyToPlace = (ref: EntityRef | null): void =>
-      flyTo(ref === null ? null : placeOf(world, overlay, ref, now.current.state));
     const go = (next: PageHistory, pan: boolean): void => {
       setPages(next);
-      if (pan) flyToPlace(openPage(next));
+      // The first page to open would hide what the reader was looking at, if it is a sheet.
+      const wasOpen = openPage(now.current.pages) !== null;
+      if (pan && !flyToPlace(openPage(next)) && !wasOpen) fly({ clear: null });
     };
     // Back and Forward come to a stop: its page, and the year it sets when it is either side of a
     // jump. The map flies only when the page changes.
@@ -154,24 +158,30 @@ export function useMapState(
         setStyle(to);
       },
       open: (ref, pan) => go(visit(now.current.pages, ref), pan),
+      pick: (ref, at) => {
+        go(visit(now.current.pages, ref), false);
+        fly({ clear: at });
+      },
       back: () => step(back(now.current.pages)),
       forward: () => step(forward(now.current.pages)),
       show: (bounds) => fly({ bounds }),
       approach: ({ x, y }) => fly({ x, y, isClosest: true }),
       goBackTo: (camera) => fly({ camera }),
-      toPage: (but) => {
+      backFrom: (but) => {
         const page = openPage(now.current.pages);
-        if (refKey(page) !== refKey(but)) flyToPlace(page);
+        // The plan may have closed a page.
+        if (page === null) fly({ comesBack: true });
+        else if (refKey(page) !== refKey(but)) flyToPlace(page);
       },
-      closePage: (at) => {
+      closePage: (stays = false) => {
         go(close(), false);
-        // The pan starts once the panel is gone, so it covers nothing by then.
-        flyTo(at);
+        // It sets off once the panel is gone, so it covers nothing by then.
+        if (!stays) fly({ comesBack: true });
       },
       cameraReady: () => {
         const ref = pending.current;
         pending.current = null;
-        flyToPlace(ref);
+        if (ref !== null && !flyToPlace(ref)) fly({ clear: null });
       },
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),

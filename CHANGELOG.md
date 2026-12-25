@@ -29,6 +29,12 @@ All notable changes to Palimpsest are documented here. The format follows
 - The map opens with its land beside the legend, not under it.
 - The timeline is longer and drawn like the frame of an old map, dark and light from century to century. It marks all events of an open page, not only 40: where marks would touch, one stands for them with their number, and a click on it lists them.
 - A new world takes shape on the land and water that its finished map will have, and the small pictures of kept worlds are painted.
+- **Made for a finger, too.** On a phone everything you press is large enough for a finger. A town you tap stays in sight above its page, the legend folds once you choose something in it, and the timeline and its buttons take two rows instead of three. Turned on its side, the phone shows a page beside the map instead of over it.
+- Zooming in and out are a small + and − beside the view, and the legend stands higher up. In a narrow window the legend starts folded.
+
+### Fixed
+
+- The map stays where it is when you open a page by clicking on it, unless the page would hide the place, and it comes back when the page closes. It used to creep a little to the side each time.
 
 ## [1.3.0] - 2026-12-25
 

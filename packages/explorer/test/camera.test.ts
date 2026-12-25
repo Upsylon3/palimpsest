@@ -3,6 +3,7 @@ import {
   CLOSEST_KM,
   asideCamera,
   cameraFor,
+  clearOf,
   fitCamera,
   flightPath,
   panBy,
@@ -124,6 +125,35 @@ describe("camera", () => {
     const moved = panBy(c, 100, 40, world);
     expect(moved.centerX).toBeCloseTo(950, 12);
     expect(moved.centerY).toBeCloseTo(480, 12);
+  });
+});
+
+describe("making way for a panel", () => {
+  // A phone with a page as a sheet over its lower part.
+  const phone: Viewport = { widthCss: 390, heightCss: 844, dpr: 3 };
+  const sheet = { left: 0, top: 0, right: 0, bottom: 530 };
+
+  it("moves a place no farther than it takes to have it well clear of what covers it", () => {
+    // The sheet begins at 314: what is under it or just above it moves up, the rest stays.
+    for (const y of [300, 520, 800]) {
+      const { x, y: to } = clearOf({ x: 200, y }, phone, sheet);
+      expect(x).toBe(200);
+      expect(to).toBeCloseTo(314 * 0.6, 9);
+    }
+    expect(clearOf({ x: 200, y: 200 }, phone, sheet)).toEqual({ x: 200, y: 200 });
+    // Beside a panel on the right it moves to the left, by 160 px and not by a share of so much room.
+    const panel = { left: 0, top: 0, right: 380, bottom: 0 };
+    expect(clearOf({ x: 1250, y: 700 }, vp, panel)).toEqual({ x: 740, y: 700 });
+  });
+
+  it("shows a place at the very edge of the map above the sheet, and drags on from there", () => {
+    const south: Bounds = [990, 960, 1010, 1000];
+    const c = cameraFor(south, phone, sheet, world);
+    expect(worldToScreen(c, phone, 1000, 980).sy).toBeCloseTo(157, 6);
+    expect(c.centerY).toBeGreaterThan(world.height);
+    // A drag does not throw it back onto the map, and takes it no farther out.
+    expect(panBy(c, 0, 10, world).centerY).toBeCloseTo(c.centerY - 10 / c.scale, 9);
+    expect(panBy(c, 0, -10, world).centerY).toBe(c.centerY);
   });
 });
 

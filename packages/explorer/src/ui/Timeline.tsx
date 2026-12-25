@@ -305,9 +305,13 @@ export function Timeline({
           type="button"
           className="quiet timeline-present"
           aria-label="Present"
+          title="Go to the present"
           onClick={() => press(years)}
         >
-          Present
+          <span>Present</span>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M2 2.5v11L11 8zM12 2.5h2v11h-2z" />
+          </svg>
         </button>
       </div>
       <span className="visually-hidden" role="status">

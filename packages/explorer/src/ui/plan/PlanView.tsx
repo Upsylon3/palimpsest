@@ -8,6 +8,7 @@ import {
 } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "../../map/camera.js";
+import { ZoomButtons } from "../../map/ZoomButtons.js";
 import type { Picture } from "../../plan/draw/sheet.js";
 import { isThere, pick } from "../../plan/pick.js";
 import { PlanStage } from "../../plan/stage.js";
@@ -157,14 +158,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
         <PlanNames places={places} chosen={told} onChoose={setChosen} handle={names} />
       )}
       {phase !== "opening" && (
-        <div className="zoom-controls" role="group" aria-label="Zoom">
-          <button type="button" className="quiet" onClick={() => plan.stage.current?.step(true)}>
-            Zoom in
-          </button>
-          <button type="button" className="quiet" onClick={() => plan.stage.current?.step(false)}>
-            Zoom out
-          </button>
-        </div>
+        <ZoomButtons onZoom={(inwards) => plan.stage.current?.step(inwards)} />
       )}
       <div className="plan-card" role="group" aria-label="Settlement">
         <p className="hover-title">{name}</p>

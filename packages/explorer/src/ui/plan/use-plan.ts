@@ -126,7 +126,7 @@ export function usePlan(around: Around): {
       setProblem(null);
       // On a narrow window a page is a sheet over half of what the plan needs.
       const room = inset();
-      if (room.bottom > 0 && screen.current?.querySelector(".page-panel")) map.closePage(null);
+      if (room.bottom > 0 && screen.current?.querySelector(".page-panel")) map.closePage(true);
       setShown((was) => {
         if (was === null) return { settlement, leaves: false, next: null };
         if (was.settlement === settlement && !was.leaves) return was;
@@ -231,7 +231,7 @@ export function usePlan(around: Around): {
     const was = last.current;
     last.current = shown;
     if (shown !== null || was === null) return;
-    if (was.leaves) map.toPage({ kind: "settlement", id: was.settlement });
+    if (was.leaves) map.backFrom({ kind: "settlement", id: was.settlement });
     if (document.activeElement === document.body)
       screen.current?.querySelector<HTMLElement>(".map-canvas")?.focus({ preventScroll: true });
   }, [shown, map, screen]);

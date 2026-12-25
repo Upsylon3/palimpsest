@@ -67,6 +67,13 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+/** The camera of `scale` that shows the world point `p` at the screen point `at`. */
+export const cameraAt = (p: Point, at: Point, scale: number, vp: Viewport): Camera => ({
+  centerX: p.x - (at.x - vp.widthCss / 2) / scale,
+  centerY: p.y - (at.y - vp.heightCss / 2) / scale,
+  scale,
+});
+
 /** Zooms by `factor` about a screen point, which keeps the world point under it fixed. */
 export function zoomAt(
   c: Camera,
@@ -78,24 +85,32 @@ export function zoomAt(
 ): Camera {
   const scale = clamp(c.scale * factor, lim.min, lim.max);
   if (scale === c.scale) return c;
-  const p = screenToWorld(c, vp, sx, sy);
+  return cameraAt(screenToWorld(c, vp, sx, sy), { x: sx, y: sy }, scale, vp);
+}
+
+/**
+ * `next` with its centre on the map, or no farther off it than that of `was`: beside a panel the
+ * camera can be there, and the reader moves on from it without a jump.
+ */
+export function within(next: Camera, was: Camera, world: WorldSize): Camera {
+  const held = (to: number, from: number, size: number): number =>
+    clamp(to, Math.min(0, from), Math.max(size, from));
   return {
-    centerX: p.x - (sx - vp.widthCss / 2) / scale,
-    centerY: p.y - (sy - vp.heightCss / 2) / scale,
-    scale,
+    centerX: held(next.centerX, was.centerX, world.width),
+    centerY: held(next.centerY, was.centerY, world.height),
+    scale: next.scale,
   };
 }
 
 /**
  * Moves the content by (dxCss, dyCss) CSS px, like a drag: a drag to the right moves the
- * centre left. The centre stays inside the map rectangle.
+ * centre left. The centre stays inside the map rectangle (`within`).
  */
 export function panBy(c: Camera, dxCss: number, dyCss: number, world: WorldSize): Camera {
-  return {
-    centerX: clamp(c.centerX - dxCss / c.scale, 0, world.width),
-    centerY: clamp(c.centerY - dyCss / c.scale, 0, world.height),
-    scale: c.scale,
-  };
+  const { scale } = c;
+  const centerX = c.centerX - dxCss / scale;
+  const centerY = c.centerY - dyCss / scale;
+  return within({ centerX, centerY, scale }, c, world);
 }
 
 export interface Point {
@@ -124,13 +139,8 @@ export function pinchCamera(
     (before[0].x + before[1].x) / 2,
     (before[0].y + before[1].y) / 2,
   );
-  const mx = (after[0].x + after[1].x) / 2;
-  const my = (after[0].y + after[1].y) / 2;
-  return {
-    centerX: anchor.x - (mx - vp.widthCss / 2) / scale,
-    centerY: anchor.y - (my - vp.heightCss / 2) / scale,
-    scale,
-  };
+  const middle = { x: (after[0].x + after[1].x) / 2, y: (after[0].y + after[1].y) / 2 };
+  return cameraAt(anchor, middle, scale, vp);
 }
 
 /** A rectangle of the map, km: its least x and y, then its greatest. */
@@ -142,6 +152,31 @@ export interface Inset {
   top: number;
   right: number;
   bottom: number;
+}
+
+/** The middle of what `inset` leaves uncovered, CSS px. */
+export const middleOf = (vp: Viewport, inset: Inset): Point => ({
+  x: (inset.left + vp.widthCss - inset.right) / 2,
+  y: (inset.top + vp.heightCss - inset.bottom) / 2,
+});
+
+/** A place this near to what covers the map is hidden as good as if it lay under it, CSS px. */
+const TOO_NEAR = 24;
+/** How far it is moved clear of that, so that what lies around it is in sight as well, CSS px. */
+const CLEAR_BY = 160;
+
+/** Where a point of the screen moves so that what covers the map leaves it in sight, if it must. */
+export function clearOf(at: Point, vp: Viewport, inset: Inset): Point {
+  const along = (v: number, before: number, size: number, after: number): number => {
+    const by = Math.min(CLEAR_BY, 0.4 * (size - before - after));
+    if (before > 0 && v < before + TOO_NEAR) return before + by;
+    if (after > 0 && v > size - after - TOO_NEAR) return size - after - by;
+    return v;
+  };
+  return {
+    x: along(at.x, inset.left, vp.widthCss, inset.right),
+    y: along(at.y, inset.top, vp.heightCss, inset.bottom),
+  };
 }
 
 /** What stays free between the land and the side of the viewport it moves toward, CSS px. */
@@ -180,11 +215,7 @@ export function cameraFor(bounds: Bounds, vp: Viewport, inset: Inset, world: Wor
   );
   const lim = zoomLimits(world, vp);
   const scale = clamp(wanted, lim.min, lim.max);
-  return {
-    centerX: clamp((x0 + x1) / 2 - (inset.left - inset.right) / 2 / scale, 0, world.width),
-    centerY: clamp((y0 + y1) / 2 - (inset.top - inset.bottom) / 2 / scale, 0, world.height),
-    scale,
-  };
+  return cameraAt({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, middleOf(vp, inset), scale, vp);
 }
 
 /**
