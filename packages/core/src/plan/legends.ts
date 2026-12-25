@@ -5,6 +5,7 @@ import { coinName, createNameBook } from "../language/names";
 import type { StreamFactory } from "../rng/streams";
 import { epithet } from "../text/rulers";
 import type { World } from "../world/types";
+import type { CropKind } from "./crops";
 import { clamp, span } from "./geometry";
 import type { Family } from "./families";
 import type { Plan } from "./plan";
@@ -392,6 +393,13 @@ export function legendsOf(
     else trades.push("smith", "carpenter", "potter", "brewer");
     for (const q of plan.quarters)
       if (q.kind === "craft" && q.year <= year) trades.push(TRADES[tradeOf(q.of)]!);
+    for (const w of plan.works)
+      if (w.kind === "workshop" && w.from <= year && w.to > year)
+        trades.push(TRADES[tradeOf(w.of)]!);
+    const grows = (kind: CropKind): boolean =>
+      plan.crops.some((c) => c.kind === kind && c.from <= year && c.until > year);
+    if (grows("vines")) trades.push("vintner");
+    if (grows("olives")) trades.push("oil-maker");
     return trades.map((t) => TRADES.indexOf(t));
   }
 

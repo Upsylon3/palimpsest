@@ -1,4 +1,4 @@
-import { Biome, farmedIn, type Plan } from "@palimpsest/core";
+import { Biome, farmedIn, type CropKind, type Plan } from "@palimpsest/core";
 import { contours } from "./contour.js";
 import { chanceAt, distanceTo, drawBeasts, ink, mix, type Point, type Sheet } from "./sheet.js";
 
@@ -109,6 +109,65 @@ const cropColour = (use: number): string =>
           ? "#ece0bc"
           : "#cfd3a2";
 
+/**
+ * How a crop that is grown to sell looks: its ground, how far apart its rows are (metres), and
+ * whether they are plants in a row, trees or hedges.
+ */
+const CROP_LOOKS: Readonly<
+  Record<CropKind, { ground: string; gap: number; as: "plants" | "trees" | "hedges"; ink: string }>
+> = {
+  vines: { ground: "#dcdcac", gap: 5.5, as: "plants", ink: "rgba(86,104,50,0.85)" },
+  olives: { ground: "#e6dfb4", gap: 11, as: "trees", ink: "#b4ba92" },
+  mulberries: { ground: "#dfe0b0", gap: 9, as: "trees", ink: "#a9bd7e" },
+  tea: { ground: "#d3dba6", gap: 6, as: "hedges", ink: "rgba(92,122,58,0.7)" },
+  cane: { ground: "#d2dd9a", gap: 4, as: "hedges", ink: "rgba(122,148,62,0.75)" },
+  dyes: { ground: "#dcc3c0", gap: 7, as: "hedges", ink: "rgba(140,74,82,0.45)" },
+  flax: { ground: "#cdd7e0", gap: 7, as: "hedges", ink: "rgba(84,108,146,0.4)" },
+};
+
+/** The crop that a field bears in the year, if it bears one to sell. */
+function cropOn({ plan, year }: Sheet, field: number): CropKind | null {
+  const crop = plan.crops[plan.fieldCrop[field]! - 1];
+  return crop !== undefined && crop.from <= year && crop.until > year ? crop.kind : null;
+}
+
+/** The rows of a crop on a field: dots, round crowns or thick lines along its furrows. */
+function drawRows(sheet: Sheet, corners: readonly Point[], furrow: Point, kind: CropKind): void {
+  const { c, px } = sheet;
+  const look = CROP_LOOKS[kind];
+  const [a, , b] = corners as [Point, Point, Point];
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const [dx, dy] = furrow;
+  // From far off fewer rows are drawn, never closer than can be told apart.
+  const gap = Math.max(look.gap, (look.as === "trees" ? 5 : 3.4) * px);
+  const wide = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / gap);
+  const r = Math.max(2.7, 1.5 * px);
+  c.beginPath();
+  for (let row = -wide; row <= wide; row++) {
+    const x = mx - dy * row * gap;
+    const y = my + dx * row * gap;
+    const inside = within(corners, x, y, dx, dy);
+    if (inside === null) continue;
+    if (look.as !== "trees") {
+      c.moveTo(x + dx * inside.from, y + dy * inside.from);
+      c.lineTo(x + dx * inside.to, y + dy * inside.to);
+      continue;
+    }
+    for (let at = inside.from + gap / 2; at < inside.to - gap / 4; at += gap) {
+      const [tx, ty] = [x + dx * at, y + dy * at];
+      c.moveTo(tx + r, ty);
+      c.arc(tx, ty, r, 0, 2 * Math.PI);
+    }
+  }
+  if (look.as === "trees") {
+    sheet.fill(look.ink);
+    return sheet.stroke(ink(0.5), 0.6 * px);
+  }
+  if (look.as === "plants") c.setLineDash([1.5 * px, 1.7 * px]);
+  sheet.stroke(look.ink, (look.as === "plants" ? 1.5 : 1.1) * px);
+  c.setLineDash([]);
+}
+
 /** The part of the line through (`x`, `y`) along (`dx`, `dy`) that lies within a field, as lengths. */
 function within(corners: readonly Point[], x: number, y: number, dx: number, dy: number) {
   let from = -1e9;
@@ -149,10 +208,12 @@ export function drawFields(sheet: Sheet): void {
     const corners = field.corners.map(([x, y]): Point => [mix(x, mx, inward), mix(y, my, inward)]);
     c.beginPath();
     sheet.line(corners, true);
-    sheet.fill(cropColour(field.use));
+    const crop = cropOn(sheet, i);
+    sheet.fill(crop === null ? cropColour(field.use) : CROP_LOOKS[crop].ground);
     if (hedged) c.setLineDash([2.6 * px, 1.7 * px]);
     sheet.stroke(ink(hedged ? 0.5 : 0.26), (hedged ? 1 : 0.6) * px);
     c.setLineDash([]);
+    if (crop !== null) return drawRows(sheet, corners, field.furrow, crop);
     if (field.use >= 0.8 || plan.strip <= 0.28) return;
     const gap = Math.max(4.2 * px, 8 + 15 * (1 - plan.strip));
     const [dx, dy] = field.furrow;

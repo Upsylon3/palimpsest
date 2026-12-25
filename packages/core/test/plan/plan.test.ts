@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { World } from "../../src";
 import { generateWorld } from "../../src";
-import { meets, overlap, type Point } from "../../src/plan/geometry";
+import { GOODS } from "../../src/history/goods";
+import { meets, middleOf, overlap, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
-import { createPlan, streetsIn, type Plan } from "../../src/plan/plan";
+import { createPlan, farmedIn, streetsIn, type Plan } from "../../src/plan/plan";
 import { recordOf, type Act } from "../../src/plan/record";
-import { plotAt } from "../../src/text/plan";
+import { createDetails } from "../../src/plan/details";
+import { plainText } from "../../src/text/parts";
+import { cropAt, placesOn, plotAt } from "../../src/text/plan";
 
 let world: World;
 /** A dozen settlements of all sizes, the largest that ever was among them. */
@@ -183,5 +186,38 @@ describe("the plan of a settlement", () => {
     expect(homes.herding).toContain("Tents");
     expect(homes.hills).toContain("Tower house");
     expect(rise.filter((m) => m > 10).length / rise.length).toBeGreaterThan(0.8);
+  });
+
+  it("grows what its land and its weavers sell, and shows where they work", () => {
+    const trading = generateWorld({ seed: "d", size: "tiny" });
+    const weavers = trading.society.history.crafts.find((c) => c.good === "cloth")!;
+    const details = createDetails(trading, weavers.settlement);
+    const { plan } = details;
+    // Vines and olives are as old as the place, flax comes with the weavers.
+    const since = Object.fromEntries(plan.crops.map((c) => [c.kind, c.from]));
+    expect(since).toMatchObject({
+      vines: plan.founded,
+      olives: plan.founded,
+      flax: weavers.since,
+    });
+    const sold = plan.fieldCrop.filter((c) => c > 0).length / plan.fields.length;
+    expect(sold).toBeGreaterThan(0.2);
+    expect(sold).toBeLessThan(0.7);
+    // A click on a field with flax tells so once the weavers are there, and not before.
+    const flax = plan.crops.findIndex((c) => c.kind === "flax") + 1;
+    const [x, y] = middleOf(
+      plan.fields.find(
+        (f, i) =>
+          plan.fieldCrop[i] === flax &&
+          plan.fieldUntil[i]! >= plan.end &&
+          f.reach <= farmedIn(plan, weavers.since),
+      )!.corners,
+    );
+    expect(cropAt(plan, x, y, weavers.since)?.label).toBe("Flax field");
+    expect(cropAt(plan, x, y, weavers.since - 1)).toBeNull();
+    const hall = plan.works.find((w) => w.kind === "workshop" && GOODS[w.of] === "cloth")!;
+    expect([hall.from, hall.to]).toEqual([weavers.since, plan.end]);
+    const said = placesOn(trading, details).find((p) => p.label === "Cloth hall")!;
+    expect(plainText(said.note)).toBe(`Weavers have worked here since ${weavers.since}.`);
   });
 });

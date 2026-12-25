@@ -773,6 +773,7 @@ class Tale extends Linker {
       if (w.from > year || w.to <= year || w.kind === "graves") continue;
       if (w.kind === "watermill" || w.kind === "windmill")
         spots.push({ said: "the mill", at: w.at });
+      else if (w.kind === "workshop") spots.push({ said: "the workshops", at: w.at });
       else if (w.kind === "temple") spots.push({ said: "the temple", at: w.at });
       else if (w.of >= 0)
         spots.push({ said: landmarkName(this.world, w.of, "the old stones"), at: w.at });

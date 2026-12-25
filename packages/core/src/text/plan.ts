@@ -1,11 +1,14 @@
+import { GOODS, type Good } from "../history/goods";
 import type { HistoryEvent, WallKind } from "../history/types";
 import type { Details } from "../plan/details";
 import type { Family } from "../plan/families";
-import { middleOf, span, type Point } from "../plan/geometry";
+import type { CropKind } from "../plan/crops";
+import { inside, middleOf, span, type Point } from "../plan/geometry";
 import type { Way } from "../peoples/ways";
-import type { Plan, Work } from "../plan/plan";
+import { farmedIn, type Plan, type Work } from "../plan/plan";
 import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
+import { craftWords } from "./crafts";
 import { landmarkName, type EntityRef, type SentencePart } from "./entity";
 import { tellLegends } from "./legends";
 import { joinList, Linker, parts, plainText, say, yearSaid, type Piece } from "./parts";
@@ -256,6 +259,17 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
   return out;
 }
 
+/** What people call the workshop of a craft. */
+const WORKSHOPS: Partial<Record<Good, string>> = {
+  arms: "Forge",
+  cloth: "Cloth hall",
+  glass: "Glasshouse",
+  silk: "Silk hall",
+  sugar: "Sugar house",
+  paper: "Paper mill",
+  porcelain: "Kilns",
+};
+
 /** A building that is not a house, or the graves of an epidemic. */
 function workPlace(
   world: World,
@@ -272,6 +286,11 @@ function workPlace(
     const sickness = w.link("epidemic", of, "a sickness");
     const note = parts(say`${sickness} filled them in ${yearSaid(from)}.`);
     return { ...base, label: "Graves", note: capitalised(note), rank: 2 };
+  }
+  if (kind === "workshop") {
+    const good = GOODS[of];
+    const note = parts(say`${capitalise(craftWords(good).who)} have worked here ${since(from)}.`);
+    return { ...base, label: WORKSHOPS[good ?? "arms"] ?? "Workshop", note, rank: 1 };
   }
   if (kind === "watermill" || kind === "windmill") {
     const miller = families.find((f) => f.deeds.some((d) => d.kind === "mill" && d.year === from));
@@ -295,6 +314,41 @@ const HOMES: Partial<Record<Way, string>> = {
   hills: "Tower house",
   forest: "Long house",
 };
+
+/** What a field that bears something to sell is called, and what becomes of it. */
+const SOLD: Readonly<Record<CropKind, readonly [label: string, note: string]>> = {
+  vines: ["Vineyard", "Its grapes are pressed for wine."],
+  olives: ["Olive grove", "Its olives are pressed for oil."],
+  tea: ["Tea garden", "Its leaves are picked, dried and sold to towns far away."],
+  cane: ["Cane field", "The towns near here boil its cane for sugar."],
+  mulberries: ["Mulberry grove", "Its leaves feed the silkworms."],
+  dyes: ["Dye field", "What grows here colours the cloth of the rich."],
+  flax: ["Flax field", "The weavers near here spin and weave it."],
+};
+
+/** The field at a point in a year, if it is worked and bears something to sell. */
+export function cropAt(plan: Plan, x: number, y: number, year: number): PlanPlace | null {
+  const reach = farmedIn(plan, year);
+  const i = plan.fields.findIndex(
+    (f, k) => f.reach <= reach && plan.fieldUntil[k]! > year && inside(f.corners, x, y),
+  );
+  const crop = i < 0 ? undefined : plan.crops[plan.fieldCrop[i]! - 1];
+  if (crop === undefined || crop.from > year || crop.until <= year) return null;
+  const [label, note] = SOLD[crop.kind];
+  return {
+    label,
+    note: [note],
+    ref: null,
+    events: [],
+    at: [x, y],
+    near: 0,
+    line: null,
+    from: crop.from,
+    until: Math.min(crop.until, plan.fieldUntil[i]!),
+    isGround: false,
+    rank: 4,
+  };
+}
 
 /** Whether a plot is a farm (with yard and barns) or, in a town, a mere house. */
 export const isFarm = (plan: Plan, lot: number): boolean =>

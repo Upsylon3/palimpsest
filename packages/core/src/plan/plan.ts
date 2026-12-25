@@ -4,6 +4,7 @@ import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
 import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
+import { cropsIn, cropsOf, type Crop } from "./crops";
 import { Buckets, clamp, mix, span, type Point } from "./geometry";
 import { groundOf, type River } from "./ground";
 import { habitsOf, type Habits, type Roof } from "./habits";
@@ -41,7 +42,7 @@ export interface Work {
   from: number;
   to: number;
   event: number;
-  /** The landmark, the religion (a temple) or the epidemic (a burial ground) it is of; -1. */
+  /** The landmark, the religion (a temple) or the epidemic (a burial ground) it is of; what a workshop makes, by its place in `GOODS`; -1. */
   of: number;
   /** For a temple 0 to 2: a village's, a town's, a city's. */
   size: number;
@@ -106,6 +107,9 @@ export interface Plan {
   fields: Field[];
   /** Per field, the year the place grew over it. */
   fieldUntil: Uint16Array;
+  /** What grows there for others to buy, and per field which of them: 1 + its place, 0 for food. */
+  crops: Crop[];
+  fieldCrop: Uint8Array;
   strip: number;
   hedge: number;
   /** The land worked for each of its people, against what farmers need. */
@@ -233,6 +237,7 @@ export function createPlan(world: World, id: number): Plan {
 
   // Fields end where the place grew over them; trees where something was built.
   const fields = fieldsOf(ground, habits, town.hearts[0]!.dir, streams);
+  const crops = cropsOf(world, id, record.end, habits.way);
   const built = new Buckets<{ x: number; y: number; r: number; from: number }>(40, half);
   let reach = 60;
   const seen = new Set<number>();
@@ -288,7 +293,7 @@ export function createPlan(world: World, id: number): Plan {
   for (const site of town.sites) {
     if (site.kind === "place") continue;
     const { kind, at, dir, wide, from, event, of } = site;
-    const base = { at, dir, to: record.end };
+    const base = { at, dir, to: site.until ?? record.end };
     if (kind !== "temple" || of >= 0) {
       const across = 2 * (site.long - 2);
       works.push({
@@ -434,6 +439,8 @@ export function createPlan(world: World, id: number): Plan {
     ),
     fields,
     fieldUntil,
+    crops: crops.map(({ kind, from, until }) => ({ kind, from, until })),
+    fieldCrop: cropsIn(ground, fields, crops),
     strip: habits.strip,
     hedge: habits.hedge,
     // Seafarers far from the sea live as farmers do.

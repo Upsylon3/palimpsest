@@ -1,3 +1,4 @@
+import { GOODS } from "../history/goods";
 import { INNOVATION } from "../history/innovations";
 import type { EventType, History, QuarterKind, WallKind } from "../history/types";
 import type { World } from "../world/types";
@@ -15,6 +16,8 @@ export type Act = { year: number; event: number } & (
   | { kind: "temple"; religion: number; size: number }
   | { kind: "mill"; wind: boolean }
   | { kind: "graves"; epidemic: number }
+  /** Masters who begin to work for the market, and what they make, by its place in `GOODS`. */
+  | { kind: "craft"; good: number; until: number }
 );
 
 /** A road to a neighbour: used while both stand and nobody nearer to both does. */
@@ -196,6 +199,18 @@ export function recordOf(world: World, id: number): TownRecord {
               landmark: -1,
             });
           break;
+        case "craft": {
+          const c = h.crafts[f.craft]!;
+          if (e.type === "craft-begun" && c.settlement === id)
+            acts.push({
+              year,
+              event: e.id,
+              kind: "craft",
+              good: GOODS.indexOf(c.good),
+              until: c.until < 0 ? end : c.until,
+            });
+          break;
+        }
         default:
           break;
       }
