@@ -1,5 +1,6 @@
 import type { QuarterKind, WallKind } from "../history/types";
 import { createStreams } from "../rng/streams";
+import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
 import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
@@ -26,6 +27,8 @@ export interface Manner {
   roof: Roof;
   /** 1 where houses are farms, 0 in a town. */
   farm: number;
+  /** What its people live by, which tells what a home of theirs looks like. */
+  way: Way;
 }
 
 /** A building that is not a house: what it is, in which years, and what a click on it leads to. */
@@ -105,6 +108,8 @@ export interface Plan {
   fieldUntil: Uint16Array;
   strip: number;
   hedge: number;
+  /** The land worked for each of its people, against what farmers need. */
+  acre: number;
   /** Per tree: x and y, the field it stands in (-1), and the year something was built there. */
   trees: Float32Array;
   treeField: Int32Array;
@@ -182,7 +187,7 @@ export function createPlan(world: World, id: number): Plan {
     ["brook", "stream", "water", "ford", "bridge", "spring", "river"].includes(c),
   );
   const brook = wetName || streams("brook").chance(0.32);
-  const ground = groundOf(world, s, half, streams, brook);
+  const ground = groundOf(world, s, half, streams, brook, habits.way === "hills");
   const roads = layRoads(ground, record.roads, streams("roads"));
   const town = new Town({
     ground,
@@ -371,6 +376,7 @@ export function createPlan(world: World, id: number): Plan {
       facing: x.habits.facing,
       roof: x.habits.roof,
       farm: rural,
+      way: x.habits.way,
     })),
     lots,
     lotManner,
@@ -430,6 +436,8 @@ export function createPlan(world: World, id: number): Plan {
     fieldUntil,
     strip: habits.strip,
     hedge: habits.hedge,
+    // Seafarers far from the sea live as farmers do.
+    acre: habits.way === "fishing" && !ground.shore ? 1 : habits.acre,
     trees: Float32Array.from(trees.flatMap((t) => [t.x, t.y])),
     treeField: Int32Array.from(trees, (t) => t.field),
     treeUntil: Uint16Array.from(trees, (t) => firstBuilt(t.x, t.y, 5)),
@@ -462,5 +470,5 @@ export function streetsIn(plan: Plan, year: number): Uint16Array {
 /** How far out the land is worked in a year. */
 export function farmedIn(plan: Plan, year: number): number {
   const people = plan.people[clamp(year - plan.founded, 0, plan.people.length - 1)] ?? 0;
-  return year < plan.founded || year >= plan.end ? 0 : farmedReach(people);
+  return year < plan.founded || year >= plan.end ? 0 : farmedReach(people, plan.acre);
 }

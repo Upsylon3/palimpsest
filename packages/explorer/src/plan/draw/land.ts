@@ -1,6 +1,6 @@
 import { Biome, farmedIn, type Plan } from "@palimpsest/core";
 import { contours } from "./contour.js";
-import { chanceAt, distanceTo, ink, mix, type Point, type Sheet } from "./sheet.js";
+import { chanceAt, distanceTo, drawBeasts, ink, mix, type Point, type Sheet } from "./sheet.js";
 
 const PAPER = "#f3ecd8";
 /** The paper takes a breath of the land it shows. */
@@ -206,6 +206,44 @@ export function drawWater(sheet: Sheet): void {
     seaAt(out * px);
     sheet.stroke(waterInk(alpha), 0.8 * px);
   }
+}
+
+/** Metres between the places where a herd may graze, and the side of a square that counts as built on. */
+const PASTURE = 130;
+const BUILT = 60;
+
+/** The herds of a people that lives by them, out on the open land. */
+export function drawHerds(sheet: Sheet): void {
+  const { plan, year, scale, left, right, top, bottom } = sheet;
+  const people = plan.people[year - plan.founded] ?? 0;
+  if (plan.manners[0]!.way !== "herding" || people <= 0 || scale < 0.22) return;
+  const reach = Math.max(420, Math.sqrt((people * 9000) / Math.PI));
+  const fields = farmedIn(plan, year) * 1.15;
+  const near = new Set<string>();
+  const square = (x: number, y: number): string =>
+    `${Math.round(x / BUILT)}/${Math.round(y / BUILT)}`;
+  plan.houseLot.forEach((lot, i) => {
+    if (plan.houseFrom[i]! > year || plan.houseTo[i]! <= year) return;
+    const [x, y] = [plan.lots[lot * 6]!, plan.lots[lot * 6 + 1]!];
+    for (const dx of [-BUILT, 0, BUILT])
+      for (const dy of [-BUILT, 0, BUILT]) near.add(square(x + dx, y + dy));
+  });
+  const isWet = waterOf(plan);
+  const beasts: Point[] = [];
+  for (let v = Math.floor(top / PASTURE) - 1; v <= bottom / PASTURE + 1; v++)
+    for (let u = Math.floor(left / PASTURE) - 1; u <= right / PASTURE + 1; u++) {
+      if (chanceAt(u * 3 + 1, v * 3 + 2) > 0.4) continue;
+      const x = (u + 0.8 * chanceAt(u, v)) * PASTURE;
+      const y = (v + 0.8 * chanceAt(v, u)) * PASTURE;
+      const far = Math.hypot(x - plan.core[0], y - plan.core[1]);
+      if (far < fields || far > reach || near.has(square(x, y)) || isWet(x, y, 24)) continue;
+      const many = 8 + Math.floor(chanceAt(y, x) * 15);
+      for (let k = 0; k < many; k++) {
+        const d = 3.4 * Math.sqrt(k + 0.6) * (0.75 + 0.5 * chanceAt(k, x));
+        beasts.push([x + Math.cos(k * 2.4) * d * 1.5, y + Math.sin(k * 2.4) * d]);
+      }
+    }
+  drawBeasts(sheet, beasts);
 }
 
 /** The trees that stand in the year, each with its shadow. */

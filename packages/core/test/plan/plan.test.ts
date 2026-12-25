@@ -5,6 +5,7 @@ import { meets, overlap, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
 import { createPlan, streetsIn, type Plan } from "../../src/plan/plan";
 import { recordOf, type Act } from "../../src/plan/record";
+import { plotAt } from "../../src/text/plan";
 
 let world: World;
 /** A dozen settlements of all sizes, the largest that ever was among them. */
@@ -150,5 +151,34 @@ describe("the plan of a settlement", () => {
     expect(later.filter((i) => plan.houseFrom[i]! >= act.year).length).toBeGreaterThan(0);
     expect(standing(plan, plan.founded - 1)).toEqual([]);
     expect(Math.max(...streetsIn(plan, plan.founded - 1))).toBe(0);
+  });
+
+  it("shows how its people lives: tents of herders, towers on a height of hill people", () => {
+    const steppe = generateWorld({ seed: "look-24", size: "tiny" });
+    const { peoples, history } = steppe.society;
+    const homes = { herding: new Set<string>(), hills: new Set<string>() };
+    const rise: number[] = [];
+    for (const { id, people } of history.settlements) {
+      const { subsistence: way } = peoples[people]!.culture;
+      if (way !== "herding" && way !== "hills") continue;
+      const plan = createPlan(steppe, id);
+      const year = Math.min(plan.end - 1, history.years);
+      for (const i of standing(plan, year)) {
+        const [a, , c] = corners(plan, plan.houseLot[i]!);
+        homes[way].add(plotAt(plan, (a![0] + c![0]) / 2, (a![1] + c![1]) / 2, year)!.label);
+      }
+      if (way !== "hills") continue;
+      const { cells, high } = plan.ground;
+      const at = (x: number, y: number): number => {
+        const [i, j] = [x, y].map((v) => Math.round(((v + plan.half) / plan.half / 2) * cells));
+        return high[j! * (cells + 1) + i!]! / 4;
+      };
+      const [x, y] = plan.core;
+      const round = [-450, 0, 450].flatMap((u) => [-450, 0, 450].map((v) => at(x + u, y + v)));
+      rise.push(at(x, y) - round.reduce((sum, h) => sum + h, 0) / 9);
+    }
+    expect(homes.herding).toContain("Tents");
+    expect(homes.hills).toContain("Tower house");
+    expect(rise.filter((m) => m > 10).length / rise.length).toBeGreaterThan(0.8);
   });
 });

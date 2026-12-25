@@ -3,16 +3,23 @@ import {
   type Landmark,
   type LandmarkKind,
   type Settlement,
+  type Way,
+  type World,
   type YearState,
 } from "@palimpsest/core";
 import { EMBER, INK, LAND } from "../atlas/palette.js";
 
 export type SymbolKind = "village" | "town" | "city" | "ruin";
 
+/** What a village is drawn as: a tent for herders, a tower for hill people, a dot for the others. */
+export type VillageLook = "dot" | "tent" | "tower";
+const LOOKS: Partial<Record<Way, VillageLook>> = { herding: "tent", hills: "tower" };
+
 export interface PlacedSymbol {
   /** Settlement id. */
   id: number;
   kind: SymbolKind;
+  look: VillageLook;
   /** The seat of a living realm: drawn with a star. */
   capital: boolean;
   /** km */
@@ -40,7 +47,8 @@ export const CAPITAL_AIR_PX = 4;
  * are thinned: taken by
  * population, largest first (a ruin counts as 0, ties to the lower id), each is kept unless a
  * kept one lies within `THIN_PX` of it in both x and y. The result is the same for every tile,
- * so a symbol on a tile border is drawn identically on both sides.
+ * so a symbol on a tile border is drawn identically on both sides. A village has the look of the
+ * people that founded it, one of `peoples`.
  */
 export function chooseSymbols(
   settlements: readonly Settlement[],
@@ -48,6 +56,7 @@ export function chooseSymbols(
   state: YearState,
   level: number,
   scale: number,
+  peoples: World["society"]["peoples"] = [],
 ): PlacedSymbol[] {
   const capitals = new Set<number>();
   // The people of the realm each capital is the seat of: the larger realm keeps a crowded seat.
@@ -86,8 +95,9 @@ export function chooseSymbols(
       kind = "ruin";
     } else continue;
     const capital = capitals.has(id) && kind !== "ruin";
+    const look = LOOKS[peoples[rec.people]?.culture.subsistence ?? "farming"] ?? "dot";
     candidates.push({
-      s: { id, kind, capital, x: xy[2 * id]!, y: xy[2 * id + 1]! },
+      s: { id, kind, look, capital, x: xy[2 * id]!, y: xy[2 * id + 1]! },
       // A seat is ranked by its realm's people, the others by their own.
       population: capital ? (seatPeople.get(id) ?? 0) : population,
     });
@@ -153,6 +163,10 @@ export const SYMBOL_RADIUS = {
   /** The cross of a ruin. */
   ruin: 4,
 } as const;
+/** How far a symbol reaches from its centre, CSS px: a tent and a tower a little farther than a dot. */
+export const symbolRadius = (s: Pick<PlacedSymbol, "kind" | "look">): number =>
+  s.kind === "village" && s.look !== "dot" ? 3.6 : SYMBOL_RADIUS[s.kind];
+
 /** A capital's star: its outer radius, and how far its centre is above the symbol's centre, by role (CSS px). */
 export const STAR_RADIUS = 6.5;
 export const STAR_UP = { village: 9.5, town: 11, city: 13 } as const;
@@ -184,14 +198,49 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number):
   ctx.closePath();
 }
 
+/** A village in the ink that is set: about 5 px across, whatever it looks like. */
+function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook): void {
+  ctx.beginPath();
+  if (look === "dot") {
+    ctx.arc(0, 0, BODY.village, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  if (look === "tent") {
+    // Light cloth over crossed poles, and a dark door.
+    ctx.moveTo(-0.9, -4.6);
+    ctx.lineTo(4, 2.6);
+    ctx.lineTo(-4, 2.6);
+    ctx.lineTo(0.9, -4.6);
+    ctx.fillStyle = LAND;
+    ctx.fill();
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.moveTo(-1.6, 2.6);
+    ctx.lineTo(0, -1);
+    ctx.lineTo(1.6, 2.6);
+    ctx.fill();
+  } else {
+    ctx.rect(-2, -2, 4, 5);
+    for (const x of [-2.6, -0.6, 1.4]) ctx.rect(x, -4, 1.2, 1.4);
+    ctx.rect(-2.6, -2.8, 5.2, 1.2);
+    ctx.fill();
+    ctx.fillStyle = LAND;
+    ctx.fillRect(-0.6, 1.2, 1.2, 1.8);
+  }
+  ctx.fillStyle = INK;
+}
+
 /**
  * Draws one symbol with its centre at (x, y) tile px, in ink on the parchment: a village is a
- * dot, a town a ring with a dot, a city a double ring, a ruin a small cross; a capital also has
+ * dot, a tent or a tower, a town a ring with a dot, a city a double ring, a ruin a small cross; a capital also has
  * a star above it. Its sizes are multiplied by `k` (the tile's dpr).
  */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
-  s: Pick<PlacedSymbol, "kind" | "capital">,
+  s: Pick<PlacedSymbol, "kind" | "look" | "capital">,
   x: number,
   y: number,
   k = 1,
@@ -205,9 +254,7 @@ export function drawSymbol(
   ctx.lineCap = "round";
   switch (s.kind) {
     case "village":
-      ctx.beginPath();
-      ctx.arc(0, 0, BODY.village, 0, Math.PI * 2);
-      ctx.fill();
+      drawVillage(ctx, s.look);
       break;
     case "town":
       ctx.beginPath();

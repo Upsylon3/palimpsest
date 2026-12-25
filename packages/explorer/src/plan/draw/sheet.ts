@@ -87,6 +87,20 @@ export function chanceAt(x: number, y: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Cattle, sheep or horses from above: a thick short stroke each. */
+export function drawBeasts(sheet: Sheet, at: readonly Point[]): void {
+  const { c, px } = sheet;
+  const r = Math.max(0.5, 0.55 * px);
+  c.beginPath();
+  for (const [x, y] of at) {
+    const turn = chanceAt(x, y) * Math.PI;
+    const [dx, dy] = [Math.cos(turn) * r, Math.sin(turn) * r];
+    c.moveTo(x - dx, y - dy);
+    c.lineTo(x + dx, y + dy);
+  }
+  sheet.stroke(ink(0.72), 1.7 * r);
+}
+
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** How far a point lies from the segment between `a` and `b`, m. */

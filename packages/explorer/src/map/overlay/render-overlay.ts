@@ -288,6 +288,7 @@ export function symbolsFor(
       state,
       z,
       scale / dpr,
+      world.society.peoples,
     );
     byLevel.set(key, list);
   }

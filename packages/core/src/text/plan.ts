@@ -2,6 +2,7 @@ import type { HistoryEvent, WallKind } from "../history/types";
 import type { Details } from "../plan/details";
 import type { Family } from "../plan/families";
 import { middleOf, span, type Point } from "../plan/geometry";
+import type { Way } from "../peoples/ways";
 import type { Plan, Work } from "../plan/plan";
 import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
@@ -289,6 +290,22 @@ function workPlace(
   return { ...base, label: TEMPLES[size] ?? "Temple", note: parts(note), rank: size > 0 ? 0 : 1 };
 }
 
+const HOMES: Partial<Record<Way, string>> = {
+  herding: "Tents",
+  hills: "Tower house",
+  forest: "Long house",
+};
+
+/** Whether a plot is a farm (with yard and barns) or, in a town, a mere house. */
+export const isFarm = (plan: Plan, lot: number): boolean =>
+  plan.manners[plan.lotManner[lot]!]!.farm > 0.35 && plan.lots[lot * 6 + 4]! > 11;
+
+/** What the home on a plot is called: in the villages of those who do not farm it has a name of its own. */
+function homeOf(plan: Plan, lot: number): string {
+  const { way } = plan.manners[plan.lotManner[lot]!]!;
+  return (isFarm(plan, lot) ? HOMES[way] : undefined) ?? "House";
+}
+
 /** The plot at a point in a year: who lives there, or what became of the house. Null on open ground. */
 export function plotAt(plan: Plan, x: number, y: number, year: number): PlanPlace | null {
   const { lots } = plan;
@@ -311,9 +328,11 @@ export function plotAt(plan: Plan, x: number, y: number, year: number): PlanPlac
     const events = lost >= 0 ? [lost] : [];
     if (now >= 0) {
       const from = plan.houseFrom[now]!;
-      const before = lost < 0 ? [] : [" The one before it was lost."];
-      const note = parts(say`It has stood here since ${yearSaid(from)}.`, before);
-      return { ...base, label: "House", note, events, from, until: plan.houseTo[now]! };
+      const before = lost < 0 ? [] : [" What stood here before was lost."];
+      const label = homeOf(plan, i / 6);
+      const stood = label === "Tents" ? "They have stood" : "It has stood";
+      const note = parts(say`${stood} here since ${yearSaid(from)}.`, before);
+      return { ...base, label, note, events, from, until: plan.houseTo[now]! };
     }
     const from = plan.houseTo[last]!;
     const note = parts(say`A house stood here until ${yearSaid(from)}.`);

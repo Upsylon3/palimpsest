@@ -1,6 +1,6 @@
 import type { Plan } from "@palimpsest/core";
 import { drawHouses } from "./houses.js";
-import { drawFields, drawLand, drawTrees, drawWater } from "./land.js";
+import { drawFields, drawHerds, drawLand, drawTrees, drawWater } from "./land.js";
 import { Sheet, type Picture } from "./sheet.js";
 import { drawQuays, drawStreets } from "./streets.js";
 import { drawWalls } from "./walls.js";
@@ -12,6 +12,7 @@ export function drawPlan(c: CanvasRenderingContext2D, plan: Plan, picture: Pictu
   drawLand(sheet);
   drawFields(sheet);
   drawWater(sheet);
+  drawHerds(sheet);
   drawTrees(sheet);
   drawStreets(sheet);
   drawQuays(sheet);
