@@ -336,6 +336,20 @@ Files: `history/landmarks.ts`.
 
 The cost (`LANDMARK_COST`: years of building and years of income) is paid when the work is begun; the name is coined in the builder's people's language ("the Temple of X"). Building and ruin of the costlier kinds are notable.
 
+## Books
+
+`history/books.ts` (`BOOK_RULES`, the last system of every year, stream `books`) keeps `History.books`. A `Book` has its kind (`BOOK_KINDS`), its author, the year and the place it was written in, what it is about, the pattern of its title with the words in it, and every copy ever made: the place, from when, until when (-1 while it is there). `lost` is the event that destroyed the last copy, -1 while there is one.
+
+**Writing**: at a school that stands a book is written with chance 0.02 a year (`book-written`, cause `school`, then the event that the book goes back to). Its kind is drawn by weight among those that have a topic: a chronicle (3) of a war of its realm or a great plague of its province, over for 30 years at most, or of the realm itself from its 100th year on; the life (2) of a ruler of 15 years or more who died in the last 40; a book of faith (1.5, three times that under priests); one on a craft (2) that the realm knows, each craft the more likely the more living realms do not; travels (1.5) to a place 300 to 2 500 km away, at the other end of at most 6 open routes, or the holy city of its faith, or the most populous city that is not its realm's, from 20 000 people; songs (1.5). No place writes twice about one thing, and no two books share a pattern and a topic. An invention made in a realm with a school is written down there at once with chance 0.7.
+
+**Authors**: the ruler with chance 0.1, when 25 or older and diligent, pious or just; else, with chance 0.6, someone living who wrote there before (5 books at most); else a new character with the role `scholar` (`makeScholar`: 28 to 60 years old, of the people of the place).
+
+**Copies**: each book that is not lost gets another copy with chance 0.015 a year for each it has (3 at most count): at the other end of an open route of a place that has it, or at another school of its realm, in a standing town or city without one. One on a craft comes with chance 0.1 a year to a market whose realm does not know the craft and has what it takes, and teaches it there (`innovation-adopted`, cause `learned-from-book`).
+
+**Losses**: whatever destroys a quarter of a place or more (`damage`) burns each copy there with 0.9 times its share as the chance, and an abandoned place loses them all. One `library-burned` tells it, caused by that event: its effect `books` has how many copies were lost and which books with them for good. It is notable when there are any, or when five copies were lost.
+
+Titles are not stored but made by `bookTitle` (`text/books.ts`) from the names as they were in the year of writing: "The Second War for Dweled", "The Life of Oru II the Bold", "On the Windmill", "A Journey to Ashavel", "The Wolf and the River". The two words in a book of songs are `words`, ids of concepts.
+
 ## What towns become
 
 Files: `history/towns.ts`.

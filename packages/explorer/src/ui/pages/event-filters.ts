@@ -16,7 +16,7 @@ export const EVENT_FILTERS: readonly { filter: EventFilter; label: string }[] = 
 /**
  * The one filter each kind of event belongs to: wars and their treaties; rulers and realms (who
  * holds what, how it is governed); faith; plague and famine; places (settlements, peoples,
- * routes, landmarks, innovations, culture).
+ * routes, landmarks, innovations, books, culture).
  */
 export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   "war-declared": "wars",

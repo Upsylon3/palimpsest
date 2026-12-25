@@ -45,7 +45,7 @@ function Linked({ reader, part }: { reader: Reader; part: { ref: EntityRef; text
   const chip = reader.chip(part.ref);
   const link = (
     <a
-      className="page-link"
+      className={part.ref.kind === "book" ? "page-link book-title" : "page-link"}
       href={`#${part.ref.kind}-${part.ref.id}`}
       {...linkHandlers(reader, part.ref)}
     >

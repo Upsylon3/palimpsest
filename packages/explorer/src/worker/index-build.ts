@@ -291,7 +291,8 @@ export function buildWorldIndex(world: World): WorldIndex {
     if (d.nameId >= 0) continue;
     other(s.names[settlementNameAt(h, d.seat, d.founded)]?.text, "dynasty", d.id);
   }
-  for (const b of h.books) other(bookTitle(world, b.id).replace(/^The /, ""), "book", b.id);
+  // With its article: "lake" alone asks for the lakes, not for "The Lake and the Hill".
+  for (const b of h.books) other(bookTitle(world, b.id), "book", b.id);
   INNOVATIONS.forEach((x, i) => {
     if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
       other(x.phrase.replace(/^the /, ""), "innovation", i);
