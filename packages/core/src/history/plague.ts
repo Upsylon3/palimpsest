@@ -13,7 +13,7 @@ export const PLAGUE = {
   /** The crowding factor is the largest city's people over this, capped at 1. */
   greatCity: 20_000,
   /** The trade factor is the open routes' volume over what makes this many routes (`routeMin`), capped at 1. */
-  greatTrade: 80,
+  greatTrade: 160,
   /** No great epidemic breaks out within this many years of the last one's outbreak. */
   greatGap: 100,
   /** Yearly chance of a lesser epidemic. */
@@ -21,7 +21,7 @@ export const PLAGUE = {
   /** Yearly chance that a sick province infects each land neighbour. */
   adjacent: { great: 0.25, lesser: 0.15 },
   /** Yearly chance that it infects each province of a route through it, times the route's volume over the busiest's. */
-  route: 0.3,
+  route: 0.15,
   /** Years a province stays sick, then years it is immune. */
   sickYears: { great: 2, lesser: 1 },
   immuneYears: { great: 40, lesser: 15 },

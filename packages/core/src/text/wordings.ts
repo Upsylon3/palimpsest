@@ -1,5 +1,6 @@
 import { bandAt } from "../history/culture";
 import { GOOD, type Good } from "../history/goods";
+import { craftWords, type CraftWords } from "./crafts";
 import { INNOVATIONS } from "../history/innovations";
 import {
   GOVERNMENT,
@@ -432,6 +433,31 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${sourceOf(w).found} in ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
     (w) =>
       say`Merchants heard of ${sourceOf(w).good} in ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
+  ],
+  "craft-begun": [
+    (w) =>
+      w.e.actor >= 0
+        ? say`${w.ruler(0)} of ${w.realm(0)} brought ${craftOf(w).who} to ${w.settlement(0)} in ${w.place()}, and they began to ${craftOf(w).work}`
+        : say`${w.realmsTail("In ", "In ", ", ")}the ${craftOf(w).who} of ${w.settlement(0)} in ${w.place()} began to sell their ${craftOf(w).good} far and wide`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} became known for its ${craftOf(w).good}${w.realmsTail(", in ")}`,
+    (w) =>
+      say`Workshops opened in ${w.settlement(0)} in ${w.place()} to ${craftOf(w).work}${w.realmsTail(", in ")}`,
+  ],
+  "craft-ended": [
+    (w) =>
+      say`${w.realmsTail("In ", "In ", ", ")}the ${craftOf(w).shops} of ${w.settlement(0)} in ${w.place()} ${craftOf(w).stopped}`,
+    (w) =>
+      say`No more ${craftOf(w).good} came from ${w.settlement(0)} in ${w.place()}${w.realmsTail(", in ")}`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} lost its ${craftOf(w).who}${w.realmsTail(", in ")}`,
+  ],
+  "secret-out": [
+    (w) =>
+      say`The secret of ${secretOf(w)} was out: ${w.realm(0)} had learned it too, in ${w.place()}`,
+    (w) => say`Now that ${w.realm(0)} knew it in ${w.place()}, ${secretOf(w)} was a secret no more`,
+    (w) =>
+      say`From ${w.place()} in ${w.realm(0)}, others soon learned what a few realms had kept to themselves: ${secretOf(w)}`,
   ],
   "source-spent": [
     (w) => say`${sourceOf(w).end} ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
@@ -1010,6 +1036,11 @@ const INNOVATION_VERBS: Record<string, readonly [string, string]> = {
   carrack: ["built", "build"],
   "three-field": ["practised", "practise"],
   "mounted-warfare": ["practised", "practise"],
+  glassblowing: ["practised", "practise"],
+  "silk-weaving": ["practised", "practise"],
+  "sugar-refining": ["practised", "practise"],
+  papermaking: ["practised", "practise"],
+  porcelain: ["made", "make"],
 };
 
 /** The innovation of the event's `innovation` effect: its phrase, and its verb done and to do. */
@@ -1346,6 +1377,11 @@ const SOURCE_WORDS: Partial<Record<Good, { found: string; work: string; end?: st
   },
   gems: { found: "Gems were found", work: "dig for gems", end: "The last gem mines closed in" },
   tea: { found: "Tea was found to grow well", work: "grow tea" },
+  silver: {
+    found: "Silver was found",
+    work: "mine silver",
+    end: "The last silver mines closed in",
+  },
 };
 
 /** The good of the source an event is about, and what is said of it. */
@@ -1355,6 +1391,19 @@ function sourceOf(w: Writer): { good: Good; found: string; work: string; end: st
   const good = source?.good ?? "gems";
   const words = SOURCE_WORDS[good] ?? { found: `Merchants found ${good}`, work: `sell ${good}` };
   return { good, end: `No more ${good} came from`, ...words };
+}
+
+/** What was a secret until an event: "silk weaving". */
+function secretOf(w: Writer): string {
+  const f = w.e.effects[0]!;
+  return INNOVATIONS[f.kind === "secret" ? f.innovation : -1]?.phrase ?? "a craft";
+}
+
+/** The craft that an event is about: its good and the words for it. */
+function craftOf(w: Writer): CraftWords & { good: Good | "wares" } {
+  const f = w.e.effects.find((x) => x.kind === "craft");
+  const good = w.world.society.history.crafts[f?.kind === "craft" ? f.craft : -1]?.good;
+  return { good: good ?? "wares", ...craftWords(good) };
 }
 
 /** ", home of the Gankies", or nothing for a land where nobody lives. */
@@ -1383,6 +1432,14 @@ const LOOT: Readonly<Record<number, string>> = {
   [GOOD.pearls]: "carried off the pearls",
   [GOOD.gems]: "carried off the gems",
   [GOOD.tea]: "carried off the tea",
+  [GOOD.silver]: "carried off the silver",
+  [GOOD.arms]: "emptied the armouries",
+  [GOOD.cloth]: "carried off the cloth",
+  [GOOD.glass]: "carried off the glass",
+  [GOOD.silk]: "carried off the silk",
+  [GOOD.sugar]: "carried off the sugar",
+  [GOOD.paper]: "carried off the paper",
+  [GOOD.porcelain]: "carried off the porcelain",
 };
 
 /** What raiders did: "burned A and B and drove off the herds". */

@@ -60,6 +60,7 @@ const yearOf = (urban: number): EconomyYear => ({
   court: new Float64Array(7),
   atWar: new Uint8Array(1),
   rare: new Int32Array(7),
+  made: new Map(),
   goods: 8,
 });
 

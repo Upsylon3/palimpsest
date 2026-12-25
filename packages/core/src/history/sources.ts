@@ -60,7 +60,7 @@ export function lodesOf(world: SimContext["world"], rng: Prng): Lode[] {
     const { rare } = GOOD_DEFS[x.good];
     const middles: number[] = [];
     let from = rng.range(rare!.from, rare!.to);
-    const parts = rng.int(1, R.parts);
+    const parts = rng.int(1, rare!.parts ?? R.parts);
     for (let k = 0; k < parts; k++) {
       const open = x.suits.filter((p) => middles.every((q) => km(p, q) >= R.apart));
       if (open.length === 0) break;
@@ -78,7 +78,7 @@ export function lodesOf(world: SimContext["world"], rng: Prng): Lode[] {
         from,
         lasts: rare!.lasts === undefined ? Infinity : rare!.lasts * rng.range(...R.lasts),
       });
-      from += rng.range(...R.later);
+      from += rng.range(...(rare!.later ?? R.later));
     }
   }
   return out;

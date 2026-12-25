@@ -168,6 +168,11 @@ function feedSociety(h: Hasher, so: Society): void {
   for (const s of hi.sources) {
     h.update(s.id).update(s.good).update(ints(s.provinces)).update(s.found).update(s.spent);
   }
+  h.update(hi.crafts.length);
+  for (const c of hi.crafts) {
+    h.update(c.id).update(c.good).update(c.settlement).update(c.since).update(c.until);
+    h.update(c.from);
+  }
   h.update(hi.treaties.length);
   for (const t of hi.treaties) {
     h.update(t.id).update(t.kind).update(t.year).update(t.ended).update(ints(t.parties));

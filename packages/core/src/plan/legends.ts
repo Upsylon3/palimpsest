@@ -89,6 +89,12 @@ export const TRADES = [
   "carver",
   "beadmaker",
   "jeweller",
+  "silversmith",
+  "armourer",
+  "glassblower",
+  "silk weaver",
+  "confectioner",
+  "papermaker",
 ] as const;
 
 /** The trade that works with each good. */
@@ -113,6 +119,14 @@ export const TRADE_OF: Readonly<Record<Good, (typeof TRADES)[number]>> = {
   pearls: "jeweller",
   gems: "jeweller",
   tea: "spicer",
+  silver: "silversmith",
+  arms: "armourer",
+  cloth: "weaver",
+  glass: "glassblower",
+  silk: "silk weaver",
+  sugar: "confectioner",
+  paper: "papermaker",
+  porcelain: "potter",
 };
 /** ...as an index into `TRADES`, for a good by its place in `GOODS`. */
 export const tradeOf = (good: number): number => TRADES.indexOf(TRADE_OF[GOODS[good] ?? "ore"]);

@@ -203,6 +203,14 @@ const CARRIED: Partial<Record<Good, string>> = {
   pearls: "the pearls",
   gems: "the gems",
   tea: "the tea",
+  silver: "the silver",
+  arms: "the arms",
+  cloth: "the cloth",
+  glass: "the glass",
+  silk: "the silk",
+  sugar: "the sugar",
+  paper: "the paper",
+  porcelain: "the porcelain",
 };
 
 const FEW = [3, 5, 7, 9, 12] as const;

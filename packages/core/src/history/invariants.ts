@@ -443,6 +443,10 @@ function checkInnovations(world: World, add: Add): void {
     }
   }
   h.innovations.forEach((r, i) => {
+    const kept = INNOVATIONS[i]?.secret === true && r.year >= 0;
+    if (r.out >= 0 && (!kept || r.out < r.year)) {
+      add("innovation-before-era", `innovation ${i} was a secret until ${r.out}`);
+    }
     if ((first.get(i) ?? -1) !== r.year) {
       add(
         "innovation-before-era",
@@ -1011,6 +1015,19 @@ function checkRoutes(world: World, add: Add): void {
   for (const s of h.sources) {
     if (s.provinces.length === 0 || (s.spent >= 0 && s.spent < s.found)) {
       add("source-years", `source ${s.id} of ${s.good}: found in ${s.found}, spent in ${s.spent}`);
+    }
+  }
+  for (const c of h.crafts) {
+    const town = h.settlements[c.settlement]!;
+    const twice = h.crafts.some(
+      (o) =>
+        o.id < c.id &&
+        o.settlement === c.settlement &&
+        o.good === c.good &&
+        (o.until < 0 || o.until > c.since),
+    );
+    if (twice || c.since < town.founded || (c.until >= 0 && c.until < c.since)) {
+      add("craft-years", `craft ${c.id} (${c.good}) of ${town.id}: ${c.since} to ${c.until}`);
     }
   }
   for (const s of h.snapshots) {

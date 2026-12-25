@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { Resource, touchesSea } from "../land/land";
 import type { World } from "../world/types";
 import type { Route } from "./types";
@@ -25,6 +26,14 @@ export const GOODS = [
   "pearls",
   "gems",
   "tea",
+  "silver",
+  "arms",
+  "cloth",
+  "glass",
+  "silk",
+  "sugar",
+  "paper",
+  "porcelain",
 ] as const;
 export type Good = (typeof GOODS)[number];
 
@@ -59,9 +68,17 @@ export interface GoodDef {
   wants: Wants;
   /**
    * For what only a few parts of the world give (`sources.ts`): the era years between which it is
-   * first gathered for others, and how many years of it the land has, when it runs out.
+   * first gathered for others, how many years of it the land has, when it runs out, and in how many
+   * parts of the world it lies at the most, and how soon after each other people find these, when
+   * that is not as usual (`SOURCE_RULES`).
    */
-  rare?: { from: number; to: number; lasts?: number };
+  rare?: {
+    from: number;
+    to: number;
+    lasts?: number;
+    parts?: number;
+    later?: readonly [number, number];
+  };
 }
 
 export const GOOD_DEFS: Readonly<Record<Good, GoodDef>> = {
@@ -116,6 +133,21 @@ export const GOOD_DEFS: Readonly<Record<Good, GoodDef>> = {
     rare: { from: 200, to: 1000, lasts: 600 },
   },
   tea: { reach: 7000, dear: true, wants: { town: 0.015 }, rare: { from: 700, to: 1100 } },
+  // Mines: more of them than of other rare things, and soon dug out.
+  silver: {
+    reach: 5000,
+    dear: true,
+    wants: { town: 0.012, court: 0.0006 },
+    rare: { from: 100, to: 600, lasts: 180, parts: 7, later: [30, 250] },
+  },
+  // What towns make (`crafts.ts`).
+  arms: { reach: 2500, dear: true, wants: { war: 0.003, court: 0.0004 } },
+  cloth: { reach: 3000, dear: true, wants: { person: 0.0008, town: 0.015, court: 0.0004 } },
+  glass: { reach: 2000, dear: true, wants: { town: 0.006, court: 0.0004 } },
+  silk: { reach: 9000, dear: true, wants: { town: 0.008, court: 0.001 } },
+  sugar: { reach: 7000, dear: true, wants: { town: 0.015, court: 0.0004 } },
+  paper: { reach: 3500, dear: true, wants: { town: 0.008 } },
+  porcelain: { reach: 9000, dear: true, wants: { town: 0.006, court: 0.001 } },
 };
 
 /** What of a province's cells must suit a good that grows or lives there; one cell does for the others. */
@@ -187,6 +219,49 @@ const SUITS: Partial<Record<Good, { on: "share" | "any"; suits: Suits }>> = {
     suits: ({ geography: g }, c) =>
       within(g.temperature[c]!, 13, 22) && g.precipitation[c]! >= 1200 && g.elevation[c]! >= 250,
   },
+  silver: {
+    on: "any",
+    suits: ({ geography: g, land }, c) =>
+      (land.resources[c]! & Resource.Ore) !== 0 && g.elevation[c]! >= 400,
+  },
+  arms: { on: "any", suits: ({ land }, c) => (land.resources[c]! & Resource.Ore) !== 0 },
+  // Wool from the grass, flax or cotton from the fields.
+  cloth: {
+    on: "share",
+    suits: ({ geography: g, land }, c) =>
+      g.biome[c] === Biome.TemperateGrassland ||
+      g.biome[c] === Biome.Shrubland ||
+      land.fertility[c]! >= 0.45,
+  },
+  // Clean sand, from the shore or the desert.
+  glass: { on: "any", suits: ({ geography: g }, c, sea) => sea || g.biome[c] === Biome.Desert },
+  // Where mulberry trees grow.
+  silk: {
+    on: "share",
+    suits: ({ geography: g, land }, c) =>
+      within(g.temperature[c]!, 12, 24) &&
+      within(g.precipitation[c]!, 600, 1900) &&
+      land.fertility[c]! >= 0.3,
+  },
+  sugar: {
+    on: "share",
+    suits: ({ geography: g, land }, c) =>
+      g.temperature[c]! >= 19 &&
+      land.fertility[c]! >= 0.3 &&
+      (g.precipitation[c]! >= 900 || (land.resources[c]! & Resource.Floodplain) !== 0),
+  },
+  paper: {
+    on: "any",
+    suits: ({ geography: g }, c) => g.hydrology.discharge[c]! >= RIVER_MIN_DISCHARGE,
+  },
+  // White clay, in the hills.
+  porcelain: {
+    on: "any",
+    suits: ({ geography: g, land }, c) =>
+      (land.resources[c]! & Resource.Stone) !== 0 &&
+      within(g.elevation[c]!, 150, 1200) &&
+      g.precipitation[c]! >= 600,
+  },
 };
 
 function within(x: number, from: number, to: number): boolean {
@@ -228,6 +303,10 @@ export function suitedLands(
   suited.set(world.provinces, out);
   return out;
 }
+
+/** Whether a town lives from a craft in `year`. */
+export const craftOpen = (c: { since: number; until: number }, year: number): boolean =>
+  c.since <= year && (c.until < 0 || c.until > year);
 
 /** What a route carried in `year`, the most first. */
 export function cargoAt(route: Pick<Route, "cargo">, year: number): readonly Good[] {

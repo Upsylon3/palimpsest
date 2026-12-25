@@ -130,6 +130,8 @@ describe("realms on five tiny seeds", () => {
         for (const c of e.causes) {
           if (c.kind !== "event") continue;
           const cause = events[c.event]!;
+          // A horde that settles down takes its largest town for its seat.
+          if (cause.type === "government-changed") continue;
           expect(["revolt", "province-conquered", "settlement-abandoned"]).toContain(cause.type);
           // The cited event removed the old capital: it ended its settlement or took its province.
           const lost = e.causes.find((x) => x.kind === "condition" && x.code === "lost-capital");
@@ -223,7 +225,10 @@ describe("realms on five tiny seeds", () => {
         ).toBe(true);
       }
       for (const e of eventsOf(w, "capital-moved")) {
-        expect(hasCondition(e.causes, "lost-capital")).toBe(true);
+        const settled = e.causes.some(
+          (c) => c.kind === "event" && events[c.event]!.type === "government-changed",
+        );
+        expect(settled || hasCondition(e.causes, "lost-capital")).toBe(true);
       }
     }
     expect(founded).toBeGreaterThan(0);

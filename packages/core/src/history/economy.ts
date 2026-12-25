@@ -2,7 +2,7 @@ import { Biome } from "../biomes/biomes";
 import type { Way } from "../peoples/ways";
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
-import { FOODS, GOOD, GOODS, GOOD_DEFS, suitedLands, type Good } from "./goods";
+import { craftOpen, FOODS, GOOD, type Good, GOOD_DEFS, GOODS, suitedLands } from "./goods";
 import type { SimContext } from "./simulate";
 import type { YearState } from "./state";
 import { warSides } from "./types";
@@ -42,7 +42,19 @@ export const SUPPLY = {
   pearls: 0.05,
   gems: 0.05,
   tea: 0.08,
+  silver: 0.06,
 } as const;
+
+/** What each dweller of a town that lives from a craft makes for others in a year (`crafts.ts`). */
+export const MADE: Readonly<Partial<Record<Good, number>>> = {
+  arms: 0.3,
+  cloth: 0.35,
+  glass: 0.4,
+  silk: 0.5,
+  sugar: 0.5,
+  paper: 0.3,
+  porcelain: 0.4,
+};
 
 /** The need for food, per person, met by grain, livestock and fish as the land gives them. */
 export const NEED_FOOD = 1;
@@ -159,6 +171,8 @@ export interface EconomyYear {
   atWar: Uint8Array;
   /** Per province, the rare goods that it gives, a bit for each of `GOODS`. */
   rare: Int32Array;
+  /** What the towns of a province make, per good and units, for the provinces with such a town. */
+  made: ReadonlyMap<number, readonly (readonly [good: number, units: number])[]>;
   /** How many of `GOODS` the world knows of (`History.goods`). */
   goods: number;
 }
@@ -189,7 +203,15 @@ export function economyYear(ctx: Reckoning, year: number): EconomyYear {
     if (s.found > year || (s.spent >= 0 && s.spent <= year)) continue;
     for (const p of s.provinces) rare[p]! |= 1 << GOOD[s.good];
   }
-  return { urban, court, atWar: realmsAtWar(ctx), rare, goods: h.goods };
+  const made = new Map<number, [number, number][]>();
+  for (const c of h.crafts) {
+    if (!craftOpen(c, year)) continue;
+    const { province } = h.settlements[c.settlement]!;
+    const units = MADE[c.good]! * state.settlementPopulation[c.settlement]!;
+    if (!made.has(province)) made.set(province, []);
+    made.get(province)!.push([GOOD[c.good], units]);
+  }
+  return { urban, court, atWar: realmsAtWar(ctx), rare, made, goods: h.goods };
 }
 
 /** The food each way of life brings in, per person: grain against the farmers', livestock and fish. */
@@ -213,7 +235,7 @@ export function provinceSupply(
   ctx: Reckoning,
   p: number,
   out: Float64Array,
-  year: Pick<EconomyYear, "rare" | "goods">,
+  year: Pick<EconomyYear, "rare" | "made" | "goods">,
 ): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
@@ -243,6 +265,7 @@ export function provinceSupply(
       if ((rare & (1 << GOOD[g])) !== 0) out[GOOD[g]] = pop * (SUPPLY[g] as number);
     }
   }
+  for (const [g, units] of year.made.get(p) ?? []) out[g] = out[g]! + units;
 }
 
 /**
@@ -292,8 +315,8 @@ export function balance(supply: Float64Array, need: Float64Array, out: Float64Ar
 }
 
 /**
- * What a province makes in the year of a state, the most first, and which of the things that
- * everybody needs its people lack.
+ * What a province makes enough of in the year of a state, the most first, and which of the things
+ * that everybody needs its people lack.
  */
 export function goodsOf(
   world: World,
@@ -315,10 +338,8 @@ export function goodsOf(
     supply[g]! / (FOODS.includes(g) ? 1 : g === GOOD.furs ? 0.3 : 0.03);
   const order = GOODS.map((_, g) => g).sort((a, b) => worth(b) - worth(a));
   const named = (isIn: (g: number) => boolean): Good[] => order.filter(isIn).map((g) => GOODS[g]!);
-  return {
-    makes: named((g) => supply[g]! > 0),
-    lacks: named((g) => left[g]! < 0 && !GOOD_DEFS[GOODS[g]!].dear),
-  };
+  const short = (g: number): boolean => left[g]! < 0 && !GOOD_DEFS[GOODS[g]!].dear;
+  return { makes: named((g) => supply[g]! > 0 && !short(g)), lacks: named(short) };
 }
 
 /** Realm wealth: what it earns and spends in a year, and what it adds to strength. */

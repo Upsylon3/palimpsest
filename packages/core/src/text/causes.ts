@@ -1,9 +1,10 @@
 import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/goods";
+import { craftWords } from "./crafts";
 import { QUARRELS } from "../history/feuds";
 import { HAVEN_RULES } from "../history/havens";
 import { TRAITS } from "../history/traits";
-import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
+import { SUCCESSION_LAWS, type Cause, type ConditionCode, type Craft } from "../history/types";
 import { WAYS, waysOfLand } from "../peoples/ways";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
@@ -16,6 +17,10 @@ type Condition = Extract<Cause, { kind: "condition" }>;
 /** ", that year" or ", N years before". */
 const since = (years: number): string =>
   years <= 0 ? " that year" : ` ${counted(years, "year", "years")} before`;
+
+/** The craft that a cause is about: its value. */
+const craftAt = (w: Linker, c: Condition): Craft | undefined =>
+  w.world.society.history.crafts[c.value];
 
 const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = {
   // The value is the relation score in tenths.
@@ -175,7 +180,20 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
       case "mounted-warfare":
         return ["a warlike people rode the open country of ", place];
       case "gunpowder":
+      case "printing-press":
         return ["a city of 10,000 people or more stood in ", place];
+      case "treadle-loom":
+        return ["there was wool and flax to be had in ", place];
+      case "glassblowing":
+        return ["there was clean sand, and wood to burn, in ", place];
+      case "silk-weaving":
+        return ["mulberry trees grew in ", place];
+      case "sugar-refining":
+        return ["sugar cane grew in ", place];
+      case "papermaking":
+        return ["a river drove the mills of ", place];
+      case "porcelain":
+        return ["white clay lay in the hills of ", place];
       case "stone-castle":
       case "bastion":
         return [w.link("realm", c.realm, "the realm"), " had fought a war in the last 50 years"];
@@ -366,6 +384,44 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " gave ",
     GOODS[c.value] ?? "goods",
     ", which few lands do",
+  ],
+  "craft-land": (w, c) => [
+    w.link("province", c.province, "the province"),
+    ` had all it takes to ${craftWords(GOODS[c.value]).work}`,
+  ],
+  // The value is the craft of another town.
+  "craftsmen-came": (w, c) => [
+    `${craftWords(craftAt(w, c)?.good).who} came from `,
+    w.link("settlement", craftAt(w, c)?.settlement, "another town"),
+  ],
+  "craftsmen-called": (w, c) => [
+    `the ruler had called ${craftWords(craftAt(w, c)?.good).who} there from `,
+    w.link("settlement", craftAt(w, c)?.settlement, "another town"),
+  ],
+  "craftsmen-taken": (w, c) => [
+    `the victors took ${craftWords(craftAt(w, c)?.good).who} home with them from `,
+    w.link("settlement", craftAt(w, c)?.settlement, "the town"),
+  ],
+  "craftsmen-fled": (w, c) => [
+    `${craftWords(craftAt(w, c)?.good).who} fled there from `,
+    w.link("settlement", craftAt(w, c)?.settlement, "the town"),
+  ],
+  // The value is for how many years they had burned.
+  "woods-burned": (w, c) => [
+    `in ${counted(c.value, "year", "years")} the furnaces had burned the woods of `,
+    w.link("province", c.province, "the province"),
+  ],
+  undersold: (w, c) => [
+    `the ${craftWords(craftAt(w, c)?.good).who} of `,
+    w.link("settlement", craftAt(w, c)?.settlement, "a greater town"),
+    " sold more for less",
+  ],
+  // The value is the bride, the realm the one she came from.
+  "secret-married": (w, c) => [
+    w.link("character", c.value, "the bride"),
+    " had seen how it was done in ",
+    w.link("realm", c.realm, "the realm"),
+    " before she married",
   ],
   "worked-out": (w, c) => [
     `after ${counted(c.value, "year", "years")} there was nothing left in `,

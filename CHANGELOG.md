@@ -7,9 +7,16 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **What towns make.** A few towns become known for one thing: the cloth of one, the glass, sugar, paper or arms of another. A ruler calls masters to his court, weavers move to a town that has none, and when a town is sacked its masters are carried off by the victors or flee to the next one and begin again there. Furnaces that burn for centuries use up the woods, and a small town gives up when a great one sells more for less. The pages of towns and realms say what they are known for, and what they were known for once.
+- **Seven inventions**: the treadle loom, glassblowing, silk weaving, sugar refining, papermaking, porcelain and the printing press. Each world has them in another century, and some worlds never print.
+- **Secrets.** Whoever learns to weave silk or to fire porcelain keeps it to himself, often for three hundred years. It gets out with a bride who has seen how it is done, with masters led away from a burning town, or in a book.
+- **Silver** from mines in the mountains that are found, dug out and closed again, a few in each world.
+
 ### Changed
 
-- **Trade in many goods.** Three in four trade roads used to carry nothing but food, fish above all, in every world and every century. Now twenty goods are traded instead of eight. Honey, wine, oil and horses come from the lands that suit them; dyes, spices, incense, tea, ivory, amber, pearls and gems from a few corners of the world, which people find one by one over the centuries, and some of which are used up in the end. Salt and grain stay near home, wine goes to the next countries, and spices cross the world.
+- **Trade in many goods.** Three in four trade roads used to carry nothing but food, fish above all, in every world and every century. Now 28 goods are traded instead of eight. Honey, wine, oil and horses come from the lands that suit them; dyes, spices, incense, tea, ivory, amber, pearls and gems from a few corners of the world, which people find one by one over the centuries, and some of which are used up in the end. Salt and grain stay near home, wine goes to the next countries, and spices cross the world.
 - **Roads between great markets.** Trade runs from one great market to the next, so that everything bound for far lands passes through the towns on its way. There are about twice as many roads as before, a few of them great ones that many goods share, and each says why it closed: a war, pirates, a neighbour that outgrew one of its markets, or a better way through another town.
 - **Roads change with the times.** A road that opened for salt may carry wine two centuries later and spices after that. Its page tells what it carried and when.
 - The trade map colours each road by the kind of goods it mostly carries in the year shown, and its legend names them.

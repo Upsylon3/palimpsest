@@ -1,6 +1,7 @@
 import { WEALTH, realmsAtWar } from "./economy";
 import { FOODS, GOOD, GOODS, type Good } from "./goods";
 import { pirateOf } from "./havens";
+import { latestEvent } from "./log";
 import { allocate, greatMarkets, networkOf, type Flow, type Network } from "./markets";
 import { LEVY_SHARE } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -228,25 +229,13 @@ function marketCondition(
   };
 }
 
-/** The latest event of `type` naming settlement `s`, -1 for none. */
-function latestAbout(ctx: SimContext, types: readonly string[], s: number): number {
-  const events = ctx.log.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!;
-    if (types.includes(e.type) && e.settlements.includes(s)) return e.id;
-  }
-  return -1;
-}
+/** The latest event of one of `types` naming settlement `s`, -1 for none. */
+const latestAbout = (ctx: SimContext, types: readonly string[], s: number): number =>
+  latestEvent(ctx.log, (e) => types.includes(e.type) && e.settlements.includes(s))?.id ?? -1;
 
 /** The `war-declared` event of war `war`, -1 for none. */
-export function declarationOf(ctx: SimContext, war: number): number {
-  const events = ctx.log.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!;
-    if (e.type === "war-declared" && e.wars[0] === war) return e.id;
-  }
-  return -1;
-}
+export const declarationOf = (ctx: SimContext, war: number): number =>
+  latestEvent(ctx.log, (e) => e.type === "war-declared" && e.wars[0] === war)?.id ?? -1;
 
 /** Where the way of a route first crosses the border of two realms at war, -1 for nowhere. */
 const frontAcross = (r: Route, { owner, atWar }: TradeLaws): number =>
