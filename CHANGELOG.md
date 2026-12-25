@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A design for [worlds that differ](docs/design/2026-12-24-palimpsest-worlds-that-differ.md): lands of every climate, peoples who live as their land lets them, and rarer but greater disasters. The check of how alike worlds are now also compares what happens in their histories.
+
 ## [1.0.0] - 2026-12-24
 
 The first full version. All that was planned for it is there: one press makes a world and shows it coming to be, and its centuries can be read and traced from the whole map down to the streets of a village. Worlds are the same as before for the same seed (the generator version is still 0.5.0), and links and kept worlds of earlier versions open as they were.

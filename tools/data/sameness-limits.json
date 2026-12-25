@@ -1,6 +1,7 @@
 {
   "tiny": {
     "sentence shapes two worlds share": 0.456,
+    "mix of events two worlds share": 0.87,
     "ten commonest shapes of a world": 0.402,
     "legend lines two places share": 0.02,
     "two plans at the closest": 0.93,
@@ -10,6 +11,7 @@
   },
   "standard": {
     "sentence shapes two worlds share": 0.55,
+    "mix of events two worlds share": 0.92,
     "ten commonest shapes of a world": 0.3,
     "tours led by the same rule": 0.22,
     "stops two tours have in common": 0.715,
