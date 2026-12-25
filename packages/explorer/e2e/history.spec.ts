@@ -770,8 +770,8 @@ test("keyboard picks a place: the reticle names what is at the middle and Enter 
   await page.keyboard.press("Escape");
   await expect(map(page)).toBeFocused();
   const box = (await map(page).boundingBox())!;
-  await page.mouse.move(box.x + 50, box.y + 50);
-  await page.mouse.move(box.x + 80, box.y + 90);
+  await page.mouse.move(box.x + 0.5 * box.width, box.y + 0.4 * box.height);
+  await page.mouse.move(box.x + 0.5 * box.width + 30, box.y + 0.4 * box.height + 40);
   await expect(map(page)).toHaveAttribute("data-reticle", "off");
 });
 
