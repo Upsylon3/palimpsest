@@ -266,20 +266,39 @@ export function rangeAxes(world: Pick<World, "geography" | "settings">): RangeAx
   return out;
 }
 
-/** The middle of a route's line, km, how it runs there and the straight way over its middle half. */
+/** The point of a line, km, this share of its length along. */
+function pointAlong(line: Float32Array, share: number): [number, number] {
+  const lengths: number[] = [];
+  for (let i = 2; i < line.length; i += 2)
+    lengths.push(Math.hypot(line[i]! - line[i - 2]!, line[i + 1]! - line[i - 1]!));
+  let left = share * lengths.reduce((a, b) => a + b, 0);
+  let i = 0;
+  while (i < lengths.length - 1 && left > lengths[i]!) left -= lengths[i++]!;
+  const t = lengths[i]! > 0 ? left / lengths[i]! : 0;
+  const [x, y] = [line[2 * i]!, line[2 * i + 1]!];
+  return [x + (line[2 * i + 2]! - x) * t, y + (line[2 * i + 3]! - y) * t];
+}
+
+/**
+ * The middle of a route's longest stretch, km, how it runs there and the straight way over its
+ * middle half.
+ */
 function legLine(
   line: RouteLine | undefined,
 ): { x: number; y: number; angle: number; chord: number } | null {
-  const piece = line?.pieces.reduce((a, b) => (b.length > a.length ? b : a), new Float32Array());
-  const n = (piece?.length ?? 0) >> 1;
-  if (piece === undefined || n < 4) return null;
-  const [a, m, b] = [n >> 2, n >> 1, (3 * n) >> 2];
-  const dx = piece[2 * b]! - piece[2 * a]!;
-  const dy = piece[2 * b + 1]! - piece[2 * a + 1]!;
-  let angle = Math.atan2(dy, dx);
+  const reach = (l: Float32Array): number =>
+    Math.hypot(l[l.length - 2]! - l[0]!, l[l.length - 1]! - l[1]!);
+  const [longest] = [...(line?.roads ?? []), ...(line?.ships ?? [])].sort(
+    (a, b) => reach(b) - reach(a),
+  );
+  if (longest === undefined) return null;
+  const [ax, ay] = pointAlong(longest, 0.25);
+  const [x, y] = pointAlong(longest, 0.5);
+  const [bx, by] = pointAlong(longest, 0.75);
+  let angle = Math.atan2(by - ay, bx - ax);
   if (angle > Math.PI / 2) angle -= Math.PI;
   else if (angle <= -Math.PI / 2) angle += Math.PI;
-  return { x: piece[2 * m]!, y: piece[2 * m + 1]!, angle, chord: Math.hypot(dx, dy) };
+  return { x, y, angle, chord: Math.hypot(bx - ax, by - ay) };
 }
 
 /**

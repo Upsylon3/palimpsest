@@ -52,9 +52,8 @@ export function lightOf(
       const land = groupLoops(scene.climates.chains, isLit).get(0) ?? [];
       loops = land.map((loop) => loop.points);
     } else if (view.kind === "trade") {
-      scene.routes.lines.forEach((line, r) => {
-        if (state.routeActive[r] === 1 && line.pieces.length > 0 && comesUnder(view, r, id))
-          routes.push(r);
+      scene.routes.lines.forEach((_, r) => {
+        if (state.routeActive[r] === 1 && comesUnder(view, r, id)) routes.push(r);
       });
     } else {
       for (let p = 0; p < world.provinces.provinces.length; p++)
@@ -152,7 +151,10 @@ export function drawLight(
   ctx.globalAlpha = 1;
   if (light.routes.length > 0) {
     ctx.beginPath();
-    for (const r of light.routes) for (const piece of scene.routes.lines[r]!.pieces) at.line(piece);
+    for (const r of light.routes) {
+      const { roads, ships } = scene.routes.lines[r]!;
+      for (const piece of [...roads, ...ships]) at.line(piece);
+    }
     ctx.strokeStyle = PAPER;
     ctx.lineWidth = ROUTE_CASING;
     ctx.stroke();

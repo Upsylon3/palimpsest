@@ -228,12 +228,10 @@ export function signsOf(
       }));
     }
     if (showsRoutes(view.kind, level)) {
-      const open = (isSea: boolean): Float32Array[] =>
-        scene.routes.lines.flatMap((l, r) =>
-          state.routeActive[r] === 1 && l.sea === isSea ? l.pieces : [],
-        );
-      lines("road", "Road", [routePen(ROUTE_WIDTH, false)], open(false));
-      lines("sea-route", "Sea route", [routePen(ROUTE_WIDTH, true)], open(true));
+      const open = scene.routes.lines.filter((_, r) => state.routeActive[r] === 1);
+      const [roads, ships] = [open.flatMap((l) => l.roads), open.flatMap((l) => l.ships)];
+      lines("road", "Road", [routePen(ROUTE_WIDTH, false)], roads);
+      lines("sea-route", "Sea route", [routePen(ROUTE_WIDTH, true)], ships);
     }
   }
 

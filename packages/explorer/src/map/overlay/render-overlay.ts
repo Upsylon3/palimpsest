@@ -502,8 +502,8 @@ export function renderOverlayTile(
       const widthOf = (id: number): number =>
         routeWidth(scene.routes, routes[id]!.volume, state.year) *
         (coloured(id) ? TRADE_ROUTE_WIDTH_SCALE : 1);
-      const strokeRoute = (id: number): void => {
-        for (const piece of scene.routes.lines[id]!.pieces) {
+      const stroke = (pieces: readonly Float32Array[]): void => {
+        for (const piece of pieces) {
           for (const run of runsOf(piece, f, margin)) {
             const pts = runPixels(piece, run, f, 0.6);
             if (pts.length < 4) continue;
@@ -515,20 +515,21 @@ export function renderOverlayTile(
           }
         }
       };
-      const isSea = (id: number): boolean => scene.routes.lines[id]!.sea;
       if (wash !== null) {
         for (const id of open) {
-          if (isSea(id)) continue;
           takePen(ctx, roadCasing(widthOf(id)), dpr);
-          strokeRoute(id);
+          stroke(scene.routes.lines[id]!.roads);
         }
       }
       for (const id of open) {
-        const pen = coloured(id)
-          ? routePen(widthOf(id), isSea(id), colouring.colourOf(id), TRADE_ROUTE_ALPHA)
-          : routePen(widthOf(id), isSea(id), INK, trade ? OTHER_ROUTE_ALPHA : undefined);
-        takePen(ctx, pen, dpr);
-        strokeRoute(id);
+        const { roads, ships } = scene.routes.lines[id]!;
+        for (const pieces of [roads, ships]) {
+          const pen = coloured(id)
+            ? routePen(widthOf(id), pieces === ships, colouring.colourOf(id), TRADE_ROUTE_ALPHA)
+            : routePen(widthOf(id), pieces === ships, INK, trade ? OTHER_ROUTE_ALPHA : undefined);
+          takePen(ctx, pen, dpr);
+          stroke(pieces);
+        }
       }
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
