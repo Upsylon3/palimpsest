@@ -3,6 +3,7 @@ import { checkHistoryInvariants } from "../../src/history/invariants";
 import { foldName } from "../../src/language/names";
 import { geographyDigest, worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
+import { resolveSettings } from "../../src/world/settings";
 import { checkGeographyInvariants } from "../../src/world/invariants";
 import type { World } from "../../src/world/types";
 import { findStories } from "../../src/stories/find";
@@ -98,10 +99,14 @@ describe("the standard worlds det-0 and det-2", () => {
     worlds = ["det-0", "det-2"].map((seed) => generateWorld({ seed, size: "standard" }));
   }, 120_000);
 
-  it("keep every rule, and det-0 its milestone 1 geography", () => {
+  it("keep every rule, and det-0 its milestone 1 geography where it used to lie", () => {
     for (const world of worlds) checkWorld(world);
     // Captured at milestone 1 and never edited, like the values of geography-digest.test.ts.
-    expect(geographyDigest(worlds[0]!)).toBe("25aa20fd737cc059dc4959979bee2ca7");
+    const asked = { seed: "det-0", size: "standard", historyYears: 100 } as const;
+    const { landFraction, latitudeCenter } = resolveSettings(asked, "0.5.0");
+    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter }))).toBe(
+      "25aa20fd737cc059dc4959979bee2ca7",
+    );
   });
 
   it("add to their sentences many kinds of facts, all of them in the log", () => {

@@ -35,8 +35,8 @@ export type Recipe = Pick<KeptWorld, "seed" | "size" | "years" | "chosen" | "ver
 
 export function recipeOf(world: World): Recipe {
   const { seed, size, historyYears: years } = world.settings;
-  const chosen = chosenSettings(world.settings);
   const { generatorVersion: version } = world;
+  const chosen = chosenSettings(world.settings, version);
   return { seed, size, years, ...(Object.keys(chosen).length === 0 ? {} : { chosen }), version };
 }
 

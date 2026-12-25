@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GENERATOR_VERSION } from "../../src/version";
 import {
   SIZE_TABLE,
   SettingsError,
@@ -6,7 +7,7 @@ import {
   resolveSettings,
 } from "../../src/world/settings";
 
-/** What the seed "stable" draws. */
+/** What the seed "stable" drew in every version up to 0.5.0. */
 const DRAWN = {
   landFraction: 0.43260059898253533,
   latitudeCenter: 45.514608444646,
@@ -46,18 +47,30 @@ describe("resolveSettings", () => {
     }
   });
 
-  it("tells what was chosen by drawing again, as the seed has always drawn", () => {
+  it("tells what was chosen by drawing again, as the version that made the world drew", () => {
     const chosen = { landFraction: 0.6, foundingPeoples: 12 };
-    expect(chosenSettings(resolveSettings({ seed: "stable", size: "deep", ...chosen }))).toEqual(
-      chosen,
-    );
-    // Drawn by 0.2.0 already. If this changes, every world made before seems to have been made
-    // with settings of its own: its links grow long and it is not found among the kept worlds.
-    const { landFraction, latitudeCenter, latitudeSpan, foundingPeoples, turbulence } =
-      resolveSettings({ seed: "stable" });
-    expect({ landFraction, latitudeCenter, latitudeSpan, foundingPeoples, turbulence }).toEqual(
-      DRAWN,
-    );
+    const made = resolveSettings({ seed: "stable", size: "deep", ...chosen });
+    expect(chosenSettings(made, GENERATOR_VERSION)).toEqual(chosen);
+    // If this changes, every world made before seems to have been made with settings of its own:
+    // its links grow long and it is not found among the kept worlds.
+    const old = { ...resolveSettings({ seed: "stable" }), ...DRAWN };
+    for (const version of ["0.2.0", "0.4.2", "0.5.0"]) {
+      expect(chosenSettings(old, version)).toEqual({});
+      expect(chosenSettings({ ...old, turbulence: 0.9 }, version)).toEqual({ turbulence: 0.9 });
+    }
+    // The same seed draws another land and climate now, and what it drew of the rest stays.
+    const { landFraction, latitudeCenter } = DRAWN;
+    expect(chosenSettings(old, GENERATOR_VERSION)).toEqual({ landFraction, latitudeCenter });
+  });
+
+  it("puts worlds anywhere from the tropics to the cold, with little land or much", () => {
+    const drawn = Array.from({ length: 200 }, (_, i) => resolveSettings({ seed: `range-${i}` }));
+    const share = (is: (s: (typeof drawn)[number]) => boolean): number =>
+      drawn.filter(is).length / drawn.length;
+    expect(share((s) => s.latitudeCenter < 23)).toBeGreaterThan(0.15);
+    expect(share((s) => s.latitudeCenter > 50)).toBeGreaterThan(0.1);
+    expect(share((s) => s.landFraction < 0.22)).toBeGreaterThan(0.1);
+    expect(share((s) => s.landFraction > 0.42)).toBeGreaterThan(0.1);
   });
 
   it("draws every value inside its range over 200 seeds of each size", () => {
@@ -67,8 +80,8 @@ describe("resolveSettings", () => {
       for (let i = 0; i < 200; i++) {
         const s = resolveSettings({ seed: `range-${i}`, size });
         for (const [name, lo, hi] of [
-          ["landFraction", 0.28, 0.45],
-          ["latitudeCenter", 35, 55],
+          ["landFraction", 0.16, 0.48],
+          ["latitudeCenter", 10, 60],
           ["latitudeSpan", 22, 34],
           ["continentalShare", 0.3, 0.5],
           ["maxPeak", 3500, 6000],

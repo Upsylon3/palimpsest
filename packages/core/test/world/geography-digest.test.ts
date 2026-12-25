@@ -4,13 +4,16 @@ import { generateWorld } from "../../src/world/generate";
 import { resolveSettings } from "../../src/world/settings";
 
 /**
- * The geography must never change after milestone 1: later milestones add layers on top of it.
- * This value was captured at milestone 1 and is never edited, like the one of standard det-0 in
- * sweep.test.ts.
+ * The same land in the same climate never changes after milestone 1: later milestones add layers
+ * on top of it, and since 1.1.0 a seed only draws them from wider ranges. So what it drew until
+ * then is given here. This value was captured at milestone 1 and is never edited, like the one of
+ * standard det-0 in sweep.test.ts.
  */
 describe("geography digest", () => {
-  it("is unchanged for tiny 'palimpsest-golden'", () => {
-    expect(geographyDigest(generateWorld({ seed: "palimpsest-golden", size: "tiny" }))).toBe(
+  it("is unchanged for tiny 'palimpsest-golden' where it used to lie", () => {
+    const asked = { seed: "palimpsest-golden", size: "tiny" } as const;
+    const { landFraction, latitudeCenter } = resolveSettings(asked, "0.5.0");
+    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter }))).toBe(
       "5e677261dc9e319900ba10eeb08abcc4",
     );
   });
@@ -93,7 +96,7 @@ const SETTINGS: Record<string, object> = {
 describe("resolved settings", () => {
   it("keeps the milestone 1 values for every seed", () => {
     for (const seed of Object.keys(SETTINGS)) {
-      expect(resolveSettings({ seed, size: "standard" })).toMatchObject(SETTINGS[seed]!);
+      expect(resolveSettings({ seed, size: "standard" }, "0.5.0")).toMatchObject(SETTINGS[seed]!);
     }
   });
 });

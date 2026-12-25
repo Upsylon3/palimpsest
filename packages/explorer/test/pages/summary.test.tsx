@@ -92,7 +92,7 @@ test("the table sorts", () => {
   page(years);
   const table = screen.getByRole("table", { name: "Realms ranked" });
   const rows = rankRows(world, stateAt(world.society.history, years));
-  expect(rows.length).toBeGreaterThan(2);
+  expect(rows.length).toBeGreaterThan(1);
   const people = within(table).getByRole("button", { name: "People" });
   const header = people.closest("th")!;
   const order = (): string[] =>

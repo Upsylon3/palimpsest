@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Worlds of every climate.** A seed can put its world anywhere from the tropics to the cold, and on a few islands as well as on wide continents. Until now every world lay in the same mild belt. The same seed makes another world than before; worlds that were kept or saved open as they are, and links to them still find them.
+
 ### Added
 
 - A design for [worlds that differ](docs/design/2026-12-24-palimpsest-worlds-that-differ.md): lands of every climate, peoples who live as their land lets them, and rarer but greater disasters. The check of how alike worlds are now also compares what happens in their histories.

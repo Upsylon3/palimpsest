@@ -1,4 +1,5 @@
 import { createStreams } from "../rng/streams";
+import { GENERATOR_VERSION } from "../version";
 
 export type WorldSize = "tiny" | "standard" | "deep";
 
@@ -57,6 +58,19 @@ const DRAWN = [
   "foundingPeoples",
   "turbulence",
 ] as const;
+
+/**
+ * Where a seed can put its world: how much land it draws, and the latitude of its middle. Until
+ * 0.5.0 every world lay in the same mild belt, so that all their peoples farmed.
+ */
+const PLACES = {
+  mild: { landFraction: [0.28, 0.45], latitudeCenter: [35, 55] },
+  any: { landFraction: [0.16, 0.48], latitudeCenter: [10, 60] },
+} as const;
+
+/** What a seed draws from in a version of the generator (they went from 0.5.0 to 1.1.0). */
+const placesOf = (version: string): (typeof PLACES)[keyof typeof PLACES] =>
+  version.startsWith("0.") ? PLACES.mild : PLACES.any;
 
 /** What a world can be asked for beyond its seed, its size and its years. */
 export type ChosenSettings = Pick<WorldSettingsInput, (typeof DRAWN)[number]>;
@@ -122,9 +136,13 @@ function checkRange(name: string, value: number, lo: number, hi: number): void {
 /**
  * Validates `input` and fills every missing value from the "settings" stream.
  * All values are always drawn in a fixed order, so overriding one never changes
- * the others. The seed is used verbatim.
+ * the others. The seed is used verbatim. `version` is the generator that draws: an older one
+ * tells what its worlds had from their seed, not how to make them.
  */
-export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
+export function resolveSettings(
+  input: WorldSettingsInput,
+  version = GENERATOR_VERSION,
+): ResolvedSettings {
   const { seed } = input;
   if (typeof seed !== "string" || seed.trim() === "") {
     throw new SettingsError("seed must not be empty");
@@ -149,8 +167,9 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
 
   const dims = SIZE_TABLE[size];
   const rng = createStreams(seed)("settings");
-  const drawnLand = rng.range(0.28, 0.45);
-  const drawnCenter = rng.range(35, 55);
+  const places = placesOf(version);
+  const drawnLand = rng.range(...places.landFraction);
+  const drawnCenter = rng.range(...places.latitudeCenter);
   const drawnSpan = rng.range(22, 34);
   const continentalShare = rng.range(0.3, 0.5);
   const maxPeak = rng.range(3500, 6000);
@@ -190,12 +209,12 @@ export function resolveSettings(input: WorldSettingsInput): ResolvedSettings {
 
 /**
  * The settings a world does not have from its seed: without them the seed makes another world.
- * They are told by drawing again, so links and the ids of kept worlds rely on a seed drawing the
- * same settings in every version.
+ * They are told by drawing again as the version that made the world drew, since links and the ids
+ * of kept worlds say only what was chosen.
  */
-export function chosenSettings(settings: ResolvedSettings): ChosenSettings {
+export function chosenSettings(settings: ResolvedSettings, version: string): ChosenSettings {
   const { seed, size } = settings;
-  const drawn = resolveSettings({ seed, size });
+  const drawn = resolveSettings({ seed, size }, version);
   const chosen: ChosenSettings = {};
   for (const name of DRAWN) if (settings[name] !== drawn[name]) chosen[name] = settings[name];
   return chosen;

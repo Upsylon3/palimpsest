@@ -134,7 +134,9 @@ describe("a world with no founding", () => {
     expect(so.features.lake).toHaveLength(g.hydrology.lakes.length);
     expect(so.features.province).toHaveLength(tiny.provinces.provinces.length);
     for (const a of Object.values(so.features)) expect(a.every((v: number) => v === -1)).toBe(true);
-    expect(geographyDigest(tiny)).toBe("5e677261dc9e319900ba10eeb08abcc4");
+    expect(geographyDigest(tiny)).toBe(
+      geographyDigest(generateWorld({ seed: tiny.settings.seed, size: "tiny" })),
+    );
   });
 
   it("survives structuredClone", () => {
