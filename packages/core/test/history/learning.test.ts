@@ -25,11 +25,15 @@ describe("schools", () => {
       const most = Math.max(...others.map((x) => s.settlementPopulation[x.id]!));
       expect(s.settlementPopulation[city]).toBeGreaterThan(0.7 * most);
     }
-    const taught = h.events.flatMap((e) =>
-      e.causes.flatMap((c) =>
-        c.kind === "condition" && c.code === "school" ? [{ e, school: h.landmarks[c.value]! }] : [],
-      ),
-    );
+    const taught = h.events
+      .filter((e) => e.type.startsWith("innovation"))
+      .flatMap((e) =>
+        e.causes.flatMap((c) =>
+          c.kind === "condition" && c.code === "school"
+            ? [{ e, school: h.landmarks[c.value]! }]
+            : [],
+        ),
+      );
     expect(taught.length).toBeGreaterThan(3);
     for (const { e, school } of taught) {
       expect(school.kind).toBe("school");

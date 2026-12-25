@@ -587,7 +587,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${w.settlement(0)}, in ${w.place()}, lost ${booksLost(w)}${lastCopies(w)}`,
     (w) => {
       const { burned } = libraryLoss(w);
-      return say`${capitalise(booksLost(w))} ${burned === 1 ? "was" : "were"} destroyed at ${w.settlement(0)}, in ${w.place()}${lastCopies(w)}`;
+      return say`At ${w.settlement(0)}, in ${w.place()}, ${booksLost(w)} ${burned === 1 ? "was" : "were"} destroyed${lastCopies(w)}`;
     },
     (w) =>
       w.e.subjects.length === 0

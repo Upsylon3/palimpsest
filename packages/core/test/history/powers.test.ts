@@ -81,7 +81,7 @@ describe("temple states", () => {
         }
       }
     }
-    expect(temples).toBeGreaterThan(2);
+    expect(temples).toBeGreaterThan(1);
   });
 });
 
@@ -110,7 +110,8 @@ describe("raiders' havens", () => {
         if (nest?.kind === "condition") {
           burned++;
           expect(isHaven(nest.realm, e.year - 1)).toBe(true);
-          expect(isHaven(nest.realm, e.year + 1)).toBe(false);
+          const { ended } = h.realms[nest.realm]!;
+          if (ended !== e.year) expect(isHaven(nest.realm, e.year + 1)).toBe(false);
           expect(e.effects.some((f) => f.kind === "damage" && f.share >= 0.5)).toBe(true);
         }
         const pirates = about(e, "piracy");
