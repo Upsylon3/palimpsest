@@ -5,8 +5,8 @@ import { isForest, touchesSea } from "../land/land";
 import { cultureNow } from "../peoples/culture";
 import { IndexedMinHeap } from "../util/min-heap";
 import type { World } from "../world/types";
+import type { Reckoning } from "./economy";
 import { openSeaKm, shipFactor } from "./innovations";
-import type { SimContext } from "./simulate";
 import { warSides } from "./types";
 
 /** Path costs, per km (`legCost`). */
@@ -107,15 +107,42 @@ function cellTerrain(world: Pick<World, "geography">, c: number): number {
 }
 
 const graphCache = new WeakMap<object, TradeGraph>();
+const countryCache = new WeakMap<object, TradeGraph>();
 
 /**
- * The trade graph of a world, worked out once: a leg for each land border (a river leg when a
- * river cell of one province drains into a river cell of the other), one for each sea link at
- * most 400 km long, and the open-sea legs (`openSeaLegs`), longer than 400 km.
+ * The trade graph of a world, worked out once: the legs of `countryGraph` and the open-sea legs
+ * (`openSeaLegs`), longer than 400 km.
  */
 export function tradeGraph(world: Pick<World, "geography" | "provinces">): TradeGraph {
   const cached = graphCache.get(world.provinces);
   if (cached !== undefined) return cached;
+  const { legs, terrain } = countryLegs(world);
+  legs.push(...openSeaLegs(world));
+  const out = graphOf(terrain.length, legs, terrain);
+  graphCache.set(world.provinces, out);
+  return out;
+}
+
+/** The trade graph without the open sea, for the ways of a land to its market: quick to make. */
+export function countryGraph(world: Pick<World, "geography" | "provinces">): TradeGraph {
+  let graph = countryCache.get(world.provinces);
+  if (graph === undefined) {
+    const { legs, terrain } = countryLegs(world);
+    graph = graphOf(terrain.length, legs, terrain);
+    countryCache.set(world.provinces, graph);
+  }
+  return graph;
+}
+
+/**
+ * A leg for each land border (a river leg when a river cell of one province drains into a river
+ * cell of the other) and one for each sea link at most 400 km long; with them, the mean terrain
+ * factor of every province.
+ */
+function countryLegs(world: Pick<World, "geography" | "provinces">): {
+  legs: Leg[];
+  terrain: Float32Array;
+} {
   const pm = world.provinces;
   const g = world.geography;
   const n = pm.provinces.length;
@@ -162,10 +189,7 @@ export function tradeGraph(world: Pick<World, "geography" | "provinces">): Trade
       }
     }
   }
-  legs.push(...openSeaLegs(world));
-  const out = graphOf(n, legs, terrain);
-  graphCache.set(world.provinces, out);
-  return out;
+  return { legs, terrain };
 }
 
 /** The ports of a world, and the straight ways over water between them. */
@@ -302,7 +326,7 @@ export interface TradeLaws {
 }
 
 /** The laws of trade now: owners, the realms whose people has seafaring of 0.3 or more, the wars on. */
-export function lawsOf(ctx: SimContext): TradeLaws {
+export function lawsOf(ctx: Pick<Reckoning, "society" | "state">): TradeLaws {
   const { state } = ctx;
   const h = ctx.society.history;
   const R = state.realmAlive.length;

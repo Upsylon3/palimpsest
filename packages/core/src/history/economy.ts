@@ -153,8 +153,8 @@ export function provinceLand(world: Pick<World, "geography" | "land" | "province
 }
 
 /** What a year is reckoned from, whether its history still runs or is done. */
-interface Reckoning {
-  world: Pick<World, "geography" | "land" | "provinces">;
+export interface Reckoning {
+  world: Pick<World, "settings" | "geography" | "land" | "provinces">;
   society: SimContext["society"];
   state: Record<
     | "provincePopulation"
@@ -165,6 +165,8 @@ interface Reckoning {
     | "settlementPopulation"
     | "realmAlive"
     | "realmCapital"
+    | "realmInnovations"
+    | "peopleCulture"
     | "warActive",
     ArrayLike<number>
   >;

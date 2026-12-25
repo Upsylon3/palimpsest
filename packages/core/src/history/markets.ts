@@ -6,6 +6,7 @@ import {
   provinceNeed,
   provinceSupply,
   type EconomyYear,
+  type Reckoning,
 } from "./economy";
 import { GOOD, GOODS, GOOD_DEFS } from "./goods";
 import type { SimContext } from "./simulate";
@@ -76,7 +77,7 @@ export interface Network {
  * standard world, the largest first (a capital counts for half as many people again). One of last
  * time (`was`) stays while it is a town and none nearer than that has 3.5 times its people.
  */
-export function greatMarkets(ctx: SimContext, was: readonly number[]): number[] {
+export function greatMarkets(ctx: Reckoning, was: readonly number[]): number[] {
   const R = MARKET_RULES;
   const { state, world } = ctx;
   const { settlements } = ctx.society.history;
