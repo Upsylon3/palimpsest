@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CLOSEST_KM,
+  asideCamera,
   cameraFor,
   fitCamera,
   flightPath,
@@ -10,6 +11,7 @@ import {
   worldToScreen,
   zoomAt,
   zoomLimits,
+  type Bounds,
   type Camera,
   type Viewport,
 } from "../src/map/camera.js";
@@ -122,6 +124,27 @@ describe("camera", () => {
     const moved = panBy(c, 100, 40, world);
     expect(moved.centerX).toBeCloseTo(950, 12);
     expect(moved.centerY).toBeCloseTo(480, 12);
+  });
+});
+
+describe("asideCamera", () => {
+  const vp: Viewport = { widthCss: 1000, heightCss: 500, dpr: 1 };
+  const inset = { left: 200, top: 0, right: 0, bottom: 0 };
+  const whole = fitCamera(world, vp);
+  const landFrom = (west: number, east: number): Bounds => [
+    screenToWorld(whole, vp, west, 0).x,
+    0,
+    screenToWorld(whole, vp, east, 0).x,
+    world.height,
+  ];
+  const movedBy = (c: Camera): number => (whole.centerX - c.centerX) * c.scale;
+
+  it("moves the land out from under what covers the left, as far as the other side has sea", () => {
+    expect(movedBy(asideCamera(world, vp, inset, landFrom(150, 700)))).toBeCloseTo(50);
+    expect(movedBy(asideCamera(world, vp, inset, landFrom(150, 960)))).toBeCloseTo(28);
+    // Nothing is hidden, or nothing can be done: the whole map stays in the middle.
+    expect(asideCamera(world, vp, inset, landFrom(250, 700))).toEqual(whole);
+    expect(asideCamera(world, vp, inset, landFrom(150, 995))).toEqual(whole);
   });
 });
 

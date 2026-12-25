@@ -14,7 +14,7 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
   { keys: "?", does: "This list of keys" },
   {
     keys: "Escape",
-    does: "Close a page, the year field or this list; leave a settlement's plan; skip the stories",
+    does: "Close a page, the year field or this list; give every entry of the legend its colour again; leave a settlement's plan; skip the stories",
   },
 ];
 

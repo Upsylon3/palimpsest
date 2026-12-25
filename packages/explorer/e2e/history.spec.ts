@@ -1097,24 +1097,73 @@ test("a map opens painted, on blue-grey water; classic is one key away, and stay
   await expect(viewButton(page, "Political")).toBeVisible();
 });
 
-test("the faith view and its legend", async ({ page }) => {
+const legendOf = (page: Page, title: string): Locator =>
+  page.getByRole("group", { name: `Legend: ${title}` });
+
+/** The share of the map under the thin paper that lies over everything but what is lit. */
+const veiled = (page: Page): Promise<number> =>
+  page.locator(".label-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let some = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) some++;
+    return (4 * some) / data.length;
+  });
+
+test("a legend lights up what it lists, and leaves it alone in colour through the years", async ({
+  page,
+}) => {
   await generateTiny(page, "e2e-pages");
+  await expect(legendOf(page, "Realms, by land")).toBeVisible();
   await map(page).focus();
   await page.keyboard.press("2");
   await expect(viewButton(page, "Faith")).toBeVisible();
   await expect.poll(() => page.url()).toMatch(/&view=faith(&|$)/);
-  // The legend lists the faiths, the largest first; hovering one lights its land, with its card.
-  const legend = page.getByRole("group", { name: "Legend: Faiths, by followers" });
-  const first = legend.getByRole("link").first();
-  const name = (await first.innerText()).trim();
+  // It lists the faiths, the largest first; pointing at one makes the rest of the map pale.
+  const legend = legendOf(page, "Faiths, by followers");
+  const faiths = legend.getByRole("listitem").getByRole("button");
+  const first = faiths.first();
+  const name = await first.locator(".legend-text").innerText();
+  await expect.poll(() => veiled(page)).toBeLessThan(0.5);
   await first.hover();
-  await expect.poll(async () => (await lit(page)).ref?.kind).toBe("religion");
   await expect(page.getByRole("tooltip")).toContainText(name);
-  // Back to realms: no legend, and nothing left lit.
+  await expect.poll(() => veiled(page)).toBeGreaterThan(0.8);
+  // A click on another leaves it alone in colour, in other years as well.
+  const second = faiths.nth(1);
+  const all = await hook(page, "tintPixels");
+  await second.click();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  const its = await hook(page, "tintPixels");
+  expect(its).toBeGreaterThan(0);
+  expect(its).toBeLessThan(0.8 * all);
+  const chosen = await second.locator(".legend-text").innerText();
+  const goTo = (year: number): Promise<void> =>
+    page.evaluate((y) => window.__palimpsest!.setYear(y), year);
+  await goTo(1300);
+  await expect(legend.getByRole("button", { pressed: true })).toContainText(chosen);
+  // Escape brings the others back.
+  await page.keyboard.press("Escape");
+  await expect(legend.getByRole("button", { pressed: true })).toHaveCount(0);
+  await goTo(1500);
+  await expect.poll(() => hook(page, "tintPixels")).toBe(all);
+  // The keyboard does the same: the arrows go through the list, and the light goes with them.
+  await page.mouse.move(700, 700);
+  await first.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await expect.poll(() => veiled(page)).toBeGreaterThan(0.8);
+  await page.keyboard.press("Enter");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await legend.getByRole("button", { name: "Show all" }).click();
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+  // The arrow beside an entry opens its page.
+  await legend.getByRole("link", { name: `Page of ${name}` }).click();
+  await expect(page.locator(".page-panel").getByRole("heading").first()).toContainText(name);
+  // Back to the realms: the other legend, and nothing left lit.
+  await page.keyboard.press("Escape");
   await map(page).focus();
   await page.keyboard.press("1");
   await expect(legend).toHaveCount(0);
-  await expect.poll(async () => (await lit(page)).ref).toBeNull();
+  await expect.poll(() => veiled(page)).toBeLessThan(0.5);
   // The view button opens the views; a click on one picks it and closes the list.
   await viewButton(page, "Political").click();
   const list = page.getByRole("radiogroup", { name: "Map view" });
@@ -1122,7 +1171,7 @@ test("the faith view and its legend", async ({ page }) => {
   await list.getByRole("radio", { name: "Population" }).click();
   await expect(viewButton(page, "Population")).toBeFocused();
   await expect(list).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Legend: People per km²" })).toBeVisible();
+  await expect(legendOf(page, "People per km²")).toBeVisible();
 });
 
 test("a shared link reopens the view", async ({ page, context }) => {
@@ -1133,7 +1182,7 @@ test("a shared link reopens the view", async ({ page, context }) => {
   await other.goto(page.url());
   await expect(map(other)).toBeVisible();
   await expect(viewButton(other, "Wealth")).toBeVisible();
-  await expect(other.getByRole("group", { name: "Legend: Realms, by wealth" })).toBeVisible();
+  await expect(legendOf(other, "Realms, by wealth")).toBeVisible();
 });
 
 test("on a phone the timeline and its buttons have the whole width", async ({ page, context }) => {

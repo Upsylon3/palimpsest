@@ -9,14 +9,10 @@ export const GOOD_KINDS: readonly { name: string; ink: string; goods: readonly G
   { name: "Food", ink: "rgb(183,117,7)", goods: ["grain", "livestock", "fish"] },
   { name: "Heavy goods", ink: "rgb(117,134,146)", goods: ["salt", "timber", "stone"] },
   { name: "Ore", ink: "rgb(183,21,56)", goods: ["ore"] },
-  { name: "From the wilds", ink: "rgb(79,47,18)", goods: ["furs", "honey", "horses", "ivory"] },
+  { name: "Wild goods", ink: "rgb(79,47,18)", goods: ["furs", "honey", "horses", "ivory"] },
   { name: "Vine and olive", ink: "rgb(111,12,87)", goods: ["wine", "oil"] },
   { name: "Dyes", ink: "rgb(69,102,217)", goods: ["dyes"] },
-  {
-    name: "Spices and sweets",
-    ink: "rgb(2,97,0)",
-    goods: ["spices", "incense", "tea", "sugar"],
-  },
+  { name: "Spices", ink: "rgb(2,97,0)", goods: ["spices", "incense", "tea", "sugar"] },
   { name: "Jewels", ink: "rgb(176,48,170)", goods: ["amber", "pearls", "gems", "silver"] },
   {
     name: "Crafts",

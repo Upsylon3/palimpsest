@@ -34,6 +34,8 @@ export interface Legend {
   entries: LegendEntry[];
   /** What to say instead of entries ("No faith yet"), or null. */
   note: string | null;
+  /** Whether a step means the same in every year, where the entries are steps; else null. */
+  foot: string | null;
 }
 
 /** The legend's heading per view. */
@@ -61,6 +63,11 @@ const EMPTY: Record<MapViewKind, string> = {
   wealth: "No realm yet",
   population: "No people yet",
   trade: "No trade yet",
+};
+
+const FOOT: Partial<Record<MapViewKind, string>> = {
+  wealth: "Ranked anew each year",
+  population: "The same steps in every year",
 };
 
 /** What an entry says that the reader chose and that has nothing in the year. */
@@ -122,7 +129,12 @@ export function legendOf(
   const named = (of: "realm" | "religion" | "people", id: number, aside?: string): LegendEntry => {
     const ref: EntityRef = { kind: of, id };
     const text = capitalise(displayName(world, ref, year));
-    return { id, colour: view.colourOf(id), text, ...(aside ? { aside } : {}), ref };
+    const entry: LegendEntry = { id, colour: view.colourOf(id), text, ref };
+    return aside === undefined ? entry : { ...entry, aside };
+  };
+  /** An entry that is a step or a kind, and has no page of its own. */
+  const plain = (id: number, colour: string, text: string): LegendEntry => {
+    return { id, colour, text, ref: null };
   };
   let entries: LegendEntry[] = [];
   /** The entry of what the reader chose, when the year does not list it. */
@@ -152,9 +164,7 @@ export function legendOf(
       break;
     }
     case "wealth": {
-      const step = (id: number): LegendEntry => ({
-        ...{ id, colour: WEALTH_STEPS[id]!, text: WEALTH_TEXT[id]!, ref: null },
-      });
+      const step = (id: number): LegendEntry => plain(id, WEALTH_STEPS[id]!, WEALTH_TEXT[id]!);
       const held = new Set(wealthSteps(state));
       for (let s = 0; s < STEPS; s++) if (held.has(s)) entries.push(step(s));
       missing = (id) => ({ ...step(id), aside: NOTHING });
@@ -162,14 +172,10 @@ export function legendOf(
     }
     case "population": {
       const edges = view.edges ?? [];
-      if (edges.length > 0 && state.provincePopulation.some((n) => n > 0)) {
-        for (let id = edges.length; id >= 0; id--)
-          entries.push({ id, colour: DENSITY_STEPS[id]!, text: stepText(edges, id), ref: null });
-      }
-      missing = (id) => ({
-        ...{ id, colour: DENSITY_STEPS[id]!, text: stepText(edges, id), ref: null },
-        aside: NOTHING,
-      });
+      const step = (id: number): LegendEntry => plain(id, DENSITY_STEPS[id]!, stepText(edges, id));
+      if (edges.length > 0 && state.provincePopulation.some((n) => n > 0))
+        for (let id = edges.length; id >= 0; id--) entries.push(step(id));
+      missing = (id) => ({ ...step(id), aside: NOTHING });
       break;
     }
     case "trade": {
@@ -182,18 +188,13 @@ export function legendOf(
         const goods = led[kindOf(cargo)];
         goods?.set(cargo[0]!, (goods.get(cargo[0]!) ?? 0) + 1);
       }
-      const linked = (g: Good): { text: string; ref: EntityRef } => ({
-        ...{ text: g, ref: { kind: "good", id: GOODS.indexOf(g) } },
-      });
+      const refOf = (g: Good): EntityRef => ({ kind: "good", id: GOODS.indexOf(g) });
       const entry = (id: number): LegendEntry => {
         const { name, ink, goods } = GOOD_KINDS[id]!;
         // A kind of a single good is that good, with its page.
-        return goods.length === 1
-          ? { id, colour: ink, text: name, ref: linked(goods[0]!).ref }
-          : {
-              ...{ id, colour: ink, text: name, ref: null },
-              goods: [...led[id]!].sort((a, b) => b[1] - a[1]).map(([g]) => linked(g)),
-            };
+        if (goods.length === 1) return { ...plain(id, ink, name), ref: refOf(goods[0]!) };
+        const most = [...led[id]!].sort((a, b) => b[1] - a[1]);
+        return { ...plain(id, ink, name), goods: most.map(([g]) => ({ text: g, ref: refOf(g) })) };
       };
       const many = led.map((goods) => [...goods.values()].reduce((sum, n) => sum + n, 0));
       entries = GOOD_KINDS.map((_, id) => id)
@@ -206,5 +207,5 @@ export function legendOf(
   }
   const note = entries.length === 0 ? EMPTY[kind] : null;
   if (chosen !== null && !entries.some((e) => e.id === chosen)) entries.push(missing(chosen));
-  return { entries, note };
+  return { entries, note, foot: note === null ? (FOOT[kind] ?? null) : null };
 }

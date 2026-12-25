@@ -218,6 +218,32 @@ export function paintWash(
   return true;
 }
 
+/** The outline of all the land per world: the same in every year and view. */
+const coasts = new WeakMap<readonly BorderChain[], readonly WashLoop[]>();
+export function coastOf(chains: readonly BorderChain[]): readonly WashLoop[] {
+  let coast = coasts.get(chains);
+  if (!coast) coasts.set(chains, (coast = groupLoops(chains, () => 0).get(0) ?? []));
+  return coast;
+}
+
+/**
+ * Takes the paint off the water. The strips that darken an edge are wider than a small island or a
+ * narrow cape, and reach over its other shore.
+ */
+export function cutToLand(
+  ctx: CanvasRenderingContext2D,
+  chains: readonly BorderChain[],
+  f: WashFrame,
+): void {
+  const path = washPath(coastOf(chains), f, 2);
+  if (path === null) return;
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#000";
+  ctx.fill(path);
+  ctx.globalCompositeOperation = "source-over";
+}
+
 /** Side of the pigment's pattern in samples, each two device px wide: it repeats every two tiles. */
 const PIGMENT = 256;
 let pigment: CanvasPattern | null = null;

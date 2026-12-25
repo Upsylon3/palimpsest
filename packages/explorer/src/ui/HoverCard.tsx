@@ -21,12 +21,16 @@ interface Shown {
   top: number;
   /** The top of the link: a card with no room below it goes above. */
   above: number;
+  /** The list it stands beside, when it does (`data-cards="beside"`). */
+  list: DOMRect | null;
 }
 
 /**
  * Gives the links inside it a reader that also shows a one-line card under a name the pointer or
  * the focus rests on for CARD_DELAY_MS, tied to the link by `aria-describedby`, and hides it as
- * soon as the name is left or opened. A link that leaves the page while it is hovered (a new page,
+ * soon as the name is left or opened. In a list whose every row is there to be pointed at (the
+ * legend, `data-cards="beside"`) the card stands beside the list, or it would cover the next rows.
+ * A link that leaves the page while it is hovered (a new page,
  * a new legend) is unhovered after the render that took it away, since it never says it was left.
  * Everything else goes to `base`.
  */
@@ -72,9 +76,14 @@ export function CardReader({
           const said = textNow.current(ref);
           if (said === "") return;
           const box = anchor.getBoundingClientRect();
+          const list = anchor.closest('[data-cards="beside"]')?.getBoundingClientRect() ?? null;
           anchor.setAttribute("aria-describedby", id);
           described.current = anchor;
-          setShown({ ref, text: said, left: box.left, top: box.bottom + 6, above: box.top });
+          const at =
+            list === null
+              ? { left: box.left, top: box.bottom + 6 }
+              : { left: list.right + 8, top: box.top };
+          setShown({ ref, text: said, ...at, above: box.top, list });
         }, CARD_DELAY_MS);
         pending.current = { ref, anchor, timer };
       },
@@ -111,7 +120,11 @@ export function CardReader({
     if (el === null || shown === null) return;
     const box = el.getBoundingClientRect();
     const over = box.right - (window.innerWidth - 8);
-    if (over > 0) el.style.left = `${Math.max(8, shown.left - over)}px`;
+    if (over > 0 && shown.list !== null) {
+      // No room beside the list: under it.
+      el.style.left = `${shown.list.left}px`;
+      el.style.top = `${shown.list.bottom + 6}px`;
+    } else if (over > 0) el.style.left = `${Math.max(8, shown.left - over)}px`;
     if (box.bottom > window.innerHeight - 8) {
       el.style.top = `${Math.max(8, shown.above - 6 - box.height)}px`;
     }

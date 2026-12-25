@@ -110,6 +110,8 @@ export interface MapViewProps {
    * map the panels cover, so the place comes to the middle of what is left in view.
    */
   flyTo?: (Flight & { inset?: () => Inset }) | null;
+  /** The camera the map opens with and that shows the whole of it: `fitCamera` when left out. */
+  home?: (vp: Viewport) => Camera;
   /** The camera has arrived where `flyTo` asked. */
   onLanded?: () => void;
   /** The reader moves the map: a press, the wheel, a zoom button or a key. It ends a flight. */
@@ -181,6 +183,7 @@ export function MapView({
   onDigit,
   onOtherStyle,
   flyTo,
+  home,
   onLanded,
   onTakenOver,
   onDrawn,
@@ -191,6 +194,7 @@ export function MapView({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelCanvasRef = useRef<HTMLCanvasElement>(null);
   const props = useRef({
+    home,
     drawTile,
     tileSource,
     look,
@@ -213,6 +217,7 @@ export function MapView({
     drawHighlights,
   });
   props.current = {
+    home,
     drawTile,
     tileSource,
     look,
@@ -307,6 +312,7 @@ export function MapView({
       schedule();
     };
 
+    const whole = (): Camera => props.current.home?.(vp) ?? fitCamera(world, vp);
     const setCamera = (next: Camera): void => {
       camera = next;
       props.current.onCameraChange?.(next);
@@ -541,7 +547,7 @@ export function MapView({
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };
       if (dprChanged) resetTiles();
-      if (!camera) camera = fitCamera(world, vp);
+      if (!camera) camera = whole();
       else {
         const lim = zoomLimits(world, vp);
         camera = { ...camera, scale: Math.min(lim.max, Math.max(lim.min, camera.scale)) };
@@ -652,7 +658,7 @@ export function MapView({
       let goal: Camera;
       if ("camera" in to) goal = to.camera;
       else if ("bounds" in to) {
-        goal = to.bounds === null ? fitCamera(world, vp) : cameraFor(to.bounds, vp, inset, world);
+        goal = to.bounds === null ? whole() : cameraFor(to.bounds, vp, inset, world);
       } else {
         const scale = to.isClosest ? zoomLimits(world, vp).max : from.scale;
         const sx = (inset.left + vp.widthCss - inset.right) / 2;

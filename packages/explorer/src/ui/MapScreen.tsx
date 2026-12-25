@@ -12,8 +12,15 @@ import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, type Camera, type Inset, type Viewport } from "../map/camera.js";
-import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import {
+  asideCamera,
+  fitCamera,
+  screenToWorld,
+  type Camera,
+  type Inset,
+  type Viewport,
+} from "../map/camera.js";
+import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
 import {
@@ -324,6 +331,18 @@ export function MapScreen({
     }
     return covered;
   }, []);
+  // The whole map, with its land beside the legend as far as there is room.
+  const land = useMemo(() => landBounds(overlay), [overlay]);
+  const home = useCallback(
+    (vp: Viewport): Camera => {
+      const legend = screen.current?.querySelector(".map-legend ul")?.getBoundingClientRect();
+      const left = screen.current?.getBoundingClientRect().left ?? 0;
+      if (legend === undefined) return fitCamera(size, vp);
+      const inset = { left: legend.right - left + 2 * CONTROL_AIR, top: 0, right: 0, bottom: 0 };
+      return asideCamera(size, vp, inset, land);
+    },
+    [size, land],
+  );
   const {
     shown: planShown,
     plan,
@@ -602,6 +621,7 @@ export function MapScreen({
           onZoomPast={plan.zoomPast}
           hidden={plans.isCovered}
           flyTo={mapFlight}
+          home={home}
           onLanded={() => {
             tour.landed();
             plan.mapRests();
@@ -618,7 +638,16 @@ export function MapScreen({
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
-        {cover && <Cover picture={cover} isDrawn={isDrawn} />}
+        {cover && (
+          <Cover
+            picture={cover}
+            isDrawn={isDrawn}
+            aside={() => {
+              const at = camera.current;
+              return at === null ? 0 : (size.width / 2 - at.centerX) * at.scale;
+            }}
+          />
+        )}
         {planShown !== null && (
           <PlanView
             key={planShown.settlement}

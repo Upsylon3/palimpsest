@@ -11,6 +11,7 @@ import {
   VEIL_ALPHA,
 } from "../overlay/palette.js";
 import { comesUnder, washIn, type MapViewKind, type ViewColouring } from "../overlay/views.js";
+import { coastOf } from "../overlay/wash.js";
 import type { MapStyle } from "../style.js";
 import { outlineChains, outlineLoops, type Highlight } from "./geometry.js";
 import { screenOf } from "./screen.js";
@@ -64,18 +65,6 @@ export function lightOfGood({ outlines, rings, routes }: Highlight, colour: stri
   return { colour, loops: outlines.flatMap((o) => o.loops), rings, routes };
 }
 
-const coasts = new WeakMap<OverlayScene, Float32Array[]>();
-
-/** The outlines of all the land. */
-function coastOf(scene: OverlayScene): Float32Array[] {
-  let loops = coasts.get(scene);
-  if (loops === undefined) {
-    const all = [...scene.chainsOfProvince.start.keys()].slice(0, -1);
-    coasts.set(scene, (loops = outlineLoops(scene, outlineChains(scene, all), all)));
-  }
-  return loops;
-}
-
 /** CSS px. */
 const OUTLINE = 1.6;
 const ROUTE = 3.4;
@@ -83,10 +72,10 @@ const ROUTE_CASING = 7;
 const RING = 9;
 
 /**
- * Draws a light under the names, on a context set to CSS px: the rest of the land pales as if
- * under thin paper (the water as well when the light has routes, which cross it), and what is lit
- * stands in its own colour, a little stronger than the map has it, with an edge of the same colour
- * in a darker shade. `isFilled` says whether the map has filled the land with that colour already.
+ * Draws a light under the names, on a context set to CSS px: the land, the water and the routes
+ * pale as if under thin paper, and what is lit stands in its own colour, a little stronger than
+ * the map has it, with an edge in a darker shade of it. `isFilled` says whether the map has filled
+ * the land with that colour already.
  */
 export function drawLight(
   ctx: CanvasRenderingContext2D,
@@ -101,6 +90,7 @@ export function drawLight(
   if (light.loops.length === 0 && light.routes.length === 0 && light.rings.length === 0) return;
   const at = screenOf(ctx, camera, vp);
   const shade = mixed(light.colour, INK, LIT_EDGE_INK);
+  const coast = coastOf(scene.chains).map((loop) => loop.points);
   const closed = (loops: readonly Float32Array[]): void => {
     for (const loop of loops) {
       at.line(loop);
@@ -115,16 +105,14 @@ export function drawLight(
   ctx.globalAlpha = VEIL_ALPHA;
   ctx.fillStyle = style === "painted" ? PAINTED_LAND : PAPER;
   ctx.beginPath();
-  closed(coastOf(scene));
+  closed(coast);
   closed(light.loops);
   ctx.fill("evenodd");
-  if (light.routes.length > 0) {
-    ctx.fillStyle = style === "painted" ? PAINTED_SEA : SEA;
-    ctx.beginPath();
-    ctx.rect(0, 0, vp.widthCss, vp.heightCss);
-    closed(coastOf(scene));
-    ctx.fill("evenodd");
-  }
+  ctx.fillStyle = style === "painted" ? PAINTED_SEA : SEA;
+  ctx.beginPath();
+  ctx.rect(0, 0, vp.widthCss, vp.heightCss);
+  closed(coast);
+  ctx.fill("evenodd");
   if (light.loops.length > 0) {
     ctx.beginPath();
     closed(light.loops);

@@ -11,7 +11,7 @@ import {
   type Wash,
 } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
-import { isUnder, ownerOf } from "../../state/year-state.js";
+import { ownerOf } from "../../state/year-state.js";
 import type { MapStyle } from "../style.js";
 
 /** What colours the land. */

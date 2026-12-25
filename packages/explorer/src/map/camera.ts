@@ -144,6 +144,21 @@ export interface Inset {
   bottom: number;
 }
 
+/** What stays free between the land and the side of the viewport it moves toward, CSS px. */
+const ASIDE_MARGIN = 12;
+
+/**
+ * The whole map, moved to the right so that `land` begins beside what covers the left side, as far
+ * as the sea on the other side leaves room for that. It is as large as `fitCamera` has it.
+ */
+export function asideCamera(world: WorldSize, vp: Viewport, inset: Inset, land: Bounds): Camera {
+  const fit = fitCamera(world, vp);
+  const [west, east] = [land[0], land[2]].map((x) => worldToScreen(fit, vp, x, 0).sx);
+  const room = vp.widthCss - inset.right - ASIDE_MARGIN - east!;
+  const by = Math.max(0, Math.min(inset.left - west!, room));
+  return { ...fit, centerX: fit.centerX - by / fit.scale };
+}
+
 /** The least of the map a flight to a place shows across, km: enough to see where it lies. */
 export const CLOSEST_KM = 420;
 /** The share of the uncovered part kept free on each side of what a flight shows. */

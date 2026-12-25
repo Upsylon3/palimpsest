@@ -2,6 +2,7 @@ import type { World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
+import type { Bounds } from "../camera.js";
 import { buildBorderChains, type BorderChain, type BorderSet } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { placeSpots } from "./on-the-shore.js";
@@ -40,6 +41,18 @@ export interface OverlayScene {
   routes: RouteLayer;
   /** The faith and peoples tints and the density steps of the map views. */
   palettes: ViewPalettes;
+}
+
+/** The box round all the land. */
+export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">): Bounds {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < b.length; i += 4) {
+    box[0] = Math.min(box[0], b[i]!);
+    box[1] = Math.min(box[1], b[i + 1]!);
+    box[2] = Math.max(box[2], b[i + 2]!);
+    box[3] = Math.max(box[3], b[i + 3]!);
+  }
+  return box;
 }
 
 /**

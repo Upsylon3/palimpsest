@@ -52,7 +52,7 @@ function moveInList(e: KeyboardEvent<HTMLElement>): void {
  */
 export function Legend({
   title,
-  legend: { entries, note },
+  legend: { entries, note, foot },
   only,
   isOpen,
   onOpen,
@@ -112,6 +112,7 @@ export function Legend({
             {isWhole ? "Fewer" : `${more} more`}
           </button>
         )}
+        {isOpen && foot !== null && <p className="legend-foot">{foot}</p>}
       </div>
     </div>
   );

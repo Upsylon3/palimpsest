@@ -6,9 +6,9 @@ import { GOOD_KINDS } from "../../src/map/overlay/good-kinds.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
 import { legendOf } from "../../src/map/overlay/legend.js";
-import { LEGEND_MAX } from "../../src/map/overlay/tints.js";
-import { viewColouring } from "../../src/map/overlay/views.js";
+import { onlyEntry, viewColouring } from "../../src/map/overlay/views.js";
 import { visibleTiles } from "../../src/map/tiles.js";
+import { isUnder } from "../../src/state/year-state.js";
 
 interface Op {
   name: string;
@@ -130,18 +130,13 @@ describe("map views", () => {
     expect(followers.size).toBeGreaterThan(1);
     const legend = legendOf(faith, world, present);
     expect(legend.note).toBeNull();
-    expect(legend.entries).toHaveLength(Math.min(LEGEND_MAX, followers.size));
-    expect(legend.more).toBe(followers.size - legend.entries.length);
+    expect(legend.entries).toHaveLength(followers.size);
     const shown = legend.entries.map((e) => {
       expect(e.ref?.kind).toBe("religion");
       expect(e.colour).toBe(faith.colourOf(e.ref!.id));
       return followers.get(e.ref!.id)!;
     });
     expect(shown).toEqual([...shown].sort((a, b) => b - a));
-    const fewest = Math.min(...shown);
-    for (const [id, n] of followers) {
-      if (!legend.entries.some((e) => e.ref!.id === id)) expect(n).toBeLessThanOrEqual(fewest);
-    }
     // Year 0 already has the first peoples' folk faiths; with no faith held, the legend says so
     // rather than showing an empty box.
     const start = stateAt(world.society.history, 0);
@@ -153,6 +148,26 @@ describe("map views", () => {
       provinceReligion: new Int32Array(start.provinceReligion.length).fill(-1),
     };
     const empty = legendOf(viewColouring("faith", world, scene, none), world, none);
-    expect(empty).toEqual({ entries: [], more: 0, note: "No faith yet" });
+    expect(empty).toEqual({ entries: [], note: "No faith yet", foot: null });
+  });
+
+  it("leaves a chosen realm its colour, with its vassals, and lists it in every year", () => {
+    const h = world.society.history;
+    const political = viewColouring("political", world, scene, present);
+    const [first] = legendOf(political, world, present).entries;
+    const alone = onlyEntry(political, first!.id);
+    present.provinceOwner.forEach((owner, p) => {
+      const isIts = owner >= 0 && isUnder(present, owner, first!.id);
+      expect(alone.groupOf(p), `province ${p}`).toBe(isIts ? political.groupOf(p) : -1);
+    });
+    // Before it was founded it is listed all the same, last and with nothing.
+    const before = stateAt(h, h.realms[first!.id]!.founded - 1);
+    const then = legendOf(
+      viewColouring("political", world, scene, before),
+      world,
+      before,
+      first!.id,
+    );
+    expect(then.entries.at(-1)).toMatchObject({ id: first!.id, aside: "none this year" });
   });
 });

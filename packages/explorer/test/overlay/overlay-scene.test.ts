@@ -4,6 +4,7 @@ import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { legendOf } from "../../src/map/overlay/legend.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { landmarksFor, TINTS } from "../../src/map/overlay/render-overlay.js";
+import { LEGEND_MAX } from "../../src/map/overlay/tints.js";
 import { viewColouring } from "../../src/map/overlay/views.js";
 import { ownerOf, sphereOf } from "../../src/state/year-state.js";
 import { placeOf } from "../../src/ui/pages/place-of.js";
@@ -49,11 +50,12 @@ function expectDistinctTints(world: World, scene: OverlayScene): void {
     const [a, b] = k.split("/").map(Number) as [number, number];
     expect(scene.realmTint[a], `realms ${a} and ${b} touch`).not.toBe(scene.realmTint[b]);
   }
-  // What a legend lists in one year has as many colours as entries.
+  // What a legend lists first in one year has as many colours as entries.
   for (let year = 0; year <= world.society.history.years; year += 25) {
     const state = stateAt(world.society.history, year);
-    for (const kind of ["faith", "peoples"] as const) {
-      const { entries } = legendOf(viewColouring(kind, world, scene, state), world, state);
+    for (const kind of ["political", "faith", "peoples"] as const) {
+      const view = viewColouring(kind, world, scene, state);
+      const entries = legendOf(view, world, state).entries.slice(0, LEGEND_MAX);
       const colours = new Set(entries.map((e) => e.colour));
       expect(colours.size, `${kind} in ${year}`).toBe(entries.length);
     }

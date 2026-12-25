@@ -41,7 +41,7 @@ import {
   type PlacedSymbol,
 } from "./symbols.js";
 import { comesUnder, washIn, type ViewColouring } from "./views.js";
-import { groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
+import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
 export { TINTS };
@@ -394,6 +394,7 @@ export function renderOverlayTile(
   const bands = new Map<number, Array<{ id: number; side: number }>>();
   const realmBorders: number[] = [];
   const provinceBorders: number[] = [];
+  let hasCoast = false;
   const b = scene.chainBounds;
   for (let id = 0; id < scene.chains.length; id++) {
     if (
@@ -412,6 +413,7 @@ export function renderOverlayTile(
       list.push({ id, side });
     };
     if (chain.b < 0) {
+      hasCoast = true;
       if (ga >= 0) addBand(ga, 1);
       continue;
     }
@@ -472,7 +474,10 @@ export function renderOverlayTile(
     }
   }
 
-  if (wash !== null && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
+  if (wash !== null && drew) {
+    if (hasCoast) cutToLand(ctx, scene.chains, f);
+    unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
+  }
 
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
