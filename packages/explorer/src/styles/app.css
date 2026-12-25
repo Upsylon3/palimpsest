@@ -1200,7 +1200,21 @@ img.world-picture {
 /* The bottom bar sits between the scale bar (left) and the compass (right), narrower than the free
    space: the timeline, and under it the seed chip, which a long seed cuts short on screen but
    keeps whole for copying and reading. The bar lets the pointer through; its parts do not. It is
-   above the tour's card, so that a notice can always be read, and under an open page's sheet. */
+   above the tour's card, so that a notice can always be read, and under an open page's sheet,
+   except while it lists the events of a mark. What stands above it on a narrow window starts
+   --above-bar from the window's edge, which leaves out the notices. */
+.map-screen {
+  --above-bar: 7.75rem;
+}
+
+.map-screen:has(.timeline-marks) {
+  --above-bar: 8.85rem;
+}
+
+.bottom-bar:has(.mark-list) {
+  z-index: 6;
+}
+
 .bottom-bar {
   position: absolute;
   left: 50%;
@@ -1329,8 +1343,8 @@ img.world-picture {
   pointer-events: none;
 }
 
-/* The open page's events above the scale, clear of the thumb: a line each, or their number where
-   they would touch. */
+/* The open page's events above the scale, clear of the thumb: a line each, or, where they would
+   touch, their number over a line as long as the years they fill. */
 .timeline:has(.timeline-marks) {
   padding-top: 1.1rem;
 }
@@ -1365,6 +1379,12 @@ img.world-picture {
   background: var(--ink-soft);
 }
 
+.timeline-mark.is-several::before {
+  left: calc(50% + var(--from));
+  width: max(2px, var(--span));
+  height: 2px;
+}
+
 .timeline-mark.is-several {
   width: auto;
   min-width: 18px;
@@ -1373,7 +1393,7 @@ img.world-picture {
 .timeline-mark span {
   position: relative;
   display: block;
-  padding: 0 4px;
+  padding: 0 3px;
   font-size: 0.75rem;
   line-height: 14px;
   font-variant-numeric: tabular-nums;
@@ -1404,7 +1424,7 @@ img.world-picture {
   padding: 0.25rem 0;
   overflow-y: auto;
   list-style: none;
-  background: rgba(243, 236, 216, 0.97);
+  background: rgb(243, 236, 216);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -1445,6 +1465,7 @@ img.world-picture {
 }
 
 .map-screen .timeline-buttons button.quiet {
+  flex: none;
   min-width: 2.4rem;
   padding: 0.1rem 0.6rem;
   font-size: 0.85rem;
@@ -1761,18 +1782,18 @@ button.timeline-year:focus-visible {
   .page-panel {
     left: 0;
     right: 0;
-    bottom: 7.75rem;
+    bottom: var(--above-bar);
     height: min(50vh, 24rem);
     border-width: 1px 0;
   }
 
-  /* The sheet covers the top of the bottom bar, so the notices go above the sheet (the bar's
-     bottom is 7rem below the sheet's). */
+  /* The sheet covers the top of the bottom bar, so the notices go above the sheet (the bar ends
+     0.75rem above the window's edge). */
   .page-open .notices {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(7rem + min(50vh, 24rem) + 0.35rem);
+    bottom: calc(var(--above-bar) - 0.75rem + min(50vh, 24rem) + 0.35rem);
   }
 }
 
@@ -2483,14 +2504,14 @@ button.timeline-year:focus-visible {
    it fits beside it. Its text scrolls when the window is low; its buttons always show. */
 .tour-card {
   position: absolute;
-  bottom: 7.75rem;
+  bottom: var(--above-bar);
   left: 0.75rem;
   z-index: 4;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: min(22rem, calc(100% - 1.5rem));
-  max-height: calc(100% - 7.75rem - 10.25rem);
+  max-height: calc(100% - var(--above-bar) - 10.25rem);
   padding: 0.6rem 0.9rem 0.7rem;
   font-size: 0.9rem;
   line-height: 1.45;
@@ -2583,9 +2604,17 @@ button.timeline-year:focus-visible {
     width: calc(100% - 1.5rem);
   }
 
+  .timeline-year {
+    min-width: 5rem;
+  }
+
+  .map-screen .timeline-buttons .timeline-present {
+    margin-left: 0;
+  }
+
   .scale-bar,
   .compass {
-    bottom: 7.75rem;
+    bottom: var(--above-bar);
   }
 
   /* A notice takes their place until it is dismissed. */

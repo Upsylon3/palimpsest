@@ -73,7 +73,9 @@ Looked at in five worlds: the richest per person are great markets and the lands
 
 ## 7. The timeline
 
-A button plays the years and stops them. Every century has a mark, a few with their figure. Marks of events that touch become one with a count. Where less motion is asked for, the years move in larger steps, without a glide.
+A button, or the space bar on the map, plays the years and stops them: thirty in a second, so 1,500 years take less than a minute. There is one pace, since the thumb and the steps cover the rest. Taking hold of the timeline stops them; an open page, or a town's plan, follows along. Where less motion is asked for, the years move in larger steps, without a glide.
+
+The line under the thumb is drawn like the frame of an old map, dark and light from century to century, with a few figures. Marks of events that touch become one with a count, and a click on it lists them. All of a page's events are marked, no longer 40 at most, so that the count is right.
 
 ## 8. The phone
 

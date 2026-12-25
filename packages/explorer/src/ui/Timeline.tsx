@@ -33,6 +33,8 @@ export interface TimelineProps {
   onYearTyped?(year: number): void;
   /** The open page's events marked above the scale, by year. */
   marks?: readonly TimelineMark[];
+  /** What happened at an event, in a sentence. */
+  tellEvent?(event: number): string;
   /** A mark clicked: a jump to its year. */
   onMark?(year: number): void;
   /** Whether the years go by on their own. */
@@ -54,6 +56,7 @@ export function parseYear(text: string, years: number): number | null {
 }
 
 const NO_MARKS: readonly TimelineMark[] = [];
+const NO_TEXT = (): string => "";
 
 /** The steps of the buttons on either side of the year. */
 const STEPS_BACK = [
@@ -94,6 +97,7 @@ export function Timeline({
   onYear,
   onYearTyped,
   marks = NO_MARKS,
+  tellEvent = NO_TEXT,
   onMark,
   isPlaying = false,
   onPlay,
@@ -175,15 +179,16 @@ export function Timeline({
     request(next);
     say(next);
   };
-  const play = (): void => {
-    if (isPlaying) say(shown);
-    onPlay?.();
-  };
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (wasPlaying.current && !isPlaying) setAnnounced(`Year ${year}`);
+    wasPlaying.current = isPlaying;
+  }, [isPlaying, year]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === " ") {
       e.preventDefault();
-      play();
+      if (!e.repeat) onPlay?.();
       return;
     }
     // Arrows step by 1 as the range does; Page Up and Page Down step by 10 (the range's own step is 10 %).
@@ -222,7 +227,7 @@ export function Timeline({
           className="quiet timeline-play"
           aria-label={isPlaying ? "Stop the years" : "Play the years"}
           title={isPlaying ? "Stop (Space)" : "Play the years (Space)"}
-          onClick={play}
+          onClick={onPlay}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {isPlaying ? (
@@ -258,7 +263,14 @@ export function Timeline({
             ))}
           </div>
           {marks.length > 0 && (
-            <Marks marks={marks} years={years} year={shown} width={width} onMark={onMark} />
+            <Marks
+              marks={marks}
+              tellEvent={tellEvent}
+              years={years}
+              year={shown}
+              width={width}
+              onMark={onMark}
+            />
           )}
         </div>
       </div>
@@ -307,8 +319,6 @@ export function Timeline({
 
 const isTouch = (): boolean => window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
-const textOf = ({ year, text }: TimelineMark): string => `Year ${year}: ${text}`;
-
 /**
  * The open page's events over the scale. A mark lights its event on the map and shows its card,
  * and goes to its year on a click. Marks that would touch are one, with their number, and a click
@@ -317,12 +327,14 @@ const textOf = ({ year, text }: TimelineMark): string => `Year ${year}: ${text}`
  */
 function Marks({
   marks,
+  tellEvent,
   years,
   year,
   width,
   onMark,
 }: {
   marks: readonly TimelineMark[];
+  tellEvent: (event: number) => string;
   years: number;
   year: number;
   width: number;
@@ -340,9 +352,14 @@ function Marks({
   const [listed, setListed] = useState<number | null>(null);
   const keyOf = (g: MarkGroup): number => g.marks[0]!.event;
   const open = groups.findIndex((g) => g.marks.length > 1 && keyOf(g) === listed);
+  const rows = useMemo(
+    () => (groups[open]?.marks ?? []).map((m) => ({ ...m, text: tellEvent(m.event) })),
+    [groups, open, tellEvent],
+  );
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    if (open >= 0) list.current?.querySelector("button")?.focus();
+    const el = list.current;
+    (el?.querySelector<HTMLElement>("[aria-current]") ?? el?.querySelector("button"))?.focus();
   }, [open]);
 
   const moveMark = (e: KeyboardEvent<HTMLButtonElement>, i: number): void => {
@@ -360,12 +377,12 @@ function Marks({
       setListed(null);
       return;
     }
-    const rows = [...e.currentTarget.querySelectorAll("button")];
-    const row = rows.findIndex((el) => el === document.activeElement);
-    const to = { ArrowDown: row + 1, ArrowUp: row - 1, Home: 0, End: rows.length - 1 }[e.key];
+    const all = [...e.currentTarget.querySelectorAll("button")];
+    const row = all.findIndex((el) => el === document.activeElement);
+    const to = { ArrowDown: row + 1, ArrowUp: row - 1, Home: 0, End: all.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
-    rows[to]?.focus();
+    all[to]?.focus();
   };
   /** The event's light on the map, and with `anchor` its card. */
   const lights = (mark: TimelineMark, hasCard: boolean) => {
@@ -383,7 +400,9 @@ function Marks({
   };
 
   return (
+    // It can take the focus so that a click in it keeps it in here where buttons take none (Safari).
     <div
+      tabIndex={-1}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setListed(null);
       }}
@@ -395,6 +414,12 @@ function Marks({
           const isOne = group.marks.length === 1;
           const several = `${group.marks.length} events, years ${first!.year} to ${last.year}`;
           const light = isOne ? lights(first!, true) : null;
+          const from = xOfYear(first!.year, years, width);
+          const place = {
+            left: `${group.x}px`,
+            "--from": `${from - group.x}px`,
+            "--span": `${xOfYear(last.year, years, width) - from}px`,
+          } as CSSProperties;
           return (
             <button
               key={keyOf(group)}
@@ -403,8 +428,8 @@ function Marks({
               }}
               type="button"
               className={isOne ? "timeline-mark" : "timeline-mark is-several"}
-              style={{ left: `${group.x}px` }}
-              aria-label={isOne ? textOf(first!) : several}
+              style={place}
+              aria-label={isOne ? `Year ${first!.year}: ${tellEvent(first!.event)}` : several}
               title={isOne ? undefined : several}
               aria-expanded={isOne ? undefined : i === open}
               aria-controls={i === open ? id : undefined}
@@ -427,7 +452,7 @@ function Marks({
       </div>
       {open >= 0 && (
         <ul id={id} ref={list} className="mark-list" onKeyDown={onListKey}>
-          {groups[open]!.marks.map((mark) => (
+          {rows.map((mark) => (
             <li key={mark.event}>
               <button
                 type="button"
