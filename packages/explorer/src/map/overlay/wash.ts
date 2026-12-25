@@ -1,7 +1,6 @@
 import { clipPolygon } from "../atlas/clip.js";
 import { context2d, makeCanvas } from "../canvas.js";
 import type { BorderChain } from "./borders.js";
-import { WASH_ALPHA, WASH_UNEVEN } from "./palette.js";
 
 /** The closed outline of a stretch of land (or of a hole in one), x,y in km, with its bounds. */
 export interface WashLoop {
@@ -160,18 +159,18 @@ function washPath(loops: readonly WashLoop[], f: WashFrame, margin: number): Pat
   return path;
 }
 
-/** The tint of a wash over a group's land. False when none of it is on the tile. */
+/** A group's colour over its land, `alpha` strong. False when none of it is on the tile. */
 export function paintWash(
   ctx: CanvasRenderingContext2D,
   loops: readonly WashLoop[],
   f: WashFrame,
   colour: string,
-  strength: number,
+  alpha: number,
 ): boolean {
   const path = washPath(loops, f, 2);
   if (path === null) return false;
   ctx.fillStyle = colour;
-  ctx.globalAlpha = WASH_ALPHA * strength;
+  ctx.globalAlpha = alpha;
   ctx.fill(path);
   ctx.globalAlpha = 1;
   return true;
@@ -217,7 +216,7 @@ function pigmentPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
       const v = y + 13 * (bendY(x, y) - 0.5);
       const n = 0.48 * wide(u, v) + 0.34 * middle(u, v) + 0.18 * fine(u, v);
       image.data[4 * (y * PIGMENT + x) + 3] =
-        255 * WASH_UNEVEN * Math.min(1, Math.max(0, (n - 0.28) * 1.9));
+        255 * Math.min(1, Math.max(0, (n - 0.28) * 1.9));
     }
   }
   c.putImageData(image, 0, 0);
@@ -225,19 +224,21 @@ function pigmentPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return pigment;
 }
 
-/** Takes a little of the paint on tile (tx, ty) off again, unevenly, joining across tiles. */
+/** Takes up to `most` of the paint on tile (tx, ty) off again, unevenly, joining across tiles. */
 export function unevenPigment(
   ctx: CanvasRenderingContext2D,
   tx: number,
   ty: number,
   size: number,
+  most: number,
 ): void {
   const pattern = pigmentPattern(ctx);
   if (pattern === null) return;
   pattern.setTransform(new DOMMatrix().translate(-tx * size, -ty * size).scale(2));
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = most;
   ctx.globalCompositeOperation = "destination-out";
   ctx.fillStyle = pattern;
   ctx.fillRect(0, 0, size, size);
+  ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
 }

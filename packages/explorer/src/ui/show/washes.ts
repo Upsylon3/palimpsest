@@ -4,9 +4,8 @@ import {
   REALM_BORDER_ALPHA,
   REALM_BORDER_DASH,
   REALM_BORDER_WIDTH,
+  TINT_WASH,
   TINTS,
-  WASH_ALPHA,
-  WASH_RIMS,
   WASH_VASSAL,
 } from "../../map/overlay/palette.js";
 import { stripOf, type Strip } from "../../map/overlay/render-overlay.js";
@@ -125,7 +124,7 @@ export class Washes {
       (id) => tintOf.get(id)!,
       (id) => strengthOf.get(id)!,
     );
-    unevenPigment(ctx, 0, 0, Math.max(width, height));
+    unevenPigment(ctx, 0, 0, Math.max(width, height), TINT_WASH.uneven);
 
     // The realms' borders, dotted along each chain, so the dots stay where they are.
     ctx.beginPath();
@@ -153,7 +152,7 @@ export class Washes {
   ): void {
     for (const [id, loops] of groupLoops(this.chains, (p) => holders[p]!)) {
       ctx.fillStyle = colourOf(id);
-      ctx.globalAlpha = WASH_ALPHA * strengthOf(id);
+      ctx.globalAlpha = TINT_WASH.alpha * strengthOf(id);
       ctx.beginPath();
       trace(ctx, loops);
       ctx.fill();
@@ -177,7 +176,7 @@ export class Washes {
     });
     for (const { id, list } of edges.values()) {
       ctx.fillStyle = colourOf(id);
-      for (const [width, alpha] of WASH_RIMS) {
+      for (const [width, alpha] of TINT_WASH.rims) {
         ctx.beginPath();
         for (const [strip, side] of list) addStrip(ctx, strip, side * width * this.px);
         ctx.globalAlpha = alpha * strengthOf(id);

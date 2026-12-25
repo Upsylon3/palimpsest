@@ -14,15 +14,19 @@ import {
   PROVINCE_BORDER_LEVEL,
   PROVINCE_BORDER_WIDTH,
   REALM_BORDER_ALPHA,
+  REALM_BORDER_CASING,
+  REALM_BORDER_CASING_ALPHA,
+  REALM_BORDER_CASING_WIDTH,
   REALM_BORDER_DASH,
   REALM_BORDER_WIDTH,
+  STEP_WASH,
+  TINT_WASH,
   TINTS,
   VASSAL_HATCH_ALPHA,
   VASSAL_HATCH_GAP,
   VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
   VIEW_BORDER_SCALE,
-  WASH_RIMS,
   WASH_VASSAL,
 } from "./palette.js";
 import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
@@ -38,7 +42,7 @@ import {
 } from "./symbols.js";
 import type { ViewColouring } from "./views.js";
 import { groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
-import { ownerOf } from "../../state/year-state.js";
+import { ownerOf, sphereOf } from "../../state/year-state.js";
 
 export { TINTS };
 
@@ -47,23 +51,6 @@ interface Frame {
   top: number;
   scale: number; // device px per km
   size: number; // tile px
-}
-
-/**
- * The realm whose sphere a realm is in: its overlord's overlord and so on, as far as they live
- * (a realm with no living overlord is its own).
- */
-export function sphereOf(
-  state: { realmOverlord: ArrayLike<number>; realmAlive: ArrayLike<number> },
-  realm: number,
-): number {
-  let r = realm;
-  for (let step = 0; step < 8; step++) {
-    const o = state.realmOverlord[r] ?? -1;
-    if (o < 0 || o === realm || state.realmAlive[o] !== 1) break;
-    r = o;
-  }
-  return r;
 }
 
 /** The tint index of a realm's band in `state`: its sphere's, so a vassal wears its overlord's. */
@@ -298,13 +285,13 @@ export function symbolsFor(
 
 const BANDS = BAND_STEPS.map((d) => [d, BAND_ALPHA] as const);
 
-/** The outlines of every realm's land per state: the same for every tile of the year. */
-const washCache = new WeakMap<YearState, Map<number, WashLoop[]>>();
-function washesOf(scene: OverlayScene, state: YearState): Map<number, WashLoop[]> {
-  let washes = washCache.get(state);
+/** The outlines of every group's land per colouring: the same for every tile of the year. */
+const washCache = new WeakMap<ViewColouring, Map<number, WashLoop[]>>();
+function washesOf(scene: OverlayScene, colouring: ViewColouring): Map<number, WashLoop[]> {
+  let washes = washCache.get(colouring);
   if (!washes) {
-    washes = groupLoops(scene.chains, (p) => ownerOf(state, p));
-    washCache.set(state, washes);
+    washes = groupLoops(scene.chains, colouring.groupOf);
+    washCache.set(colouring, washes);
   }
   return washes;
 }
@@ -351,8 +338,10 @@ function strokeDotted(
  * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
  * trade view has no bands and draws every open route from the first level, in its main good's ink.
  *
- * In the painted `style` the political view has a wash over each realm's land instead of the bands
- * (a vassal's paler, in its overlord's tint).
+ * In the painted `style` a wash covers the whole land of each group instead of the bands: a realm,
+ * a faith or a people in its tint with the hills showing through (a vassal paler, in its overlord's
+ * tint), a step of people or wealth strong and even. In every view but the political one the realm
+ * borders then have a line of paper under them, so that they show on dark land and on light.
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -367,8 +356,9 @@ export function renderOverlayTile(
   let drew = false;
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
-  const painted = political && style === "painted";
   const trade = colouring.kind === "trade";
+  const painted = style === "painted" && !trade;
+  const wash = colouring.kind === "wealth" || colouring.kind === "population" ? STEP_WASH : TINT_WASH;
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
@@ -388,9 +378,9 @@ export function renderOverlayTile(
   ctx.lineJoin = "round";
 
   if (painted) {
-    for (const [realm, loops] of washesOf(scene, state)) {
-      const strength = sphereOf(state, realm) === realm ? 1 : WASH_VASSAL;
-      drew = paintWash(ctx, loops, f, colouring.colourOf(realm), strength) || drew;
+    for (const [group, loops] of washesOf(scene, colouring)) {
+      const strength = political && sphereOf(state, group) !== group ? WASH_VASSAL : 1;
+      drew = paintWash(ctx, loops, f, colouring.colourOf(group), wash.alpha * strength) || drew;
     }
   }
 
@@ -434,7 +424,7 @@ export function renderOverlayTile(
 
   // Tint bands: per group, nested strips along its edges, strongest at the edge. On painted land
   // they are the pigment that gathers at the edge of a wash.
-  const steps = painted ? WASH_RIMS : BANDS;
+  const steps = painted ? wash.rims : BANDS;
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
@@ -476,7 +466,7 @@ export function renderOverlayTile(
     }
   }
 
-  if (painted && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE);
+  if (painted && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
 
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
@@ -487,8 +477,17 @@ export function renderOverlayTile(
     drew = strokeDotted(ctx, scene, provinceBorders, f, margin) || drew;
   }
   if (realmBorders.length > 0) {
+    if (painted && !political) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = REALM_BORDER_CASING;
+      ctx.globalAlpha = REALM_BORDER_CASING_ALPHA;
+      ctx.lineWidth = REALM_BORDER_CASING_WIDTH * dpr;
+      strokeDotted(ctx, scene, realmBorders, f, margin);
+      ctx.strokeStyle = INK;
+    }
+    const thin = political ? painted : !painted;
     ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH * (political && !painted ? 1 : VIEW_BORDER_SCALE) * dpr;
+    ctx.lineWidth = REALM_BORDER_WIDTH * (thin ? VIEW_BORDER_SCALE : 1) * dpr;
     ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
     drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }

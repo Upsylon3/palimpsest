@@ -34,9 +34,9 @@ export interface ViewColouring {
 
 /** What the views need that does not depend on the year, built once per world with the overlay scene. */
 export interface ViewPalettes {
-  /** Tint index per religion; faiths that ever touch differ. */
+  /** Tint index per religion; faiths that ever touch, or that the legend ever lists together, differ. */
   faith: Uint8Array;
-  /** Tint index per people; peoples that ever touch differ. */
+  /** Tint index per people, likewise. */
   people: Uint8Array;
   /** The four edges (people per km²) between the five density steps, rising. */
   densitySteps: readonly number[];

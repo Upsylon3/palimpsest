@@ -9,6 +9,23 @@ export function ownerOf(
   return r >= 0 && state.realmAlive[r] === 1 ? r : -1;
 }
 
+/**
+ * The realm whose sphere a realm is in: its overlord's overlord and so on, as far as they live
+ * (a realm with no living overlord is its own).
+ */
+export function sphereOf(
+  state: { realmOverlord: ArrayLike<number>; realmAlive: ArrayLike<number> },
+  realm: number,
+): number {
+  let r = realm;
+  for (let step = 0; step < 8; step++) {
+    const o = state.realmOverlord[r] ?? -1;
+    if (o < 0 || o === realm || state.realmAlive[o] !== 1) break;
+    r = o;
+  }
+  return r;
+}
+
 /** How many years `createYearStates` keeps by default. */
 export const YEAR_STATES_KEPT = 8;
 

@@ -11,8 +11,8 @@ import { buildHeightGrid, type HeightGrid } from "../map/atlas/relief.js";
 import { buildAtlasScene, type AtlasScene } from "../map/atlas/scene.js";
 import type { WorldSize } from "../map/camera.js";
 import { buildBorderChains, type BorderSet } from "../map/overlay/borders.js";
-import { sphereOf } from "../map/overlay/render-overlay.js";
 import { baseScale } from "../map/tiles.js";
+import { sphereOf } from "../state/year-state.js";
 
 /** Border chains with only the points that show: chain `i` has those from `start[i]` to `start[i + 1]`. */
 export interface ThinBorders {
