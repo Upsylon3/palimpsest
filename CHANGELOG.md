@@ -7,6 +7,15 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Painted or classic, in every view.** A switch beside the view draws the map as painted land on blue-grey water or as the classic atlas; the key P does the same. A map opens painted, and the browser remembers which of the two you chose last. Links say which one the map was in, and older links to the painted view still open it.
+
+### Changed
+
+- The painted map is no longer a view of its own, so the keys of the views run from 1 to 6: Faith is 2 and Trade is 6.
+- A new world takes shape on the land and water that its finished map will have, and the small pictures of kept worlds are painted.
+
 ## [1.3.0] - 2026-12-25
 
 Trade of many goods. Silk, spices, salt and wine go from one great market to the next, on roads that turn to other goods, take other ways and fall silent, and the longest of them have names. Towns become known for what they make, and some of them keep how it is made a secret. Which goods a world has, and where they come from, differs from world to world. The same seed makes another world than in 1.2; worlds you kept or saved open as they are.

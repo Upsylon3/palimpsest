@@ -4,7 +4,9 @@ import type { Bounds, Camera } from "../map/camera.js";
 import type { Flight, Goal } from "../map/MapView.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { MapViewKind } from "../map/overlay/views.js";
+import type { MapStyle } from "../map/style.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
+import { keepStyle, styleToOpen } from "./kept-style.js";
 import { placeOf } from "./pages/place-of.js";
 import {
   NO_PAGES,
@@ -28,6 +30,8 @@ export interface MapShown {
   state: YearState;
   /** What colours the land. */
   view: MapViewKind;
+  /** How the map is drawn. */
+  style: MapStyle;
   /** The pages a click or a link opened, as a history. */
   pages: PageHistory;
   /** What a name in text points at, while the pointer or the focus is on it. */
@@ -46,6 +50,8 @@ export interface MapControls {
   /** Moves to a year by a link or by typing it: the page history records the jump, with the page. */
   jumpToYear(year: number): void;
   setView(view: MapViewKind): void;
+  /** Draws the map in a style from now on, and opens the worlds to come in it. */
+  setStyle(style: MapStyle): void;
   /** Opens a page; with `pan`, the map also goes to its place. */
   open(ref: EntityRef, pan: boolean): void;
   back(): void;
@@ -67,8 +73,8 @@ export interface MapControls {
 }
 
 /**
- * What the map of `world` shows (the year, the view, the open page, what is lit) and what changes
- * it, starting from the view a shared link asked for.
+ * What the map of `world` shows (the year, the view and its style, the open page, what is lit) and
+ * what changes it, starting from the view a shared link asked for.
  */
 export function useMapState(
   world: World,
@@ -80,6 +86,7 @@ export function useMapState(
   const yearStates = useMemo(() => createYearStates(world), [world]);
   const state = useMemo(() => yearStates(year), [yearStates, year]);
   const [view, setView] = useState<MapViewKind>(() => shared?.view ?? "political");
+  const [style, setStyle] = useState<MapStyle>(() => styleToOpen(shared));
   // A shared link's page opens at once; the map pans to it once it has a camera.
   const [sharedPage] = useState(() =>
     shared?.page !== undefined && pageExists(world, shared.page) ? shared.page : null,
@@ -91,7 +98,7 @@ export function useMapState(
   const [flight, setFlight] = useState<Flight | null>(null);
   const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
 
-  const shown: MapShown = { year, state, view, pages, highlighted };
+  const shown: MapShown = { year, state, view, style, pages, highlighted };
   const now = useRef(shown);
   now.current = shown;
 
@@ -125,6 +132,10 @@ export function useMapState(
         setYear(within(y));
       },
       setView,
+      setStyle: (to) => {
+        keepStyle(to);
+        setStyle(to);
+      },
       open: (ref, pan) => go(visit(now.current.pages, ref), pan),
       back: () => step(back(now.current.pages)),
       forward: () => step(forward(now.current.pages)),

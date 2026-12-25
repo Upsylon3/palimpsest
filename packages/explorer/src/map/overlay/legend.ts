@@ -36,10 +36,9 @@ export interface Legend {
   note: string | null;
 }
 
-/** The legend's heading per view (the political and the painted view have none). */
+/** The legend's heading per view (the political view has none). */
 export const LEGEND_TITLES: Record<MapViewKind, string> = {
   political: "",
-  painted: "",
   faith: "Faiths, by followers",
   peoples: "Peoples, by number",
   wealth: "Realms, by wealth",
@@ -86,13 +85,12 @@ function density(d: number): string {
  * What the colours of `view` mean in the year of `state`: the faiths or peoples the provinces
  * hold, by followers or number; the wealth steps that have a realm, richest first; the density
  * steps with their figures, densest first; the goods the open routes mainly carry, by routes.
- * The political and the painted view have no legend.
+ * The political view has no legend.
  */
 export function legendOf(view: ViewColouring, world: World, state: YearState): Legend {
   const year = state.year;
   switch (view.kind) {
     case "political":
-    case "painted":
       return NONE;
     case "faith":
     case "peoples": {

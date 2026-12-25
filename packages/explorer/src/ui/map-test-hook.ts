@@ -20,6 +20,8 @@ import type { PlacedLabel, TextMeasure } from "../map/labels/place.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { ROUTE_LEVEL } from "../map/overlay/routes.js";
+import type { ViewColouring } from "../map/overlay/views.js";
+import { lookOf, type MapStyle } from "../map/style.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import {
@@ -45,6 +47,8 @@ export interface Drawing {
   drawOverlay: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
   labels: (level: number, dpr: number, scale: number) => PlacedLabel[];
   labelInRealm: InRealm;
+  colouring: ViewColouring;
+  style: MapStyle;
 }
 
 /** The parts of the map screen the test hook reads and drives. */
@@ -76,12 +80,20 @@ export function mapTestHook(parts: MapParts): TestHook {
     const box = document.querySelector(".map-canvas");
     return { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr };
   };
+  /** Draws the overlay as the map does, but as if the year were another state. */
+  const drawAs =
+    (state: YearState) =>
+    (ctx: CanvasRenderingContext2D, key: TileKey): boolean => {
+      const { colouring, style } = drawing.current;
+      return renderOverlayTile(ctx, overlay, world, state, key, dprNow(), colouring, style);
+    };
   let timingCanvas: HTMLCanvasElement | null = null;
   return {
     years: map.years,
     year: () => now.current.year,
     setYear: map.setYear,
     setView: map.setView,
+    setStyle: map.setStyle,
     highlighted: () => now.current.highlighted,
     highlightDrawn: () => highlightDrawn.current,
     placedLabels: () => {
@@ -130,7 +142,8 @@ export function mapTestHook(parts: MapParts): TestHook {
     timeAtlasTile: (z, tx, ty) =>
       drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
     tileMode: () => (tiles ? "worker" : "main"),
-    atlasTilePixels: (z, tx, ty) => atlasTilePixels(tiles, drawTile, { z, tx, ty }),
+    atlasTilePixels: (z, tx, ty) =>
+      atlasTilePixels(tiles, drawTile, { z, tx, ty }, lookOf(drawing.current.style)),
     timeHighlight: (ref) => {
       // At fit, on a canvas the size of the map that has been drawn on before, as the label
       // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.
@@ -173,9 +186,7 @@ export function mapTestHook(parts: MapParts): TestHook {
     routePixels: () => {
       const { state } = now.current;
       const closed: YearState = { ...state, routeActive: new Uint8Array(state.routeActive.length) };
-      const drawClosed = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, closed, key, dprNow());
-      return pixelsAdded(drawing.current.drawOverlay, drawClosed, size, ROUTE_LEVEL);
+      return pixelsAdded(drawing.current.drawOverlay, drawAs(closed), size, ROUTE_LEVEL);
     },
     drawnSettlements: () =>
       drawnSettlementsOf(camera.current, size, world, overlay, now.current.state),
@@ -184,9 +195,7 @@ export function mapTestHook(parts: MapParts): TestHook {
       const { state } = now.current;
       const none = new Uint8Array(state.settlementAlive.length);
       const bare: YearState = { ...state, year: -1, settlementAlive: none };
-      const drawBare = (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, bare, key, dprNow());
-      return symbolInkAt(drawing.current.drawOverlay, drawBare, camera.current, size, x, y);
+      return symbolInkAt(drawing.current.drawOverlay, drawAs(bare), camera.current, size, x, y);
     },
     openPage: (ref) => map.open(ref, false),
     openedPage: () => openPage(now.current.pages),

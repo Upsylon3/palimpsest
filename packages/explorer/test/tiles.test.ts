@@ -366,7 +366,7 @@ describe("the tile worker's queue", () => {
     const { out, handle, run } = setUp(new Set(["1/1/0"]));
     handle({ type: "scene", scene, size });
     handle({ type: "want", epoch: 3, keys: [k(1, 0, 0), k(1, 1, 0)], look: "atlas" });
-    handle({ type: "one", id: 7, key: k(0, 0, 0) });
+    handle({ type: "one", id: 7, key: k(0, 0, 0), look: "atlas" });
     run(5);
     expect(drawn(out)).toEqual(["one7", "3:1/0/0", "3:1/1/0!"]);
     const failed = out[2]!;

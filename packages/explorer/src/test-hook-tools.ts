@@ -7,7 +7,14 @@ import { screenToWorld, worldToScreen, type Camera, type Viewport } from "./map/
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
 import { TINTS, symbolsFor } from "./map/overlay/render-overlay.js";
 import type { WorkerTiles } from "./map/tile-client.js";
-import { baseScale, tileLevel, tileSizeKm, TILE_SIZE, type TileKey } from "./map/tiles.js";
+import {
+  baseScale,
+  tileLevel,
+  tileSizeKm,
+  TILE_SIZE,
+  type TileKey,
+  type TileLook,
+} from "./map/tiles.js";
 
 type Draw = (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
 type Size = { width: number; height: number };
@@ -236,20 +243,21 @@ export function largestLandmass(world: World): number {
 }
 
 /**
- * The RGBA bytes of one base tile in base64, drawn by the tile worker when there is one and on the
- * main thread otherwise, so two pages can tell whether both ways draw alike.
+ * The RGBA bytes of one base tile in base64, drawn by the tile worker when there is one (in `look`)
+ * and on the main thread otherwise, so two pages can tell whether both ways draw alike.
  */
 export async function atlasTilePixels(
   tiles: WorkerTiles | null,
   draw: ((ctx: CanvasRenderingContext2D, key: TileKey) => void) | undefined,
   key: TileKey,
+  look: TileLook,
 ): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = TILE_SIZE;
   canvas.height = TILE_SIZE;
   const ctx = canvas.getContext("2d")!;
   if (tiles) {
-    const bitmap = await tiles.drawOne(key);
+    const bitmap = await tiles.drawOne(key, look);
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
   } else if (draw) draw(ctx, key);

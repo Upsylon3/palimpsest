@@ -1,13 +1,13 @@
 import type { AtlasScene } from "./atlas/scene.js";
 import type { WorldSize } from "./camera.js";
 import type { FromTileWorker, ToTileWorker } from "./tile-worker.js";
-import type { TileKey, TileSource } from "./tiles.js";
+import type { TileKey, TileLook, TileSource } from "./tiles.js";
 import { transferablesOf } from "../worker/transfer.js";
 
 /** The base tiles from a worker of their own, which holds the atlas scene. */
 export interface WorkerTiles extends TileSource {
   /** One tile drawn apart from the map's list (for tests and timing). */
-  drawOne(key: TileKey): Promise<ImageBitmap>;
+  drawOne(key: TileKey, look: TileLook): Promise<ImageBitmap>;
   terminate(): void;
 }
 
@@ -54,6 +54,7 @@ export function startTileWorker(
   };
 
   let epoch = 0;
+  let wanted: TileLook = "painted";
   let nextId = 1;
   const asked = new Map<
     number,
@@ -61,16 +62,19 @@ export function startTileWorker(
   >();
   const tiles: WorkerTiles = {
     onTile: null,
-    want: (keys, look) => send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })), look }),
+    want: (keys, look) => {
+      wanted = look;
+      send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })), look });
+    },
     reset: () => {
       epoch++;
-      send({ type: "want", epoch, keys: [], look: "atlas" });
+      send({ type: "want", epoch, keys: [], look: wanted });
     },
-    drawOne: (key) =>
+    drawOne: (key, look) =>
       new Promise((resolve, reject) => {
         const id = nextId++;
         asked.set(id, { resolve, reject });
-        send({ type: "one", id, key: { ...key } });
+        send({ type: "one", id, key: { ...key }, look });
       }),
     terminate: () => {
       dead = true;

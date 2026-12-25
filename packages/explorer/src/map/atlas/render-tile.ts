@@ -310,7 +310,7 @@ export function renderTile(
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
-  look: TileLook = "atlas",
+  look: TileLook,
 ): void {
   const painted = look === "painted";
   const view = scene.levels[key.z] ?? scene.levels[scene.levels.length - 1]!;
@@ -318,7 +318,7 @@ export function renderTile(
   const sheet = sheetOf(ctx, dims, key, paper, look);
   const { f } = sheet;
   const coast = loopsPath(view.coasts, f);
-  // The painted look shows who rules where: the ground lends that no colour of its own.
+  // On a painted map every colour says something: the ground lends it none of its own.
   paintGround(sheet, view, coast, {
     heights: painted ? scene.heights : null,
     climate: painted ? null : scene.climate,
@@ -338,8 +338,9 @@ export function renderTile(
 }
 
 /**
- * One tile of a world in the making, as the finished atlas will have it, in two parts: its ground
- * in the colours of its climates with light and shade on the hills, and the lakes and coasts that go over it, on a clear canvas.
+ * One tile of a world in the making, as the finished map will have it, in two parts: its ground
+ * with light and shade on the hills, in the colours of its climates for the atlas, and the lakes
+ * and coasts that go over it, on a clear canvas.
  */
 export function renderBareTile(
   ground: CanvasRenderingContext2D,
@@ -349,12 +350,15 @@ export function renderBareTile(
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
+  look: TileLook,
 ): void {
+  const { heights } = land;
+  const climate = look === "painted" ? null : land.climate;
   for (const ctx of [ground, ink]) {
     ctx.save();
-    const sheet = sheetOf(ctx, dims, key, paper, "atlas");
+    const sheet = sheetOf(ctx, dims, key, paper, look);
     const coast = loopsPath(view.coasts, sheet.f);
-    if (ctx === ground) paintGround(sheet, view, coast, land);
+    if (ctx === ground) paintGround(sheet, view, coast, { heights, climate });
     else {
       ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
       paintLakes(sheet, view);

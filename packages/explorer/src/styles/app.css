@@ -703,12 +703,36 @@ img.world-picture {
   position: static;
 }
 
-/* The map views, a column of small buttons under the zoom buttons; the one shown reads as pressed. */
-/* One button naming the view, under the zoom buttons; it opens the views as a list below it. */
+/* One button naming the view, under the zoom buttons, which opens the views as a list below it;
+   beside it the two styles of the map, the one shown reading as pressed. */
 .view-switcher {
   position: absolute;
   top: 8rem;
   left: 0.75rem;
+}
+
+.view-row {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.style-switch {
+  display: flex;
+}
+
+.style-switch button:first-child {
+  border-radius: 2px 0 0 2px;
+}
+
+.style-switch button:last-child {
+  margin-left: -1px;
+  border-radius: 0 2px 2px 0;
+}
+
+/* Its border in full where the two meet. */
+.style-switch button[aria-checked="true"] {
+  position: relative;
+  z-index: 1;
 }
 
 .view-list {

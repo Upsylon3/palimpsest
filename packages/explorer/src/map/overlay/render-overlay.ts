@@ -1,5 +1,6 @@
 import type { World, YearState } from "@palimpsest/core";
 import { INK } from "../atlas/palette.js";
+import { FIRST_STYLE, type MapStyle } from "../style.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import type { OverlayScene } from "./overlay-scene.js";
 import {
@@ -348,9 +349,10 @@ function strokeDotted(
  * `view` (the political view when left out) picks what the bands follow: they run inside each
  * group's edge where two groups meet, in the group's colour. In any view but the political one
  * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
- * painted view has a wash over each realm's land instead of the bands (a vassal's paler, in its
- * overlord's tint); the trade view has no bands and draws every open route from the first level, in
- * its main good's ink.
+ * trade view has no bands and draws every open route from the first level, in its main good's ink.
+ *
+ * In the painted `style` the political view has a wash over each realm's land instead of the bands
+ * (a vassal's paler, in its overlord's tint).
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -360,11 +362,12 @@ export function renderOverlayTile(
   key: TileKey,
   dpr = 1,
   view?: ViewColouring,
+  style: MapStyle = FIRST_STYLE,
 ): boolean {
   let drew = false;
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
-  const painted = colouring.kind === "painted";
+  const painted = political && style === "painted";
   const trade = colouring.kind === "trade";
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
@@ -429,8 +432,8 @@ export function renderOverlayTile(
     realmBorders.push(id);
   }
 
-  // Tint bands: per group, nested strips along its edges, strongest at the edge. In the painted
-  // view they are the pigment that gathers at the edge of a wash.
+  // Tint bands: per group, nested strips along its edges, strongest at the edge. On painted land
+  // they are the pigment that gathers at the edge of a wash.
   const steps = painted ? WASH_RIMS : BANDS;
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
@@ -451,7 +454,7 @@ export function renderOverlayTile(
       for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
     }
-    if (political && sphereOf(state, group) !== group) {
+    if (political && !painted && sphereOf(state, group) !== group) {
       // A vassal: diagonal hatching along the inner edge of the band, in the overlord's tint,
       // lines x + y = c in the map's px so that they join across tiles.
       ctx.save();
@@ -485,7 +488,7 @@ export function renderOverlayTile(
   }
   if (realmBorders.length > 0) {
     ctx.globalAlpha = REALM_BORDER_ALPHA;
-    ctx.lineWidth = REALM_BORDER_WIDTH * (political ? 1 : VIEW_BORDER_SCALE) * dpr;
+    ctx.lineWidth = REALM_BORDER_WIDTH * (political && !painted ? 1 : VIEW_BORDER_SCALE) * dpr;
     ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
     drew = strokeDotted(ctx, scene, realmBorders, f, margin) || drew;
   }

@@ -1,0 +1,87 @@
+# Palimpsest: the visual update (1.4)
+
+The owner approved this design on 2026-12-25. It changes how the map is drawn and read, and nothing of what it shows: seeds make the same worlds, and `GENERATOR_VERSION` stays 1.3.0.
+
+## 1. Intent
+
+A tester found the map hard to read: a cream land with faint colours along the borders. The owner looked for the densest and the richest provinces and could not find them. Both were right. At the opening zoom of 1.3 the colour of a view covers 28 to 42 % of the land that has a value, and 8 to 14 % once you zoom in; the rest is the colour of the climate, which no legend explains. The two densest steps of people cannot be told apart as drawn, and wealth is told per realm, so a whole empire has one colour.
+
+After this update, somebody who has never seen the app finds the densest and the richest provinces within seconds.
+
+### Anti-goals (failure even if everything works)
+
+- A legend that has to be learned. Point at an entry and see it; click and see only it.
+- A colour that means nothing. On a painted map every colour is in the legend.
+- A page that stutters. The limits of `docs/PERFORMANCE.md` hold in both styles.
+- Another world for a seed, or a kept world that no longer opens.
+
+## 2. Painted or classic
+
+Painted was a view of its own, and could show nothing but realms. It becomes a **style**, a switch beside the view, and every view has both:
+
+- **Painted**, the first a visitor sees: plain land with light and shade on its hills, blue-grey water, and the whole land of a group in its colour.
+- **Classic**, the atlas as it was: land in the colours of its climates, with small hills and forests, parchment water, and bands of colour along the borders.
+
+The key `P` turns from one to the other. The views keep the digits, so Faith to Trade move down by one (3 to 7 become 2 to 6).
+
+- **Remembered.** The reader's choice is kept in the browser and opens the worlds to come. A browser that keeps nothing opens them painted.
+- **In links.** `style=classic` when the map is classic, nothing when it is painted. A link shows what its writer saw, whatever the reader's own choice, and does not change that choice. A link of 1.3 to the painted view (`view=painted`) opens the realms, painted, as it did.
+- **Everywhere else.** A new world takes shape on the land and water of the style its map will open in, and the small pictures of kept worlds are painted.
+
+## 3. Every view filled
+
+In the painted style the land of every group is filled with its colour, not only that of a realm. For that the outlines are joined by the groups of the view.
+
+- **Steps** (people per km², wealth) are one hue that grows steadily darker, and neighbours are clearly apart as drawn on the map, not only in the palette.
+- **Tints** (realms, faiths, peoples) can be told apart by people who see little red or green, too. A test works that out from the palette. None of them is taken for water.
+- **Realm borders** stay easy to see in views that are not about realms: one sees where the dense land is and whose it is.
+- **Names** keep a contrast of at least 4.5 to 1 on every fill.
+
+Classic stays as it is, with the climate's colours, but wears the new steps and tints.
+
+## 4. The legend as a tool
+
+The same rules in every legend:
+
+- **Pointing** at an entry, or giving it the focus, fades the rest of the land and strengthens the entry's own colour. It never runs over names.
+- **Clicking** it, or a tap or Enter, leaves only that in colour. "Show all" and Escape bring everything back, and so does a second click. The choice survives a change of the year; an entry that has nothing in a year stays chosen and says so.
+- **A small arrow** beside an entry opens its page. Until 1.3 a click on the name did.
+- Entries are known by what they are (this faith, this step), never by their colour or their place in the list.
+- The first entries of a legend never share a colour. "And 15 more" opens the whole list.
+
+The political view gets a legend of its realms, each with its vassals. In the trade view the kind of goods isolates its routes, and single goods keep their links. A chosen entry fills its land in the classic style too, or nobody would find it there.
+
+The number behind a view's colour leads the panel under the pointer: people per km², or wealth per person and in all. The town's own population does not pass for it.
+
+## 5. Wealth by province
+
+Wealth counts what the people of a province **have and sell**, not what the land could give: of each good what the province itself uses, what its market carries away, what its towns make, and its share of the trade that passes. The figures are the model's own (`FOOD_SOLD` and `WEALTH` in `history/economy.ts`). It is worked out from what a world records, so no event changes, nothing new is saved, and worlds kept from before 1.3 have it as well.
+
+It is shown per person first, with a small switch to the total. Pointing at a province shows both.
+
+## 6. The land, and a key to the signs
+
+- **The land** is a view of its own, with a legend of its climates. Painted leaves the climate's colours out of the other views, and this keeps them within reach.
+- **The key** lists the signs that are drawn at the current zoom, with the same small drawings: capital, city, town, village, ruin, landmarks, vassals, borders, roads and sea routes.
+
+## 7. The timeline
+
+A button plays the years and stops them. Every century has a mark, a few with their figure. Marks of events that touch become one with a count. Where less motion is asked for, the years move in larger steps, without a glide.
+
+## 8. The phone
+
+What a finger must hit is at least 40 px high. The map slides so that the place that was tapped stays in sight above its page. The legend folds, and leaves the world free.
+
+## 9. The first screen, menus and pages
+
+- A real map behind the title, and an icon and a description for the browser's tab.
+- Five sizes of text, one accent colour for what is selected, italics for names only.
+- The headings on Records, realms and trade routes, which lost their looks to a misplaced rule, are repaired.
+
+## 10. Considered and left out
+
+- **A dark mode.** The drawing code holds over a hundred colours, and a dark frame around light paper helps little at night.
+- **Taking the climate's colours out of classic too.** With every view painted, a classic map without its colours would be a worse copy of it.
+- **More views** (governments, languages, inventions, ruling houses, plagues). Each needs colours, a legend and both styles; the land is the one that keeps something reachable.
+- **Wealth per km².** It is the map of people once more.
+- **The chosen entry in the link.** One more thing that can go wrong in a link, for a click saved.

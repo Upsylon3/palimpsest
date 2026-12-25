@@ -354,23 +354,31 @@ test("the political layer follows the year: bare at year 0, drawn at the present
   expect(await pixelsDiffering(page, "present", "again")).toBe(0);
 });
 
-test("overlay tile budget: a standard world draws every fit-level overlay tile in 16 ms (median), in every view", async ({
+test("overlay tile budget: a standard world draws every fit-level overlay tile in 16 ms (median), in every view and style", async ({
   page,
 }) => {
   await generate(page, "palimpsest");
   // Let the base map's own tiles finish, so the draws are not competing with them.
   await settledSnapshot(page, "idle");
-  for (const [kind, label] of [
+  const views = [
     ["political", "Political"],
-    ["painted", "Painted"],
     ["faith", "Faith"],
     ["peoples", "Peoples"],
     ["wealth", "Wealth"],
     ["population", "Population"],
     ["trade", "Trade"],
-  ] as const) {
-    await page.evaluate((k) => window.__palimpsest!.setView(k), kind);
+  ] as const;
+  const styles = ["painted", "classic"] as const;
+  for (const [style, kind, label] of styles.flatMap((s) => views.map((v) => [s, ...v] as const))) {
+    await page.evaluate(
+      ([s, k]) => {
+        window.__palimpsest!.setStyle(s);
+        window.__palimpsest!.setView(k);
+      },
+      [style, kind] as const,
+    );
     await expect(page.getByRole("button", { name: `Map view: ${label}` })).toBeVisible();
+    await expect(page.getByRole("radio", { name: style, exact: false })).toBeChecked();
     // Every tile of the level the whole map fits at, drawn into a scratch canvas and read back,
     // so the browser has really rasterised it. The first draw of each is timed.
     const times = await hook(page, "timeFitOverlayTiles");
@@ -380,13 +388,13 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
     const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
     const max = sorted[sorted.length - 1]!;
     console.log(
-      `overlay tiles, ${kind} view, ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
+      `overlay tiles, ${kind} view, ${style}, ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
     );
     // The budget is the median. The ceiling is generous, since CI runners are slower, and holds
-    // the 95th percentile: over seven views' 336 draws one pause of the machine (55 ms once, in the
-    // full parallel run) is not a slow view.
-    expect(median, kind).toBeLessThanOrEqual(16);
-    expect(p95, kind).toBeLessThanOrEqual(48);
+    // the 95th percentile: over 576 draws one pause of the machine (55 ms once, in the full
+    // parallel run) is not a slow view.
+    expect(median, `${kind}, ${style}`).toBeLessThanOrEqual(16);
+    expect(p95, `${kind}, ${style}`).toBeLessThanOrEqual(48);
   }
 });
 

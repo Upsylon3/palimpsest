@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { generate, generateTiny, hook, map } from "./helpers.js";
 
-/** The RGBA bytes of the four middle tiles of level 2. */
-const middleTiles = async (page: Page): Promise<Buffer> => {
+/** The RGBA bytes of the four middle tiles of level 2, painted or classic. */
+const middleTiles = async (page: Page, style: "painted" | "classic"): Promise<Buffer> => {
+  await page.evaluate((s) => window.__palimpsest!.setStyle(s), style);
+  await expect(page.getByRole("radio", { name: style, exact: false })).toBeChecked();
   const tiles = await page.evaluate(async () => {
     const out: string[] = [];
     for (const [tx, ty] of [
@@ -20,28 +22,29 @@ const middleTiles = async (page: Page): Promise<Buffer> => {
 
 test("worker and main thread draw the same tiles", async ({ page, context, browserName }) => {
   // Playwright's WebKit draws on the main thread, for want of OffscreenCanvas, so both pages would
-  // draw the same way; and eight tiles more at its two pixels per CSS px are too much for it on
+  // draw the same way; and these tiles more at its two pixels per CSS px are too much for it on
   // the CI runner, where the page died in 4 runs of 11.
   test.skip(browserName === "webkit", "Playwright's WebKit has no tile worker");
   await generateTiny(page, "e2e-tiles");
   expect(await hook(page, "tileMode")).toBe("worker");
-  const fromWorker = await middleTiles(page);
-
   const main = await context.newPage();
   await generateTiny(main, "e2e-tiles", "&tiles=main");
   expect(await hook(main, "tileMode")).toBe("main");
-  const fromPage = await middleTiles(main);
-  // A picture scaled up (the colours of the ground) may round otherwise on the graphics card.
-  let most = 0;
-  fromPage.forEach((v, i) => (most = Math.max(most, Math.abs(v - fromWorker[i]!))));
-  expect(most).toBeLessThanOrEqual(2);
+  for (const style of ["painted", "classic"] as const) {
+    const fromWorker = await middleTiles(page, style);
+    const fromPage = await middleTiles(main, style);
+    // A picture scaled up (the colours of the ground) may round otherwise on the graphics card.
+    let most = 0;
+    fromPage.forEach((v, i) => (most = Math.max(most, Math.abs(v - fromWorker[i]!))));
+    expect(most, style).toBeLessThanOrEqual(2);
+  }
 });
 
 test.describe("in a small window", () => {
   // A few tiles at one pixel per CSS px: light enough for every engine on the CI runner.
   test.use({ viewport: { width: 480, height: 360 }, deviceScaleFactor: 1 });
 
-  test("the map is drawn, not blank: land, sea and ink, and the painted view", async ({ page }) => {
+  test("the map is drawn, not blank: land, sea and ink, painted and classic", async ({ page }) => {
     await generateTiny(page, "e2e-tiles");
     // Before the first realm, so that nothing but the ground colours the land.
     await page.evaluate(() => window.__palimpsest!.setYear(0));
@@ -58,9 +61,9 @@ test.describe("in a small window", () => {
         }
         return Math.min(seen.land, seen.sea, 10 * seen.ink);
       }, sea);
-    await expect.poll(() => paint([224, 212, 182])).toBeGreaterThan(1000);
-    await page.evaluate(() => window.__palimpsest!.setView("painted"));
     await expect.poll(() => paint([203, 210, 203])).toBeGreaterThan(1000);
+    await page.evaluate(() => window.__palimpsest!.setStyle("classic"));
+    await expect.poll(() => paint([224, 212, 182])).toBeGreaterThan(1000);
   });
 });
 

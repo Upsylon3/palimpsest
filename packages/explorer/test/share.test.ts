@@ -1,5 +1,6 @@
 import { generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
+import { styleToOpen } from "../src/ui/kept-style.js";
 import { decodeView, encodeView, pageExists, type SharedView } from "../src/ui/share.js";
 
 describe("share links", () => {
@@ -29,6 +30,7 @@ describe("share links", () => {
         },
         version: "0.5.0",
         view: "trade",
+        style: "classic",
       },
     ];
     for (const v of views) expect(decodeView(encodeView(v))).toEqual(v);
@@ -56,6 +58,21 @@ describe("share links", () => {
     expect(decodeView(encodeView(base))?.view).toBeUndefined();
     const odd = decodeView(`${encodeView(base)}&view=nonsense`);
     expect(odd).toEqual(base);
+  });
+
+  it("the style rides in the link, painted when it says none", () => {
+    const base: SharedView = { seed: "s", size: "tiny", years: 400, version: "1.4.0" };
+    const classic: SharedView = { ...base, view: "faith", style: "classic" };
+    expect(encodeView(classic)).toMatch(/&view=faith&style=classic$/);
+    expect(decodeView(encodeView(classic))).toEqual(classic);
+    expect(encodeView({ ...base, style: "painted" })).not.toContain("style=");
+    // Until 1.3 the painted map was a view: the realms, painted, which is what these open as.
+    const old = decodeView(`${encodeView(base)}&view=painted`)!;
+    expect(old).toEqual(base);
+    expect(styleToOpen(old)).toBe("painted");
+    expect(styleToOpen(classic)).toBe("classic");
+    // Not from a link, in a browser that keeps nothing (here there is no storage at all).
+    expect(styleToOpen(undefined)).toBe("painted");
   });
 
   it("rejects settings out of range and unknown sizes", () => {

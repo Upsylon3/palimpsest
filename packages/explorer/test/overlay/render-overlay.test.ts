@@ -65,6 +65,16 @@ function recorder(): { ctx: CanvasRenderingContext2D; ops: Op[] } {
   return { ctx, ops };
 }
 
+/** A tile of the classic map. The painted one fills its washes by `Path2D`, which Node has not. */
+const drawTile = (
+  ctx: CanvasRenderingContext2D,
+  scene: OverlayScene,
+  world: World,
+  state: YearState,
+  key: TileKey,
+  dpr = 1,
+): boolean => renderOverlayTile(ctx, scene, world, state, key, dpr, undefined, "classic");
+
 function allTiles(world: World, z: number): TileKey[] {
   const n = 2 ** z;
   const keys: TileKey[] = [];
@@ -77,7 +87,7 @@ function sweep(world: World, scene: OverlayScene, state: YearState, z: number): 
   const all: Op[] = [];
   for (const key of allTiles(world, z)) {
     const { ctx, ops } = recorder();
-    renderOverlayTile(ctx, scene, world, state, key);
+    drawTile(ctx, scene, world, state, key);
     all.push(...ops);
   }
   return all;
@@ -161,12 +171,12 @@ describe("renderOverlayTile", () => {
   it("sizes borders in CSS px: a tile for a dpr-2 screen draws them twice as wide and long", () => {
     const key = allTiles(world, 3).find((k) => {
       const { ctx, ops } = recorder();
-      renderOverlayTile(ctx, scene, world, present, k);
+      drawTile(ctx, scene, world, present, k);
       return ops.some(isRealmBorder);
     })!;
     const at = (dpr: number): Op[] => {
       const { ctx, ops } = recorder();
-      renderOverlayTile(ctx, scene, world, present, key, dpr);
+      drawTile(ctx, scene, world, present, key, dpr);
       return ops;
     };
     const one = at(1);
@@ -234,7 +244,7 @@ describe("renderOverlayTile", () => {
     const drawnVolcanoes = new Set<number>();
     for (const key of allTiles(world, z)) {
       const { ctx, ops } = recorder();
-      renderOverlayTile(ctx, scene, world, present, key);
+      drawTile(ctx, scene, world, present, key);
       for (const o of ops) {
         if (o.name !== "translate") continue;
         const x = (o.args[0] as number) / scale + key.tx * km;
@@ -541,7 +551,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
       for (const key of tiles) {
         const { ctx } = recorder();
         const t0 = performance.now();
-        renderOverlayTile(ctx, scene, world, state, key);
+        drawTile(ctx, scene, world, state, key);
         worst = Math.max(worst, performance.now() - t0);
       }
       expect(TILE_SIZE).toBe(256);
