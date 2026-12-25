@@ -5,10 +5,10 @@ import { ADULT_AGE, ageAt, aliveAt, type History } from "../../src/history/types
 import { createStreams } from "../../src/rng/streams";
 import { generateWorld } from "../../src/world/generate";
 
-/** A tiny world with seven realms and seven regencies in 300 years. */
+/** A tiny world with six realms and many years of regency in 300. */
 let h: History;
 beforeAll(() => {
-  h = generateWorld({ seed: "chars-3", size: "tiny", historyYears: 300 }).society.history;
+  h = generateWorld({ seed: "chars-39", size: "tiny", historyYears: 300 }).society.history;
 });
 
 describe("rulers", () => {

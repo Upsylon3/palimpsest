@@ -1,4 +1,4 @@
-import type { SentencePart, World } from "@palimpsest/core";
+import { worldLead, type SentencePart, type World } from "@palimpsest/core";
 import { useId, useMemo } from "react";
 import { Sentence } from "../Sentence.js";
 import { link } from "./facts/index.js";
@@ -93,19 +93,22 @@ function Summary({ world, year, summary }: { world: World; year: number; summary
 }
 
 /**
- * The page of the whole world: who holds its records, its stories, peoples and realms, the world in
- * the viewed year with every living realm ranked, and the notable events.
+ * The page of the whole world: what kind of world it is, who holds its records, its stories,
+ * peoples and realms, the world in the viewed year with every living realm ranked, and the notable
+ * events.
  */
 export function WorldPage(props: PageProps) {
   const { world, stories, state, onStory } = props;
   const summary = useMemo(() => worldSummary(world, state), [world, state]);
   const rows = useMemo(() => rankRows(world, state), [world, state]);
+  const lead = useMemo(() => worldLead(world, state), [world, state]);
   return (
     <PageFrame
       {...props}
       eventsTitle="Notable events"
       above={
         <>
+          <p className="page-lead">{lead}</p>
           <RecordHolders world={world} state={state} />
           <StoryList world={world} stories={stories} year={state.year} onStory={onStory} />
         </>

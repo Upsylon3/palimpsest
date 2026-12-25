@@ -15,6 +15,11 @@ export interface WorldSettingsInput {
   latitudeCenter?: number;
   /** Latitude range covered from north to south, degrees, in [5, 60]. */
   latitudeSpan?: number;
+  /**
+   * How much of the rain that the winds could bring falls, in [0.2, 1.2]: at 0.4 the land gets as
+   * much as Earth's does.
+   */
+  rain?: number;
   /** Years of history, an integer in [100, 3000]. Default 400 for tiny, 1500 for standard and deep. */
   historyYears?: number;
   /** How many peoples begin the history, an integer in [1, 16]. */
@@ -32,6 +37,8 @@ export interface ResolvedSettings {
   landFraction: number;
   latitudeCenter: number;
   latitudeSpan: number;
+  /** How much of the rain that the winds could bring falls. */
+  rain: number;
   plateCount: number;
   /**
    * No longer used: continental plates are chosen to hold the crust the land needs. Still drawn,
@@ -55,18 +62,29 @@ const DRAWN = [
   "landFraction",
   "latitudeCenter",
   "latitudeSpan",
+  "rain",
   "foundingPeoples",
   "turbulence",
 ] as const;
 
 /**
- * What a seed can draw for its world: how much land it has, the latitude of its middle and how
- * restless it is. Until 0.5.0 every world lay in the same mild belt, so that all their peoples
- * farmed, and none was calm.
+ * What a seed can draw for its world: how much land it has, the latitude of its middle, its rain
+ * and how restless it is. Until 0.5.0 every world lay in the same mild and wet belt, so that all
+ * their peoples farmed, and none was calm.
  */
 const PLACES = {
-  mild: { landFraction: [0.28, 0.45], latitudeCenter: [35, 55], turbulence: [0.2, 0.8] },
-  any: { landFraction: [0.16, 0.48], latitudeCenter: [10, 60], turbulence: [0.05, 0.95] },
+  mild: {
+    landFraction: [0.28, 0.45],
+    latitudeCenter: [35, 55],
+    rain: [1, 1],
+    turbulence: [0.2, 0.8],
+  },
+  any: {
+    landFraction: [0.16, 0.48],
+    latitudeCenter: [10, 60],
+    rain: [0.4, 1],
+    turbulence: [0.05, 0.95],
+  },
 } as const;
 
 /** What a seed draws from in a version of the generator (they went from 0.5.0 to 1.1.0). */
@@ -160,6 +178,7 @@ export function resolveSettings(
     checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
   }
   if (input.latitudeSpan !== undefined) checkRange("latitudeSpan", input.latitudeSpan, 5, 60);
+  if (input.rain !== undefined) checkRange("rain", input.rain, 0.2, 1.2);
   if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000);
   if (input.foundingPeoples !== undefined) {
     checkInteger("foundingPeoples", input.foundingPeoples, 1, 16);
@@ -179,6 +198,7 @@ export function resolveSettings(
   // Drawn after the milestone 1 values, in this order, so those keep their draws.
   const drawnPeoples = rng.int(HISTORY_TABLE[size].peoples[0], HISTORY_TABLE[size].peoples[1]);
   const drawnTurbulence = rng.range(places.turbulence[0], places.turbulence[1]);
+  const drawnRain = rng.range(places.rain[0], places.rain[1]);
 
   const landFraction = input.landFraction ?? drawnLand;
   const latitudeCenter = input.latitudeCenter ?? drawnCenter;
@@ -198,6 +218,7 @@ export function resolveSettings(
     landFraction,
     latitudeCenter,
     latitudeSpan,
+    rain: input.rain ?? drawnRain,
     plateCount,
     continentalShare,
     maxPeak,

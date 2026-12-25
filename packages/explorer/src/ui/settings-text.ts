@@ -33,6 +33,16 @@ export const spanText = (degrees: number): string => {
   return `${word}, ${degrees}° from north to south`;
 };
 
+/** Of the share of the rain that the winds could bring: Earth's land gets about 0.4 of it. */
+export const rainText = (share: number): string =>
+  wordFor(share, [
+    [0.35, "very dry"],
+    [0.55, "dry"],
+    [0.8, "average"],
+    [1, "wet"],
+    [1.2, "very wet"],
+  ]);
+
 /** How much of the map the known world takes, inside the ocean round it (the core's `knownWorldArea`). */
 const KNOWN_WORLD = 0.6;
 
@@ -54,11 +64,12 @@ export const turbulenceText = (value: number): string =>
 
 /** What a world was asked for beyond its seed, size and years, in a few words each. */
 export function chosenText(chosen: ChosenSettings = {}): string[] {
-  const { landFraction, latitudeCenter, latitudeSpan, foundingPeoples, turbulence } = chosen;
+  const { landFraction, latitudeCenter, latitudeSpan, rain, foundingPeoples, turbulence } = chosen;
   const said: string[] = [];
   if (landFraction !== undefined) said.push(`land on ${landText(landFraction)}`);
   if (latitudeCenter !== undefined) said.push(latitudeText(latitudeCenter));
   if (latitudeSpan !== undefined) said.push(`${latitudeSpan}° from north to south`);
+  if (rain !== undefined) said.push(rainText(rain) === "average" ? "average rain" : rainText(rain));
   if (foundingPeoples !== undefined)
     said.push(`${foundingPeoples} founding ${foundingPeoples === 1 ? "people" : "peoples"}`);
   if (turbulence !== undefined) said.push(turbulenceText(turbulence));

@@ -5,6 +5,7 @@ const NAMES = {
   landFraction: "land",
   latitudeCenter: "latitude",
   latitudeSpan: "span",
+  rain: "rain",
   foundingPeoples: "peoples",
   turbulence: "turbulence",
 } as const satisfies Record<keyof ChosenSettings, string>;

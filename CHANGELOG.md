@@ -10,6 +10,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Changed
 
 - **Worlds of every climate.** A seed can put its world anywhere from the tropics to the cold, and on a few islands as well as on wide continents. Until now every world lay in the same mild belt. The same seed makes another world than before; worlds that were kept or saved open as they are, and links to them still find them.
+- **Dry worlds and wet ones.** How much rain falls differs from world to world: some are steppe and desert with green coasts, where herders hold most of the land, others are farmed or wooded from shore to shore. Until now it rained more than twice as much as on Earth everywhere. The start screen has a slider for it.
 - **Peoples live as their land lets them.** Besides farmers there are now herders on the grasslands, seafarers on the islands, hill people, and hunters in the forests of the cold. Each lives on something else, settles and founds realms in its own way, and a people that has spread over land of another kind may part in two. A people's page says how it lives.
 - **Herders ride.** Peoples of the grasslands raid the realms beside them for cattle, salt or captives, more often after a famine, and may be paid to stay away. Under a strong leader their clans gather into a horde, a new kind of realm that grows fast, goes to war often, and seldom outlives its leader by much.
 - **Seafarers sail.** Peoples of the islands raid the coasts within their reach. Harbours send ships to found colonies on shores that nobody lives on, farther once the compass is known, so that far lands fill up late in a history. A colony is named after its mother town, belongs to her realm, and often breaks free after a century or so.
@@ -26,6 +27,7 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Added
 
 - **Volcanoes** stand where a sea floor sinks under the land. They have a mark on the map, a name, and a page that lists their eruptions, and the search finds them all under "volcano".
+- The page of the known world begins with what kind of world it is: "A warm and dry world. Herders hold 60% of the settled land, farmers 30% and hill people 10%."
 - A design for [worlds that differ](docs/design/2026-12-24-palimpsest-worlds-that-differ.md): lands of every climate, peoples who live as their land lets them, and rarer but greater disasters. The check of how alike worlds are now also compares what happens in their histories.
 
 ### Fixed

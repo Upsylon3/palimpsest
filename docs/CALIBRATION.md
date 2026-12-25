@@ -466,7 +466,7 @@ Pooled, the reigns have a median of 18 years, 13.6 % last 40 years or more, 12.1
 - **Continents settled.** The provinces of the cradle continents with a people at the present averaged 91.0 % at the start of the milestone and 89.3 % now. Epidemics set the frontier back: an empty province is settled only from a neighbour 0.4 full, and the frontier's provinces sit at a median 0.2 to 0.3. On `palimpsest` it went 80.9, 81.8, 79.2, 80.7, 78.9, 77.4 and 78.0 % as the systems of 0.3.0 were added, with colonists still going out in year 1 495, so its slow-suite floor became 75 %. At 0.4.2 it is 72.9 %, one of 2 standard worlds in 140 under 75 %, and the floor is 65 %.
 - **Name lengths.** Lakes took a colour only, and 12.4 % of their names had 4 syllables (target 10 %). They now take a colour or a quality, as rivers do: 6.3 %, and 93.8 % at 3 or fewer. Their mean, 2.80, is at the ceiling, but the 96 lake names take their head word from a few dozen languages, so the mean range now applies to the kinds of 500 names or more. The 4-syllable floor applies to those of 1 500 or more since 0.4.0: dynasties have about 1 000, and 2.0 % of theirs have 4 syllables, right on the floor.
 - **At the extremes**, the invariants pass on tiny `palimpsest`, `a` and `c` with 100 and 3 000 years of history.
-- **At 1.1.0** two limits of the slow suite were widened, for calm worlds and busy ones differ more: the commonest law to 70 % of a world's realms (64 % on `palimpsest`, now a calm world whose peaceful chiefdoms elect), and the landmarks to 450 (344 on `perf-1`).
+- **At 1.1.0** some limits of the slow suite were widened, for worlds differ more: the commonest law to 70 % of a world's realms (64 % on `palimpsest`, now a calm world whose peaceful chiefdoms elect), and the landmarks to 500 (up to 459 on the eight seeds). Dry land holds fewer towns and trades less: at least 500 settlements at the present, not 700 (635 on `palimpsest`), 55 % of the provinces settled, not 65 (64.9 %), and 3 to 120 open routes, not 10 to 80 (5 and 6; 3 to 113 in the 40 worlds below).
 
 ## History: missionary faiths and holy wars at 0.4.0
 
@@ -525,40 +525,50 @@ The table of 500 worlds was measured again. Weighed against that of 0.4.2, two t
 
 ## Worlds that differ, at 1.1.0
 
-Measured in 40 standard worlds of 1 500 years, `sameness-0` to `sameness-39`, whose seeds draw their land, climate and restlessness from the whole range. None breaks an invariant.
+Measured in 40 standard worlds of 1 500 years, `sameness-0` to `sameness-39`, whose seeds draw their land, latitude, rain and restlessness from the whole range. None breaks an invariant.
 
-| In a world                                    | Least      | Middle     | Most        |
-| --------------------------------------------- | ---------- | ---------- | ----------- |
-| Events                                        | 7 726      | 18 861     | 36 038      |
-| Wars                                          | 78         | 431        | 1 097       |
-| Realms ever                                   | 76         | 193        | 433         |
-| Realms at the present                         | 26         | 53         | 96          |
-| Peoples at the present                        | 15         | 28         | 56          |
-| People at the present                         | 22 million | 65 million | 144 million |
-| The largest city                              | 38 400     | 102 100    | 343 800     |
-| Trade routes opened                           | 11         | 72         | 751         |
-| Trade routes open at the present              | 2          | 21         | 104         |
-| Raids                                         | 0          | 246        | 1 119       |
-| Hordes                                        | 0          | 3          | 32          |
-| Colonies                                      | 0          | 13         | 37          |
-| Soldiers hired                                | 0          | 35         | 143         |
-| Feuds                                         | 0          | 17         | 56          |
-| Famines                                       | 21         | 82         | 154         |
-| Droughts                                      | 0          | 9          | 19          |
-| Great winters                                 | 0          | 6          | 14          |
-| Eruptions told                                | 0          | 11         | 26          |
-| Great fires                                   | 501        | 833        | 2 017       |
-| Great floods                                  | 245        | 459        | 1 011       |
-| Walls raised                                  | 431        | 1 171      | 3 028       |
-| Weddings of rulers and heirs                  | 441        | 1 143      | 2 202       |
-| Landmarks                                     | 78         | 235        | 445         |
-| Realms that follow the commonest law (of all) | 29 %       | 39 %       | 57 %        |
+| In a world                                    | Least      | Middle     | Most       |
+| --------------------------------------------- | ---------- | ---------- | ---------- |
+| Events                                        | 6 376      | 19 350     | 33 371     |
+| Wars                                          | 52         | 521        | 1 458      |
+| Realms ever                                   | 71         | 224        | 437        |
+| Realms at the present                         | 24         | 51         | 116        |
+| Peoples at the present                        | 10         | 27         | 49         |
+| People at the present                         | 14 million | 45 million | 87 million |
+| The largest city                              | 39 600     | 92 900     | 249 700    |
+| Trade routes opened                           | 7          | 76         | 618        |
+| Trade routes open at the present              | 3          | 20         | 113        |
+| Raids                                         | 3          | 538        | 2 034      |
+| Hordes                                        | 0          | 15         | 90         |
+| Colonies                                      | 0          | 10         | 28         |
+| Soldiers hired                                | 0          | 52         | 146        |
+| Feuds                                         | 0          | 16         | 60         |
+| Famines                                       | 28         | 77         | 148        |
+| Droughts                                      | 2          | 15         | 45         |
+| Great winters                                 | 0          | 7          | 19         |
+| Eruptions told                                | 0          | 10         | 29         |
+| Great fires                                   | 175        | 657        | 1 283      |
+| Great floods                                  | 76         | 305        | 781        |
+| Walls raised                                  | 385        | 921        | 1 756      |
+| Weddings of rulers and heirs                  | 384        | 1 180      | 2 018      |
+| Landmarks                                     | 81         | 261        | 456        |
+| Realms that follow the commonest law (of all) | 29 %       | 43 %       | 65 %       |
 
 ### What makes them differ
 
-The mix of events two worlds share (`tools/sameness`) fell from 0.839 to 0.829 over the 100 worlds of the check, the shapes of sentences they share from 0.443 to 0.432, and the spread of their numbers of wars rose from 0.467 to 0.633. The design asked for 0.75 in the mix. The founding of places, raising of walls and weddings that every history is made of keep it above that, and to make them rarer would leave less to read of each place.
+The mix of events two worlds share (`tools/sameness`) fell from 0.839 to 0.814 over the 100 worlds of the check, the shapes of sentences they share from 0.443 to 0.427, and the spread of their numbers of wars rose from 0.467 to 0.679. The design asked for 0.75 in the mix. The founding of places, raising of walls and weddings that every history is made of keep it above that, and to make them rarer would leave less to read of each place.
 
-- **Restlessness** (`warsIn`, `PLACES.any`): 0.05 to 0.95, where it was 0.2 to 0.8, and it weighs ten to one where it weighed less than two to one. In `alike-4` 0 gives 226 wars, 0.05 gives 134, 0.5 gives 623 and 1 gives 1 323. The seven calmest of the 40 worlds have 78 to 176 wars, the seven wildest 394 to 971.
+- **Rain** (`settings.rain`): the share that falls of what the winds could bring. With all of it, as every world had it until now, the land got 1 838 mm a year on average, two and a half times what Earth's does, and farming suited nearly all of it: no world of the 40 had fewer than 54 % of its land under farmers. A seed now draws 0.4 to 1. The driest world has 346 mm, the middle one 945 and the wettest 2 402, and farmers hold 23 to 96 % of the land: under half in 11 worlds, over 85 % in 3. What people live from by the amount of rain, in twelve worlds:
+
+  | Rain | mm a year | Farming | Herding | Fishing | Hills | People the land feeds |
+  | ---- | --------- | ------- | ------- | ------- | ----- | --------------------- |
+  | 1    | 1 838     | 65 %    | 10 %    | 6 %     | 18 %  | 71 million            |
+  | 0.8  | 1 507     | 59 %    | 16 %    | 6 %     | 18 %  | 67 million            |
+  | 0.65 | 1 241     | 48 %    | 28 %    | 5 %     | 18 %  | 63 million            |
+  | 0.5  | 962       | 33 %    | 45 %    | 4 %     | 17 %  | 56 million            |
+  | 0.4  | 772       | 22 %    | 58 %    | 2 %     | 17 %  | 50 million            |
+
+- **Restlessness** (`warsIn`, `PLACES.any`): 0.05 to 0.95, where it was 0.2 to 0.8, and it weighs ten to one where it weighed less than two to one. In `alike-4` 0 gives 226 wars, 0.05 gives 134, 0.5 gives 623 and 1 gives 1 323. The seven calmest of the 40 worlds have 52 to 285 wars, the seven wildest 330 to 1 189.
 - **Nature** (`CULTURE.nature`, `APART`): the traits of all peoples drifted to the same few values within some centuries, for all live by the coast, trade and fight. With 0.6 of the pull toward what a people was as it began, what the living peoples of four worlds were and what they are now go together by 0.63 to 0.93 (correlation, by trait).
 - **Towns** follow how mercantile a people is, and fall back to a village only below 75 % of 2 000 people, so that places on the edge do not go back and forth.
 
@@ -571,29 +581,29 @@ The mix of events two worlds share (`tools/sameness`) fell from 0.839 to 0.829 o
 
 ### Hordes and raids
 
-- **Raids**: none in 2 of the 40 worlds. 58 % burned or plundered a place, 15 % followed a famine, drought or great winter, up to 122 a world led to a tribute and up to 60 to a war. They come from up to 109 realms.
-- **By sea**: in 28 worlds, up to 339, 56 % of which burned or plundered a place.
-- **Hordes**: 236 in 22 worlds. The middle one of a world lasts 1 to 91 years, the longest 236. The widest held 76 provinces; the middle one grows from 7 to 14, and 28 % never grow. With the first rules (3 provinces to gather, 6 to take in a war, 8 years between two) 412 grew from 5 to 8, and 42 % never did.
-- **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them. 17 of the 236 settled down as a kingdom.
+- **Raids**: 48 % burned or plundered a place, 16 % followed a famine, drought or great winter, up to 300 a world led to a tribute and up to 103 to a war. They come from up to 178 realms.
+- **By sea**: in 18 worlds, up to 227, 54 % of which burned or plundered a place.
+- **Hordes**: 683 in 32 worlds; before the rain was drawn they were 236 in 22. The middle one of a world lasts 19 to 76 years, the longest 229. The widest held 91 provinces; the middle one grows from 7 to 12, and 28 % never grow. With the first rules (3 provinces to gather, 6 to take in a war, 8 years between two) 412 grew from 5 to 8, and 42 % never did.
+- **Held together by its law alone**, before the clans could part, a horde lasted centuries (up to 508 years): its rulers seldom leave two grown sons, so the partible law divides few of them. 37 of the 683 settled down as a kingdom.
 
 ### Colonies
 
-- None in three worlds. The middle colony of a world lies 390 to 1 720 km from its mother town, the farthest of all 2 708 km. The first may come in the first centuries, from seafarers; in 32 of the 37 worlds the middle one dates from after 1100, when the compass can be found.
-- Up to 21 a world broke free, the middle one after 57 to 196 years. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
-- **Empty land** at the present, as a share of what all land could feed: 0 to 39 %, 9 % in the middle.
+- None in three worlds. The middle colony of a world lies 374 to 2 139 km from its mother town, the farthest of all 2 800 km. The first may come in the first centuries, from seafarers; the middle one of a world dates from 1064 to 1470, when the compass can be found.
+- Up to 18 a world broke free, the middle one after 50 to 166 years. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
+- **Empty land** at the present, as a share of what all land could feed: 0 to 43 %, 10 % in the middle.
 
 ### Hills and cold woods
 
-- **Hills under strangers**: of the provinces where a hill people lives, 264 of 2 015 (13 %) belong to a realm of another people at the present. Before the hills had an edge in battle, twice the unrest and half the wars, it was 36 % (in `alike-0` to `alike-7`).
-- **Soldiers for hire** fought in 9 % of all wars. The side that hired them won 45 % of those, though it was the weaker one in all, and 16 % went unpaid and robbed their employer. When any side 1.2 times weaker could hire at any time, up to 46 % of the wars of a world had hired soldiers, and their side won one in seven.
-- **Cold woods**: five of the 40 worlds have realms of peoples who live from them, up to 79. **Furs** are among the goods of 54 of the 1 404 routes open at the present, in 14 worlds.
+- **Hills under strangers**: of the provinces where a hill people lives, 311 of 2 225 (14 %) belong to a realm of another people at the present. Before the hills had an edge in battle, twice the unrest and half the wars, it was 36 % (in `alike-0` to `alike-7`).
+- **Soldiers for hire** fought in 9 % of all wars. The side that hired them won half of those, though it was the weaker one in all, and 21 % went unpaid and robbed their employer. When any side 1.2 times weaker could hire at any time, up to 46 % of the wars of a world had hired soldiers, and their side won one in seven.
+- **Cold woods**: six of the 40 worlds have realms of peoples who live from them, up to 88. **Furs** are among the goods of 24 of the 1 062 routes open at the present, in 11 worlds.
 
 ### Disasters
 
-- **Droughts**: none in 4 worlds; the worst killed 941 000 people. **Great winters**: none in 10; the worst killed 621 000. In their wake came up to 89 raids a world.
-- **Volcanoes**: 1 to 10 a world. 46 % of the eruptions that are told destroyed places, and up to 8 places a world were given up for good after one.
+- **Droughts**: the worst killed 1 069 000 people. **Great winters**: none in 6 worlds; the worst killed 754 000. In their wake came up to 135 raids a world.
+- **Volcanoes**: 1 to 10 a world. 39 % of the eruptions that are told destroyed places, and up to 5 places a world were given up for good after one.
 - **Fires and floods** are told only when they take a quarter of a place or more; all of them were told before (2 944 and 1 247 a world on average at 0.5.0). With one great fire in 1 600 years for a town, towns came to look more alike: over eight times 24 tiny worlds the closest twin of a town rose from 0.716 to 0.748. With one in 900 it is 0.726.
 
 ### Trade, still much the same everywhere
 
-Of the 1 404 routes open at the present in the 40 worlds, 87 % carry fish and 48 % grain, 20 % ore, 7 % livestock, 4 % furs, 3 % each salt and stone, and 0.5 % timber. Three in four carry nothing but food.
+Of the 1 062 routes open at the present in the 40 worlds, 87 % carry fish and 40 % grain, 19 % ore, 16 % livestock, 7 % salt, 4 % stone, 2 % furs and 1 % timber. Three in four carry nothing but food.

@@ -23,7 +23,7 @@ let world: World;
 let places: Place[];
 
 /** A small world of many kinds of events: raids, sieges, floods, fires, new faiths. */
-const SEED = "look-22";
+const SEED = "look-10";
 
 beforeAll(() => {
   world = generateWorld({ seed: SEED, size: "tiny" });

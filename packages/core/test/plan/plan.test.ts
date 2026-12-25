@@ -154,7 +154,7 @@ describe("the plan of a settlement", () => {
   });
 
   it("shows how its people lives: tents of herders, towers on a height of hill people", () => {
-    const steppe = generateWorld({ seed: "look-24", size: "tiny" });
+    const steppe = generateWorld({ seed: "look-39", size: "tiny" });
     const { peoples, history } = steppe.society;
     const homes = { herding: new Set<string>(), hills: new Set<string>() };
     const rise: number[] = [];

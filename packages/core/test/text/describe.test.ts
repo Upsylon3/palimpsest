@@ -1614,7 +1614,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "62b027347645fa55dcb1f584ebbacb4cc3beffe288a0f0899e8dd5bb109cc8e3",
+      "3eb7876a895acb32ed48abeb67b97a421a6cbdada9ceb8a15c73488a2c0b2c6a",
     );
   });
 

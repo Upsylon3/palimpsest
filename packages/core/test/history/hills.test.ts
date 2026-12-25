@@ -21,6 +21,7 @@ beforeAll(() => {
       historyYears: 1200,
       latitudeCenter: 58,
       latitudeSpan: 10,
+      rain: 1,
     }),
   );
 }, 60_000);

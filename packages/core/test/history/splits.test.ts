@@ -32,7 +32,8 @@ const LOW_KM = 150;
 
 let bases: World[];
 beforeAll(() => {
-  bases = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 100 }));
+  // Wet worlds, where every people can live as it always has: who has to change splits off sooner.
+  bases = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 100, rain: 1 }));
 }, 120_000);
 
 /** A tiny world's history run by hand, with the splits system's distance lowered to `splitKm`. */

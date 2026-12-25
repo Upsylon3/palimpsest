@@ -234,7 +234,7 @@ describe("search", () => {
         }
       }
     }
-    expect([...found].sort()).toEqual(["chiefdom", "city-state", "empire", "kingdom"]);
+    expect([...found].sort()).toEqual([...FORM_NOUNS].sort());
   });
 
   it("says when an entity that has ended or is not founded yet lives, in its kind", () => {

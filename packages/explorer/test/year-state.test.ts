@@ -102,7 +102,7 @@ describe("the hover panel's history rows", () => {
     const ruled = provinceOf.findIndex((p) => p >= 0 && present.provinceOwner[p]! >= 0);
     expect(ruled).toBeGreaterThanOrEqual(0);
     expect(rowsOf(hoverRows(world, present, ruled, -1))["Ruled by"]).toMatch(
-      /^(Kingdom of|City of|Chiefdom of) |Empire$/,
+      /^(Kingdom of|City of|Chiefdom of) | (Empire|Horde)$/,
     );
     const sea = provinceOf.findIndex((p) => p < 0);
     expect(hoverRows(world, present, sea, -1)).toEqual([]);

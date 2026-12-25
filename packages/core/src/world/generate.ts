@@ -157,6 +157,7 @@ export function generateWorld(
     latitude,
     temperature,
     streams("climate.precipitation"),
+    s.rain,
   );
   report("climate");
 
