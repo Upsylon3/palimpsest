@@ -3,6 +3,7 @@ import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
 import type { World } from "../world/types";
 import { findRanges } from "./features";
+import { GOODS } from "./goods";
 import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
 import { CULTURE_TRAITS, type History, type People, type Snapshot, type Society } from "./types";
@@ -312,6 +313,8 @@ export function simulateHistory(
     innovations: h.innovations,
     landmarks: h.landmarks,
     books: h.books,
+    goods: h.goods,
+    sources: h.sources,
   };
 }
 
@@ -361,6 +364,8 @@ export function createSociety(
       })),
       landmarks: [],
       books: [],
+      goods: GOODS.length,
+      sources: [],
     },
   };
 }

@@ -1,25 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { GOOD, GOODS } from "../../src/history/economy";
+import { GOOD, GOODS, type Good } from "../../src/history/goods";
+import { allocate, type Flow, type Market, type Way } from "../../src/history/markets";
+import { settleRoutes, type RouteBook } from "../../src/history/trade";
 import {
   MODE,
-  PATH,
-  allocate,
+  explore,
   graphOf,
+  legCosts,
   pathScratch,
-  settleRoutes,
-  type Market,
-  type RouteBook,
+  type TradeGraph,
   type TradeLaws,
-} from "../../src/history/trade";
+} from "../../src/history/trade-graph";
 import type { Route } from "../../src/history/types";
 
 /**
  * Five provinces: the straight way from 0 to 4 over land through mountainous 1, and the longer
  * way along a river through 2 and 3.
  */
-function riverGraph() {
-  const terrain = Float32Array.of(1, 4, 1, 1, 1);
-  return graphOf(
+const riverGraph = (): TradeGraph =>
+  graphOf(
     5,
     [
       { from: 0, to: 1, km: 100, mode: MODE.land },
@@ -28,9 +27,8 @@ function riverGraph() {
       { from: 2, to: 3, km: 120, mode: MODE.river },
       { from: 3, to: 4, km: 120, mode: MODE.river },
     ],
-    terrain,
+    Float32Array.of(1, 4, 1, 1, 1),
   );
-}
 
 const lawsOf = (owner: number[], wars: [number, number][] = [], sails = false): TradeLaws => ({
   owner,
@@ -38,88 +36,132 @@ const lawsOf = (owner: number[], wars: [number, number][] = [], sails = false): 
   atWar: (a, b) => wars.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
 });
 
-/** A market at `province` with `net` grain (a surplus when positive). */
-const market = (settlement: number, province: number, grain: number): Market => {
-  const net = new Float64Array(GOODS.length);
-  net[GOOD.grain] = grain;
-  return { settlement, province, net };
-};
+/** The provinces on the cheapest way from the first province to the last. */
+function wayThrough(g: TradeGraph, laws: TradeLaws): number[] {
+  const last = g.start.length - 2;
+  const s = pathScratch(g);
+  explore(g, legCosts(g, laws), 0, Infinity, s, () => true);
+  const way = [last];
+  for (let leg = s.prev[last]!; leg >= 0; leg = s.prev[way[0]!]!) way.unshift(g.from[leg]!);
+  return way;
+}
 
-describe("trade", () => {
-  it("route follows the cheapest path", () => {
+const market = (settlement: number, net: Partial<Record<Good, number>>): Market => ({
+  settlement,
+  province: settlement,
+  net: Float64Array.from(GOODS, (g) => net[g] ?? 0),
+});
+
+/** Markets in a row, each next to the one before it at `cost`. */
+const row = (n: number, cost: number): Way[] =>
+  Array.from({ length: n - 1 }, (_, i) => ({ from: i, to: i + 1, mode: "land", cost, leg: 0 }));
+
+const told = (flows: readonly Flow[], good: Good) =>
+  flows.map((f) => [f.way.from, f.way.to, Math.round(f.goods[GOOD[good]]!)]);
+
+describe("the ways of merchants", () => {
+  it("go by the cheapest, and round a war", () => {
     const g = riverGraph();
-    const flows = allocate(
-      g,
-      lawsOf([-1, -1, -1, -1, -1]),
-      [market(0, 0, 1000), market(1, 4, -1000)],
-      pathScratch(g),
-    );
-    const [flow] = [...flows.values()];
-    expect(flows.size).toBe(1);
-    expect(flow!.provinces).toEqual([0, 2, 3, 4]);
-    expect(flow!.mode).toBe("river");
-    expect(flow!.volume).toBeCloseTo(1000);
+    expect(wayThrough(g, lawsOf([0, 0, 0, 1, 0]))).toEqual([0, 2, 3, 4]);
+    expect(wayThrough(g, lawsOf([0, 0, 0, 1, 0], [[0, 1]]))).toEqual([0, 1, 4]);
   });
 
-  it("no route crosses realms at war", () => {
-    const g = riverGraph();
-    const markets = [market(0, 0, 1000), market(1, 4, -1000)];
-    const owner = [0, 0, 0, 1, 0];
-    const peace = allocate(g, lawsOf(owner), markets, pathScratch(g));
-    expect([...peace.values()][0]!.provinces).toEqual([0, 2, 3, 4]);
-    const war = allocate(g, lawsOf(owner, [[0, 1]]), markets, pathScratch(g));
-    expect([...war.values()][0]!.provinces).toEqual([0, 1, 4]);
-  });
-
-  it("sea routes need seafaring", () => {
+  it("cross the sea only with peoples who sail", () => {
     const g = graphOf(2, [{ from: 0, to: 1, km: 300, mode: MODE.sea }], Float32Array.of(1, 1));
-    const markets = [market(0, 0, 1000), market(1, 1, -1000)];
-    expect(allocate(g, lawsOf([0, 1], [], false), markets, pathScratch(g)).size).toBe(0);
-    const sailed = allocate(g, lawsOf([0, 1], [], true), markets, pathScratch(g));
-    expect([...sailed.values()].map((f) => f.mode)).toEqual(["sea"]);
+    expect(wayThrough(g, lawsOf([0, 1], [], false))).toEqual([1]);
+    expect(wayThrough(g, lawsOf([0, 1], [], true))).toEqual([0, 1]);
+  });
+});
+
+describe("markets", () => {
+  it("sell what is cheap to the nearest that lacks it, and no farther than it can go", () => {
+    const markets = [
+      market(0, { grain: 500 }),
+      market(1, { grain: -300 }),
+      market(2, { grain: -900 }),
+      market(3, { grain: 1000 }),
+    ];
+    const flows = allocate({ markets, ways: row(4, 200) });
+    // The third market is fed by the fourth, next door, and the first has 200 left over.
+    expect(told(flows, "grain")).toEqual([
+      [0, 1, 300],
+      [2, 3, 900],
+    ]);
+    const farther = allocate({
+      markets: [markets[0]!, market(1, {}), markets[2]!],
+      ways: row(3, 220),
+    });
+    expect(told(farther, "grain")).toEqual([
+      [0, 1, 500],
+      [1, 2, 500],
+    ]);
+    const tooFar = allocate({
+      markets: [markets[0]!, market(1, {}), markets[2]!],
+      ways: row(3, 230),
+    });
+    expect(tooFar).toEqual([]);
   });
 
-  it("routes are stable when supply is unchanged", () => {
-    const g = riverGraph();
-    const markets = [market(0, 0, 1000), market(1, 4, -1000)];
-    const routes: Route[] = [];
-    const book: RouteBook = { open: new Map(), top: new Set() };
-    const first = settleRoutes(
-      routes,
-      book,
-      allocate(g, lawsOf([-1, -1, -1, -1, -1]), markets, pathScratch(g)),
-      10,
-      500,
-      4,
-    );
-    const second = settleRoutes(
-      routes,
-      book,
-      allocate(g, lawsOf([-1, -1, -1, -1, -1]), markets, pathScratch(g)),
-      20,
-      500,
-      4,
-    );
-    expect(first).toEqual({ opened: [0], closed: [] });
-    expect(second).toEqual({ opened: [], closed: [] });
-    expect([...book.open.values()]).toEqual([0]);
-    expect(Array.from(routes[0]!.volume)).toEqual([0, 1000, 1000, 0]);
+  it("send what is dear to everybody in reach, and it adds up on the way", () => {
+    const markets = [
+      market(0, { spices: 400 }),
+      market(1, { spices: -100 }),
+      market(2, { spices: -100 }),
+      market(3, { spices: -100, salt: 50 }),
+    ];
+    const flows = allocate({ markets, ways: row(4, 1000) });
+    const [first, second, third] = told(flows, "spices").map(([, , v]) => v!);
+    expect(first).toBeGreaterThan(second!);
+    expect(second).toBeGreaterThan(third!);
+    expect(third).toBeGreaterThan(0);
+    expect(flows[2]!.supplier[GOOD.spices]).toBe(0);
+    expect(flows[2]!.consumer[GOOD.spices]).toBe(3);
+  });
+});
+
+describe("routes", () => {
+  const ends = (f: Flow) => ({ from: f.way.from, to: f.way.to, provinces: [f.way.from, f.way.to] });
+  const flowsOf = (net: Partial<Record<Good, number>>) => {
+    const wants = Object.fromEntries(Object.entries(net).map(([g, v]) => [g, -v]));
+    const flows = allocate({ markets: [market(0, net), market(1, wants)], ways: row(2, 200) });
+    return new Map(flows.map((f) => ["0:1", f]));
+  };
+  const books = (): RouteBook => ({
+    open: new Map(),
+    min: new Map(),
+    load: new Map(),
+    top: new Set(),
   });
 
-  it("merchants go first where they went before, and wait out a war", () => {
-    const g = riverGraph();
-    const laws = lawsOf([-1, -1, -1, -1, -1]);
-    // Market 2 lies nearer to the hungry market 1 than market 0 does.
-    const markets = [market(0, 0, 1000), market(1, 4, -1000), market(2, 3, 1000)];
-    const [near] = [...allocate(g, laws, markets, pathScratch(g)).values()];
-    expect([near!.supplier, near!.volume]).toEqual([2, 1000]);
-    const kept = allocate(g, laws, markets, pathScratch(g), 0, PATH.cutoff, [[0, 1]]);
-    expect([...kept.values()].map((f) => [f.supplier, f.volume])).toEqual([[0, 1000]]);
-
+  it("last as long as the trade does, and through a war that merchants wait out", () => {
     const routes: Route[] = [];
-    const book: RouteBook = { open: new Map(), top: new Set() };
-    settleRoutes(routes, book, kept, 10, 500, 4);
-    expect(settleRoutes(routes, book, new Map(), 20, 500, 4, () => true).closed).toEqual([]);
-    expect(settleRoutes(routes, book, new Map(), 30, 500, 4).closed).toEqual([0]);
+    const book = books();
+    const settle = (net: Partial<Record<Good, number>>, year: number, waits = false) =>
+      settleRoutes(routes, book, flowsOf(net), ends, year, 500, 6, () => waits);
+    expect(settle({ salt: 1000 }, 10).opened).toEqual([0]);
+    expect(settle({ salt: 1000 }, 20)).toEqual({ opened: [], closed: [], turned: [] });
+    expect(settle({}, 30, true).closed).toEqual([]);
+    expect(settle({}, 40).closed).toEqual([0]);
+    expect(Array.from(routes[0]!.volume)).toEqual([0, 1000, 1000, 0, 0, 0]);
+  });
+
+  it("turn to another good once it has clearly been the most for a while", () => {
+    const routes: Route[] = [];
+    const book = books();
+    const settle = (net: Partial<Record<Good, number>>, year: number) =>
+      settleRoutes(routes, book, flowsOf(net), ends, year, 500, 20);
+    settle({ salt: 900, wine: 100 }, 10);
+    // One good year for wine changes nothing.
+    expect(settle({ salt: 900, wine: 2000 }, 20).turned).toEqual([]);
+    for (let year = 30; year <= 70; year += 10)
+      expect(settle({ salt: 900, wine: 100 }, year).turned).toEqual([]);
+    const turns = [80, 90, 100, 110, 120, 130].filter(
+      (year) => settle({ salt: 900, wine: 3000 }, year).turned.length > 0,
+    );
+    expect(turns).toEqual([90]);
+    expect(routes[0]!.cargo).toEqual([
+      { year: 10, goods: ["salt", "wine"] },
+      { year: 90, goods: ["wine", "salt"] },
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 import type { Language } from "../language/lexicon";
-import type { Good } from "./economy";
+import type { Good } from "./goods";
 import type { Arms } from "./heraldry";
 import type { NameRecord } from "../language/names";
 
@@ -35,6 +35,9 @@ export type EventType =
   | "province-transferred"
   | "route-opened"
   | "route-closed"
+  | "route-turned"
+  | "source-found"
+  | "source-spent"
   | "alliance-formed"
   | "alliance-ended"
   | "vassal-sworn"
@@ -174,7 +177,11 @@ export type ConditionCode =
   | "raiders-nest"
   | "rich-city"
   | "school"
-  | "learned-from-book";
+  | "learned-from-book"
+  | "rare-land"
+  | "worked-out"
+  | "market-moved"
+  | "by-way-of";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -289,7 +296,9 @@ export type Effect =
   /** How far the ash of an eruption falls, km. */
   | { kind: "eruption"; ash: number }
   /** The copies of books that a settlement lost, and those of them that were the last (their ids). */
-  | { kind: "books"; settlement: number; burned: number; lost: number[] };
+  | { kind: "books"; settlement: number; burned: number; lost: number[] }
+  /** The lands of `source` give their good from now on, or no more. */
+  | { kind: "source"; source: number };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;
@@ -570,6 +579,12 @@ export interface Relation {
   drivers: { code: DriverCode; value: number }[];
 }
 
+/** What a route carried from a year on, the most first. */
+export interface Cargo {
+  year: number;
+  goods: Good[];
+}
+
 /** A trade route between two markets, from its opening to its closing. */
 export interface Route {
   id: number;
@@ -579,8 +594,8 @@ export interface Route {
   mode: RouteMode;
   /** The provinces it runs through when it opened, from `from`'s to `to`'s. */
   provinces: number[];
-  /** What it carried when it opened, the most first. */
-  goods: Good[];
+  /** What it carried, from its opening on and from each year in which that changed. */
+  cargo: Cargo[];
   opened: number;
   /** Year it closed, -1 while it is open. */
   closed: number;
@@ -802,6 +817,21 @@ export interface History {
   landmarks: Landmark[];
   /** Every book ever written, in order. */
   books: Book[];
+  /** How many of `GOODS` this world knows of: a later version knows of more, at the end of the list. */
+  goods: number;
+  /** Where the rare goods were found, in order. */
+  sources: Source[];
+}
+
+/** A part of the world that gives a rare good: the shore where amber lies, the hills of the gems. */
+export interface Source {
+  id: number;
+  good: Good;
+  /** Its provinces, ascending. */
+  provinces: number[];
+  /** The year people found it, and the year it was spent, -1 while it is not. */
+  found: number;
+  spent: number;
 }
 
 /** What a book is. A saved world points into this list, so it only grows, at its end. */

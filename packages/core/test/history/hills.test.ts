@@ -95,7 +95,7 @@ describe("hills and cold woods", () => {
       sworn += ofType(world, "vassal-sworn").filter((e) =>
         caused(e).some((id) => events[id]!.type === "peace" && lost.has(events[id]!.wars[0]!)),
       ).length;
-      expect(routes.some((r) => r.goods.includes("furs"))).toBe(true);
+      expect(routes.some((r) => r.cargo.some((c) => c.goods.includes("furs")))).toBe(true);
     }
     expect(won).toBeGreaterThan(5);
     expect(sworn).toBeGreaterThan(won / 3);

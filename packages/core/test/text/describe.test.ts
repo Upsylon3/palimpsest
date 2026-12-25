@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { describeCause, describeEvent, describePlain } from "../../src/text/describe";
 import type { SentencePart } from "../../src/text/entity";
 import { displayName, glossLine, isYearPart, rulerName } from "../../src/text/entity";
-import type { EntityRef } from "../../src/text/entity";
+import type { EntityKind, EntityRef } from "../../src/text/entity";
 import { governmentBefore } from "../../src/text/entity";
 import { stateAt } from "../../src/history/state";
 import type {
@@ -78,6 +78,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "province-transferred": true,
   "route-opened": true,
   "route-closed": true,
+  "route-turned": true,
+  "source-found": true,
+  "source-spent": true,
   "alliance-formed": true,
   "alliance-ended": true,
   "vassal-sworn": true,
@@ -157,6 +160,10 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   need: true,
   "trade-ties": true,
   "war-closed-route": true,
+  "market-moved": true,
+  "by-way-of": true,
+  "rare-land": true,
+  "worked-out": true,
   "trade-fell": true,
   alliance: true,
   protection: true,
@@ -692,7 +699,10 @@ function fixture(base: World): {
       to: 1,
       mode: "river",
       provinces: [p1, p2],
-      goods: ["grain", "salt"],
+      cargo: [
+        { year: 340, goods: ["grain", "salt"] },
+        { year: 345, goods: ["wine", "grain"] },
+      ],
       opened: 340,
       closed: 350,
       volume: new Float32Array(1),
@@ -711,6 +721,35 @@ function fixture(base: World): {
     effects: [{ kind: "route-active", route: 0, active: true }],
     subjects: [route],
   });
+  add(345, "route-turned", {
+    province: p1,
+    realms: [0, 1],
+    settlements: [0, 1],
+    provinces: [p1, p2],
+    causes: [
+      cond("surplus", { province: p1, realm: 0, people: 0, value: 9 }),
+      cond("need", { province: p2, realm: 1, people: 1, value: 9 }),
+    ],
+    effects: [{ kind: "route-active", route: 0, active: true }],
+    subjects: [route],
+  });
+  const sources = [{ id: 0, good: "pearls" as const, provinces: [p1], found: 346, spent: 349 }];
+  add(346, "source-found", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    provinces: [p1],
+    causes: [cond("rare-land", { province: p1, realm: 0, people: 0, value: 17 })],
+    effects: [{ kind: "source", source: 0 }],
+  });
+  add(349, "source-spent", {
+    province: p1,
+    realms: [0],
+    peoples: [0],
+    provinces: [p1],
+    causes: [cond("worked-out", { province: p1, realm: 0, people: 0, value: 3 })],
+    effects: [{ kind: "source", source: 0 }],
+  });
   add(350, "route-closed", {
     province: p1,
     realms: [0],
@@ -721,6 +760,8 @@ function fixture(base: World): {
       cond("war-closed-route", { province: p2, realm: 1, people: 1, value: 0 }),
       cond("trade-fell", { province: p1, realm: 0, people: 0, value: 40 }),
       cond("trade-ties", { province: p1, realm: 1, people: 1, value: 1 }),
+      cond("market-moved", { province: p1, realm: 0, people: 0, value: 1 }),
+      cond("by-way-of", { province: p1, realm: 0, people: 0, value: 1 }),
     ],
     effects: [{ kind: "route-active", route: 0, active: false }],
     subjects: [route],
@@ -1166,6 +1207,7 @@ function fixture(base: World): {
     innovations: base.society.history.innovations,
     landmarks,
     books,
+    sources,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
@@ -1717,7 +1759,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "1bd4710a465fbcd501e12d64ebe74804d49b40faa510090031ff9e3b6662a6eb",
+      "3b27e65a175035d4ba140acfb09e095fe757efcdc799e569d69ec8cba496420e",
     );
   });
 
@@ -1796,8 +1838,9 @@ describe("describeCause", () => {
         [p, -1, 0],
         [-1, 1, -1],
       ] as const) {
-        // The value of a school is its landmark, that of a book the book.
-        const value = code === "school" || code === "learned-from-book" ? 0 : 3.5;
+        // The value of a school is its landmark, that of a book the book, and so on.
+        const isId = ["school", "learned-from-book", "market-moved", "by-way-of"].includes(code);
+        const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };
         const parts = describeCause(world, cause, 205);
         const text = textOf(parts);
@@ -1805,10 +1848,10 @@ describe("describeCause", () => {
         expect(text).not.toMatch(BANNED);
         expect(text).not.toMatch(/undefined|NaN|-1/);
         for (const link of linksOf(parts)) {
-          const own = { province, realm, people, landmark: value, book: value } as Record<
-            string,
-            number
-          >;
+          const own: Partial<Record<EntityKind, number>> = {
+            ...{ province, realm, people },
+            ...{ landmark: value, book: value, settlement: value },
+          };
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));
         }

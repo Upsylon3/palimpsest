@@ -2,39 +2,17 @@ import { Biome } from "../biomes/biomes";
 import type { Way } from "../peoples/ways";
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
+import { FOODS, GOOD, GOODS, GOOD_DEFS, suitedLands, type Good } from "./goods";
 import type { SimContext } from "./simulate";
 import type { YearState } from "./state";
 import { warSides } from "./types";
 
-/** The goods of the economy, in a fixed order (the index of a good is its place here). */
-export const GOODS = [
-  "grain",
-  "livestock",
-  "fish",
-  "salt",
-  "ore",
-  "timber",
-  "stone",
-  "furs",
-] as const;
-export type Good = (typeof GOODS)[number];
-/** The index of each good in `GOODS`. */
-export const GOOD = {
-  grain: 0,
-  livestock: 1,
-  fish: 2,
-  salt: 3,
-  ore: 4,
-  timber: 5,
-  stone: 6,
-  furs: 7,
-} as const;
-/** The goods that feed people, in the order they meet the need for food. */
-export const FOODS: readonly number[] = [GOOD.grain, GOOD.livestock, GOOD.fish];
+export { FOODS, GOOD, GOODS, type Good } from "./goods";
 
 /**
- * What a province makes in a year, per person. A province has a resource when any of its cells
- * carries it; the floodplain counts for the share of its cells on one.
+ * What a province makes in a year, per person, in units each worth a person's food for a year. A
+ * province has a resource when any of its cells carries it; the floodplain counts for the share of
+ * its cells on one, and what grows or lives on the land for the share that suits it (`suitedLands`).
  */
 export const SUPPLY = {
   /** Grain for farmers, times the province's mean fertility; on the floodplain share, `floodplainGrain`. */
@@ -44,28 +22,39 @@ export const SUPPLY = {
   fishResource: 0.3,
   salt: 0.05,
   ore: 0.03,
-  timber: 0.08,
-  stone: 0.02,
-  /** In the cold woods, by whether the people live from them; counted by worth, not by weight. */
-  furs: { forest: 1.5, others: 0.2 },
+  /** Of as many people as the woods have work for, so many to a km² of them. */
+  timber: 0.05,
+  woodland: 4,
+  stone: 0.03,
+  /** In the cold woods, by whether the people live from them. */
+  furs: { forest: 0.3, others: 0.05 },
+  honey: 0.02,
+  wine: 0.04,
+  oil: 0.04,
+  /** On the grasslands, by whether the people live from their herds. */
+  horses: { herding: 0.06, others: 0.01 },
+  /** What few lands give, by those who live where it is found (`sources.ts`). */
+  dyes: 0.05,
+  spices: 0.08,
+  incense: 0.05,
+  ivory: 0.04,
+  amber: 0.05,
+  pearls: 0.05,
+  gems: 0.05,
+  tea: 0.08,
 } as const;
 
-/** What a province needs in a year, per person (town and city dwellers need more). */
-export const NEED = {
-  /** Met by grain, then livestock, then fish. */
-  food: 1.0,
-  salt: 0.02,
-  ore: 0.01,
-  /** For a realm at war. */
-  oreAtWar: 0.02,
-  timber: 0.03,
-  /** Per person living in a town or city. */
-  timberUrban: 0.06,
-  stoneUrban: 0.01,
-  /** Per person in a town where the mean year is freezing; none from `warm` °C on. */
-  fursUrban: 0.3,
-  warm: 12,
-} as const;
+/** The need for food, per person, met by grain, livestock and fish as the land gives them. */
+export const NEED_FOOD = 1;
+/** So much of the food left over or lacking is bought and sold: the rest is kept, or gone without. */
+export const FOOD_SOLD = 0.4;
+/** Towns want furs the more, the colder the mean year; none from so many °C on. */
+export const WARM = 12;
+
+/** The goods whose supply is a rate per person times the share of the land that suits them. */
+const GROWN = ["honey", "wine", "oil"] as const satisfies readonly Good[];
+/** The goods of `sources.ts`. */
+const RARE = GOODS.filter((g) => GOOD_DEFS[g].rare !== undefined) as (Good & keyof typeof SUPPLY)[];
 
 /** A province's land, for the economy: mean fertility, the floodplain share and its resources. */
 export interface ProvinceLand {
@@ -78,6 +67,8 @@ export interface ProvinceLand {
   ore: Float32Array;
   timber: Float32Array;
   stone: Float32Array;
+  /** Per province, the km² of its cells with timber. */
+  woods: Float32Array;
   /** Per province, 0..1, the share of its cells where animals grow a winter coat. */
   furs: Float32Array;
   /** Per province, 0..1, how much its towns want furs. */
@@ -100,10 +91,12 @@ export function provinceLand(world: Pick<World, "geography" | "land" | "province
     ore: new Float32Array(n),
     timber: new Float32Array(n),
     stone: new Float32Array(n),
+    woods: new Float32Array(n),
     furs: new Float32Array(n),
     chill: new Float32Array(n),
   };
-  const { biome, temperature } = world.geography;
+  const { biome, temperature, mesh } = world.geography;
+  const cellKm2 = (mesh.width * mesh.height) / mesh.x.length;
   const { fertility, resources } = world.land;
   const bits: [keyof ProvinceLand, number][] = [
     ["floodplain", Resource.Floodplain],
@@ -130,17 +123,18 @@ export function provinceLand(world: Pick<World, "geography" | "land" | "province
     out.fertility[p] = fert / cells.length;
     out.floodplain[p] = counts[0]! / cells.length;
     out.furs[p] = wild / cells.length;
-    const chill = 1 - degrees / cells.length / NEED.warm;
-    out.chill[p] = Math.min(1, Math.max(0, chill));
+    out.chill[p] = Math.min(1, Math.max(0, 1 - degrees / cells.length / WARM));
+    out.woods[p] = counts[4]! * cellKm2;
     for (let i = 1; i < bits.length; i++) out[bits[i]![0]][p] = counts[i]! > 0 ? 1 : 0;
   }
   landCache.set(world.provinces, out);
   return out;
 }
 
-/** What one year's need depends on besides a province's own people. */
 /** What a year is reckoned from, whether its history still runs or is done. */
-interface Reckoning extends Pick<SimContext, "world" | "society"> {
+interface Reckoning {
+  world: Pick<World, "geography" | "land" | "provinces">;
+  society: SimContext["society"];
   state: Record<
     | "provincePopulation"
     | "provincePeople"
@@ -149,36 +143,53 @@ interface Reckoning extends Pick<SimContext, "world" | "society"> {
     | "settlementRole"
     | "settlementPopulation"
     | "realmAlive"
+    | "realmCapital"
     | "warActive",
     ArrayLike<number>
   >;
 }
 
+/** What a year's supply and need depend on besides a province's own people. */
 export interface EconomyYear {
   /** Per province, the people living in its standing towns and cities. */
   urban: Float64Array;
+  /** Per province, the people of the realms whose courts sit in it. */
+  court: Float64Array;
   /** Per realm, 1 while it is at war. */
   atWar: Uint8Array;
-  /** Whether anybody lives where there are furs: no town misses what it has never seen. */
-  furs: boolean;
+  /** Per province, the rare goods that it gives, a bit for each of `GOODS`. */
+  rare: Int32Array;
+  /** How many of `GOODS` the world knows of (`History.goods`). */
+  goods: number;
 }
 
-/** The year's urban population per province, the realms at war and the furs, from the state now. */
-export function economyYear(ctx: Reckoning): EconomyYear {
+/** The year's towns, courts and wars, and the lands that give what is rare, from the state now. */
+export function economyYear(ctx: Reckoning, year: number): EconomyYear {
   const { state } = ctx;
   const h = ctx.society.history;
-  const urban = new Float64Array(state.provincePopulation.length);
+  const P = state.provincePopulation.length;
+  const urban = new Float64Array(P);
   for (let s = 0; s < h.settlements.length; s++) {
     if (state.settlementAlive[s] === 1 && state.settlementRole[s]! >= 1) {
       urban[h.settlements[s]!.province]! += state.settlementPopulation[s]!;
     }
   }
-  const { furs } = provinceLand(ctx.world);
-  return {
-    urban,
-    atWar: realmsAtWar(ctx),
-    furs: furs.some((share, p) => share > 0 && state.provincePopulation[p]! > 0),
-  };
+  const ruled = new Float64Array(state.realmAlive.length);
+  for (let p = 0; p < P; p++) {
+    const owner = state.provinceOwner[p]!;
+    if (owner >= 0) ruled[owner]! += state.provincePopulation[p]!;
+  }
+  const court = new Float64Array(P);
+  for (let r = 0; r < ruled.length; r++) {
+    const capital = h.settlements[state.realmCapital[r]!];
+    if (state.realmAlive[r] === 1 && capital !== undefined) court[capital.province]! += ruled[r]!;
+  }
+  const rare = new Int32Array(P);
+  for (const s of h.sources) {
+    if (s.found > year || (s.spent >= 0 && s.spent <= year)) continue;
+    for (const p of s.provinces) rare[p]! |= 1 << GOOD[s.good];
+  }
+  return { urban, court, atWar: realmsAtWar(ctx), rare, goods: h.goods };
 }
 
 /** The food each way of life brings in, per person: grain against the farmers', livestock and fish. */
@@ -195,11 +206,15 @@ export const FOOD_OF: Readonly<
 /**
  * What province `p` makes this year, per `GOODS` index, into `out`: the food its people's way of
  * life brings in (`FOOD_OF`; a farmer's grain is 1.3 x mean fertility, 1.6 x on the floodplain
- * share), 0.3 fish more with the Fish resource, salt, ore, timber and stone at 0.05, 0.03, 0.08
- * and 0.02 with their resource, and furs on the share of cold woods and tundra, 1.5 for a people
- * that lives from them and 0.2 for others; each per person living there.
+ * share), 0.3 fish more with the Fish resource, and every other good at its rate in `SUPPLY` where
+ * the land gives it; each per person living there, and timber for four to a km² of woods at most.
  */
-export function provinceSupply(ctx: Reckoning, p: number, out: Float64Array): void {
+export function provinceSupply(
+  ctx: Reckoning,
+  p: number,
+  out: Float64Array,
+  year: Pick<EconomyYear, "rare" | "goods">,
+): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
   const people = ctx.state.provincePeople[p]!;
@@ -214,54 +229,72 @@ export function provinceSupply(ctx: Reckoning, p: number, out: Float64Array): vo
   out[GOOD.fish] = pop * (food.fish + SUPPLY.fishResource * land.fish[p]!);
   out[GOOD.salt] = pop * SUPPLY.salt * land.salt[p]!;
   out[GOOD.ore] = pop * SUPPLY.ore * land.ore[p]!;
-  out[GOOD.timber] = pop * SUPPLY.timber * land.timber[p]!;
+  out[GOOD.timber] = SUPPLY.timber * Math.min(pop, SUPPLY.woodland * land.woods[p]!);
   out[GOOD.stone] = pop * SUPPLY.stone * land.stone[p]!;
   out[GOOD.furs] = pop * SUPPLY.furs[way === "forest" ? "forest" : "others"] * land.furs[p]!;
+  if (year.goods <= GOOD.honey) return;
+  const suited = suitedLands(ctx.world);
+  for (const g of GROWN) out[GOOD[g]] = pop * SUPPLY[g] * suited[g]![p]!;
+  out[GOOD.horses] =
+    pop * SUPPLY.horses[way === "herding" ? "herding" : "others"] * suited.horses![p]!;
+  const rare = year.rare[p]!;
+  if (rare !== 0) {
+    for (const g of RARE) {
+      if ((rare & (1 << GOOD[g])) !== 0) out[GOOD[g]] = pop * (SUPPLY[g] as number);
+    }
+  }
 }
 
 /**
- * What province `p` needs this year, per `GOODS` index, into `out`. The need for food (1.0 per
- * person) is on the grain index, since grain, livestock and fish all meet it; salt 0.02, ore
- * 0.01 (0.02 when its owner is at war), timber 0.03 plus 0.03 more per town or city dweller,
- * stone 0.01 per town or city dweller, and furs up to 0.3 for each of them, the colder the more,
- * once anybody has them.
+ * What province `p` needs or wants this year, per `GOODS` index, into `out`. The need for food (1.0
+ * per person) is on the grain index, since grain, livestock and fish all meet it; the rest is what
+ * its people, its towns and the courts in it want (`GOOD_DEFS`).
  */
 export function provinceNeed(
   ctx: Reckoning,
   p: number,
   out: Float64Array,
-  year: EconomyYear = economyYear(ctx),
+  year: EconomyYear,
 ): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
   if (ctx.state.provincePeople[p]! < 0 || !(pop > 0)) return;
   const owner = ctx.state.provinceOwner[p]!;
   const urban = Math.min(pop, year.urban[p]!);
-  out[GOOD.grain] = pop * NEED.food;
-  out[GOOD.salt] = pop * NEED.salt;
-  out[GOOD.ore] = pop * (owner >= 0 && year.atWar[owner] === 1 ? NEED.oreAtWar : NEED.ore);
-  out[GOOD.timber] = pop * NEED.timber + urban * (NEED.timberUrban - NEED.timber);
-  out[GOOD.stone] = urban * NEED.stoneUrban;
-  if (year.furs) out[GOOD.furs] = urban * NEED.fursUrban * provinceLand(ctx.world).chill[p]!;
+  const court = year.court[p]!;
+  const war = owner >= 0 && year.atWar[owner] === 1 ? pop : 0;
+  const chill = urban * provinceLand(ctx.world).chill[p]!;
+  out[GOOD.grain] = pop * NEED_FOOD;
+  for (let g = GOOD.salt; g < year.goods; g++) {
+    const w = GOOD_DEFS[GOODS[g]!].wants;
+    out[g] =
+      pop * (w.person ?? 0) +
+      war * (w.war ?? 0) +
+      urban * (w.town ?? 0) +
+      chill * (w.cold ?? 0) +
+      court * (w.court ?? 0);
+  }
 }
 
 /**
- * What is left of `supply` once `need` is met, per good, into `out`: a surplus is positive and
- * a shortfall negative. Food is met from grain, then livestock, then fish; a food shortfall is
- * on the grain index (and then no food good has a surplus).
+ * What there is to buy and sell of each good, into `out`: what is left of `supply` once `need` is
+ * met is positive, a shortfall negative. People eat of each food as much as they have of it, and
+ * trade 0.4 of what is left over or lacking; a shortfall of food is on the grain index (and then no
+ * food has a surplus).
  */
 export function balance(supply: Float64Array, need: Float64Array, out: Float64Array): void {
-  let food = need[GOOD.grain]!;
-  for (const g of FOODS) {
-    const used = Math.min(supply[g]!, food);
-    food -= used;
-    out[g] = supply[g]! - used;
-  }
-  out[GOOD.grain]! -= food;
+  let food = 0;
+  for (const g of FOODS) food += supply[g]!;
+  const left = FOOD_SOLD * (food - need[GOOD.grain]!);
+  for (const g of FOODS) out[g] = left > 0 ? supply[g]! * (left / food) : 0;
+  if (left < 0) out[GOOD.grain] = left;
   for (let g = GOOD.salt; g < GOODS.length; g++) out[g] = supply[g]! - need[g]!;
 }
 
-/** What a province makes in the year of a state, the most first, and what its people lack. */
+/**
+ * What a province makes in the year of a state, the most first, and which of the things that
+ * everybody needs its people lack.
+ */
 export function goodsOf(
   world: World,
   province: number,
@@ -273,18 +306,18 @@ export function goodsOf(
     Float64Array,
     Float64Array,
   ];
-  provinceSupply(ctx, province, supply);
-  provinceNeed(ctx, province, need);
+  const year = economyYear(ctx, state.year);
+  provinceSupply(ctx, province, supply, year);
+  provinceNeed(ctx, province, need, year);
   balance(supply, need, left);
-  // Against what the people of one province need of it, as a little salt goes a long way.
+  // Against what the people of one province want of it, as a little salt goes a long way.
   const worth = (g: number): number =>
-    supply[g]! /
-    (FOODS.includes(g) || g === GOOD.furs ? NEED.food : g === GOOD.salt ? NEED.salt : NEED.timber);
+    supply[g]! / (FOODS.includes(g) ? 1 : g === GOOD.furs ? 0.3 : 0.03);
   const order = GOODS.map((_, g) => g).sort((a, b) => worth(b) - worth(a));
   const named = (isIn: (g: number) => boolean): Good[] => order.filter(isIn).map((g) => GOODS[g]!);
   return {
     makes: named((g) => supply[g]! > 0),
-    lacks: named((g) => left[g]! < 0),
+    lacks: named((g) => left[g]! < 0 && !GOOD_DEFS[GOODS[g]!].dear),
   };
 }
 

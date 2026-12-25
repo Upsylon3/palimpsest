@@ -1,9 +1,10 @@
 import { cultureNow } from "../peoples/culture";
 import { MIN_COLONISTS, effectiveCapacity, settleProvince } from "./demography";
-import { INNOVATION, onSea, openSeaKm } from "./innovations";
+import { touchesSea } from "../land/land";
+import { INNOVATION, openSeaKm } from "./innovations";
 import type { SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
-import { seaPorts } from "./trade";
+import { seaPorts } from "./trade-graph";
 import { GOVERNMENT, type Cause } from "./types";
 
 /** Who sends ships to found a colony, how far, and with how many people. */
@@ -138,7 +139,7 @@ export function createColoniesSystem(index: SettlementIndex): HistorySystem {
             const owner = state.provinceOwner[s.province]!;
             if (owner < 0 || state.settlementAlive[s.id] !== 1 || state.settlementRole[s.id]! < 1)
               continue;
-            if (port[s.province]! < 0 || !onSea(world.geography, s.cell)) continue;
+            if (port[s.province]! < 0 || !touchesSea(world.geography, s.cell)) continue;
             (harbours.get(owner) ?? harbours.set(owner, []).get(owner)!).push(s.id);
           }
         }

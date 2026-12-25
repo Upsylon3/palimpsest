@@ -1,4 +1,5 @@
 import {
+  cargoAt,
   findStories,
   generateWorld,
   relationOf,
@@ -21,7 +22,7 @@ let index: WorldIndex;
 let present: number;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "pages", size: "tiny", historyYears: 1500 });
+  world = generateWorld({ seed: "pages-3", size: "tiny", historyYears: 1500 });
   index = buildWorldIndex(world);
   present = world.society.history.years;
 });
@@ -123,7 +124,7 @@ test("route page lists its ends, goods and trade by decade", () => {
   const r = h.routes[0]!;
   const facts = factsAt({ kind: "route", id: r.id }, present);
   expect(linksOf(fact(facts, "Between"), "settlement")).toEqual([r.from, r.to]);
-  expect(textOf(fact(facts, "Goods")).toLowerCase()).toContain(r.goods[0]!);
+  expect(textOf(fact(facts, "Goods")).toLowerCase()).toContain(cargoAt(r, present)[0]!);
   const html = renderToStaticMarkup(
     <RoutePage
       world={world}
@@ -155,7 +156,7 @@ test("settlement page lists its landmarks, trade and faith", () => {
   const trade = fact(facts, "Trades with");
   const open = h.routes.filter((r) => (r.from === x.id || r.to === x.id) && r.closed < 0);
   expect(linksOf(trade, "route").sort()).toEqual(open.map((r) => r.id).sort());
-  expect(textOf(trade)).toMatch(/^\S+ \([a-z, ]+, by (land|river|sea)\)/);
+  expect(textOf(trade)).toMatch(/^\S+ \([a-z0-9, ]+, by (land|river|sea)\)/);
   const faith = s.provinceReligion[x.province]!;
   if (faith >= 0) expect(linksOf(fact(facts, "Faith"), "religion")).toEqual([faith]);
 });

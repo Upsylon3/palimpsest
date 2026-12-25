@@ -1,5 +1,5 @@
 import { Biome } from "../biomes/biomes";
-import { GOODS, type Good } from "../history/economy";
+import { GOODS, type Good } from "../history/goods";
 import type { HistoryEvent } from "../history/types";
 import type { Family } from "../plan/families";
 import { middleOf, type Point } from "../plan/geometry";
@@ -191,6 +191,18 @@ const CARRIED: Partial<Record<Good, string>> = {
   salt: "the salt",
   ore: "the ore",
   furs: "the furs",
+  honey: "the honey",
+  wine: "the wine",
+  oil: "the oil",
+  horses: "the horses",
+  dyes: "the dyes",
+  spices: "the spices",
+  incense: "the incense",
+  ivory: "the ivory",
+  amber: "the amber",
+  pearls: "the pearls",
+  gems: "the gems",
+  tea: "the tea",
 };
 
 const FEW = [3, 5, 7, 9, 12] as const;

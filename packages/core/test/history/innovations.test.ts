@@ -64,6 +64,7 @@ function learned(h: History): {
   type: string;
   source: number;
   sourceKnew: boolean;
+  read: boolean;
 }[] {
   const bits = new Map<number, number>();
   const out: ReturnType<typeof learned> = [];
@@ -81,6 +82,7 @@ function learned(h: History): {
         type: e.type,
         source,
         sourceKnew: source >= 0 && ((bits.get(source) ?? 0) & (1 << f.innovation)) !== 0,
+        read: e.causes.some((x) => x.kind === "condition" && x.code === "learned-from-book"),
       });
       bits.set(f.realm, before | (1 << f.innovation));
     }
@@ -119,9 +121,9 @@ describe("innovations on a tiny world of 1 500 years", () => {
   it("adoption follows contact", () => {
     const adopted = learned(h).filter((x) => x.type === "innovation-adopted");
     expect(adopted.length).toBeGreaterThan(10);
-    // The realm it came from knew it already, and a realm learning it from the land had held it.
+    // The realm it came from knew it already, unless it came out of a book.
     for (const x of adopted)
-      expect(x.sourceKnew, `${INNOVATIONS[x.i]!.id} in ${x.year}`).toBe(true);
+      expect(x.sourceKnew || x.read, `${INNOVATIONS[x.i]!.id} in ${x.year}`).toBe(true);
     const kinds = new Set(
       h.events
         .filter((e) => e.type === "innovation-adopted")

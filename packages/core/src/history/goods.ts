@@ -1,0 +1,237 @@
+import { Biome } from "../biomes/biomes";
+import { Resource, touchesSea } from "../land/land";
+import type { World } from "../world/types";
+import type { Route } from "./types";
+
+/** The goods of the economy, in a fixed order that only grows at its end (a good's index is its place here). */
+export const GOODS = [
+  "grain",
+  "livestock",
+  "fish",
+  "salt",
+  "ore",
+  "timber",
+  "stone",
+  "furs",
+  "honey",
+  "wine",
+  "oil",
+  "horses",
+  "dyes",
+  "spices",
+  "incense",
+  "ivory",
+  "amber",
+  "pearls",
+  "gems",
+  "tea",
+] as const;
+export type Good = (typeof GOODS)[number];
+
+/** The index of each good in `GOODS`. */
+export const GOOD = Object.fromEntries(GOODS.map((g, i) => [g, i])) as Record<Good, number>;
+
+/** The goods that feed people. They meet one need between them, kept on the grain index. */
+export const FOODS: readonly number[] = [GOOD.grain, GOOD.livestock, GOOD.fish];
+
+/**
+ * Who wants a good, in units a year (one unit is worth a person's food for a year): each person
+ * (`person`), each of them in a realm at war on top (`war`), each town dweller (`town`), more the
+ * colder the land for `cold`, and the court of a realm at its capital for each person it rules
+ * (`court`).
+ */
+export interface Wants {
+  person?: number;
+  war?: number;
+  town?: number;
+  cold?: number;
+  court?: number;
+}
+
+export interface GoodDef {
+  /** The farthest merchants carry it, as the cost of the way (`legCost`: 1 for a km over open land). */
+  reach: number;
+  /**
+   * What is dear for its weight goes to every market in reach, each for what it wants; what is not
+   * goes to the nearest market short of it.
+   */
+  dear: boolean;
+  wants: Wants;
+  /**
+   * For what only a few parts of the world give (`sources.ts`): the era years between which it is
+   * first gathered for others, and how many years of it the land has, when it runs out.
+   */
+  rare?: { from: number; to: number; lasts?: number };
+}
+
+export const GOOD_DEFS: Readonly<Record<Good, GoodDef>> = {
+  // Food is wanted for what a land lacks to feed its people (`NEED.food`).
+  grain: { reach: 450, dear: false, wants: {} },
+  livestock: { reach: 450, dear: false, wants: {} },
+  fish: { reach: 450, dear: false, wants: {} },
+  salt: { reach: 900, dear: false, wants: { person: 0.006 } },
+  ore: { reach: 900, dear: false, wants: { person: 0.004, war: 0.004 } },
+  timber: { reach: 1000, dear: false, wants: { person: 0.003, town: 0.03 } },
+  stone: { reach: 600, dear: false, wants: { town: 0.03 } },
+  furs: { reach: 5000, dear: true, wants: { cold: 0.08, court: 0.0004 } },
+  honey: { reach: 1500, dear: true, wants: { town: 0.01 } },
+  wine: { reach: 2000, dear: true, wants: { town: 0.03, court: 0.0004 } },
+  oil: { reach: 2000, dear: true, wants: { town: 0.02 } },
+  horses: { reach: 2000, dear: true, wants: { war: 0.002, court: 0.0004 } },
+  dyes: { reach: 5000, dear: true, wants: { town: 0.01 }, rare: { from: 200, to: 700 } },
+  spices: {
+    reach: 9000,
+    dear: true,
+    wants: { town: 0.012, court: 0.0008 },
+    rare: { from: 150, to: 600 },
+  },
+  incense: {
+    reach: 9000,
+    dear: true,
+    wants: { town: 0.004, court: 0.0004 },
+    rare: { from: 50, to: 400 },
+  },
+  ivory: {
+    reach: 9000,
+    dear: true,
+    wants: { court: 0.0008 },
+    rare: { from: 50, to: 500, lasts: 700 },
+  },
+  amber: {
+    reach: 9000,
+    dear: true,
+    wants: { court: 0.0008 },
+    rare: { from: 0, to: 300, lasts: 900 },
+  },
+  pearls: {
+    reach: 9000,
+    dear: true,
+    wants: { court: 0.0008 },
+    rare: { from: 100, to: 700, lasts: 900 },
+  },
+  gems: {
+    reach: 9000,
+    dear: true,
+    wants: { court: 0.0008 },
+    rare: { from: 200, to: 1000, lasts: 600 },
+  },
+  tea: { reach: 7000, dear: true, wants: { town: 0.015 }, rare: { from: 700, to: 1100 } },
+};
+
+/** What of a province's cells must suit a good that grows or lives there; one cell does for the others. */
+const ENOUGH = 0.25;
+
+/** Whether a cell suits a good, for the goods that the weather and the lie of the land decide. */
+type Suits = (w: Pick<World, "geography" | "land">, c: number, sea: boolean) => boolean;
+
+const SUITS: Partial<Record<Good, { on: "share" | "any"; suits: Suits }>> = {
+  honey: {
+    on: "share",
+    suits: ({ geography: g }, c) => g.biome[c] === Biome.TemperateForest && g.temperature[c]! < 13,
+  },
+  wine: {
+    on: "share",
+    suits: ({ geography: g }, c) =>
+      within(g.temperature[c]!, 9, 18) &&
+      within(g.precipitation[c]!, 300, 900) &&
+      g.elevation[c]! < 900 &&
+      g.biome[c] !== Biome.Wetland,
+  },
+  oil: {
+    on: "share",
+    suits: ({ geography: g }, c) =>
+      within(g.temperature[c]!, 13, 21) &&
+      within(g.precipitation[c]!, 250, 750) &&
+      g.elevation[c]! < 700,
+  },
+  horses: {
+    on: "share",
+    suits: ({ geography: g }, c) =>
+      g.biome[c] === Biome.TemperateGrassland ||
+      (g.biome[c] === Biome.Shrubland && g.elevation[c]! < 800),
+  },
+  dyes: {
+    on: "share",
+    suits: ({ geography: g, land }, c) =>
+      g.temperature[c]! >= 14 && g.precipitation[c]! >= 600 && land.fertility[c]! >= 0.4,
+  },
+  spices: {
+    on: "any",
+    suits: ({ geography: g }, c, sea) =>
+      sea &&
+      g.biome[c] === Biome.TropicalForest &&
+      g.temperature[c]! >= 23 &&
+      g.precipitation[c]! >= 1500,
+  },
+  incense: {
+    on: "share",
+    suits: ({ geography: g }, c) => g.temperature[c]! >= 19 && within(g.precipitation[c]!, 80, 350),
+  },
+  // Elephants in the hot lands, walrus on the shores of the cold ones.
+  ivory: {
+    on: "share",
+    suits: ({ geography: g }, c, sea) =>
+      (g.temperature[c]! >= 20 &&
+        (g.biome[c] === Biome.Savanna || g.biome[c] === Biome.TropicalForest)) ||
+      (sea && g.temperature[c]! < 0),
+  },
+  amber: { on: "any", suits: ({ geography: g }, c, sea) => sea && within(g.temperature[c]!, 1, 9) },
+  pearls: { on: "any", suits: ({ geography: g }, c, sea) => sea && g.temperature[c]! >= 22 },
+  gems: {
+    on: "any",
+    suits: ({ geography: g, land }, c) =>
+      (land.resources[c]! & Resource.Ore) !== 0 && g.elevation[c]! >= 700,
+  },
+  tea: {
+    on: "share",
+    suits: ({ geography: g }, c) =>
+      within(g.temperature[c]!, 13, 22) && g.precipitation[c]! >= 1200 && g.elevation[c]! >= 250,
+  },
+};
+
+function within(x: number, from: number, to: number): boolean {
+  return x >= from && x < to;
+}
+
+const suited = new WeakMap<object, Partial<Record<Good, Float32Array>>>();
+
+/**
+ * Per good that the weather and the lie of the land decide, and per province, how well its land
+ * suits it: the share of its cells from a quarter on, or 1 for one cell of what is found rather
+ * than grown. Worked out once per world.
+ */
+export function suitedLands(
+  world: Pick<World, "geography" | "land" | "provinces">,
+): Partial<Record<Good, Float32Array>> {
+  const cached = suited.get(world.provinces);
+  if (cached !== undefined) return cached;
+  const g = world.geography;
+  const { provinces } = world.provinces;
+  const out: Partial<Record<Good, Float32Array>> = {};
+  const rules = (Object.entries(SUITS) as [Good, { on: "share" | "any"; suits: Suits }][]).map(
+    ([good, rule]) => ({ ...rule, of: (out[good] = new Float32Array(provinces.length)) }),
+  );
+  const count = new Float64Array(rules.length);
+  provinces.forEach((p, id) => {
+    count.fill(0);
+    for (const c of p.cells) {
+      const sea = touchesSea(g, c);
+      rules.forEach((r, i) => {
+        if (r.suits(world, c, sea)) count[i]!++;
+      });
+    }
+    rules.forEach((r, i) => {
+      const share = count[i]! / Math.max(1, p.cells.length);
+      r.of[id] = r.on === "any" ? (share > 0 ? 1 : 0) : share >= ENOUGH ? share : 0;
+    });
+  });
+  suited.set(world.provinces, out);
+  return out;
+}
+
+/** What a route carried in `year`, the most first. */
+export function cargoAt(route: Pick<Route, "cargo">, year: number): readonly Good[] {
+  let goods = route.cargo[0]?.goods ?? [];
+  for (const c of route.cargo) if (c.year <= year) goods = c.goods;
+  return goods;
+}

@@ -2,7 +2,8 @@ import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/
 import { beforeAll, describe, expect, it } from "vitest";
 import { fitCamera } from "../../src/map/camera.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
-import { GOOD_INKS, TINTS } from "../../src/map/overlay/palette.js";
+import { GOOD_KINDS } from "../../src/map/overlay/good-kinds.js";
+import { TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
 import { LEGEND_MAX, legendOf } from "../../src/map/overlay/legend.js";
 import { viewColouring } from "../../src/map/overlay/views.js";
@@ -97,7 +98,7 @@ describe("map views", () => {
   it("the trade view draws routes at level 0", () => {
     const key = { z: 0, tx: 0, ty: 0 };
     const isRoute = (o: Op): boolean =>
-      o.name === "stroke" && GOOD_INKS.includes(o.strokeStyle as string);
+      o.name === "stroke" && GOOD_KINDS.some((k) => k.ink === o.strokeStyle);
     const politicalOps = recorder();
     renderOverlayTile(politicalOps.ctx, scene, world, present, key);
     expect(politicalOps.ops.filter(isRoute)).toHaveLength(0);

@@ -2,7 +2,7 @@ import type { Baseline } from "./baseline";
 
 // Written by `npm run baseline`. Do not edit it by hand.
 export const BASELINE_DATA: Baseline = {
-  generator: "1.2.0",
+  generator: "1.3.0-dev",
   worlds: 500,
   rows: {
     "place.taken": {

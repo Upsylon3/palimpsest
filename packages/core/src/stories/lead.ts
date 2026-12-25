@@ -1,3 +1,4 @@
+import { cargoAt } from "../history/goods";
 import { LANDMARK_STATE } from "../history/landmarks";
 import type { YearState } from "../history/state";
 import type { Character, Reign, War } from "../history/types";
@@ -433,10 +434,11 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
   },
   route: (t, id) => {
     const r = t.c.history.routes[id]!;
+    const goods = cargoAt(r, t.now);
     return [
       t.name("route", id),
       over(t, r.closed) ? " carried " : " carries ",
-      r.goods.length === 0 ? "a little of everything" : t.list(r.goods, "good", "goods", 8),
+      goods.length === 0 ? "a little of everything" : t.list(goods, "good", "goods", 8),
     ];
   },
   epidemic: (t, id) => {

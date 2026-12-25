@@ -1,8 +1,9 @@
+import type { WorldSize } from "../world/settings";
 import type { World } from "../world/types";
 import { WEALTH, wealthFactor } from "./economy";
 import { levyOf } from "./realms";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
-import { ROUTE_MIN, TRADE_INTERVAL } from "./trade";
+import { TRADE_INTERVAL, routeMin } from "./trade";
 import {
   alliesOf,
   closeTreaty,
@@ -27,7 +28,9 @@ import {
 export const RELATION = {
   border: -1,
   claim: -2,
-  /** Trade adds the ties' volume over `ROUTE_MIN`, at most this. */
+  /** Trade adds the ties' volume over what makes so many routes (`routeMin`)... */
+  tradeRoutes: 2.5,
+  /** ...at most this. */
   tradeMax: 2,
   /** Per living marriage between the two ruling dynasties. */
   marriage: 1.5,
@@ -124,7 +127,7 @@ export interface PairFacts {
  */
 export function relationScore(
   f: PairFacts,
-  routeMin: number,
+  tie: number,
   drivers?: { code: DriverCode; value: number }[],
 ): number {
   let score = 0;
@@ -135,7 +138,7 @@ export function relationScore(
   };
   add("border", f.border ? RELATION.border : 0);
   add("claim", f.claim ? RELATION.claim : 0);
-  add("trade", Math.min(RELATION.tradeMax, f.ties / routeMin));
+  add("trade", Math.min(RELATION.tradeMax, f.ties / tie));
   add("marriage", RELATION.marriage * f.marriages);
   const g = RELATION.grievanceYears;
   add("grievance", f.sinceLoss < g ? RELATION.grievance * (1 - f.sinceLoss / g) : 0);
@@ -165,6 +168,7 @@ export function relationScore(
 /** What `relationOf` reads of a year: a `YearState`, or the simulation's state with its year. */
 export interface RelationState {
   year: number;
+  provincePopulation: ArrayLike<number>;
   provinceOwner: ArrayLike<number>;
   provincePeople: ArrayLike<number>;
   realmRuler: ArrayLike<number>;
@@ -174,6 +178,14 @@ export interface RelationState {
 }
 
 const NONE: readonly Trait[] = [];
+
+/** Worlds made before 1.3.0 knew eight goods, and what a tie of trade was worth went by their size. */
+const OLD_GOODS = 8;
+const OLD_TIE: Readonly<Record<WorldSize, number>> = {
+  tiny: 5_000,
+  standard: 35_000,
+  deep: 26_250,
+};
 
 /** The faith facts of a pair: their religions and whether either seeks converts. */
 function faithsOf(
@@ -207,6 +219,7 @@ export function relationOf(
     | "settlements"
     | "dynasties"
     | "religions"
+    | "goods"
   >,
   state: RelationState,
   a: number,
@@ -272,7 +285,9 @@ export function relationOf(
       overlord: state.realmOverlord[a] === b || state.realmOverlord[b] === a,
       ...faithsOf(history.religions, state, a, b),
     },
-    ROUTE_MIN[world.settings.size],
+    history.goods > OLD_GOODS
+      ? RELATION.tradeRoutes * routeMin(state.provincePopulation)
+      : OLD_TIE[world.settings.size],
     drivers,
   );
   return { score, drivers };
@@ -405,7 +420,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
     ties.set(key, (ties.get(key) ?? 0) + (route.volume[k] ?? 0));
   }
 
-  const routeMin = ROUTE_MIN[ctx.world.settings.size];
+  const tie = RELATION.tradeRoutes * routeMin(state.provincePopulation);
   const ruler = (r: number) => chars[state.realmRuler[r] ?? -1];
   const factsOf = (a: number, b: number): PairFacts => {
     const ra = ruler(a);
@@ -439,12 +454,12 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
     score(a, b) {
       const key = pairKey(a, b);
       let s = cache.get(key);
-      if (s === undefined) cache.set(key, (s = relationScore(factsOf(a, b), routeMin)));
+      if (s === undefined) cache.set(key, (s = relationScore(factsOf(a, b), tie)));
       return s;
     },
     relation(a, b) {
       const drivers: { code: DriverCode; value: number }[] = [];
-      return { score: relationScore(factsOf(a, b), routeMin, drivers), drivers };
+      return { score: relationScore(factsOf(a, b), tie, drivers), drivers };
     },
     friendly() {
       const keys = new Set<number>(ties.keys());

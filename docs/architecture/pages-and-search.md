@@ -93,7 +93,7 @@ Click anything on the map and read about it at the viewed year. `ui/PagePanel.ts
 
   An innovation's page gives where it first appeared, what it needs, the realms that adopted it by the year with the year of each (its `innovation-adopted` events) and how many living realms know it.
 
-  A route's page gives its ends, mode, goods, provinces and what it carries in the year, and its trade (`volume`) over its whole life as a table of bars with their values: by decade, or averaged over groups of decades so that it has at most 15 rows, those after the year fainter.
+  A route's page gives its ends, mode, the goods of the year and those it carried before, its provinces and what it carries in the year, and its trade (`volume`) over its whole life as a table of bars with their values: by decade, or averaged over groups of decades so that it has at most 15 rows, those after the year fainter.
 
   A volcano's page gives its height and its province, and lists its eruptions.
 

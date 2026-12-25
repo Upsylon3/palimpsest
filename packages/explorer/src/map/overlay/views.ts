@@ -1,6 +1,7 @@
-import { GOODS, type World, type YearState } from "@palimpsest/core";
+import { cargoAt, type World, type YearState } from "@palimpsest/core";
+import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import type { OverlayScene } from "./overlay-scene.js";
-import { DENSITY_STEPS, GOOD_INKS, TINTS, WEALTH_STEPS } from "./palette.js";
+import { DENSITY_STEPS, TINTS, WEALTH_STEPS } from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
 import { ownerOf } from "../../state/year-state.js";
 
@@ -22,7 +23,7 @@ export const MAP_VIEWS: readonly { kind: MapViewKind; label: string; key: string
 /**
  * How a view colours the map in one year. The groups are realms (political, painted, wealth), faiths,
  * peoples, density steps (population) or, in the trade view, routes: no province belongs to one,
- * and a route's colour is its main good's ink.
+ * and a route's colour is the ink of the kind of goods it carries the most of (`GOOD_KINDS`).
  */
 export interface ViewColouring {
   kind: MapViewKind;
@@ -31,11 +32,6 @@ export interface ViewColouring {
   colourOf(group: number): string;
   /** The population view's density edges (`ViewPalettes.densitySteps`), for its legend. */
   edges?: readonly number[];
-}
-
-/** The index in `GOODS` of a route's main good (the first it carried), or -1 when it carried none. */
-export function mainGood(goods: readonly string[]): number {
-  return goods.length > 0 ? GOODS.indexOf(goods[0] as (typeof GOODS)[number]) : -1;
 }
 
 /** What the views need that does not depend on the year, built once per world with the overlay scene. */
@@ -145,7 +141,8 @@ export function viewColouring(
       return {
         kind,
         groupOf: () => -1,
-        colourOf: (r) => GOOD_INKS[mainGood(routes[r]?.goods ?? [])] ?? GOOD_INKS[0]!,
+        colourOf: (r) =>
+          (GOOD_KINDS[kindOf(cargoAt(routes[r]!, state.year))] ?? GOOD_KINDS[0]!).ink,
       };
     }
   }

@@ -2,7 +2,7 @@ import { burnedHaven } from "./places";
 import { voyagesOf } from "./raids";
 import { changeGovernment, settleForm } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
-import { seaPorts } from "./trade";
+import { seaPorts } from "./trade-graph";
 import { GOVERNMENT, type Cause, type ConditionCode } from "./types";
 
 /** When a realm lives from plunder alone, what its ships take, and when that is over. */

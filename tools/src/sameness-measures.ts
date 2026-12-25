@@ -1,4 +1,5 @@
 import {
+  GOODS,
   INNOVATIONS,
   describeEvent,
   findStories,
@@ -58,7 +59,7 @@ export function shapesOf(parts: readonly SentencePart[], own: ReadonlySet<string
 
 export function portraitOf(world: World): Portrait {
   const { history, names, peoples } = world.society;
-  const own = new Set([...names.map((n) => n.text), ...history.routes.flatMap((r) => r.goods)]);
+  const own = new Set([...names.map((n) => n.text), ...GOODS]);
   const shapes: Record<string, number> = {};
   const events: Record<string, number> = {};
   for (const e of history.events) {

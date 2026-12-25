@@ -1,5 +1,5 @@
 import { CONTACT, INNOVATIONS } from "../history/innovations";
-import { GOOD, GOODS } from "../history/economy";
+import { GOOD, GOODS } from "../history/goods";
 import { QUARRELS } from "../history/feuds";
 import { HAVEN_RULES } from "../history/havens";
 import { TRAITS } from "../history/traits";
@@ -345,6 +345,31 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     "trade at ",
     w.link("province", c.province, "a province"),
     c.value > 0 ? ` had fallen to ${c.value} % of its height` : " had ceased",
+  ],
+  // The value is the settlement whose market took over.
+  "market-moved": (w, c) => [
+    "the merchants of ",
+    w.link("province", c.province, "a province"),
+    " had gone over to ",
+    w.link("settlement", c.value, "a greater market"),
+  ],
+  "by-way-of": (w, c) => [
+    "merchants of ",
+    w.link("province", c.province, "a province"),
+    " now went by way of ",
+    w.link("settlement", c.value, "another market"),
+  ],
+  // The value is the good.
+  "rare-land": (w, c) => [
+    "the land of ",
+    w.link("province", c.province, "a province"),
+    " gave ",
+    GOODS[c.value] ?? "goods",
+    ", which few lands do",
+  ],
+  "worked-out": (w, c) => [
+    `after ${counted(c.value, "year", "years")} there was nothing left in `,
+    w.link("province", c.province, "the province"),
   ],
   "war-closed-route": (w, c) => [
     "war on ",

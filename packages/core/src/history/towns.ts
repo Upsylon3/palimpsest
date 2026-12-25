@@ -2,7 +2,7 @@ import type { Prng } from "../rng/prng";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { LIFE } from "../peoples/ways";
 import { actorOf } from "./characters";
-import { GOODS } from "./economy";
+import { GOODS } from "./goods";
 import { knows } from "./innovations";
 import { eventsThisYear } from "./log";
 import { placesStruck, seaBeside } from "./places";
@@ -184,7 +184,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
         plan(rng, year, R.crossing, { settlement: end, kind: "crossing", of: other, ...by });
       const surplus = e.causes[0]!;
       if (surplus.kind === "condition" && surplus.province === province) {
-        const good = GOODS.indexOf(route.goods[0]!);
+        const good = GOODS.indexOf(route.cargo[0]!.goods[0]!);
         plan(rng, year, R.craft, { settlement: end, kind: "craft", of: good, ...by });
       }
     }

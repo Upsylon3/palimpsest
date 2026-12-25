@@ -794,7 +794,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, and 1 to 6 colour it by realms, faiths, peoples, wealth, population or trade. Question mark lists every key."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, and 1 to 7 show realms, the painted map, faiths, peoples, wealth, population or trade. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">

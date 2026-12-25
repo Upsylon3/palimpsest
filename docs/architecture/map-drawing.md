@@ -80,9 +80,9 @@ What is drawn on the map, from the bottom up: the atlas, the political overlay, 
 
   Faiths and peoples are coloured from `TINTS` on their own "touches" graphs: `touchingGroups(world, groupings)` scans the snapshots and replays the log once for realms, faiths and peoples together, and `buildOverlayScene` keeps the results in `scene.palettes` (`faith`, `people`) with the quintile edges of the present's density among peopled provinces (`densitySteps`, from `densityEdges`).
 
-  Wealth colours a realm by its fifth of the living realms' wealth rank (`wealthSteps`, `WEALTH_STEPS`, richest first), population a province by its density step (`DENSITY_STEPS`, sparsest first), and trade draws no bands but the open routes from level 0, 1.6 times as wide, in the ink of their main good (`GOOD_INKS`, in `GOODS` order).
+  Wealth colours a realm by its fifth of the living realms' wealth rank (`wealthSteps`, `WEALTH_STEPS`, richest first), population a province by its density step (`DENSITY_STEPS`, sparsest first), and trade draws no bands but the open routes from level 0, 1.6 times as wide, in the ink of the kind their main good of the year is of (`GOOD_KINDS`, `good-kinds.ts`: food; salt, timber and stone; ore; furs, honey, horses and ivory; wine and oil; dyes; spices, incense and tea; amber, pearls and gems). Twenty inks could not be told apart; these eight can, also by people who see little red or green.
 
-  `legendOf(view, world, state)` lists at most `LEGEND_MAX` (8) entries, `{ colour, text, ref }`, largest first (faiths by followers, peoples by number, the occupied fifths of wealth, the density steps densest first, goods by open routes), with "and N more" and a note when the year has nothing to show ("No faith yet").
+  `legendOf(view, world, state)` lists at most `LEGEND_MAX` (8) entries, `{ colour, text, ref }`, largest first (faiths by followers, peoples by number, the occupied fifths of wealth, the density steps densest first, kinds of goods by open routes, each named after the goods of it that lead a route in the year), with "and N more" and a note when the year has nothing to show ("No faith yet").
 
 ## The labels
 

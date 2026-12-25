@@ -4,7 +4,7 @@ import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { provinceGraph, type ProvinceGraph } from "../peoples/peoples";
 import { effectiveCapacity } from "./demography";
 import { SPLIT_KM, travelCost } from "./splits";
-import { ROUTE_MIN, TRADE_INTERVAL } from "./trade";
+import { TRADE_INTERVAL, routeMin } from "./trade";
 import {
   CULTURE_TRAITS,
   type Cause,
@@ -27,8 +27,8 @@ export const CULTURE = {
   /** The edges between little, some and much of a trait, crossed only by half the hysteresis. */
   bands: [0.33, 0.67],
   hysteresis: 0.05,
-  /** The mercantile target is the trade through the people's provinces over this many `ROUTE_MIN`. */
-  tradeRoutes: 2,
+  /** The mercantile target is the trade through the people's provinces over what makes this many routes (`routeMin`). */
+  tradeRoutes: 14,
   /** The martial target is the wars its realms fought in the last `martialYears` over this many. */
   martialWars: 5,
   martialYears: 50,
@@ -126,7 +126,7 @@ function condition(
 /**
  * Every 10 years, each living people's traits drift (`driftStep`) toward a mean of its nature, the
  * culture it began with (weight 0.6), and what it lives through: for seafaring the coastal share of
- * its provinces, for mercantile the trade through them over `tradeRoutes x ROUTE_MIN`, for martial
+ * its provinces, for mercantile the trade through them over `tradeRoutes x routeMin`, for martial
  * the wars its realms fought in the last 50 years over 5. So no two peoples end up alike.
  * A trait that moves into another band toward its target gets a `culture-shifted` event, notable
  * for a founding people; one the noise alone carries away from its target changes band silently.
@@ -168,14 +168,14 @@ function drift(ctx: SimContext, w: Work, rng: Prng, year: number): void {
     const sides = new Set([h.realms[war.attacker]!.people, h.realms[war.defender]!.people]);
     for (const people of sides) wars[people] = wars[people]! + 1;
   }
-  const routeMin = ROUTE_MIN[ctx.world.settings.size];
+  const min = routeMin(ctx.state.provincePopulation);
 
   for (let people = 0; people < N; people++) {
     if (state.peopleAlive[people] !== 1 || count[people] === 0) continue;
     const lives: Record<CultureTrait, number> = {
       seafaring: coastal[people]! / count[people]!,
       martial: Math.min(1, wars[people]! / CULTURE.martialWars),
-      mercantile: Math.min(1, trade[people]! / (CULTURE.tradeRoutes * routeMin)),
+      mercantile: Math.min(1, trade[people]! / (CULTURE.tradeRoutes * min)),
     };
     const { culture: nature } = society.peoples[people]!;
     CULTURE_TRAITS.forEach((trait, t) => {

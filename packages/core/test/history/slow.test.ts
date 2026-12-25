@@ -337,14 +337,9 @@ describe.skipIf(!slow)(
       for (const [kind, syllables] of byKind) {
         const share = (test: (n: number) => boolean) =>
           syllables.filter(test).length / syllables.length;
-        expect(
-          share((n) => n <= 3),
-          kind,
-        ).toBeGreaterThanOrEqual(0.9);
-        expect(
-          share((n) => n === 4),
-          kind,
-        ).toBeLessThanOrEqual(0.1);
+        // At most a tenth are longer, rounded up: the eight worlds have only a dozen or two of seas.
+        const longer = syllables.filter((n) => n > 3).length;
+        expect(longer, kind).toBeLessThanOrEqual(Math.ceil(0.1 * syllables.length));
         // The floor needs many names: settlements, provinces, rivers and landmarks. Dynasties
         // have about 1,000, of which 2.0 % reach 4 (of 5,500 on 40 worlds), so a floor of 2 % would
         // hold or fail by luck. Landmasses, lakes and seas have a few dozen to a hundred.

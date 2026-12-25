@@ -35,9 +35,9 @@ beforeAll(() => {
     world,
     generateWorld({ seed: "a", size: "tiny" }),
     generateWorld({ seed: "c", size: "tiny" }),
-    generateWorld({ seed: "palimpsest", size: "standard" }),
+    generateWorld({ seed: "a", size: "standard" }),
     // One with a league, a temple state and a raiders' haven.
-    generateWorld({ seed: "isle-133", size: "tiny", historyYears: 2500 }),
+    generateWorld({ seed: "isle-218", size: "tiny", historyYears: 2500 }),
   ];
 }, 60_000);
 
@@ -359,8 +359,9 @@ describe("search by kind word", () => {
       for (const [word, kinds] of Object.entries(KIND_WORDS)) {
         const hits = search(idx, standard, word, year, 500);
         for (const hit of hits) {
-          // A name that starts with the word comes first, whatever its kind.
-          if (foldName(hit.text).startsWith(foldName(word))) continue;
+          // A name with a word that starts so comes first, whatever its kind: House Seafler.
+          const said = foldName(hit.text).split(" ");
+          if (said.some((part) => part.startsWith(foldName(word)))) continue;
           expect(kinds, `${word} at ${year}: ${hit.text} is a ${hit.kindLabel}`).toContain(
             hit.kindLabel.replace(/, (from|until) Year \d+$/, ""),
           );

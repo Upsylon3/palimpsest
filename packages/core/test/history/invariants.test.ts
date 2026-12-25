@@ -422,11 +422,26 @@ describe("checkHistoryInvariants on a corrupted world", () => {
           to: gone.id + 1,
           mode: "land",
           provinces: [gone.province],
-          goods: ["grain"],
+          cargo: [{ year: 90, goods: ["grain"] }],
           opened: 90,
           closed: -1,
           volume: new Float32Array(1),
         });
+      },
+    ],
+    [
+      "route-cargo",
+      (w) => {
+        const h = w.society.history;
+        const r = h.routes[0]!;
+        r.cargo.push({ year: h.years + 1, goods: ["salt"] });
+      },
+    ],
+    [
+      "source-years",
+      (w) => {
+        const h = w.society.history;
+        h.sources.push({ id: h.sources.length, good: "gems", provinces: [], found: 9, spent: 8 });
       },
     ],
     [

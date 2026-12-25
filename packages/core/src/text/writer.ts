@@ -1,3 +1,4 @@
+import { cargoAt } from "../history/goods";
 import type {
   Character,
   HistoryEvent,
@@ -137,10 +138,17 @@ export class Writer extends Linker {
   }
   /** What the route carried, the most first: "salt, grain and timber" (at most three). */
   routeGoods(): string {
-    const goods = this.route()?.goods.slice(0, 3) ?? [];
+    const route = this.route();
+    const goods = route === undefined ? [] : cargoAt(route, this.e.year).slice(0, 3);
     if (goods.length === 0) return "goods";
     if (goods.length === 1) return goods[0]!;
     return `${goods.slice(0, -1).join(", ")} and ${goods.at(-1)!}`;
+  }
+  /** The good a route turned to and the one it had carried most of before. */
+  routeTurn(): { now: string; before: string } {
+    const cargo = this.route()?.cargo ?? [];
+    const i = cargo.findIndex((c) => c.year === this.e.year);
+    return { now: cargo[i]?.goods[0] ?? "goods", before: cargo[i - 1]?.goods[0] ?? "other goods" };
   }
   /**
    * `within` and the realm for a route in one realm, `between` and the two realms for one joining

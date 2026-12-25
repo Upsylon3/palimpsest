@@ -180,3 +180,16 @@ export function computeLand(mesh: Mesh, g: Geography, rng: Prng): Land {
   const partial = { fertility, capacity, resources };
   return { ...partial, siteQuality: computeSiteQuality(mesh, g, partial) };
 }
+
+/** True when cell `c` touches the sea. */
+export function touchesSea(
+  g: Pick<Geography, "mesh" | "isLand" | "elevation">,
+  c: number,
+): boolean {
+  const m = g.mesh;
+  for (let k = m.neighborStart[c]!; k < m.neighborStart[c + 1]!; k++) {
+    const nb = m.neighborList[k]!;
+    if (g.isLand[nb] !== 1 && g.elevation[nb]! < 0) return true;
+  }
+  return false;
+}

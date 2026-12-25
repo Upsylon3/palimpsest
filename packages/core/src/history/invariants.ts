@@ -1,4 +1,5 @@
 import { CULTURE } from "./culture";
+import { GOODS } from "./goods";
 import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
@@ -985,10 +986,18 @@ function checkDynasties(world: World, add: Add): void {
   }
 }
 
-/** Each route against its markets' lives, and every snapshot's wealth. */
+/** Each route against its markets' lives and its cargo, the sources, and every snapshot's wealth. */
 function checkRoutes(world: World, add: Add): void {
   const h = world.society.history;
+  const known = new Set<string>(GOODS.slice(0, h.goods));
   for (const r of h.routes) {
+    const last = r.closed < 0 ? h.years : r.closed;
+    r.cargo.forEach((c, i) => {
+      const from = i === 0 ? r.opened : r.cargo[i - 1]!.year + 1;
+      if (c.year < from || c.year > last || !c.goods.every((g) => known.has(g))) {
+        add("route-cargo", `route ${r.id} carries ${c.goods.join(", ")} in ${c.year}`);
+      }
+    });
     for (const s of [r.from, r.to]) {
       const gone = h.settlements[s]?.abandoned ?? -1;
       if (gone >= 0 && (r.opened > gone || r.closed < 0 || r.closed > gone)) {
@@ -997,6 +1006,11 @@ function checkRoutes(world: World, add: Add): void {
           `route ${r.id} (${r.opened}-${r.closed}): its market ${s} was abandoned in ${gone}`,
         );
       }
+    }
+  }
+  for (const s of h.sources) {
+    if (s.provinces.length === 0 || (s.spent >= 0 && s.spent < s.found)) {
+      add("source-years", `source ${s.id} of ${s.good}: found in ${s.found}, spent in ${s.spent}`);
     }
   }
   for (const s of h.snapshots) {
