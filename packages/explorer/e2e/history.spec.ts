@@ -31,7 +31,8 @@ test("year 0 has no realm tint and names the people with No realm; the present h
   await expect.poll(() => hook(page, "year")).toBe(0);
   await expect.poll(() => hook(page, "tintPixels")).toBe(0);
 
-  // Over a cradle the panel names the people and says No realm; where nobody lives, Uninhabited.
+  // Over a cradle the card names the province and its people and says No realm; where nobody lives,
+  // Uninhabited.
   let cradle: string | null = null;
   let empty: string | null = null;
   for (let j = 1; j <= 14 && cradle === null; j++) {
@@ -44,7 +45,7 @@ test("year 0 has no realm tint and names the people with No realm; the present h
     }
   }
   expect(cradle, "no cradle found on the grid").not.toBeNull();
-  expect(cradle).toMatch(/Province \S+/);
+  expect(cradle).toMatch(/^\S.* province Ruled by/);
   expect(cradle).toMatch(/People \S+/);
   if (empty !== null) expect(empty).not.toMatch(/People /);
 
