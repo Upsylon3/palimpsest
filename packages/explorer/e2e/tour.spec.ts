@@ -56,7 +56,8 @@ test("a new world opens with a tour of its stories, and the reader comes first",
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 
-  // The address leads back to this world without the tour.
+  // The address leads back to this world without the tour, once it says the present again.
+  await expect(page).toHaveURL(/[#&]year=1500/);
   await page.reload();
   await expect(map(page)).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => window.__palimpsest !== undefined);
