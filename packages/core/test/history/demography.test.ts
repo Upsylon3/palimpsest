@@ -11,7 +11,8 @@ import { createSimContext, createSimState, createSociety } from "../../src/histo
 import { EventLog } from "../../src/history/log";
 import { createStreams } from "../../src/rng/streams";
 import { FOUNDING_POPULATION, foundPeoples } from "../../src/peoples/peoples";
-import { subsistenceSuits } from "../../src/peoples/culture";
+import { BROKEN_SOD, WAYS, feeds, landUse } from "../../src/peoples/ways";
+import { INNOVATION } from "../../src/history/innovations";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { HISTORY_SEEDS, readContext, sixProvinces } from "./helpers";
@@ -22,10 +23,9 @@ beforeAll(() => {
 }, 120_000);
 
 describe("growth", () => {
-  it("keeps the farming : herding : fishing ratios of 8 : 6 : 7", () => {
+  it("is fastest where people farm", () => {
     expect(GROWTH_RATE.farming).toBeLessThanOrEqual(0.025);
-    expect(GROWTH_RATE.herding / GROWTH_RATE.farming).toBeCloseTo(6 / 8, 6);
-    expect(GROWTH_RATE.fishing / GROWTH_RATE.farming).toBeCloseTo(7 / 8, 6);
+    for (const way of WAYS) expect(GROWTH_RATE[way]).toBeLessThanOrEqual(GROWTH_RATE.farming);
   });
 
   it("keeps populations finite, non-negative and under 1.05 x capacity in every snapshot", () => {
@@ -42,7 +42,7 @@ describe("growth", () => {
             expect(pop).toBe(0);
             continue;
           }
-          const k = effectiveCapacity(p, people, ctx);
+          const k = effectiveCapacity(p, people, { ...ctx, state: snap });
           expect(pop).toBeLessThanOrEqual(1.05 * k + 1e-3);
           if (snap.year === 0) expect(pop).toBe(Math.min(FOUNDING_POPULATION, k));
         }
@@ -97,30 +97,40 @@ describe("founding population", () => {
 });
 
 describe("effectiveCapacity", () => {
-  it("is the capacity where the subsistence suits the land and 0.6 of it where not", () => {
+  it("lets farmers plough the rainy steppe with the heavy plough, and keep the fields they work", () => {
     const world = worlds[0]!;
-    const base = readContext(world);
-    let suited = 0;
-    let unsuited = 0;
-    for (const subsistence of ["farming", "herding", "fishing"] as const) {
-      const people = {
-        ...world.society.peoples[0]!,
-        culture: { ...world.society.peoples[0]!.culture, subsistence },
-      };
-      const ctx = { ...base, society: { ...world.society, peoples: [people] } };
-      for (const p of world.provinces.provinces) {
-        const k = effectiveCapacity(p.id, 0, ctx);
-        if (subsistenceSuits(subsistence, p.id, world)) {
-          expect(k).toBe(p.capacity);
-          suited++;
-        } else {
-          expect(k).toBeCloseTo(0.6 * p.capacity, 6);
-          unsuited++;
-        }
-      }
-    }
-    expect(suited).toBeGreaterThan(0);
-    expect(unsuited).toBeGreaterThan(0);
+    const { capacity, id } = world.provinces.provinces[0]!;
+    const n = world.provinces.provinces.length;
+    const steppe = { ...world, provinces: { ...world.provinces } };
+    const use = landUse(steppe);
+    use.way.fill(WAYS.indexOf("herding"));
+    use.sod.fill(1);
+    const fed = (subsistence: "farming" | "herding", knows: number, people: number): number =>
+      effectiveCapacity(id, 0, {
+        world: steppe,
+        society: {
+          ...world.society,
+          peoples: [
+            {
+              ...world.society.peoples[0]!,
+              culture: { ...world.society.peoples[0]!.culture, subsistence },
+            },
+          ],
+        },
+        state: {
+          provinceOwner: new Int32Array(n),
+          provincePopulation: new Float32Array(n).fill(people),
+          realmInnovations: [knows],
+        },
+      });
+    const plough = 1 << INNOVATION["heavy-plough"];
+    const [asFarmers, asHerders] = [feeds(0, 1) * capacity, feeds(1, 1) * capacity];
+    expect(fed("farming", 0, 0)).toBeCloseTo(asFarmers, 6);
+    expect(fed("farming", 0, 0)).toBeLessThan(asHerders);
+    expect(fed("farming", plough, 0)).toBeGreaterThan(BROKEN_SOD * capacity);
+    // Under a new owner without the plough the people do not starve, but win no new land.
+    expect(fed("farming", 0, 0.6 * capacity)).toBeCloseTo(0.6 * capacity, 0);
+    expect(fed("herding", plough, 0)).toBeCloseTo(asHerders, 6);
   });
 });
 

@@ -9,6 +9,7 @@ import { NoSoundChangeError, lexiconDistance } from "../../src/language/sound-ch
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { registerName } from "../../src/language/names";
+import { landUse } from "../../src/peoples/ways";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { contextFor, sixProvinces } from "./helpers";
@@ -137,7 +138,9 @@ describe("splits on tiny worlds with a short distance", () => {
         const [kind, ...rest] = e.causes;
         expect(kind?.kind).toBe("condition");
         if (kind?.kind === "condition") {
-          expect(["separated-by-sea", "distance-from-kin"]).toContain(kind.code);
+          expect(["separated-by-sea", "distance-from-kin", "other-way-of-life"]).toContain(
+            kind.code,
+          );
           expect(kind.people).toBe(parent);
         }
         const founding = rest.find((c) => c.kind === "event");
@@ -425,6 +428,23 @@ describe("the rules on a constructed graph", () => {
     expect(e!.province).toBe(1);
     expect(ctx.state.provincePeople[0]).toBe(0);
     expect(ctx.society.peoples[0]!.ended).toBe(-1);
+  });
+
+  it("makes a people of their own of settlers who have lived as herders for 150 years", () => {
+    const { ctx } = cliqueOfSix(0, 200);
+    nameParent(ctx);
+    // All but the homeland is dry steppe.
+    landUse(ctx.world).way.set([0, 1, 1, 1, 1, 1]);
+    for (const p of [0, 1, 2, 3, 4, 5]) hold(ctx, p, p);
+    const system = createSplitsSystem({ splitKm: 1e9 });
+    for (const year of [25, 50, 75, 100, 125, 150]) system.step(ctx, year);
+    expect(ctx.log.events.filter((e) => e.type === "people-split")).toHaveLength(0);
+    system.step(ctx, 175);
+    const [e] = ctx.log.events.filter((x) => x.type === "people-split");
+    expect(e!.provinces).toEqual([1, 2, 3, 4, 5]);
+    expect(e!.causes[0]).toMatchObject({ code: "other-way-of-life", value: 174 });
+    expect(ctx.society.peoples[0]!.culture.subsistence).toBe("farming");
+    expect(ctx.society.peoples[1]!.culture.subsistence).toBe("herding");
   });
 
   it("does not split a far group of four", () => {

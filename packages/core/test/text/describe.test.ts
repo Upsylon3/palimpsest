@@ -177,6 +177,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "high-water": true,
   storm: true,
   "restless-ground": true,
+  "other-way-of-life": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -1520,7 +1521,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "84db7a44de75dd316e2aae6bfaf20a75a1ecf8214fe567037ccd6047ea567cf1",
+      "85bd634e7de87feb3f106b813530b7e4c912b4be655d62ca680854393df125bc",
     );
   });
 

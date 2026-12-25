@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { LIFE } from "../peoples/ways";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -9,7 +10,10 @@ import type { WorldSize } from "../world/settings";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import type { Cause, SettlementRole, WallKind } from "./types";
 
-/** People a province needs per settlement it can hold: `wanted = 1 + floor(P / this)`. */
+/**
+ * People a province of farmers needs per settlement it can hold: `wanted = 1 + floor(P / this)`.
+ * Others live closer together or farther apart (`LIFE`).
+ */
 export const PEOPLE_PER_SETTLEMENT: Record<WorldSize, number> = {
   tiny: 20000,
   standard: 15000,
@@ -29,7 +33,7 @@ export const ABANDON_SHARE = 0.6;
 export const ROLE_HYSTERESIS = 0.9;
 /** Years back to look for the famine or conquest that emptied a settlement. */
 export const ABANDON_LOOKBACK = 20;
-/** The share of a province's people who live in its settlements. */
+/** The share of a province's people who live in its settlements, where they farm (`LIFE`). */
 export const URBAN_SHARE = { base: 0.12, capital: 0.08, harbour: 0.04 };
 /** A coastal people at least this mercantile gets the harbour bonus. */
 export const HARBOUR_MERCANTILE = 0.6;
@@ -535,6 +539,7 @@ export function refreshPopulations(
     culture.mercantile >= HARBOUR_MERCANTILE
   )
     share += URBAN_SHARE.harbour;
+  if (culture !== undefined) share *= LIFE[culture.subsistence].towns;
 
   const weights = living.map((id, i) => {
     const q = quality[settlements[id]!.cell]!;
@@ -613,14 +618,15 @@ export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
     every: SETTLEMENT_INTERVAL,
     step(ctx, year) {
       const rng = ctx.rng("settlements");
-      const perSettlement = PEOPLE_PER_SETTLEMENT[ctx.world.settings.size];
-      const { state } = ctx;
+      const { state, society } = ctx;
       const seats = capitalSet(state);
       for (let province = 0; province < state.provincePeople.length; province++) {
         const people = state.provincePeople[province]!;
         if (people < 0) continue;
         const population = state.provincePopulation[province]!;
         const count = ensureIndex(ctx, index).living[province]!.length;
+        const { perSettlement: apart } = LIFE[society.peoples[people]!.culture.subsistence];
+        const perSettlement = PEOPLE_PER_SETTLEMENT[ctx.world.settings.size] * apart;
         const wanted = 1 + Math.floor(population / perSettlement);
         if (count < wanted) {
           foundSettlement(ctx, index, rng, province, year, {

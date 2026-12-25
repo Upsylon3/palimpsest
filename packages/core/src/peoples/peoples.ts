@@ -19,14 +19,17 @@ import { travelCost } from "../provinces/provinces";
 import { MinHeap } from "../util/min-heap";
 import { addCulture, cultureFor, provinceDensity } from "./culture";
 import type { FoundingWorld } from "./culture";
+import { WAY, WAYS, feedsOwn, sharesOfWays, waysOfLand } from "./ways";
 
 /** People in a cradle province at year 0, at most: a cradle that feeds fewer starts with its capacity. */
 export const FOUNDING_POPULATION = 20_000;
-/** Cradle provinces are at or above this percentile of the land provinces' capacity density. */
+/** Cradles are at or above this percentile of the density of all the provinces that live as they do. */
 export const CRADLE_PERCENTILE = 0.6;
+/** ...and feed at least this many people. */
+export const MIN_CRADLE_PEOPLE = 10_000;
 /** A landmass of at least this area (km²), or half the largest landmass, may have a cradle. */
 export const CRADLE_LANDMASS_KM2 = 500_000;
-/** A province below this capacity (people) is never added to a widened cradle pool. */
+/** A province that feeds fewer people than this is never added to a widened cradle pool. */
 export const MIN_WIDENED_CAPACITY = 1_000;
 
 /** The landmasses that can have a cradle: an area of at least min(500 000 km², half the largest). */
@@ -39,14 +42,12 @@ export function cradleLandmassIds(world: Pick<FoundingWorld, "geography">): Set<
 }
 
 export interface CradleSites {
-  /** The density (people per km²) a cradle province must reach. */
-  threshold: number;
   /** Cradle landmasses that have at least one candidate, by id. */
   landmasses: number[];
-  /** Candidate provinces on those landmasses, ascending. */
+  /** The candidate provinces, ascending. */
   candidates: number[];
   /**
-   * Provinces on cradle landmasses below the threshold with a capacity of at least
+   * The provinces where a people could start that fall short of a candidate but feed at least
    * `MIN_WIDENED_CAPACITY`, densest first (ties: lower id): the pool widens with them when the
    * candidates run short.
    */
@@ -54,32 +55,38 @@ export interface CradleSites {
 }
 
 /**
- * The 60th percentile (nearest rank) of the capacity density of the land provinces, the
- * cradle landmasses (area at least min(500 000 km², half the largest landmass)) and the
- * provinces on them at or above the threshold. A cradle landmass with no candidate is left out.
+ * Where a people can start: on a cradle landmass (area at least min(500 000 km², half the
+ * largest landmass)), and for one that lives from the sea on any coast that suits it. The
+ * candidates among them feed at least 10 000 people, and are as dense as the best 40 % of the
+ * provinces that suit the same way of life (`waysOfLand`): a steppe is not measured against
+ * fields. A cradle landmass with no candidate is left out.
  */
 export function cradleSites(world: FoundingWorld): CradleSites {
   const provinces = world.provinces.provinces;
-  if (provinces.length === 0) return { threshold: 0, landmasses: [], candidates: [], reserve: [] };
-  const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
-  const threshold = densities[Math.ceil(CRADLE_PERCENTILE * densities.length) - 1]!;
-
+  const ways = waysOfLand(world);
+  const density = provinces.map((p) => provinceDensity(p.id, world));
+  const thresholds = WAYS.map((_, way) => {
+    const mine = density.filter((_, p) => ways[p] === way).sort((a, b) => a - b);
+    return mine[Math.ceil(CRADLE_PERCENTILE * mine.length) - 1] ?? 0;
+  });
   const cradleMass = cradleLandmassIds(world);
 
   const candidates: number[] = [];
   const reserve: number[] = [];
   const withCandidate = new Set<number>();
-  for (const p of provinces) {
-    if (!cradleMass.has(p.landmass)) continue;
-    if (provinceDensity(p.id, world) < threshold) {
-      if (p.capacity >= MIN_WIDENED_CAPACITY) reserve.push(p.id);
+  for (const { id, landmass } of provinces) {
+    const large = cradleMass.has(landmass);
+    if (!large && ways[id] !== WAY.fishing) continue;
+    const people = feedsOwn(id, world);
+    if (density[id]! < thresholds[ways[id]!]! || people < MIN_CRADLE_PEOPLE) {
+      if (people >= MIN_WIDENED_CAPACITY) reserve.push(id);
       continue;
     }
-    candidates.push(p.id);
-    withCandidate.add(p.landmass);
+    candidates.push(id);
+    if (large) withCandidate.add(landmass);
   }
-  reserve.sort((a, b) => provinceDensity(b, world) - provinceDensity(a, world) || a - b);
-  return { threshold, landmasses: [...withCandidate].sort((a, b) => a - b), candidates, reserve };
+  reserve.sort((a, b) => density[b]! - density[a]! || a - b);
+  return { landmasses: [...withCandidate].sort((a, b) => a - b), candidates, reserve };
 }
 
 /** The number of founding peoples: `foundingPeoples`, or one per cradle landmass if that is more. */
@@ -125,42 +132,45 @@ export function provinceGraph(world: FoundingWorld): ProvinceGraph {
 
 /**
  * Chooses up to `count` cradle provinces (ids). Every cradle landmass that has a candidate
- * gets one first, at the candidate of the highest capacity (ties: lower id), best landmass
- * first. The rest go by farthest-point sampling over the travel cost between province seats
- * across land and sea links, among the candidates only, so islands never get a cradle. When
- * the candidates number fewer than `count`, the pool first widens with the next-densest
- * provinces of the cradle landmasses (capacity at least 1 000), until the count is met or none
- * is left; coverage still goes to the qualifying candidates. Exact
+ * gets one first, at the candidate that feeds the most people (ties: lower id), best landmass
+ * first. Each of the rest goes to the way of life with the most land for the cradles it has so
+ * far (its share of the land over twice their number plus one), and there to the candidate
+ * farthest from every cradle by travel cost between province seats, across land and sea links. So
+ * a world whose land is one third steppe starts with about one third of its peoples herding.
+ * When the candidates number fewer than `count`, the pool first widens with the next-densest
+ * provinces (`CradleSites.reserve`), until the count is met or none is left. Exact
  * ties (and unreachable provinces, all at infinity) are drawn from `rng`. Fewer than `count`
  * come back only when the candidates run out.
  */
 export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): number[] {
   const sites = cradleSites(world);
-  const { landmasses } = sites;
-  // Short of candidates, the pool widens with the next-densest provinces of the cradle landmasses.
-  const candidates = [
-    ...sites.candidates,
-    ...sites.reserve.slice(0, Math.max(0, count - sites.candidates.length)),
-  ];
   const provinces = world.provinces.provinces;
+  const ways = waysOfLand(world);
   const chosen: number[] = [];
 
-  const best: number[] = landmasses.map((lm) => {
+  const best: number[] = sites.landmasses.map((lm) => {
     let top = -1;
     for (const p of sites.candidates) {
       if (provinces[p]!.landmass !== lm) continue;
-      if (top < 0 || provinces[p]!.capacity > provinces[top]!.capacity) top = p;
+      if (top < 0 || feedsOwn(p, world) > feedsOwn(top, world)) top = p;
     }
     return top;
   });
-  best.sort((a, b) => provinces[b]!.capacity - provinces[a]!.capacity || a - b);
+  best.sort((a, b) => feedsOwn(b, world) - feedsOwn(a, world) || a - b);
   for (const p of best) if (chosen.length < count) chosen.push(p);
-  if (chosen.length >= count || chosen.length >= candidates.length) return chosen;
 
+  // Short of candidates, the pool widens with the next-densest provinces.
+  const left = new Set([
+    ...sites.candidates,
+    ...sites.reserve.slice(0, Math.max(0, count - sites.candidates.length)),
+  ]);
+  const have = WAYS.map(() => 0);
   const graph = provinceGraph(world);
   const dist = new Float64Array(provinces.length).fill(Infinity);
   const heap = new MinHeap(graph.to.length + provinces.length + 1);
-  const addSource = (s: number): void => {
+  const start = (s: number): void => {
+    left.delete(s);
+    have[ways[s]!]!++;
     dist[s] = 0;
     heap.clear();
     heap.push(0, s);
@@ -179,13 +189,24 @@ export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): n
       }
     }
   };
-  for (const p of chosen) addSource(p);
+  for (const p of chosen) start(p);
 
-  while (chosen.length < count && chosen.length < candidates.length) {
+  const shares = sharesOfWays(world);
+  while (chosen.length < count && left.size > 0) {
+    let next = -1;
+    let most = -1;
+    for (const p of left) {
+      const way = ways[p]!;
+      const room = shares[way]! / (2 * have[way]! + 1);
+      if (room > most) {
+        most = room;
+        next = way;
+      }
+    }
     let far = -1;
     let ties: number[] = [];
-    for (const p of candidates) {
-      if (chosen.includes(p)) continue;
+    for (const p of left) {
+      if (ways[p] !== next) continue;
       if (dist[p]! > far) {
         far = dist[p]!;
         ties = [p];
@@ -193,7 +214,7 @@ export function chooseCradles(world: FoundingWorld, count: number, rng: Prng): n
     }
     const pick = ties.length === 1 ? ties[0]! : rng.pick(ties);
     chosen.push(pick);
-    addSource(pick);
+    start(pick);
   }
   return chosen;
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { GOOD, GOODS, NEED, SUPPLY, provinceNeed, provinceSupply } from "../../src/history/economy";
+import {
+  GOOD,
+  GOODS,
+  NEED,
+  FOOD_OF,
+  SUPPLY,
+  provinceNeed,
+  provinceSupply,
+} from "../../src/history/economy";
 import type { SimContext } from "../../src/history/simulate";
 import { Resource } from "../../src/land/land";
 
@@ -62,9 +70,11 @@ describe("economy", () => {
 
     const herders = fixture(["herding"]);
     expect(supplyOf(herders, 6)[GOOD.grain]).toBe(0);
-    expect(supplyOf(herders, 6)[GOOD.livestock]).toBeCloseTo(1000 * SUPPLY.livestock);
+    expect(supplyOf(herders, 6)[GOOD.livestock]).toBeCloseTo(1000 * FOOD_OF.herding.livestock);
     const fishers = fixture(["fishing"]);
-    expect(supplyOf(fishers, 4)[GOOD.fish]).toBeCloseTo(1000 * (SUPPLY.fish + SUPPLY.fishResource));
+    expect(supplyOf(fishers, 4)[GOOD.fish]).toBeCloseTo(
+      1000 * (FOOD_OF.fishing.fish + SUPPLY.fishResource),
+    );
   });
 
   it("a city needs more timber than a village", () => {

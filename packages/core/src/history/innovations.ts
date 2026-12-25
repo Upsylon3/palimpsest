@@ -178,9 +178,8 @@ export function landOf(world: Pick<SimContext["world"], "geography" | "provinces
 }
 
 /**
- * Whether province `p` is horse country: its people herds, or it is open country. No founding
- * people herds on the calibration seeds (cradles are the densest land), so open grass and scrub
- * stand in for the steppe.
+ * Whether province `p` is horse country: its people herds, or it is open country, whoever lives
+ * there.
  */
 export function horseLand(
   ctx: Pick<SimContext, "world" | "society" | "state">,
