@@ -109,6 +109,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   raid: true,
   "colony-founded": true,
   "colony-freed": true,
+  "soldiers-hired": true,
+  feud: true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -186,6 +188,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   plunder: true,
   "raid-by-sea": true,
   "rule-over-sea": true,
+  quarrel: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -982,6 +985,25 @@ function fixture(base: World): {
       cond("rule-over-sea", { province: p1, realm: 0, value: 640 }),
     ],
   });
+  add(521, "soldiers-hired", {
+    province: p1,
+    realms: [0, 1],
+    peoples: [1],
+    wars: [0],
+    causes: [
+      { kind: "event", event: colony.id },
+      cond("strength-advantage", { realm: 0, people: 1, value: 1.6 }),
+    ],
+    effects: [{ kind: "hired", realm: 1, men: 2400 }],
+  });
+  add(522, "feud", {
+    ...town,
+    realms: [1],
+    peoples: [1],
+    settlements: [1, 0],
+    causes: [cond("quarrel", { province: p1, people: 1, value: 1 })],
+    effects: [loss(0, 0.5), { kind: "feud", years: 12, lost: 240 }],
+  });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
@@ -1564,7 +1586,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "ea8d8bf1d64b8e69928aa117d6daa4d3bf69abf8c691048902fd47f9fb78e226",
+      "12318c9b41d02c9973fba83f14350536b91f72e7f9a9ba3c18b9f66f0a1f58e3",
     );
   });
 

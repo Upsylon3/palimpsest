@@ -142,6 +142,16 @@ export interface LifeOf {
   realmNeedsTown: boolean;
   /** How many go to war of as many people, against the farmers': whoever herds, rides. */
   levy: number;
+  /** What is added to their odds in a battle for land of their own... */
+  home: number;
+  /** ...and how often others start a war on their realms, against the farmers'. */
+  attacked: number;
+  /** How fast they grow restless under a realm of strangers, against the farmers. */
+  restless: number;
+  /** The most provinces that one war can take from their realm... */
+  yields: number;
+  /** ...which rather swears to the winner, with this chance, and pays (0: only when it is small). */
+  swears: number;
 }
 
 export const LIFE: Readonly<Record<Way, LifeOf>> = {
@@ -152,6 +162,11 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     realmFrom: 40_000,
     realmNeedsTown: true,
     levy: 1,
+    home: 0,
+    attacked: 1,
+    restless: 1,
+    yields: Infinity,
+    swears: 0,
   },
   herding: {
     settlersFrom: 0.2,
@@ -160,6 +175,11 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     realmFrom: 15_000,
     realmNeedsTown: false,
     levy: 2,
+    home: 0,
+    attacked: 1,
+    restless: 1,
+    yields: Infinity,
+    swears: 0,
   },
   fishing: {
     settlersFrom: 0.4,
@@ -168,6 +188,11 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     realmFrom: 20_000,
     realmNeedsTown: true,
     levy: 1,
+    home: 0,
+    attacked: 1,
+    restless: 1,
+    yields: Infinity,
+    swears: 0,
   },
   hills: {
     settlersFrom: 0.4,
@@ -176,6 +201,11 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     realmFrom: 15_000,
     realmNeedsTown: false,
     levy: 1,
+    home: 0.2,
+    attacked: 0.5,
+    restless: 2,
+    yields: Infinity,
+    swears: 0,
   },
   forest: {
     settlersFrom: 0.3,
@@ -184,5 +214,10 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     realmFrom: 8_000,
     realmNeedsTown: false,
     levy: 1,
+    home: 0.12,
+    attacked: 0.5,
+    restless: 1.5,
+    yields: 1,
+    swears: 0.85,
   },
 };

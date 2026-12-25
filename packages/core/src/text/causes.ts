@@ -1,5 +1,6 @@
 import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/economy";
+import { QUARRELS } from "../history/feuds";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import { WAYS, waysOfLand } from "../peoples/ways";
@@ -377,6 +378,12 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " lived partly by raiding, and their ships lay in ",
     w.link("province", c.province, "a harbour"),
     `, ${group(Math.max(1, Math.round(c.value)))} km away`,
+  ],
+  // The value is what they fell out over, an index of `QUARRELS`.
+  quarrel: (w, c) => [
+    "two clans of the ",
+    w.link("people", c.people, "people"),
+    ` had fallen out over ${QUARRELS[c.value] ?? "an old insult"}`,
   ],
   // The value is the km of sea between them, 0 when the capital lies inland.
   "rule-over-sea": (w, c) => [

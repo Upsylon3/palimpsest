@@ -4,21 +4,18 @@ import { GOVERNMENT, type HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
-/** Small worlds with grassland, where hordes gather; the first has all that can become of one. */
-const STEPPES = [
-  { seed: "steppe-57", latitudeCenter: 50 },
-  { seed: "steppe-63", latitudeCenter: 27 },
-  { seed: "steppe-32", latitudeCenter: 27 },
-];
+/** Small worlds with grassland, where hordes gather; each fate of a horde is met in two or more. */
+const STEPPES = ["steppe-57", "steppe-65", "steppe-72", "steppe-78"];
 
 let worlds: World[];
 beforeAll(() => {
-  worlds = STEPPES.map((at) =>
+  worlds = STEPPES.map((seed) =>
     generateWorld({
-      ...at,
+      seed,
       size: "tiny",
       historyYears: 1200,
       landFraction: 0.65,
+      latitudeCenter: 50,
       latitudeSpan: 10,
     }),
   );
@@ -32,22 +29,24 @@ const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): Histor
 
 describe("hordes", () => {
   it("gather under a leader, are divided when he dies, and end as a chiefdom or a kingdom", () => {
-    const { events } = worlds[0]!.society.history;
-    const hordes = new Set<number>();
     const seen = new Set<string>();
-    for (const e of events) {
-      const why = e.causes.map((c) => (c.kind === "condition" ? c.code : "event"));
-      if (e.type === "realm-partitioned" && hordes.has(e.realms[1]!)) seen.add(`shared: ${why[0]}`);
-      if (e.type === "vassal-sworn" && hordes.has(e.realms[1]!)) seen.add("clan sworn");
-      if (e.type === "vassal-freed" && hordes.has(e.realms[1]!)) seen.add("clan left");
-      for (const f of e.effects) {
-        if (f.kind !== "government") continue;
-        if (f.form === GOVERNMENT.horde) {
-          expect(why).toEqual(["clan-leader", "ruler-trait"]);
-          hordes.add(f.realm);
-          seen.add("gathered");
-        } else if (hordes.delete(f.realm)) {
-          seen.add(f.form === GOVERNMENT.chiefdom ? "scattered" : "settled");
+    for (const w of worlds) {
+      const hordes = new Set<number>();
+      for (const e of w.society.history.events) {
+        const why = e.causes.map((c) => (c.kind === "condition" ? c.code : "event"));
+        const after = hordes.has(e.realms[1]!);
+        if (e.type === "realm-partitioned" && after) seen.add(`shared: ${why[0]}`);
+        if (e.type === "vassal-sworn" && after) seen.add("clan sworn");
+        if (e.type === "vassal-freed" && after) seen.add("clan left");
+        for (const f of e.effects) {
+          if (f.kind !== "government") continue;
+          if (f.form === GOVERNMENT.horde) {
+            expect(why).toEqual(["clan-leader", "ruler-trait"]);
+            hordes.add(f.realm);
+            seen.add("gathered");
+          } else if (hordes.delete(f.realm)) {
+            seen.add(f.form === GOVERNMENT.chiefdom ? "scattered" : "settled");
+          }
         }
       }
     }

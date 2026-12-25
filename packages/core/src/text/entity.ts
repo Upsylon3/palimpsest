@@ -121,6 +121,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   raid: "raid",
   "colony-founded": "founding of a colony",
   "colony-freed": "freeing of a colony",
+  "soldiers-hired": "hiring of soldiers",
+  feud: "feud between clans",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */

@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { LIFE, type LifeOf } from "../peoples/ways";
 import { HORDE_RULES } from "./hordes";
 import { horseLand, innovationEdge, knows } from "./innovations";
 import { isForest } from "../land/land";
@@ -24,6 +25,7 @@ import {
   strengthOf,
 } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
+import { hiredStrength } from "./soldiers";
 import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
 import {
   alliesOf,
@@ -226,9 +228,16 @@ function traitCauses(
 const isHorde = (ctx: SimContext, realm: number): boolean =>
   ctx.state.realmGovernment[realm] === GOVERNMENT.horde;
 
-/** The most provinces a war of `realm` aims at. */
-const mostGoals = (ctx: SimContext, realm: number): number =>
-  isHorde(ctx, realm) ? HORDE_RULES.goal : WAR_RULES.goalProvinces;
+/** What the way of life of people `people` makes of its wars. */
+const lifeOf = (ctx: SimContext, people: number): LifeOf =>
+  LIFE[ctx.society.peoples[people]!.culture.subsistence];
+
+/** The most provinces a war of `realm` on `target` aims at. */
+const mostGoals = (ctx: SimContext, realm: number, target: number): number =>
+  Math.min(
+    isHorde(ctx, realm) ? HORDE_RULES.goal : WAR_RULES.goalProvinces,
+    lifeOf(ctx, ctx.society.history.realms[target]!.people).yields,
+  );
 
 /** Whether the peace that `realm` made in `then` still holds it back in `year`. */
 const atPeace = (ctx: SimContext, realm: number, then: number | undefined, year: number) =>
@@ -296,7 +305,9 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * chance 0.01 x `traitFactor(actor, "war")` (cause `alliance`). A realm founded less than 30
  * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
  * A horde declares 3 times as often, 8 years after a peace, on up to 6 provinces, and its riders
- * add 0.12 to the odds on open land (`HORDE_RULES`).
+ * add 0.12 to the odds on open land (`HORDE_RULES`). Who fights for land of his own people has 0.2
+ * more in the hills and 0.12 in the woods of the cold, where others start half as many wars; a war
+ * on a forest people takes one province at the most, and mostly makes a vassal of it (`LIFE`).
  *
  * Joining. At the declaration the attacker's vassals and its allies at a score of 4 or more join
  * its side; the target's vassals, its overlord and its allies at a score of 3 or more (or whose
@@ -306,7 +317,7 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * Fighting. Each year of a war has one battle (two when both sides' levies exceed 50 000) in a
  * goal province the defender still holds or an attacker province the defender occupies, at the
  * cell of the province nearest the other side. The attacker wins with `battleOdds` of the two
- * sides' summed strengths. Each side's commander (the leader's ruler when adult and brave or of
+ * sides' summed strengths, soldiers hired in the hills among them (`soldiers.ts`). Each side's commander (the leader's ruler when adult and brave or of
  * a people at least 0.5 martial, else a general made for the war) is named in the battle, the
  * winner's first; a general who leads 3 battles may later seize the throne. The loser loses
  * 2 % of its side's levy as people of the province, the winner 1 %; the winner occupies the
@@ -372,10 +383,10 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     }
   };
 
-  /** The summed strength of a side's living realms. */
-  const strengthOfSide = (ctx: SimContext, side: readonly number[]): number => {
-    let total = 0;
-    for (const r of side) if (ctx.state.realmAlive[r] === 1) total += strengthOf(r, ctx);
+  /** The summed strength of side `i`'s living realms, with the soldiers they hired. */
+  const strengthOfSide = (ctx: SimContext, w: WarWork, i: 0 | 1): number => {
+    let total = hiredStrength(ctx, w.war.id, i);
+    for (const r of w.sides[i]) if (ctx.state.realmAlive[r] === 1) total += strengthOf(r, ctx);
     return total;
   };
 
@@ -448,12 +459,14 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     if (outcome === "attacker" && war.goalKind === "independence") {
       if (state.realmOverlord[attacker] === defender) freeVassal(ctx, attacker, year, cause);
     } else if (outcome === "attacker") {
+      const { swears } = lifeOf(ctx, society.history.realms[defender]!.people);
       const vassal =
         (state.realmOverlord[defender] ?? -1) < 0 &&
         !isAbove(state, defender, attacker) &&
-        (ownedProvinces(ctx, defender).length <= VASSALAGE.fewProvinces ||
+        (swears > 0 ||
+          ownedProvinces(ctx, defender).length <= VASSALAGE.fewProvinces ||
           strengthOf(attacker, ctx) >= VASSALAGE.strengthRatio * strengthOf(defender, ctx));
-      if (vassal && rng.chance(VASSALAGE.instead)) {
+      if (vassal && rng.chance(Math.max(VASSALAGE.instead, swears))) {
         logSworn(ctx, swear(ctx, defender, attacker, year, war.id), year, cause);
       } else {
         treaty.provinces = taken.length > 0 ? conquer(ctx, w, year, peace, taken) : [];
@@ -597,8 +610,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const owner = state.provinceOwner[province]!;
     const cell = battleCell(ctx, province, owner === defender ? attacker : defender);
 
-    const a = strengthOfSide(ctx, w.sides[0]);
-    const d = strengthOfSide(ctx, w.sides[1]);
+    const a = strengthOfSide(ctx, w, 0);
+    const d = strengthOfSide(ctx, w, 1);
     const holder = owner === attacker ? attacker : defender;
     const enemy = holder === attacker ? defender : attacker;
     const edge = innovationEdge({
@@ -615,7 +628,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const terrain = terrainFactor(ctx.world, cell);
     const open = terrain === 1 ? HORDE_RULES.open : 0;
     const riders = (isHorde(ctx, attacker) ? open : 0) - (isHorde(ctx, defender) ? open : 0);
-    const attackerWins = rng.chance(battleOdds(a, d, terrain, edge + riders));
+    // Whoever fights for hills or woods of his own people knows every path there.
+    const living = state.provincePeople[province]!;
+    const own = living >= 0 && living === society.history.realms[holder]!.people;
+    const home = own ? lifeOf(ctx, living).home * (holder === attacker ? 1 : -1) : 0;
+    const attackerWins = rng.chance(battleOdds(a, d, terrain, edge + riders + home));
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
     const lossLoser = WAR_RULES.loserLoss * (attackerWins ? d : a);
@@ -814,8 +831,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       for (const w of [...active]) {
         sanitize(ctx, w);
         w.exhaustion += WAR_RULES.exhaustionPerYear;
-        const a = strengthOfSide(ctx, w.sides[0]);
-        const d = strengthOfSide(ctx, w.sides[1]);
+        const a = strengthOfSide(ctx, w, 0);
+        const d = strengthOfSide(ctx, w, 1);
         const battles = a > WAR_RULES.twoBattles && d > WAR_RULES.twoBattles ? 2 : 1;
         for (let i = 0; i < battles; i++) if (!fight(ctx, w, year, rng)) break;
         const v = verdict(ctx, w, year);
@@ -899,7 +916,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             },
             ...traitCauses(ctx, actor, attacker, "war"),
           ];
-          const most = mostGoals(ctx, attacker);
+          const most = mostGoals(ctx, attacker, overlord);
           const goal = nearest(ctx, [...contact.provinces], owned[attacker]!, most);
           declare(ctx, year, attacker, overlord, goal, "independence", -1, causes);
           continue;
@@ -941,6 +958,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               (isHorde(ctx, attacker) ? HORDE_RULES.war : 1) *
               (0.5 + world.settings.turbulence) *
               (0.5 + culture.martial) *
+              lifeOf(ctx, history.realms[target]!.people).attacked *
               sum *
               temper) /
             MOTIVES.scale;
@@ -991,7 +1009,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           if (raid !== undefined) causes.push({ kind: "event", event: raid.event });
           causes.push(...traitCauses(ctx, actor, attacker, "war"));
 
-          const most = mostGoals(ctx, attacker);
+          const most = mostGoals(ctx, attacker, target);
           let goal: number[];
           if (claimed.length > 0) goal = nearest(ctx, claimed, owned[attacker]!, most);
           else {

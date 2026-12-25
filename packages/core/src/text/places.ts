@@ -1,19 +1,13 @@
+import { GOODS } from "../history/economy";
 import { span, type Point } from "../plan/geometry";
+import { TRADE_OF } from "../plan/legends";
 import type { Plan } from "../plan/plan";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
 import { Linker, parts, say } from "./parts";
 
 /** The craftsmen of each good, in the order of `GOODS`. */
-export const CRAFTSMEN = [
-  "millers",
-  "tanners",
-  "fishers",
-  "salters",
-  "smiths",
-  "carpenters",
-  "masons",
-];
+export const CRAFTSMEN: readonly string[] = GOODS.map((good) => `${TRADE_OF[good]}s`);
 
 /** A quarter by why it is there: "the Weavers' quarter", "the quarter of those from Ashford". */
 export function quarterName(world: World, plan: Plan, i: number): SentencePart[] {

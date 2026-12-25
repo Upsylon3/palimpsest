@@ -1,4 +1,5 @@
 import { givenTuples } from "../history/characters";
+import { GOODS, type Good } from "../history/economy";
 import type { HistoryEvent } from "../history/types";
 import { coinName, createNameBook } from "../language/names";
 import type { StreamFactory } from "../rng/streams";
@@ -60,7 +61,7 @@ export interface Change {
 /** Who tells it. */
 export type TellerKind = "place" | "family" | "quarter" | "trade" | "faithful" | "neighbours";
 
-/** The trades people have in stories. The first seven work with the `GOODS`, in their order. */
+/** The trades people have in stories. */
 export const TRADES = [
   "miller",
   "tanner",
@@ -77,7 +78,22 @@ export const TRADES = [
   "potter",
   "cobbler",
   "brewer",
+  "furrier",
 ] as const;
+
+/** The trade that works with each good. */
+export const TRADE_OF: Readonly<Record<Good, (typeof TRADES)[number]>> = {
+  grain: "miller",
+  livestock: "tanner",
+  fish: "fisher",
+  salt: "salter",
+  ore: "smith",
+  timber: "carpenter",
+  stone: "mason",
+  furs: "furrier",
+};
+/** ...as an index into `TRADES`, for a good by its place in `GOODS`. */
+export const tradeOf = (good: number): number => TRADES.indexOf(TRADE_OF[GOODS[good] ?? "ore"]);
 
 /** The one a story is about, if it is about somebody. */
 export interface Hero {
@@ -331,7 +347,7 @@ export function legendsOf(
     if (people < 1500) trades.push("shepherd", "shepherd");
     else trades.push("smith", "carpenter", "potter", "brewer");
     for (const q of plan.quarters)
-      if (q.kind === "craft" && q.year <= year) trades.push(TRADES[q.of] ?? "smith");
+      if (q.kind === "craft" && q.year <= year) trades.push(TRADES[tradeOf(q.of)]!);
     return trades.map((t) => TRADES.indexOf(t));
   }
 

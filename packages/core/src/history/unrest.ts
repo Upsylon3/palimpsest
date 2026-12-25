@@ -1,3 +1,4 @@
+import { LIFE } from "../peoples/ways";
 import { colonyOn, kmOverSea, landHeld } from "./colonies";
 import { warSideOf } from "./diplomacy";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -24,7 +25,7 @@ export const COLONY_CHANCE = { peace: 0.04, war: 0.2 } as const;
  * foreign rise from 0.02 to 0.01 and the fall from 0.005 to 0.01.
  */
 export const UNREST = {
-  /** The province's people is not the realm's. */
+  /** The province's people is not the realm's: times how restless its way of life is (`LIFE`). */
   foreign: 0.01,
   /** The province is more than `farSteps` province steps from the capital. */
   far: 0.01,
@@ -59,7 +60,7 @@ function stepsFrom(ctx: SimContext, from: number): Uint8Array {
 
 /**
  * The unrest system, every year. In each owned province unrest rises by 0.01 where the people
- * living there is not the realm's, by 0.01 more than 8 province steps (land borders and sea links)
+ * living there is not the realm's (twice that in the hills, 1.5 times in the cold), by 0.01 more than 8 province steps (land borders and sea links)
  * from the capital, by 0.01 more in a colony, and by 0.011 x turbulence, and falls by 0.01, never
  * below 0. A province at unrest 1 or more revolts with a chance of 0.1 a year: a `revolt` event
  * (causes `foreign-rule` and/or `overextension`, or `rule-over-sea` where no chain of provinces
@@ -106,7 +107,8 @@ export function createUnrestSystem(): HistorySystem {
         let u = state.provinceUnrest[p]!;
         const living = state.provincePeople[p]!;
         // A province nobody lives in has no foreign people to chafe under.
-        if (living >= 0 && living !== society.history.realms[realm]!.people) u += UNREST.foreign;
+        if (living >= 0 && living !== society.history.realms[realm]!.people)
+          u += UNREST.foreign * LIFE[society.peoples[living]!.culture.subsistence].restless;
         if (stepsToCapital(realm, p) > UNREST.farSteps) u += UNREST.far;
         if (colonyOn(ctx, realm, p, year) >= 0) u += UNREST.overseas;
         u += UNREST.turbulence * turbulence;

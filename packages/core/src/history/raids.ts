@@ -91,6 +91,7 @@ function lootOf(ctx: SimContext, rng: Prng, province: number): number {
     [GOOD.livestock, (2 * supply[GOOD.livestock]!) / pop],
     [GOOD.salt, supply[GOOD.salt]! / (4 * NEED.salt * pop)],
     [GOOD.ore, supply[GOOD.ore]! / (4 * NEED.ore * pop)],
+    [GOOD.furs, supply[GOOD.furs]! / pop],
     [-1, 0.5],
   ];
   let at = rng.next() * worth.reduce((sum, [, w]) => sum + w, 0);
@@ -99,6 +100,77 @@ function lootOf(ctx: SimContext, rng: Prng, province: number): number {
     if (at < 0) return good;
   }
   return -1;
+}
+
+/** A raid that has been decided: who goes where, and why. */
+export interface Raiding {
+  raider: number;
+  /** The people the raiders are of. */
+  people: number;
+  province: number;
+  /** Whether they come by ship. */
+  ships: boolean;
+  causes: Cause[];
+}
+
+/**
+ * Raids `province`: up to 3 % of its people die or are led away, places without walls are often
+ * struck, and something is carried off, with a part of the wealth of the realm that holds the land.
+ * Logs the `raid`, which that realm remembers (`rememberedRaid`), and returns its event.
+ */
+export function raidLand(
+  ctx: SimContext,
+  index: SettlementIndex,
+  rng: Prng,
+  year: number,
+  { raider, people, province, ships, causes }: Raiding,
+): number {
+  const R = RAID_RULES;
+  const { state, society, world } = ctx;
+  const victim = state.provinceOwner[province]!;
+  const lost = Math.round(state.provincePopulation[province]! * rng.range(R.lost[0], R.lost[1]));
+  state.provincePopulation[province]! -= lost;
+  const struck: Extract<Effect, { kind: "damage" }>[] = [];
+  for (const s of livingSettlements(ctx, index, province)) {
+    const far = ships && !onSea(world.geography, society.history.settlements[s]!.cell);
+    if (!rng.chance(R.struck[index.walls[s]!.kind ?? "open"] * (far ? R.inland : 1))) continue;
+    const u = rng.next();
+    const share = R.share.least + (R.share.most - R.share.least) * u * u;
+    const damage = strikePlace(ctx, index, s, share, R.share.cost);
+    if (damage !== undefined) struck.push(damage);
+  }
+  struck.sort((a, b) => b.share - a.share || a.settlement - b.settlement);
+  const good = lootOf(ctx, rng, province);
+  if (victim >= 0) {
+    const booty = Math.min(
+      R.loot.most * state.realmWealth[victim]!,
+      R.loot.years * WEALTH.perPerson * state.provincePopulation[province]!,
+    );
+    state.realmWealth[victim]! -= booty;
+    state.realmWealth[raider]! += booty;
+  }
+
+  const first = society.history.settlements[struck[0]?.settlement ?? -1];
+  const landing = ships ? seaPorts(world).port[province]! : -1;
+  const event = ctx.log.add({
+    year,
+    type: "raid",
+    province,
+    cell: first?.cell ?? (landing >= 0 ? landing : world.provinces.provinces[province]!.seat),
+    realms: victim >= 0 ? [raider, victim] : [raider],
+    // The people who live there are named by their realm, when they have one.
+    peoples: victim >= 0 ? [people] : [people, state.provincePeople[province]!],
+    settlements: struck.slice(0, NAMED_PLACES).map((d) => d.settlement),
+    wars: [],
+    provinces: [province],
+    causes,
+    effects: [...struck, { kind: "loot", realm: raider, good, lost }],
+    notable: struck.some((d) => d.share >= 0.3 && isGreat(state, d.settlement)),
+    actor: actorOf(state, raider),
+  });
+  for (const d of struck) index.struck[d.settlement] = event;
+  if (victim >= 0) raidsOn(ctx, raider, victim).push({ year, event });
+  return event;
 }
 
 /**
@@ -112,7 +184,7 @@ function lootOf(ctx: SimContext, rng: Prng, province: number): number {
  * nobody at war with it or who pays it tribute, and no realm 4 times stronger. Up to 3 % of the
  * people die or are led away; places without walls are often struck (`damage`), walled ones seldom,
  * and those away from the water seldom by ships;
- * and the raiders carry something off (`loot`), with a part of the realm's wealth. From the second
+ * and the raiders carry something off (`loot`), with a part of the realm's wealth (`raidLand`). From the second
  * raid in 25 years on, a realm may buy itself off: tribute for 15 to 45 years (`treaty-signed`),
  * during which it is left in peace. Draws come from `ctx.rng("raids")`. Build one per run.
  */
@@ -197,32 +269,6 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         const province = list.find((q) => (at -= state.provincePopulation[q]!) < 0) ?? list.at(-1)!;
         const victim = state.provinceOwner[province]!;
 
-        // What they do there.
-        const lost = Math.round(
-          state.provincePopulation[province]! * rng.range(R.lost[0], R.lost[1]),
-        );
-        state.provincePopulation[province]! -= lost;
-        const struck: Extract<Effect, { kind: "damage" }>[] = [];
-        for (const s of livingSettlements(ctx, index, province)) {
-          const far = ships && !onSea(world.geography, society.history.settlements[s]!.cell);
-          if (!rng.chance(R.struck[index.walls[s]!.kind ?? "open"] * (far ? R.inland : 1)))
-            continue;
-          const u = rng.next();
-          const share = R.share.least + (R.share.most - R.share.least) * u * u;
-          const damage = strikePlace(ctx, index, s, share, R.share.cost);
-          if (damage !== undefined) struck.push(damage);
-        }
-        struck.sort((a, b) => b.share - a.share || a.settlement - b.settlement);
-        const good = lootOf(ctx, rng, province);
-        if (victim >= 0) {
-          const booty = Math.min(
-            R.loot.most * state.realmWealth[victim]!,
-            R.loot.years * WEALTH.perPerson * state.provincePopulation[province]!,
-          );
-          state.realmWealth[victim]! -= booty;
-          state.realmWealth[raider]! += booty;
-        }
-
         const sea = targets.get(province)!;
         const about = (
           code: "strength-advantage" | "ruler-trait" | "plunder" | "raid-by-sea",
@@ -244,29 +290,10 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         if (ships) causes.push(about("raid-by-sea", sea.km));
         else if (causes.length === 0) causes.push(about("plunder", 0));
 
-        const first = society.history.settlements[struck[0]?.settlement ?? -1];
-        const landing = ships ? seaPorts(world).port[province]! : -1;
-        const event = ctx.log.add({
-          year,
-          type: "raid",
-          province,
-          cell: first?.cell ?? (landing >= 0 ? landing : pm.provinces[province]!.seat),
-          realms: victim >= 0 ? [raider, victim] : [raider],
-          // The people who live there are named by their realm, when they have one.
-          peoples: victim >= 0 ? [people] : [people, state.provincePeople[province]!],
-          settlements: struck.slice(0, NAMED_PLACES).map((d) => d.settlement),
-          wars: [],
-          provinces: [province],
-          causes,
-          effects: [...struck, { kind: "loot", realm: raider, good, lost }],
-          notable: struck.some((d) => d.share >= 0.3 && isGreat(state, d.settlement)),
-          actor,
-        });
-        for (const d of struck) index.struck[d.settlement] = event;
+        const event = raidLand(ctx, index, rng, year, { raider, people, province, ships, causes });
         if (victim < 0) continue;
 
         const raids = raidsOn(ctx, raider, victim);
-        raids.push({ year, event });
         const T = R.tribute;
         if (raids.filter((r) => year - r.year < T.within).length < T.raids) continue;
         if (strength[victim]! > 2 * strength[raider]! || !rng.chance(T.chance)) continue;
