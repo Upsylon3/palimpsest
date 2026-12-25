@@ -23,7 +23,7 @@ import { ROUTE_LEVEL } from "../map/overlay/routes.js";
 import type { WorkerTiles } from "../map/tile-client.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import {
-  atlasTileDigest,
+  atlasTilePixels,
   countTintPixels,
   drawnSettlementsOf,
   fitTiles,
@@ -130,7 +130,7 @@ export function mapTestHook(parts: MapParts): TestHook {
     timeAtlasTile: (z, tx, ty) =>
       drawTile ? timeTile((ctx, key) => (drawTile(ctx, key), true), { z, tx, ty }) : NaN,
     tileMode: () => (tiles ? "worker" : "main"),
-    atlasTileDigest: (z, tx, ty) => atlasTileDigest(tiles, drawTile, { z, tx, ty }),
+    atlasTilePixels: (z, tx, ty) => atlasTilePixels(tiles, drawTile, { z, tx, ty }),
     timeHighlight: (ref) => {
       // At fit, on a canvas the size of the map that has been drawn on before, as the label
       // canvas has: the geometry (uncached), then its drawing, finished by a pixel read.

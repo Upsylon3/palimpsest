@@ -52,7 +52,7 @@ export type ShowPart =
   /** The heights: first as they are thrown up, then worn down. */
   | { kind: "heights"; heights: HeightGrid }
   /** Coasts, lakes and rivers as the finished map draws them at a tile level. */
-  | { kind: "lines"; view: LevelView; heights: HeightGrid }
+  | { kind: "lines"; view: LevelView; land: Pick<AtlasScene, "heights" | "climate"> }
   | { kind: "borders"; borders: ThinBorders }
   | { kind: "names"; names: ShowName[] }
   | { kind: "year"; state: ShowYear };
@@ -151,7 +151,7 @@ export function showParts(level: number, early: MadeEarly): (e: ProgressEvent) =
     if (e.stage === "regions") {
       const scene = (early.scene = buildAtlasScene(soFar));
       const view = scene.levels[Math.min(level, scene.levels.length - 1)]!;
-      return [{ kind: "lines", view, heights: scene.heights }];
+      return [{ kind: "lines", view, land: { heights: scene.heights, climate: scene.climate } }];
     }
     if (e.stage === "provinces" && early.scene) {
       const { geography, provinces } = soFar;

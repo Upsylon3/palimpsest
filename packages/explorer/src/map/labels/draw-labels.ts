@@ -47,8 +47,14 @@ export interface Rect {
   readonly bottom: number;
 }
 
-/** Whether a point (km) lies in a realm in the year the labels are for. */
-export type InRealm = (realm: number, x: number, y: number) => boolean;
+/**
+ * Whether a point (km) lies in a realm in the year the labels are for; null where no realm does, on
+ * water and on land that nobody holds.
+ */
+export type InRealm = (realm: number, x: number, y: number) => boolean | null;
+
+/** Of the nine points of a moved realm name's box, how many lie in the realm at least. */
+const OWN_POINTS = 6;
 
 /** A label that is drawn: where its centre falls on screen (CSS px), the size and the lines it is set in. */
 export interface DrawnLabel {
@@ -178,9 +184,10 @@ const around = (g: Geometry, dx: number, dy: number, air: number): Rect => ({
  * never takes a lesser name's place, while a moved name keeps clear of the other realm, continent
  * and water names only and a lesser name it covers is not drawn (a realm's name outranks the
  * villages in it). With `inRealm`, a realm's name that slides must also
- * have the nine points of its box (corners, edge middles, centre) inside its own realm, so it never
- * slides across a border (a spot is a row of the realm's land with room for the name). A spot must hold the name wholly inside the window. A name
- * for which none does is not drawn.
+ * have the centre of its box and `OWN_POINTS` of its nine points (corners, edge middles, centre)
+ * inside its own realm and none in another: it may reach over a coast but never slides across a
+ * border (a spot is a row of the realm's land with room for the name). A spot must hold the name
+ * wholly inside the window. A name for which none does is not drawn.
  */
 export function visibleLabels(
   placed: readonly PlacedLabel[],
@@ -197,17 +204,21 @@ export function visibleLabels(
   const inside = (r: Rect): boolean =>
     r.left >= 0 && r.top >= 0 && r.right <= vp.widthCss && r.bottom <= vp.heightCss;
   const clear = (r: Rect): boolean => !exclusions.some((x) => meets(r, x));
-  // Whether the nine points of a realm name's box lie in its realm.
+  // Whether a realm name's box lies in its realm: its middle and most of its nine points, and the
+  // others on no other realm's land, so that a name on a coast may reach over the water.
   const withinRealm = (p: PlacedLabel, g: Geometry, dx: number, dy: number): boolean => {
     if (inRealm === undefined || p.kind !== "realm" || p.ref.kind !== "realm") return true;
     const realm = p.ref.id;
+    let own = 0;
     for (const fx of [-1, 0, 1]) {
       for (const fy of [-1, 0, 1]) {
         const w = screenToWorld(camera, vp, g.sx + dx + fx * g.hw, g.sy + dy + fy * g.hh);
-        if (!inRealm(realm, w.x, w.y)) return false;
+        const lies = inRealm(realm, w.x, w.y);
+        if (lies === false || (lies === null && fx === 0 && fy === 0)) return false;
+        if (lies) own++;
       }
     }
-    return true;
+    return own >= OWN_POINTS;
   };
   // A new place for label `i`: on screen (wholly, for a spot), clear of the controls, of the
   // names drawn and of the places of the names after it, and for a realm inside the realm.

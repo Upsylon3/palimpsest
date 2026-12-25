@@ -10,6 +10,8 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Changed
 
 - **Worlds of every climate.** A seed can put its world anywhere from the tropics to the cold, and on a few islands as well as on wide continents. Until now every world lay in the same mild belt. The same seed makes another world than before; worlds that were kept or saved open as they are, and links to them still find them.
+- The map shows its climates: the ground takes a soft colour from what grows there, jungles are drawn with palms, and grasslands with tufts of grass.
+- In a small window a realm's name that has to make way for a button may reach over the coast, so more realms keep their names there.
 
 ### Added
 

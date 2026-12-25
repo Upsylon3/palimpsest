@@ -46,6 +46,7 @@ const fakeScene = {
   glyphs: [],
   levels: [],
   heights: { width: 0, height: 0, step: 1, metres: new Float32Array(0) },
+  climate: { width: 0, height: 0, step: 1, rgba: new Uint8ClampedArray(0) },
 };
 
 describe("startWorld", () => {

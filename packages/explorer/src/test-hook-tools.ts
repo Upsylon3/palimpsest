@@ -236,10 +236,10 @@ export function largestLandmass(world: World): number {
 }
 
 /**
- * A digest (FNV-1a over the RGBA bytes) of one base tile, drawn by the tile worker when there is
- * one and on the main thread otherwise, so two pages can tell whether both ways draw alike.
+ * The RGBA bytes of one base tile in base64, drawn by the tile worker when there is one and on the
+ * main thread otherwise, so two pages can tell whether both ways draw alike.
  */
-export async function atlasTileDigest(
+export async function atlasTilePixels(
   tiles: WorkerTiles | null,
   draw: ((ctx: CanvasRenderingContext2D, key: TileKey) => void) | undefined,
   key: TileKey,
@@ -255,7 +255,7 @@ export async function atlasTileDigest(
   } else if (draw) draw(ctx, key);
   else throw new Error("no way to draw a base tile");
   const data = ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i]!, 0x01000193) >>> 0;
-  return h.toString(16).padStart(8, "0");
+  let bytes = "";
+  for (const byte of data) bytes += String.fromCharCode(byte);
+  return btoa(bytes);
 }

@@ -659,6 +659,19 @@ describe("drawLabels", () => {
       expect(visibleLabels([placed], camera, control, vp, (_r, x) => x >= 20)).toEqual([]);
     });
 
+    it("lets a moved realm name reach over the coast, but not over another realm", () => {
+      // The realm begins at screen x 90, and all right of 150 is under the control: the name has
+      // to be set smaller, unless its left end may lie on what is west of the realm.
+      const control = [rect(150, 60, 400, 240)];
+      const beside = (west: null | false) => (_realm: number, x: number) => x >= -10 || west;
+      const [over] = visibleLabels([placed], camera, control, vp, beside(null));
+      const [kept] = visibleLabels([placed], camera, control, vp, beside(false));
+      expect(over!.sx).toBeGreaterThanOrEqual(90);
+      expect(drawnBox(over!).left).toBeLessThan(90);
+      expect(drawnBox(kept!).left).toBeGreaterThanOrEqual(90);
+      expect(kept!.size).toBeLessThan(over!.size);
+    });
+
     it("does not move a name onto the place of another realm's name", () => {
       const control = [rect(100, 120, 300, 180)];
       const spot = { x: 100, y: 40, extent: 60 };

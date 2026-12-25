@@ -5,7 +5,7 @@ import {
   RIVER_WIDTH_MIN,
   TILE_MARGIN,
 } from "../../map/atlas/palette.js";
-import type { HeightGrid } from "../../map/atlas/relief.js";
+import type { AtlasScene } from "../../map/atlas/scene.js";
 import { renderBareTile } from "../../map/atlas/render-tile.js";
 import { TILE_SIZE, tileSizeKm, type TileKey } from "../../map/tiles.js";
 import { layer, type Place } from "./place.js";
@@ -42,7 +42,7 @@ export class Ground {
 
   constructor(
     private readonly view: LevelView,
-    private readonly heights: HeightGrid,
+    private readonly land: Pick<AtlasScene, "heights" | "climate">,
     private readonly place: Place,
     private readonly box: Box,
   ) {
@@ -67,7 +67,7 @@ export class Ground {
     const key = this.todo.shift();
     if (!key) return;
     const { size, scale, left, top } = this.place;
-    renderBareTile(this.groundTile, this.inkTile, this.view, this.heights, size, key, paper);
+    renderBareTile(this.groundTile, this.inkTile, this.view, this.land, size, key, paper);
     // Rounded outwards to whole pixels, as the map does it, so no seam shows.
     const side = tileSizeKm(key.z, size) * scale;
     const x = Math.floor(left + key.tx * side) - this.box.x;

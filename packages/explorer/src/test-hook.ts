@@ -65,8 +65,8 @@ export interface TestHook {
   timeAtlasTile(z: number, tx: number, ty: number): number;
   /** Where base tiles are drawn: in the tile worker, or on the main thread. */
   tileMode(): "worker" | "main";
-  /** A digest of one base tile's pixels, drawn where base tiles are drawn. */
-  atlasTileDigest(z: number, tx: number, ty: number): Promise<string>;
+  /** One base tile's RGBA bytes in base64, drawn where base tiles are drawn. */
+  atlasTilePixels(z: number, tx: number, ty: number): Promise<string>;
   /**
    * How many pixels of the overlay's tiles at the fit level are a realm's tint (soft ink edges and
    * the paper of a town's ring are not), for the year shown: 0 when no realm is alive.
