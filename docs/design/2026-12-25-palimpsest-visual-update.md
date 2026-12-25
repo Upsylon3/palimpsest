@@ -44,13 +44,15 @@ Classic stays as it is, with the climate's colours, but wears the new steps and 
 
 The same rules in every legend:
 
-- **Pointing** at an entry, or giving it the focus, fades the rest of the land and strengthens the entry's own colour. It never runs over names.
+- **Pointing** at an entry, or giving it the focus, fades the rest of the map and strengthens the entry's own colour. It never runs over names. A finger does not point: it taps.
 - **Clicking** it, or a tap or Enter, leaves only that in colour. "Show all" and Escape bring everything back, and so does a second click. The choice survives a change of the year; an entry that has nothing in a year stays chosen and says so.
 - **A small arrow** beside an entry opens its page. Until 1.3 a click on the name did.
 - Entries are known by what they are (this faith, this step), never by their colour or their place in the list.
 - The first entries of a legend never share a colour. "And 15 more" opens the whole list.
 
-The political view gets a legend of its realms, each with its vassals. In the trade view the kind of goods isolates its routes, and single goods keep their links. A chosen entry fills its land in the classic style too, or nobody would find it there.
+The political view gets a legend of its realms, each with its vassals. In the trade view the kind of goods isolates its routes, and single goods keep their links; the other routes stay as thin lines, for a route makes sense only in the net. A chosen entry fills its land in the classic style too, or nobody would find it there. A chosen realm that falls under another keeps its own colour, so that its whole history can be watched.
+
+A step of density means the same in every year, and a fifth of wealth is a rank within the year. The legend says which.
 
 The number behind a view's colour leads the panel under the pointer: people per km², or wealth per person and in all. The town's own population does not pass for it.
 

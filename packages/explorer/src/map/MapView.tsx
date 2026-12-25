@@ -1,4 +1,6 @@
+import type { EntityRef } from "@palimpsest/core";
 import { useEffect, useRef } from "react";
+import { sameRef } from "../ui/refs.js";
 import {
   cameraFor,
   fitCamera,
@@ -17,7 +19,7 @@ import {
 } from "./camera.js";
 import { followGestures, PastTheEnd } from "./gestures.js";
 import { lessMotion } from "./motion.js";
-import { drawLabels, LABEL_FONT_FAMILY, type InRealm } from "./labels/draw-labels.js";
+import { drawLabels, LABEL_FONT_FAMILY, type InRealm, type Rect } from "./labels/draw-labels.js";
 import type { PlacedLabel } from "./labels/place.js";
 import {
   TILE_SIZE,
@@ -108,6 +110,8 @@ export interface MapViewProps {
    * map the panels cover, so the place comes to the middle of what is left in view.
    */
   flyTo?: (Flight & { inset?: () => Inset }) | null;
+  /** The camera the map opens with and that shows the whole of it: `fitCamera` when left out. */
+  home?: (vp: Viewport) => Camera;
   /** The camera has arrived where `flyTo` asked. */
   onLanded?: () => void;
   /** The reader moves the map: a press, the wheel, a zoom button or a key. It ends a flight. */
@@ -116,17 +120,26 @@ export interface MapViewProps {
   onDrawn?: () => void;
   onCameraChange?: (c: Camera) => void;
   /**
-   * Draws what a name in text lights up, over the labels and under the reticle, on the label
-   * canvas set to CSS px, every frame.
+   * Draws what is lit on the label canvas, set to CSS px, every frame: its marks at once, under
+   * the names of the map, and what is to go over them when asked (`LitNames.draw`).
    */
   drawHighlights?: (
     ctx: CanvasRenderingContext2D,
     camera: Camera,
     vp: Viewport,
     family: string,
-  ) => void;
+  ) => LitNames;
   /** Changes when what is lit does, so the label canvas is drawn again. */
   highlightKey?: unknown;
+}
+
+/** The names of what is lit, which lie over those of the map. */
+export interface LitNames {
+  /** What they name: its own name on the map gives way to them. */
+  of: readonly EntityRef[];
+  /** The boxes they take up, CSS px: the other names keep clear of them. */
+  boxes: readonly Rect[];
+  draw(): void;
 }
 
 /**
@@ -170,6 +183,7 @@ export function MapView({
   onDigit,
   onOtherStyle,
   flyTo,
+  home,
   onLanded,
   onTakenOver,
   onDrawn,
@@ -180,6 +194,7 @@ export function MapView({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelCanvasRef = useRef<HTMLCanvasElement>(null);
   const props = useRef({
+    home,
     drawTile,
     tileSource,
     look,
@@ -202,6 +217,7 @@ export function MapView({
     drawHighlights,
   });
   props.current = {
+    home,
     drawTile,
     tileSource,
     look,
@@ -296,6 +312,7 @@ export function MapView({
       schedule();
     };
 
+    const whole = (): Camera => props.current.home?.(vp) ?? fitCamera(world, vp);
     const setCamera = (next: Camera): void => {
       camera = next;
       props.current.onCameraChange?.(next);
@@ -475,20 +492,21 @@ export function MapView({
       if (labelCanvas && labelCtx) {
         labelCtx.setTransform(1, 0, 0, 1, 0, 0);
         labelCtx.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
+        labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const lit = props.current.drawHighlights?.(labelCtx, c, vp, labelFamily);
         const names = props.current.labels;
         if (names) {
-          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
-          const exclusions = props.current.labelExclusions?.() ?? [];
+          let placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
+          let exclusions: readonly Rect[] = props.current.labelExclusions?.() ?? [];
+          if (lit !== undefined && lit.of.length > 0) {
+            placed = placed.filter((p) => !lit.of.some((ref) => sameRef(ref, p.ref)));
+            exclusions = [...exclusions, ...lit.boxes];
+          }
           drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily, props.current.labelInRealm);
         }
-        if (props.current.drawHighlights) {
-          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          props.current.drawHighlights(labelCtx, c, vp, labelFamily);
-        }
+        lit?.draw();
         if (reticle) {
           // An ink ring on a paper halo, so it reads on land, sea and names alike.
-          labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           labelCtx.beginPath();
           labelCtx.arc(vp.widthCss / 2, vp.heightCss / 2, RETICLE_PX / 2, 0, 2 * Math.PI);
           labelCtx.lineWidth = 4;
@@ -529,7 +547,7 @@ export function MapView({
       const dprChanged = dpr !== vp.dpr;
       vp = { widthCss, heightCss, dpr };
       if (dprChanged) resetTiles();
-      if (!camera) camera = fitCamera(world, vp);
+      if (!camera) camera = whole();
       else {
         const lim = zoomLimits(world, vp);
         camera = { ...camera, scale: Math.min(lim.max, Math.max(lim.min, camera.scale)) };
@@ -640,7 +658,7 @@ export function MapView({
       let goal: Camera;
       if ("camera" in to) goal = to.camera;
       else if ("bounds" in to) {
-        goal = to.bounds === null ? fitCamera(world, vp) : cameraFor(to.bounds, vp, inset, world);
+        goal = to.bounds === null ? whole() : cameraFor(to.bounds, vp, inset, world);
       } else {
         const scale = to.isClosest ? zoomLimits(world, vp).max : from.scale;
         const sx = (inset.left + vp.widthCss - inset.right) / 2;

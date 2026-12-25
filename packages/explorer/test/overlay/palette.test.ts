@@ -39,7 +39,7 @@ it("the steps run evenly from light land to dark", () => {
   for (const steps of [DENSITY_STEPS, [...WEALTH_STEPS].reverse()]) {
     const land = steps.map((c) => rgbOf(onLand(c, STEP_WASH)));
     for (const sight of SIGHTS) {
-      expect(difference(land[0]!, PAINTED_LAND, sight)).toBeGreaterThan(15);
+      expect(difference(land[0]!, rgbOf(PAINTED_LAND), sight)).toBeGreaterThan(15);
       expect(difference(land[0]!, sea, sight)).toBeGreaterThan(15);
       for (let i = 1; i < land.length; i++) {
         const name = `${steps[i - 1]} and ${steps[i]}, ${sight}`;
@@ -52,9 +52,9 @@ it("the steps run evenly from light land to dark", () => {
 
 it("the names on the map can be read on every colour", () => {
   const washes = [
-    ...TINTS.map((c) => over(rgbOf(c), TINT_WASH.alpha, PAINTED_LAND)),
+    ...TINTS.map((c) => over(rgbOf(c), TINT_WASH.alpha, rgbOf(PAINTED_LAND))),
     ...[...DENSITY_STEPS, ...WEALTH_STEPS].map((c) =>
-      over(rgbOf(c), STEP_WASH.alpha, PAINTED_LAND),
+      over(rgbOf(c), STEP_WASH.alpha, rgbOf(PAINTED_LAND)),
     ),
   ];
   const [halo, strength] = [rgbOf(LABEL_HALO), Number(/([\d.]+)\)$/.exec(LABEL_HALO)![1])];

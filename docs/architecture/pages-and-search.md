@@ -44,7 +44,14 @@ The screen around the map: the hover panel, the timeline and the shared links, t
 
   The view and the style live in `useMapState`. The view is the link's, else political; the overlay's colouring, the chips and the legend follow it. The style is the link's too (painted when it names none), and in a world that comes from no link the reader's own (`ui/kept-style.ts`): the last one chosen on a map, kept in `localStorage` as `palimpsest:map-style`, or painted where the browser keeps nothing. The style of a link is never kept.
 
-  `Legend` ("Legend: Faiths, by followers") sits under the view button outside the political view (and not while the list is open), clear of the timeline's bar, whose height changes with a notice; both are label exclusions.
+  `Legend` ("Legend: Faiths, by followers") sits under the view button in every view (and not while the list is open), clear of the timeline's bar; both are label exclusions. Its heading folds it, and it starts folded in a window under 640 px. Each entry is a button that says whether it is pressed (`aria-pressed`):
+
+  - Pointing at it, or moving the focus to it with the keyboard, lights up on the map what comes under it. The list is one stop for Tab, and Up, Down, Home and End go through it. A finger lights nothing on its way to a tap.
+  - A click, a tap or Enter leaves only that in colour. The same again, "Show all" or Escape brings the rest back; Escape first closes a page, the search, the list of views or the tour.
+  - The arrow beside an entry opens its page, and in the trade view the names of the goods do. They stand beside the button, since a link may not lie inside one. The card of an entry opens beside the list (`data-cards="beside"`), or it would cover the next rows.
+  - The row of the land under the pointer on the map is marked.
+
+  A map opens with the whole world a little to the right (`asideCamera`), so that the land lies beside the legend as far as there is sea on the other side. The picture a new world opens under slides the same way while it fades (`Cover`).
 
   `RadioRow` (`ui/RadioRow.tsx`) is the radio group the view switcher, the event filters and the search filters share: one tab stop, the arrows, Home and End choose.
 

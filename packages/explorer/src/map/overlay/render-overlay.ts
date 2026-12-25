@@ -6,6 +6,7 @@ import type { OverlayScene } from "./overlay-scene.js";
 import {
   BAND_ALPHA,
   BAND_STEPS,
+  OTHER_ROUTE_ALPHA,
   TRADE_ROUTE_ALPHA,
   TRADE_ROUTE_WIDTH_SCALE,
   OVERLAY_MARGIN,
@@ -39,9 +40,9 @@ import {
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
-import { washIn, type ViewColouring } from "./views.js";
-import { groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
-import { ownerOf, sphereOf } from "../../state/year-state.js";
+import { comesUnder, washIn, type ViewColouring } from "./views.js";
+import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
+import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
 export { TINTS };
 
@@ -70,6 +71,9 @@ export function politicalColouring(
     kind: "political",
     groupOf: (p) => ownerOf(state, p),
     colourOf: (realm) => TINTS[bandTint(scene, state, realm)]!,
+    entryOf: (realm) => sphereOf(state, realm),
+    // A realm that was chosen as a lord keeps its colour in the years it serves another.
+    isIn: (realm, lord) => isUnder(state, realm, lord),
   };
 }
 
@@ -357,7 +361,10 @@ export function renderOverlayTile(
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
   const trade = colouring.kind === "trade";
-  const wash = washIn(colouring.kind, style);
+  const { only } = colouring;
+  const wash = washIn(colouring.kind, style, only !== undefined);
+  // Every realm in its colour: its groups are the owners, which the borders need as well.
+  const realms = political && only === undefined;
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
@@ -387,6 +394,7 @@ export function renderOverlayTile(
   const bands = new Map<number, Array<{ id: number; side: number }>>();
   const realmBorders: number[] = [];
   const provinceBorders: number[] = [];
+  let hasCoast = false;
   const b = scene.chainBounds;
   for (let id = 0; id < scene.chains.length; id++) {
     if (
@@ -398,18 +406,19 @@ export function renderOverlayTile(
       continue;
     const chain = scene.chains[id]!;
     const ra = ownerOf(state, chain.a);
-    const ga = political ? ra : colouring.groupOf(chain.a);
+    const ga = realms ? ra : colouring.groupOf(chain.a);
     const addBand = (group: number, side: number): void => {
       let list = bands.get(group);
       if (!list) bands.set(group, (list = []));
       list.push({ id, side });
     };
     if (chain.b < 0) {
+      hasCoast = true;
       if (ga >= 0) addBand(ga, 1);
       continue;
     }
     const rb = ownerOf(state, chain.b);
-    const gb = political ? rb : colouring.groupOf(chain.b);
+    const gb = realms ? rb : colouring.groupOf(chain.b);
     if (ga !== gb) {
       if (ga >= 0) addBand(ga, 1);
       if (gb >= 0) addBand(gb, -1);
@@ -465,7 +474,10 @@ export function renderOverlayTile(
     }
   }
 
-  if (wash !== null && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
+  if (wash !== null && drew) {
+    if (hasCoast) cutToLand(ctx, scene.chains, f);
+    unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
+  }
 
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
@@ -508,9 +520,13 @@ export function renderOverlayTile(
       marginKm,
     );
     if (open.length > 0) {
-      const widen = trade ? TRADE_ROUTE_WIDTH_SCALE : 1;
+      const coloured = (id: number): boolean =>
+        trade && (only === undefined || comesUnder(colouring, id, only));
+      // What has its colour lies on top of what has none.
+      if (only !== undefined) open.sort((p, q) => +coloured(p) - +coloured(q) || p - q);
       const widthOf = (id: number): number =>
-        routeWidth(scene.routes, routes[id]!.volume, state.year) * widen;
+        routeWidth(scene.routes, routes[id]!.volume, state.year) *
+        (coloured(id) ? TRADE_ROUTE_WIDTH_SCALE : 1);
       const strokeRoute = (id: number): void => {
         for (const piece of scene.routes.lines[id]!.pieces) {
           for (const run of runsOf(piece, f, margin)) {
@@ -533,10 +549,13 @@ export function renderOverlayTile(
           strokeRoute(id);
         }
       }
-      ctx.strokeStyle = INK;
-      ctx.globalAlpha = trade ? TRADE_ROUTE_ALPHA : ROUTE_ALPHA;
       for (const id of open) {
-        if (trade) ctx.strokeStyle = colouring.colourOf(id);
+        ctx.strokeStyle = coloured(id) ? colouring.colourOf(id) : INK;
+        ctx.globalAlpha = coloured(id)
+          ? TRADE_ROUTE_ALPHA
+          : trade
+            ? OTHER_ROUTE_ALPHA
+            : ROUTE_ALPHA;
         ctx.lineWidth = widthOf(id) * dpr;
         ctx.setLineDash(scene.routes.lines[id]!.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
         strokeRoute(id);

@@ -12,14 +12,35 @@ import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import { screenToWorld, type Camera, type Inset, type Viewport } from "../map/camera.js";
-import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import {
+  asideCamera,
+  fitCamera,
+  screenToWorld,
+  type Camera,
+  type Inset,
+  type Viewport,
+} from "../map/camera.js";
+import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
-import { MAP_VIEWS, onMap, viewColouring, type MapViewKind } from "../map/overlay/views.js";
-import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
+import {
+  MAP_VIEWS,
+  onlyEntry,
+  onMap,
+  viewColouring,
+  type MapViewKind,
+} from "../map/overlay/views.js";
+import {
+  boxesOf,
+  drawLitNames,
+  drawMarks,
+  litNames,
+  type DrawnHighlight,
+  type LitName,
+} from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
-import { MapView } from "../map/MapView.js";
+import { drawLight, lightOf, lightOfGood } from "../map/highlight/light.js";
+import { MapView, type LitNames } from "../map/MapView.js";
 import { lookOf, type MapStyle } from "../map/style.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
@@ -32,7 +53,7 @@ import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
-import { Legend } from "./Legend.js";
+import { Legend, type Pointed } from "./Legend.js";
 import { Shortcuts } from "./Shortcuts.js";
 import { ViewSwitcher } from "./ViewSwitcher.js";
 import { mapTestHook } from "./map-test-hook.js";
@@ -118,6 +139,9 @@ interface Props {
 /** `?tour=off` in the address opens a new world without its tour; the browser tests use it. */
 const tourOff = (): boolean => new URLSearchParams(window.location.search).get("tour") === "off";
 
+/** On a phone the legend would lie over the world: it starts folded there. */
+const legendStartsOpen = (): boolean => !window.matchMedia("(max-width: 639.98px)").matches;
+
 /** What a link to this world, and to what is shown of it, shares. */
 function viewOf(
   world: World,
@@ -158,7 +182,7 @@ export function MapScreen({
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const shown = useMapState(world, overlay, shared);
-  const { map, year, state, view, style, pages, highlighted, flight } = shown;
+  const { map, year, state, view, style, only, pages, highlighted, flight } = shown;
   const look = lookOf(style);
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
@@ -176,13 +200,18 @@ export function MapScreen({
     () => viewColouring(view, world, overlay, state),
     [view, world, overlay, state],
   );
+  // What the map has in colour of it: all, or what the reader chose in the legend.
+  const coloured = useMemo(
+    () => (only === null ? colouring : onlyEntry(colouring, only)),
+    [colouring, only],
+  );
   const drawOverlay = useMemo(
     () =>
       (ctx: CanvasRenderingContext2D, key: TileKey): boolean => {
         const dpr = window.devicePixelRatio || 1;
-        return renderOverlayTile(ctx, overlay, world, state, key, dpr, colouring, style);
+        return renderOverlayTile(ctx, overlay, world, state, key, dpr, coloured, style);
       },
-    [overlay, world, state, colouring, style],
+    [overlay, world, state, coloured, style],
   );
 
   // The names: placed per (year, level, dpr) the first time they are wanted, then kept.
@@ -221,8 +250,8 @@ export function MapScreen({
     [mesh, world, state],
   );
   // What is drawn now, for what runs outside a render.
-  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, style });
-  drawing.current = { drawOverlay, labels, labelInRealm, colouring, style };
+  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, coloured, style });
+  drawing.current = { drawOverlay, labels, labelInRealm, colouring, coloured, style };
   const camera = useRef<Camera | null>(null);
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
@@ -302,6 +331,18 @@ export function MapScreen({
     }
     return covered;
   }, []);
+  // The whole map, with its land beside the legend as far as there is room.
+  const land = useMemo(() => landBounds(overlay), [overlay]);
+  const home = useCallback(
+    (vp: Viewport): Camera => {
+      const legend = screen.current?.querySelector(".map-legend ul")?.getBoundingClientRect();
+      const left = screen.current?.getBoundingClientRect().left ?? 0;
+      if (legend === undefined) return fitCamera(size, vp);
+      const inset = { left: legend.right - left + 2 * CONTROL_AIR, top: 0, right: 0, bottom: 0 };
+      return asideCamera(size, vp, inset, land);
+    },
+    [size, land],
+  );
   const {
     shown: planShown,
     plan,
@@ -329,9 +370,22 @@ export function MapScreen({
     // A new view or style makes a new reader, so every chip in text takes its colour.
     [map, overlay, view, style],
   );
-  const legend = useMemo(() => legendOf(colouring, world, state), [colouring, world, state]);
-  // What is lit, drawn over the labels each frame; the test hook reads what was drawn last.
-  const highlightDrawn = useRef<ReturnType<typeof paintHighlights>>({ names: [], arrows: [] });
+  const legend = useMemo(
+    () => legendOf(colouring, world, state, only),
+    [colouring, world, state, only],
+  );
+  const [isLegendOpen, setLegendOpen] = useState(legendStartsOpen);
+  const [pointed, setPointed] = useState<Pointed | null>(null);
+  // What the reader points at in the legend, while the year has it. What is alone in colour
+  // stands out by itself: it is shown as it will stay.
+  const pointedNow =
+    pointed !== null &&
+    (pointed.good !== null || pointed.id !== only) &&
+    legend.entries.some((e) => e.id === pointed.id)
+      ? pointed
+      : null;
+  // What is lit, drawn each frame; the test hook reads the names drawn last.
+  const highlightDrawn = useRef<readonly LitName[]>([]);
   const subject = openPage(pages);
   const subjectKey = refKey(subject);
   // The events of the open page, or of the plan, marked on the timeline in the order of their years.
@@ -348,23 +402,52 @@ export function MapScreen({
   }, [world, index, subjectKey, planOf]);
   // The open page's subject is followed through the years, or else the tour's story stands out.
   const lit = subject ?? tourAt?.story.subject ?? null;
-  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}`;
+  const pointedKey =
+    pointedNow === null ? "" : `${pointedNow.id}:${refKey(pointedNow.good)}:${view}:${style}`;
+  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}|${only}|${pointedKey}`;
   const drawHighlights = useCallback(
-    (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string) => {
+    (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string): LitNames => {
+      if (pointedNow !== null) {
+        const { id, colour, good } = pointedNow;
+        const light =
+          good === null
+            ? lightOf(world, overlay, state, colouring, id, colour)
+            : lightOfGood(highlightOf(world, overlay, yearStates, good, year), colour);
+        const isFilled = style === "painted" && only === null && good === null;
+        drawLight(ctx, light, overlay, camera, vp, view, style, isFilled);
+      }
       const items: DrawnHighlight[] = [];
       if (lit !== null && refKey(lit) !== refKey(highlighted)) {
         const highlight = highlightOf(world, overlay, yearStates, lit, year);
         items.push({ highlight, strength: subject === null ? "story" : "follow" });
       }
-      if (highlighted !== null) {
+      // The light of the legend is all there is to see of what it names.
+      if (highlighted !== null && pointed === null) {
         const highlight = highlightOf(world, overlay, yearStates, highlighted, year);
         items.push({ highlight, strength: "hover" });
       }
-      highlightDrawn.current = paintHighlights(ctx, items, overlay, camera, vp, inset(), family);
+      drawMarks(ctx, items, overlay, camera, vp);
+      const names = litNames(items, camera, vp, inset());
+      highlightDrawn.current = names;
+      return {
+        of: names.map((n) => n.ref),
+        boxes: boxesOf(ctx, names, family),
+        draw: () => drawLitNames(ctx, names, family),
+      };
     },
-    // The key stands for the subject and the hover, which are new objects on every render.
-    [world, overlay, yearStates, highlightKey, inset],
+    // The key stands for the subject and for what is pointed at, new objects on every render.
+    [world, overlay, state, colouring, yearStates, highlightKey, inset],
   );
+  // Escape brings every colour back, when nothing that is open has a use for the key.
+  const isTour = tourAt !== null;
+  useEffect(() => {
+    if (only === null || isTour || planShown !== null) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Escape" && !e.defaultPrevented) map.showOnly(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [only, isTour, planShown, map]);
   const cardFor = useCallback(
     (ref: EntityRef) => cardText(world, index, state, ref),
     [world, index, state],
@@ -498,6 +581,11 @@ export function MapScreen({
   // In a layout effect, so a year change never shows a settlement that year has thinned away.
   useLayoutEffect(readHover, [state, readHover]);
 
+  // The entry of the legend that the land under the pointer comes under.
+  const groupUnder =
+    hover.cell < 0 ? -1 : colouring.groupOf(world.provinces.provinceOf[hover.cell] ?? -1);
+  const entryUnder = groupUnder >= 0 ? colouring.entryOf(groupUnder) : null;
+
   const bar = scale === null ? null : scaleBar(scale);
   const figures = cellFigures(world.geography, hover.cell);
   const rows =
@@ -533,6 +621,7 @@ export function MapScreen({
           onZoomPast={plan.zoomPast}
           hidden={plans.isCovered}
           flyTo={mapFlight}
+          home={home}
           onLanded={() => {
             tour.landed();
             plan.mapRests();
@@ -549,7 +638,16 @@ export function MapScreen({
           drawHighlights={drawHighlights}
           highlightKey={highlightKey}
         />
-        {cover && <Cover picture={cover} isDrawn={isDrawn} />}
+        {cover && (
+          <Cover
+            picture={cover}
+            isDrawn={isDrawn}
+            aside={() => {
+              const at = camera.current;
+              return at === null ? 0 : (size.width / 2 - at.centerX) * at.scale;
+            }}
+          />
+        )}
         {planShown !== null && (
           <PlanView
             key={planShown.settlement}
@@ -562,13 +660,19 @@ export function MapScreen({
           />
         )}
         <ViewSwitcher view={view} onView={map.setView} style={style} onStyle={map.setStyle}>
-          {LEGEND_TITLES[view] !== "" && (
-            <Legend
-              title={LEGEND_TITLES[view]}
-              legend={legend}
-              shown={(colour) => onMap(colour, view, style)}
-            />
-          )}
+          <Legend
+            key={view}
+            title={LEGEND_TITLES[view]}
+            legend={legend}
+            only={only}
+            under={entryUnder}
+            areLines={view === "trade"}
+            shown={(colour) => onMap(colour, view, style)}
+            isOpen={isLegendOpen}
+            onOpen={setLegendOpen}
+            onPoint={setPointed}
+            onOnly={map.showOnly}
+          />
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

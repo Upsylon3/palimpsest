@@ -26,6 +26,18 @@ export function sphereOf(
   return r;
 }
 
+/** Whether `realm` is `lord` or below it, over any number of overlords, living or not. */
+export function isUnder(
+  state: { realmOverlord: ArrayLike<number> },
+  realm: number,
+  lord: number,
+): boolean {
+  for (let r = realm, step = 0; r >= 0 && step < 8; r = state.realmOverlord[r] ?? -1, step++) {
+    if (r === lord) return true;
+  }
+  return false;
+}
+
 /** How many years `createYearStates` keeps by default. */
 export const YEAR_STATES_KEPT = 8;
 

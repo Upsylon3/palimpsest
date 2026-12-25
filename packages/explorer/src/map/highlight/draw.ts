@@ -1,7 +1,10 @@
+import type { EntityRef } from "@palimpsest/core";
 import { INK } from "../atlas/palette.js";
 import type { Camera, Viewport } from "../camera.js";
+import type { Rect } from "../labels/draw-labels.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import type { Highlight } from "./geometry.js";
+import { screenOf } from "./screen.js";
 
 /**
  * A hover is drawn in full and named. The subject of the tour's story stands out too, but only a
@@ -29,8 +32,6 @@ const RING_PX = 10;
 const CROSS_PX = 4;
 const NAME_PX = 14;
 const DASH = [6, 4];
-/** CSS px: a vertex nearer than this to the last one drawn is left out. */
-const MIN_STEP_PX = 1.5;
 
 type Inset = { left: number; top: number; right: number; bottom: number };
 
@@ -38,43 +39,34 @@ export interface Inks {
   ink: string;
   paper: string;
 }
+const INKS: Inks = { ink: INK, paper: "#f3ecd8" };
+
+/** Hovers last, so that they are on top. */
+const inOrder = (items: readonly DrawnHighlight[]): DrawnHighlight[] => [
+  ...items.filter((i) => i.strength !== "hover"),
+  ...items.filter((i) => i.strength === "hover"),
+];
 
 /**
- * Draws what names in text light up, on a context set to CSS px: each outline washed and inked,
- * rings, battle crosses and bold routes, and for a hover its name, or an arrow toward it at the
- * edge of the map when it lies wholly outside the part the panels leave visible. Hovers are drawn
- * last, so they are on top. Returns the names and arrows drawn.
+ * Draws the marks of what names in text light up, on a context set to CSS px: each outline washed
+ * and inked, rings, battle crosses and bold routes. They lie under the names of the map.
  */
-export function drawHighlights(
+export function drawMarks(
   ctx: CanvasRenderingContext2D,
   items: readonly DrawnHighlight[],
   scene: OverlayScene,
   camera: Camera,
   vp: Viewport,
-  inset: Inset,
-  family: string,
-  inks: Inks = { ink: INK, paper: "#f3ecd8" },
-): { names: string[]; arrows: { text: string; x: number; y: number }[] } {
-  const drawn = { names: [] as string[], arrows: [] as { text: string; x: number; y: number }[] };
-  const sx = (x: number): number => vp.widthCss / 2 + (x - camera.centerX) * camera.scale;
-  const sy = (y: number): number => vp.heightCss / 2 + (y - camera.centerY) * camera.scale;
-  const visible = {
-    left: inset.left,
-    top: inset.top,
-    right: vp.widthCss - inset.right,
-    bottom: vp.heightCss - inset.bottom,
-  };
-  const ordered = [
-    ...items.filter((i) => i.strength !== "hover"),
-    ...items.filter((i) => i.strength === "hover"),
-  ];
+  inks: Inks = INKS,
+): void {
+  const at = screenOf(ctx, camera, vp);
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const { highlight: lit, strength } of ordered) {
+  for (const { highlight: lit, strength } of inOrder(items)) {
     if (lit.bounds === null) continue;
     let alpha = INK_SHARE[strength].outline;
-    // Halo then ink: a line that reads on land, sea and names alike.
+    // Halo then ink: a line that reads on land and sea alike.
     const inkLine = (
       path: () => void,
       width: number,
@@ -96,23 +88,6 @@ export function drawHighlights(
       ctx.lineWidth = width;
       ctx.stroke();
     };
-    // A vertex within MIN_STEP_PX of the last one drawn is skipped (the last vertex never is): at
-    // fit a realm's coast has far more vertices than pixels.
-    const polyline = (pts: Float32Array, join = false): void => {
-      let lx = sx(pts[0]!);
-      let ly = sy(pts[1]!);
-      if (join) ctx.lineTo(lx, ly);
-      else ctx.moveTo(lx, ly);
-      const last = pts.length - 2;
-      for (let i = 2; i <= last; i += 2) {
-        const x = sx(pts[i]!);
-        const y = sy(pts[i + 1]!);
-        if (i < last && Math.abs(x - lx) + Math.abs(y - ly) < MIN_STEP_PX) continue;
-        ctx.lineTo(x, y);
-        lx = x;
-        ly = y;
-      }
-    };
     // Whether a chain's bounds meet the map, with room for the line's width.
     const cb = scene.chainBounds;
     const pad = 4 / camera.scale;
@@ -129,7 +104,7 @@ export function drawHighlights(
       ctx.setLineDash([]);
       ctx.beginPath();
       for (const loop of o.loops) {
-        polyline(loop);
+        at.line(loop);
         ctx.closePath();
       }
       ctx.globalAlpha = (o.dashed ? 0.07 : 0.14) * alpha;
@@ -137,7 +112,7 @@ export function drawHighlights(
       ctx.fill("nonzero");
       inkLine(
         () => {
-          for (const c of o.chains) if (onMap(c)) polyline(scene.chains[c]!.points);
+          for (const c of o.chains) if (onMap(c)) at.line(scene.chains[c]!.points);
         },
         2.2,
         colour,
@@ -150,7 +125,7 @@ export function drawHighlights(
     for (const r of lit.routes) {
       inkLine(
         () => {
-          for (const piece of scene.routes.lines[r]!.pieces) polyline(piece);
+          for (const piece of scene.routes.lines[r]!.pieces) at.line(piece);
         },
         3.5,
         inks.ink,
@@ -159,15 +134,15 @@ export function drawHighlights(
     }
     for (const ring of lit.rings) {
       inkLine(
-        () => ctx.arc(sx(ring.x), sy(ring.y), RING_PX, 0, 2 * Math.PI),
+        () => ctx.arc(at.x(ring.x), at.y(ring.y), RING_PX, 0, 2 * Math.PI),
         2,
         inks.ink,
         ring.dashed,
       );
     }
     for (const c of lit.crosses) {
-      const x = sx(c.x);
-      const y = sy(c.y);
+      const x = at.x(c.x);
+      const y = at.y(c.y);
       inkLine(
         () => {
           ctx.moveTo(x - CROSS_PX, y - CROSS_PX);
@@ -180,23 +155,48 @@ export function drawHighlights(
         false,
       );
     }
+  }
+  ctx.restore();
+}
+
+/** The name of something lit, CSS px: where it is, or beside an arrow toward it. */
+export interface LitName {
+  ref: EntityRef;
+  text: string;
+  /** The middle of the text. */
+  x: number;
+  y: number;
+  /** An arrow at the edge of the map, with its direction, when the thing is wholly out of sight. */
+  arrow: { x: number; y: number; dx: number; dy: number } | null;
+}
+
+/**
+ * Where the names go of what names in text light up: for a hover, its name, or an arrow toward it
+ * at the edge of the map when it lies wholly outside the part the panels leave visible.
+ */
+export function litNames(
+  items: readonly DrawnHighlight[],
+  camera: Camera,
+  vp: Viewport,
+  inset: Inset,
+): LitName[] {
+  const names: LitName[] = [];
+  const sx = (x: number): number => vp.widthCss / 2 + (x - camera.centerX) * camera.scale;
+  const sy = (y: number): number => vp.heightCss / 2 + (y - camera.centerY) * camera.scale;
+  const visible = {
+    left: inset.left,
+    top: inset.top,
+    right: vp.widthCss - inset.right,
+    bottom: vp.heightCss - inset.bottom,
+  };
+  for (const { highlight: lit, strength } of inOrder(items)) {
+    if (lit.bounds === null) continue;
     const lost =
       (lit.ref.kind === "settlement" || lit.ref.kind === "realm") &&
       [...lit.outlines, ...lit.rings].some((mark) => mark.dashed);
     if (lit.name === null || strength === "follow" || (strength === "story" && !lost)) continue;
-
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    ctx.font = `600 ${NAME_PX}px ${family}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const label = (text: string, x: number, y: number): void => {
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = inks.paper;
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = inks.ink;
-      ctx.fillText(text, x, y);
-    };
+    const { ref } = lit;
+    const { text } = lit.name;
     const [x0, y0, x1, y1] = lit.bounds;
     const off =
       sx(x1) < visible.left ||
@@ -207,12 +207,15 @@ export function drawHighlights(
       // Partly in view: a name that falls under the panel or off the edge is kept on the map.
       const keep = (v: number, lo: number, hi: number): number =>
         lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-      label(
-        lit.name.text,
-        keep(sx(lit.name.x), visible.left + ARROW_EDGE_PX * 2, visible.right - ARROW_EDGE_PX * 2),
-        keep(sy(lit.name.y), visible.top + ARROW_EDGE_PX, visible.bottom - ARROW_EDGE_PX),
-      );
-      drawn.names.push(lit.name.text);
+      const x = sx(lit.name.x);
+      const y = sy(lit.name.y);
+      names.push({
+        ref,
+        text,
+        x: keep(x, visible.left + ARROW_EDGE_PX * 2, visible.right - ARROW_EDGE_PX * 2),
+        y: keep(y, visible.top + ARROW_EDGE_PX, visible.bottom - ARROW_EDGE_PX),
+        arrow: null,
+      });
       continue;
     }
     if (strength === "story") continue;
@@ -233,22 +236,63 @@ export function drawHighlights(
         dy === 0 ? Infinity : reachY / Math.abs(dy),
       ),
     );
-    const ax = cx + dx * t;
-    const ay = cy + dy * t;
-    ctx.beginPath();
-    ctx.moveTo(ax + dx * 10, ay + dy * 10);
-    ctx.lineTo(ax - dx * 6 - dy * 7, ay - dy * 6 + dx * 7);
-    ctx.lineTo(ax - dx * 6 + dy * 7, ay - dy * 6 - dx * 7);
-    ctx.closePath();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = inks.paper;
-    ctx.stroke();
-    ctx.fillStyle = inks.ink;
-    ctx.fill();
+    const x = cx + dx * t;
+    const y = cy + dy * t;
     // The name sits on the map's side of the arrow.
-    label(lit.name.text, ax - dx * 26, ay - dy * 22);
-    drawn.arrows.push({ text: lit.name.text, x: ax, y: ay });
+    names.push({ ref, text, x: x - dx * 26, y: y - dy * 22, arrow: { x, y, dx, dy } });
+  }
+  return names;
+}
+
+/** Draws the names of what is lit, and their arrows, over all else. */
+export function drawLitNames(
+  ctx: CanvasRenderingContext2D,
+  names: readonly LitName[],
+  family: string,
+  inks: Inks = INKS,
+): void {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = inks.paper;
+  ctx.fillStyle = inks.ink;
+  for (const { text, x, y, arrow } of names) {
+    if (arrow !== null) {
+      const { x: ax, y: ay, dx, dy } = arrow;
+      ctx.beginPath();
+      ctx.moveTo(ax + dx * 10, ay + dy * 10);
+      ctx.lineTo(ax - dx * 6 - dy * 7, ay - dy * 6 + dx * 7);
+      ctx.lineTo(ax - dx * 6 + dy * 7, ay - dy * 6 - dx * 7);
+      ctx.closePath();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fill();
+    }
+    ctx.font = litFont(family);
+    ctx.lineWidth = 3.5;
+    ctx.strokeText(text, x, y);
+    ctx.fillText(text, x, y);
   }
   ctx.restore();
-  return drawn;
+}
+
+const litFont = (family: string): string => `600 ${NAME_PX}px ${family}`;
+
+/** The boxes the names of what is lit take up: the map's own names keep clear of them. */
+export function boxesOf(
+  ctx: CanvasRenderingContext2D,
+  names: readonly LitName[],
+  family: string,
+): Rect[] {
+  if (names.length === 0) return [];
+  ctx.font = litFont(family);
+  return names.map(({ text, x, y }) => {
+    const half = ctx.measureText(text).width / 2 + 3;
+    return {
+      ...{ left: x - half, right: x + half },
+      ...{ top: y - NAME_PX * 0.7, bottom: y + NAME_PX * 0.7 },
+    };
+  });
 }

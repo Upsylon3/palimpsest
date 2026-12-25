@@ -450,7 +450,9 @@ img.world-picture {
 
 .cover.fading {
   opacity: 0;
-  transition: opacity 0.6s ease-in-out;
+  transition:
+    transform 0.4s ease-in-out,
+    opacity 0.4s ease-in-out 0.2s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -699,6 +701,11 @@ img.world-picture {
   gap: 0.35rem;
 }
 
+/* Over the picture that a new world opens under, like the other controls. */
+.map-zoom {
+  z-index: 1;
+}
+
 .map-screen .zoom-controls button.quiet {
   position: static;
 }
@@ -742,7 +749,8 @@ img.world-picture {
   margin-top: 0.2rem;
 }
 
-.view-switcher button {
+.view-row button,
+.view-list button {
   padding: 0.1rem 0.6rem;
   font-size: 0.8rem;
   text-align: left;
@@ -751,62 +759,207 @@ img.world-picture {
   border-color: var(--ink-soft);
 }
 
-.view-switcher button:hover {
+.view-row button:hover,
+.view-list button:hover {
   background: var(--sea);
 }
 
-.view-switcher button[aria-checked="true"] {
+.view-row button[aria-checked="true"],
+.view-list button[aria-checked="true"] {
   color: var(--ink);
   background: var(--sea);
   border-color: var(--ink);
   font-style: italic;
 }
 
-/* What the view's colours mean, under the view button. */
+/* What the view's colours mean, under the view button: a list to point at and to choose from.
+   Its rows touch, so that the light on the map does not go out between two of them. */
 .map-legend {
-  box-sizing: border-box;
+  width: max-content;
+  min-width: 11rem;
+  max-width: 18rem;
   margin-top: 0.4rem;
-  max-width: 15rem;
-  padding: 0.4rem 0.75rem;
   font-size: 0.85rem;
-  line-height: 1.35;
+  line-height: 1.3;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.9);
+  background: rgba(243, 236, 216, 0.94);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
 
-.map-legend p {
-  margin: 0;
+.map-legend button {
+  padding: 0 0.6rem;
+  min-height: 1.75rem;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
 }
 
-.legend-title {
-  font-style: italic;
+.legend-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.map-legend .legend-title,
+.map-legend .legend-more {
+  flex: 1;
   color: var(--ink-soft);
 }
 
+.map-legend .legend-all {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.legend-head button:hover,
+.map-legend .legend-more:hover {
+  color: var(--ink);
+  background: rgba(107, 90, 68, 0.14);
+}
+
+.map-legend .legend-more {
+  width: 100%;
+  border-top: 1px solid rgba(107, 90, 68, 0.3);
+}
+
+.legend-note,
+.legend-foot {
+  margin: 0;
+  padding: 0 0.6rem 0.35rem;
+}
+
+.legend-foot {
+  padding-top: 0.2rem;
+  font-size: 0.92em;
+  color: var(--ink-soft);
+}
+
+/* The whole list of a view with many entries scrolls: it ends above the scale bar, or above the
+   timeline where that reaches under it. */
 .map-legend ul {
-  margin: 0.2rem 0 0;
+  max-height: max(8.75rem, calc(100dvh - 23.5rem));
+  margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
-.map-legend li {
+.legend-row {
+  display: flex;
+}
+
+.map-legend .legend-entry {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(58, 44, 30, 0.6);
+  border-radius: 2px;
+}
+
+/* A route is a line on the map, and here. */
+.swatch.is-line {
+  height: 5px;
+  border: 0;
+  border-radius: 3px;
+}
+
+.legend-text,
+.legend-aside {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.legend-note,
-.legend-more,
-.legend-way {
+.legend-aside {
+  flex: none;
+  font-size: 0.92em;
   color: var(--ink-soft);
 }
 
-.legend-way {
-  margin-left: 0.4em;
+.legend-page {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.legend-page:hover {
+  color: var(--ink);
+  background: rgba(107, 90, 68, 0.2);
+}
+
+/* The goods of a kind, each with its page, in a column of their own. */
+.legend-row:has(.legend-goods) {
+  display: grid;
+  grid-template-columns: 8.1rem 1fr;
+}
+
+.legend-goods {
+  align-self: center;
+  padding: 0.2rem 0.6rem 0.2rem 0;
   font-size: 0.92em;
-  font-style: italic;
+}
+
+/* The land under the pointer comes under this entry; the pointer is on this one. */
+.legend-row.is-under {
+  background: rgba(107, 90, 68, 0.14);
+}
+
+.legend-row:is(:hover, :focus-within) {
+  background: rgba(107, 90, 68, 0.2);
+}
+
+/* One entry alone in colour on the map: it is marked, and the others are as pale as there. */
+.legend-row:has([aria-pressed="true"]) {
+  background: var(--sea);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.has-only .legend-entry[aria-pressed="false"] {
+  color: var(--ink-soft);
+}
+
+.has-only .legend-entry[aria-pressed="false"] .swatch {
+  opacity: 0.35;
+}
+
+/* Room for a finger. */
+@media (pointer: coarse), (max-width: 639.98px) {
+  .map-legend button {
+    min-height: 2.5rem;
+  }
+
+  .legend-page {
+    width: 2.5rem;
+  }
+
+  .legend-goods .page-link {
+    display: inline-block;
+    padding: 0.35rem 0;
+  }
+}
+
+/* A wide window: the timeline ends beside the legend. */
+@media (min-width: 1100px) {
+  .map-legend ul {
+    max-height: max(8.75rem, calc(100dvh - 18.5rem));
+  }
 }
 
 /* A settlement up close: over the map, and under the controls. While the map flies into it both
@@ -2212,13 +2365,19 @@ button.timeline-year:focus-visible {
   }
 }
 
-/* The legend moves up beside the zoom buttons, out of the card's way. */
+/* The legend moves up beside the buttons, out of the card's way. */
 .tour-open .map-legend {
   position: absolute;
   top: -4.75rem;
-  left: 6.75rem;
-  width: max-content;
+  left: calc(100% + 0.5rem);
   margin-top: 0;
+}
+
+/* Beside the zoom buttons where there is no more room; it is folded there. */
+@media (max-width: 639.98px) {
+  .tour-open .map-legend {
+    left: 6.75rem;
+  }
 }
 
 /* The keyboard shortcuts, over the map. */

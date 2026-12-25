@@ -32,6 +32,8 @@ export interface MapShown {
   view: MapViewKind;
   /** How the map is drawn. */
   style: MapStyle;
+  /** The entry of the view's legend that alone has its colour, or null when all have theirs. */
+  only: number | null;
   /** The pages a click or a link opened, as a history. */
   pages: PageHistory;
   /** What a name in text points at, while the pointer or the focus is on it. */
@@ -49,7 +51,10 @@ export interface MapControls {
   setYear(year: number): void;
   /** Moves to a year by a link or by typing it: the page history records the jump, with the page. */
   jumpToYear(year: number): void;
+  /** Colours the land by a view, all of it. */
   setView(view: MapViewKind): void;
+  /** Leaves its colour to one entry of the view's legend, through the years, or to all (null). */
+  showOnly(entry: number | null): void;
   /** Draws the map in a style from now on, and opens the worlds to come in it. */
   setStyle(style: MapStyle): void;
   /** Opens a page; with `pan`, the map also goes to its place. */
@@ -87,6 +92,7 @@ export function useMapState(
   const state = useMemo(() => yearStates(year), [yearStates, year]);
   const [view, setView] = useState<MapViewKind>(() => shared?.view ?? "political");
   const [style, setStyle] = useState<MapStyle>(() => styleToOpen(shared));
+  const [only, showOnly] = useState<number | null>(null);
   // A shared link's page opens at once; the map pans to it once it has a camera.
   const [sharedPage] = useState(() =>
     shared?.page !== undefined && pageExists(world, shared.page) ? shared.page : null,
@@ -98,7 +104,7 @@ export function useMapState(
   const [flight, setFlight] = useState<Flight | null>(null);
   const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
 
-  const shown: MapShown = { year, state, view, style, pages, highlighted };
+  const shown: MapShown = { year, state, view, style, only, pages, highlighted };
   const now = useRef(shown);
   now.current = shown;
 
@@ -131,7 +137,11 @@ export function useMapState(
         setPages(jumpYear(now.current.pages, now.current.year, within(y)));
         setYear(within(y));
       },
-      setView,
+      setView: (to) => {
+        setView(to);
+        showOnly(null);
+      },
+      showOnly,
       setStyle: (to) => {
         keepStyle(to);
         setStyle(to);
