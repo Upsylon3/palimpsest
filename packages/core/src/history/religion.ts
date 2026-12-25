@@ -7,6 +7,7 @@ import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
 import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
+import { isTemple } from "./temples";
 import { traitFactor } from "./traits";
 import { TRADE_INTERVAL } from "./trade";
 import {
@@ -515,6 +516,7 @@ function convertProvinces(ctx: SimContext, year: number): void {
     const owner = state.provinceOwner[p]!;
     if (owner >= 0) {
       const theirs = state.realmReligion[owner]!;
+      if (theirs === own && isTemple(ctx, owner)) continue;
       if (theirs >= 0 && theirs !== own && !isEnded(ctx, theirs)) {
         const actor = actorOf(state, owner);
         const traits = h.characters[actor]?.traits ?? [];
@@ -636,7 +638,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     m.set(f, (m.get(f) ?? 0) + 1);
   }
   for (let realm = 0; realm < state.realmAlive.length; realm++) {
-    if (state.realmAlive[realm] !== 1) continue;
+    if (state.realmAlive[realm] !== 1 || isTemple(ctx, realm)) continue;
     const own = state.realmReligion[realm]!;
     const counts = held.get(realm);
     let top = -1;

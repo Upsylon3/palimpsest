@@ -22,6 +22,7 @@ import {
 } from "./economy";
 import { LEVY_SHARE } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
+import { TEMPLE_RULES, isTemple } from "./temples";
 import { treatiesInForce } from "./treaties";
 import { warSides, type Cause, type Route, type RouteMode } from "./types";
 
@@ -1110,6 +1111,18 @@ function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
     income[r] = WEALTH.perPerson * pop[r]! + WEALTH.perVolume * through[r]!;
     net[r] = income[r]!;
     if (atWar[r] === 1) net[r]! -= WEALTH.perLevyAtWar * LEVY_SHARE * pop[r]!;
+  }
+  // Pilgrims bring a temple state a share of what every other land of its faith pays.
+  for (let r = 0; r < R; r++) {
+    if (state.realmAlive[r] !== 1 || !isTemple(ctx, r)) continue;
+    let faithful = 0;
+    state.provinceReligion.forEach((f, p) => {
+      if (f === state.realmReligion[r] && state.provinceOwner[p] !== r)
+        faithful += state.provincePopulation[p]!;
+    });
+    const gifts = TEMPLE_RULES.pilgrims * WEALTH.perPerson * faithful;
+    income[r]! += gifts;
+    net[r]! += gifts;
   }
   incomes.set(state, income);
   const pay = (from: number, to: number, share: number): void => {

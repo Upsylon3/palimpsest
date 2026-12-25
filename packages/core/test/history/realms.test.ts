@@ -96,9 +96,14 @@ describe("realms on five tiny seeds", () => {
           if (e.type !== "government-changed") continue;
           const cause = e.causes[0]!;
           if (cause.kind === "event") {
-            expect(["revolt", "province-conquered"]).toContain(
-              w.society.history.events[cause.event]!.type,
-            );
+            expect([
+              "revolt",
+              "province-conquered",
+              "league-formed",
+              "league-joined",
+              "league-parted",
+              "temple-founded",
+            ]).toContain(w.society.history.events[cause.event]!.type);
           } else if (f.form === GOVERNMENT.horde) {
             expect(cause.code).toBe("clan-leader");
           } else {
@@ -197,7 +202,7 @@ describe("realms on five tiny seeds", () => {
         ]);
         const cause = e.causes[0]!;
         if (cause.kind === "event") {
-          expect(["revolt", "colony-freed"]).toContain(events[cause.event]!.type);
+          expect(["revolt", "colony-freed", "league-parted"]).toContain(events[cause.event]!.type);
         } else expect(cause.code).toBe("growth");
         const name = w.society.names[realm.nameId]!;
         expect(name.kind).toBe("realm");

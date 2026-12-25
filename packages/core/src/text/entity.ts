@@ -127,6 +127,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "colony-freed": "freeing of a colony",
   "soldiers-hired": "hiring of soldiers",
   feud: "feud between clans",
+  "league-formed": "founding of a league",
+  "league-joined": "joining of a league",
+  "league-parted": "parting of a league",
+  "head-chosen": "choice of a head",
+  "temple-founded": "founding of a temple state",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */
@@ -136,6 +141,8 @@ export const FORM_NOUNS: readonly string[] = [
   "empire",
   "city-state",
   "horde",
+  "league",
+  "temple state",
 ];
 
 type Timeline = { year: number; event: number; form: GovernmentForm }[];
@@ -412,11 +419,14 @@ const RULER_TITLES: readonly (readonly [string, string])[] = [
   ["Emperor", "Empress"],
   ["Lord", "Lady"],
   ["Khan", "Khan"],
+  ["Warden", "Warden"],
+  ["High Priest", "High Priestess"],
 ];
 
 /**
  * The title of the ruler of `reign` as their realm stood in `year`, by its government and the
- * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state), "Khan" (of a horde).
+ * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state), "Khan" (of a horde), "Warden"
+ * (of a league), "High Priestess" (of a temple state).
  */
 export function throneTitle(history: History, reign: Reign, year: number): string {
   const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
@@ -441,6 +451,10 @@ function realmName(world: World, id: number, year: number, beforeEvent?: number)
       return `City of ${name}`;
     case 4:
       return `${name} Horde`;
+    case 5:
+      return `League of ${name}`;
+    case 6:
+      return `Holy City of ${name}`;
     default:
       return `Chiefdom of ${name}`;
   }

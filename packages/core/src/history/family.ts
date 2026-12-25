@@ -207,7 +207,8 @@ export function seatOf(
 /**
  * The simulated circle, the only characters who marry and have children: each living ruler with
  * the consort, the children, the grandchildren and the siblings, every ex-ruler with the spouse,
- * and the founder of each cadet branch that lasts, while alive. Each comes with the province the
+ * and the founder of each cadet branch that lasts, while alive. The chosen head of a league or a
+ * temple state, who has no house, is not among them. Each comes with the province the
  * household lives in. Everyone else keeps only life dates.
  */
 export function circleOf(ctx: SimContext, fam: Family): { id: number; home: number }[] {
@@ -223,7 +224,8 @@ export function circleOf(ctx: SimContext, fam: Family): { id: number; home: numb
   for (let realm = 0; realm < state.realmAlive.length; realm++) {
     if (state.realmAlive[realm] !== 1) continue;
     const ruler = state.realmRuler[realm]!;
-    if (ruler < 0) continue;
+    // The head of a league or a temple state has no house to carry on.
+    if (ruler < 0 || chars[ruler]!.dynasty < 0) continue;
     const home = seatOf(ctx, realm).province;
     add(ruler, home);
     add(spouseOf(ctx, fam, ruler), home);

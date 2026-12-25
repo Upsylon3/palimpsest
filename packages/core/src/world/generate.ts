@@ -13,6 +13,7 @@ import { createSettlementIndex, createSettlementsSystem } from "../history/settl
 import { createRealmsSystem } from "../history/realms";
 import { createColoniesSystem } from "../history/colonies";
 import { createHordesSystem } from "../history/hordes";
+import { createLeaguesSystem } from "../history/leagues";
 import { createRaidsSystem } from "../history/raids";
 import { createSoldiersSystem } from "../history/soldiers";
 import { createFeudsSystem } from "../history/feuds";
@@ -27,6 +28,7 @@ import { createCultureSystem } from "../history/culture";
 import { createInnovationSystem } from "../history/innovations";
 import { createLandmarkSystem } from "../history/landmarks";
 import { createPlacesSystem } from "../history/places";
+import { createTemplesSystem } from "../history/temples";
 import { createTownsSystem } from "../history/towns";
 import { createSplitsSystem } from "../history/splits";
 import {
@@ -64,7 +66,7 @@ import {
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * hordes, characters, marriage, unrest, war, raids, diplomacy, trade, colonies, religion, culture,
+ * hordes, characters, marriage, unrest, leagues, temples, war, raids, diplomacy, trade, colonies, religion, culture,
  * innovations, disasters, what strikes places, landmarks, towns.
  */
 export function createHistorySystems(): HistorySystem[] {
@@ -81,6 +83,8 @@ export function createHistorySystems(): HistorySystem[] {
     createCharacterSystem(),
     createMarriageSystem(),
     createUnrestSystem(),
+    createLeaguesSystem(),
+    createTemplesSystem(),
     createWarSystem({ afterBattle: places.afterBattle }),
     createSoldiersSystem(index),
     createRaidsSystem(index),

@@ -1,13 +1,14 @@
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { relationsOf, warSideOf } from "./diplomacy";
+import { LEAGUE_RULES } from "./leagues";
 import { raidLand } from "./raids";
 import { LEVY_SHARE } from "./realms";
 import type { SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
 import { declarationOf } from "./trade";
 import { alliesOf } from "./treaties";
-import { warSides, type Cause } from "./types";
+import { GOVERNMENT, warSides, type Cause } from "./types";
 
 /** When a realm at war hires soldiers in the hills, whom, and for how much. */
 export const HIRE_RULES = {
@@ -58,7 +59,7 @@ export function hiredStrength(ctx: SimContext, war: number, side: 0 | 1): number
 
 /**
  * The soldiers system, every year after the wars. In the first 3 years of a war the leader of the
- * weaker side (the other 1.2 to 3 times as strong) hires, with chance 0.3 a year and once a war, a
+ * weaker side (the other 1.2 to 3 times as strong) hires, with chance 0.3 a year (0.8 for a league) and once a war, a
  * realm of hill people: one at peace and not bound to the enemy, its seat within 1 200 km, whose men
  * make up for 0.3 of the gap or more, the best for their number and the way; and only when it can
  * pay the first half of their price (`soldiers-hired`, causes the declaration and
@@ -151,7 +152,9 @@ export function createSoldiersSystem(index: SettlementIndex): HistorySystem {
             continue;
           const [mine, theirs] = [force(i), force((1 - i) as 0 | 1)];
           const ratio = theirs / Math.max(1, mine);
-          if (ratio < R.weaker[0] || ratio > R.weaker[1] || !rng.chance(R.yearly)) continue;
+          const league = state.realmGovernment[leader] === GOVERNMENT.league;
+          if (ratio < R.weaker[0] || ratio > R.weaker[1]) continue;
+          if (!rng.chance(league ? LEAGUE_RULES.hires : R.yearly)) continue;
 
           // Whom it could ask: found once a year.
           if (hills === undefined) {

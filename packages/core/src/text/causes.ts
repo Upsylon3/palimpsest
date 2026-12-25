@@ -29,6 +29,40 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
           ? " were good"
           : " were warm",
   ],
+  // The value is the number of years, of the last ten or so.
+  "war-weary": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    c.value >= 10
+      ? " had been at war for ten years"
+      : ` had been at war in ${inWords(c.value)} of the last ten years`,
+  ],
+  // The value is the number of cities; a realm is the league they join.
+  "common-trade": (w, c) =>
+    c.realm >= 0
+      ? [w.link("realm", c.realm, "the league"), " kept the roads and harbours of its cities open"]
+      : [
+          `${inWords(c.value)} cities around `,
+          w.link("province", c.province, "the province"),
+          " lived by the same trade",
+        ],
+  "term-over": (w, c) => [
+    "the years of ",
+    w.person(c.value, "its head"),
+    " at the head of ",
+    w.link("realm", c.realm, "the league"),
+    " were over",
+  ],
+  "long-peace": (w, c) => [
+    w.link("realm", c.realm, "the league"),
+    ` had known no war for ${counted(c.value, "year", "years")}`,
+  ],
+  hegemony: (w, c) => [
+    `${c.value} % of the people of `,
+    w.link("realm", c.realm, "the league"),
+    " lived in ",
+    w.link("province", c.province, "its first province"),
+  ],
+  "other-faith": (w, c) => [w.link("realm", c.realm, "the realm"), " held to ", w.faith(c.value)],
   protection: (w, c) => ["the might of ", w.link("realm", c.realm, "a neighbour"), " loomed"],
   tribute: (w, c) => [
     w.link("realm", c.realm, "the realm"),

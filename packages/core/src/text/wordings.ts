@@ -12,7 +12,7 @@ import {
 } from "../history/types";
 import type { Way } from "../peoples/ways";
 import { capitalise } from "./capitalise";
-import { formPhrase } from "./entity";
+import { formPhrase, governmentAt } from "./entity";
 import { counted, nth, roughly, say, years } from "./parts";
 import { CRAFTSMEN } from "./places";
 import type { Piece } from "./parts";
@@ -39,6 +39,13 @@ const afterRaid = (w: Writer): boolean => {
   const cause = w.e.causes[0];
   return cause?.kind === "event" && w.world.society.history.events[cause.event]?.type === "raid";
 };
+
+/** Whether an event's first realm is a temple state, whose head serves for life. */
+const headForLife = (w: Writer): boolean =>
+  governmentAt(w.world.society.history, w.e.realms[0] ?? -1, w.e.year) === GOVERNMENT.temple;
+
+/** Who chooses the head of an event's first realm: "The priests of". */
+const chosenBy = (w: Writer): string => (headForLife(w) ? "The priests of" : "The council of");
 
 /** What a `government-changed` event did, after the realm's name: " became a kingdom". */
 function becoming(e: HistoryEvent): string {
@@ -509,6 +516,50 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         ? say`${w.settlement(0)} in ${w.place()} closed its gates to the ships of ${w.settlement(1)}, and ${w.people(0)} of the colony freed themselves from ${w.realm(0)}`
         : null,
     (w) => say`${w.realm(0)} lost ${colony(w)}, where ${w.people(0)} ruled themselves from then on`,
+  ],
+  // Realms: the league, then those that lost a city to it; settlements: its seat, then the others.
+  "league-formed": [
+    (w) =>
+      say`${w.towns()} leagued together as ${w.realm(0)}, under ${w.people(0)} and with their council in ${w.place()}${w.otherRealms(", and turned their backs on ")}`,
+    (w) =>
+      say`In ${w.place()}, envoys of ${w.towns()} swore to stand by each other, and ${w.realm(0)} of ${w.people(0)} began${w.otherRealms(", to the anger of ")}`,
+    (w) =>
+      say`${w.people(0)} of ${w.towns()} shut their gates to every lord and founded ${w.realm(0)} in ${w.place()}${w.otherRealms(", free of ")}`,
+  ],
+  "league-joined": [
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} joined ${w.realm(0)}${w.otherRealms(" and left ")}`,
+    (w) =>
+      say`${w.realm(0)} took in ${w.settlement(0)} in ${w.place()}${w.otherRealms(", a loss to ")}`,
+    (w) =>
+      say`${w.settlement(0)} in ${w.place()} swore the oath of ${w.realm(0)}${w.otherRealms(" and shut its gates to ")}`,
+  ],
+  "league-parted": [
+    (w) =>
+      w.e.settlements.length > 1
+        ? say`${w.realm(0)} parted at its council in ${w.place()}, and ${w.towns()} each went their own way`
+        : say`${w.realm(0)} parted at its council in ${w.place()}, and ${w.settlement(0)} stood alone again`,
+    (w) =>
+      w.e.settlements.length > 1
+        ? say`In ${w.place()}, the cities of ${w.realm(0)} gave each other back their oaths, and ${w.towns()} ruled themselves again`
+        : say`In ${w.place()}, the cities of ${w.realm(0)} gave each other back their oaths, and ${w.settlement(0)} was left to itself`,
+  ],
+  // Subjects: the new head, then the one before.
+  "head-chosen": [
+    (w) =>
+      say`${chosenBy(w)} ${w.realm(0)} chose ${w.ruler(0)} in ${w.place()} to follow ${w.ruler(1)}`,
+    (w) => say`${w.ruler(0)} followed ${w.ruler(1)} at the head of ${w.realm(0)} in ${w.place()}`,
+    (w) =>
+      headForLife(w)
+        ? say`${w.ruler(0)} was chosen in ${w.place()} to speak for the gods of ${w.realm(0)} after ${w.ruler(1)}`
+        : say`${w.ruler(1)} handed the seal of ${w.realm(0)} in ${w.place()} on to ${w.ruler(0)}`,
+  ],
+  // Realms: the temple state, then the realm it broke from; subjects: its head, then its faith.
+  "temple-founded": [
+    (w) =>
+      say`The priests of ${w.faith(w.e.subjects[1]?.id)} took ${w.settlement(0)} in ${w.place()}${w.others(", with ")} out of the hands of ${w.realm(1)}, and ${w.ruler(0)} became the first head of ${w.realm(0)} among ${w.people(0)}`,
+    (w) =>
+      say`At ${w.settlement(0)} in ${w.place()}, holy to ${w.faith(w.e.subjects[1]?.id)}, ${w.people(0)} would obey only their priests: they left ${w.realm(1)}, and ${w.realm(0)} began under ${w.ruler(0)}${w.others(", over ")}`,
   ],
   // Realms: the raiders', then the one that held the province, if any; peoples: the raiders, then,
   // where no realm held it, who lived there; settlements: the worst struck, three at most.

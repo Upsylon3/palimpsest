@@ -50,6 +50,7 @@ import {
   GOVERNMENT,
   SUCCESSION_LAWS,
   ageAt,
+  headChosen,
   type Cause,
   type ConditionCode,
   type Effect,
@@ -384,6 +385,86 @@ function newRuler(ctx: SimContext, fam: Family, realm: number, year: number): nu
   return ruler.id;
 }
 
+/** Whom cities and priests choose to head them, and for how many years; -1 for life. */
+export const HEADS = {
+  league: { minAge: 35, maxAge: 60, womanChance: 0.25, years: 9 },
+  temple: { minAge: 45, maxAge: 68, womanChance: 0.4, years: -1 },
+} as const;
+
+const headRules = (ctx: SimContext, realm: number): (typeof HEADS)[keyof typeof HEADS] =>
+  ctx.state.realmGovernment[realm] === GOVERNMENT.temple ? HEADS.temple : HEADS.league;
+
+/**
+ * Someone new to the history to head `realm`, a league or a temple state: of no house, and from any
+ * of its provinces.
+ */
+function newHead(ctx: SimContext, fam: Family, realm: number, year: number): number {
+  const rng = rngOf(ctx);
+  const R = headRules(ctx, realm);
+  const homes = ownedProvinces(ctx, realm).filter((p) => ctx.state.provincePeople[p]! >= 0);
+  const home = homes.length > 0 ? rng.pick(homes) : seatOf(ctx, realm).province;
+  const people = homes.length > 0 ? ctx.state.provincePeople[home]! : -1;
+  const sex: Sex = rng.chance(R.womanChance) ? "female" : "male";
+  return addCharacter(ctx, fam, year, {
+    sex,
+    born: year - rng.int(R.minAge, R.maxAge),
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people: people >= 0 ? people : ctx.society.history.realms[realm]!.people,
+    birthProvince: home,
+    roles: ["ruler"],
+  }).id;
+}
+
+/**
+ * A new head for `realm`, a league or a temple state, in `year` (`head-chosen`, subjects the new one
+ * and the one before). A ruler of a house who has to make way lives on as an ex-ruler.
+ */
+export function chooseHead(ctx: SimContext, realm: number, year: number, causes: Cause[]): void {
+  const fam = familyOf(ctx);
+  const chars = ctx.society.history.characters;
+  const late = ctx.state.realmRuler[realm]!;
+  closeReign(ctx, fam, realm, year);
+  if (alive(chars[late]!) && chars[late]!.dynasty >= 0) fam.exRulers.push(late);
+  const head = newHead(ctx, fam, realm, year);
+  fam.lateRuler[realm] = late;
+  openReign(ctx, fam, realm, head, year, "election", -1);
+  ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "head-chosen",
+    causes,
+    effects: [
+      { kind: "ruler", realm, character: head },
+      { kind: "regent", realm, character: -1 },
+    ],
+    subjects: [head, late].map((id) => ({ kind: "character", id })),
+  });
+}
+
+/** The head of a league or a temple state dies, or his years are over: the next one is chosen. */
+function keepHead(ctx: SimContext, fam: Family, realm: number, year: number): void {
+  const { characters, reigns } = ctx.society.history;
+  const head = ctx.state.realmRuler[realm]!;
+  const { years } = headRules(ctx, realm);
+  const over = years >= 0 && year - reigns[fam.reignOf[realm]!]!.start >= years;
+  const died = !alive(characters[head]!);
+  if (!died && !over) return;
+  chooseHead(ctx, realm, year, [
+    realmCondition(ctx, realm, died ? "ruler-died" : "term-over", head),
+  ]);
+}
+
+/** The head of `realm`, whose rule became a ruler's by `event`, founds a house to follow. */
+export function headFoundsHouse(ctx: SimContext, realm: number, year: number, event: number): void {
+  const { characters, reigns } = ctx.society.history;
+  const ruler = ctx.state.realmRuler[realm]!;
+  if (characters[ruler]!.dynasty >= 0) return;
+  const dynasty = createDynasty(ctx, ruler, realm, year, -1);
+  reigns[familyOf(ctx).reignOf[realm]!]!.dynasty = dynasty;
+  announceDynasty(ctx, dynasty, realm, year, { kind: "event", event });
+}
+
 /** Starts a reign of `ruler` over `realm`, for the ruler's dynasty, and seats them in the state. */
 function openReign(
   ctx: SimContext,
@@ -477,7 +558,7 @@ function chooseRegent(
  * Gives a newly founded `realm` its first ruler in `year` (`foundRealm` calls it before it logs
  * the founding): `given` when one is named (a younger son taking his share, who founds a cadet
  * branch of his house), else a new founding ruler with a consort and children, who founds a
- * dynasty. Returns the effect and subject the founding event carries; `houseOfFounder` logs the
+ * dynasty, or the first head of a league or a temple state. Returns the effect and subject the founding event carries; `houseOfFounder` logs the
  * dynasty's founding once the realm's is logged.
  */
 export function crownFounder(
@@ -487,10 +568,13 @@ export function crownFounder(
   given = -1,
 ): { effects: Effect[]; subjects: Subject[] } {
   const fam = familyOf(ctx);
-  const ruler = given >= 0 ? given : newRuler(ctx, fam, realm, year);
-  createDynasty(ctx, ruler, realm, year, ctx.society.history.characters[ruler]!.dynasty);
+  const chosen = headChosen(ctx.state.realmGovernment[realm]);
+  const ruler = given >= 0 ? given : (chosen ? newHead : newRuler)(ctx, fam, realm, year);
+  if (!chosen)
+    createDynasty(ctx, ruler, realm, year, ctx.society.history.characters[ruler]!.dynasty);
   fam.lateRuler[realm] = -1;
-  openReign(ctx, fam, realm, ruler, year, given >= 0 ? "partition" : "founding", -1);
+  const how = given >= 0 ? "partition" : chosen ? "election" : "founding";
+  openReign(ctx, fam, realm, ruler, year, how, -1);
   return {
     effects: [{ kind: "ruler", realm, character: ruler }],
     subjects: [{ kind: "character", id: ruler }],
@@ -558,11 +642,15 @@ export function addVeteran(ctx: SimContext, realm: number, id: number): void {
   else set.add(id);
 }
 
-/** Logs the `dynasty-founded` event of `realm`'s founding ruler, caused by the realm's founding. */
+/**
+ * Logs the `dynasty-founded` event of `realm`'s founding ruler, caused by the realm's founding; none
+ * where the head is chosen.
+ */
 export function houseOfFounder(ctx: SimContext, realm: number, year: number): void {
   const ruler = ctx.state.realmRuler[realm]!;
   const r = ctx.society.history.realms[realm]!;
   const dynasty = ctx.society.history.characters[ruler]!.dynasty;
+  if (dynasty < 0) return;
   announceDynasty(ctx, dynasty, realm, year, { kind: "event", event: r.foundingEvent });
 }
 
@@ -573,8 +661,9 @@ export function houseOfFounder(ctx: SimContext, realm: number, year: number): vo
 export function endReign(ctx: SimContext, realm: number, year: number): Effect[] {
   const fam = familyOf(ctx);
   const ruler = ctx.state.realmRuler[realm] ?? -1;
+  const c = ctx.society.history.characters[ruler];
   closeReign(ctx, fam, realm, year);
-  if (ruler >= 0 && alive(ctx.society.history.characters[ruler]!)) fam.exRulers.push(ruler);
+  if (c !== undefined && alive(c) && c.dynasty >= 0) fam.exRulers.push(ruler);
   ctx.state.realmRuler[realm] = -1;
   ctx.state.realmRegent[realm] = -1;
   return [
@@ -1045,7 +1134,8 @@ function births(ctx: SimContext, fam: Family, year: number): void {
  * The characters system, every year after the realms: the year's deaths (a dynasty whose last
  * member dies ends, `dynasty-extinct`); then, realm by realm, the succession of a ruler who died
  * (`succession`), the end or hand-over of a regency (`regency`), or a usurpation
- * (`usurpation`); then the births of the simulated circle (the marriage system marries). Founding rulers come
+ * (`usurpation`), and in a league or a temple state the choice of its next head (`head-chosen`), after
+ * nine years or when the last one died; then the births of the simulated circle (the marriage system marries). Founding rulers come
  * with their realm (`crownFounder`). Draws from the "characters" stream, and the houses, the
  * elections and the usurpations from the "dynasties" one.
  */
@@ -1072,7 +1162,8 @@ export function createCharacterSystem(): HistorySystem {
         if (state.realmAlive[realm] !== 1) continue;
         const ruler = state.realmRuler[realm]!;
         if (ruler < 0) throw new Error(`characters: realm ${realm} has no ruler in year ${year}`);
-        if (!alive(chars[ruler]!)) succeed(ctx, fam, realm, year);
+        if (headChosen(state.realmGovernment[realm])) keepHead(ctx, fam, realm, year);
+        else if (!alive(chars[ruler]!)) succeed(ctx, fam, realm, year);
         else {
           if (state.realmRegent[realm]! >= 0) keepRegency(ctx, fam, realm, year);
           tryUsurpation(ctx, fam, realm, year, sharesNow);

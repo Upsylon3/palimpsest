@@ -3,7 +3,7 @@ import { colonyOn, kmOverSea, landHeld } from "./colonies";
 import { warSideOf } from "./diplomacy";
 import type { HistorySystem, SimContext } from "./simulate";
 import { declarationOf } from "./trade";
-import type { Cause } from "./types";
+import { GOVERNMENT, type Cause } from "./types";
 import {
   endRealm,
   foundRealm,
@@ -106,8 +106,12 @@ export function createUnrestSystem(): HistorySystem {
         if (realm < 0) continue;
         let u = state.provinceUnrest[p]!;
         const living = state.provincePeople[p]!;
-        // A province nobody lives in has no foreign people to chafe under.
-        if (living >= 0 && living !== society.history.realms[realm]!.people)
+        // A province nobody lives in has no foreign people to chafe under, a league no ruling one.
+        if (
+          living >= 0 &&
+          living !== society.history.realms[realm]!.people &&
+          state.realmGovernment[realm] !== GOVERNMENT.league
+        )
           u += UNREST.foreign * LIFE[society.peoples[living]!.culture.subsistence].restless;
         if (stepsToCapital(realm, p) > UNREST.farSteps) u += UNREST.far;
         if (colonyOn(ctx, realm, p, year) >= 0) u += UNREST.overseas;
