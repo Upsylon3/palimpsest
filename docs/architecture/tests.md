@@ -38,7 +38,7 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
 
   On tiny worlds a shared link reopens a ruler's page and a landmark's page in a fresh tab, the keyboard picks a landmark (each landmark from search is brought to the middle, the map is zoomed in with "+" until the reticle's panel has a Landmark row, and Enter opens that landmark's page), and a 3,000-year world opens with a timeline that runs from Year 0 to Year 3000.
 
-  In a window as narrow as a phone the timeline and its buttons have the whole width, below the scale bar and the compass.
+  In a window as narrow as a phone the timeline and its buttons have the whole width, below the scale bar and the compass. Pressed in the present, the button plays the years from the dawn until a year is picked, and the space bar on the map plays the rest up to the present.
 
   A tiny world opens painted, on blue-grey water; P makes it classic and says so in the address, the next world opens classic too, and a link of 1.3 to the painted view opens painted. The key 2 colours a tiny world by faith, with the view in the address. Pointing at the legend's first faith makes the rest of the map pale and shows its card; a click on the second leaves it alone in colour, still in another year, until Escape brings the others back; the keyboard does the same; the arrow beside a faith opens its page. The key 7 lists the climates; the key to the signs opens in the place of the legend, lifts the capitals off a pale map when it is pointed at, and keeps them so when folded, until Escape. A link made in the wealth view reopens in it, with its legend and by what it ranked the provinces.
 

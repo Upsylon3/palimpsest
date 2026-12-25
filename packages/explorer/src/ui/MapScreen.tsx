@@ -59,8 +59,9 @@ import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
-import { Timeline, type TimelineHandle, type TimelineMark } from "./Timeline.js";
-import { marksFor } from "./pages/marks.js";
+import { Timeline, type TimelineHandle } from "./Timeline.js";
+import type { TimelineMark } from "./timeline-scale.js";
+import { subjectEvents } from "./pages/subject-events.js";
 import {
   HOVER_ROWS_MAX,
   HOVER_ROWS_SHORT,
@@ -78,6 +79,7 @@ import { Cover } from "./show/Cover.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState, type MapShown } from "./use-map-state.js";
+import { usePlay } from "./use-play.js";
 import { useSave } from "./use-save.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
@@ -357,6 +359,16 @@ export function MapScreen({
   const planOf = planShown?.settlement;
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   const timeline = useRef<TimelineHandle>(null);
+  // The years play as fast as they are drawn: on the map, or on the plan that covers it.
+  const drawnYear = useRef(-1);
+  const { isPlaying, toggle } = usePlay(map, year, () => {
+    const sheet = plan.stage.current?.view();
+    return sheet?.isOpen === true ? sheet.isSharp : drawnYear.current === map.now.current.year;
+  });
+  const onPlay = useCallback(() => {
+    tour.takenOver();
+    toggle();
+  }, [tour, toggle]);
   const reader = useMemo<Reader>(
     () => ({
       open: (ref) => map.open(ref, true),
@@ -417,14 +429,16 @@ export function MapScreen({
   const marks = useMemo((): TimelineMark[] => {
     const events = world.society.history.events;
     const of = planOf === undefined ? null : { kind: "settlement" as const, id: planOf };
-    return marksFor(world, index, subject ?? of)
-      .map((id) => {
-        const e = events[id]!;
-        return { year: e.year, event: id, label: `Year ${e.year}: ${describePlain(world, e)}` };
-      })
+    const ref = subject ?? of;
+    return (ref === null ? [] : subjectEvents(index, ref))
+      .map((event) => ({ year: events[event]!.year, event }))
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
   }, [world, index, subjectKey, planOf]);
+  const tellEvent = useCallback(
+    (id: number) => describePlain(world, world.society.history.events[id]!),
+    [world],
+  );
   // The open page's subject is followed through the years, or else the tour's story stands out.
   const lit = subject ?? tourAt?.story.subject ?? null;
   const pointedKey =
@@ -627,6 +641,7 @@ export function MapScreen({
           look={look}
           drawOverlay={drawOverlay}
           onTypeYear={() => timeline.current?.typeYear()}
+          onPlay={onPlay}
           onDigit={(d) => {
             const picked = MAP_VIEWS[d - 1];
             if (picked !== undefined) map.setView(picked.kind);
@@ -653,6 +668,7 @@ export function MapScreen({
           }}
           onDrawn={() => {
             setDrawn(true);
+            drawnYear.current = year;
             tour.drawn(year);
           }}
           onCameraChange={onCameraChange}
@@ -678,6 +694,7 @@ export function MapScreen({
             leaves={planShown.leaves}
             plan={plan}
             onTypeYear={() => timeline.current?.typeYear()}
+            onPlay={onPlay}
           />
         )}
         <ViewSwitcher view={view} onView={map.setView} style={style} onStyle={map.setStyle}>
@@ -822,7 +839,10 @@ export function MapScreen({
             year={year}
             onYearTyped={map.jumpToYear}
             marks={marks}
+            tellEvent={tellEvent}
             onMark={map.jumpToYear}
+            isPlaying={isPlaying}
+            onPlay={onPlay}
             onYear={(y) => {
               if (TEST_HOOK) applications.current++;
               map.setYear(y);

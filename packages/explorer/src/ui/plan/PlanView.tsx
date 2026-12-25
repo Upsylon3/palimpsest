@@ -29,6 +29,7 @@ interface Props {
   leaves: boolean;
   plan: PlanControls;
   onTypeYear: () => void;
+  onPlay: () => void;
 }
 
 /** What a settlement is in a year, in a line. */
@@ -48,7 +49,7 @@ const SLACK = 9;
  * A settlement up close, over the map: its houses, streets and fields in the year shown. The map
  * flies on into it and back out of it, and the timeline builds and burns it.
  */
-export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }: Props) {
+export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, onPlay }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<"opening" | "flying" | "open">("opening");
@@ -143,11 +144,13 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear }:
         ref={canvas}
         className="plan-canvas"
         tabIndex={phase === "open" ? 0 : -1}
-        aria-label={`Plan of ${name}. Drag to move, scroll or pinch to zoom; zooming out goes back to the map. With the keyboard, arrow keys move, plus and minus zoom, Y types a year, and Escape goes back to the map.`}
+        aria-label={`Plan of ${name}. Drag to move, scroll or pinch to zoom; zooming out goes back to the map. With the keyboard, arrow keys move, plus and minus zoom, Y types a year, Space plays the years, and Escape goes back to the map.`}
         onKeyDown={(e) => {
-          if (e.key.toLowerCase() !== "y" || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          const does = { y: onTypeYear, " ": onPlay }[e.key.toLowerCase()];
+          if (does === undefined) return;
           e.preventDefault();
-          onTypeYear();
+          does();
         }}
       />
       {phase === "open" && (

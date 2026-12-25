@@ -193,6 +193,8 @@ A filled tile costs about 1 ms more than one with a band. The limits stay 16 and
 
 **The key to the signs.** Listing the signs takes 1 ms at the opening zoom and 2 to 4 ms close in, once per level and year while the key is open.
 
+**The years playing.** From year 1200, when the map is full, in a browser that draws with the graphics card (RTX 3060, 1440 x 900, the e2e build, 5 s each): a new year every 83 ms in the painted political view, 50 ms in the classic one, 67 for population, 84 for wealth and the land, 33 for trade, and every 67 ms over the plan of a town. On 390 x 844 at dpr 3 it is every 117 ms. Frames stay at 17 ms, the 95th in a hundred at 20 (27 with the page of the world open, whose 1,722 notable events are all marked). A browser without a graphics card shows about a third as many years. Joining the marks of a page takes under 1 ms, and 3 ms for the 6,000 notable events of a crowded world, once per page and width.
+
 Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
 
 ## A world in the making (0.8.0)

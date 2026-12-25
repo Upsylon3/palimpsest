@@ -14,6 +14,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - **A legend of realms.** The political view lists its realms by land, each with its vassals.
 - **How rich each province is.** The wealth view ranks provinces now, not realms, by what each person has or, with a small switch in its legend, by what they have in all. Wealth is what people have in a year beyond the food they eat: what they use, what they sell at the market they can reach, and what passing trade leaves in their towns. A province's page says where its wealth comes from, and how densely it is peopled.
 - **A view of the land.** Key 7 shows forests, steppes, deserts, ice and the other climates in colours of their own, with a legend that says how much of the land each covers. Rivers, lakes and mountains are named first there, and no border or road is in the way.
+- **Play the years.** The button beside the timeline, or the space bar on the map, lets the history of the world go by, thirty years in a second, up to the present. Take hold of the timeline to stop it. An open page and the plan of a town follow along. Where your system asks for less motion, the years go in steps.
 - **What the signs on the map mean.** "Map signs", under the legend, lists every small drawing the map shows at this zoom: capitals, towns, herders' camps, holy places, strongholds, bridges, borders, roads and more. Point at one and all of its kind stand out on a pale map; click it and they stay so.
 
 ### Changed
@@ -26,6 +27,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - What a realm has put by is called its treasury, so that it is not taken for the wealth of its people.
 - A legend with many entries opens in full instead of saying how many more there are. The kinds of goods have names, and the legend says whether its steps mean the same in every year.
 - The map opens with its land beside the legend, not under it.
+- The timeline is longer and drawn like the frame of an old map, dark and light from century to century. It marks all events of an open page, not only 40: where marks would touch, one stands for them with their number, and a click on it lists them.
 - A new world takes shape on the land and water that its finished map will have, and the small pictures of kept worlds are painted.
 
 ## [1.3.0] - 2026-12-25

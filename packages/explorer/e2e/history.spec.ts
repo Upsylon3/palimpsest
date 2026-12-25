@@ -154,6 +154,31 @@ test("the keyboard steps the year: arrows by 1, Page Up and Page Down by 10, Hom
   await expect(yearText(page)).toHaveText("Year 400");
 });
 
+test("the years play from the dawn, and stop at the present or at a year the reader picks", async ({
+  page,
+}) => {
+  await generateTiny(page, "e2e-play");
+  const year = (): Promise<number> => hook(page, "year");
+  const play = page.getByRole("button", { name: "Play the years" });
+  await play.click();
+  await expect.poll(year).toBeLessThan(200);
+  const seen = await year();
+  await expect.poll(year).toBeGreaterThan(seen);
+  await page.getByRole("button", { name: "Back 1 year" }).click();
+  await expect(play).toBeVisible();
+  const picked = await year();
+  await nextFrames(page);
+  expect(await year()).toBe(picked);
+
+  await slider(page).fill("350");
+  await expect.poll(year).toBe(350);
+  await map(page).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Stop the years" })).toBeVisible();
+  await expect.poll(year).toBe(400);
+  await expect(play).toBeVisible();
+});
+
 test("the buttons step by 10 and 1 and go to the present; each has an accessible name", async ({
   page,
 }) => {

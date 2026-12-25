@@ -11,6 +11,7 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
   { keys: "Enter", does: "Open what is at the centre of the map" },
   { keys: "Page Up, Page Down", does: "Ten years forward or back on the timeline" },
   { keys: "Home, End", does: "The first or the last year on the timeline" },
+  { keys: "Space", does: "Play the years, and stop them" },
   { keys: "Y", does: "Type a year" },
   { keys: "1 to 7", does: "Show realms, faiths, peoples, wealth, population, trade or the land" },
   { keys: "P", does: "Turn from the painted map to the classic one, and back" },
