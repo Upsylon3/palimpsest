@@ -12,18 +12,18 @@
   "standard": {
     "sentence shapes two worlds share": 0.527,
     "mix of events two worlds share": 0.912,
-    "ten commonest shapes of a world": 0.285,
+    "ten commonest shapes of a world": 0.275,
     "tours led by the same rule": 0.17,
-    "stops two tours have in common": 0.518,
+    "stops two tours have in common": 0.503,
     "settlement names two worlds share": 0.01,
     "spread of realms": 0.33,
     "spread of peoples": 0.258,
     "spread of wars": 0.579,
     "spread of faiths": 0.214,
-    "spread of the largest city": 0.308,
+    "spread of the largest city": 0.345,
     "legend lines two places share": 0.03,
     "two plans at the closest": 0.93,
-    "a village and its closest twin": 0.763,
+    "a village and its closest twin": 0.742,
     "a town and its closest twin": 0.76,
     "a city and its closest twin": 0.8
   }

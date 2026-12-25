@@ -195,6 +195,14 @@ The most memory that the page's process takes (page and workers together, sample
 
 At 1.1.0, with hordes, colonies and disasters, the three take 450, 930 and 1 340 MB, and 2.8, 9.7 and 21.2 s. At 1.2.0, with leagues, schools and books, they take 440, 910 and 1 480 MB, and 3.2, 10.7 and 22.9 s.
 
+Version 1.3.0, with its many goods, crafts and great roads, was measured on another and much slower machine (Intel Core i7-4790K running at 2.2 GHz, 16 GB RAM, Windows 10), so only the comparison counts: both versions made each world there at the same time, in a browser each. Memory is the peak that Windows keeps for the process.
+
+| World                                  | Memory, 1.2.0 | Memory, 1.3.0 | Made, 1.2.0 | Made, 1.3.0 |
+| -------------------------------------- | ------------- | ------------- | ----------- | ----------- |
+| Standard, seed `palimpsest`            | 470 MB        | 473 MB        | 27.8 s      | 27.5 s      |
+| Deep, seed `b`                         | 1 030 MB      | 999 MB        | 70.5 s      | 78.7 s      |
+| Deep, seed `b`, 3 000 years (the most) | 1 297 MB      | 1 343 MB      | 172.5 s     | 181.9 s     |
+
 - **Paths.** The show made its washes as `Path2D` objects. The browser's collector does not see how big those are and let them pile up: 0.4 GB in 1 500 years of a deep world, 1 GB in 3 000. Traced onto the canvas itself they leave nothing behind.
 - **The finished world is handed over,** no longer copied. The worker makes the record and the picture before that, which is why the map comes 0.2 to 1 s later than it could.
 - **What is really needed** is far less: after a full collection the largest world, its scenes and its index hold 340 MB: 190 MB of objects, mostly its history (113 000 events), and 150 MB of arrays. The rest of the peak is garbage of the last seconds, so a device with little memory gets by with less.
@@ -417,6 +425,8 @@ How long a world takes at the ends of every setting, in Node on the machine abov
 | wildest                                               | 4.0 and 2.8 s | 25 111 and 12 984   | 9.4 s  | 32 351  |
 | 3 000 years and most land                             | 33 and 13 s   | 123 423 and 53 705  | 60 s   | 169 865 |
 | the same on the equator, 16 peoples, wildest, wettest | 59 and 65 s   | 221 461 and 227 513 | 118 s  | 309 990 |
+
+**Version 1.3.0** was timed beside 1.2.0 on the slower machine of "Deep worlds" above, the generator alone, so the table keeps the times of 1.2.0 and these say how they changed. As usual a standard world takes 1.13 times as long, on average over 40 of them (`sameness-0` to `sameness-39`; 0.86 to 1.47 for one world, whose history is another one now). They have 1.10 times as many events. At the ends of the settings, with seed `a`, a standard world of 3 000 years takes 1.10 times as long, one with the most land 1.13, both together 0.93, and the dearest of all 0.99.
 
 The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5), the warmth of the climate, and a little with the rain and the turbulence.
 

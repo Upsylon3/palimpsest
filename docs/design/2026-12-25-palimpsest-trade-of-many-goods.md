@@ -22,6 +22,16 @@ Whoever opens the trade map in year 400, 900 and 1500 of a world sees three diff
 - Some 40 to 60 routes are open in the middle world, where 20 were, and they last as long as they did.
 - A standard world takes at most 10 % longer to make.
 
+### Where version 1.3.0 stands
+
+Measured in the 40 standard worlds of the earlier versions, each made with 1.2.0 and with 1.3.0 ([CALIBRATION.md](../CALIBRATION.md), "Trade of many goods, at 1.3.0"):
+
+- **Food alone** fills 2 % of the routes open at the present, where it filled 75 %. The goal was under a third.
+- **The main good** of the most routes of all worlds together is salt with 14 %, before grain with 12 and wine with 11. No good was to have more than 30 %.
+- **Kinds of goods**: 6 on the roads of the middle world in the year 400 and 18 at the present, three times as many, where twice was the goal. In 5 of the 40 worlds they do not double.
+- **Routes**: 54 are open in the middle world, of the 40 to 60 that were planned, and 25 to 76 in all. Half of them last 40 years or longer, as they did; a quarter last 100, where it was 111.
+- **Time**: a standard world takes 13 % longer to make, so the goal of 10 % is missed. These worlds have 10 % more events, and an event takes 3 % longer than it did.
+
 **Anti-goals:** a good that every world trades alike; a price for everything, with markets to watch; a trade that needs explaining before it can be read.
 
 ## 3. Approaches

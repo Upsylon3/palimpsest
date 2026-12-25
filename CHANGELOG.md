@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+Trade of many goods. Silk, spices, salt and wine go from one great market to the next, on roads that turn to other goods, take other ways and fall silent, and the longest of them have names. Towns become known for what they make, and some of them keep how it is made a secret. Which goods a world has, and where they come from, differs from world to world. The same seed makes another world than in 1.2; worlds you kept or saved open as they are.
+
 ### Added
 
 - **Great roads.** Where silk, spices, salt or another good that goes to far lands takes the same way from market to market for a generation, people give it a name: the Silk Road, the Spice Way, the Amber Road. It leads over many towns and thousands of kilometres, takes another course when a war or the fall of a market cuts it, and falls silent when nobody travels it any more. Each has a page and stands on the trade map, and a town's page says which of them it lies on.

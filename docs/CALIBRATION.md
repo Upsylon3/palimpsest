@@ -651,3 +651,39 @@ Measured in the same 40 standard worlds, `sameness-0` to `sameness-39`. None bre
 - **Books**: 10 837, of which 16 % are lost for good. 30 % are chronicles, 29 % songs, 21 % lives, 9 % on crafts, 7 % travels and 5 % on a faith; rulers wrote 463. The most copied book of a world lies in 3 to 17 places at the present. Nobody wrote more than 4.
 - **Learned from a book**: 30 times in 20 worlds. A craft reaches nearly every partner in trade within a century, so there is seldom a realm left that has a book on one and does not know it.
 - **How alike** the 100 worlds of the check are: they share 0.812 of the mix of events (0.814 at 1.1.0), 0.427 of the shapes of sentences (0.427) and 0.418 of the stops of their tours (0.485); the same rule leads 8 % of the tours (7 %).
+
+## Trade of many goods, at 1.3.0
+
+Measured in the same 40 standard worlds, `sameness-0` to `sameness-39`, each made with both versions. None breaks an invariant.
+
+| In a world                                  | Least      | Middle     | Most        | Middle at 1.2.0 |
+| ------------------------------------------- | ---------- | ---------- | ----------- | --------------- |
+| Events                                      | 8 552      | 23 221     | 33 726      | 20 891          |
+| Wars                                        | 78         | 589        | 1 331       | 569             |
+| Realms ever                                 | 103        | 246        | 452         | 247             |
+| Realms at the present                       | 35         | 66         | 106         | 60              |
+| People at the present                       | 19 million | 51 million | 104 million | 52 million      |
+| The largest city                            | 65 600     | 122 200    | 293 700     | 117 600         |
+| Trade routes opened                         | 112        | 357        | 747         | 91              |
+| Trade routes open at the present            | 25         | 54         | 76          | 20              |
+| Kinds of goods on them                      | 14         | 18         | 24          | 6               |
+| Kinds of goods on the roads of the year 400 | 0          | 6          | 12          | 1               |
+| Routes that turned to another good          | 43         | 79         | 151         | –               |
+| Sources of rare goods found                 | 2          | 8          | 19          | –               |
+| Towns that live from a craft at the present | 21         | 59         | 98          | –               |
+| Great roads ever                            | 7          | 12         | 26          | –               |
+| Great roads travelled at the present        | 2          | 4          | 8           | –               |
+| The longest great road, in km               | 4 192      | 6 618      | 12 343      | –               |
+| Leagues of cities                           | 0          | 5          | 13          | 4               |
+| Schools                                     | 10         | 36         | 89          | 29              |
+| Books written                               | 71         | 341        | 800         | 282             |
+| Copies at the present                       | 245        | 2 297      | 10 681      | 880             |
+
+- **Routes**: 2 078 are open at the present, where 1 099 were, and 205 in the year 400, where 37 were. 35 of the 40 worlds have more than before, and none has fewer than 25 (1). Half of them last 40 years or longer, as before, and a quarter 100 (111).
+- **What they carry**: 2 % carry nothing but food, where three in four did. Of 100 routes salt leads 14, grain 12, wine 11, cloth and tea 7 each, dyes and oil 6 each. Each of the 28 goods leads one somewhere.
+- **No two alike**: the good that leads the most routes at the present is wine in 8 worlds, salt in 8, grain in 6, cloth in 4, oil in 4, spices in 3, and five others in the rest. It has 25 % of them in the middle world, 13 at the least and 54 at the most.
+- **More goods with time**: 35 worlds have at least twice as many kinds of goods on their roads at the present as in the year 400.
+- **Crafts**: 2 391 of 26 114 towns live from one at the present: 667 from cloth, 422 paper, 389 glass, 270 arms, 266 sugar, 215 silk and 162 porcelain. Of the two secrets, silk and porcelain, both got out in 20 worlds, one in 19 and none in one.
+- **Great roads**: 516, for 14 goods: 109 salt roads, 56 for dyes, 48 silk, 44 sugar, 39 gems, 37 silver, 35 tea, 33 porcelain and 31 ivory. Half of them last 140 years or longer, a quarter 290, the longest 1 270.
+- **What came with it**: wars, realms, towns and people are within 5 % of what they were in all worlds together. Leagues are more (222 in 38 worlds, where 151 were in 32), and so are temple states (30 in 22, where 22 were in 16); why was not looked into. Books have more roads to travel and presses that copy them four times as often, so there are nearly four times as many copies, and 11 % of the books are lost for good, where 16 % were.
+- **How alike** the 100 worlds of the check are: they share 0.827 of the mix of events (0.812 at 1.2.0; the target is 0.75), 0.434 of the shapes of sentences (0.427) and 0.403 of the stops of their tours (0.418); the same rule leads 7 % of the tours (8 %).
