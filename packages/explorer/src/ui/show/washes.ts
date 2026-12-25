@@ -6,10 +6,9 @@ import {
   REALM_BORDER_WIDTH,
   TINT_WASH,
   TINTS,
-  WASH_VASSAL,
 } from "../../map/overlay/palette.js";
 import { stripOf, type Strip } from "../../map/overlay/render-overlay.js";
-import { groupLoops, unevenPigment, type WashLoop } from "../../map/overlay/wash.js";
+import { groupLoops, hatch, unevenPigment, type WashLoop } from "../../map/overlay/wash.js";
 import type { ShowYear, ThinBorders } from "../../worker/show-parts.js";
 
 /** How much of a realm's strength the wash of a people has. */
@@ -105,25 +104,15 @@ export class Washes {
     const free = people.map((id, p) => (owner[p]! < 0 ? id : -1));
     this.peoples.update(people);
     this.realms.update(sphere);
-    const strengthOf = new Map<number, number>();
+    const vassals = new Set<number>();
     const tintOf = new Map<number, string>();
     owner.forEach((realm, p) => {
       if (realm < 0 || tintOf.has(realm)) return;
       tintOf.set(realm, this.realms.of(sphere[p]!));
-      strengthOf.set(realm, sphere[p] === realm ? 1 : WASH_VASSAL);
+      if (sphere[p] !== realm) vassals.add(realm);
     });
-    this.wash(
-      ctx,
-      free,
-      (id) => this.peoples.of(id),
-      () => PEOPLE_STRENGTH,
-    );
-    this.wash(
-      ctx,
-      owner,
-      (id) => tintOf.get(id)!,
-      (id) => strengthOf.get(id)!,
-    );
+    this.wash(ctx, free, (id) => this.peoples.of(id), PEOPLE_STRENGTH);
+    this.wash(ctx, owner, (id) => tintOf.get(id)!, 1, vassals);
     unevenPigment(ctx, 0, 0, Math.max(width, height), TINT_WASH.uneven);
 
     // The realms' borders, dotted along each chain, so the dots stay where they are.
@@ -143,28 +132,29 @@ export class Washes {
     ctx.globalAlpha = 1;
   }
 
-  /** The washes of the groups that hold the provinces, each darker along its edge. */
+  /** The washes of the groups that hold the provinces, each darker along its edge, some hatched. */
   private wash(
     ctx: CanvasRenderingContext2D,
     holders: Int16Array,
     colourOf: (id: number) => string,
-    strengthOf: (id: number) => number,
+    strength: number,
+    hatched?: ReadonlySet<number>,
   ): void {
     for (const [id, loops] of groupLoops(this.chains, (p) => holders[p]!)) {
       ctx.fillStyle = colourOf(id);
-      ctx.globalAlpha = TINT_WASH.alpha * strengthOf(id);
+      ctx.globalAlpha = TINT_WASH.alpha * strength;
       ctx.beginPath();
       trace(ctx, loops);
       ctx.fill();
+      if (hatched?.has(id)) hatch(ctx, this.px, () => ctx.fill());
     }
-    // The rims, one path for all that look the same.
-    const edges = new Map<string, { id: number; list: [strip: Strip, side: number][] }>();
+    // The rims, one path for all of a colour.
+    const edges = new Map<string, [strip: Strip, side: number][]>();
     const add = (id: number, strip: Strip, side: number): void => {
       if (id < 0) return;
-      const key = `${colourOf(id)}${strengthOf(id)}`;
-      const edge = edges.get(key);
-      if (edge) edge.list.push([strip, side]);
-      else edges.set(key, { id, list: [[strip, side]] });
+      const edge = edges.get(colourOf(id));
+      if (edge) edge.push([strip, side]);
+      else edges.set(colourOf(id), [[strip, side]]);
     };
     this.chains.forEach(({ a, b }, i) => {
       const strip = this.strips[i];
@@ -174,12 +164,12 @@ export class Washes {
       add(from, strip, 1);
       add(to, strip, -1);
     });
-    for (const { id, list } of edges.values()) {
-      ctx.fillStyle = colourOf(id);
+    for (const [colour, list] of edges) {
+      ctx.fillStyle = colour;
       for (const [width, alpha] of TINT_WASH.rims) {
         ctx.beginPath();
         for (const [strip, side] of list) addStrip(ctx, strip, side * width * this.px);
-        ctx.globalAlpha = alpha * strengthOf(id);
+        ctx.globalAlpha = alpha * strength;
         ctx.fill();
       }
     }

@@ -6,18 +6,35 @@
  * and none of them is near the water of a painted map (`test/overlay/palette.test.ts`).
  */
 export const TINTS: readonly string[] = [
-  "rgb(51,132,165)",
-  "rgb(209,121,103)",
-  "rgb(134,138,32)",
-  "rgb(74,84,138)",
-  "rgb(196,159,73)",
-  "rgb(0,90,83)",
-  "rgb(133,48,15)",
-  "rgb(128,148,208)",
-  "rgb(85,170,156)",
-  "rgb(143,104,115)",
-  "rgb(160,89,0)",
-  "rgb(86,102,61)",
+  "rgb(34,132,152)",
+  "rgb(209,131,94)",
+  "rgb(95,104,0)",
+  "rgb(75,85,141)",
+  "rgb(162,132,6)",
+  "rgb(69,173,147)",
+  "rgb(161,91,87)",
+  "rgb(141,139,203)",
+  "rgb(112,56,2)",
+  "rgb(30,77,67)",
+  "rgb(106,10,13)",
+  "rgb(57,41,97)",
+];
+
+/**
+ * The pairs of tints that eyes weak in red or in green find nearer to each other than the rest,
+ * by their index: they are told apart, but neighbours do not wear them while there is a choice.
+ */
+export const NEAR_TINTS: readonly (readonly [number, number])[] = [
+  [0, 3],
+  [0, 7],
+  [1, 4],
+  [1, 5],
+  [1, 6],
+  [2, 4],
+  [2, 8],
+  [3, 11],
+  [6, 9],
+  [8, 10],
 ];
 
 /** The tint band inside a realm's edge: nested strips, so the colour is strongest at the edge and fades inwards. */
@@ -84,14 +101,14 @@ export interface Wash {
 
 /** The land of a realm, a faith or a people: the hills show through, and the paint is uneven. */
 export const TINT_WASH: Wash = {
-  alpha: 0.66,
+  alpha: 0.72,
   rims: [
     [1.6, 0.264],
     [4, 0.12],
     [8, 0.096],
     [14, 0.072],
   ],
-  uneven: 0.3,
+  uneven: 0.22,
 };
 
 /**
@@ -104,10 +121,37 @@ export const STEP_WASH: Wash = {
   uneven: 0.06,
 };
 
-/** How much of its overlord's wash a vassal's land has. */
-export const WASH_VASSAL = 0.72;
+/** How much of a wash the uneven pigment leaves out on average, of the most it can (`Wash.uneven`). */
+export const UNEVEN_MEAN = 0.36;
 
-/** On painted land in every view but the political one: a line of paper under a realm's border. */
-export const REALM_BORDER_CASING = "rgb(243,236,216)";
+/** Flat land on a painted map, as it is drawn. */
+export const PAINTED_LAND: readonly [r: number, g: number, b: number] = [243, 233, 207];
+
+/** The colour that `colour` makes on flat land under `wash`, for what stands beside the map. */
+export function onLand(colour: string, wash: Wash): string {
+  const strength = wash.alpha * (1 - wash.uneven * UNEVEN_MEAN);
+  const [r, g, b] = (colour.match(/\d+/g) ?? []).map((v, i) =>
+    Math.round(Number(v) * strength + PAINTED_LAND[i]! * (1 - strength)),
+  );
+  return `rgb(${r},${g},${b})`;
+}
+
+/**
+ * On a painted map a vassal's land has its overlord's wash, with diagonal lines through it where
+ * this much of the paint is left out: about this far apart along a tile's side, and this wide.
+ */
+export const HATCH_THINNER = 0.5;
+export const HATCH_GAP = 8;
+export const HATCH_LINE = 1.2;
+
+/** Paper under what is drawn in ink on painted land, so that it shows on dark land too. */
+export const PAPER = "rgb(243,236,216)";
+/** Under a realm's border, in every view but the political one. */
 export const REALM_BORDER_CASING_WIDTH = 2.8;
 export const REALM_BORDER_CASING_ALPHA = 0.7;
+/** Beyond either side of a road. */
+export const ROUTE_CASING_SIDE = 1.1;
+export const ROUTE_CASING_ALPHA = 0.45;
+/** Beyond the edge of a village, a ruin, a landmark or a capital's star. */
+export const SIGN_CASING_SIDE = 1.1;
+export const SIGN_CASING_ALPHA = 0.8;

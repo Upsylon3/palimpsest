@@ -12,22 +12,21 @@ import {
   PROVINCE_BORDER_ALPHA,
   PROVINCE_BORDER_DASH,
   PROVINCE_BORDER_LEVEL,
+  PAPER,
   PROVINCE_BORDER_WIDTH,
   REALM_BORDER_ALPHA,
-  REALM_BORDER_CASING,
   REALM_BORDER_CASING_ALPHA,
   REALM_BORDER_CASING_WIDTH,
   REALM_BORDER_DASH,
   REALM_BORDER_WIDTH,
-  STEP_WASH,
-  TINT_WASH,
+  ROUTE_CASING_ALPHA,
+  ROUTE_CASING_SIDE,
   TINTS,
   VASSAL_HATCH_ALPHA,
   VASSAL_HATCH_GAP,
   VASSAL_HATCH_LINE,
   VASSAL_HATCH_REACH,
   VIEW_BORDER_SCALE,
-  WASH_VASSAL,
 } from "./palette.js";
 import { ROUTE_ALPHA, ROUTE_LEVEL, SEA_ROUTE_DASH, openRoutesIn, routeWidth } from "./routes.js";
 import {
@@ -40,7 +39,7 @@ import {
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
-import type { ViewColouring } from "./views.js";
+import { washIn, type ViewColouring } from "./views.js";
 import { groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { ownerOf, sphereOf } from "../../state/year-state.js";
 
@@ -339,9 +338,10 @@ function strokeDotted(
  * trade view has no bands and draws every open route from the first level, in its main good's ink.
  *
  * In the painted `style` a wash covers the whole land of each group instead of the bands: a realm,
- * a faith or a people in its tint with the hills showing through (a vassal paler, in its overlord's
- * tint), a step of people or wealth strong and even. In every view but the political one the realm
- * borders then have a line of paper under them, so that they show on dark land and on light.
+ * a faith or a people in its tint with the hills showing through (a vassal's hatched, in its
+ * overlord's tint), a step of people or wealth strong and even. What is drawn in ink then has
+ * paper round it, since the land under it can be dark: the small signs, the roads and, in every
+ * view but the political one, the borders of realms.
  */
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
@@ -357,8 +357,7 @@ export function renderOverlayTile(
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
   const trade = colouring.kind === "trade";
-  const painted = style === "painted" && !trade;
-  const wash = colouring.kind === "wealth" || colouring.kind === "population" ? STEP_WASH : TINT_WASH;
+  const wash = washIn(colouring.kind, style);
   const mesh = world.geography.mesh;
   const dims = { width: mesh.width, height: mesh.height };
   const km = tileSizeKm(key.z, dims);
@@ -377,10 +376,10 @@ export function renderOverlayTile(
   ctx.globalAlpha = 1;
   ctx.lineJoin = "round";
 
-  if (painted) {
+  if (wash !== null) {
     for (const [group, loops] of washesOf(scene, colouring)) {
-      const strength = political && sphereOf(state, group) !== group ? WASH_VASSAL : 1;
-      drew = paintWash(ctx, loops, f, colouring.colourOf(group), wash.alpha * strength) || drew;
+      const hatched = political && sphereOf(state, group) !== group ? dpr : 0;
+      drew = paintWash(ctx, loops, f, colouring.colourOf(group), wash.alpha, hatched) || drew;
     }
   }
 
@@ -424,7 +423,7 @@ export function renderOverlayTile(
 
   // Tint bands: per group, nested strips along its edges, strongest at the edge. On painted land
   // they are the pigment that gathers at the edge of a wash.
-  const steps = painted ? wash.rims : BANDS;
+  const steps = wash?.rims ?? BANDS;
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
@@ -444,7 +443,7 @@ export function renderOverlayTile(
       for (const s of strips) addStrip(ctx, s, d * dpr);
       ctx.fill();
     }
-    if (political && !painted && sphereOf(state, group) !== group) {
+    if (political && wash === null && sphereOf(state, group) !== group) {
       // A vassal: diagonal hatching along the inner edge of the band, in the overlord's tint,
       // lines x + y = c in the map's px so that they join across tiles.
       ctx.save();
@@ -466,7 +465,7 @@ export function renderOverlayTile(
     }
   }
 
-  if (painted && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
+  if (wash !== null && drew) unevenPigment(ctx, key.tx, key.ty, TILE_SIZE, wash.uneven);
 
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
@@ -477,15 +476,15 @@ export function renderOverlayTile(
     drew = strokeDotted(ctx, scene, provinceBorders, f, margin) || drew;
   }
   if (realmBorders.length > 0) {
-    if (painted && !political) {
+    if (wash !== null && !political) {
       ctx.setLineDash([]);
-      ctx.strokeStyle = REALM_BORDER_CASING;
+      ctx.strokeStyle = PAPER;
       ctx.globalAlpha = REALM_BORDER_CASING_ALPHA;
       ctx.lineWidth = REALM_BORDER_CASING_WIDTH * dpr;
       strokeDotted(ctx, scene, realmBorders, f, margin);
       ctx.strokeStyle = INK;
     }
-    const thin = political ? painted : !painted;
+    const thin = political === (wash !== null);
     ctx.globalAlpha = REALM_BORDER_ALPHA;
     ctx.lineWidth = REALM_BORDER_WIDTH * (thin ? VIEW_BORDER_SCALE : 1) * dpr;
     ctx.setLineDash(REALM_BORDER_DASH.map((d) => d * dpr));
@@ -509,15 +508,11 @@ export function renderOverlayTile(
       marginKm,
     );
     if (open.length > 0) {
-      ctx.strokeStyle = INK;
-      ctx.globalAlpha = trade ? TRADE_ROUTE_ALPHA : ROUTE_ALPHA;
       const widen = trade ? TRADE_ROUTE_WIDTH_SCALE : 1;
-      for (const id of open) {
-        const line = scene.routes.lines[id]!;
-        if (trade) ctx.strokeStyle = colouring.colourOf(id);
-        ctx.lineWidth = routeWidth(scene.routes, routes[id]!.volume, state.year) * widen * dpr;
-        ctx.setLineDash(line.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
-        for (const piece of line.pieces) {
+      const widthOf = (id: number): number =>
+        routeWidth(scene.routes, routes[id]!.volume, state.year) * widen;
+      const strokeRoute = (id: number): void => {
+        for (const piece of scene.routes.lines[id]!.pieces) {
           for (const run of runsOf(piece, f, margin)) {
             const pts = runPixels(piece, run, f, 0.6);
             if (pts.length < 4) continue;
@@ -528,6 +523,23 @@ export function renderOverlayTile(
             drew = true;
           }
         }
+      };
+      if (wash !== null) {
+        ctx.strokeStyle = PAPER;
+        ctx.globalAlpha = ROUTE_CASING_ALPHA;
+        for (const id of open) {
+          if (scene.routes.lines[id]!.sea) continue;
+          ctx.lineWidth = (widthOf(id) + 2 * ROUTE_CASING_SIDE) * dpr;
+          strokeRoute(id);
+        }
+      }
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = trade ? TRADE_ROUTE_ALPHA : ROUTE_ALPHA;
+      for (const id of open) {
+        if (trade) ctx.strokeStyle = colouring.colourOf(id);
+        ctx.lineWidth = widthOf(id) * dpr;
+        ctx.setLineDash(scene.routes.lines[id]!.sea ? SEA_ROUTE_DASH.map((d) => d * dpr) : []);
+        strokeRoute(id);
       }
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
@@ -549,7 +561,7 @@ export function renderOverlayTile(
     const x = (l.x - f.left) * f.scale;
     const y = (l.y - f.top) * f.scale;
     if (x < -margin || x > TILE_SIZE + margin || y < -margin || y > TILE_SIZE + margin) continue;
-    drawLandmark(ctx, l, x, y, dpr);
+    drawLandmark(ctx, l, x, y, dpr, wash !== null);
     drew = true;
   }
 
@@ -560,7 +572,7 @@ export function renderOverlayTile(
     const x = (s.x - f.left) * f.scale;
     const y = (s.y - f.top) * f.scale;
     if (x < lo || x > hi || y < lo || y > hi) continue;
-    drawSymbol(ctx, s, x, y, dpr);
+    drawSymbol(ctx, s, x, y, dpr, wash !== null);
     drew = true;
   }
   ctx.restore();

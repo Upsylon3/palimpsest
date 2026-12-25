@@ -1,5 +1,6 @@
 import { applyEffects, stateAt, type Effect, type World, type YearState } from "@palimpsest/core";
 import { ownerOf, sphereOf } from "../../state/year-state.js";
+import { NEAR_TINTS } from "./palette.js";
 
 /** The most entries a legend lists at first; no two of them share a tint. */
 export const LEGEND_MAX = 8;
@@ -142,22 +143,31 @@ function pairsApart(world: World, groupings: readonly Grouping[]): Map<number, n
   return pairs;
 }
 
-/** The most times one group's tint is changed to get rid of what clashes. */
-const CHANGES = 4000;
+/**
+ * How much of what a shared tint costs two groups that wear near ones (`NEAR_TINTS`) cost. It is a
+ * power of two, so that the sums below stay exact.
+ */
+const NEAR = 2 ** -17;
+
+/** The most times one group's tint is changed in search of a better sharing out. */
+const CHANGES = 400;
 
 /**
  * Gives each of `groups` groups one of `colours` tints so that the pairs, which weigh what it
- * costs when both have the same, clash as little as they can: in every world looked at, not at
- * all. First the group whose neighbours wear the most different tints takes the one least used
- * that is free for it (DSatur). Then, while any clash, the change of one group's tint that helps
- * the most is made, or harms the least; what it wore is closed to it for a while, so that the
- * search does not go in circles. The same pairs always give the same tints.
+ * costs when both have the same, cost as little as they can: two that touch never share a tint,
+ * and two that a legend lists together only where more than `colours` groups must all differ,
+ * for a few years (one world in nine looked at, among its realms). First the group
+ * whose neighbours wear the most different tints takes the one that costs least, and of those the
+ * one least used (DSatur). Then the change of one group's tint that helps the most is made again
+ * and again, or the one that harms the least; what the group wore is closed to it for a while, so
+ * that the search does not go in circles, and the best sharing out it came by is kept. The same
+ * pairs always give the same tints.
  */
 export function colourGroups(
   groups: number,
   pairs: ReadonlyMap<number, number>,
   colours: number,
-): { tint: Uint8Array; clash: number } {
+): Uint8Array {
   const neighbours: [group: number, weight: number][][] = Array.from({ length: groups }, () => []);
   for (const [k, weight] of pairs) {
     const a = Math.floor(k / groups);
@@ -165,6 +175,13 @@ export function colourGroups(
     neighbours[a]!.push([b, weight]);
     neighbours[b]!.push([a, weight]);
   }
+  // Per tint, those that a neighbour of a group in it had better not wear.
+  const alike: [tint: number, share: number][][] = Array.from({ length: colours }, (_, c) => [
+    [c, 1],
+    ...NEAR_TINTS.filter(([p, q]) => (p === c && q < colours) || (q === c && p < colours)).map(
+      ([p, q]): [number, number] => [p === c ? q : p, NEAR],
+    ),
+  ]);
   const NONE = 255;
   const tint = new Uint8Array(groups).fill(NONE);
   const used = new Int32Array(colours);
@@ -176,8 +193,9 @@ export function colourGroups(
     used[c]!++;
     if (was !== NONE) used[was]!--;
     for (const [n, weight] of neighbours[g]!) {
-      cost[n * colours + c]! += weight;
-      if (was !== NONE) cost[n * colours + was]! -= weight;
+      for (const [d, share] of alike[c]!) cost[n * colours + d]! += weight * share;
+      if (was === NONE) continue;
+      for (const [d, share] of alike[was]!) cost[n * colours + d]! -= weight * share;
     }
   };
 
@@ -187,7 +205,7 @@ export function colourGroups(
     for (let g = 0; g < groups; g++) {
       if (tint[g] !== NONE) continue;
       let worn = 0;
-      for (let c = 0; c < colours; c++) worn += Number(cost[g * colours + c]! > 0);
+      for (let c = 0; c < colours; c++) worn += Number(cost[g * colours + c]! >= 1);
       if (worn > most || (worn === most && neighbours[g]!.length > neighbours[pick]!.length)) {
         pick = g;
         most = worn;
@@ -201,43 +219,48 @@ export function colourGroups(
     wear(pick, best);
   }
 
-  let clash = 0;
-  for (let g = 0; g < groups; g++) clash += cost[g * colours + tint[g]!]! / 2;
-  let least = clash;
+  let total = 0;
+  for (let g = 0; g < groups; g++) total += cost[g * colours + tint[g]!]! / 2;
+  let least = total;
   let kept = tint.slice();
   const closed = new Int32Array(groups * colours);
   for (let step = 1; step <= CHANGES && least > 0; step++) {
     let group = -1;
     let to = -1;
     let gain = Infinity;
-    let clashing = 0;
+    let costly = 0;
     for (let g = 0; g < groups; g++) {
       const now = cost[g * colours + tint[g]!]!;
       if (now === 0) continue;
-      clashing++;
+      if (now >= 1) costly++;
       for (let c = 0; c < colours; c++) {
         if (c === tint[g]) continue;
         const change = cost[g * colours + c]! - now;
-        if (change >= gain || (closed[g * colours + c]! > step && clash + change >= least)) continue;
+        if (change >= gain || (closed[g * colours + c]! > step && total + change >= least))
+          continue;
         [group, to, gain] = [g, c, change];
       }
     }
     if (group < 0) continue;
-    closed[group * colours + tint[group]!] = step + 6 + (step % 7) + clashing;
+    closed[group * colours + tint[group]!] = step + 6 + (step % 7) + costly;
     wear(group, to);
-    clash += gain;
-    if (clash < least) {
-      least = clash;
+    total += gain;
+    if (total < least) {
+      least = total;
       kept = tint.slice();
     }
   }
-  return { tint: kept, clash: least };
+  return kept;
 }
 
 /** A tint for every realm (its vassals wear it too), faith and people of `world`. */
-export function giveTints(world: World, colours: number): { tint: Uint8Array; clash: number }[] {
+export function giveTints(
+  world: World,
+  colours: number,
+): { realms: Uint8Array; faiths: Uint8Array; peoples: Uint8Array } {
   const groupings = [SPHERES, FAITHS, PEOPLES].map((of) => of(world));
-  return pairsApart(world, groupings).map((pairs, k) =>
+  const [realms, faiths, peoples] = pairsApart(world, groupings).map((pairs, k) =>
     colourGroups(groupings[k]!.groups, pairs, colours),
   );
+  return { realms: realms!, faiths: faiths!, peoples: peoples! };
 }

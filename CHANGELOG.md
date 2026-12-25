@@ -13,6 +13,9 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Changed
 
+- **The whole land in colour.** On the painted map every view now colours all the land it tells about, not only a band along the borders, and plain land means that there is nothing to tell. People and wealth each run through five steps of one colour, from light to dark, so the crowded and the rich lands stand out at once.
+- **Colours that can be told apart.** Twelve new colours for realms, faiths and peoples instead of eight, chosen so that people who see little red or green can tell them apart, too. Two that touch never share one, and the entries of a legend look different from one another.
+- Realms that serve another wear its colour with fine lines through it. Roads, villages and borders keep a pale edge on dark land, and the colours in a legend are those you see on the map.
 - The painted map is no longer a view of its own, so the keys of the views run from 1 to 6: Faith is 2 and Trade is 6.
 - A new world takes shape on the land and water that its finished map will have, and the small pictures of kept worlds are painted.
 

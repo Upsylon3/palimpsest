@@ -36,8 +36,6 @@ export interface OverlayScene {
    * ever lists together, differ.
    */
   realmTint: Uint8Array;
-  /** What it costs that pairs of realms, faiths or peoples share a tint (`colourGroups`), 0 when none does. */
-  tintClash: number;
   /** Every trade route's line, cut to where it may be drawn. */
   routes: RouteLayer;
   /** The faith and peoples tints and the density steps of the map views. */
@@ -64,7 +62,7 @@ export function buildOverlayScene(
   const settlementXY = Float32Array.from(
     h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
   );
-  const [realms, faiths, peoples] = giveTints(world, TINTS.length);
+  const tints = giveTints(world, TINTS.length);
   return {
     chains: set.chains,
     chainBounds: set.bounds,
@@ -76,12 +74,11 @@ export function buildOverlayScene(
         ? new Uint8Array(world.geography.hydrology.rivers.length)
         : riverFirstLevels(atlas.rivers, { width: mesh.width, height: mesh.height }),
     labelSites: buildLabelSites(world),
-    realmTint: realms!.tint,
-    tintClash: realms!.clash + faiths!.clash + peoples!.clash,
+    realmTint: tints.realms,
     routes: buildRouteLayer(world, spotXY),
     palettes: {
-      faith: faiths!.tint,
-      people: peoples!.tint,
+      faith: tints.faiths,
+      people: tints.peoples,
       densitySteps: densityEdges(world),
     },
   };

@@ -16,7 +16,7 @@ import { screenToWorld, type Camera, type Inset, type Viewport } from "../map/ca
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
-import { MAP_VIEWS, viewColouring, type MapViewKind } from "../map/overlay/views.js";
+import { MAP_VIEWS, onMap, viewColouring, type MapViewKind } from "../map/overlay/views.js";
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
 import { MapView } from "../map/MapView.js";
@@ -320,7 +320,11 @@ export function MapScreen({
       goToYear: map.jumpToYear,
       // The year and the colours are read as the chip is drawn: the reader itself stays the same
       // object across years.
-      chip: (ref) => chipColour(overlay, map.now.current.state, ref, drawing.current.colouring),
+      chip: (ref) => {
+        const { colouring, style } = drawing.current;
+        const colour = chipColour(overlay, map.now.current.state, ref, colouring);
+        return colour === null ? null : onMap(colour, colouring.kind, style);
+      },
     }),
     // A new view makes a new reader, so every chip in text takes the view's colour.
     [map, overlay, view],
@@ -558,7 +562,13 @@ export function MapScreen({
           />
         )}
         <ViewSwitcher view={view} onView={map.setView} style={style} onStyle={map.setStyle}>
-          {LEGEND_TITLES[view] !== "" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
+          {LEGEND_TITLES[view] !== "" && (
+            <Legend
+              title={LEGEND_TITLES[view]}
+              legend={legend}
+              shown={(colour) => onMap(colour, view, style)}
+            />
+          )}
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

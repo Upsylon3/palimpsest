@@ -33,7 +33,8 @@ The key `P` turns from one to the other. The views keep the digits, so Faith to 
 In the painted style the land of every group is filled with its colour, not only that of a realm. For that the outlines are joined by the groups of the view.
 
 - **Steps** (people per km², wealth) are one hue that grows steadily darker, and neighbours are clearly apart as drawn on the map, not only in the palette.
-- **Tints** (realms, faiths, peoples) can be told apart by people who see little red or green, too. A test works that out from the palette. None of them is taken for water.
+- **Tints** (realms, faiths, peoples) can be told apart by people who see little red or green, too. A test works that out from the palette. None of them is taken for water. There are twelve instead of eight, since with eight some neighbours and many entries of a legend had to share one.
+- **Vassals** wear the colour of their overlord with fine lines through it. A paler colour looked like that of another realm.
 - **Realm borders** stay easy to see in views that are not about realms: one sees where the dense land is and whose it is.
 - **Names** keep a contrast of at least 4.5 to 1 on every fill.
 
