@@ -1,3 +1,4 @@
+import { GOODS, type Good } from "../history/goods";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
 import { createNoise2D, type Noise2D } from "../noise/gradient-noise";
@@ -114,7 +115,19 @@ export type SiteKind =
   | "school"
   | "watermill"
   | "windmill"
+  | "workshop"
   | "graves";
+
+/** How long and wide the workshops of a craft are, metres. */
+const WORKSHOP_SIZES: Partial<Record<Good, readonly [number, number]>> = {
+  arms: [27, 13],
+  cloth: [36, 14],
+  glass: [24, 16],
+  silk: [34, 14],
+  sugar: [28, 13],
+  paper: [27, 11],
+  porcelain: [38, 13],
+};
 
 /** Ground kept for something that is not a house. */
 export interface Site {
@@ -127,8 +140,10 @@ export interface Site {
   wide: number;
   from: number;
   event: number;
-  /** The landmark, epidemic or religion it is of; -1. */
+  /** The landmark, epidemic or religion it is of, or for a workshop what it makes (`GOODS`); -1. */
   of: number;
+  /** The first year it is no more, when that comes before the end of the place. */
+  until?: number;
   /** For the place a market is held on: the event that granted it, and its year. */
   market: { year: number; event: number } | null;
 }
@@ -1488,12 +1503,7 @@ export class Town {
       const dir: Point = this.siteRng.chance(0.5) ? f : [-f[1], f[0]];
       const polygon = this.box(at, dir, long, wide);
       if (polygon.some((p) => ground.water(p[0], p[1]) > -2) || this.walled(polygon)) continue;
-      if (
-        this.sites.some(
-          (s) => span(s.at[0] - x, s.at[1] - y) < s.long + long && overlap(polygon, s.polygon, 0),
-        )
-      )
-        continue;
+      if (this.taken(polygon)) continue;
       const r = span(long, wide) / 2;
       let cut = 0;
       this.paving.each(x, y, r + 6, (o) => {
@@ -1511,6 +1521,11 @@ export class Town {
       }
     }
     return best;
+  }
+
+  /** Whether something else than houses stands on a place, or did. */
+  private taken(polygon: readonly Point[]): boolean {
+    return this.sites.some((s) => overlap(polygon, s.polygon, 0));
   }
 
   /** Whether the walls run through a place. */
@@ -1558,6 +1573,38 @@ export class Town {
       this.sites.push(site);
       this.clear(site, act.year, act.event);
     };
+    /** A place on the bank of a river, with a wheel in the water. */
+    const bank = (
+      long: number,
+      wide: number,
+    ): { at: Point; dir: Point; polygon: Point[] } | null => {
+      let best: { at: Point; dir: Point; polygon: Point[] } | null = null;
+      let top = -Infinity;
+      for (const r of ground.rivers) {
+        for (let i = 2; i + 2 < r.line.length; i++) {
+          const [px, py] = r.line[i]!;
+          const d = span(px - cx, py - cy);
+          if (d < 50 || d > R * 1.2 + 260) continue;
+          const a = r.line[i - 1]!;
+          const b = r.line[i + 1]!;
+          const l = span(b[0] - a[0], b[1] - a[1]) || 1;
+          const s = (cx - px) * -(b[1] - a[1]) + (cy - py) * (b[0] - a[0]) > 0 ? 1 : -1;
+          const off = r.width / 2 + wide / 2 + 0.5;
+          const at: Point = [
+            px - ((b[1] - a[1]) / l) * s * off,
+            py + ((b[0] - a[0]) / l) * s * off,
+          ];
+          const score = -Math.abs(d - R * 0.8) / 90 + this.siteRng.range(0, 1);
+          if (score <= top || ground.inSea(at[0], at[1])) continue;
+          const dir: Point = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+          const polygon = this.box(at, dir, long, wide);
+          if (this.walled(polygon) || this.taken(polygon)) continue;
+          top = score;
+          best = { at, dir, polygon };
+        }
+      }
+      return best;
+    };
     if (act.kind === "graves") {
       const s = clamp(16 + Math.sqrt(used.length) * 1.7, 20, 90);
       add(
@@ -1574,33 +1621,20 @@ export class Town {
         add("windmill", 14, 14, this.spot(14, 14, R + 40, R * 1.3 + 260, used, high), -1);
         return;
       }
-      // On the bank, with its wheel in the water.
-      let best: { at: Point; dir: Point; polygon: Point[] } | null = null;
-      let top = -Infinity;
-      for (const r of ground.rivers) {
-        for (let i = 2; i + 2 < r.line.length; i++) {
-          const [px, py] = r.line[i]!;
-          const d = span(px - cx, py - cy);
-          if (d < 50 || d > R * 1.2 + 260) continue;
-          const a = r.line[i - 1]!;
-          const b = r.line[i + 1]!;
-          const l = span(b[0] - a[0], b[1] - a[1]) || 1;
-          const s = (cx - px) * -(b[1] - a[1]) + (cy - py) * (b[0] - a[0]) > 0 ? 1 : -1;
-          const off = r.width / 2 + 5;
-          const at: Point = [
-            px - ((b[1] - a[1]) / l) * s * off,
-            py + ((b[0] - a[0]) / l) * s * off,
-          ];
-          const score = -Math.abs(d - R * 0.8) / 90 + this.siteRng.range(0, 1);
-          if (score <= top || ground.inSea(at[0], at[1])) continue;
-          const dir: Point = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-          const polygon = this.box(at, dir, 15, 9);
-          if (this.walled(polygon)) continue;
-          top = score;
-          best = { at, dir, polygon };
-        }
-      }
-      add("watermill", 15, 9, best, -1);
+      add("watermill", 15, 9, bank(15, 9), -1);
+      return;
+    }
+    if (act.kind === "craft") {
+      const good = GOODS[act.good]!;
+      const [long, wide] = WORKSHOP_SIZES[good] ?? [24, 12];
+      // Weavers sell at the market; furnaces stand at the edge, and what needs water by the river.
+      const inside = good === "cloth" || good === "silk";
+      const spot =
+        good === "paper" || good === "sugar" ? (bank(long, wide) ?? undefined) : undefined;
+      const [near, far] = inside ? [20, R * 0.6 + 30] : [R * 0.6 + 20, R * 1.3 + 120];
+      add("workshop", long, wide, spot ?? this.spot(long, wide, near, far, used, by), act.good);
+      const last = this.sites.at(-1);
+      if (last?.kind === "workshop" && last.event === act.event) last.until = act.until;
       return;
     }
     const kind = this.o.landmarkKind(act.landmark);

@@ -1,4 +1,4 @@
-import type { Plan } from "@palimpsest/core";
+import { GOODS, type Good, type Plan } from "@palimpsest/core";
 import { ink, type Point, type Sheet } from "./sheet.js";
 
 type Work = Plan["works"][number];
@@ -7,6 +7,8 @@ const STONE = "#c9b48c";
 const ROOF = "#a98f68";
 const COURT = "#e7dab6";
 const LAWN = "#dfe0b4";
+const SILK = "#a8837a";
+const SOOT = "#6f5b41";
 
 /** How long the walls of a great building outlast the place, years. */
 const RUIN = 200;
@@ -175,6 +177,44 @@ function drawWork(sheet: Sheet, work: Work): void {
     }
     case "watermill":
       return m.box(-a, a, -b, b, STONE);
+    case "workshop":
+      return drawWorkshop(m, a, b, GOODS[work.of] ?? "arms");
+  }
+}
+
+/** The workshops that a town is known for, each by what it makes. */
+function drawWorkshop(m: Mason, a: number, b: number, good: Good): void {
+  switch (good) {
+    case "cloth":
+    case "silk":
+      // A long hall, its roof on arcades all round.
+      m.box(-a, a, -b, b, STONE);
+      return m.box(-0.93 * a, 0.93 * a, -0.55 * b, 0.55 * b, good === "silk" ? SILK : ROOF);
+    case "glass":
+      // One great furnace under a square roof.
+      m.box(-a, a, -b, b, ROOF);
+      m.round(0, 0, 0.72 * b, STONE);
+      return m.round(0, 0, 0.26 * b, SOOT);
+    case "porcelain":
+      // Three kilns like beehives.
+      for (const at of [-0.67, 0, 0.67]) {
+        m.round(at * a, 0, 0.86 * b, STONE);
+        m.round(at * a, 0, 0.24 * b, SOOT);
+      }
+      return;
+    case "sugar":
+      m.box(-a, 0.45 * a, -b, b, ROOF);
+      m.round(0.74 * a, -0.45 * b, 0.42 * b, STONE);
+      return m.round(0.74 * a, 0.5 * b, 0.42 * b, STONE);
+    case "paper":
+      // The mill, and the loft where the sheets dry.
+      m.box(-a, 0.1 * a, -b, b, STONE);
+      return m.box(0.1 * a, a, -0.7 * b, 0.7 * b, ROOF);
+    default:
+      // A smithy round its yard, with the hearth outside.
+      m.box(-a, a, -b, 0.05 * b, ROOF);
+      m.box(0.45 * a, a, 0.05 * b, b, ROOF);
+      return m.round(-0.35 * a, 0.55 * b, 0.3 * b, SOOT);
   }
 }
 

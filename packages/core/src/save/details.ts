@@ -12,6 +12,13 @@ const DETAILS_MIGRATIONS: readonly Migration[] = [
     for (const manner of plan.manners) manner["way"] = "farming";
     return details;
   },
+  // Format 3, from 1.3.0 on, says what a place grows to sell. All fields bore food before.
+  (details) => {
+    const { plan } = details as { plan: { fields: unknown[]; [key: string]: unknown } };
+    plan["crops"] = [];
+    plan["fieldCrop"] = new Uint8Array(plan.fields.length);
+    return details;
+  },
 ];
 
 /** The details of a settlement as bytes. They have a format of their own, beside that of the world. */

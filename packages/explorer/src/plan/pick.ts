@@ -1,4 +1,4 @@
-import { plotAt, type Plan, type PlanPlace } from "@palimpsest/core";
+import { cropAt, plotAt, type Plan, type PlanPlace } from "@palimpsest/core";
 import { distanceTo } from "./draw/sheet.js";
 
 export const isThere = (place: PlanPlace, year: number): boolean =>
@@ -33,7 +33,8 @@ function nearest(
 
 /**
  * What a click on a point of a plan (m) is meant for in a year: something with a name of its own
- * within `slack` metres, then the plot under it, then the market or the quarter it lies in.
+ * within `slack` metres, then the plot under it, then the market or the quarter it lies in, then a
+ * field of vines or of something else to sell.
  */
 export function pick(
   plan: Plan,
@@ -55,6 +56,7 @@ export function pick(
       x,
       y,
       0,
-    )
+    ) ??
+    cropAt(plan, x, y, year)
   );
 }
