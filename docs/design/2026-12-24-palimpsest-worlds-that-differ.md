@@ -30,6 +30,16 @@ Measured in 40 standard worlds, the shared mix in 100 ([CALIBRATION.md](../CALIB
 - **One sentence** says what a world is, and its own page now begins with it: "A mild and dry world. Herders hold 62% of the settled land, farmers 32% and hill people 6%."
 - **The tours** differ more as well: the commonest kind of first story opens 7 % of them, where it opened 14 % before the rain was drawn.
 
+### Where version 1.2.0 stands
+
+Measured in the same 40 worlds, the shared mix in the same 100 ([CALIBRATION.md](../CALIBRATION.md), "Powers and learning, at 1.2.0"):
+
+- **The powers** are what only some worlds have: 32 of the 40 have leagues, 16 a temple state, 17 raiders' havens. The world with the most has 13 leagues, 2 temple states or 8 havens.
+- **The mix of events** hardly moved, from 81.4 to 81.2 %: a league or a temple state is a few dozen events among 20 000. The target of 75 % stays missed. What differs is what the few great powers of a world are, not how often each kind of thing happens.
+- **The tours** have 42 % of their stops in common, where it was 49 %.
+- **Events**: 5 400 to 32 500 in a world, 20 900 in the middle.
+- **Learning** has its price: about one book in six is lost for good. That a craft is learned from a book stays rare, 30 times in the 40 worlds, for crafts spread faster along the roads than books do.
+
 **Anti-goals:** a theme drawn for a world ("the pirate world"), which is recognised after five of them; new content that every world gets alike; text written by hand for one place or person.
 
 ## 3. Approaches

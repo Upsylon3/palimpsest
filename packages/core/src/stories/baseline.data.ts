@@ -2,7 +2,7 @@ import type { Baseline } from "./baseline";
 
 // Written by `npm run baseline`. Do not edit it by hand.
 export const BASELINE_DATA: Baseline = {
-  generator: "1.2.0-dev",
+  generator: "1.2.0",
   worlds: 500,
   rows: {
     "place.taken": {
@@ -415,15 +415,15 @@ export const BASELINE_DATA: Baseline = {
     },
     "book.copies": {
       worlds: [32, 31, 31, 31, 30, 29, 29, 29, 28, 27, 26, 25, 24, 23, 23, 22, 21, 20, 19, 18, 18, 17, 15, 14, 11],
-      subjects: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      subjects: [29, 27, 25, 23, 22, 19, 17, 15, 12, 10],
     },
     "book.survivor": {
       worlds: [10, 9, 9, 8, 8, 8, 6, 6, 6, 6, 5, 5, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3, 0, 0, 0],
-      subjects: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      subjects: [6, 5, 4, 3, 3, 0, 0, 0, 0, 0],
     },
     "book.taught": {
       worlds: [3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      subjects: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      subjects: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     },
     "scholar.books": {
       worlds: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3],
