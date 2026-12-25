@@ -20,8 +20,10 @@ export const CULTURE = {
   every: 10,
   /** Each drift moves a trait by a normal draw of this spread... */
   sigma: 0.02,
-  /** ...plus this share of the way to its target. */
+  /** ...plus this share of the way to its target... */
   pull: 0.05,
+  /** ...which is so far its nature (what it was as it began), and for the rest what it lives through. */
+  nature: 0.6,
   /** The edges between little, some and much of a trait, crossed only by half the hysteresis. */
   bands: [0.33, 0.67],
   hysteresis: 0.05,
@@ -122,9 +124,10 @@ function condition(
 }
 
 /**
- * Every 10 years, each living people's traits drift toward their targets (`driftStep`): seafaring
- * toward the coastal share of its provinces, mercantile toward the trade through them over
- * `tradeRoutes x ROUTE_MIN`, martial toward the wars its realms fought in the last 50 years over 5.
+ * Every 10 years, each living people's traits drift (`driftStep`) toward a mean of its nature, the
+ * culture it began with (weight 0.6), and what it lives through: for seafaring the coastal share of
+ * its provinces, for mercantile the trade through them over `tradeRoutes x ROUTE_MIN`, for martial
+ * the wars its realms fought in the last 50 years over 5. So no two peoples end up alike.
  * A trait that moves into another band toward its target gets a `culture-shifted` event, notable
  * for a founding people; one the noise alone carries away from its target changes band silently.
  */
@@ -169,24 +172,26 @@ function drift(ctx: SimContext, w: Work, rng: Prng, year: number): void {
 
   for (let people = 0; people < N; people++) {
     if (state.peopleAlive[people] !== 1 || count[people] === 0) continue;
-    const targets: Record<CultureTrait, number> = {
+    const lives: Record<CultureTrait, number> = {
       seafaring: coastal[people]! / count[people]!,
       martial: Math.min(1, wars[people]! / CULTURE.martialWars),
       mercantile: Math.min(1, trade[people]! / (CULTURE.tradeRoutes * routeMin)),
     };
+    const { culture: nature } = society.peoples[people]!;
     CULTURE_TRAITS.forEach((trait, t) => {
       const i = people * CULTURE_TRAITS.length + t;
-      const value = driftStep(state.peopleCulture[i]!, targets[trait], rng);
+      const target = lives[trait] + CULTURE.nature * (nature[trait] - lives[trait]);
+      const value = driftStep(state.peopleCulture[i]!, target, rng);
       state.peopleCulture[i] = value;
       const band = bandAfter(value, w.band[i]!);
       if (band === w.band[i]) return;
-      const toward = band > w.band[i]! ? targets[trait] > value : targets[trait] < value;
+      const toward = band > w.band[i]! ? lives[trait] > value : lives[trait] < value;
       w.band[i] = band;
       if (!toward) return;
       const p = largest[people]!;
       const cause =
         trait === "seafaring"
-          ? condition("coast", p, -1, people, 100 * targets.seafaring)
+          ? condition("coast", p, -1, people, 100 * lives.seafaring)
           : trait === "martial"
             ? condition("wars-fought", p, -1, people, wars[people]!)
             : condition(

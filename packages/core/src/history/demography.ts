@@ -23,8 +23,10 @@ export const GROWTH_RATE: Readonly<Record<Way, number>> = {
   forest: 0.012,
 };
 
-/** Yearly chance, per landmass with people, of a bad harvest. */
+/** Yearly chance, per landmass with people, of a bad harvest... */
 export const FAMINE_CHANCE = 0.02;
+/** ...where this many of its provinces are settled; with fewer it is less in proportion. */
+export const FAMINE_PROVINCES = 10;
 /** Provinces within this many km of the centre of a bad harvest can be hit. */
 export const FAMINE_RADIUS_KM = 300;
 /** Only provinces above this share of their capacity are hit. */
@@ -92,9 +94,10 @@ export function effectiveCapacity(province: number, people: number, ctx: Fields)
 /**
  * Demography, every year. Each province with people grows by `r P (1 - P / K)` with K its
  * effective capacity (a province with K = 0 is left alone). Then each landmass with people has
- * a 2 % chance of a bad harvest centred on a random settled province: every province of the
- * landmass within 300 km that is above 60 % of its capacity loses 10 to 25 %, in one `famine`
- * event (cause `bad-harvest`, notable from 20 000 deaths). Draws come from `ctx.rng("demography")`.
+ * a 2 % chance (less in proportion with fewer than 10 settled provinces) of a bad harvest centred
+ * on a random settled province: every province of the landmass within 300 km that is above 60 % of
+ * its capacity loses 10 to 25 %, in one `famine` event (cause `bad-harvest`, notable from 20 000
+ * deaths). Draws come from `ctx.rng("demography")`.
  */
 export function createDemographySystem(): HistorySystem {
   return {
@@ -120,7 +123,8 @@ export function createDemographySystem(): HistorySystem {
       }
 
       for (const list of settled) {
-        if (list.length === 0 || !rng.chance(FAMINE_CHANCE)) continue;
+        const often = Math.min(1, list.length / FAMINE_PROVINCES);
+        if (list.length === 0 || !rng.chance(FAMINE_CHANCE * often)) continue;
         famine(ctx, rng, list, year);
       }
     },

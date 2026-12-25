@@ -17,6 +17,8 @@ All notable changes to Palimpsest are documented here. The format follows
 - **The cold woods trade in furs.** Peoples of the cold forests lose little land in a war but become vassals who pay in furs. Furs are a new good, wanted by the towns of cold countries, and have their own colour among the trade routes.
 - **Disasters are rarer and greater.** The dry lands know droughts that last for years, the cold ones winters that kill the herds, and here and there a volcano buries a town and spoils the harvests far around. People who go hungry leave, raid their neighbours or ride out as a horde, so the wake of one bad year can be followed down the centuries. Everyday fires and floods are fewer: only those that take a good part of a place are told.
 - **More to tell.** Stories and pages now know of hordes and what became of them, of towns that raiders came back to, of realms that lived by raiding, of colonies that outgrew the town that sent them, of soldiers who fought for whoever paid, of peoples nobody could conquer, of the longest feuds, and of the worst eruptions, droughts and winters. The legends of a town tell of raids and of its mountain. A people's page and the map's legend of peoples say how each lives.
+- **Calm worlds and wild ones.** Some worlds are now drawn calm, with a tenth of the wars of the wildest, and the **Turbulence** setting makes as much of a difference. Peoples keep something of their nature through all they live through, so warlike ones stay warlike and traders stay traders, with more towns.
+- **Less of the same.** The chronicle no longer fills up with weddings of rulers' cousins, trade roads that open and close every few years, walls round every hamlet and famines on tiny islands. Merchants keep to their old partners and wait out a short war.
 - **Camps, towers and long houses.** Herders pitch felt tents round the fold where the herd stands at night, with hardly a field about them. Hill people build tower houses close together on a height, over small walled fields. A village in the cold woods is a few long log houses far apart, and seafarers draw their boats up behind the house. On the map a village of herders is a tent, and one of hill people a tower. The plans of places you have already opened stay as they were drawn.
 - The map shows its climates: the ground takes a soft colour from what grows there, jungles are drawn with palms, and grasslands with tufts of grass.
 - In a small window a realm's name that has to make way for a button may reach over the coast, so more realms keep their names there.
@@ -28,6 +30,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Fixed
 
+- A trade road's sentence no longer names the end of another road that was still open at the time.
 - Two gates of one town no longer share a name: a second one on the same side is the "Little North Gate", and those of an old ring of walls within a new one are the old ones.
 
 ## [1.0.0] - 2026-12-24

@@ -152,6 +152,9 @@ export interface LifeOf {
   yields: number;
   /** ...which rather swears to the winner, with this chance, and pays (0: only when it is small). */
   swears: number;
+  /** How readily their places wall themselves in, and how often they burn, against the farmers'. */
+  walls: number;
+  burns: number;
 }
 
 export const LIFE: Readonly<Record<Way, LifeOf>> = {
@@ -167,6 +170,8 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     restless: 1,
     yields: Infinity,
     swears: 0,
+    walls: 1,
+    burns: 1,
   },
   herding: {
     settlersFrom: 0.2,
@@ -180,6 +185,8 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     restless: 1,
     yields: Infinity,
     swears: 0,
+    walls: 0.25,
+    burns: 0.4,
   },
   fishing: {
     settlersFrom: 0.4,
@@ -193,6 +200,8 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     restless: 1,
     yields: Infinity,
     swears: 0,
+    walls: 0.6,
+    burns: 1,
   },
   hills: {
     settlersFrom: 0.4,
@@ -206,6 +215,8 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     restless: 2,
     yields: Infinity,
     swears: 0,
+    walls: 1.8,
+    burns: 0.4,
   },
   forest: {
     settlersFrom: 0.3,
@@ -219,5 +230,7 @@ export const LIFE: Readonly<Record<Way, LifeOf>> = {
     restless: 1.5,
     yields: 1,
     swears: 0.85,
+    walls: 0.5,
+    burns: 1.6,
   },
 };

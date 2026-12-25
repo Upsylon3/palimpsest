@@ -18,6 +18,9 @@ export const INLAND_SEAFARING_CAP = 0.5;
 /** Added to martial for a homeland of open land or hills, and to mercantile for a coastal one. */
 export const CULTURE_BONUS = 0.2;
 
+/** How far apart the natures of peoples lie: the mean of three draws, this many times as far from the middle. */
+const APART = 1.8;
+
 /** The biomes that make a martial people: grassland and savanna, and the steppe of shrubland. */
 const MARTIAL_BIOMES: readonly number[] = [
   Biome.TemperateGrassland,
@@ -76,8 +79,9 @@ function coastalShare(province: number, world: FoundingWorld): number {
  * The culture of a people whose homeland is `province`. It lives as that land lets it
  * (`waysOfLand`). Seafaring is the coastal share of the provinces within 3
  * steps times U(0.6, 1.2), clamped to [0, 1] and to at most 0.5 when the homeland is not
- * coastal. Martial and mercantile are each the mean of three uniforms, plus 0.2 martial for a
- * homeland of open land or hills and 0.2 mercantile for a coastal one, clamped. Draws, in order:
+ * coastal. Martial and mercantile are each the mean of three uniforms, stretched to 1.8 times its
+ * distance from 0.5, plus 0.2 martial for a homeland of open land or hills and 0.2 mercantile for a
+ * coastal one, clamped. Draws, in order:
  * the seafaring factor, three for martial, three for mercantile.
  */
 export function cultureFor(province: number, world: FoundingWorld, rng: Prng): Culture {
@@ -85,7 +89,7 @@ export function cultureFor(province: number, world: FoundingWorld, rng: Prng): C
   const biome = homelandBiome(province, world);
   let seafaring = clamp01(coastalShare(province, world) * rng.range(0.6, 1.2));
   if (!coastal && seafaring > INLAND_SEAFARING_CAP) seafaring = INLAND_SEAFARING_CAP;
-  const mean3 = (): number => (rng.next() + rng.next() + rng.next()) / 3;
+  const mean3 = (): number => 0.5 + APART * ((rng.next() + rng.next() + rng.next()) / 3 - 0.5);
   const subsistence = WAYS[waysOfLand(world)[province]!]!;
   const warlike = subsistence === "hills" || MARTIAL_BIOMES.includes(biome);
   const martial = clamp01(mean3() + (warlike ? CULTURE_BONUS : 0));

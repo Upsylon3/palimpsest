@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CULTURE, driftStep } from "../../src/history/culture";
 import { stateAt } from "../../src/history/state";
+import { CULTURE_TRAITS } from "../../src/history/types";
 import { createStreams } from "../../src/rng/streams";
 import { settlementNameAt } from "../../src/text/entity";
 import { generateWorld } from "../../src/world/generate";
@@ -26,6 +27,21 @@ describe("assimilation and renaming on a standard world", () => {
   beforeAll(() => {
     world = generateWorld({ seed: "a", size: "standard" });
   }, 120_000);
+
+  it("a people keeps something of its nature through all it lives through", () => {
+    const { peoples, history } = world.society;
+    const last = history.snapshots.at(-1)!;
+    const living = [...new Set(last.provincePeople)].filter((p) => p >= 0);
+    const mean = (v: number[]): number => v.reduce((sum, x) => sum + x, 0) / v.length;
+    CULTURE_TRAITS.forEach((trait, t) => {
+      const born = living.map((p) => peoples[p]!.culture[trait]);
+      const now = living.map((p) => last.peopleCulture[p * CULTURE_TRAITS.length + t]!);
+      const [b, n] = [mean(born), mean(now)];
+      const both = mean(born.map((x, i) => (x - b) * (now[i]! - n)));
+      const alone = mean(born.map((x) => (x - b) ** 2)) * mean(now.map((x) => (x - n) ** 2));
+      expect(both / Math.sqrt(alone), trait).toBeGreaterThan(0.5);
+    });
+  });
 
   it("assimilation needs long rule", () => {
     const h = world.society.history;

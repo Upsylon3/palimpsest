@@ -36,7 +36,7 @@ export const MARKET = {
   /** The score falls by one for each this many km between the two capitals. */
   kmPerPoint: 1000,
   /** Chance that a ruler's daughter brings a province as her dowry in a royal marriage. */
-  dowryChance: 0.1,
+  dowryChance: 0.2,
   /** The giver keeps at least this many provinces. */
   dowryKeep: 6,
 } as const;
@@ -124,11 +124,12 @@ function matchScore(ctx: SimContext, y: Year, a: number, b: number): number {
 }
 
 /**
- * A royal marriage (both houses rule a realm): a `royal-marriage` event at the husband's
- * realm's capital, notable when either partner rules or is an heir; its subjects are the
+ * A royal marriage: both houses rule a realm, and either partner rules or is an heir, or it seals
+ * a peace; the matches of their kin are no matter between realms. A `royal-marriage` event at the
+ * husband's realm's capital, notable but for a peace that weds others; its subjects are the
  * husband, the wife, their two houses, then the `marriage` treaty it records between the two
  * realms (made at a peace, it cites the peace first and has its war). A ruler's daughter then
- * brings, with chance 0.1, a province of her parent's realm bordering the husband's as her
+ * brings, with chance 0.2, a province of her parent's realm bordering the husband's as her
  * dowry, when that realm keeps at least 6 provinces and the province is not its capital's
  * (`province-transferred`, causes the marriage and `dowry`).
  */
@@ -149,6 +150,7 @@ function royalMarriage(
   const neighbours = y.borders(rh, rw);
   const notable =
     fam.rules.has(husband) || fam.rules.has(wife) || y.heirs().has(husband) || y.heirs().has(wife);
+  if (!notable && peace === undefined) return;
   const cause: Cause = {
     kind: "condition",
     code: "royal-marriage",

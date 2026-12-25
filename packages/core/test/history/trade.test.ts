@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GOOD, GOODS } from "../../src/history/economy";
 import {
   MODE,
+  PATH,
   allocate,
   graphOf,
   pathScratch,
@@ -103,5 +104,22 @@ describe("trade", () => {
     expect(second).toEqual({ opened: [], closed: [] });
     expect([...book.open.values()]).toEqual([0]);
     expect(Array.from(routes[0]!.volume)).toEqual([0, 1000, 1000, 0]);
+  });
+
+  it("merchants go first where they went before, and wait out a war", () => {
+    const g = riverGraph();
+    const laws = lawsOf([-1, -1, -1, -1, -1]);
+    // Market 2 lies nearer to the hungry market 1 than market 0 does.
+    const markets = [market(0, 0, 1000), market(1, 4, -1000), market(2, 3, 1000)];
+    const [near] = [...allocate(g, laws, markets, pathScratch(g)).values()];
+    expect([near!.supplier, near!.volume]).toEqual([2, 1000]);
+    const kept = allocate(g, laws, markets, pathScratch(g), 0, PATH.cutoff, [[0, 1]]);
+    expect([...kept.values()].map((f) => [f.supplier, f.volume])).toEqual([[0, 1000]]);
+
+    const routes: Route[] = [];
+    const book: RouteBook = { open: new Map(), top: new Set() };
+    settleRoutes(routes, book, kept, 10, 500, 4);
+    expect(settleRoutes(routes, book, new Map(), 20, 500, 4, () => true).closed).toEqual([]);
+    expect(settleRoutes(routes, book, new Map(), 30, 500, 4).closed).toEqual([0]);
   });
 });
