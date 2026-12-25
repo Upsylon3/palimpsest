@@ -193,7 +193,7 @@ The most memory that the page's process takes (page and workers together, sample
 | Deep, seed `b`                         | 1310 MB       | 1190 MB       | 11.7 s      | 11.5 s      |
 | Deep, seed `b`, 3 000 years (the most) | 2190 MB       | 1460 MB       | 22.7 s      | 23.7 s      |
 
-At 1.1.0, with hordes, colonies and disasters, the three take 450, 930 and 1 340 MB, and 2.8, 9.7 and 21.2 s.
+At 1.1.0, with hordes, colonies and disasters, the three take 450, 930 and 1 340 MB, and 2.8, 9.7 and 21.2 s. At 1.2.0, with leagues, schools and books, they take 440, 910 and 1 480 MB, and 3.2, 10.7 and 22.9 s.
 
 - **Paths.** The show made its washes as `Path2D` objects. The browser's collector does not see how big those are and let them pile up: 0.4 GB in 1 500 years of a deep world, 1 GB in 3 000. Traced onto the canvas itself they leave nothing behind.
 - **The finished world is handed over,** no longer copied. The worker makes the record and the picture before that, which is why the map comes 0.2 to 1 s later than it could.
@@ -396,27 +396,27 @@ On an open plan no frame of a drag took more than 23 ms, nor of a run through 1 
 
 A new standard world takes 4.4 s in Node (seed `perf-1`), of which the history is 3.3 s.
 
-## Settings (0.6.0, measured again at 1.1.0)
+## Settings (0.6.0, measured again at 1.2.0)
 
 How long a world takes at the ends of every setting, in Node on the machine above, one world at a time: the generator, then the scenes, the index and the stories. Seeds `a` and `palimpsest` for standard worlds, `a` for deep ones. `pace.ts` estimates these times for the drawer.
 
-| Settings                                              | standard      | events            | deep   | events  |
-| ----------------------------------------------------- | ------------- | ----------------- | ------ | ------- |
-| as usual, 1 500 years                                 | 4.0 and 2.7 s | 19 206 and 5 529  | 9.5 s  | 25 923  |
-| 300 years                                             | 1.4 and 1.3 s | 695 and 163       | 4.8 s  | 690     |
-| 3 000 years                                           | 8.1 and 7.3 s | 44 246 and 31 032 | 18.5 s | 66 675  |
-| least land (6 % of the map)                           | 2.6 and 2.2 s | 9 822 and 5 797   | 7.0 s  | 16 722  |
-| most land (42 % of the map)                           | 6.5 and 3.7 s | 33 350 and 12 439 | 15.3 s | 45 240  |
-| on the equator                                        | 4.0 and 3.0 s | 18 059 and 10 230 | 12.4 s | 32 869  |
-| 60° north                                             | 3.7 and 2.9 s | 17 905 and 8 164  | 8.5 s  | 23 272  |
-| least rain (0.2)                                      | 2.9 and 2.7 s | 14 811 and 7 246  | 7.4 s  | 21 408  |
-| most rain (1.2)                                       | 3.9 and 3.8 s | 17 656 and 15 377 | 10.7 s | 29 435  |
-| 1 founding people                                     | 1.9 and 1.5 s | 3 830 and 1 733   | 6.6 s  | 4 454   |
-| 16 founding peoples                                   | 4.6 and 5.5 s | 28 635 and 25 605 | 11.0 s | 46 117  |
-| calmest                                               | 3.2 and 2.5 s | 12 835 and 7 312  | 8.5 s  | 18 088  |
-| wildest                                               | 4.0 and 2.7 s | 26 994 and 12 782 | 9.4 s  | 34 296  |
-| 3 000 years and most land                             | 29 and 12 s   | 124 454, 50 410   | 56 s   | 157 162 |
-| the same on the equator, 16 peoples, wildest, wettest | 45 and 53 s   | 200 747, 220 841  | 105 s  | 286 992 |
+| Settings                                              | standard      | events              | deep   | events  |
+| ----------------------------------------------------- | ------------- | ------------------- | ------ | ------- |
+| as usual, 1 500 years                                 | 4.2 and 2.9 s | 20 362 and 6 777    | 9.8 s  | 28 015  |
+| 300 years                                             | 1.4 and 1.3 s | 695 and 163         | 4.8 s  | 690     |
+| 3 000 years                                           | 9.1 and 7.4 s | 44 383 and 30 630   | 19.4 s | 66 746  |
+| least land (6 % of the map)                           | 2.8 and 2.2 s | 11 702 and 6 172    | 7.0 s  | 18 896  |
+| most land (42 % of the map)                           | 7.1 and 3.6 s | 35 839 and 11 776   | 15.0 s | 44 727  |
+| on the equator                                        | 4.2 and 3.1 s | 17 896 and 9 995    | 13.1 s | 36 600  |
+| 60° north                                             | 3.8 and 2.8 s | 18 246 and 6 626    | 8.6 s  | 24 397  |
+| least rain (0.2)                                      | 2.9 and 2.6 s | 14 882 and 5 255    | 7.4 s  | 21 408  |
+| most rain (1.2)                                       | 4.4 and 3.6 s | 21 394 and 13 049   | 11.1 s | 32 805  |
+| 1 founding people                                     | 2.0 and 1.5 s | 3 455 and 1 796     | 6.6 s  | 4 486   |
+| 16 founding peoples                                   | 4.7 and 5.6 s | 27 708 and 24 976   | 11.1 s | 41 700  |
+| calmest                                               | 3.3 and 2.6 s | 12 256 and 7 303    | 8.5 s  | 15 958  |
+| wildest                                               | 4.0 and 2.8 s | 25 111 and 12 984   | 9.4 s  | 32 351  |
+| 3 000 years and most land                             | 33 and 13 s   | 123 423 and 53 705  | 60 s   | 169 865 |
+| the same on the equator, 16 peoples, wildest, wettest | 59 and 65 s   | 221 461 and 227 513 | 118 s  | 309 990 |
 
 The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5), the warmth of the climate, and a little with the rain and the turbulence.
 
