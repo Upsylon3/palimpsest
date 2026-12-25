@@ -65,8 +65,8 @@ describe("map views", () => {
     for (const key of tiles) {
       const before = recorder();
       const after = recorder();
-      renderOverlayTile(before.ctx, scene, world, present, key);
-      renderOverlayTile(after.ctx, scene, world, present, key, 1, political);
+      renderOverlayTile(before.ctx, scene, world, present, key, 1, undefined, "classic");
+      renderOverlayTile(after.ctx, scene, world, present, key, 1, political, "classic");
       expect(after.ops, `tile ${key.z}/${key.tx}/${key.ty}`).toEqual(before.ops);
     }
   });
@@ -100,7 +100,7 @@ describe("map views", () => {
     const isRoute = (o: Op): boolean =>
       o.name === "stroke" && GOOD_KINDS.some((k) => k.ink === o.strokeStyle);
     const politicalOps = recorder();
-    renderOverlayTile(politicalOps.ctx, scene, world, present, key);
+    renderOverlayTile(politicalOps.ctx, scene, world, present, key, 1, undefined, "classic");
     expect(politicalOps.ops.filter(isRoute)).toHaveLength(0);
     const trade = recorder();
     renderOverlayTile(
@@ -111,6 +111,7 @@ describe("map views", () => {
       key,
       1,
       viewColouring("trade", world, scene, present),
+      "classic",
     );
     expect(trade.ops.filter(isRoute).length).toBeGreaterThan(0);
     // Realms are faded: no tint bands, only their (thinner) borders.

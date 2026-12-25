@@ -20,7 +20,8 @@ import { MAP_VIEWS, viewColouring, type MapViewKind } from "../map/overlay/views
 import { drawHighlights as paintHighlights, type DrawnHighlight } from "../map/highlight/draw.js";
 import { highlightOf } from "../map/highlight/geometry.js";
 import { MapView } from "../map/MapView.js";
-import { tileLevel, type TileKey, type TileLook } from "../map/tiles.js";
+import { lookOf, type MapStyle } from "../map/style.js";
+import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
 import type { WorldIndex } from "../worker/index-build.js";
@@ -123,13 +124,15 @@ function viewOf(
   year: number,
   page: EntityRef | null,
   view: MapViewKind,
+  style: MapStyle,
   plan: number | undefined,
 ): SharedView {
   return {
     ...recipeOf(world),
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
-    ...(view === "political" ? {} : { view }),
+    view,
+    style,
     ...(plan === undefined ? {} : { plan }),
   };
 }
@@ -155,8 +158,8 @@ export function MapScreen({
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const shown = useMapState(world, overlay, shared);
-  const { map, year, state, view, pages, highlighted, flight } = shown;
-  const look: TileLook = view === "painted" ? "painted" : "atlas";
+  const { map, year, state, view, style, pages, highlighted, flight } = shown;
+  const look = lookOf(style);
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
     if (tiles) return undefined;
@@ -175,9 +178,11 @@ export function MapScreen({
   );
   const drawOverlay = useMemo(
     () =>
-      (ctx: CanvasRenderingContext2D, key: TileKey): boolean =>
-        renderOverlayTile(ctx, overlay, world, state, key, window.devicePixelRatio || 1, colouring),
-    [overlay, world, state, colouring],
+      (ctx: CanvasRenderingContext2D, key: TileKey): boolean => {
+        const dpr = window.devicePixelRatio || 1;
+        return renderOverlayTile(ctx, overlay, world, state, key, dpr, colouring, style);
+      },
+    [overlay, world, state, colouring, style],
   );
 
   // The names: placed per (year, level, dpr) the first time they are wanted, then kept.
@@ -216,8 +221,8 @@ export function MapScreen({
     [mesh, world, state],
   );
   // What is drawn now, for what runs outside a render.
-  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring });
-  drawing.current = { drawOverlay, labels, labelInRealm, colouring };
+  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, style });
+  drawing.current = { drawOverlay, labels, labelInRealm, colouring, style };
   const camera = useRef<Camera | null>(null);
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
@@ -412,7 +417,7 @@ export function MapScreen({
   // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
   const addressWritten = useRef(false);
   useEffect(() => {
-    const hash = encodeView(viewOf(world, year, openPage(pages), view, planOf));
+    const hash = encodeView(viewOf(world, year, openPage(pages), view, style, planOf));
     if (!addressWritten.current) {
       addressWritten.current = true;
       showInAddress(hash);
@@ -420,7 +425,7 @@ export function MapScreen({
     }
     const timer = window.setTimeout(() => showInAddress(hash), 300);
     return () => window.clearTimeout(timer);
-  }, [world, year, pages, view, planOf]);
+  }, [world, year, pages, view, style, planOf]);
 
   // A link to a world that another version made, and that was not kept here: say so until dismissed.
   const [notice, setNotice] = useState(
@@ -436,8 +441,8 @@ export function MapScreen({
   const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const copyLink = useCallback(() => {
-    const now = map.now.current;
-    showInAddress(encodeView(viewOf(world, now.year, openPage(now.pages), now.view, planOf)));
+    const { year, pages, view, style } = map.now.current;
+    showInAddress(encodeView(viewOf(world, year, openPage(pages), view, style, planOf)));
     const say = (answer: "yes" | "no"): void => {
       setCopied(answer);
       window.clearTimeout(copyTimer.current);
@@ -513,6 +518,7 @@ export function MapScreen({
             const picked = MAP_VIEWS[d - 1];
             if (picked !== undefined) map.setView(picked.kind);
           }}
+          onOtherStyle={() => map.setStyle(style === "painted" ? "classic" : "painted")}
           labels={labels}
           labelExclusions={labelExclusions}
           labelRedrawKey={`${pageOpen}|${tourAt?.stop}`}
@@ -551,7 +557,7 @@ export function MapScreen({
             onTypeYear={() => timeline.current?.typeYear()}
           />
         )}
-        <ViewSwitcher view={view} onView={map.setView}>
+        <ViewSwitcher view={view} onView={map.setView} style={style} onStyle={map.setStyle}>
           {LEGEND_TITLES[view] !== "" && <Legend title={LEGEND_TITLES[view]} legend={legend} />}
         </ViewSwitcher>
         <div className="map-top">

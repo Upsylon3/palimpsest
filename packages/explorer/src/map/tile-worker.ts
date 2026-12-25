@@ -13,7 +13,7 @@ import { TILE_SIZE, keyOf, type TileKey, type TileLook } from "./tiles.js";
 export type ToTileWorker =
   | { type: "scene"; scene: AtlasScene; size: WorldSize }
   | { type: "want"; epoch: number; keys: TileKey[]; look: TileLook }
-  | { type: "one"; id: number; key: TileKey };
+  | { type: "one"; id: number; key: TileKey; look: TileLook };
 
 /**
  * From the tile worker: that it is running (sent once, first, before it has the scene), a tile
@@ -53,8 +53,8 @@ export function createTileHandler(
   let size: WorldSize = { width: 1, height: 1 };
   let epoch = 0;
   let queue: TileKey[] = [];
-  let look: TileLook = "atlas";
-  const ones: { id: number; key: TileKey }[] = [];
+  let look: TileLook = "painted";
+  const ones: { id: number; key: TileKey; look: TileLook }[] = [];
   let scheduled = false;
 
   const drawn = (key: TileKey, look: TileLook): { bitmap?: ImageBitmap; error?: string } => {
@@ -69,7 +69,7 @@ export function createTileHandler(
     scheduled = false;
     const one = ones.shift();
     if (one) {
-      const r = drawn(one.key, "atlas");
+      const r = drawn(one.key, one.look);
       post({ type: "one", id: one.id, ...r }, r.bitmap ? [r.bitmap] : []);
     } else {
       const key = queue.shift();
@@ -96,7 +96,7 @@ export function createTileHandler(
       const seen = new Set<string>();
       queue = message.keys.filter((k) => !seen.has(keyOf(k)) && seen.add(keyOf(k)));
     } else {
-      ones.push({ id: message.id, key: message.key });
+      ones.push({ id: message.id, key: message.key, look: message.look });
     }
     pump();
   };

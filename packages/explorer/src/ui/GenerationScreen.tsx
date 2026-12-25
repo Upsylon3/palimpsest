@@ -1,6 +1,7 @@
 import { SIZE_TABLE, type WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lessMotion } from "../map/motion.js";
+import { lookOf, type MapStyle } from "../map/style.js";
 import type { StageProgress, WorldSource } from "../worker/protocol.js";
 import { placeOf } from "./show/place.js";
 import { Show } from "./show/show.js";
@@ -10,6 +11,8 @@ import { useWorldRun, type OnWorld } from "./use-world-run.js";
 
 interface Props {
   input: WorldSettingsInput;
+  /** The style the finished map opens in. */
+  style: MapStyle;
   onCancel: () => void;
   onWorld: OnWorld;
 }
@@ -48,7 +51,7 @@ function after(was: Told, events: readonly StageProgress[], left: string, percen
 }
 
 /** A world in the making: the show over the whole window, and a panel that tells how far it is. */
-export function GenerationScreen({ input, onCancel, onWorld }: Props) {
+export function GenerationScreen({ input, style, onCancel, onWorld }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const show = useRef<Show | null>(null);
   const clock = useRef<TimeLeft | null>(null);
@@ -61,7 +64,7 @@ export function GenerationScreen({ input, onCancel, onWorld }: Props) {
   }, [input, size]);
 
   useEffect(() => {
-    const picture = new Show(canvas.current!, size, lessMotion());
+    const picture = new Show(canvas.current!, size, lookOf(style), lessMotion());
     const time = new TimeLeft(input, performance.now());
     show.current = picture;
     clock.current = time;
@@ -77,7 +80,7 @@ export function GenerationScreen({ input, onCancel, onWorld }: Props) {
       cancelAnimationFrame(frame);
       resized.disconnect();
     };
-  }, [input, size]);
+  }, [input, size, style]);
 
   const failure = useWorldRun(
     source,

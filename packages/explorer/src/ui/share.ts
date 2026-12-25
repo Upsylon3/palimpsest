@@ -8,18 +8,21 @@ import {
   type WorldSettingsInput,
 } from "@palimpsest/core";
 import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
+import { FIRST_STYLE, MAP_STYLES, type MapStyle } from "../map/style.js";
 import { readChosen, writeChosen } from "../saves/chosen-settings.js";
 import type { Recipe } from "../saves/kept-world.js";
 
 /**
  * What a link shares: what it takes to make the world again, and what is shown of it: the year,
- * the page, the map view and the settlement seen up close.
+ * the page, the map view and its style, and the settlement seen up close.
  */
 export interface SharedView extends Recipe {
   year?: number;
   page?: EntityRef;
   /** The map view; left out (and never written) for the political view, the default. */
   view?: MapViewKind;
+  /** How the map is drawn; left out (and never written) for the painted style, the first. */
+  style?: MapStyle;
   /** The settlement whose plan is open. */
   plan?: number;
 }
@@ -55,8 +58,9 @@ const WHOLE = /^(0|[1-9]\d{0,8})$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
 /**
- * The address hash of a view: "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith&plan=7",
- * with the settings that were chosen, if any, after the years: "&land=0.6&peoples=12".
+ * The address hash of a view:
+ * "#seed=…&size=…&years=…&v=…&year=…&page=realm:12&view=faith&style=classic&plan=7", with the
+ * settings that were chosen, if any, after the years: "&land=0.6&peoples=12".
  */
 export function encodeView(v: SharedView): string {
   const p = new URLSearchParams();
@@ -68,6 +72,7 @@ export function encodeView(v: SharedView): string {
   if (v.year !== undefined) p.set("year", String(v.year));
   if (v.page !== undefined) p.set("page", `${v.page.kind}:${v.page.id}`);
   if (v.view !== undefined && v.view !== "political") p.set("view", v.view);
+  if (v.style !== undefined && v.style !== FIRST_STYLE) p.set("style", v.style);
   if (v.plan !== undefined) p.set("plan", String(v.plan));
   return `#${p.toString()}`;
 }
@@ -76,8 +81,9 @@ export function encodeView(v: SharedView): string {
  * The view an address hash shares, or null when it shares none: a missing or invalid field (a
  * setting the core refuses, a year outside the history, an unknown page
  * kind) makes the whole link invalid. Whether the page exists is only known once the world is
- * made (`pageExists`). A map view this version does not know is dropped, and the link opens in
- * the political view; so is a plan that is no number.
+ * made (`pageExists`). A map view or a style this version does not know is dropped, and the link
+ * opens in the political view, painted: just what `view=painted` meant until 1.3. So is a plan that
+ * is no number.
  */
 export function decodeView(hash: string): SharedView | null {
   const p = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -111,6 +117,8 @@ export function decodeView(hash: string): SharedView | null {
   }
   const kind = MAP_VIEWS.find((x) => x.kind === p.get("view"))?.kind;
   if (kind !== undefined && kind !== "political") view.view = kind;
+  const style = MAP_STYLES.find((x) => x.style === p.get("style"))?.style;
+  if (style !== undefined && style !== FIRST_STYLE) view.style = style;
   const plan = p.get("plan");
   if (plan !== null && WHOLE.test(plan)) view.plan = Number(plan);
   return view;

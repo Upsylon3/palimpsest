@@ -5,14 +5,16 @@ import type { AtlasScene } from "../map/atlas/scene.js";
 import { context2d } from "../map/canvas.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import { FIRST_STYLE, lookOf } from "../map/style.js";
 import { TILE_SIZE, baseScale } from "../map/tiles.js";
 
 /** The level whose tiles make the picture: two by two of them over the map's longer side. */
 const LEVEL = 1;
 
 /**
- * The whole map in the present as a small picture (a data URL), drawn in the worker with the map's
- * own tiles; null where a worker cannot draw.
+ * The whole map in the present as a small picture (a data URL), painted whatever style the reader
+ * likes, since the realms' colours are all that shows at that size. It is drawn in the worker with
+ * the map's own tiles; null where a worker cannot draw.
  */
 export async function drawPicture(
   world: World,
@@ -31,7 +33,7 @@ export async function drawPicture(
   for (let ty = 0; ty < 2 ** LEVEL; ty++) {
     for (let tx = 0; tx < 2 ** LEVEL; tx++) {
       const key = { z: LEVEL, tx, ty };
-      renderTile(ctx, scene, size, key, createPaperPattern(ctx));
+      renderTile(ctx, scene, size, key, createPaperPattern(ctx), lookOf(FIRST_STYLE));
       onto.drawImage(tile, tx * TILE_SIZE, ty * TILE_SIZE);
       renderOverlayTile(ctx, overlay, world, state, key);
       onto.drawImage(tile, tx * TILE_SIZE, ty * TILE_SIZE);

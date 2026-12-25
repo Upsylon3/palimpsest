@@ -99,8 +99,10 @@ export interface MapViewProps {
   hidden?: boolean;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
-  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `7`). */
+  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
   onDigit?: (digit: number) => void;
+  /** The `P` key while the map has the focus: draw the map in the other style. */
+  onOtherStyle?: () => void;
   /**
    * Asks the camera to fly somewhere. `inset` is read when it sets off and gives the CSS px of the
    * map the panels cover, so the place comes to the middle of what is left in view.
@@ -166,6 +168,7 @@ export function MapView({
   hidden = false,
   onTypeYear,
   onDigit,
+  onOtherStyle,
   flyTo,
   onLanded,
   onTakenOver,
@@ -190,6 +193,7 @@ export function MapView({
     hidden,
     onTypeYear,
     onDigit,
+    onOtherStyle,
     flyTo,
     onLanded,
     onTakenOver,
@@ -211,6 +215,7 @@ export function MapView({
     hidden,
     onTypeYear,
     onDigit,
+    onOtherStyle,
     flyTo,
     onLanded,
     onTakenOver,
@@ -717,6 +722,11 @@ export function MapView({
           e.preventDefault();
           props.current.onTypeYear?.();
           return;
+        case "p":
+        case "P":
+          e.preventDefault();
+          props.current.onOtherStyle?.();
+          return;
         default:
           if (/^[1-9]$/.test(e.key) && props.current.onDigit !== undefined) {
             e.preventDefault();
@@ -777,6 +787,7 @@ export function MapView({
     () => requestFrame.current(),
     [
       drawTile,
+      look,
       drawOverlay,
       labels,
       labelExclusions,
@@ -794,7 +805,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, and 1 to 7 show realms, the painted map, faiths, peoples, wealth, population or trade. Question mark lists every key."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, 1 to 6 show realms, faiths, peoples, wealth, population or trade, and P turns from the painted map to the classic one and back. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">

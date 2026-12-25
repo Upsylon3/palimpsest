@@ -67,7 +67,7 @@ test("route pixels appear at the present on a standard world and not at year 0",
 
 test("dragging the slider to the middle and back never leaves the map blank", async ({ page }) => {
   await generateTiny(page, "e2e-drag");
-  // Watch every animation frame: the map canvas must always hold paper (land), sea and ink.
+  // Watch every animation frame: the map canvas must always hold land, sea and ink.
   await page.evaluate(() => {
     const seen = { frames: 0, worst: { land: 1e9, sea: 1e9, ink: 1e9 } };
     (window as unknown as { __watch: { seen: typeof seen; stop(): void } }).__watch = {
@@ -88,9 +88,9 @@ test("dragging the slider to the middle and back never leaves the map blank", as
         const r = data[i]!;
         const g = data[i + 1]!;
         const b = data[i + 2]!;
-        if (near(r, 239) && near(g, 228) && near(b, 198)) land++;
-        else if (near(r, 224) && near(g, 212) && near(b, 182)) sea++;
-        else if (r + g + b < 330) ink++;
+        if (r + g + b < 330) ink++;
+        else if (near(r, 203) && near(g, 210) && near(b, 203)) sea++;
+        else if (r - b > 20) land++;
       }
       seen.frames++;
       seen.worst.land = Math.min(seen.worst.land, land);
@@ -1059,12 +1059,13 @@ test("a year in an event list moves the timeline and Back returns", async ({ pag
 const viewButton = (page: Page, label: string) =>
   page.getByRole("button", { name: `Map view: ${label}` });
 
-test("the painted view gives each realm's land its colour, on blue-grey water", async ({
+test("a map opens painted, on blue-grey water; classic is one key away, and stays the reader's choice", async ({
   page,
 }) => {
   await generateTiny(page, "e2e-pages");
-  const banded = await hook(page, "tintPixels");
-  /** The share of the map that has the colour of the painted view's sea. */
+  const style = (name: string) =>
+    page.getByRole("radiogroup", { name: "Map style" }).getByRole("radio", { name });
+  /** The share of the map that has the colour of the painted sea. */
   const sea = () =>
     map(page).evaluate((canvas: HTMLCanvasElement) => {
       const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
@@ -1075,19 +1076,31 @@ test("the painted view gives each realm's land its colour, on blue-grey water", 
       }
       return (4 * blue) / data.length;
     });
-  expect(await sea()).toBeLessThan(0.02);
-  await map(page).focus();
-  await page.keyboard.press("2");
-  await expect(viewButton(page, "Painted")).toBeVisible();
-  await expect.poll(() => page.url()).toMatch(/&view=painted(&|$)/);
+  await expect(style("Painted")).toBeChecked();
   await expect.poll(sea).toBeGreaterThan(0.2);
-  expect(await hook(page, "tintPixels")).toBeGreaterThan(1.5 * banded);
+  const washed = await hook(page, "tintPixels");
+  expect(page.url()).not.toContain("style=");
+  await map(page).focus();
+  await page.keyboard.press("p");
+  await expect(style("Classic")).toBeChecked();
+  await expect.poll(() => page.url()).toMatch(/&style=classic(&|$)/);
+  await expect.poll(sea).toBeLessThan(0.02);
+  // Each realm's whole land has its colour when it is painted, and only its edge when it is not.
+  expect(washed).toBeGreaterThan(1.5 * (await hook(page, "tintPixels")));
+  // The next world opens as the reader likes it; a link of 1.3 to the painted view still is painted.
+  await generateTiny(page, "e2e-share");
+  await expect(style("Classic")).toBeChecked();
+  const link = page.url().replace(/&style=classic/, "&view=painted");
+  await page.goto("about:blank");
+  await page.goto(link);
+  await expect(style("Painted")).toBeChecked({ timeout: 60_000 });
+  await expect(viewButton(page, "Political")).toBeVisible();
 });
 
 test("the faith view and its legend", async ({ page }) => {
   await generateTiny(page, "e2e-pages");
   await map(page).focus();
-  await page.keyboard.press("3");
+  await page.keyboard.press("2");
   await expect(viewButton(page, "Faith")).toBeVisible();
   await expect.poll(() => page.url()).toMatch(/&view=faith(&|$)/);
   // The legend lists the faiths, the largest first; hovering one lights its land, with its card.

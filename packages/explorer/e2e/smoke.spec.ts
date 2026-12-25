@@ -11,7 +11,8 @@ import {
   openSettings,
 } from "./helpers.js";
 
-const SEA = [224, 212, 182];
+/** The water of a painted map, which is how a world opens. */
+const SEA = [203, 210, 203];
 const TOLERANCE = 12;
 
 const scaleLabel = (page: Page) => page.getByRole("group", { name: "Scale" });
@@ -43,8 +44,8 @@ const medianOf = (values: number[]): number =>
 
 /**
  * Samples the canvas where the hover panel says Sea and where it says land: the sea's colour, and
- * how far the land's is from it at the usual spot (the land has another in each climate). Null
- * until there are at least three of each.
+ * how far the land's is from it at the usual spot (each realm's land has another). Null until there
+ * are at least three of each.
  */
 async function landSeaPaint(page: Page): Promise<{ sea: number[]; landApart: number } | null> {
   const land: number[][] = [];
@@ -110,15 +111,15 @@ test("a world made with other settings comes back from its link", async ({ page,
   await expect(page.getByRole("textbox", { name: "Seed" })).toHaveValue("");
 });
 
-test("generates a world and shows the atlas", async ({ page }) => {
+test("generates a world and shows the map", async ({ page }) => {
   await page.goto("?size=tiny&tour=off");
   await openSettings(page);
   await page.getByLabel("Seed").fill("e2e-atlas");
   await page.getByRole("button", { name: "New world" }).click();
 
   await expect(map(page)).toBeVisible();
-  // The sea is sea-coloured where the panel says Sea, and the land, whose colour depends on its
-  // climate, is clearly another where it says land.
+  // The sea is sea-coloured where the panel says Sea, and the land, whose colour depends on who
+  // rules it, is clearly another where it says land.
   await expect
     .poll(async () => {
       const paint = await landSeaPaint(page);
@@ -236,13 +237,14 @@ async function fingerprint(page: Page): Promise<string> {
   return texts.join(" | ");
 }
 
-/** How many px of the show have a green or blue tint, which bare land, sea and ink have not. */
+/** How many px of the show are red, green or blue enough to be a realm's, not bare land, sea or ink. */
 const tinted = (page: Page): Promise<number> =>
   page.getByRole("img", { name: /taking shape/ }).evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 1]! > data[i]! + 3 && data[i]! > 100) count++;
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      if (r > 100 && (r - g > 28 || g - r > 10 || b - r > 10)) count++;
     }
     return count;
   });
@@ -354,23 +356,31 @@ test("the political layer follows the year: bare at year 0, drawn at the present
   expect(await pixelsDiffering(page, "present", "again")).toBe(0);
 });
 
-test("overlay tile budget: a standard world draws every fit-level overlay tile in 16 ms (median), in every view", async ({
+test("overlay tile budget: a standard world draws every fit-level overlay tile in 16 ms (median), in every view and style", async ({
   page,
 }) => {
   await generate(page, "palimpsest");
   // Let the base map's own tiles finish, so the draws are not competing with them.
   await settledSnapshot(page, "idle");
-  for (const [kind, label] of [
+  const views = [
     ["political", "Political"],
-    ["painted", "Painted"],
     ["faith", "Faith"],
     ["peoples", "Peoples"],
     ["wealth", "Wealth"],
     ["population", "Population"],
     ["trade", "Trade"],
-  ] as const) {
-    await page.evaluate((k) => window.__palimpsest!.setView(k), kind);
+  ] as const;
+  const styles = ["painted", "classic"] as const;
+  for (const [style, kind, label] of styles.flatMap((s) => views.map((v) => [s, ...v] as const))) {
+    await page.evaluate(
+      ([s, k]) => {
+        window.__palimpsest!.setStyle(s);
+        window.__palimpsest!.setView(k);
+      },
+      [style, kind] as const,
+    );
     await expect(page.getByRole("button", { name: `Map view: ${label}` })).toBeVisible();
+    await expect(page.getByRole("radio", { name: style, exact: false })).toBeChecked();
     // Every tile of the level the whole map fits at, drawn into a scratch canvas and read back,
     // so the browser has really rasterised it. The first draw of each is timed.
     const times = await hook(page, "timeFitOverlayTiles");
@@ -380,13 +390,13 @@ test("overlay tile budget: a standard world draws every fit-level overlay tile i
     const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
     const max = sorted[sorted.length - 1]!;
     console.log(
-      `overlay tiles, ${kind} view, ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
+      `overlay tiles, ${kind} view, ${style}, ${times.length}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`,
     );
     // The budget is the median. The ceiling is generous, since CI runners are slower, and holds
-    // the 95th percentile: over seven views' 336 draws one pause of the machine (55 ms once, in the
-    // full parallel run) is not a slow view.
-    expect(median, kind).toBeLessThanOrEqual(16);
-    expect(p95, kind).toBeLessThanOrEqual(48);
+    // the 95th percentile: over 576 draws one pause of the machine (55 ms once, in the full
+    // parallel run) is not a slow view.
+    expect(median, `${kind}, ${style}`).toBeLessThanOrEqual(16);
+    expect(p95, `${kind}, ${style}`).toBeLessThanOrEqual(48);
   }
 });
 

@@ -1,6 +1,7 @@
-import { INK, SEA, SEA_MOTTLE } from "../../map/atlas/palette.js";
+import { INK, PAINTED_SEA, PAINTED_SEA_MOTTLE, SEA, SEA_MOTTLE } from "../../map/atlas/palette.js";
 import { createPaperPattern } from "../../map/atlas/paper.js";
 import type { WorldSize } from "../../map/camera.js";
+import type { TileLook } from "../../map/tiles.js";
 import type { StageProgress } from "../../worker/protocol.js";
 import type { ShowName, ShowPart, ShowYear } from "../../worker/show-parts.js";
 import { Ground, boxOf, type Box } from "./ground.js";
@@ -47,7 +48,8 @@ const share = (now: number, since: Since, ms: number): number =>
 /**
  * A world in the making, drawn on a canvas over the whole window as the worker tells of it: the
  * land rises, rivers run, peoples spread and realms grow. On a fast machine the picture is up to
- * a second behind the worker, so that there is something to see; it never holds the worker up.
+ * a second behind the worker, so that there is something to see; it never holds the worker up. Its
+ * land and water have the `look` that the finished map opens with.
  */
 export class Show {
   private readonly ctx: CanvasRenderingContext2D;
@@ -83,6 +85,7 @@ export class Show {
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly size: WorldSize,
+    private readonly look: TileLook,
     private readonly still: boolean,
   ) {
     const ctx = canvas.getContext("2d");
@@ -161,7 +164,7 @@ export class Show {
       if (this.rise) this.rise.wear(part.heights);
       else this.rise = new Rise(part.heights, place, this.paper);
     } else if (part.kind === "lines") {
-      this.ground = new Ground(part.view, part.land, place, box);
+      this.ground = new Ground(part.view, part.land, this.look, place, box);
     } else if (part.kind === "borders") {
       const { scale, left, top, overlayPx } = place;
       this.washes = new Washes(part.borders, scale, left - box.x, top - box.y, overlayPx);
@@ -200,9 +203,11 @@ export class Show {
   /** The open sea over the whole window. */
   private sea({ width, height }: Place): CanvasRenderingContext2D {
     const sea = layer(width, height);
-    sea.fillStyle = SEA;
+    const [colour, mottle] =
+      this.look === "painted" ? [PAINTED_SEA, PAINTED_SEA_MOTTLE] : [SEA, SEA_MOTTLE];
+    sea.fillStyle = colour;
     sea.fillRect(0, 0, width, height);
-    sea.globalAlpha = SEA_MOTTLE;
+    sea.globalAlpha = mottle;
     sea.fillStyle = this.anchored();
     sea.fillRect(0, 0, width, height);
     return sea;

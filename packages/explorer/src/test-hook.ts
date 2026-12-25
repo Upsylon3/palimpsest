@@ -1,5 +1,6 @@
 import type { EntityKind } from "@palimpsest/core";
 import type { MapViewKind } from "./map/overlay/views.js";
+import type { MapStyle } from "./map/style.js";
 
 /**
  * A hook for the tests and the look check, never part of the user's interface: `window.__palimpsest`
@@ -16,8 +17,10 @@ export interface TestHook {
   year(): number;
   /** Shows the map at a year (clamped to 0..years). */
   setYear(year: number): void;
-  /** Colours the map by a view ("political", "painted", "faith", "peoples", "wealth", "population", "trade"). */
+  /** Colours the map by a view ("political", "faith", "peoples", "wealth", "population", "trade"). */
   setView(view: MapViewKind): void;
+  /** Draws the map "painted" or "classic". */
+  setStyle(style: MapStyle): void;
   /** What a name in text has lit up on the map, or null. */
   highlighted(): { kind: EntityKind; id: number } | null;
   /** The names and the off-screen arrows (CSS px of the map) the last frame drew for it. */
@@ -65,7 +68,7 @@ export interface TestHook {
   timeAtlasTile(z: number, tx: number, ty: number): number;
   /** Where base tiles are drawn: in the tile worker, or on the main thread. */
   tileMode(): "worker" | "main";
-  /** One base tile's RGBA bytes in base64, drawn where base tiles are drawn. */
+  /** One base tile's RGBA bytes in base64, in the map's style, drawn where base tiles are drawn. */
   atlasTilePixels(z: number, tx: number, ty: number): Promise<string>;
   /**
    * How many pixels of the overlay's tiles at the fit level are a realm's tint (soft ink edges and

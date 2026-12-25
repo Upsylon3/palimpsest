@@ -7,6 +7,7 @@ import type { MadeWorld, WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
 import { OpeningScreen, type Opened } from "./ui/OpeningScreen.js";
+import { styleToOpen } from "./ui/kept-style.js";
 import { NO_WISHES } from "./ui/SettingsDrawer.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import { decodeView, settingsOf, showInAddress, type SharedView } from "./ui/share.js";
@@ -159,6 +160,7 @@ export function App() {
       return (
         <GenerationScreen
           input={screen.input}
+          style={styleToOpen(screen.shared)}
           onCancel={toStart}
           onWorld={toMap(null, screen.shared)}
         />

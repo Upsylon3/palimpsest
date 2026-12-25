@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MAP_VIEWS, type MapViewKind } from "../map/overlay/views.js";
+import { MAP_STYLES, type MapStyle } from "../map/style.js";
 import { RadioRow } from "./RadioRow.js";
 
 const OPTIONS = MAP_VIEWS.map((v) => ({
@@ -8,22 +9,33 @@ const OPTIONS = MAP_VIEWS.map((v) => ({
   title: `${v.label} (${v.key})`,
 }));
 
+const STYLES = MAP_STYLES.map((s) => ({
+  value: s.style,
+  label: s.label,
+  title: `${s.label} map (P changes it)`,
+}));
+
 /**
  * The map's view under the zoom buttons: one button that names it ("Map view: Political") and
- * opens the views as a radio group below it. The arrow keys there change the view as they move; a
- * click, Enter or Space on a view, Escape or a click elsewhere closes the list. Closed, it keeps
- * to one line, so the names of the land along the map's left edge are not hidden behind seven
- * buttons. On the map, the keys 1 to 7 change the view without it. `children` (the view's legend)
- * come under it while the list is closed, so the key to the colours sits by the control that chose
- * them and never meets the timeline's bar.
+ * opens the views as a radio group below it, and beside it the two styles the map is drawn in. The
+ * arrow keys in the list change the view as they move; a click, Enter or Space on a view, Escape or
+ * a click elsewhere closes it. Closed, it keeps to one line, so the names of the land along the
+ * map's left edge are not hidden behind six buttons. On the map, the keys 1 to 6 change the view
+ * without it, and P the style. `children` (the view's legend) come under it while the list is
+ * closed, so the key to the colours sits by the control that chose them and never meets the
+ * timeline's bar.
  */
 export function ViewSwitcher({
   view,
   onView,
+  style,
+  onStyle,
   children,
 }: {
   view: MapViewKind;
   onView: (view: MapViewKind) => void;
+  style: MapStyle;
+  onStyle: (style: MapStyle) => void;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -52,18 +64,27 @@ export function ViewSwitcher({
         }
       }}
     >
-      <button
-        ref={toggle}
-        type="button"
-        className="view-toggle"
-        aria-label={`Map view: ${label}`}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        title="Map view (keys 1 to 7)"
-        onClick={() => setOpen((was) => !was)}
-      >
-        {label} <span aria-hidden="true">▾</span>
-      </button>
+      <div className="view-row">
+        <button
+          ref={toggle}
+          type="button"
+          className="view-toggle"
+          aria-label={`Map view: ${label}`}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          title="Map view (keys 1 to 6)"
+          onClick={() => setOpen((was) => !was)}
+        >
+          {label} <span aria-hidden="true">▾</span>
+        </button>
+        <RadioRow
+          label="Map style"
+          className="style-switch"
+          options={STYLES}
+          value={style}
+          onChange={onStyle}
+        />
+      </div>
       {open && (
         // A click on a view (or Enter or Space, which click it) closes the list; the arrows do not.
         <div id={id} ref={list} onClick={close}>
