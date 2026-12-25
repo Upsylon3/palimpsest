@@ -1,7 +1,7 @@
 import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
-import { INNOVATIONS, canLearn, learnFromBook } from "./innovations";
+import { INNOVATIONS, canLearn, knows, learn, secretsNow } from "./innovations";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";
 import { km } from "./religion";
@@ -30,6 +30,10 @@ export const BOOK_RULES = {
   most: 5,
   /** The chance that an invention is written down at once, where its realm has a school. */
   invention: 0.7,
+  /** A secret is so many times as likely to be written about as what anybody may know. */
+  secret: 0.1,
+  /** Where people print, so many times as many books are written, and copied. */
+  printed: { writes: 1.5, copied: 4 },
   /** How likely each kind of book is, where there is something for it to be about. */
   weights: { chronicle: 3, life: 2, teaching: 1.5, craft: 2, travels: 1.5, songs: 1.5 },
   /** What a chronicle tells of, at most so many years later: each war, each great plague... */
@@ -93,7 +97,8 @@ interface Idea {
  * count) is copied with a chance of 0.015 a year for a place at the other end of a trade route, or
  * for another school of the realm; one on a craft comes with a chance of 0.1 a year to a market
  * whose realm does not know it, and teaches it there (`innovation-adopted`, cause
- * `learned-from-book`). Whatever destroys a quarter of a place or more burns copies there, and
+ * `learned-from-book`). Secrets are written about ten times as seldom, and where people print, four
+ * times as many copies are made. Whatever destroys a quarter of a place or more burns copies there, and
  * an abandoned place loses all of them: one `library-burned`, which names the books that nobody has
  * any more. Draws come from `ctx.rng("books")`. Build one per run.
  */
@@ -208,16 +213,19 @@ export function createBooksSystem(): HistorySystem {
 
     // A craft is worth a book as long as others do not know it.
     const others = h.realms.filter((r) => state.realmAlive[r.id] === 1);
-    const knows = (r: number, i: number): boolean => ((state.realmInnovations[r]! >>> i) & 1) === 1;
+    const has = (r: number, i: number): boolean => ((state.realmInnovations[r]! >>> i) & 1) === 1;
+    const secrets = secretsNow(h);
     add(
       "craft",
       R.weights.craft,
       INNOVATIONS.flatMap((_, i) =>
-        knows(realm, i)
+        has(realm, i)
           ? [
               {
                 about: { kind: "innovation" as const, id: i },
-                share: others.filter((r) => !knows(r.id, i)).length,
+                share:
+                  others.filter((r) => !has(r.id, i)).length *
+                  (((secrets >>> i) & 1) === 1 ? R.secret : 1),
               },
             ]
           : [],
@@ -383,7 +391,8 @@ export function createBooksSystem(): HistorySystem {
         const e = events[i]!;
         if (e.type === "innovation-appeared")
           for (const f of e.effects)
-            if (f.kind === "innovation") inventions.push({ realm: f.realm, id: f.innovation });
+            if (f.kind === "innovation" && INNOVATIONS[f.innovation]!.secret !== true)
+              inventions.push({ realm: f.realm, id: f.innovation });
         if (h.books.length > 0) {
           for (const f of e.effects) {
             const share = burnedShare(f);
@@ -400,8 +409,12 @@ export function createBooksSystem(): HistorySystem {
         if (l.kind !== "school" || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
         schools.set(l.settlement, { realm: state.provinceOwner[l.province]!, id: l.id });
       }
+      /** Whether people print in a place. */
+      const prints = (settlement: number): boolean =>
+        knows(state, state.provinceOwner[h.settlements[settlement]!.province]!, "printing-press");
       for (const [settlement, { id }] of schools)
-        if (rng.chance(R.writes)) write(ctx, rng, year, settlement, id);
+        if (rng.chance(R.writes * (prints(settlement) ? R.printed.writes : 1)))
+          write(ctx, rng, year, settlement, id);
       for (const i of inventions)
         for (const [settlement, { id, realm }] of schools)
           if (realm === i.realm && rng.chance(R.invention)) {
@@ -444,11 +457,21 @@ export function createBooksSystem(): HistorySystem {
             const settlement = rng.pick(to);
             copy(book, settlement, year);
             const realm = state.provinceOwner[h.settlements[settlement]!.province]!;
-            learnFromBook(ctx, realm, craft, book.id, settlement, year);
+            const { province } = h.settlements[settlement]!;
+            const read: Cause = {
+              kind: "condition",
+              code: "learned-from-book",
+              province,
+              realm,
+              people: -1,
+              value: book.id,
+            };
+            learn(ctx, realm, craft, settlement, read, year);
             continue;
           }
         }
-        if (!rng.chance(R.copied * Math.min(R.counted, have.length))) continue;
+        const often = have.some((x) => prints(x.settlement)) ? R.printed.copied : 1;
+        if (!rng.chance(R.copied * often * Math.min(R.counted, have.length))) continue;
         const to = (ways.get(rng.pick(have).settlement) ?? []).filter(free);
         if (to.length > 0) copy(book, rng.pick(to), year);
       }

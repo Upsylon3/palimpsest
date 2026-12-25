@@ -55,6 +55,14 @@ describe("castle odds and gunpowder", () => {
   });
 });
 
+/** How a realm learns something otherwise than from one that knows it. */
+const TOLD: ReadonlySet<string> = new Set([
+  "learned-from-book",
+  "secret-married",
+  "craftsmen-taken",
+  "craftsmen-fled",
+]);
+
 /** Every innovation effect in the log, with what its realm knew just before it. */
 function learned(h: History): {
   year: number;
@@ -64,7 +72,7 @@ function learned(h: History): {
   type: string;
   source: number;
   sourceKnew: boolean;
-  read: boolean;
+  told: boolean;
 }[] {
   const bits = new Map<number, number>();
   const out: ReturnType<typeof learned> = [];
@@ -82,7 +90,7 @@ function learned(h: History): {
         type: e.type,
         source,
         sourceKnew: source >= 0 && ((bits.get(source) ?? 0) & (1 << f.innovation)) !== 0,
-        read: e.causes.some((x) => x.kind === "condition" && x.code === "learned-from-book"),
+        told: e.causes.some((x) => x.kind === "condition" && TOLD.has(x.code)),
       });
       bits.set(f.realm, before | (1 << f.innovation));
     }
@@ -121,9 +129,9 @@ describe("innovations on a tiny world of 1 500 years", () => {
   it("adoption follows contact", () => {
     const adopted = learned(h).filter((x) => x.type === "innovation-adopted");
     expect(adopted.length).toBeGreaterThan(10);
-    // The realm it came from knew it already, unless it came out of a book.
+    // The realm it came from knew it already, unless it came out of a book or with someone.
     for (const x of adopted)
-      expect(x.sourceKnew || x.read, `${INNOVATIONS[x.i]!.id} in ${x.year}`).toBe(true);
+      expect(x.sourceKnew || x.told, `${INNOVATIONS[x.i]!.id} in ${x.year}`).toBe(true);
     const kinds = new Set(
       h.events
         .filter((e) => e.type === "innovation-adopted")

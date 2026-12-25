@@ -324,18 +324,20 @@ M2's settlement-name targets hold and keep their bounds: the largest share of on
 
 ## History: trade
 
-**Since version 1.3** trade runs in twenty goods between great markets ([the design](design/2026-12-25-palimpsest-trade-of-many-goods.md) has the goals). Medians of 20 standard worlds (`sameness-0` to `sameness-19`, 1 500 years; the range over the worlds in brackets):
+**Since version 1.3** trade runs in 28 goods between great markets ([the design](design/2026-12-25-palimpsest-trade-of-many-goods.md) has the goals). Medians of 20 standard worlds (`sameness-0` to `sameness-19`, 1 500 years; the range over the worlds in brackets):
 
 | Year | Open routes   | Kinds of goods on them | Routes with food alone | Goods a route | By sea / river / land |
 | ---- | ------------- | ---------------------- | ---------------------- | ------------- | --------------------- |
-| 400  | 3 (0 to 12)   | 3 (0 to 10)            | 15 %                   | 2.5           | 9 / 67 / 24 %         |
-| 700  | 16 (7 to 25)  | 9 (5 to 13)            | 12 %                   | 3.1           | 18 / 58 / 24 %        |
-| 1100 | 33 (14 to 47) | 11 (7 to 15)           | 5 %                    | 4.0           | 27 / 53 / 20 %        |
-| 1500 | 46 (23 to 59) | 11.5 (8 to 14)         | 5 %                    | 4.2           | 39 / 44 / 17 %        |
+| 400  | 4 (1 to 12)   | 5.5 (1 to 12)          | 3 %                    | 3.1           | 14 / 63 / 23 %        |
+| 700  | 19 (6 to 40)  | 12.5 (7 to 16)         | 4 %                    | 4.2           | 18 / 60 / 22 %        |
+| 1100 | 39 (18 to 58) | 17 (12 to 21)          | 3 %                    | 5.3           | 26 / 52 / 22 %        |
+| 1500 | 58 (25 to 76) | 18 (15 to 22)          | 3 %                    | 5.8           | 43 / 43 / 14 %        |
 
-In version 1.2 the middle world had 20 routes open at the present, three in four of them with food alone. Now the good that leads most routes at the present is grain with 19 %, before salt (16), wine (10), tea (9), dyes (8) and oil (7). Of 100 routes that close, 50 lie across a front, 24 had a market outgrown by a neighbour, 13 had too little left to carry and 10 lost their trade to a way through another market. Half the routes last 40 years or longer, a quarter 100 (1.2: 37 and 95), and 61 in a world turn to another main good. A world finds 6 sources of 3.5 rare goods, and one in six of them is used up by the present.
+In version 1.2 the middle world had 20 routes open at the present, three in four of them with food alone. Now the good that leads most routes at the present is grain with 14 %, before salt (13), tea and wine (8 each), cloth and dyes (7), and 12 goods lead one or more in the middle world. Of 100 routes that close, 50 lie across a front, 24 had a market outgrown by a neighbour, 14 lost their trade to a way through another market and 9 had too little left to carry. Half the routes last 40 years or longer, a quarter 100 (1.2: 37 and 95), and 84 in a world turn to another main good. A world finds 7 sources of 4 rare goods, 2 or 3 of them silver mines, which are nearly all dug out by the present.
 
-What the main knobs do, as tried on the same worlds:
+**What towns make.** At the present 64 of 683 towns live from a craft (21 to 98): 16 from cloth, 11 paper, 10 glass, 9 sugar, 7 arms, 6 silk and 4 porcelain. In the year 900 there are 25, in 500 four. A first try, with no more than 150 km between two towns of the same craft, gave one to every third town and put cloth on 83 % of the roads. Of 100 crafts, 65 came with masters from another town, 23 more because a ruler called them, 6 from the invention itself and 5 with masters whose town had been sacked. Of 100 that ended, 41 had burned the woods, 41 were undersold and 17 sacked. Half of them last 240 years or longer. Silk weaving appears between 221 and 1400 and stays a secret for 311 years (66 to 766; in 3 of the 20 worlds it still is one), porcelain between 551 and 1483 (still a secret in 8). Sugar is never refined in 3 of the worlds, and 8 never print.
+
+What the main knobs do, as tried without the crafts on the same worlds:
 
 - **`routeMin`** is a share of the world's people (0.018 %) and not one figure for each size of world, so that a young or a small world has routes of its own size.
 - **A great market stays one** until a town within 240 km has 3.5 times its people. At 1.5 markets move so often that half of all routes close within 30 years, 46 of 100 for that reason, and a world has 362 routes ever instead of 308.
@@ -393,7 +395,7 @@ The targets, over the great epidemics of the eight standard seeds (`palimpsest`,
 
 Kept: the plan's chances and bounds, with no great epidemic while another rages or within **100 years** of the last one's outbreak (a ruling). At 0.003 a year the outbreaks of a seed came as they would by chance, often within a few decades of each other (18, 37 and 43 years apart on `palimpsest`, two of them overlapping), so the median interval stayed near 130 years; lowering the chance to 0.002 met the interval only by halving the number of great epidemics (three seeds with one, two with none) and dropped the mortality under 15 %. The gap keeps the chance and spaces the outbreaks. `det-0` and `hello` have no great epidemic in any trial: the plague system expects 1.0 and 2.0 on them (the crowding and trade factors summed over the years), and the draws that would start one never came. Lesser epidemics, 20 to 39 a seed, infect 5 to 23 provinces each on average.
 
-**Since version 1.3** there are twice as many trade routes, and with the chances above great epidemics would kill half the world. An epidemic now needs 80 x `routeMin` of trade in the world for its full chance, crosses a route with chance 0.3 at most, and kills 15 to 30 % of a sick province a year. On 21 worlds that gives 44 great epidemics (35 in 1.2) that kill 27 % of the world's people at the median (32 % in 1.2).
+**Since version 1.3** there are twice as many trade routes, and with the chances above great epidemics would kill half the world. An epidemic now needs 160 x `routeMin` of trade in the world for its full chance, crosses a route with chance 0.15 at most, and kills 15 to 30 % of a sick province a year. On 21 worlds that gives 41 great epidemics (35 in 1.2) that kill 29 % of the world's people at the median (32 % in 1.2). With 80 and 0.3, before the wares of towns made the roads busier still, there were 61, and they killed 44 %.
 
 Epidemics also unsettle the realms: with them, `palimpsest` has 102 realms ever (72 without) and a median lifespan of 84 years (132), while `a` has 136 (168) and `x1` 189 (136). Every seed still meets the realm targets above.
 

@@ -12,8 +12,9 @@ export const GOOD_KINDS: readonly { ink: string; goods: readonly Good[] }[] = [
   { ink: "rgb(79,47,18)", goods: ["furs", "honey", "horses", "ivory"] },
   { ink: "rgb(111,12,87)", goods: ["wine", "oil"] },
   { ink: "rgb(69,102,217)", goods: ["dyes"] },
-  { ink: "rgb(2,97,0)", goods: ["spices", "incense", "tea"] },
-  { ink: "rgb(176,48,170)", goods: ["amber", "pearls", "gems"] },
+  { ink: "rgb(2,97,0)", goods: ["spices", "incense", "tea", "sugar"] },
+  { ink: "rgb(176,48,170)", goods: ["amber", "pearls", "gems", "silver"] },
+  { ink: "rgb(4,102,120)", goods: ["cloth", "glass", "silk", "paper", "porcelain", "arms"] },
 ];
 
 /** The place in `GOOD_KINDS` of what a route carries the most of, -1 when it carries nothing. */

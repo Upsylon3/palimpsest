@@ -1,5 +1,6 @@
 import {
   cargoAt,
+  craftOpen,
   goodsOf,
   TRADE_INTERVAL,
   type EntityRef,
@@ -98,6 +99,24 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
     if (lacks.length > 0) facts.push({ label: "Short of", value: [capitalise(andList(lacks))] });
     const trade = tradeOf(world, ref.id, s);
     if (trade.length > 0) facts.push({ label: "Trades with", value: trade });
+  }
+  // What it makes for others, and what it made once.
+  const crafts = h.crafts.filter((c) => c.settlement === ref.id && c.since <= year);
+  const now = crafts.filter((c) => craftOpen(c, year));
+  if (living && now.length > 0) {
+    facts.push({
+      label: "Known for",
+      value: [andList(now.map((c) => `its ${c.good} (since Year ${c.since})`))],
+      why: whyOf(world, "craft", now.at(-1)!.id, year),
+    });
+  }
+  const once = crafts.filter((c) => !craftOpen(c, year));
+  if (once.length > 0) {
+    facts.push({
+      label: "Once known for",
+      value: [andList(once.map((c) => `its ${c.good} (Year ${c.since} to ${c.until})`))],
+      why: whyOf(world, "craft", once.at(-1)!.id, year),
+    });
   }
   const landmarks = h.landmarks
     .filter((l) => l.settlement === ref.id && l.begun <= year)

@@ -315,6 +315,7 @@ export function simulateHistory(
     books: h.books,
     goods: h.goods,
     sources: h.sources,
+    crafts: h.crafts,
   };
 }
 
@@ -361,11 +362,13 @@ export function createSociety(
         year: -1,
         realm: -1,
         province: -1,
+        out: -1,
       })),
       landmarks: [],
       books: [],
       goods: GOODS.length,
       sources: [],
+      crafts: [],
     },
   };
 }

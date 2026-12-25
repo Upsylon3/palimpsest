@@ -2,7 +2,7 @@ import type { Prng } from "../rng/prng";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { LIFE } from "../peoples/ways";
 import { actorOf } from "./characters";
-import { GOODS } from "./goods";
+import { GOOD, GOODS } from "./goods";
 import { knows } from "./innovations";
 import { eventsThisYear } from "./log";
 import { placesStruck, seaBeside } from "./places";
@@ -30,6 +30,8 @@ export const TOWN_RULES = {
   harbour: { chance: 0.6, after: [5, 30] },
   crossing: { chance: 0.6, after: [5, 40] },
   craft: { chance: 0.35, after: [5, 30] },
+  /** A town took up a craft. */
+  workshops: { chance: 0.7, after: [5, 25] },
   /** People of a place that lost so much of its houses go to another within `reach` km. */
   refugees: { chance: 0.4, after: [1, 5], lost: 0.3, people: 150, reach: 120 },
   /** The last people of an abandoned place go to the nearest one. */
@@ -69,6 +71,7 @@ const WATCHED: ReadonlySet<EventType> = new Set([
   "earthquake",
   "eruption",
   "route-opened",
+  "craft-begun",
   "battle",
   "siege",
   "landmark-built",
@@ -90,8 +93,8 @@ interface Prospect {
  * The towns system, every year after the landmarks: what towns are given, build and take in. A
  * ruler grants a town on a trade route the market of its province. A place near a war walls itself
  * in, better and wider as it grows. A new quarter comes of something that happened there a few
- * years before: a realm took its seat there, a route opened, people near by lost their homes, the
- * land was conquered. Every event cites the one it came of. Markets and quarters draw people from
+ * years before: a realm took its seat there, a route opened, it took up a craft, people near by lost
+ * their homes, the land was conquered. Every event cites the one it came of. Markets and quarters draw people from
  * the rest of the province (`DRAW`), so that a younger town can outgrow the oldest.
  */
 export function createTownsSystem(index: SettlementIndex): HistorySystem {
@@ -210,7 +213,12 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
       }
     }
     if (e.type === "route-opened") trade(ctx, rng, year, e);
-    else if (e.type === "province-conquered") {
+    else if (e.type === "craft-begun") {
+      const f = e.effects[0]!;
+      const of = f.kind === "craft" ? GOOD[ctx.society.history.crafts[f.craft]!.good] : -1;
+      const settlement = e.settlements[0]!;
+      plan(rng, year, R.workshops, { settlement, kind: "craft", of, people: -1, cause: e.id });
+    } else if (e.type === "province-conquered") {
       const { people } = realms[e.realms[0]!]!;
       const settlement = largest(ctx, e.province);
       if (people !== state.provincePeople[e.province] && settlement >= 0)

@@ -445,6 +445,14 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       },
     ],
     [
+      "craft-years",
+      (w) => {
+        const { crafts, settlements } = w.society.history;
+        const since = settlements[0]!.founded - 1;
+        crafts.push({ id: 0, good: "glass", settlement: 0, since, until: -1, from: -1 });
+      },
+    ],
+    [
       "wealth-negative",
       (w) => {
         w.society.history.snapshots.at(-1)!.realmWealth[0] = -1;
@@ -453,7 +461,8 @@ describe("checkHistoryInvariants on a corrupted world", () => {
     [
       "goal-too-large",
       (w) => {
-        w.society.history.wars[0]!.goal = [0, 1, 2, 3];
+        // More than even a horde aims at.
+        w.society.history.wars[0]!.goal = Array.from({ length: 99 }, (_, i) => i);
       },
     ],
     [

@@ -17,7 +17,7 @@ import { contextFor } from "./helpers";
 const YEARS = 1000;
 
 /**
- * One standard history (seed `b`, 1000 years), run once with the prophet and schism chances
+ * One standard history (seed `faith-1`, 1000 years), run once with the prophet and schism chances
  * raised so that both happen often. A last system notes each new prophet's city's population and
  * the provinces' religions in 20 random years. Every test below checks a rule on it.
  */
@@ -26,7 +26,7 @@ let h: History;
 const cityAt = new Map<number, number>();
 const seen = new Map<number, Int32Array>();
 beforeAll(() => {
-  const base = generateWorld({ seed: "b", size: "standard", historyYears: 100 });
+  const base = generateWorld({ seed: "faith-1", size: "standard", historyYears: 100 });
   ctx = contextFor(base, YEARS);
   foundPeoples(ctx, ctx.streams("peoples"));
   const pick = createStreams("religion-years")("pick");

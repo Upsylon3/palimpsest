@@ -4,6 +4,7 @@ import {
   LANDMARK_STATE,
   LAW_WORDS,
   SUCCESSION_LAWS,
+  craftOpen,
   type Effect,
   type EntityRef,
   type SuccessionLaw,
@@ -11,7 +12,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { grouped, plural } from "../../text.js";
-import { LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
+import { joined, LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
 
@@ -99,6 +100,17 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
         s.landmarkState[l.id] !== LANDMARK_STATE.ruined,
     )
     .map((l) => l.id);
+  // What its towns make, the greatest town first: "the glass of Abada, the silk of Zubo".
+  const crafts = h.crafts
+    .filter((c) => craftOpen(c, year) && mine.has(h.settlements[c.settlement]!.province))
+    .sort((a, b) => s.settlementPopulation[b.settlement]! - s.settlementPopulation[a.settlement]!);
+  const wares = joined(
+    crafts
+      .slice(0, LIST_MAX)
+      .map((c) => [`the ${c.good} of `, link(world, "settlement", c.settlement, year)]),
+    ", ",
+  );
+  if (crafts.length > LIST_MAX) wares.push(` and ${crafts.length - LIST_MAX} more`);
   return [
     {
       label: "Form",
@@ -188,6 +200,7 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
         known.length > LIST_MAX ? ` and ${known.length - LIST_MAX} more` : "",
       ],
     },
+    ...(wares.length > 0 ? [{ label: "Known for", value: wares }] : []),
     ...(landmarks.length > 0
       ? [{ label: "Landmarks", value: linkList(world, "landmark", landmarks, year) }]
       : []),

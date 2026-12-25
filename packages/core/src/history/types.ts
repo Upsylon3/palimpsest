@@ -38,6 +38,9 @@ export type EventType =
   | "route-turned"
   | "source-found"
   | "source-spent"
+  | "craft-begun"
+  | "craft-ended"
+  | "secret-out"
   | "alliance-formed"
   | "alliance-ended"
   | "vassal-sworn"
@@ -181,7 +184,15 @@ export type ConditionCode =
   | "rare-land"
   | "worked-out"
   | "market-moved"
-  | "by-way-of";
+  | "by-way-of"
+  | "craft-land"
+  | "craftsmen-came"
+  | "craftsmen-called"
+  | "craftsmen-taken"
+  | "craftsmen-fled"
+  | "undersold"
+  | "woods-burned"
+  | "secret-married";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -298,7 +309,11 @@ export type Effect =
   /** The copies of books that a settlement lost, and those of them that were the last (their ids). */
   | { kind: "books"; settlement: number; burned: number; lost: number[] }
   /** The lands of `source` give their good from now on, or no more. */
-  | { kind: "source"; source: number };
+  | { kind: "source"; source: number }
+  /** The town of `craft` lives from it from now on, or no more. */
+  | { kind: "craft"; craft: number }
+  /** What was known of `innovation` in a few realms alone is a secret no more. */
+  | { kind: "secret"; innovation: number };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;
@@ -794,6 +809,8 @@ export interface InnovationRecord {
   year: number;
   realm: number;
   province: number;
+  /** The year from which it was a secret no more, -1 if it still is one or never was. */
+  out: number;
 }
 
 export interface History {
@@ -821,6 +838,20 @@ export interface History {
   goods: number;
   /** Where the rare goods were found, in order. */
   sources: Source[];
+  /** What towns came to make for others, in order. */
+  crafts: Craft[];
+}
+
+/** What a town makes for others to buy: the glass of one, the silk of another. */
+export interface Craft {
+  id: number;
+  good: Good;
+  settlement: number;
+  /** The year it began, and the year it ended, -1 while it has not. */
+  since: number;
+  until: number;
+  /** The craft of another town that its first masters came from, -1 for none. */
+  from: number;
 }
 
 /** A part of the world that gives a rare good: the shore where amber lies, the hills of the gems. */

@@ -172,7 +172,8 @@ function eventsBySubject(
       // A character's deeds are also the events it acted in, and an innovation's history every
       // realm that learned it.
       take(e, "character", e.actor);
-      for (const x of e.effects) if (x.kind === "innovation") take(e, "innovation", x.innovation);
+      for (const x of e.effects)
+        if (x.kind === "innovation" || x.kind === "secret") take(e, "innovation", x.innovation);
       for (const c of e.causes)
         if (c.kind === "condition" && c.code === "learned-from-book") take(e, "book", c.value);
     }

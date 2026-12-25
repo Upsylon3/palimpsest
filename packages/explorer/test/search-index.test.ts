@@ -37,7 +37,7 @@ beforeAll(() => {
     generateWorld({ seed: "c", size: "tiny" }),
     generateWorld({ seed: "a", size: "standard" }),
     // One with a league, a temple state and a raiders' haven.
-    generateWorld({ seed: "isle-218", size: "tiny", historyYears: 2500 }),
+    generateWorld({ seed: "isle-251", size: "tiny", historyYears: 2500 }),
   ];
 }, 60_000);
 

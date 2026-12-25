@@ -42,6 +42,15 @@ export class EventLog {
   }
 }
 
+/** The latest event that passes `test`, if any. */
+export function latestEvent(
+  log: EventLog,
+  test: (e: HistoryEvent) => boolean,
+): HistoryEvent | undefined {
+  for (let i = log.events.length - 1; i >= 0; i--) if (test(log.events[i]!)) return log.events[i];
+  return undefined;
+}
+
 /** The ids of the events of `year`, the latest in the log, of one of `types`, ascending. */
 export function eventsThisYear(
   log: EventLog,

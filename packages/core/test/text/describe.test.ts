@@ -7,6 +7,8 @@ import type { SentencePart } from "../../src/text/entity";
 import { displayName, glossLine, isYearPart, rulerName } from "../../src/text/entity";
 import type { EntityKind, EntityRef } from "../../src/text/entity";
 import { governmentBefore } from "../../src/text/entity";
+import { GOODS } from "../../src/history/goods";
+import { INNOVATIONS } from "../../src/history/innovations";
 import { stateAt } from "../../src/history/state";
 import type {
   Cause,
@@ -81,6 +83,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "route-turned": true,
   "source-found": true,
   "source-spent": true,
+  "craft-begun": true,
+  "craft-ended": true,
+  "secret-out": true,
   "alliance-formed": true,
   "alliance-ended": true,
   "vassal-sworn": true,
@@ -164,6 +169,14 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "by-way-of": true,
   "rare-land": true,
   "worked-out": true,
+  "craft-land": true,
+  "craftsmen-came": true,
+  "craftsmen-called": true,
+  "craftsmen-taken": true,
+  "craftsmen-fled": true,
+  undersold: true,
+  "woods-burned": true,
+  "secret-married": true,
   "trade-fell": true,
   alliance: true,
   protection: true,
@@ -1014,6 +1027,36 @@ function fixture(base: World): {
     causes: [{ kind: "event", event: siege.id }],
     effects: [{ kind: "quarter", settlement: 0, quarter: "newcomers", of: 1 }],
   });
+  const crafts = [
+    { id: 0, good: "glass" as const, settlement: 0, since: 433, until: 434, from: -1 },
+    { id: 1, good: "silk" as const, settlement: 0, since: 434, until: -1, from: 0 },
+  ];
+  add(433, "craft-begun", {
+    ...town,
+    realms: [0],
+    causes: [cond("craft-land", { province: p1, realm: 0, value: GOODS.indexOf("glass") })],
+    effects: [{ kind: "craft", craft: 0 }],
+  });
+  add(434, "craft-begun", {
+    ...town,
+    realms: [0],
+    causes: [cond("craftsmen-called", { province: p1, realm: 0, value: 0 })],
+    effects: [{ kind: "craft", craft: 1 }],
+    actor: 0,
+    subjects: [{ kind: "character", id: 0 }],
+  });
+  add(434, "craft-ended", {
+    ...town,
+    realms: [0],
+    causes: [cond("woods-burned", { province: p1, realm: 0, value: 120 })],
+    effects: [{ kind: "craft", craft: 0 }],
+  });
+  add(434, "secret-out", {
+    province: p1,
+    realms: [0],
+    causes: [{ kind: "event", event: siege.id }],
+    effects: [{ kind: "secret", innovation: INNOVATIONS.findIndex((v) => v.secret) }],
+  });
   add(435, "market-granted", {
     ...town,
     realms: [1],
@@ -1208,6 +1251,7 @@ function fixture(base: World): {
     landmarks,
     books,
     sources,
+    crafts,
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
@@ -1526,6 +1570,10 @@ describe("describeEvent", () => {
           `Kingdom of ${name}`,
           `${name} Empire`,
           `City of ${name}`,
+          `${name} Horde`,
+          `League of ${name}`,
+          `Holy City of ${name}`,
+          `Haven of ${name}`,
         ][form];
         expect(part.text, `${e.type} ${e.id}`).toBe(title);
         checked++;
@@ -1759,7 +1807,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "3b27e65a175035d4ba140acfb09e095fe757efcdc799e569d69ec8cba496420e",
+      "79980537340c81d80d1cc9dc3929c1893a667ec5f25e90b1e27c8e46de4bdb19",
     );
   });
 
@@ -1839,7 +1887,12 @@ describe("describeCause", () => {
         [-1, 1, -1],
       ] as const) {
         // The value of a school is its landmark, that of a book the book, and so on.
-        const isId = ["school", "learned-from-book", "market-moved", "by-way-of"].includes(code);
+        const isId =
+          ["school", "learned-from-book", "market-moved", "by-way-of", "undersold"].includes(
+            code,
+          ) ||
+          ["secret-married", "craft-land"].includes(code) ||
+          code.startsWith("craftsmen");
         const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };
         const parts = describeCause(world, cause, 205);
@@ -1850,7 +1903,7 @@ describe("describeCause", () => {
         for (const link of linksOf(parts)) {
           const own: Partial<Record<EntityKind, number>> = {
             ...{ province, realm, people },
-            ...{ landmark: value, book: value, settlement: value },
+            ...{ landmark: value, book: value, settlement: value, character: value },
           };
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));

@@ -3,9 +3,11 @@ import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
 import { LANDMARK_STATE } from "./landmarks";
+import { craftLand, craftOf, madeIn } from "./crafts";
+import { eventsThisYear, latestEvent } from "./log";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL } from "./trade";
-import { warSides, type Cause, type Effect } from "./types";
+import { warSides, type Cause, type Effect, type EventType, type History } from "./types";
 
 /** The innovations, in catalogue order: an innovation's index is its bit in `realmInnovations`. */
 export type InnovationId =
@@ -22,7 +24,14 @@ export type InnovationId =
   | "astrolabe"
   | "gunpowder"
   | "bastion"
-  | "carrack";
+  | "carrack"
+  | "treadle-loom"
+  | "glassblowing"
+  | "silk-weaving"
+  | "sugar-refining"
+  | "papermaking"
+  | "porcelain"
+  | "printing-press";
 
 export interface InnovationDef {
   id: InnovationId;
@@ -34,6 +43,10 @@ export interface InnovationDef {
   era: number;
   /** What a realm must know first. Each comes earlier in the catalogue. */
   requires: InnovationId[];
+  /** Its time comes up to so many era years after `era`, another number in each world. */
+  late?: number;
+  /** Those who know it keep it to themselves, until `SECRET_REALMS` realms do. */
+  secret?: true;
 }
 
 /**
@@ -79,7 +92,69 @@ export const INNOVATIONS: readonly InnovationDef[] = [
     era: 1400,
     requires: ["cog", "compass"],
   },
+  // What towns make (`crafts.ts`).
+  {
+    id: "treadle-loom",
+    name: "Treadle loom",
+    phrase: "the treadle loom",
+    era: 200,
+    requires: [],
+    late: 700,
+  },
+  {
+    id: "glassblowing",
+    name: "Glassblowing",
+    phrase: "glassblowing",
+    era: 100,
+    requires: [],
+    late: 900,
+  },
+  {
+    id: "silk-weaving",
+    name: "Silk weaving",
+    phrase: "silk weaving",
+    era: 100,
+    requires: [],
+    late: 1300,
+    secret: true,
+  },
+  {
+    id: "sugar-refining",
+    name: "Sugar refining",
+    phrase: "sugar refining",
+    era: 400,
+    requires: [],
+    late: 1000,
+  },
+  {
+    id: "papermaking",
+    name: "Papermaking",
+    phrase: "papermaking",
+    era: 300,
+    requires: [],
+    late: 1100,
+  },
+  {
+    id: "porcelain",
+    name: "Porcelain",
+    phrase: "porcelain",
+    era: 500,
+    requires: [],
+    late: 1000,
+    secret: true,
+  },
+  {
+    id: "printing-press",
+    name: "Printing press",
+    phrase: "the printing press",
+    era: 1100,
+    requires: ["papermaking"],
+    late: 600,
+  },
 ];
+
+/** A secret is one no more once so many living realms know it. */
+export const SECRET_REALMS = 4;
 
 /** The index (bit) of each innovation. */
 export const INNOVATION = Object.fromEntries(INNOVATIONS.map((d, i) => [d.id, i])) as Record<
@@ -111,6 +186,8 @@ export const INNOVATION_RULES = {
   martial: 0.5,
   /** ...castles in a realm that fought a war in the last this many years. */
   warYears: 50,
+  /** A bride who comes from a realm that knows a secret tells it in her new home this often. */
+  bride: 0.08,
   /** A province is dry below this mean yearly precipitation, mm, or open country from this share. */
   dryMm: 500,
   plains: 0.5,
@@ -268,6 +345,8 @@ interface Work {
   ownerOf: Int32Array;
   /** Per innovation, how many realms adopted it by contact. */
   adopters: number[];
+  /** Per innovation, the era year from which it can appear in this world (`InnovationDef.late`). */
+  from: number[];
 }
 
 const works = new WeakMap<SimState, Work>();
@@ -278,19 +357,41 @@ function workOf(ctx: SimContext): Work {
     w = {
       ownerOf: Int32Array.from(ctx.state.provinceOwner),
       adopters: INNOVATIONS.map(() => 0),
+      from: INNOVATIONS.map(({ era, late }) =>
+        late === undefined ? era : era + ctx.rng("innovations").range(0, late),
+      ),
     };
     works.set(ctx.state, w);
   }
   return w;
 }
 
+/** The innovations that are still secrets, a bit for each (`InnovationRecord.out`). */
+export function secretsNow(h: Pick<History, "innovations">): number {
+  let out = 0;
+  INNOVATIONS.forEach((def, i) => {
+    if (def.secret === true && h.innovations[i]!.out < 0) out |= 1 << i;
+  });
+  return out;
+}
+
+/** Of `bits`, the innovations that go with the land of province `p`: a secret only with its masters. */
+function withTheLand(ctx: SimContext, bits: number, p: number): number {
+  let secrets = bits & secretsNow(ctx.society.history);
+  if (secrets === 0) return bits;
+  INNOVATIONS.forEach((_, i) => {
+    if ((secrets & (1 << i)) !== 0 && madeIn(ctx, i, p)) secrets &= ~(1 << i);
+  });
+  return bits & ~secrets;
+}
+
 /**
  * What a realm founded on `province` knows from the start: whatever its owner until now knew,
- * nothing on land nobody held.
+ * nothing on land nobody held, and a secret only where a town of the province lives from it.
  */
 export function inheritedInnovations(ctx: SimContext, province: number): number {
   const owner = ctx.state.provinceOwner[province] ?? -1;
-  return owner >= 0 ? (ctx.state.realmInnovations[owner] ?? 0) : 0;
+  return owner >= 0 ? withTheLand(ctx, ctx.state.realmInnovations[owner] ?? 0, province) : 0;
 }
 
 /** The `innovation` effects of every bit of `bits`, in catalogue order. */
@@ -329,6 +430,7 @@ function teach(ctx: SimContext, realm: number, i: number): void {
  * A realm that took a province this year learns what the province's owner at the end of last
  * year knew, its craftsmen and farmers with it: no province feeds fewer people for changing hands,
  * and what a fallen realm knew is not lost (`innovation-adopted`, cause `contact` of kind land).
+ * A secret comes only with a town that lives from it.
  */
 function learnLand(ctx: SimContext, w: Work, year: number): void {
   const { state } = ctx;
@@ -337,7 +439,8 @@ function learnLand(ctx: SimContext, w: Work, year: number): void {
     const now = state.provinceOwner[p]!;
     const before = w.ownerOf[p]!;
     if (now < 0 || before < 0 || now === before) continue;
-    const missing = state.realmInnovations[before]! & ~state.realmInnovations[now]!;
+    let missing = state.realmInnovations[before]! & ~state.realmInnovations[now]!;
+    if (missing !== 0) missing = withTheLand(ctx, missing, p);
     INNOVATIONS.forEach((_, i) => {
       if ((missing & (1 << i)) === 0) return;
       teach(ctx, now, i);
@@ -396,7 +499,8 @@ function factsOf(ctx: SimContext): Facts {
 /**
  * Whether innovation `i` can first appear in province `p` (which has people): farming for the
  * ploughs, collar and rotation; a river and a town for the watermill; dry or open country for
- * the windmill; a martial people in horse country for mounted warfare; a city of 10 000 for gunpowder; a realm
+ * the windmill; a martial people in horse country for mounted warfare; a city of 10 000 for gunpowder and the
+ * printing press; a town on land with what it takes for whatever towns make (`craftLand`); a realm
  * at war in the last 50 years for castles and bastions; a seafaring people and a port of 5 000
  * for ships and instruments.
  */
@@ -405,6 +509,8 @@ function suits(ctx: SimContext, i: number, p: number, facts: Facts, warred: Set<
   const people = state.provincePeople[p]!;
   const culture = society.peoples[people]!.culture;
   const R = INNOVATION_RULES;
+  const craft = craftOf(INNOVATIONS[i]!.id);
+  if (craft !== undefined) return facts.town[p] === 1 && craftLand(ctx.world, craft, p);
   switch (INNOVATIONS[i]!.id) {
     case "heavy-plough":
     case "three-field":
@@ -419,6 +525,7 @@ function suits(ctx: SimContext, i: number, p: number, facts: Facts, warred: Set<
         horseLand(ctx, p) && (state.peopleCulture[people * 3 + 1] ?? culture.martial) >= R.martial
       );
     case "gunpowder":
+    case "printing-press":
       return facts.city[p] === 1;
     case "stone-castle":
     case "bastion":
@@ -447,15 +554,15 @@ function warringRealms(ctx: SimContext, year: number): Set<number> {
  * (`suits`) and draws `appear` (twice as likely with a school that stands): a notable `innovation-appeared` (cause `suitable-land`, whose
  * value is the innovation).
  */
-function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
+function appear(ctx: SimContext, w: Work, rng: Prng, year: number, era: number): void {
   const { state } = ctx;
   const h = ctx.society.history;
   const pm = ctx.world.provinces.provinces;
   let facts: Facts | undefined;
   let warred: Set<number> | undefined;
   let schools: Map<number, number> | undefined;
-  INNOVATIONS.forEach((def, i) => {
-    if (h.innovations[i]!.year >= 0 || era < def.era) return;
+  INNOVATIONS.forEach((_, i) => {
+    if (h.innovations[i]!.year >= 0 || era < w.from[i]!) return;
     facts ??= factsOf(ctx);
     warred ??= warringRealms(ctx, year);
     schools ??= schoolsOf(ctx);
@@ -475,7 +582,7 @@ function appear(ctx: SimContext, rng: Prng, year: number, era: number): void {
       if (!requirementsMet(state.realmInnovations[r]!, i)) continue;
       if (!rng.chance(chance * (taught === undefined ? 1 : school.appear))) continue;
       teach(ctx, r, i);
-      h.innovations[i] = { innovation: i, year, realm: r, province: p };
+      h.innovations[i] = { innovation: i, year, realm: r, province: p, out: -1 };
       ctx.log.add({
         year,
         type: "innovation-appeared",
@@ -533,15 +640,16 @@ export function canLearn(ctx: SimContext, realm: number, i: number): boolean {
   return (bits & (1 << i)) === 0 && requirementsMet(bits, i);
 }
 
-/** Teaches `realm` innovation `i` out of `book`, a copy of which just came to `settlement`. */
-export function learnFromBook(
+/** Teaches `realm` innovation `i` in `settlement`, for this cause, if it does not know it yet. */
+export function learn(
   ctx: SimContext,
   realm: number,
   i: number,
-  book: number,
   settlement: number,
+  cause: Cause | Cause[],
   year: number,
 ): void {
+  if ((ctx.state.realmInnovations[realm]! & (1 << i)) !== 0) return;
   teach(ctx, realm, i);
   const { province } = ctx.society.history.settlements[settlement]!;
   ctx.log.add({
@@ -554,11 +662,9 @@ export function learnFromBook(
     settlements: [],
     wars: [],
     provinces: [],
-    causes: [
-      { kind: "condition", code: "learned-from-book", province, realm, people: -1, value: book },
-    ],
+    causes: Array.isArray(cause) ? cause : [cause],
     effects: [{ kind: "innovation", realm, innovation: i }],
-    notable: false,
+    notable: (secretsNow(ctx.society.history) & (1 << i)) !== 0,
     subjects: [],
     actor: -1,
   });
@@ -629,7 +735,8 @@ function tradeOf(ctx: SimContext, year: number): Map<number, Map<number, number>
  * whose requirements it knows, adopts it with chance `neighbour x min(3, neighbours that know it)
  * + trade x the share of its foreign trade done with knowers + overlord x [its overlord or a
  * vassal knows it]`, 1.5 times that with a school that stands (cause `school`): an `innovation-adopted` (cause `contact`, naming the neighbour, the trading
- * partner or the overlord or vassal it came from), notable for the first 3 adopters. What a realm
+ * partner or the overlord or vassal it came from), notable for the first 3 adopters. A secret
+ * (`secretsNow`) does not spread so. What a realm
  * adopts this year is taught to others only from next year.
  */
 function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number): void {
@@ -642,6 +749,7 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   INNOVATIONS.forEach((def, i) => {
     if (h.innovations[i]!.year >= 0 && era >= def.era) open |= 1 << i;
   });
+  open &= ~secretsNow(h);
   const learners: number[] = [];
   for (let r = 0; r < state.realmAlive.length; r++) {
     if (state.realmAlive[r] === 1 && (open & ~known[r]!) !== 0) learners.push(r);
@@ -717,10 +825,75 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   }
 }
 
+const WEDDINGS: ReadonlySet<EventType> = new Set(["royal-marriage"]);
+
+/**
+ * A bride out of a realm that knows a secret may tell it in the one she marries into: an
+ * `innovation-adopted` whose causes are the wedding and `secret-married` (its value is the bride).
+ */
+function brides(ctx: SimContext, rng: Prng, year: number): void {
+  const { state } = ctx;
+  const secrets = secretsNow(ctx.society.history);
+  if (secrets === 0) return;
+  for (const id of eventsThisYear(ctx.log, year, WEDDINGS)) {
+    const { realms, subjects } = ctx.log.events[id]!;
+    const [home, hers] = realms as [number, number];
+    const told = secrets & state.realmInnovations[hers]! & ~state.realmInnovations[home]!;
+    const seat = state.realmAlive[home] === 1 ? state.realmCapital[home]! : -1;
+    if (told === 0 || seat < 0) continue;
+    INNOVATIONS.forEach((_, i) => {
+      if ((told & (1 << i)) === 0 || !rng.chance(INNOVATION_RULES.bride)) return;
+      const { province } = ctx.society.history.settlements[seat]!;
+      const bride: Cause = {
+        kind: "condition",
+        code: "secret-married",
+        province,
+        realm: hers,
+        people: -1,
+        value: subjects[1]!.id,
+      };
+      learn(ctx, home, i, seat, [{ kind: "event", event: id }, bride], year);
+    });
+  }
+}
+
+/** What four living realms know is a secret no more (`secret-out`), and spreads like the rest. */
+function letOut(ctx: SimContext, year: number): void {
+  const { state, society } = ctx;
+  const h = society.history;
+  const secrets = secretsNow(h);
+  INNOVATIONS.forEach((_, i) => {
+    if ((secrets & (1 << i)) === 0 || h.innovations[i]!.year < 0) return;
+    const knowing = h.realms.filter(
+      (r) => state.realmAlive[r.id] === 1 && (state.realmInnovations[r.id]! & (1 << i)) !== 0,
+    );
+    if (knowing.length < SECRET_REALMS) return;
+    h.innovations[i]!.out = year;
+    // The last of them to learn it let it out.
+    const last = latestEvent(ctx.log, (e) =>
+      e.effects.some((f) => f.kind === "innovation" && f.innovation === i),
+    )!;
+    ctx.log.add({
+      year,
+      type: "secret-out",
+      province: last.province,
+      cell: last.cell,
+      realms: [last.realms[0]!],
+      peoples: [],
+      settlements: [],
+      wars: [],
+      provinces: [],
+      causes: [{ kind: "event", event: last.id }],
+      effects: [{ kind: "secret", innovation: i }],
+      notable: true,
+    });
+  });
+}
+
 /**
  * The innovations system, every year after all the others (it sees the year's conquests and new
  * realms), drawing from `history.innovations`: realms learn the land they took, then innovations
- * appear and spread. The era is `eraYear` of the year.
+ * appear, brides tell secrets, what four realms know is let out, and what is no secret spreads. The era is `eraYear` of the year.
  */
 export function createInnovationSystem(): HistorySystem {
   return {
@@ -731,7 +904,9 @@ export function createInnovationSystem(): HistorySystem {
       const w = workOf(ctx);
       const era = eraYear(year, ctx.world.settings.historyYears);
       learnLand(ctx, w, year);
-      appear(ctx, rng, year, era);
+      appear(ctx, w, rng, year, era);
+      brides(ctx, rng, year);
+      letOut(ctx, year);
       spread(ctx, w, rng, year, era);
       w.ownerOf.set(ctx.state.provinceOwner);
     },

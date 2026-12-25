@@ -1,6 +1,6 @@
 import type { Effect, World } from "@palimpsest/core";
 
-/** By what was set and of which province, realm or settlement: the events that set it, in order. */
+/** By what was set and of which province, realm, settlement or craft: the events that set it, in order. */
 const setters = new WeakMap<World, Map<string, number[]>>();
 
 function settersOf(world: World): Map<string, number[]> {
@@ -16,7 +16,9 @@ function settersOf(world: World): Map<string, number[]> {
             ? x.realm
             : "settlement" in x
               ? x.settlement
-              : null;
+              : x.kind === "craft"
+                ? x.craft
+                : null;
       if (of === null) continue;
       const key = `${x.kind}:${of}`;
       const list = known.get(key);
@@ -29,7 +31,7 @@ function settersOf(world: World): Map<string, number[]> {
 
 /**
  * The event that made something so in `year`: the last one by then that set the owner of province
- * `id`, or the ruler of realm `id`. Undefined when no event has.
+ * `id`, or the ruler of realm `id`, or began craft `id`. Undefined when no event has.
  */
 export function whyOf(
   world: World,

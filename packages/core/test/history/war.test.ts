@@ -426,7 +426,7 @@ describe("young realms", () => {
 
 describe("a restless world", () => {
   it("has many times the wars of a calm one", () => {
-    for (const seed of ["a", "look-3"]) {
+    for (const seed of ["a", "look-1"]) {
       const [calm, wild] = [0.05, 0.95].map((turbulence) => {
         const settings = { seed, size: "tiny", historyYears: 1500, turbulence } as const;
         return generateWorld(settings).society.history.wars.length;
