@@ -87,6 +87,8 @@ export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   "league-parted": "rulers",
   "head-chosen": "rulers",
   "temple-founded": "rulers",
+  "book-written": "places",
+  "library-burned": "places",
   fire: "places",
   flood: "places",
   earthquake: "places",

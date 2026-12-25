@@ -220,6 +220,13 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " had teachers at ",
     w.link("landmark", c.value, "its school"),
   ],
+  // The value is the book.
+  "learned-from-book": (w, c) => [
+    w.link("book", c.value, "a book"),
+    " had been copied in ",
+    w.link("province", c.province, "the province"),
+    ", and explained it",
+  ],
   "remote-piety": (w, c) => [
     "the faithful sought the hills and forests of ",
     w.link("province", c.province, "the province"),

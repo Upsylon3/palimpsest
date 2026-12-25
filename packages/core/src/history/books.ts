@@ -1,7 +1,7 @@
-import { peopleConcepts } from "../peoples/concepts";
+import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
-import { INNOVATIONS, learnFromBook } from "./innovations";
+import { INNOVATIONS, canLearn, learnFromBook } from "./innovations";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";
 import { seaPorts } from "./trade";
@@ -10,7 +10,9 @@ import {
   type Book,
   type BookKind,
   type BookTopic,
+  type Cause,
   type Effect,
+  type HistoryEvent,
   type Subject,
   type Trait,
 } from "./types";
@@ -22,23 +24,30 @@ export const BOOK_RULES = {
   /** The chance that the ruler wrote it, one of these. */
   ruler: 0.1,
   learned: ["diligent", "pious", "just"] as readonly Trait[],
+  grown: 25,
   /** ...else that a living scholar of the place wrote it, who wrote fewer than so many. */
   again: 0.6,
   most: 5,
-  /** How likely each topic is, for each thing it could be about: at most so many years ago. */
-  war: { weight: 3, years: 30 },
-  life: { weight: 2, years: 40, reign: 15 },
-  faith: { weight: 1.5, priests: 3 },
-  craft: { weight: 2 },
-  travels: { weight: 1.5, km: 500 },
-  annals: { weight: 1, years: 100 },
-  plague: { weight: 1.5, years: 30 },
-  songs: { weight: 2 },
+  /** The chance that an invention is written down at once, where its realm has a school. */
+  invention: 0.7,
+  /** How likely each kind of book is, where there is something for it to be about. */
+  weights: { chronicle: 3, life: 2, teaching: 1.5, craft: 2, travels: 1.5, songs: 1.5 },
+  /** What a chronicle tells of, at most so many years later: each war, each great plague... */
+  war: { share: 1, years: 30 },
+  plague: { share: 1, years: 30 },
+  /** ...and the realm itself, once it is so old. */
+  annals: { share: 0.5, years: 100 },
+  /** The ruler of a life reigned so long, and died at most so many years ago. */
+  life: { years: 40, reign: 15 },
+  /** Priests who rule have so many times more books of faith written. */
+  priests: 3,
+  /** Travels go this far at least, over this many markets at most. */
+  travels: { km: 400, markets: 6 },
   /** The yearly chance per living copy (so many count) that one more is made elsewhere. */
   copied: 0.015,
   counted: 3,
-  /** The chance that a book on a craft teaches it to the realm that a copy comes to. */
-  teaches: 0.5,
+  /** The yearly chance that a book on a craft comes to a market whose realm does not know it. */
+  wanted: 0.1,
   /** Whatever destroys this share of a place burns each copy there, with the chance of its share. */
   burns: { least: 0.25, chance: 0.9 },
   /** The loss of so many copies at once is notable, as is that of a last copy. */
@@ -55,22 +64,32 @@ export const TITLE_FORMS: Readonly<Record<BookKind, number>> = {
   songs: 3,
 };
 
+/** Something a kind of book could be about; `by` is the first market on the way to a far place. */
+interface Topic {
+  about: BookTopic;
+  share: number;
+  by?: number;
+}
+
 /** A book that could be written. */
 interface Idea {
   kind: BookKind;
   about: BookTopic | null;
   weight: number;
+  by: number;
 }
 
 /**
  * The books system, last of all each year. At a school that stands a book is written with a chance
  * of 0.02 a year (`book-written`): about a war its realm fought, a ruler it lost, its faith, a craft
  * it knows, a far town its merchants go to, a great plague or its own past, or songs; never twice
- * about the same thing in one place, nor with a title that another book has. Its author is a
+ * about the same thing in one place, nor with a title that another book has. An invention made in a
+ * realm with a school is written down there at once, with a chance of 0.7. Its author is a
  * scholar of the place, who may write more, or now and then the ruler. Each living copy (3 at most
  * count) is copied with a chance of 0.015 a year for a place at the other end of a trade route, or
- * for another school of the realm; a book on a craft may teach it there (`innovation-adopted`,
- * cause `learned-from-book`). Whatever destroys a quarter of a place or more burns copies there, and
+ * for another school of the realm; one on a craft comes with a chance of 0.1 a year to a market
+ * whose realm does not know it, and teaches it there (`innovation-adopted`, cause
+ * `learned-from-book`). Whatever destroys a quarter of a place or more burns copies there, and
  * an abandoned place loses all of them: one `library-burned`, which names the books that nobody has
  * any more. Draws come from `ctx.rng("books")`. Build one per run.
  */
@@ -89,6 +108,11 @@ export function createBooksSystem(): HistorySystem {
     let set = shelves.get(settlement);
     if (set === undefined) shelves.set(settlement, (set = new Set()));
     return set;
+  };
+
+  const copy = (book: Book, settlement: number, from: number): void => {
+    book.copies.push({ settlement, from, until: -1 });
+    shelf(settlement).add(book.id);
   };
 
   /** Burns what `cause` destroyed of the books of `settlement`. */
@@ -131,91 +155,157 @@ export function createBooksSystem(): HistorySystem {
     for (const id of lost) books[id]!.lost = event;
   };
 
-  /** What a book written in `settlement` could be about. */
+  /** What a book written in `settlement` could be about: the weight of each kind is shared out. */
   const ideas = (ctx: SimContext, year: number, settlement: number, realm: number): Idea[] => {
     const { state, society, world } = ctx;
     const h = society.history;
     const out: Idea[] = [];
     const { province } = h.settlements[settlement]!;
-    const add = (kind: BookKind, weight: number, about: BookTopic | null): void => {
-      if (about === null || !written.has(`${settlement}:${kind}:${about.kind}:${about.id}`))
-        out.push({ kind, about, weight });
+    const fresh = (kind: BookKind, about: BookTopic): boolean =>
+      !written.has(`${settlement}:${kind}:${about.kind}:${about.id}`);
+    /** Adds the topics, each with its own share, so that they weigh `weight` together. */
+    const add = (kind: BookKind, weight: number, topics: Topic[]): void => {
+      const left = topics.filter((t) => t.share > 0 && fresh(kind, t.about));
+      const sum = left.reduce((a, t) => a + t.share, 0);
+      for (const { about, share, by } of left)
+        out.push({ kind, about, weight: (weight * share) / sum, by: by ?? -1 });
     };
+
+    const past: Topic[] = [];
     for (let i = h.wars.length - 1; i >= 0; i--) {
       const w = h.wars[i]!;
       if (w.ended < 0 || year - w.ended > R.war.years) continue;
       if (w.attacker === realm || w.defender === realm)
-        add("chronicle", R.war.weight, { kind: "war", id: w.id });
+        past.push({ about: { kind: "war", id: w.id }, share: R.war.share });
     }
+    for (const e of h.epidemics) {
+      if (e.kind !== "great" || e.ended < 0 || year - e.ended > R.plague.years) continue;
+      if (e.provinces.includes(province))
+        past.push({ about: { kind: "epidemic", id: e.id }, share: R.plague.share });
+    }
+    if (year - h.realms[realm]!.founded >= R.annals.years)
+      past.push({ about: { kind: "realm", id: realm }, share: R.annals.share });
+    add("chronicle", R.weights.chronicle, past);
+
+    const late: Topic[] = [];
     for (const r of h.reigns) {
       if (r.realm !== realm || r.end < 0 || year - r.end > R.life.years) continue;
       if (r.end - r.start >= R.life.reign && h.characters[r.ruler]!.died === r.end)
-        add("life", R.life.weight, { kind: "character", id: r.ruler });
+        late.push({ about: { kind: "character", id: r.ruler }, share: 1 });
     }
+    add("life", R.weights.life, late);
+
     const faith = state.provinceReligion[province]!;
-    if (faith >= 0) {
-      const priests = state.realmGovernment[realm] === GOVERNMENT.temple ? R.faith.priests : 1;
-      add("teaching", R.faith.weight * priests, { kind: "religion", id: faith });
-    }
-    const known = INNOVATIONS.map((_, i) => i).filter(
-      (i) => ((state.realmInnovations[realm]! >>> i) & 1) === 1,
+    const priests = state.realmGovernment[realm] === GOVERNMENT.temple ? R.priests : 1;
+    if (faith >= 0)
+      add("teaching", R.weights.teaching * priests, [
+        { about: { kind: "religion", id: faith }, share: 1 },
+      ]);
+
+    // A craft is worth a book as long as others do not know it.
+    const others = h.realms.filter((r) => state.realmAlive[r.id] === 1);
+    const knows = (r: number, i: number): boolean => ((state.realmInnovations[r]! >>> i) & 1) === 1;
+    add(
+      "craft",
+      R.weights.craft,
+      INNOVATIONS.flatMap((_, i) =>
+        knows(realm, i)
+          ? [
+              {
+                about: { kind: "innovation" as const, id: i },
+                share: others.filter((r) => !knows(r.id, i)).length,
+              },
+            ]
+          : [],
+      ),
     );
-    for (const i of known)
-      add("craft", R.craft.weight / known.length, { kind: "innovation", id: i });
+
+    // Far places that its merchants reach, over a few markets.
     const { km } = seaPorts(world);
-    for (const r of h.routes) {
-      if (state.routeActive[r.id] !== 1 || (r.from !== settlement && r.to !== settlement)) continue;
-      const far = r.from === settlement ? r.to : r.from;
-      if (km(province, h.settlements[far]!.province) >= R.travels.km)
-        add("travels", R.travels.weight, { kind: "settlement", id: far });
+    const first = new Map<number, number>([[settlement, -1]]);
+    let edge = [settlement];
+    for (let hop = 0; hop < R.travels.markets; hop++) {
+      const next: number[] = [];
+      for (const r of h.routes) {
+        if (state.routeActive[r.id] !== 1) continue;
+        for (const [a, b] of [
+          [r.from, r.to],
+          [r.to, r.from],
+        ] as const) {
+          if (!edge.includes(a) || first.has(b)) continue;
+          first.set(b, hop === 0 ? b : first.get(a)!);
+          next.push(b);
+        }
+      }
+      edge = next;
     }
-    if (year - h.realms[realm]!.founded >= R.annals.years)
-      add("chronicle", R.annals.weight, { kind: "realm", id: realm });
-    for (const e of h.epidemics) {
-      if (e.great && e.ended >= 0 && year - e.ended <= R.plague.years && e.provinces.has(province))
-        add("chronicle", R.plague.weight, { kind: "epidemic", id: e.id });
-    }
-    add("songs", R.songs.weight, null);
+    add(
+      "travels",
+      R.weights.travels,
+      [...first].flatMap(([to, by]) =>
+        by >= 0 && km(province, h.settlements[to]!.province) >= R.travels.km
+          ? [{ about: { kind: "settlement" as const, id: to }, share: 1, by }]
+          : [],
+      ),
+    );
+    out.push({ kind: "songs", about: null, weight: R.weights.songs, by: -1 });
     return out;
   };
 
-  const write = (ctx: SimContext, rng: Prng, year: number, settlement: number): void => {
+  /** A title that no other book has: which pattern of its kind, and the words in it; or null. */
+  const titleFor = (rng: Prng, idea: Idea): { form: number; words: string[] } | null => {
+    const forms = TITLE_FORMS[idea.kind];
+    const first = rng.int(0, forms - 1);
+    for (let i = 0; i < forms; i++) {
+      const form = (first + i) % forms;
+      const words = idea.about === null ? songWords(rng, form) : [];
+      const key = `${idea.kind}:${idea.about?.kind}:${idea.about?.id}:${form}:${words.join()}`;
+      if (titles.has(key)) continue;
+      titles.add(key);
+      return { form, words };
+    }
+    return null;
+  };
+
+  /** A book is written at `school`, the landmark, in `settlement`. */
+  const write = (
+    ctx: SimContext,
+    rng: Prng,
+    year: number,
+    settlement: number,
+    school: number,
+    given?: Idea,
+  ): void => {
     const { state, society } = ctx;
     const h = society.history;
     const { province, cell } = h.settlements[settlement]!;
     const realm = state.provinceOwner[province]!;
     if (realm < 0) return;
-    const all = ideas(ctx, year, settlement, realm);
-    let at = rng.next() * all.reduce((sum, x) => sum + x.weight, 0);
-    const idea = all.find((x) => (at -= x.weight) < 0) ?? all.at(-1)!;
     const people = state.provincePeople[province]!;
-    // A title that no other book has, in one of the patterns of its kind.
-    const forms = TITLE_FORMS[idea.kind];
-    const first = rng.int(0, forms - 1);
-    let form = -1;
-    let words: string[] = [];
-    for (let i = 0; i < forms && form < 0; i++) {
-      const f = (first + i) % forms;
-      const w = idea.about === null ? peopleConcepts(ctx, people, rng) : [];
-      const key = `${idea.kind}:${idea.about?.kind}:${idea.about?.id}:${f}:${w.join()}`;
-      if (titles.has(key)) continue;
-      titles.add(key);
-      form = f;
-      words = w;
+    let all = given === undefined ? ideas(ctx, year, settlement, realm) : [given];
+    let idea: Idea | undefined;
+    let title: ReturnType<typeof titleFor> = null;
+    while (title === null && all.length > 0) {
+      let at = rng.next() * all.reduce((sum, x) => sum + x.weight, 0);
+      idea = all.find((x) => (at -= x.weight) < 0) ?? all.at(-1)!;
+      title = titleFor(rng, idea);
+      all = all.filter((x) => x !== idea);
     }
-    if (form < 0) return;
+    if (title === null || idea === undefined) return;
 
     const ruler = state.realmRuler[realm] ?? -1;
-    const traits = h.characters[ruler]?.traits ?? [];
+    const head = h.characters[ruler];
+    const writer =
+      head !== undefined &&
+      year - head.born >= R.grown &&
+      head.traits.some((t) => R.learned.includes(t));
     let local = scholars.get(settlement);
     if (local === undefined) scholars.set(settlement, (local = new Map()));
     const living = [...local.keys()].filter(
       (id) => h.characters[id]!.died < 0 && local.get(id)! < R.most,
     );
     const author =
-      traits.some((t) => R.learned.includes(t)) &&
-      idea.about?.id !== ruler &&
-      rng.chance(R.ruler)
+      writer && rng.chance(R.ruler)
         ? ruler
         : living.length > 0 && rng.chance(R.again)
           ? rng.pick(living)
@@ -230,8 +320,7 @@ export function createBooksSystem(): HistorySystem {
       year,
       settlement,
       about: idea.about,
-      form,
-      words,
+      ...title,
       copies: [{ settlement, from: year, until: -1 }],
       lost: -1,
     };
@@ -249,7 +338,10 @@ export function createBooksSystem(): HistorySystem {
       settlements: [settlement],
       wars: [],
       provinces: [],
-      causes: [],
+      causes: [
+        { kind: "condition", code: "school", province, realm, people: -1, value: school },
+        ...originOf(ctx, idea, realm, settlement),
+      ],
       effects: [],
       notable: author === ruler,
       subjects: [
@@ -272,9 +364,13 @@ export function createBooksSystem(): HistorySystem {
       const { events } = ctx.log;
       const from = seen;
       seen = events.length;
-      if (h.books.length > 0) {
-        for (let i = from; i < seen; i++) {
-          const e = events[i]!;
+      const inventions: { realm: number; id: number }[] = [];
+      for (let i = from; i < seen; i++) {
+        const e = events[i]!;
+        if (e.type === "innovation-appeared")
+          for (const f of e.effects)
+            if (f.kind === "innovation") inventions.push({ realm: f.realm, id: f.innovation });
+        if (h.books.length > 0) {
           for (const f of e.effects) {
             const share = burnedShare(f);
             if (share >= R.burns.least && f.kind === "damage")
@@ -285,13 +381,19 @@ export function createBooksSystem(): HistorySystem {
       }
 
       // New books, and copies for other places.
-      const schools = new Map<number, number>();
+      const schools = new Map<number, { realm: number; id: number }>();
       for (const l of h.landmarks) {
         if (l.kind !== "school" || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
-        schools.set(l.settlement, state.provinceOwner[l.province]!);
+        schools.set(l.settlement, { realm: state.provinceOwner[l.province]!, id: l.id });
       }
-      for (const settlement of schools.keys())
-        if (rng.chance(R.writes)) write(ctx, rng, year, settlement);
+      for (const [settlement, { id }] of schools)
+        if (rng.chance(R.writes)) write(ctx, rng, year, settlement, id);
+      for (const i of inventions)
+        for (const [settlement, { id, realm }] of schools)
+          if (realm === i.realm && rng.chance(R.invention)) {
+            const about = { kind: "innovation" as const, id: i.id };
+            write(ctx, rng, year, settlement, id, { kind: "craft", about, weight: 1, by: -1 });
+          }
       if (h.books.length === 0) return;
 
       const ways = new Map<number, number[]>();
@@ -305,27 +407,94 @@ export function createBooksSystem(): HistorySystem {
         way(r.from, r.to);
         way(r.to, r.from);
       }
-      for (const [a, realm] of schools)
-        for (const [b, other] of schools) if (a !== b && realm >= 0 && realm === other) way(a, b);
+      for (const [a, { realm }] of schools)
+        for (const [b, other] of schools)
+          if (a !== b && realm >= 0 && realm === other.realm) way(a, b);
+      /** Whether the realm of a place could learn craft `i` there. */
+      const lacks = (settlement: number, i: number): boolean => {
+        const realm = state.provinceOwner[h.settlements[settlement]!.province]!;
+        return realm >= 0 && canLearn(ctx, realm, i);
+      };
       for (const book of h.books) {
         if (book.lost >= 0) continue;
         const have = book.copies.filter((x) => x.until < 0);
+        const free = (s: number): boolean =>
+          !shelf(s).has(book.id) && state.settlementRole[s]! >= 1;
+        // A craft is wanted most where nobody knows it.
+        const craft = book.about?.kind === "innovation" ? book.about.id : -1;
+        if (craft >= 0 && rng.chance(R.wanted)) {
+          const to = have
+            .flatMap((x) => ways.get(x.settlement) ?? [])
+            .filter((s) => free(s) && lacks(s, craft));
+          if (to.length > 0) {
+            const settlement = rng.pick(to);
+            copy(book, settlement, year);
+            const realm = state.provinceOwner[h.settlements[settlement]!.province]!;
+            learnFromBook(ctx, realm, craft, book.id, settlement, year);
+            continue;
+          }
+        }
         if (!rng.chance(R.copied * Math.min(R.counted, have.length))) continue;
-        const source = rng.pick(have).settlement;
-        const to = (ways.get(source) ?? []).filter(
-          (s) => !shelf(s).has(book.id) && state.settlementRole[s]! >= 1,
-        );
-        if (to.length === 0) continue;
-        const settlement = rng.pick(to);
-        book.copies.push({ settlement, from: year, until: -1 });
-        shelf(settlement).add(book.id);
-        if (book.about?.kind !== "innovation" || !rng.chance(R.teaches)) continue;
-        const realm = state.provinceOwner[h.settlements[settlement]!.province]!;
-        if (realm >= 0) learnFromBook(ctx, realm, book.about.id, book.id, settlement, year);
+        const to = (ways.get(rng.pick(have).settlement) ?? []).filter(free);
+        if (to.length > 0) copy(book, rng.pick(to), year);
       }
     },
   };
 }
 
+/** The event that a book goes back to: its war's peace, its ruler's death, the way opened there. */
+function originOf(
+  ctx: SimContext,
+  { about, by }: Idea,
+  realm: number,
+  settlement: number,
+): Cause[] {
+  if (about === null || about.kind === "religion" || about.kind === "realm") return [];
+  const { kind, id } = about;
+  const died = kind === "character" ? ctx.society.history.characters[id]!.died : -1;
+  const told = (e: HistoryEvent): boolean => {
+    switch (kind) {
+      case "war":
+        return e.type === "peace" && e.wars.includes(id);
+      case "character":
+        return (
+          e.year === died &&
+          (e.type === "succession" || e.type === "head-chosen") &&
+          e.subjects.some((s) => s.kind === kind && s.id === id)
+        );
+      case "epidemic":
+        return (
+          e.type === "epidemic-ended" && e.subjects.some((s) => s.kind === kind && s.id === id)
+        );
+      case "innovation":
+        return e.effects.some(
+          (f) => f.kind === "innovation" && f.realm === realm && f.innovation === id,
+        );
+      case "settlement":
+        return (
+          e.type === "route-opened" &&
+          e.settlements.includes(by) &&
+          e.settlements.includes(settlement)
+        );
+    }
+  };
+  const { events } = ctx.log;
+  for (let i = events.length - 1; i >= 0; i--)
+    if (told(events[i]!)) return [{ kind: "event", event: i }];
+  return [];
+}
+
 /** The share of a place that an effect destroyed, 0 for any other effect. */
 const burnedShare = (f: Effect): number => (f.kind === "damage" ? f.share : 0);
+
+const THINGS = conceptsOf("noun", ["animal", "plant", "landform", "water", "divine"]);
+const LOOKS = conceptsOf("adjective", ["colour", "quality"]);
+
+/** The words in the title of a book of songs: two things, or what a thing is like and the thing. */
+function songWords(rng: Prng, form: number): string[] {
+  const thing = rng.pick(THINGS).id;
+  if (form > 0) return [rng.pick(LOOKS).id, thing];
+  let other = thing;
+  while (other === thing) other = rng.pick(THINGS).id;
+  return [thing, other];
+}

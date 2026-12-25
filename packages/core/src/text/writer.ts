@@ -7,7 +7,7 @@ import type {
   War,
 } from "../history/types";
 import type { World } from "../world/types";
-import { displayName, reignsOf, rulerName, yearPart } from "./entity";
+import { reignsOf, rulerName, warGoalName, yearPart } from "./entity";
 import type { SentencePart } from "./entity";
 import { LAW_WORDS, Linker, counted, joinList, parts } from "./parts";
 
@@ -309,20 +309,6 @@ export class Writer extends Linker {
 
 /** The most provinces a war's goal is named by; a wider goal is "the borderlands of" its place. */
 const GOAL_NAMES = 3;
-
-/**
- * A war by what it was fought for: "the war for Dweled" (the first province of its goal, a claim,
- * a conquest or a revolt), "the holy war for Dweled", "the war for the throne" (a claim by blood) or
- * "the war of independence". With no goal on record, its full name.
- */
-function warGoalName(world: World, war: War, year: number): string {
-  if (war.goalKind === "succession") return "the war for the throne";
-  if (war.goalKind === "independence") return "the war of independence";
-  const first = war.goal[0];
-  if (first === undefined) return displayName(world, { kind: "war", id: war.id }, year);
-  const place = displayName(world, { kind: "province", id: first }, year);
-  return `the ${war.goalKind === "holy-war" ? "holy war" : "war"} for ${place}`;
-}
 
 /**
  * What `heir` is to `late` when they are close kin, by `heir`'s sex: son, brother, father,

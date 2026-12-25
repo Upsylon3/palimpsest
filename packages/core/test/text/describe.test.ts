@@ -119,6 +119,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "league-parted": true,
   "head-chosen": true,
   "temple-founded": true,
+  "book-written": true,
+  "library-burned": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -212,6 +214,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "raiders-nest": true,
   "rich-city": true,
   school: true,
+  "learned-from-book": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */

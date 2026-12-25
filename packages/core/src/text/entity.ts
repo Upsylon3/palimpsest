@@ -2,8 +2,9 @@ import { INNOVATIONS } from "../history/innovations";
 import { LANDMARK_TITLE } from "../history/landmarks";
 import { stateAt } from "../history/state";
 import { foldName, type NameRecord } from "../language/names";
-import type { EventType, GovernmentForm, History, Reign, Society } from "../history/types";
+import type { EventType, GovernmentForm, History, Reign, Society, War } from "../history/types";
 import type { World } from "../world/types";
+import { bookTitle } from "./books";
 import { epithet, regnalNumber, roman } from "./rulers";
 
 export type EntityKind =
@@ -27,7 +28,8 @@ export type EntityKind =
   | "epidemic"
   | "innovation"
   | "range"
-  | "volcano";
+  | "volcano"
+  | "book";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -132,6 +134,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "league-parted": "parting of a league",
   "head-chosen": "choice of a head",
   "temple-founded": "founding of a temple state",
+  "book-written": "writing of a book",
+  "library-burned": "loss of books",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */
@@ -554,7 +558,23 @@ export function displayName(
       return epidemicName(world, ref.id);
     case "innovation":
       return innovationName(ref.id);
+    case "book":
+      return bookTitle(world, ref.id);
   }
+}
+
+/**
+ * A war by what it was fought for: "the war for Dweled" (the first province of its goal, a claim,
+ * a conquest or a revolt), "the holy war for Dweled", "the war for the throne" (a claim by blood) or
+ * "the war of independence". With no goal on record, its full name.
+ */
+export function warGoalName(world: World, war: War, year: number): string {
+  if (war.goalKind === "succession") return "the war for the throne";
+  if (war.goalKind === "independence") return "the war of independence";
+  const first = war.goal[0];
+  if (first === undefined) return displayName(world, { kind: "war", id: war.id }, year);
+  const place = displayName(world, { kind: "province", id: first }, year);
+  return `the ${war.goalKind === "holy-war" ? "holy war" : "war"} for ${place}`;
 }
 
 /**

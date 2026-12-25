@@ -23,6 +23,12 @@ export const MIGRATIONS: readonly Migration[] = [
     society.features["volcano"] = new Int32Array(0);
     return world;
   },
+  // Format 4, from 1.2.0 on, has books. In worlds made before nobody had written any.
+  (world) => {
+    const { society } = world as { society: { history: Record<string, unknown> } };
+    society.history["books"] = [];
+    return world;
+  },
 ];
 
 /**

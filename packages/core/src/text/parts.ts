@@ -11,6 +11,7 @@ import {
   routeName,
   yearPart,
 } from "./entity";
+import { bookTitle } from "./books";
 import type { EntityKind, SentencePart, YearPart } from "./entity";
 
 export type Piece = SentencePart | readonly Piece[];
@@ -87,10 +88,10 @@ export function roughly(n: number): string {
 }
 
 /** "A", "A and B", "A, B and C" over lists of parts. */
-export function joinList(items: readonly SentencePart[][]): SentencePart[] {
+export function joinList(items: readonly SentencePart[][], last = "and"): SentencePart[] {
   const out: Piece[] = [];
   items.forEach((item, i) => {
-    if (i > 0) out.push(i === items.length - 1 ? " and " : ", ");
+    if (i > 0) out.push(i === items.length - 1 ? ` ${last} ` : ", ");
     out.push(item);
   });
   return parts(...out);
@@ -127,6 +128,8 @@ export function subjectText(world: World, subject: Subject, year: number): strin
       return (
         world.society.names[world.society.features.volcano[subject.id] ?? -1]?.text ?? "a volcano"
       );
+    case "book":
+      return bookTitle(world, subject.id);
   }
 }
 
