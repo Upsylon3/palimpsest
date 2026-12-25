@@ -211,8 +211,12 @@ export function renderTiles<T>(
   }
 }
 
-/** How the base tiles look: the atlas with its symbols, or plain, shaded land for a painted map. */
-export type TileLook = "atlas" | "painted";
+/**
+ * How the base tiles look: the atlas with its symbols; plain, shaded land for a painted map; or
+ * shaded land that has the atlas's symbols as well, for the painted land view, whose colours lie
+ * thin over them.
+ */
+export type TileLook = "atlas" | "painted" | "painted-signs";
 
 /**
  * Base tiles drawn elsewhere (the tile worker) and handed back as they are ready. The map tells it

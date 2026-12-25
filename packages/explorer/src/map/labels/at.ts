@@ -1,5 +1,6 @@
 import type { World, YearState } from "@palimpsest/core";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
+import type { MapViewKind } from "../overlay/views.js";
 import { baseScale } from "../tiles.js";
 import { labelCandidates } from "./candidates.js";
 import { modelMeasure, type TextMeasure } from "./measure.js";
@@ -19,7 +20,7 @@ export function labelStep(scale: number): { step: number; scale: number } {
   return { step, scale: 2 ** (step / SCALE_STEPS) };
 }
 
-/** The names placed for a camera at `scale` (CSS px per km) at tile `level` and device pixel ratio `dpr`; on the trade map also those of the great roads. */
+/** The names placed for a camera at `scale` (CSS px per km) at tile `level` and device pixel ratio `dpr`, in the map's `view`. */
 export function placeAt(
   world: World,
   overlay: OverlayScene,
@@ -28,11 +29,11 @@ export function placeAt(
   dpr: number,
   scale: number,
   measure: TextMeasure = modelMeasure,
-  trade = false,
+  view: MapViewKind = "political",
 ): PlacedLabel[] {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
   const at = labelStep(scale).scale;
-  const candidates = labelCandidates(world, overlay, state, level, dpr, at, measure, trade);
+  const candidates = labelCandidates(world, overlay, state, level, dpr, at, measure, view);
   return placeLabels(candidates, level, baseScale(dims) / dpr, measure, at, [
     0,
     0,

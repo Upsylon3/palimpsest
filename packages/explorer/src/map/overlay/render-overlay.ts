@@ -40,7 +40,8 @@ import {
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
-import { comesUnder, washIn, type ViewColouring } from "./views.js";
+import type { BorderChain } from "./borders.js";
+import { comesUnder, linesOf, washIn, type ViewColouring } from "./views.js";
 import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
 import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
@@ -290,10 +291,13 @@ const BANDS = BAND_STEPS.map((d) => [d, BAND_ALPHA] as const);
 
 /** The outlines of every group's land per colouring: the same for every tile of the year. */
 const washCache = new WeakMap<ViewColouring, Map<number, WashLoop[]>>();
-function washesOf(scene: OverlayScene, colouring: ViewColouring): Map<number, WashLoop[]> {
+function washesOf(
+  chains: readonly BorderChain[],
+  colouring: ViewColouring,
+): Map<number, WashLoop[]> {
   let washes = washCache.get(colouring);
   if (!washes) {
-    washes = groupLoops(scene.chains, colouring.groupOf);
+    washes = groupLoops(chains, colouring.groupOf);
     washCache.set(colouring, washes);
   }
   return washes;
@@ -339,7 +343,8 @@ function strokeDotted(
  * `view` (the political view when left out) picks what the bands follow: they run inside each
  * group's edge where two groups meet, in the group's colour. In any view but the political one
  * there is no vassal hatching and the realm borders are drawn `VIEW_BORDER_SCALE` as wide; the
- * trade view has no bands and draws every open route from the first level, in its main good's ink.
+ * trade view has no bands and draws every open route from the first level, in its main good's ink;
+ * the land view has neither borders nor routes, and its bands part the climates.
  *
  * In the painted `style` a wash covers the whole land of each group instead of the bands: a realm,
  * a faith or a people in its tint with the hills showing through (a vassal's hatched, in its
@@ -361,6 +366,7 @@ export function renderOverlayTile(
   const colouring = view ?? politicalColouring(scene, state);
   const political = colouring.kind === "political";
   const trade = colouring.kind === "trade";
+  const land = colouring.kind === "land";
   const { only } = colouring;
   const wash = washIn(colouring.kind, style, only !== undefined);
   // Every realm in its colour: its groups are the owners, which the borders need as well.
@@ -383,8 +389,9 @@ export function renderOverlayTile(
   ctx.globalAlpha = 1;
   ctx.lineJoin = "round";
 
+  const { chains, bounds: b } = linesOf(scene, colouring.kind);
   if (wash !== null) {
-    for (const [group, loops] of washesOf(scene, colouring)) {
+    for (const [group, loops] of washesOf(chains, colouring)) {
       const hatched = political && sphereOf(state, group) !== group ? dpr : 0;
       drew = paintWash(ctx, loops, f, colouring.colourOf(group), wash.alpha, hatched) || drew;
     }
@@ -395,8 +402,7 @@ export function renderOverlayTile(
   const realmBorders: number[] = [];
   const provinceBorders: number[] = [];
   let hasCoast = false;
-  const b = scene.chainBounds;
-  for (let id = 0; id < scene.chains.length; id++) {
+  for (let id = 0; id < chains.length; id++) {
     if (
       (b[4 * id + 2]! - f.left) * f.scale < -margin ||
       b[4 * id]! > f.left + km + marginKm ||
@@ -404,8 +410,8 @@ export function renderOverlayTile(
       b[4 * id + 1]! > f.top + km + marginKm
     )
       continue;
-    const chain = scene.chains[id]!;
-    const ra = ownerOf(state, chain.a);
+    const chain = chains[id]!;
+    const ra = land ? -1 : ownerOf(state, chain.a);
     const ga = realms ? ra : colouring.groupOf(chain.a);
     const addBand = (group: number, side: number): void => {
       let list = bands.get(group);
@@ -417,7 +423,7 @@ export function renderOverlayTile(
       if (ga >= 0) addBand(ga, 1);
       continue;
     }
-    const rb = ownerOf(state, chain.b);
+    const rb = land ? -1 : ownerOf(state, chain.b);
     const gb = realms ? rb : colouring.groupOf(chain.b);
     if (ga !== gb) {
       if (ga >= 0) addBand(ga, 1);
@@ -436,7 +442,7 @@ export function renderOverlayTile(
   for (const [group, items] of bands) {
     const strips: Strip[] = [];
     for (const { id, side } of items) {
-      const points = scene.chains[id]!.points;
+      const points = chains[id]!.points;
       for (const run of runsOf(points, f, margin)) {
         const s = stripOf(runPixels(points, run, f, 1), side);
         if (s) strips.push(s);
@@ -508,7 +514,7 @@ export function renderOverlayTile(
 
   // Trade routes open in the year, from the second level (the first in the trade view): ink lines
   // (in the trade view, their main good's ink) as wide as their trade, a sea route dotted.
-  if (key.z >= (trade ? 0 : ROUTE_LEVEL)) {
+  if (!land && key.z >= (trade ? 0 : ROUTE_LEVEL)) {
     const routes = world.society.history.routes;
     const open = openRoutesIn(
       scene.routes,

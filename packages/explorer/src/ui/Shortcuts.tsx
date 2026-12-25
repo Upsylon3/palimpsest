@@ -12,7 +12,7 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
   { keys: "Page Up, Page Down", does: "Ten years forward or back on the timeline" },
   { keys: "Home, End", does: "The first or the last year on the timeline" },
   { keys: "Y", does: "Type a year" },
-  { keys: "1 to 6", does: "Show realms, faiths, peoples, wealth, population or trade" },
+  { keys: "1 to 7", does: "Show realms, faiths, peoples, wealth, population, trade or the land" },
   { keys: "P", does: "Turn from the painted map to the classic one, and back" },
   { keys: "?", does: "This list of keys" },
   {

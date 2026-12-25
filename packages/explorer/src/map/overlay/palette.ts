@@ -1,3 +1,5 @@
+import { Biome } from "@palimpsest/core";
+
 /** The political layer's look. Lengths are CSS px at the tile's own scale; a tile multiplies them by its dpr. */
 
 /**
@@ -85,6 +87,24 @@ export const DENSITY_STEPS: readonly string[] = [
   "rgb(74,21,27)",
 ];
 
+/**
+ * The land view's colours, per biome: near to what grows there, and apart from each other for eyes
+ * weak in red or green too, those of climates that meet the most.
+ */
+export const CLIMATE_TINTS: Readonly<Partial<Record<Biome, string>>> = {
+  [Biome.Ice]: "rgb(198,210,255)",
+  [Biome.Tundra]: "rgb(152,141,154)",
+  [Biome.Taiga]: "rgb(1,44,43)",
+  [Biome.TemperateForest]: "rgb(85,125,74)",
+  [Biome.TemperateGrassland]: "rgb(191,192,76)",
+  [Biome.Shrubland]: "rgb(118,83,7)",
+  [Biome.Desert]: "rgb(212,180,143)",
+  [Biome.Savanna]: "rgb(206,136,21)",
+  [Biome.TropicalForest]: "rgb(7,63,12)",
+  [Biome.Wetland]: "rgb(20,81,130)",
+  [Biome.Alpine]: "rgb(93,71,73)",
+};
+
 /** In the trade view the routes are the subject: this much wider, and this strong. */
 export const TRADE_ROUTE_WIDTH_SCALE = 1.6;
 export const TRADE_ROUTE_ALPHA = 0.9;
@@ -121,6 +141,16 @@ export const STEP_WASH: Wash = {
   alpha: 0.8,
   rims: [[1.2, 0.3]],
   uneven: 0.06,
+};
+
+/** The land of a climate: thinner, over the signs of what grows there. */
+export const CLIMATE_WASH: Wash = {
+  alpha: 0.68,
+  rims: [
+    [1.4, 0.2],
+    [4, 0.07],
+  ],
+  uneven: 0.18,
 };
 
 /** How much of a wash the uneven pigment leaves out on average, of the most it can (`Wash.uneven`). */

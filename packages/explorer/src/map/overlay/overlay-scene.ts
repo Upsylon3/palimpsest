@@ -3,7 +3,13 @@ import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene } from "../atlas/scene.js";
 import type { Bounds } from "../camera.js";
-import { buildBorderChains, type BorderChain, type BorderSet } from "./borders.js";
+import {
+  buildBorderChains,
+  buildClimateChains,
+  type BorderChain,
+  type BorderSet,
+  type Chains,
+} from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { placeSpots } from "./on-the-shore.js";
 import { TINTS } from "./palette.js";
@@ -18,6 +24,8 @@ export interface OverlayScene {
   chainBounds: Float32Array;
   /** Chain ids per province. */
   chainsOfProvince: Csr;
+  /** The boundaries between the climates, for the land view: a chain's sides are biomes. */
+  climates: Chains;
   /**
    * x, y in km per cell: where what it holds is drawn, and what the map goes to. The middle of the
    * cell, or the shore for a settlement by the water.
@@ -80,6 +88,7 @@ export function buildOverlayScene(
     chains: set.chains,
     chainBounds: set.bounds,
     chainsOfProvince: set.chainsOfProvince,
+    climates: buildClimateChains(world, shores),
     spotXY,
     settlementXY,
     riverLevel:

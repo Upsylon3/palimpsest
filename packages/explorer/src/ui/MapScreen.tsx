@@ -23,7 +23,7 @@ import {
 import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
-import { MAP_VIEWS, onlyEntry, onMap, viewColouring } from "../map/overlay/views.js";
+import { MAP_VIEWS, onlyEntry, onMap, regionAt, viewColouring } from "../map/overlay/views.js";
 import {
   boxesOf,
   drawLitNames,
@@ -184,7 +184,7 @@ export function MapScreen({
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const shown = useMapState(world, overlay, shared);
   const { map, year, state, view, wealthBy, style, only, pages, highlighted, flight } = shown;
-  const look = lookOf(style);
+  const look = lookOf(style, view === "land");
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
     if (tiles) return undefined;
@@ -226,11 +226,12 @@ export function MapScreen({
     () =>
       (level: number, dpr: number, scale: number): PlacedLabel[] => {
         const { step } = labelStep(scale);
-        const trade = view === "trade";
-        const key = `${state.year}/${level}/${dpr}/${step}/${trade ? "roads" : ""}`;
+        // The other views name the same things.
+        const names = view === "trade" || view === "land" ? view : "political";
+        const key = `${state.year}/${level}/${dpr}/${step}/${names}`;
         const kept = placements.current.get(key);
         if (kept !== undefined) return kept;
-        const placed = placeAt(world, overlay, state, level, dpr, scale, measure, trade);
+        const placed = placeAt(world, overlay, state, level, dpr, scale, measure, names);
         placements.current.set(key, placed);
         if (placements.current.size > PLACEMENTS_KEPT) {
           placements.current.delete(placements.current.keys().next().value!);
@@ -251,8 +252,8 @@ export function MapScreen({
     [mesh, world, state],
   );
   // What is drawn now, for what runs outside a render.
-  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, coloured, style });
-  drawing.current = { drawOverlay, labels, labelInRealm, colouring, coloured, style };
+  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, coloured, style, look });
+  drawing.current = { drawOverlay, labels, labelInRealm, colouring, coloured, style, look };
   const camera = useRef<Camera | null>(null);
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
@@ -582,8 +583,8 @@ export function MapScreen({
   useLayoutEffect(readHover, [state, readHover]);
 
   // The entry of the legend that the land under the pointer comes under.
-  const groupUnder =
-    hover.cell < 0 ? -1 : colouring.groupOf(world.provinces.provinceOf[hover.cell] ?? -1);
+  const regionUnder = regionAt(world, view, hover.cell);
+  const groupUnder = regionUnder < 0 ? -1 : colouring.groupOf(regionUnder);
   const entryUnder = groupUnder >= 0 ? colouring.entryOf(groupUnder) : null;
 
   const bar = scale === null ? null : scaleBar(scale);
@@ -713,24 +714,21 @@ export function MapScreen({
               <p className="hover-title is-plain">{card.title}</p>
             )}
             <dl>
-              {card.rows.map(({ label, value, ref, isMore }) => {
-                const colour = ref === undefined ? null : reader.chip(ref);
-                return (
-                  <div key={label} className={isMore ? "is-more" : ref && "is-lead"}>
-                    <dt>
-                      {colour !== null && (
-                        <span
-                          className="chip"
-                          aria-hidden="true"
-                          style={{ backgroundColor: colour }}
-                        />
-                      )}
-                      {label}
-                    </dt>
-                    <dd title={value}>{value}</dd>
-                  </div>
-                );
-              })}
+              {card.rows.map(({ label, value, colour, isMore }) => (
+                <div key={label} className={isMore ? "is-more" : colour && "is-lead"}>
+                  <dt>
+                    {colour !== undefined && (
+                      <span
+                        className="chip"
+                        aria-hidden="true"
+                        style={{ backgroundColor: onMap(colour, view, style) }}
+                      />
+                    )}
+                    {label}
+                  </dt>
+                  <dd title={value}>{value}</dd>
+                </div>
+              ))}
             </dl>
           </div>
         )}

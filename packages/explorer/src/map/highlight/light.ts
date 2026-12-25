@@ -11,7 +11,7 @@ import {
   VEIL_ALPHA,
 } from "../overlay/palette.js";
 import { comesUnder, washIn, type MapViewKind, type ViewColouring } from "../overlay/views.js";
-import { coastOf } from "../overlay/wash.js";
+import { coastOf, groupLoops } from "../overlay/wash.js";
 import type { MapStyle } from "../style.js";
 import { outlineChains, outlineLoops, type Highlight } from "./geometry.js";
 import { screenOf } from "./screen.js";
@@ -45,7 +45,12 @@ export function lightOf(
   if (light === undefined) {
     const provinces: number[] = [];
     const routes: number[] = [];
-    if (view.kind === "trade") {
+    let loops: Float32Array[] = [];
+    if (view.kind === "land") {
+      const isLit = (biome: number): number => (comesUnder(view, view.groupOf(biome), id) ? 0 : -1);
+      const land = groupLoops(scene.climates.chains, isLit).get(0) ?? [];
+      loops = land.map((loop) => loop.points);
+    } else if (view.kind === "trade") {
       scene.routes.lines.forEach((line, r) => {
         if (state.routeActive[r] === 1 && line.pieces.length > 0 && comesUnder(view, r, id))
           routes.push(r);
@@ -53,8 +58,8 @@ export function lightOf(
     } else {
       for (let p = 0; p < world.provinces.provinces.length; p++)
         if (comesUnder(view, view.groupOf(p), id)) provinces.push(p);
+      loops = outlineLoops(scene, outlineChains(scene, provinces), provinces);
     }
-    const loops = outlineLoops(scene, outlineChains(scene, provinces), provinces);
     known.set(id, (light = { colour, loops, routes, rings: [] }));
   }
   return light;

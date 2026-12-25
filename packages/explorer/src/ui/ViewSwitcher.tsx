@@ -20,7 +20,7 @@ const STYLES = MAP_STYLES.map((s) => ({
  * opens the views as a radio group below it, and beside it the two styles the map is drawn in. The
  * arrow keys in the list change the view as they move; a click, Enter or Space on a view, Escape or
  * a click elsewhere closes it. Closed, it keeps to one line, so the names of the land along the
- * map's left edge are not hidden behind six buttons. On the map, the keys 1 to 6 change the view
+ * map's left edge are not hidden behind seven buttons. On the map, the keys 1 to 7 change the view
  * without it, and P the style. `children` (the view's legend) come under it while the list is
  * closed, so the key to the colours sits by the control that chose them and never meets the
  * timeline's bar.
@@ -72,7 +72,7 @@ export function ViewSwitcher({
           aria-label={`Map view: ${label}`}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          title="Map view (keys 1 to 6)"
+          title="Map view (keys 1 to 7)"
           onClick={() => setOpen((was) => !was)}
         >
           {label} <span aria-hidden="true">▾</span>

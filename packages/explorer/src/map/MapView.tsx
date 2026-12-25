@@ -101,7 +101,7 @@ export interface MapViewProps {
   hidden?: boolean;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
-  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `6`). */
+  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `7`). */
   onDigit?: (digit: number) => void;
   /** The `P` key while the map has the focus: draw the map in the other style. */
   onOtherStyle?: () => void;
@@ -823,7 +823,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, 1 to 6 show realms, faiths, peoples, wealth, population or trade, and P turns from the painted map to the classic one and back. Question mark lists every key."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, 1 to 7 show realms, faiths, peoples, wealth, population, trade or the land, and P turns from the painted map to the classic one and back. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">

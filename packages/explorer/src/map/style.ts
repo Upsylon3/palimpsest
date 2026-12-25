@@ -16,5 +16,8 @@ export const MAP_STYLES: readonly { style: MapStyle; label: string }[] = [
   { style: "classic", label: "Classic" },
 ];
 
-/** How the base tiles look under a map of that style. */
-export const lookOf = (style: MapStyle): TileLook => (style === "painted" ? "painted" : "atlas");
+/** How the base tiles look under a map of that style, in a view of the land or in another. */
+export function lookOf(style: MapStyle, isLandView = false): TileLook {
+  if (style === "classic") return "atlas";
+  return isLandView ? "painted-signs" : "painted";
+}

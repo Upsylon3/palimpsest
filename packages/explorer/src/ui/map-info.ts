@@ -8,9 +8,10 @@ import {
   type World,
   type YearState,
 } from "@palimpsest/core";
+import { biomeName } from "../map/atlas/climate.js";
 import { landmarksFor, symbolsFor } from "../map/overlay/render-overlay.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
-import type { MapViewKind, ViewColouring } from "../map/overlay/views.js";
+import { regionAt, type MapViewKind, type ViewColouring } from "../map/overlay/views.js";
 import { baseScale } from "../map/tiles.js";
 import { densityIn, wealthIn } from "../state/province-figures.js";
 import { densityText, inAllText, perPersonText, rankText } from "./figures-text.js";
@@ -48,26 +49,6 @@ export function scaleBar(scale: number, unit: "km" | "m" = "km"): ScaleBar {
 function oneDecimal(v: number): string {
   const text = v.toFixed(1);
   return text === "-0.0" ? "0.0" : text;
-}
-
-const BIOME_NAMES: Record<Biome, string> = {
-  [Biome.Ocean]: "Sea",
-  [Biome.Lake]: "Lake",
-  [Biome.Ice]: "Ice",
-  [Biome.Tundra]: "Tundra",
-  [Biome.Taiga]: "Taiga",
-  [Biome.TemperateForest]: "Temperate forest",
-  [Biome.TemperateGrassland]: "Temperate grassland",
-  [Biome.Shrubland]: "Shrubland",
-  [Biome.Desert]: "Desert",
-  [Biome.Savanna]: "Savanna",
-  [Biome.TropicalForest]: "Tropical forest",
-  [Biome.Wetland]: "Wetland",
-  [Biome.Alpine]: "Alpine",
-};
-
-export function biomeName(biome: number): string {
-  return BIOME_NAMES[biome as Biome] ?? "Unknown";
 }
 
 /** What the card at the pointer says of the ground, the last of its rows. */
@@ -199,13 +180,13 @@ export function provinceNameAt(world: World, province: number, year: number): st
 export interface HoverRow {
   label: string;
   value: string;
-  /** What the view colours the land by: its colour goes before the label. */
-  ref?: EntityRef;
+  /** On the row of what the view colours the land by: that colour, before it is painted. */
+  colour?: string;
   /** Left out beside an open page. */
   isMore?: boolean;
 }
 
-/** The figures that the view colours a province by, the one that counts first; none in other views. */
+/** The figures that the view colours a peopled province by, the one that counts first; none in other views. */
 function figureRows(
   world: World,
   state: YearState,
@@ -213,12 +194,11 @@ function figureRows(
   province: number,
 ): HoverRow[] {
   const people = state.provincePopulation[province]!;
-  const ref: EntityRef = { kind: "province", id: province };
   if (!(people > 0)) return [];
   if (view.kind === "population") {
     const density = densityIn(world, state);
     return [
-      { label: "People per km²", value: densityText(density[province]!), ref },
+      { label: "People per km²", value: densityText(density[province]!) },
       { label: "In all", value: grouped.format(people) },
       { label: "Rank", value: `${rankText(density, province)} provinces` },
     ];
@@ -232,7 +212,7 @@ function figureRows(
   ];
   if (by === "all") rows.reverse();
   return [
-    { ...rows[0]!, ref },
+    rows[0]!,
     { ...rows[1]!, label: by === "all" ? "Per person" : "In all" },
     { label: "Rank", value: `${rankText(wealth[by], province)} provinces` },
   ];
@@ -260,14 +240,18 @@ export function hoverRows(
   const province = cell >= 0 ? (world.provinces.provinceOf[cell] ?? -1) : -1;
   const nameOf = (ref: EntityRef): string => displayName(world, ref, state.year);
   if (province >= 0) {
-    rows.push(...figureRows(world, state, view, province));
+    // What the view colours the land by leads, with its colour.
+    const group = view.kind === "land" ? -1 : view.groupOf(province);
+    const colour = group < 0 ? {} : { colour: view.colourOf(group) };
+    const [figure, ...figures] = figureRows(world, state, view, province);
+    if (figure !== undefined) rows.push({ ...figure, ...colour }, ...figures);
     const people = state.provincePeople[province]!;
     const owner = state.provinceOwner[province]!;
     const faith = state.provinceReligion[province] ?? -1;
     const told: (HoverRow & { of?: MapViewKind })[] = [];
     if (owner >= 0 && state.realmAlive[owner] === 1) {
-      const realm: EntityRef = { kind: "realm", id: owner };
-      told.push({ of: "political", label: "Ruled by", value: nameOf(realm), ref: realm });
+      const value = nameOf({ kind: "realm", id: owner });
+      told.push({ of: "political", label: "Ruled by", value });
       const ruler = state.realmRuler[owner] ?? -1;
       const person = ruler >= 0 ? world.society.history.characters[ruler] : undefined;
       if (person !== undefined) {
@@ -280,16 +264,15 @@ export function hoverRows(
       told.push({ label: "Ruled by", value: people >= 0 ? "No realm" : "Uninhabited" });
     }
     if (people >= 0) {
-      const ref: EntityRef = { kind: "people", id: people };
-      told.push({ of: "peoples", label: "People", value: nameOf(ref), ref, isMore: true });
+      const value = nameOf({ kind: "people", id: people });
+      told.push({ of: "peoples", label: "People", value, isMore: true });
     }
     if (faith >= 0) {
-      const ref: EntityRef = { kind: "religion", id: faith };
-      told.push({ of: "faith", label: "Faith", value: capitalise(nameOf(ref)), ref, isMore: true });
+      const value = capitalise(nameOf({ kind: "religion", id: faith }));
+      told.push({ of: "faith", label: "Faith", value, isMore: true });
     }
-    // What the view colours the land by leads, with its colour.
     const lead = told.find((row) => row.of === view.kind);
-    if (lead !== undefined) rows.push({ label: lead.label, value: lead.value, ref: lead.ref! });
+    if (lead !== undefined) rows.push({ label: lead.label, value: lead.value, ...colour });
     for (const { label, value, isMore = false } of told.filter((row) => row !== lead))
       rows.push({ label, value, isMore });
   }
@@ -333,12 +316,16 @@ export function hoverCard(
   if (ground === null) return null;
   const province = world.provinces.provinceOf[cell] ?? -1;
   const isProvince = province >= 0;
-  return {
-    title: isProvince ? (provinceNameAt(world, province, state.year) ?? "Unnamed") : ground.title,
-    isProvince,
-    rows: [
-      ...hoverRows(world, state, view, cell, settlement, landmark),
-      ...ground.rows.map(([label, value]) => ({ label, value, isMore: isProvince })),
-    ],
-  };
+  const title = isProvince
+    ? (provinceNameAt(world, province, state.year) ?? "Unnamed")
+    : ground.title;
+  const people = hoverRows(world, state, view, cell, settlement, landmark);
+  const land = ground.rows.map(([label, value]): HoverRow => ({ label, value }));
+  if (isProvince && view.kind === "land") {
+    // The ground is what this view is about.
+    const colour = view.colourOf(view.groupOf(regionAt(world, view.kind, cell)));
+    return { title, isProvince, rows: [{ ...land[0]!, colour }, ...land.slice(1), ...people] };
+  }
+  const isMore = isProvince;
+  return { title, isProvince, rows: [...people, ...land.map((row) => ({ ...row, isMore }))] };
 }
