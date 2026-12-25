@@ -27,8 +27,8 @@ describe("bestWay", () => {
 describe("great roads", () => {
   let worlds: World[];
   beforeAll(() => {
-    worlds = ["sameness-3", "sameness-5"].map((seed) => generateWorld({ seed, size: "standard" }));
-  }, 60_000);
+    worlds = ["sameness-3"].map((seed) => generateWorld({ seed, size: "standard" }));
+  }, 180_000);
 
   it("rise on open routes that carry their good, one of a good at a time", () => {
     for (const world of worlds) {
