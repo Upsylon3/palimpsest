@@ -5,10 +5,26 @@ import { horseLand, inheritedInnovations, innovationEffects } from "./innovation
 import { coinName } from "../language/names";
 import { peopleTuples } from "../peoples/peoples";
 import type { HistorySystem, SimContext } from "./simulate";
-import { actorOf, crownFounder, endReign, houseOfFounder } from "./characters";
+import {
+  actorOf,
+  chooseHead,
+  crownFounder,
+  endReign,
+  headFoundsHouse,
+  houseOfFounder,
+} from "./characters";
 import { lawFor } from "./dynasties";
 import { fallTreaties, freeVassal, vassalsOf } from "./treaties";
-import { GOVERNMENT, SUCCESSION_LAWS, type Cause, type GovernmentForm, type Realm } from "./types";
+import {
+  GOVERNMENT,
+  SUCCESSION_LAWS,
+  headChosen,
+  type Cause,
+  type EventType,
+  type GovernmentForm,
+  type Realm,
+  type Subject,
+} from "./types";
 
 export { GOVERNMENT } from "./types";
 
@@ -35,7 +51,8 @@ export const GOVERNMENT_RULES = {
   empireVassals: 3,
   empireWithVassals: 30,
   cityStateProvinces: 2,
-  cityStateMercantile: 0.6,
+  /** A city-state stays one at the second of these, away from the coast too. */
+  cityStateMercantile: [0.6, 0.5],
 };
 
 const ROLE_CITY = 2;
@@ -191,17 +208,18 @@ export interface GovernmentFacts {
 /**
  * The form a realm of `current` form takes given `facts`. A city-state is a realm with at most 2
  * provinces whose capital is a coastal city and whose ruling people is at least 0.6 mercantile;
- * it ends when that stops holding, becoming a kingdom if it meets the kingdom rule, else a
+ * it ends when its capital is no city any more, it grows beyond that or its people falls below 0.5, becoming a kingdom if it meets the kingdom rule, else a
  * chiefdom. A chiefdom becomes a kingdom at 4 provinces or 300 000 people, a kingdom an empire
  * at 25 provinces holding 2 peoples or with 3 vassals and 30 provinces with theirs, an empire a
  * kingdom below 15 provinces unless it still has those vassals. A kingdom never
  * falls back to a chiefdom. One step a year at most (a chiefdom that qualifies for both
  * becomes a kingdom, then an empire the next year). A chiefdom of herders waits for a city; what
- * becomes a horde, and of a horde, the hordes system decides (`hordes.ts`).
+ * becomes a horde, and of a horde, the hordes system decides (`hordes.ts`), as the leagues and the
+ * temples systems do for theirs.
  */
 export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): GovernmentForm {
   const r = GOVERNMENT_RULES;
-  if (current === GOVERNMENT.horde) return current;
+  if (current === GOVERNMENT.horde || headChosen(current)) return current;
   if (facts.cityState) return GOVERNMENT.cityState;
   const kingdom = facts.provinces >= r.kingdomProvinces || facts.population >= r.kingdomPopulation;
   const overlordship = facts.vassals >= r.empireVassals && facts.withVassals >= r.empireWithVassals;
@@ -223,8 +241,8 @@ export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): 
 
 /**
  * Whether a change of form is growth (else decline): chiefdom to anything else, kingdom to empire,
- * city-state to kingdom or empire and horde to kingdom are growth; empire to kingdom, city-state or
- * horde to chiefdom and kingdom or empire to city-state are decline.
+ * city-state to kingdom or empire and horde, league or temple state to kingdom are growth; empire to
+ * kingdom, city-state or horde to chiefdom and kingdom or empire to city-state are decline.
  */
 export function governmentGrew(before: GovernmentForm, after: GovernmentForm): boolean {
   switch (before) {
@@ -235,24 +253,30 @@ export function governmentGrew(before: GovernmentForm, after: GovernmentForm): b
     case GOVERNMENT.cityState:
       return after !== GOVERNMENT.chiefdom;
     case GOVERNMENT.horde:
+    case GOVERNMENT.league:
+    case GOVERNMENT.temple:
       return after === GOVERNMENT.kingdom;
     default:
       return false;
   }
 }
 
-/** The city-state conditions for a realm of `people` with `provinces` provinces and `capital`. */
-function cityStateHolds(
+/**
+ * The city-state conditions for a realm of `people` with `provinces` provinces and `capital`; for
+ * one that is `free` already (a city-state, or what is left of a league) they are milder.
+ */
+export function cityStateHolds(
   ctx: SimContext,
   capital: number,
   provinces: number,
   people: number,
+  free = false,
 ): boolean {
   if (provinces > GOVERNMENT_RULES.cityStateProvinces || capital < 0) return false;
   if (ctx.state.settlementRole[capital] !== ROLE_CITY) return false;
   const culture = cultureNow(ctx, people);
-  if (culture.mercantile < GOVERNMENT_RULES.cityStateMercantile) return false;
-  return coastalCell(ctx, ctx.society.history.settlements[capital]!.cell);
+  if (culture.mercantile < GOVERNMENT_RULES.cityStateMercantile[free ? 1 : 0]!) return false;
+  return free || coastalCell(ctx, ctx.society.history.settlements[capital]!.cell);
 }
 
 /**
@@ -262,7 +286,9 @@ function cityStateHolds(
  * chiefdom), `law`, `realm-religion`, an `innovation` for each innovation the owner of its capital's
  * province knew (`inheritedInnovations`), and `ruler` for its founding ruler (`crownFounder`, who is the event's
  * subject). With `opts`, a share of a partible realm: a `realm-partitioned` event that also
- * names the realm it came `from`, ruled by the younger son `ruler`. The name is coined in the people's language from the capital's concepts, then the
+ * names the realm it came `from`, ruled by the younger son `ruler`; or a league or a temple state,
+ * of the given `form` and under a chosen head, whose event also names other `settlements`, `realms`
+ * and `subjects`. The name is coined in the people's language from the capital's concepts, then the
  * people's, from the "realms" stream, and so differs from every other name in the world. The
  * provinces' unrest is reset. Returns the new realm's id.
  */
@@ -273,7 +299,18 @@ export function foundRealm(
   capital: number,
   people: number,
   causes: Cause[],
-  opts: { type?: "realm-founded" | "realm-partitioned"; ruler?: number; from?: number } = {},
+  opts: {
+    type?: Extract<
+      EventType,
+      "realm-founded" | "realm-partitioned" | "league-formed" | "temple-founded"
+    >;
+    ruler?: number;
+    from?: number;
+    form?: GovernmentForm;
+    settlements?: readonly number[];
+    realms?: readonly number[];
+    subjects?: readonly Subject[];
+  } = {},
 ): number {
   const { state, society, book } = ctx;
   const rng = ctx.rng("realms");
@@ -295,9 +332,11 @@ export function foundRealm(
 
   const id = society.history.realms.length;
   const eventId = ctx.log.events.length;
-  const form = cityStateHolds(ctx, capital, provinces.length, people)
-    ? GOVERNMENT.cityState
-    : GOVERNMENT.chiefdom;
+  const form =
+    opts.form ??
+    (cityStateHolds(ctx, capital, provinces.length, people)
+      ? GOVERNMENT.cityState
+      : GOVERNMENT.chiefdom);
   const law = lawFor(cultureNow(ctx, people), form, 0);
   society.history.realms.push({
     id,
@@ -332,9 +371,9 @@ export function foundRealm(
     type: opts.type ?? "realm-founded",
     province: seat.province,
     cell: seat.cell,
-    realms: opts.from === undefined ? [id] : [id, opts.from],
+    realms: [id, ...(opts.from === undefined ? [] : [opts.from]), ...(opts.realms ?? [])],
     peoples: [people],
-    settlements: [capital],
+    settlements: [capital, ...(opts.settlements ?? [])],
     wars: [],
     provinces: provinces.slice(),
     causes,
@@ -349,7 +388,7 @@ export function foundRealm(
       ...innovationEffects(id, learned),
     ],
     notable: true,
-    subjects: founder.subjects,
+    subjects: [...founder.subjects, ...(opts.subjects ?? [])],
   });
   houseOfFounder(ctx, id, year);
   return id;
@@ -501,36 +540,12 @@ export function reviewGovernment(
 ): void {
   const { state, society } = ctx;
   const r = society.history.realms[realm]!;
-  const peoples = new Set<number>();
-  let population = 0;
-  for (const p of owned) {
-    population += state.provincePopulation[p]!;
-    const people = state.provincePeople[p]!;
-    if (people >= 0) peoples.add(people);
-  }
-  const capital = state.realmCapital[realm]!;
   const before = state.realmGovernment[realm] as GovernmentForm;
-  const vassals = vassalsOf(state, realm);
-  let withVassals = owned.length;
-  if (vassals.length >= GOVERNMENT_RULES.empireVassals) {
-    const set = new Set(vassals);
-    for (const o of state.provinceOwner) if (set.has(o)) withVassals++;
-  }
-  const after = governmentFor(before, {
-    provinces: owned.length,
-    population,
-    peoples: peoples.size,
-    cityState: cityStateHolds(ctx, capital, owned.length, r.people),
-    roams:
-      society.peoples[r.people]!.culture.subsistence === "herding" &&
-      state.settlementRole[capital] !== ROLE_CITY,
-    vassals: vassals.length,
-    withVassals,
-  });
+  const after = governmentFor(before, factsOf(ctx, realm, owned));
   if (after === before) return;
 
   const grew = governmentGrew(before, after);
-  const seat = society.history.settlements[capital];
+  const seat = society.history.settlements[state.realmCapital[realm]!];
   const cause: Cause =
     causeEvent >= 0
       ? { kind: "event", event: causeEvent }
@@ -546,8 +561,52 @@ export function reviewGovernment(
 }
 
 /**
+ * Gives a league or a temple state that is over the form that its land and its people ask for, as if
+ * it were a chiefdom now. Returns the event.
+ */
+export function settleForm(ctx: SimContext, realm: number, year: number, causes: Cause[]): number {
+  const facts = factsOf(ctx, realm, ownedProvinces(ctx, realm));
+  return changeGovernment(ctx, realm, governmentFor(GOVERNMENT.chiefdom, facts), year, causes);
+}
+
+/** What the government form of `realm`, which owns the provinces `owned`, depends on. */
+function factsOf(ctx: SimContext, realm: number, owned: readonly number[]): GovernmentFacts {
+  const { state, society } = ctx;
+  const r = society.history.realms[realm]!;
+  const peoples = new Set<number>();
+  let population = 0;
+  for (const p of owned) {
+    population += state.provincePopulation[p]!;
+    const people = state.provincePeople[p]!;
+    if (people >= 0) peoples.add(people);
+  }
+  const capital = state.realmCapital[realm]!;
+  const form = state.realmGovernment[realm];
+  const free = form === GOVERNMENT.cityState || form === GOVERNMENT.league;
+  const vassals = vassalsOf(state, realm);
+  let withVassals = owned.length;
+  if (vassals.length >= GOVERNMENT_RULES.empireVassals) {
+    const set = new Set(vassals);
+    for (const o of state.provinceOwner) if (set.has(o)) withVassals++;
+  }
+  return {
+    provinces: owned.length,
+    population,
+    peoples: peoples.size,
+    cityState: cityStateHolds(ctx, capital, owned.length, r.people, free),
+    roams:
+      society.peoples[r.people]!.culture.subsistence === "herding" &&
+      state.settlementRole[capital] !== ROLE_CITY,
+    vassals: vassals.length,
+    withVassals,
+  };
+}
+
+/**
  * Gives `realm` the government `form`: one notable `government-changed` event at its capital, and
- * the law of succession that goes with it. Returns the event.
+ * the law of succession that goes with it. The head of a league or a temple state founds a house
+ * when its rule becomes a ruler's; where it becomes theirs, the priests choose a head. Returns the
+ * event.
  */
 export function changeGovernment(
   ctx: SimContext,
@@ -558,6 +617,7 @@ export function changeGovernment(
 ): number {
   const { state, society } = ctx;
   const seat = society.history.settlements[state.realmCapital[realm]!];
+  const chosen = headChosen(state.realmGovernment[realm]);
   state.realmGovernment[realm] = form;
   const event = ctx.log.add({
     year,
@@ -575,6 +635,9 @@ export function changeGovernment(
     actor: actorOf(state, realm),
   });
   reviewLaw(ctx, realm, year, event);
+  if (chosen && !headChosen(form)) headFoundsHouse(ctx, realm, year, event);
+  else if (!chosen && headChosen(form))
+    chooseHead(ctx, realm, year, [{ kind: "event", event: event }]);
   return event;
 }
 

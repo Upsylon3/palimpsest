@@ -34,6 +34,8 @@ export function lawFor(
 ): SuccessionLaw {
   switch (government) {
     case GOVERNMENT.cityState:
+    case GOVERNMENT.league:
+    case GOVERNMENT.temple:
       return "elective";
     case GOVERNMENT.empire:
       return vassalCount >= 3 ? "elective" : "agnatic-primogeniture";

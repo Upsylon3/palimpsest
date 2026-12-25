@@ -2,4 +2,4 @@
  * Version of the world generator. Bump it whenever the same settings produce
  * a different world (see CONTRIBUTING.md); it is stored with every saved world.
  */
-export const GENERATOR_VERSION = "1.1.0";
+export const GENERATOR_VERSION = "1.2.0-dev";

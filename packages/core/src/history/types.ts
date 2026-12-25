@@ -73,7 +73,12 @@ export type EventType =
   | "feud"
   | "drought"
   | "great-winter"
-  | "eruption";
+  | "eruption"
+  | "league-formed"
+  | "league-joined"
+  | "league-parted"
+  | "head-chosen"
+  | "temple-founded";
 
 export type ConditionCode =
   | "fertile-land"
@@ -154,7 +159,13 @@ export type ConditionCode =
   | "quarrel"
   | "dry-land"
   | "cold-land"
-  | "sinking-plate";
+  | "sinking-plate"
+  | "war-weary"
+  | "common-trade"
+  | "term-over"
+  | "long-peace"
+  | "hegemony"
+  | "other-faith";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -175,9 +186,24 @@ export type Cause =
 /** Village, town, city. */
 export type SettlementRole = 0 | 1 | 2;
 /** Chiefdom, kingdom, empire, city-state, horde. */
-export type GovernmentForm = 0 | 1 | 2 | 3 | 4;
+export type GovernmentForm = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** The government forms by name (the numbers of `GovernmentForm`). */
-export const GOVERNMENT = { chiefdom: 0, kingdom: 1, empire: 2, cityState: 3, horde: 4 } as const;
+export const GOVERNMENT = {
+  chiefdom: 0,
+  kingdom: 1,
+  empire: 2,
+  cityState: 3,
+  horde: 4,
+  league: 5,
+  temple: 6,
+} as const;
+
+/**
+ * Whether the head of a realm of this form is chosen, and founds no house: the cities of a league
+ * choose one for some years, the priests of a temple state one for life.
+ */
+export const headChosen = (form: number | undefined): boolean =>
+  form === GOVERNMENT.league || form === GOVERNMENT.temple;
 
 /** One change to the discrete state of the world; replaying them in order rebuilds `stateAt`. */
 export type Effect =

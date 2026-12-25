@@ -165,6 +165,15 @@ export class Writer extends Linker {
   settlement(i: number): SentencePart[] {
     return this.link("settlement", this.e.settlements[i], "a settlement");
   }
+  /** Every settlement of the event: "A, B and C"; without the first when `rest` is true. */
+  towns(rest = false): SentencePart[] {
+    return joinList(this.e.settlements.map((_, i) => this.settlement(i)).slice(rest ? 1 : 0));
+  }
+  /** `lead` and the event's realms from the second on, or nothing when it has none. */
+  otherRealms(lead: string): SentencePart[] {
+    const rest = this.e.realms.map((_, i) => this.realm(i)).slice(1);
+    return rest.length === 0 ? [] : parts(lead, joinList(rest));
+  }
   /**
    * The places a disaster struck, the worst first: "A in <province>", "A in <province>, B and
    * five other places"; without the province when `placed` is false. The event names three at most;

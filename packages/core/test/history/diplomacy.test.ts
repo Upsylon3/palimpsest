@@ -11,12 +11,14 @@ import { simulateHistory, type HistorySystem, type SimContext } from "../../src/
 import { applyEffects, stateAt } from "../../src/history/state";
 import {
   ADULT_AGE,
+  GOVERNMENT,
   ageAt,
   aliveAt,
   type History,
   type HistoryEvent,
 } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
+import { governmentAt } from "../../src/text/entity";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import { contextFor } from "./helpers";
 
@@ -134,9 +136,13 @@ describe("diplomacy", () => {
       for (const d of war.defenderAllies) {
         const vassal = overlord.get(d) === war.defender;
         const lord = overlord.get(war.defender) === d;
-        expect(vassal || lord || allied(d, war.defender), `war ${war.id}, ally ${d}`).toBe(true);
+        // Realms of its faith defend a temple state unasked.
+        const holy = governmentAt(h, war.defender, e.year) === GOVERNMENT.temple;
+        expect(vassal || lord || holy || allied(d, war.defender), `war ${war.id}, ally ${d}`).toBe(
+          true,
+        );
         joined++;
-        if (!vassal && !lord) byAlliance++;
+        if (!vassal && !lord && !holy) byAlliance++;
       }
       for (const a of war.attackerAllies) {
         expect(overlord.get(a) === war.attacker || allied(a, war.attacker)).toBe(true);

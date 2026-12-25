@@ -38,7 +38,7 @@ export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
 export { TRADE_INTERVAL } from "./history/trade.js";
-export { SUCCESSION_LAWS } from "./history/types.js";
+export { GOVERNMENT, SUCCESSION_LAWS } from "./history/types.js";
 export type {
   DriverCode,
   Effect,

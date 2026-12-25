@@ -114,6 +114,11 @@ const EVENT_TYPES: Record<EventType, true> = {
   "colony-freed": true,
   "soldiers-hired": true,
   feud: true,
+  "league-formed": true,
+  "league-joined": true,
+  "league-parted": true,
+  "head-chosen": true,
+  "temple-founded": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -195,6 +200,12 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "dry-land": true,
   "cold-land": true,
   "sinking-plate": true,
+  "war-weary": true,
+  "common-trade": true,
+  "term-over": true,
+  "long-peace": true,
+  hegemony: true,
+  "other-faith": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -1033,6 +1044,54 @@ function fixture(base: World): {
     subjects: [{ kind: "volcano", id: 0 }],
   });
 
+  add(526, "league-formed", {
+    ...town,
+    realms: [1, 0],
+    peoples: [1],
+    settlements: [1, 0],
+    provinces: [p0, p1],
+    causes: [
+      cond("war-weary", { realm: 0, value: 6 }),
+      cond("common-trade", { province: p1, value: 4 }),
+    ],
+  });
+  add(527, "league-joined", {
+    ...town,
+    realms: [1, 0],
+    settlements: [0],
+    causes: [cond("common-trade", { province: p1, realm: 1, value: 4 })],
+  });
+  add(528, "league-parted", {
+    ...town,
+    realms: [1],
+    settlements: [1, 0],
+    causes: [cond("long-peace", { realm: 1, value: 71 })],
+  });
+  add(529, "head-chosen", {
+    province: p1,
+    realms: [1],
+    causes: [cond("term-over", { realm: 1, value: 0 })],
+    subjects: [
+      { kind: "character", id: 1 },
+      { kind: "character", id: 0 },
+    ],
+  });
+  add(530, "temple-founded", {
+    ...town,
+    realms: [1, 0],
+    peoples: [1],
+    settlements: [1],
+    causes: [
+      cond("holy-site", { province: p1, value: 0 }),
+      cond("other-faith", { realm: 0, value: 0 }),
+      cond("hegemony", { province: p1, realm: 1, value: 61 }),
+    ],
+    subjects: [
+      { kind: "character", id: 1 },
+      { kind: "religion", id: 0 },
+    ],
+  });
+
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
   const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
@@ -1614,7 +1673,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "3eb7876a895acb32ed48abeb67b97a421a6cbdada9ceb8a15c73488a2c0b2c6a",
+      "c7d1534f8ac8af286628ab4eaf7052111d058ecac21a909acd9e041056339e92",
     );
   });
 

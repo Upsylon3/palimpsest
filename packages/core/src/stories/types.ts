@@ -27,6 +27,8 @@ export type StoryFamily =
   | "works"
   | "knowledge"
   | "hordes"
+  | "leagues"
+  | "priests"
   | "raids"
   | "colonies"
   | "soldiers"

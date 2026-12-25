@@ -1,4 +1,5 @@
 import {
+  GOVERNMENT,
   INNOVATIONS,
   LANDMARK_STATE,
   LAW_WORDS,
@@ -14,7 +15,15 @@ import { LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
 
-const FORM_NAMES = ["Chiefdom", "Kingdom", "Empire", "City-state", "Horde"] as const;
+const FORM_NAMES = [
+  "Chiefdom",
+  "Kingdom",
+  "Empire",
+  "City-state",
+  "Horde",
+  "League",
+  "Temple state",
+] as const;
 
 /** "1st", "2nd", "3rd", "11th". */
 function ordinal(n: number): string {
@@ -22,6 +31,15 @@ function ordinal(n: number): string {
   const end = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${end}`;
 }
+
+/** What the ruler is called on the page of a realm whose head is chosen, and who chooses; by form. */
+const CHOSEN: Partial<Record<number, { label: string; how: string }>> = {
+  [GOVERNMENT.league]: { label: "Warden", how: "its cities choose a new head every nine years" },
+  [GOVERNMENT.temple]: {
+    label: "High priest",
+    how: "its priests choose one of their own for life",
+  },
+};
 
 /** A law of succession in plain words, after its name. */
 const LAW_PLAIN: Record<SuccessionLaw, string> = {
@@ -55,6 +73,21 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const wealthRank = 1 + living.filter((i) => (s.realmWealth[i] ?? 0) > wealth).length;
   const bits = s.realmInnovations[ref.id] ?? 0;
   const known = INNOVATIONS.map((_, i) => i).filter((i) => ((bits >>> i) & 1) === 1);
+  const form = s.realmGovernment[ref.id] ?? 0;
+  const chosen = CHOSEN[form];
+  // The first city of each province of a league, the largest first.
+  const cities =
+    form !== GOVERNMENT.league
+      ? []
+      : owned
+          .flatMap((p) => {
+            const all = h.settlements.filter(
+              (x) => x.province === p && s.settlementAlive[x.id] === 1,
+            );
+            all.sort((a, b) => s.settlementPopulation[b.id]! - s.settlementPopulation[a.id]!);
+            return all.slice(0, 1).map((x) => x.id);
+          })
+          .sort((a, b) => s.settlementPopulation[b]! - s.settlementPopulation[a]!);
   const why = (what: Effect["kind"]): number | undefined => whyOf(world, what, ref.id, year);
   const mine = new Set(owned);
   const landmarks = h.landmarks
@@ -68,11 +101,20 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   return [
     {
       label: "Form",
-      value: [FORM_NAMES[s.realmGovernment[ref.id]!] ?? "Chiefdom"],
+      value: [FORM_NAMES[form] ?? "Chiefdom"],
       why: why("government"),
     },
+    ...(cities.length > 0
+      ? [{ label: "Cities", value: linkList(world, "settlement", cities, year) }]
+      : []),
     ...(ruler >= 0
-      ? [{ label: "Ruler", value: [link(world, "character", ruler, year)], why: why("ruler") }]
+      ? [
+          {
+            label: chosen?.label ?? "Ruler",
+            value: [link(world, "character", ruler, year)],
+            why: why("ruler"),
+          },
+        ]
       : []),
     ...(regent >= 0
       ? [{ label: "Regent", value: [link(world, "character", regent, year)], why: why("regent") }]
@@ -82,7 +124,7 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
       : [
           {
             label: "Succession",
-            value: [`${LAW_WORDS[law]}: ${LAW_PLAIN[law]}`],
+            value: [`${LAW_WORDS[law]}: ${chosen?.how ?? LAW_PLAIN[law]}`],
             why: why("law"),
           },
         ]),

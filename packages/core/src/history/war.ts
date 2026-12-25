@@ -2,6 +2,7 @@ import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
 import { LIFE, type LifeOf } from "../peoples/ways";
 import { HORDE_RULES } from "./hordes";
+import { LEAGUE_RULES } from "./leagues";
 import { horseLand, innovationEdge, knows } from "./innovations";
 import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
@@ -10,7 +11,7 @@ import type { World } from "../world/types";
 import { VETERAN_BATTLES, actorOf, addVeteran, makeGeneral } from "./characters";
 import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
-import { alive, familyOf } from "./family";
+import { alive, familyOf, seatOf } from "./family";
 import { peaceMarriage } from "./marriage";
 import type { AfterBattle } from "./places";
 import { rememberedRaid } from "./raids";
@@ -26,6 +27,7 @@ import {
 } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
 import { hiredStrength } from "./soldiers";
+import { TEMPLE_RULES, isTemple } from "./temples";
 import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
 import {
   alliesOf,
@@ -41,6 +43,7 @@ import {
   ADULT_AGE,
   GOVERNMENT,
   ageAt,
+  headChosen,
   isUprising,
   type Cause,
   type War,
@@ -63,6 +66,8 @@ export const MOTIVES = {
   holyWar: 2,
   /** Against raiders, for as long as the last raid is remembered (`RAID_RULES`). */
   raided: 2,
+  /** Against a league or a temple state that took cities from it (`grievanceYears`). */
+  citiesLost: 2,
   /** The weights are summed and divided by this. */
   scale: 3,
 };
@@ -234,6 +239,10 @@ function traitCauses(
 const isHorde = (ctx: SimContext, realm: number): boolean =>
   ctx.state.realmGovernment[realm] === GOVERNMENT.horde;
 
+/** Whether `realm` is a league or a temple state now: it goes to war only when it was wronged. */
+const isPeaceful = (ctx: SimContext, realm: number): boolean =>
+  headChosen(ctx.state.realmGovernment[realm]);
+
 /** What the way of life of people `people` makes of its wars. */
 const lifeOf = (ctx: SimContext, people: number): LifeOf =>
   LIFE[ctx.society.peoples[people]!.culture.subsistence];
@@ -241,7 +250,7 @@ const lifeOf = (ctx: SimContext, people: number): LifeOf =>
 /** The most provinces a war of `realm` on `target` aims at. */
 const mostGoals = (ctx: SimContext, realm: number, target: number): number =>
   Math.min(
-    isHorde(ctx, realm) ? HORDE_RULES.goal : WAR_RULES.goalProvinces,
+    isHorde(ctx, realm) ? HORDE_RULES.goal : isPeaceful(ctx, realm) ? 1 : WAR_RULES.goalProvinces,
     lifeOf(ctx, ctx.society.history.realms[target]!.people).yields,
   );
 
@@ -275,14 +284,16 @@ function nearest(
     .sort((a, b) => a - b);
 }
 
-/** The uprising `target` was founded by, with the realm it broke away from; undefined for none. */
-function revoltOf(ctx: SimContext, target: number): { event: number; from: number } | undefined {
+/** The uprising `target` was founded by, with the realms it broke away from; undefined for none. */
+function revoltOf(ctx: SimContext, target: number): { event: number; from: number[] } | undefined {
   const events = ctx.log.events;
   const founding = events[ctx.society.history.realms[target]!.foundingEvent];
+  if (founding?.type === "league-formed" || founding?.type === "temple-founded")
+    return { event: founding.id, from: founding.realms.slice(1) };
   for (const c of founding?.causes ?? []) {
     if (c.kind !== "event") continue;
     const e = events[c.event];
-    if (e !== undefined && isUprising(e)) return { event: e.id, from: e.realms[0] ?? -1 };
+    if (e !== undefined && isUprising(e)) return { event: e.id, from: e.realms.slice(0, 1) };
   }
   return undefined;
 }
@@ -299,8 +310,9 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * is neither its ally nor below it among its vassals. The motives are `claim-on-kin` (weight 3:
  * the target holds a province of the attacker's people), `grievance` (2: the attacker lost to
  * the target within 100 years, citing that `peace`), `strength-advantage` (2: levy ratio at
- * least 1.5), `border-dispute` (1: a land border) and the target's last raid (2: within 15
- * years). The chance is `DECLARE_CHANCE x warsIn(turbulence) x warsOf(martial) x sum / 3 x
+ * least 1.5), `border-dispute` (1: a land border), the target's last raid (2: within 15 years)
+ * and the cities that a league or a temple state took from it (2: within 100 years). Leagues and
+ * temple states declare war themselves only for a raid or a defeat, for one province. The chance is `DECLARE_CHANCE x warsIn(turbulence) x warsOf(martial) x sum / 3 x
  * traitFactor(actor, "war")`, with `DECLARE_CHANCE` 0.01 (the plan said 0.02; see
  * CALIBRATION.md); each trait that moved it is a `ruler-trait` cause. The goal is the claimed provinces nearest the attacker (`claim`), else up to 3 of the
  * target's provinces next to the attacker (`conquest`), never more than 3. A war on a realm that
@@ -312,13 +324,16 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
  * A horde declares 5 times as often, 3 years after a peace, on up to 8 provinces, all of which it
  * means to take, in 3 battles a year; its riders add 0.12 to the odds on open land (`HORDE_RULES`).
+ * Whoever holds land of a league has 0.08 more there (`LEAGUE_RULES`).
  * Who fights for land of his own people has 0.2 more in the hills and 0.12 in the woods of the
  * cold, where others start half as many wars; a war on a forest people takes one province at the
  * most, and mostly makes a vassal of it (`LIFE`).
  *
  * Joining. At the declaration the attacker's vassals and its allies at a score of 4 or more join
  * its side; the target's vassals, its overlord and its allies at a score of 3 or more (or whose
- * strength makes the defenders stronger than the attackers) join the other. Never a realm
+ * strength makes the defenders stronger than the attackers) join the other; up to 3 realms of its
+ * faith come to defend a temple state (`TEMPLE_RULES`), on which only a worldly ruler of that faith
+ * makes war. Never a realm
  * already at war, nor one allied to a realm of the other side or the vassal or overlord of one.
  *
  * Fighting. Each year of a war has one battle (two when both sides' levies exceed 50 000) in a
@@ -638,7 +653,9 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     // Whoever fights for hills or woods of his own people knows every path there.
     const living = state.provincePeople[province]!;
     const own = living >= 0 && living === society.history.realms[holder]!.people;
-    const home = own ? lifeOf(ctx, living).home * (holder === attacker ? 1 : -1) : 0;
+    // The cities of a league have walls and men of their own to hold them.
+    const league = state.realmGovernment[holder] === GOVERNMENT.league ? LEAGUE_RULES.home : 0;
+    const home = ((own ? lifeOf(ctx, living).home : 0) + league) * (holder === attacker ? 1 : -1);
     const attackerWins = rng.chance(battleOdds(a, d, terrain, edge + riders + home));
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
@@ -745,9 +762,26 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         add(1, a);
       }
     }
+    if (isTemple(ctx, def[0]!)) defendTemple(ctx, def[0]!, (r) => add(1, r));
     w.war.attackerAllies = att.slice(1);
     w.war.defenderAllies = def.slice(1);
     for (const r of [...att, ...def]) warOf.set(r, w);
+  };
+
+  /** Calls the realms of its faith around temple state `temple` to its defence, the strongest first. */
+  const defendTemple = (ctx: SimContext, temple: number, add: (realm: number) => void): void => {
+    const { state } = ctx;
+    const R = TEMPLE_RULES.defenders;
+    const seat = seatOf(ctx, temple).cell;
+    const near: { realm: number; strength: number }[] = [];
+    for (let r = 0; r < state.realmAlive.length; r++) {
+      if (state.realmAlive[r] !== 1 || r === temple || warOf.has(r)) continue;
+      if (state.realmReligion[r] !== state.realmReligion[temple]) continue;
+      if (distance2(ctx, seat, seatOf(ctx, r).cell) > R.reach * R.reach) continue;
+      if (ctx.rng("war").chance(R.chance)) near.push({ realm: r, strength: strengthOf(r, ctx) });
+    }
+    near.sort((a, b) => b.strength - a.strength || a.realm - b.realm);
+    for (const { realm } of near.slice(0, R.most)) add(realm);
   };
 
   /** Declares a war of `attacker` on `target` and lets the allies join. */
@@ -951,15 +985,26 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           const border = contact.landKm > 0;
           const targetFaith = state.realmReligion[target] ?? -1;
           const holy = zealous && targetFaith >= 0 && targetFaith !== faith;
+          const temple = isTemple(ctx, target);
+          const worldly = history.characters[actor]?.traits.includes("worldly") === true;
+          if (temple && targetFaith === faith && !worldly) continue;
           const raid = rememberedRaid(ctx, target, attacker, year);
+          if (isPeaceful(ctx, attacker) && raid === undefined && !grievance) continue;
+          const revolt = revoltOf(ctx, target);
+          const lost =
+            revolt !== undefined &&
+            revolt.from.includes(attacker) &&
+            isPeaceful(ctx, target) &&
+            year - history.realms[target]!.founded <= WAR_RULES.grievanceYears;
 
           const sum =
             (claimed.length > 0 ? MOTIVES.claimOnKin : 0) +
             (grievance ? MOTIVES.grievance : 0) +
             (stronger ? MOTIVES.strengthAdvantage : 0) +
             (border ? MOTIVES.borderDispute : 0) +
-            (holy ? MOTIVES.holyWar : 0) +
-            (raid !== undefined ? MOTIVES.raided : 0);
+            (holy ? MOTIVES.holyWar * (temple ? TEMPLE_RULES.zeal : 1) : 0) +
+            (raid !== undefined ? MOTIVES.raided : 0) +
+            (lost ? MOTIVES.citiesLost : 0);
           if (sum === 0) continue;
           const chance =
             (declareChance *
@@ -1016,6 +1061,16 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           }
           if (raid !== undefined) causes.push({ kind: "event", event: raid.event });
           causes.push(...traitCauses(ctx, actor, attacker, "war"));
+          if (temple && targetFaith === faith) {
+            causes.push({
+              kind: "condition",
+              code: "ruler-trait",
+              province: -1,
+              realm: attacker,
+              people,
+              value: TRAITS.indexOf("worldly"),
+            });
+          }
 
           const most = mostGoals(ctx, attacker, target);
           let goal: number[];
@@ -1042,8 +1097,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: faith,
             });
           }
-          const revolt = revoltOf(ctx, target);
-          if (revolt?.from === attacker) {
+          if (revolt?.from.includes(attacker) === true) {
             goalKind = "revolt";
             causes.push({ kind: "event", event: revolt.event });
           }
