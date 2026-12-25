@@ -14,6 +14,7 @@ import { peopleFacts } from "./people.js";
 import { provinceFacts } from "./province.js";
 import { realmFacts } from "./realm.js";
 import { religionFacts } from "./religion.js";
+import { roadFacts } from "./road.js";
 import { routeFacts } from "./route.js";
 import { settlementFacts } from "./settlement.js";
 import { warFacts } from "./war.js";
@@ -87,6 +88,8 @@ export function keyFacts(
         return innovationFacts(world, index, ref, s);
       case "route":
         return routeFacts(world, ref, s);
+      case "road":
+        return roadFacts(world, ref, state.year);
       case "book":
         return bookFacts(world, ref, state.year);
       default:

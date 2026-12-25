@@ -337,6 +337,8 @@ In version 1.2 the middle world had 20 routes open at the present, three in four
 
 **What towns make.** At the present 64 of 683 towns live from a craft (21 to 98): 16 from cloth, 11 paper, 10 glass, 9 sugar, 7 arms, 6 silk and 4 porcelain. In the year 900 there are 25, in 500 four. A first try, with no more than 150 km between two towns of the same craft, gave one to every third town and put cloth on 83 % of the roads. Of 100 crafts, 65 came with masters from another town, 23 more because a ruler called them, 6 from the invention itself and 5 with masters whose town had been sacked. Of 100 that ended, 41 had burned the woods, 41 were undersold and 17 sacked. Half of them last 240 years or longer. Silk weaving appears between 221 and 1400 and stays a secret for 311 years (66 to 766; in 3 of the 20 worlds it still is one), porcelain between 551 and 1483 (still a secret in 8). Sugar is never refined in 3 of the worlds, and 8 never print.
 
+**Great roads**, on 18 worlds: 14 ever in the middle world (7 to 26), one living in the year 700, 2 in 900 and 4 at the present (2 to 7). Half of them last 140 years or longer, a quarter 280. They rise at 2 900 km over 5 routes at the median, the longest at 8 600 km, and have four courses on average. Of 275 roads 49 are salt roads, 29 silk, 26 each dyes and sugar, 19 each tea and silver, 17 gems. A first try that let every dear good have one, from 1 000 km and at once, gave 36 a world that lasted 90 years.
+
 What the main knobs do, as tried without the crafts on the same worlds:
 
 - **`routeMin`** is a share of the world's people (0.018 %) and not one figure for each size of world, so that a young or a small world has routes of its own size.

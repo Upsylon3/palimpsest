@@ -2,6 +2,8 @@ import {
   cargoAt,
   craftOpen,
   goodsOf,
+  roadCourse,
+  roadOpen,
   TRADE_INTERVAL,
   type EntityRef,
   type Good,
@@ -108,6 +110,21 @@ export function settlementFacts(world: World, ref: EntityRef, s: YearState, life
       label: "Known for",
       value: [andList(now.map((c) => `its ${c.good} (since Year ${c.since})`))],
       why: whyOf(world, "craft", now.at(-1)!.id, year),
+    });
+  }
+  // The great roads that lead through it.
+  const roads = h.roads.filter(
+    (r) => roadOpen(r, year) && roadCourse(r, year).stops.includes(ref.id),
+  );
+  if (living && roads.length > 0) {
+    facts.push({
+      label: "On",
+      value: linkList(
+        world,
+        "road",
+        roads.map((r) => r.id),
+        year,
+      ),
     });
   }
   const once = crafts.filter((c) => !craftOpen(c, year));

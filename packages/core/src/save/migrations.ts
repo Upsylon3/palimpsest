@@ -30,7 +30,7 @@ export const MIGRATIONS: readonly Migration[] = [
     return world;
   },
   // Format 5, from 1.3.0 on, has more goods, the lands of the rare ones, the crafts of towns with
-  // the inventions behind them, and what a route carried over time. Worlds made before knew the
+  // the inventions behind them, great roads, and what a route carried over time. Worlds made before knew the
   // first eight goods and fourteen inventions, and noted what a route opened with.
   (world) => {
     const { society } = world as { society: { history: Record<string, unknown> } };
@@ -38,6 +38,7 @@ export const MIGRATIONS: readonly Migration[] = [
     history["goods"] = 8;
     history["sources"] = [];
     history["crafts"] = [];
+    history["roads"] = [];
     const inventions = history["innovations"] as Record<string, unknown>[];
     for (const v of inventions) v["out"] = -1;
     while (inventions.length < 21)

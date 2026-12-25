@@ -1,6 +1,7 @@
 import {
   PLACE_EVENTS,
   bookTitle,
+  roadName,
   foldName,
   placesStruck,
   reignsOf,
@@ -43,6 +44,7 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "innovation",
   "volcano",
   "book",
+  "road",
 ];
 
 /**
@@ -88,6 +90,7 @@ export interface WorldIndex {
   byVolcano: Csr;
   /** Those of a book are its writing, the loss of its last copy and what others learned from it. */
   byBook: Csr;
+  byRoad: Csr;
   /** The ids of the notable events, ascending: the world's own page lists them. */
   notable: Int32Array;
   /**
@@ -225,6 +228,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     innovation: INNOVATIONS.length,
     volcano: s.features.volcano.length,
     book: h.books.length,
+    road: h.roads.length,
   });
   const byCharacter = subjects.character!;
   const byDynasty = subjects.dynasty!;
@@ -235,6 +239,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   const byInnovation = subjects.innovation!;
   const byVolcano = subjects.volcano!;
   const byBook = subjects.book!;
+  const byRoad = subjects.road!;
   const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
@@ -294,6 +299,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   }
   // With its article: "lake" alone asks for the lakes, not for "The Lake and the Hill".
   for (const b of h.books) other(bookTitle(world, b.id), "book", b.id);
+  for (const r of h.roads) other(roadName(world, r.id), "road", r.id);
   INNOVATIONS.forEach((x, i) => {
     if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
       other(x.phrase.replace(/^the /, ""), "innovation", i);
@@ -316,6 +322,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     byInnovation,
     byVolcano,
     byBook,
+    byRoad,
     notable,
     names: {
       text: s.names.map((r) => r.text),

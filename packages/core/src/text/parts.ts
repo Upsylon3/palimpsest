@@ -12,6 +12,7 @@ import {
   yearPart,
 } from "./entity";
 import { bookTitle } from "./books";
+import { roadName } from "./roads";
 import type { EntityKind, SentencePart, YearPart } from "./entity";
 
 export type Piece = SentencePart | readonly Piece[];
@@ -130,6 +131,8 @@ export function subjectText(world: World, subject: Subject, year: number): strin
       );
     case "book":
       return bookTitle(world, subject.id);
+    case "road":
+      return `the ${roadName(world, subject.id)}`;
   }
 }
 

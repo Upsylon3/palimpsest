@@ -29,6 +29,7 @@ export { RELATION, relationOf } from "./history/diplomacy.js";
 export { goodsOf } from "./history/economy.js";
 export { CRAFTS } from "./history/crafts.js";
 export { GOODS, cargoAt, craftOpen, type Good } from "./history/goods.js";
+export { legsIn, roadCourse, roadOpen, routeKm } from "./history/roads.js";
 export { featureCounts, findRanges } from "./history/features.js";
 export { blazon } from "./history/heraldry.js";
 export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/heraldry.js";
@@ -78,6 +79,7 @@ export {
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { BOOK_WORDS, bookTitle } from "./text/books.js";
+export { roadName } from "./text/roads.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
 export { tellLegends } from "./text/legends.js";
 export type { Told } from "./text/legends.js";

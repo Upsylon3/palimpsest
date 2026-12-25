@@ -21,6 +21,7 @@ import { createSoldiersSystem } from "../history/soldiers";
 import { createFeudsSystem } from "../history/feuds";
 import { createUnrestSystem } from "../history/unrest";
 import { createSourcesSystem } from "../history/sources";
+import { createRoadsSystem } from "../history/roads";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
 import { createDiplomacySystem } from "../history/diplomacy";
@@ -98,6 +99,7 @@ export function createHistorySystems(): HistorySystem[] {
     createSourcesSystem(),
     createCraftsSystem(),
     createTradeSystem(),
+    createRoadsSystem(),
     createColoniesSystem(index),
     createReligionSystem(),
     createCultureSystem(),

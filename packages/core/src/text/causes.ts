@@ -385,6 +385,11 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     GOODS[c.value] ?? "goods",
     ", which few lands do",
   ],
+  // The value is the good.
+  "good-gone": (w, c) => [
+    `merchants took no more ${GOODS[c.value] ?? "goods"} along from `,
+    w.link("province", c.province, "the province"),
+  ],
   "craft-land": (w, c) => [
     w.link("province", c.province, "the province"),
     ` had all it takes to ${craftWords(GOODS[c.value]).work}`,

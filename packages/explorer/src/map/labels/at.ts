@@ -19,7 +19,7 @@ export function labelStep(scale: number): { step: number; scale: number } {
   return { step, scale: 2 ** (step / SCALE_STEPS) };
 }
 
-/** The names placed for a camera at `scale` (CSS px per km) at tile `level` and device pixel ratio `dpr`. */
+/** The names placed for a camera at `scale` (CSS px per km) at tile `level` and device pixel ratio `dpr`; on the trade map also those of the great roads. */
 export function placeAt(
   world: World,
   overlay: OverlayScene,
@@ -28,10 +28,11 @@ export function placeAt(
   dpr: number,
   scale: number,
   measure: TextMeasure = modelMeasure,
+  trade = false,
 ): PlacedLabel[] {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
   const at = labelStep(scale).scale;
-  const candidates = labelCandidates(world, overlay, state, level, dpr, at, measure);
+  const candidates = labelCandidates(world, overlay, state, level, dpr, at, measure, trade);
   return placeLabels(candidates, level, baseScale(dims) / dpr, measure, at, [
     0,
     0,
