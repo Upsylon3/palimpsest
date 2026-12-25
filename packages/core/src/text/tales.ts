@@ -2541,6 +2541,16 @@ export const ACTS: readonly string[] = [
   "mends a shoe",
   "taps a barrel",
   "sews a pelt",
+  "dips a candle",
+  "treads grapes",
+  "turns a press",
+  "stitches a saddle",
+  "stirs a vat",
+  "pounds a mortar",
+  "burns a resin",
+  "saws a tusk",
+  "strings a necklace",
+  "sets a stone",
 ];
 
 /** What a trade's neighbours have to bear, where it is not noise. */
@@ -2551,6 +2561,9 @@ export const NUISANCES: Readonly<Partial<Record<(typeof TRADES)[number], string>
   salter: "smoke",
   mason: "dust",
   furrier: "smell",
+  chandler: "smell",
+  dyer: "smell",
+  carver: "dust",
 };
 
 /** The words of settlement names by what a story can do with them. */

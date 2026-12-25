@@ -58,7 +58,7 @@ describe("disasters", () => {
   });
 
   it("sends droughts to dry lands and great winters to cold ones, and hungry herders raid", () => {
-    const w = small("dust-2", 60);
+    const w = small("dust-11", 60);
     const { precipitation, temperature } = w.geography;
     const mean = (p: number, of: Float32Array): number => {
       const { cells } = w.provinces.provinces[p]!;

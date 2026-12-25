@@ -1,13 +1,16 @@
 import {
+  cargoAt,
   displayName,
-  GOODS,
   LIVES_AS,
   type EntityRef,
+  type Good,
   type World,
   type YearState,
 } from "@palimpsest/core";
-import { GOOD_INKS, WEALTH_STEPS } from "./palette.js";
-import { mainGood, STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
+import { GOOD_KINDS, kindOf } from "./good-kinds.js";
+import { WEALTH_STEPS } from "./palette.js";
+import { STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
+import { andList } from "../../ui/pages/facts/common.js";
 import { capitalise } from "../../ui/text.js";
 
 /** The most entries a legend lists; the rest are counted. */
@@ -133,20 +136,23 @@ export function legendOf(view: ViewColouring, world: World, state: YearState): L
     }
     case "trade": {
       const routes = world.society.history.routes;
-      const count = new Array<number>(GOODS.length).fill(0);
+      // Per kind of goods, the goods that open routes carry the most of, and how many do.
+      const led = GOOD_KINDS.map(() => new Map<Good, number>());
       for (let r = 0; r < routes.length; r++) {
         if (state.routeActive[r] !== 1) continue;
-        const g = mainGood(routes[r]!.goods);
-        if (g >= 0) count[g]!++;
+        const cargo = cargoAt(routes[r]!, state.year);
+        const kind = led[kindOf(cargo)];
+        kind?.set(cargo[0]!, (kind.get(cargo[0]!) ?? 0) + 1);
       }
-      const entries = GOODS.map((good, g) => ({ good, g }))
-        .filter(({ g }) => count[g]! > 0)
-        .sort((a, b) => count[b.g]! - count[a.g]! || a.g - b.g)
-        .map(({ good, g }) => ({
-          colour: GOOD_INKS[g]!,
-          text: capitalise(good),
-          ref: null,
-        }));
+      const entries = led
+        .map((goods, k) => ({
+          ink: GOOD_KINDS[k]!.ink,
+          goods: [...goods.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g),
+          routes: [...goods.values()].reduce((sum, n) => sum + n, 0),
+        }))
+        .filter((k) => k.routes > 0)
+        .sort((a, b) => b.routes - a.routes)
+        .map((k) => ({ colour: k.ink, text: capitalise(andList(k.goods)), ref: null }));
       return capped(entries, "No trade yet");
     }
   }

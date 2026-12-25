@@ -37,7 +37,9 @@ describe("schools", () => {
     expect(taught.length).toBeGreaterThan(3);
     for (const { e, school } of taught) {
       expect(school.kind).toBe("school");
-      expect(stateAt(h, e.year - 1).provinceOwner[school.province]).toBe(e.realms[0]);
+      // Won in the very year, its teachers teach the new lord.
+      const owners = [e.year - 1, e.year].map((y) => stateAt(h, y).provinceOwner[school.province]);
+      expect(owners).toContain(e.realms[0]);
     }
   });
 });

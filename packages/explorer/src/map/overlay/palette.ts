@@ -68,18 +68,6 @@ export const DENSITY_STEPS: readonly string[] = [
 export const TRADE_ROUTE_WIDTH_SCALE = 1.6;
 export const TRADE_ROUTE_ALPHA = 0.9;
 
-/** The trade view's route inks, by the main good a route carries, in `GOODS` order. */
-export const GOOD_INKS: readonly string[] = [
-  "rgb(178,130,28)", // grain
-  "rgb(132,86,48)", // livestock
-  "rgb(48,94,140)", // fish
-  "rgb(112,124,138)", // salt
-  "rgb(158,58,48)", // ore
-  "rgb(58,108,58)", // timber
-  "rgb(104,88,112)", // stone
-  "rgb(28,118,112)", // furs
-];
-
 /** The painted view: how much of a realm's tint covers its land, and how much of that a vassal's. */
 export const WASH_ALPHA = 0.4;
 export const WASH_VASSAL = 0.72;

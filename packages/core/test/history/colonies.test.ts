@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { onSea } from "../../src/history/innovations";
-import { seaPorts } from "../../src/history/trade";
+import { touchesSea } from "../../src/land/land";
+import { seaPorts } from "../../src/history/trade-graph";
 import type { HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -27,7 +27,7 @@ describe("colonies", () => {
         expect(e.provinces).toEqual([town!.province, harbour!.province]);
         expect(town!.founded).toBe(e.year);
         expect(land(town!.province)).not.toBe(land(harbour!.province));
-        expect(onSea(w.geography, harbour!.cell)).toBe(true);
+        expect(touchesSea(w.geography, harbour!.cell)).toBe(true);
         expect(port[town!.province]).toBeGreaterThanOrEqual(0);
         expect(clear(harbour!.province, town!.province)).toBe(true);
         const settling = e.causes[0]!;

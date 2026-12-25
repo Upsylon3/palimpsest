@@ -49,8 +49,11 @@ describe("books", () => {
     const [status] = factsAt({ kind: "book", id: lost.id }, h.years);
     expect(status!.label).toBe(STATUS_LABEL);
     expect(textOf(status!.value)).toBe(`Lost since Year ${h.events[lost.lost]!.year}`);
-    const hits = search(index, world, bookTitle(world, lost.id).replace(/^The /, ""), h.years);
-    expect(hits.map((x) => x.ref)).toContainEqual({ kind: "book", id: lost.id });
+    // Also those whose title holds the word for a kind, as "On the Stone Castle" does.
+    for (const { id } of h.books) {
+      const hits = search(index, world, bookTitle(world, id).replace(/^The /, ""), h.years, 50);
+      expect(hits.map((x) => x.ref)).toContainEqual({ kind: "book", id });
+    }
     const all = search(index, world, "books", h.years).map((x) => h.books[x.ref.id]!);
     const have = all.map((x) => x.copies.filter((c) => c.until < 0).length);
     expect(have.length).toBeGreaterThan(5);

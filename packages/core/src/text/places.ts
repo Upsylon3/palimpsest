@@ -1,4 +1,4 @@
-import { GOODS } from "../history/economy";
+import { GOODS } from "../history/goods";
 import { span, type Point } from "../plan/geometry";
 import { TRADE_OF } from "../plan/legends";
 import type { Plan } from "../plan/plan";

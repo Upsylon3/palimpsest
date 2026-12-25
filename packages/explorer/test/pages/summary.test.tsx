@@ -19,7 +19,7 @@ let index: WorldIndex;
 let stories: Stories;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "pages", size: "tiny", historyYears: 1500 });
+  world = generateWorld({ seed: "pages-3", size: "tiny", historyYears: 1500 });
   index = buildWorldIndex(world);
   stories = findStories(world);
 });

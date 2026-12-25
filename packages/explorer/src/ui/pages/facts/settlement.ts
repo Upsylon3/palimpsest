@@ -1,7 +1,9 @@
 import {
+  cargoAt,
   goodsOf,
   TRADE_INTERVAL,
   type EntityRef,
+  type Good,
   type SentencePart,
   type World,
   type YearState,
@@ -15,6 +17,12 @@ import { whyOf } from "./why.js";
 
 const WAYS = { land: "by land", river: "by river", sea: "by sea" } as const;
 
+/** The first goods a route carries, and how many more: "salt, wine, tea and 3 more". */
+const fewGoods = (goods: readonly Good[]): string =>
+  goods.length <= 4
+    ? andList(goods)
+    : `${goods.slice(0, 3).join(", ")} and ${goods.length - 3} more`;
+
 /** Whom a market trades with, by the routes open in the year, the busiest first. */
 function tradeOf(world: World, id: number, s: YearState): SentencePart[] {
   const at = Math.floor(s.year / TRADE_INTERVAL);
@@ -26,7 +34,7 @@ function tradeOf(world: World, id: number, s: YearState): SentencePart[] {
     .flatMap((r, i): SentencePart[] => [
       i === 0 ? "" : ", ",
       link(world, "settlement", r.from === id ? r.to : r.from, s.year),
-      ` (${andList(r.goods)}, `,
+      ` (${fewGoods(cargoAt(r, s.year))}, `,
       { ref: { kind: "route", id: r.id }, text: WAYS[r.mode] },
       ")",
     ]);

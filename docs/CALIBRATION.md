@@ -324,19 +324,25 @@ M2's settlement-name targets hold and keep their bounds: the largest share of on
 
 ## History: trade
 
-`ROUTE_MIN`, the volume a year at which a route opens (it closes below half), was set on the open routes at the present (`npm run gen -- --seed <seed> --stats`; the slow suite checks 10 to 80 on standard `palimpsest`). The units are goods a year: food dominates, since 1.0 per person is needed and most farming provinces fall short of it, so salt, ore, timber and stone mostly ride along on food routes.
+**Since version 1.3** trade runs in twenty goods between great markets ([the design](design/2026-12-25-palimpsest-trade-of-many-goods.md) has the goals). Medians of 20 standard worlds (`sameness-0` to `sameness-19`, 1 500 years; the range over the worlds in brackets):
 
-| Size     | `ROUTE_MIN` | Seed                | Routes ever | Open at the present | Land / river / sea (open) |
-| -------- | ----------- | ------------------- | ----------- | ------------------- | ------------------------- |
-| standard | 35 000      | `palimpsest`        | 154         | 40                  | 2 / 23 / 15               |
-| standard | 35 000      | `a`                 | 456         | 50                  | 10 / 28 / 12              |
-| standard | 35 000      | `det-0`             | 109         | 29                  | 0 / 20 / 9                |
-| standard | 50 000      | `palimpsest`        | 59          | 20                  | 0 / 13 / 7                |
-| tiny     | 5 000       | `palimpsest-golden` | 1           | 1                   | 0 / 1 / 0                 |
-| tiny     | 5 000       | `a`                 | 19          | 8                   | 0 / 1 / 7                 |
-| tiny     | 5 000       | `b`                 | 6           | 5                   | 0 / 4 / 1                 |
+| Year | Open routes   | Kinds of goods on them | Routes with food alone | Goods a route | By sea / river / land |
+| ---- | ------------- | ---------------------- | ---------------------- | ------------- | --------------------- |
+| 400  | 3 (0 to 12)   | 3 (0 to 10)            | 15 %                   | 2.5           | 9 / 67 / 24 %         |
+| 700  | 16 (7 to 25)  | 9 (5 to 13)            | 12 %                   | 3.1           | 18 / 58 / 24 %        |
+| 1100 | 33 (14 to 47) | 11 (7 to 15)           | 5 %                    | 4.0           | 27 / 53 / 20 %        |
+| 1500 | 46 (23 to 59) | 11.5 (8 to 14)         | 5 %                    | 4.2           | 39 / 44 / 17 %        |
 
-At 50 000 a standard world keeps 12 to 32 routes open, at the low end of the target; 35 000 gives 29 to 50 and the first land routes. Deep worlds take standard's figure times the provinces' target area (6 000 over 8 000 km²), since a market's trade grows with the land it serves. Scaling tiny the same way (x2.5) opened no route at all: a tiny world's 400 years leave few towns, and its largest flows are 27 000 to 74 000 units with the tenth largest under 4 000, so tiny's figure is set on its own.
+In version 1.2 the middle world had 20 routes open at the present, three in four of them with food alone. Now the good that leads most routes at the present is grain with 19 %, before salt (16), wine (10), tea (9), dyes (8) and oil (7). Of 100 routes that close, 50 lie across a front, 24 had a market outgrown by a neighbour, 13 had too little left to carry and 10 lost their trade to a way through another market. Half the routes last 40 years or longer, a quarter 100 (1.2: 37 and 95), and 61 in a world turn to another main good. A world finds 6 sources of 3.5 rare goods, and one in six of them is used up by the present.
+
+What the main knobs do, as tried on the same worlds:
+
+- **`routeMin`** is a share of the world's people (0.018 %) and not one figure for each size of world, so that a young or a small world has routes of its own size.
+- **A great market stays one** until a town within 240 km has 3.5 times its people. At 1.5 markets move so often that half of all routes close within 30 years, 46 of 100 for that reason, and a world has 362 routes ever instead of 308.
+- **The way of an open route counts for 0.65 of its cost.** At its full cost roads swing between ways of nearly the same length: half of them last 32 years, not 40, and fewer turn to another good (42 a world, not 61).
+- **0.4 of the food left over or lacking is sold.** With all of it, food alone fills 12 % of the routes at the present and not 5 %, and grain leads 24 % of them.
+
+Trade feeds other systems, whose own knobs were set again so that worlds stay as they were otherwise (21 worlds against version 1.2): the trade that makes a people one of traders (14 x `routeMin`: 26 to 37 % of the peoples have as much, 30 to 37 % did), the trade that makes two realms friends (2.5 x), and the trade that calls for a bridge (8 x; the eight seeds of the slow suite have 222 bridges so, 545 without a floor, and had 225 in 1.2).
 
 Realm wealth adds up to 30 % to a realm's strength once it reaches 0.5 per person, which a realm at peace earns in 25 years, so most old realms fight at the full bonus and young ones (after a revolt or a partition) without it. On standard `palimpsest` the richest living realm has 22.7 times the median one's wealth per person.
 
@@ -386,6 +392,8 @@ The targets, over the great epidemics of the eight standard seeds (`palimpsest`,
 | 0.003        | 100 years              | 18              | 242             | 19.3 %           | 2 to 40 %       | 12 of 15  |
 
 Kept: the plan's chances and bounds, with no great epidemic while another rages or within **100 years** of the last one's outbreak (a ruling). At 0.003 a year the outbreaks of a seed came as they would by chance, often within a few decades of each other (18, 37 and 43 years apart on `palimpsest`, two of them overlapping), so the median interval stayed near 130 years; lowering the chance to 0.002 met the interval only by halving the number of great epidemics (three seeds with one, two with none) and dropped the mortality under 15 %. The gap keeps the chance and spaces the outbreaks. `det-0` and `hello` have no great epidemic in any trial: the plague system expects 1.0 and 2.0 on them (the crowding and trade factors summed over the years), and the draws that would start one never came. Lesser epidemics, 20 to 39 a seed, infect 5 to 23 provinces each on average.
+
+**Since version 1.3** there are twice as many trade routes, and with the chances above great epidemics would kill half the world. An epidemic now needs 80 x `routeMin` of trade in the world for its full chance, crosses a route with chance 0.3 at most, and kills 15 to 30 % of a sick province a year. On 21 worlds that gives 44 great epidemics (35 in 1.2) that kill 27 % of the world's people at the median (32 % in 1.2).
 
 Epidemics also unsettle the realms: with them, `palimpsest` has 102 realms ever (72 without) and a median lifespan of 84 years (132), while `a` has 136 (168) and `x1` 189 (136). Every seed still meets the realm targets above.
 

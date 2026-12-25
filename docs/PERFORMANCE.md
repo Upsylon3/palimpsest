@@ -84,9 +84,9 @@ The slowest files of a run (a file's time includes waiting for a free worker, so
 
 ## Trade
 
-The plan's budget for trade is 30 % of the history on a standard world. Measured per system on standard `palimpsest` (1 500 years, each system's `step` timed in a throwaway script, two runs): history 948 and 957 ms, trade 218 and 223 ms (23 %), against settlements 284 ms and expansion 167 to 170 ms.
+The plan's budget for trade is 30 % of the history on a standard world. Since version 1.3 it takes 4 to 10 %, measured per system on four standard worlds (1 500 years, each system's `step` timed in a throwaway script): 142 of 1 439 ms on `palimpsest`, 150 of 2 277 on `a`, 239 of 3 537 on `sameness-3` and 295 of 4 509 on `x1`, the largest of them.
 
-The first version searched from every market short of a good, and food is short almost everywhere, so each search ran until it had reached every market still holding food: about 150 provinces a search, 16 000 searches a run, and trade took 36 to 39 % of the history. Computing leg costs once an interval, an indexed heap with no stale entries and searching only for amounts of at least 1 % of `ROUTE_MIN` together brought it down only to 35 %. What brought it under the budget is searching from the scarcer side of each want: when supply is short, each seller's search stops once its surplus is spent, usually at the first market or two it reaches.
+What makes it cheap is that goods travel on the graph of the great markets, some 20 to 80 of them, and not on the one of the provinces. The provinces are searched once an interval, from all markets together, which gives every land its market and every market its neighbours. Then each market with something to sell searches the small graph once, for all its goods. Up to version 1.2 each good of each market had a search of its own over the provinces, for food up to 16 000 searches a run, and trade took 23 % of the history.
 
 ## Diplomacy
 

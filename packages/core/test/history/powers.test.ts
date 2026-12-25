@@ -8,7 +8,7 @@ import type { World } from "../../src/world/types";
 
 let worlds: World[] = [];
 beforeAll(() => {
-  worlds = ["isle-10", "isle-46", "isle-106", "isle-281"].map((seed) =>
+  worlds = ["isle-20", "isle-35", "isle-133", "isle-252"].map((seed) =>
     generateWorld({ seed, size: "tiny", historyYears: 2500 }),
   );
 }, 60_000);

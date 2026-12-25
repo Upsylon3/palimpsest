@@ -10,8 +10,8 @@ export const SHORTCUTS: readonly { keys: string; does: string }[] = [
   { keys: "Home, End", does: "The first or the last year on the timeline" },
   { keys: "Y", does: "Type a year" },
   {
-    keys: "1 to 6",
-    does: "Colour the map by realms, faiths, peoples, wealth, population or trade",
+    keys: "1 to 7",
+    does: "Show realms, the painted map, faiths, peoples, wealth, population or trade",
   },
   { keys: "?", does: "This list of keys" },
   {

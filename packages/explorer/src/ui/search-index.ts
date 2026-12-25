@@ -955,7 +955,8 @@ function listKinds(
  * that starts with the word itself, the things of that kind in the viewed year, largest first (see
  * `listKinds`). With a text before or after it ("river ash", "ash river"; an "of" after the word
  * is skipped, and "city of" also looks among city-states) it keeps the hits of that text that are
- * of that kind; wars, which have no name, are kept when their title holds the text.
+ * of that kind; wars, which have no name, are kept when their title holds the text. A name that
+ * holds the whole query, as the title of a book may ("On the Stone Castle"), is found all the same.
  */
 export function search(
   index: WorldIndex,
@@ -988,6 +989,10 @@ export function search(
     for (const c of titledCandidates(world, index, want, stateNow())) {
       if (foldName(c.text).includes(text)) candidates.push({ ...c, match: 1 });
     }
+    // A title may hold the word itself: "On the Stone Castle" is a book.
+    const seen = new Set(candidates.map((c) => refKey(c.ref)));
+    const whole = nameCandidates(index, world, q, year, stateNow);
+    candidates.push(...whole.filter((c) => !seen.has(refKey(c.ref))));
   }
   if (filter !== "all")
     candidates = candidates.filter((c) => SEARCH_FILTER_OF[c.ref.kind] === filter);

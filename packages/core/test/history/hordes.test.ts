@@ -5,7 +5,7 @@ import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
 /** Small worlds with grassland, where hordes gather and meet most of their fates. */
-const STEPPES = ["steppe-57", "steppe-65", "steppe-72", "steppe-78"];
+const STEPPES = ["steppe-30", "steppe-84", "steppe-142", "steppe-207"];
 
 let worlds: World[];
 beforeAll(() => {

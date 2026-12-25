@@ -20,6 +20,7 @@ import { createRaidsSystem } from "../history/raids";
 import { createSoldiersSystem } from "../history/soldiers";
 import { createFeudsSystem } from "../history/feuds";
 import { createUnrestSystem } from "../history/unrest";
+import { createSourcesSystem } from "../history/sources";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
 import { createDiplomacySystem } from "../history/diplomacy";
@@ -68,7 +69,7 @@ import {
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * hordes, characters, marriage, unrest, leagues, temples, war, raids, diplomacy, trade, colonies, religion, culture,
+ * hordes, characters, marriage, unrest, leagues, temples, war, raids, diplomacy, sources, trade, colonies, religion, culture,
  * innovations, disasters, what strikes places, landmarks, towns.
  */
 export function createHistorySystems(): HistorySystem[] {
@@ -93,6 +94,7 @@ export function createHistorySystems(): HistorySystem[] {
     createHavensSystem(),
     createFeudsSystem(index),
     createDiplomacySystem(),
+    createSourcesSystem(),
     createTradeSystem(),
     createColoniesSystem(index),
     createReligionSystem(),

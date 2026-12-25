@@ -7,6 +7,19 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Trade in many goods.** Three in four trade roads used to carry nothing but food, fish above all, in every world and every century. Now twenty goods are traded instead of eight. Honey, wine, oil and horses come from the lands that suit them; dyes, spices, incense, tea, ivory, amber, pearls and gems from a few corners of the world, which people find one by one over the centuries, and some of which are used up in the end. Salt and grain stay near home, wine goes to the next countries, and spices cross the world.
+- **Roads between great markets.** Trade runs from one great market to the next, so that everything bound for far lands passes through the towns on its way. There are about twice as many roads as before, a few of them great ones that many goods share, and each says why it closed: a war, pirates, a neighbour that outgrew one of its markets, or a better way through another town.
+- **Roads change with the times.** A road that opened for salt may carry wine two centuries later and spices after that. Its page tells what it carried and when.
+- The trade map colours each road by the kind of goods it mostly carries in the year shown, and its legend names them.
+- A town has ten more trades to be known for, among them the vintner, the dyer and the jeweller, and raiders carry off whatever a land is rich in.
+
+### Fixed
+
+- Search finds a book by its whole title when that holds a word such as "castle", "river" or "war".
+- The list of keys names all seven views of the map: 2 is the painted one.
+
 ## [1.2.0] - 2026-12-25
 
 Powers and learning. Cities swear leagues, priests take their holy city, raiders gather in havens, and what is known gets written down, copied, burned and lost. Each grows out of what happened, so one world is full of leagues and the next has none. The same seed makes another world than in 1.1; worlds you kept or saved open as they are.

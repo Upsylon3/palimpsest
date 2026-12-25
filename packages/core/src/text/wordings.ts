@@ -1,5 +1,5 @@
 import { bandAt } from "../history/culture";
-import { GOOD } from "../history/economy";
+import { GOOD, type Good } from "../history/goods";
 import { INNOVATIONS } from "../history/innovations";
 import {
   GOVERNMENT,
@@ -415,6 +415,29 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       say`No more ${w.routeGoods()} went by ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", in ", ", between ")}`,
     (w) =>
       say`Merchants no longer used the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ")}`,
+  ],
+  "route-turned": [
+    (w) =>
+      say`The ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ", ",")} now carried more ${w.routeTurn().now} than ${w.routeTurn().before}`,
+    (w) =>
+      say`Merchants of ${w.settlement(0)} in ${w.place()} and of ${w.settlement(1)} turned from ${w.routeTurn().before} to ${w.routeTurn().now}${w.realmsTail(", within ", ", between ")}`,
+    (w) =>
+      say`${w.routeTurn().now} took the place of ${w.routeTurn().before} on the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}${w.realmsTail(", within ", ", between ")}`,
+    (w) =>
+      say`Once a way for ${w.routeTurn().before}, the ${w.routeWord()} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} came to be one for ${w.routeTurn().now}${w.realmsTail(", within ", ", between ")}`,
+  ],
+  // Provinces: the lands of the source.
+  "source-found": [
+    (w) => say`${sourcePeople(w)} began to ${sourceOf(w).work}`,
+    (w) => say`${sourceOf(w).found} in ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
+    (w) =>
+      say`Merchants heard of ${sourceOf(w).good} in ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
+  ],
+  "source-spent": [
+    (w) => say`${sourceOf(w).end} ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
+    (w) =>
+      say`No more ${sourceOf(w).good} came from ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
+    (w) => say`${sourcePeople(w)} had no more ${sourceOf(w).good} to sell`,
   ],
   // Subjects: the husband, then the wife; realms: the husband's house's, then the wife's.
   "royal-marriage": [
@@ -1301,6 +1324,46 @@ const raided = (w: Writer, closing = ""): Piece[] =>
     ? say`${w.place()} in ${w.realm(1)}`
     : say`${w.place()}, home of ${w.people(1)}${closing}`;
 
+/** How each rare good comes to light in a land, how people get it, and how it is said to run out. */
+const SOURCE_WORDS: Partial<Record<Good, { found: string; work: string; end?: string }>> = {
+  dyes: { found: "Plants for dyes were found to grow well", work: "grow plants for dyes" },
+  spices: { found: "Spice trees were found", work: "gather spices" },
+  incense: { found: "Trees with sweet resin were found", work: "gather incense" },
+  ivory: {
+    found: "Hunters came upon beasts with great tusks",
+    work: "hunt for ivory",
+    end: "Hunters found no more ivory in",
+  },
+  amber: {
+    found: "Amber was found on the shore",
+    work: "gather amber on the shore",
+    end: "The sea washed no more amber ashore in",
+  },
+  pearls: {
+    found: "Pearls were found",
+    work: "dive for pearls",
+    end: "The pearl beds lay empty in",
+  },
+  gems: { found: "Gems were found", work: "dig for gems", end: "The last gem mines closed in" },
+  tea: { found: "Tea was found to grow well", work: "grow tea" },
+};
+
+/** The good of the source an event is about, and what is said of it. */
+function sourceOf(w: Writer): { good: Good; found: string; work: string; end: string } {
+  const f = w.e.effects.find((x) => x.kind === "source");
+  const source = w.world.society.history.sources[f?.kind === "source" ? f.source : -1];
+  const good = source?.good ?? "gems";
+  const words = SOURCE_WORDS[good] ?? { found: `Merchants found ${good}`, work: `sell ${good}` };
+  return { good, end: `No more ${good} came from`, ...words };
+}
+
+/** ", home of the Gankies", or nothing for a land where nobody lives. */
+const homeOf = (w: Writer): Piece[] =>
+  w.e.peoples.length > 0 ? say`, home of ${w.people(0)}` : [];
+/** Those who live where a rare good is: "In the Ganki Empire, the Gankies of Neduchu". */
+const sourcePeople = (w: Writer): Piece[] =>
+  say`${w.realmsTail("In ", "In ", ", ")}${w.e.peoples.length > 0 ? say`${w.people(0)} of` : "those who came to"} ${w.place()}`;
+
 /** What raiders do with each thing they carry off, by its place in `GOODS`. */
 const LOOT: Readonly<Record<number, string>> = {
   [GOOD.grain]: "carried off the harvest",
@@ -1308,6 +1371,18 @@ const LOOT: Readonly<Record<number, string>> = {
   [GOOD.salt]: "carried off the salt",
   [GOOD.ore]: "carried off the ore",
   [GOOD.furs]: "carried off the furs",
+  [GOOD.honey]: "carried off the honey",
+  [GOOD.wine]: "emptied the wine cellars",
+  [GOOD.oil]: "carried off the oil",
+  [GOOD.horses]: "drove off the horses",
+  [GOOD.dyes]: "carried off the dyes",
+  [GOOD.spices]: "carried off the spices",
+  [GOOD.incense]: "carried off the incense",
+  [GOOD.ivory]: "carried off the ivory",
+  [GOOD.amber]: "carried off the amber",
+  [GOOD.pearls]: "carried off the pearls",
+  [GOOD.gems]: "carried off the gems",
+  [GOOD.tea]: "carried off the tea",
 };
 
 /** What raiders did: "burned A and B and drove off the herds". */

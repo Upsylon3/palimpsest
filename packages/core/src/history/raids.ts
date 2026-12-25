@@ -4,13 +4,14 @@ import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { imposeTribute, relationsOf, warSideOf } from "./diplomacy";
 import { seaReachKm } from "./demography";
-import { GOOD, GOODS, NEED, WEALTH, provinceSupply } from "./economy";
+import { WEALTH, economyYear, provinceSupply } from "./economy";
+import { GOOD, GOODS } from "./goods";
 import { hungerAt } from "./hunger";
-import { onSea } from "./innovations";
+import { touchesSea } from "../land/land";
 import { isGreat, strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
-import { seaPorts } from "./trade";
+import { seaPorts } from "./trade-graph";
 import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
 import { alliesOf, treatiesInForce } from "./treaties";
 import { GOVERNMENT, type Cause, type Effect } from "./types";
@@ -96,17 +97,23 @@ export function rememberedRaid(
   return last !== undefined && year - last.year <= RAID_RULES.remembered ? last : undefined;
 }
 
+/** What raiders carry off besides food: what is worth more than its weight. */
+const PLUNDER: ReadonlySet<number> = new Set(
+  GOODS.map((_, g) => g).filter((g) => ![GOOD.fish, GOOD.timber, GOOD.stone].includes(g) && g > 2),
+);
+
 /** What is worth carrying off: a good for its place in `GOODS`, -1 for captives. */
-function lootOf(ctx: SimContext, rng: Prng, province: number): number {
+function lootOf(ctx: SimContext, rng: Prng, province: number, year: number): number {
   const supply = new Float64Array(GOODS.length);
-  provinceSupply(ctx, province, supply);
+  provinceSupply(ctx, province, supply, economyYear(ctx, year));
   const pop = Math.max(1, ctx.state.provincePopulation[province]!);
   const worth: [number, number][] = [
     [GOOD.grain, supply[GOOD.grain]! / pop],
     [GOOD.livestock, (2 * supply[GOOD.livestock]!) / pop],
-    [GOOD.salt, supply[GOOD.salt]! / (4 * NEED.salt * pop)],
-    [GOOD.ore, supply[GOOD.ore]! / (4 * NEED.ore * pop)],
-    [GOOD.furs, supply[GOOD.furs]! / pop],
+    // The rest is worth its weight and more: raiders know what sells.
+    ...GOODS.map((_, g) => g)
+      .filter((g) => PLUNDER.has(g))
+      .map((g): [number, number] => [g, Math.min(1.5, (12 * supply[g]!) / pop)]),
     [-1, 0.5],
   ];
   let at = rng.next() * worth.reduce((sum, [, w]) => sum + w, 0);
@@ -147,7 +154,7 @@ export function raidLand(
   state.provincePopulation[province]! -= lost;
   const struck: Extract<Effect, { kind: "damage" }>[] = [];
   for (const s of livingSettlements(ctx, index, province)) {
-    const far = ships && !onSea(world.geography, society.history.settlements[s]!.cell);
+    const far = ships && !touchesSea(world.geography, society.history.settlements[s]!.cell);
     if (!rng.chance(R.struck[index.walls[s]!.kind ?? "open"] * (far ? R.inland : 1))) continue;
     const u = rng.next();
     const share = R.share.least + (R.share.most - R.share.least) * u * u;
@@ -155,7 +162,7 @@ export function raidLand(
     if (damage !== undefined) struck.push(damage);
   }
   struck.sort((a, b) => b.share - a.share || a.settlement - b.settlement);
-  const good = lootOf(ctx, rng, province);
+  const good = lootOf(ctx, rng, province, year);
   if (victim >= 0) {
     const booty = Math.min(
       R.loot.most * state.realmWealth[victim]!,

@@ -29,6 +29,19 @@ export const MIGRATIONS: readonly Migration[] = [
     society.history["books"] = [];
     return world;
   },
+  // Format 5, from 1.3.0 on, has more goods, the lands of the rare ones, and what a route carried
+  // over time. Worlds made before knew the first eight, and noted what a route opened with.
+  (world) => {
+    const { society } = world as { society: { history: Record<string, unknown> } };
+    const { history } = society;
+    history["goods"] = 8;
+    history["sources"] = [];
+    for (const route of history["routes"] as Record<string, unknown>[]) {
+      route["cargo"] = [{ year: route["opened"], goods: route["goods"] }];
+      delete route["goods"];
+    }
+    return world;
+  },
 ];
 
 /**

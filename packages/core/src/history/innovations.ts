@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
+import { touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
@@ -379,7 +380,7 @@ function factsOf(ctx: SimContext): Facts {
   if (coast === undefined) seaside.set(state, (coast = []));
   const settlements = ctx.society.history.settlements;
   for (let i = coast.length; i < settlements.length; i++) {
-    coast.push(onSea(g, settlements[i]!.cell) ? 1 : 0);
+    coast.push(touchesSea(g, settlements[i]!.cell) ? 1 : 0);
   }
   const out = { town: new Uint8Array(n), city: new Uint8Array(n), port: new Uint8Array(n) };
   for (const s of ctx.society.history.settlements) {
@@ -427,16 +428,6 @@ function suits(ctx: SimContext, i: number, p: number, facts: Facts, warred: Set<
         (state.peopleCulture[people * 3] ?? culture.seafaring) >= R.seafaring && facts.port[p] === 1
       );
   }
-}
-
-/** True when cell `c` touches the sea. */
-export function onSea(g: SimContext["world"]["geography"], c: number): boolean {
-  const m = g.mesh;
-  for (let k = m.neighborStart[c]!; k < m.neighborStart[c + 1]!; k++) {
-    const nb = m.neighborList[k]!;
-    if (g.isLand[nb] !== 1 && g.elevation[nb]! < 0) return true;
-  }
-  return false;
 }
 
 /** The realms that fought a war in the last `warYears` years. */

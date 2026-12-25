@@ -1,15 +1,15 @@
 import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
-import { isForest } from "../land/land";
+import { isForest, touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { nameRemainingHeights } from "./features";
-import { eraYear, knows, landOf, onSea } from "./innovations";
+import { eraYear, knows, landOf } from "./innovations";
 import { eventsThisYear } from "./log";
 import { ASPECT_CONCEPT } from "./religion";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
-import { incomeOf } from "./trade";
+import { incomeOf, routeMin } from "./trade";
 import { traitFactor } from "./traits";
 import { GOVERNMENT } from "./types";
 import type {
@@ -70,6 +70,8 @@ export const LANDMARK_RULES = {
   wallsCity: 10000,
   /** A lighthouse goes up at a port among this share of the busiest (by route volume). */
   portShare: 0.1,
+  /** A bridge goes up where open routes carry so many times what makes one (`routeMin`). */
+  bridgeTrade: 8,
   /** A city of at least so many people can pay the teachers of a realm, from this era on (`eraYear`). */
   schoolCity: 15000,
   schoolEra: 300,
@@ -591,7 +593,9 @@ function yearOf(ctx: SimContext, year: number): Year {
   }
   const g = ctx.world.geography;
   const ports = [...portVolume]
-    .filter(([s, v]) => v > 0 && state.settlementAlive[s] === 1 && onSea(g, h.settlements[s]!.cell))
+    .filter(
+      ([s, v]) => v > 0 && state.settlementAlive[s] === 1 && touchesSea(g, h.settlements[s]!.cell),
+    )
     .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   const top = Math.ceil(ports.length * LANDMARK_RULES.portShare);
   return {
@@ -765,11 +769,12 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
     out.push(p);
   }
 
-  // River crossing: a bridge where an open route crosses a river, the busiest such province.
+  // River crossing: a bridge where busy routes cross a river, the busiest such province.
   const river = landOf(world).river;
+  const busy = LANDMARK_RULES.bridgeTrade * routeMin(state.provincePopulation);
   let crossing = -1;
   for (const q of provinces) {
-    if (river[q] !== 1 || !(y.routeVolume[q]! > 0) || has(y.sites.inProvince, q, "bridge"))
+    if (river[q] !== 1 || !(y.routeVolume[q]! >= busy) || has(y.sites.inProvince, q, "bridge"))
       continue;
     if (crossing < 0 || y.routeVolume[q]! > y.routeVolume[crossing]!) crossing = q;
   }

@@ -1,7 +1,7 @@
 import type { Prng } from "../rng/prng";
 import { plagueDeaths } from "./characters";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
-import { ROUTE_MIN, TRADE_INTERVAL } from "./trade";
+import { TRADE_INTERVAL, routeMin } from "./trade";
 import type { Cause, Epidemic } from "./types";
 
 type Kind = Epidemic["kind"];
@@ -12,8 +12,8 @@ export const PLAGUE = {
   greatChance: 0.003,
   /** The crowding factor is the largest city's people over this, capped at 1. */
   greatCity: 20_000,
-  /** The trade factor is the open routes' volume over this many `ROUTE_MIN`, capped at 1. */
-  greatTrade: 10,
+  /** The trade factor is the open routes' volume over what makes this many routes (`routeMin`), capped at 1. */
+  greatTrade: 80,
   /** No great epidemic breaks out within this many years of the last one's outbreak. */
   greatGap: 100,
   /** Yearly chance of a lesser epidemic. */
@@ -21,12 +21,12 @@ export const PLAGUE = {
   /** Yearly chance that a sick province infects each land neighbour. */
   adjacent: { great: 0.25, lesser: 0.15 },
   /** Yearly chance that it infects each province of a route through it, times the route's volume over the busiest's. */
-  route: 0.6,
+  route: 0.3,
   /** Years a province stays sick, then years it is immune. */
   sickYears: { great: 2, lesser: 1 },
   immuneYears: { great: 40, lesser: 15 },
   /** The share of a sick province's people who die each year, drawn in the range... */
-  mortality: { great: [0.2, 0.35], lesser: [0.02, 0.06] },
+  mortality: { great: [0.15, 0.3], lesser: [0.02, 0.06] },
   /** ...times this where a city stands. */
   city: 1.3,
   /** Added to the death chance of a ruling family's member whose household is in a sick province. */
@@ -273,7 +273,7 @@ function outbreak(
   }
   trade /= 2;
   const crowding = Math.min(1, largest / PLAGUE.greatCity);
-  const reach = Math.min(1, trade / (PLAGUE.greatTrade * ROUTE_MIN[ctx.world.settings.size]));
+  const reach = Math.min(1, trade / (PLAGUE.greatTrade * routeMin(ctx.state.provincePopulation)));
   // One great epidemic at a time, and none within `greatGap` years of the last one's outbreak.
   let raging = false;
   for (const e of h.epidemics) {

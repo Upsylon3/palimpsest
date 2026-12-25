@@ -1,5 +1,5 @@
 import { givenTuples } from "../history/characters";
-import { GOODS, type Good } from "../history/economy";
+import { GOODS, type Good } from "../history/goods";
 import type { HistoryEvent } from "../history/types";
 import { coinName, createNameBook } from "../language/names";
 import type { StreamFactory } from "../rng/streams";
@@ -79,6 +79,16 @@ export const TRADES = [
   "cobbler",
   "brewer",
   "furrier",
+  "chandler",
+  "vintner",
+  "oil-maker",
+  "saddler",
+  "dyer",
+  "spicer",
+  "perfumer",
+  "carver",
+  "beadmaker",
+  "jeweller",
 ] as const;
 
 /** The trade that works with each good. */
@@ -91,6 +101,18 @@ export const TRADE_OF: Readonly<Record<Good, (typeof TRADES)[number]>> = {
   timber: "carpenter",
   stone: "mason",
   furs: "furrier",
+  honey: "chandler",
+  wine: "vintner",
+  oil: "oil-maker",
+  horses: "saddler",
+  dyes: "dyer",
+  spices: "spicer",
+  incense: "perfumer",
+  ivory: "carver",
+  amber: "beadmaker",
+  pearls: "jeweller",
+  gems: "jeweller",
+  tea: "spicer",
 };
 /** ...as an index into `TRADES`, for a good by its place in `GOODS`. */
 export const tradeOf = (good: number): number => TRADES.indexOf(TRADE_OF[GOODS[good] ?? "ore"]);

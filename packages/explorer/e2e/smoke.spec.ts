@@ -426,18 +426,18 @@ test("names the realms, seas and settlements: label ink at fit, a drawn name for
 // share of the land a realm needs to be named at fit is 2.5 % in a 1280 x 800 window and 5 % in
 // an 800 x 600 one (the unit test of the same rule: test/labels/realm-names.test.ts).
 // A realm in several narrow pieces may have no room for its name between its neighbours', so one
-// large realm in four may go without on "look-2".
+// large realm in four may go without on "look-9".
 // A realm the hover corner mostly covers (more than half of its land) is left out: its name has no
 // room clear of the corner, and its land is hidden too while the pointer is over the map.
 for (const { width, height, share } of [
   { width: 1280, height: 800, share: 0.025 },
   { width: 800, height: 600, share: 0.05 },
 ]) {
-  test(`names the biggest realms and the biggest landmass at fit on "look-2", standard, at ${width} x ${height}`, async ({
+  test(`names the biggest realms and the biggest landmass at fit on "look-9", standard, at ${width} x ${height}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await generate(page, "look-2");
+    await generate(page, "look-9");
     await settledSnapshot(page, "idle");
     await expect.poll(async () => (await hook(page, "drawnLabels")).length).toBeGreaterThan(20);
     const { drawn, shares, landmass, exclusions } = await page.evaluate(() => ({
