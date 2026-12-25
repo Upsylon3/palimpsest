@@ -7,13 +7,17 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+Powers and learning. Cities swear leagues, priests take their holy city, raiders gather in havens, and what is known gets written down, copied, burned and lost. Each grows out of what happened, so one world is full of leagues and the next has none. The same seed makes another world than in 1.1; worlds you kept or saved open as they are.
+
 ### Added
 
 - **Leagues of cities.** Trading cities that have had enough of their lord's wars or his greed swear to stand together, with the free cities near them. A league has no ruling house: its cities choose a warden for nine years, hire soldiers when they are attacked, and take in more cities. In a long peace they may go their own ways again, or the first among them makes itself the master of the others.
 - **Temple states.** The priests of a great faith may take their holy city out of the hands of a ruler of another faith, or of a weak one of their own, and rule it themselves under a high priest whom they choose for life. Pilgrims from every land of the faith make it rich, and its realms come to defend it.
 - **Raiders' havens.** A small realm whose ships raid the coasts often enough gives itself up to plunder. Raiders gather there, its ships sail farther, and merchants give up the sea lanes that run past it, until somebody goes to war for it and burns its harbour, or no ship sails out any more.
 - **Schools.** A realm whose largest city has grown rich pays for teachers there. Whoever has a school finds new crafts sooner and takes them up faster from others, and the page of an invention says so. A school has its own sign on the map and its own building, four wings round a court, in the plan of its town.
-- **Books.** At the schools people write chronicles of the wars just over, lives of rulers, travels to far cities, books on crafts and on their faith, and songs. A book is copied for the towns that merchants go to, so what is written on one shore is read on another, and a realm may learn a craft out of a book. When a town burns or is sacked its books burn with it; of about one in seven, nobody has a copy left. Every book has a page with its author, its copies and where they were lost, the page of a town shows its library, and the pages of wars, rulers and faiths the books about them. Search finds books by their titles.
+- **Books.** At the schools people write chronicles of the wars just over, lives of rulers, travels to far cities, books on crafts and on their faith, and songs. A book is copied for the towns that merchants go to, so what is written on one shore is read on another, and a realm may learn a craft out of a book. When a town burns or is sacked its books burn with it; of about one in six, nobody has a copy left. Every book has a page with its author, its copies and where they were lost, the page of a town shows its library, and the pages of wars, rulers and faiths the books about them. Search finds books by their titles.
 - Pages, search and stories know them all: cities that swore the same oath again a century later, empires that lost their cities one by one, priests who ruled for eight hundred years, the last copy of a book that seven towns once had, and schools where four of the great inventions were made.
 
 ## [1.1.0] - 2026-12-25

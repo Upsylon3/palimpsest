@@ -608,3 +608,33 @@ The mix of events two worlds share (`tools/sameness`) fell from 0.839 to 0.814 o
 ### Trade, still much the same everywhere
 
 Of the 1 062 routes open at the present in the 40 worlds, 87 % carry fish and 40 % grain, 19 % ore, 16 % livestock, 7 % salt, 4 % stone, 2 % furs and 1 % timber. Three in four carry nothing but food.
+
+## Powers and learning, at 1.2.0
+
+Measured in the same 40 standard worlds, `sameness-0` to `sameness-39`. None breaks an invariant.
+
+| In a world                                | Least      | Middle     | Most       |
+| ----------------------------------------- | ---------- | ---------- | ---------- |
+| Events                                    | 5 446      | 20 891     | 32 484     |
+| Wars                                      | 29         | 569        | 1 381      |
+| Realms ever                               | 43         | 247        | 439        |
+| Realms at the present                     | 16         | 60         | 100        |
+| People at the present                     | 20 million | 52 million | 92 million |
+| The largest city                          | 53 500     | 117 600    | 248 600    |
+| Trade routes open at the present          | 1          | 20         | 109        |
+| Leagues of cities                         | 0          | 4          | 13         |
+| Temple states                             | 0          | 0          | 2          |
+| Raiders' havens                           | 0          | 0          | 8          |
+| Schools                                   | 5          | 29         | 53         |
+| Books written                             | 50         | 282        | 519        |
+| Books of which nobody has a copy any more | 6          | 35         | 94         |
+| Copies at the present                     | 40         | 880        | 1 867      |
+| Places with books at the present          | 9          | 47         | 107        |
+| The largest library                       | 15         | 53         | 136        |
+
+- **Leagues**: 151 in 32 worlds, of 3 to 6 cities at first and 4 to 11 provinces at their widest. The middle one lasts 96 years, the longest so far 793. 72 parted in peace, in 10 the first city made itself master of the others, 5 were conquered, one took a king, and 63 stand at the present.
+- **Temple states**: 22 in 16 worlds. The middle one lasts 321 years, the longest 878; 9 fell and 13 stand. Most stay as small as they began, with 1 to 3 provinces, and one grew to 14.
+- **Havens**: 38 in 17 worlds. The middle one lives 41 years from plunder, the longest 302. 11 were burned out, 13 fell without that, in 4 no ship sailed out any more, and 10 raid on at the present. Merchants gave up only 8 routes because of them, for few routes go by sea.
+- **Schools**: the first of a world opens between the years 300 and 671, and 94 % of them still stand. Of 537 first appearances of an invention 250 were at a school, and so were 3 859 of 20 511 times that a realm took one up.
+- **Books**: 10 837, of which 16 % are lost for good. 30 % are chronicles, 29 % songs, 21 % lives, 9 % on crafts, 7 % travels and 5 % on a faith; rulers wrote 463. The most copied book of a world lies in 3 to 17 places at the present. Nobody wrote more than 4.
+- **Learned from a book**: 30 times in 20 worlds. A craft reaches nearly every partner in trade within a century, so there is seldom a realm left that has a book on one and does not know it.
