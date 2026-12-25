@@ -1,6 +1,7 @@
 import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/economy";
 import { QUARRELS } from "../history/feuds";
+import { HAVEN_RULES } from "../history/havens";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
 import { WAYS, waysOfLand } from "../peoples/ways";
@@ -426,6 +427,31 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     " lived partly by raiding, and their ships lay in ",
     w.link("province", c.province, "a harbour"),
     `, ${group(Math.max(1, Math.round(c.value)))} km away`,
+  ],
+  // The value is the raids by ship in the last 40 years.
+  "lives-by-plunder": (w, c) => [
+    "its ships had raided the coasts around ",
+    w.link("province", c.province, "its harbour"),
+    ` ${counted(c.value, "time", "times")} in ${HAVEN_RULES.within} years`,
+  ],
+  // The value is the years since its last raid.
+  "raids-over": (_, c) => [
+    c.value < 2 ? "it had no harbour left" : `no ship of it had gone raiding for ${c.value} years`,
+  ],
+  // The realm is the haven, the province its harbour's.
+  piracy: (w, c) => [
+    "the ships of ",
+    w.link("realm", c.realm, "a raiders' haven"),
+    " robbed the merchants who sailed past ",
+    w.link("province", c.province, "its harbour"),
+  ],
+  // The value is all its raids by ship.
+  "raiders-nest": (w, c) => [
+    "from there the ",
+    w.link("people", c.people, "raiders"),
+    " of ",
+    w.link("realm", c.realm, "the haven"),
+    ` had raided the coasts ${counted(c.value, "time", "times")}`,
   ],
   // The value is what they fell out over, an index of `QUARRELS`.
   quarrel: (w, c) => [

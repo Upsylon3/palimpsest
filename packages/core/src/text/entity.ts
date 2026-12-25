@@ -143,6 +143,7 @@ export const FORM_NOUNS: readonly string[] = [
   "horde",
   "league",
   "temple state",
+  "raiders' haven",
 ];
 
 type Timeline = { year: number; event: number; form: GovernmentForm }[];
@@ -421,12 +422,13 @@ const RULER_TITLES: readonly (readonly [string, string])[] = [
   ["Khan", "Khan"],
   ["Warden", "Warden"],
   ["High Priest", "High Priestess"],
+  ["Captain", "Captain"],
 ];
 
 /**
  * The title of the ruler of `reign` as their realm stood in `year`, by its government and the
  * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state), "Khan" (of a horde), "Warden"
- * (of a league), "High Priestess" (of a temple state).
+ * (of a league), "High Priestess" (of a temple state), "Captain" (of a raiders' haven).
  */
 export function throneTitle(history: History, reign: Reign, year: number): string {
   const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
@@ -455,6 +457,8 @@ function realmName(world: World, id: number, year: number, beforeEvent?: number)
       return `League of ${name}`;
     case 6:
       return `Holy City of ${name}`;
+    case 7:
+      return `Haven of ${name}`;
     default:
       return `Chiefdom of ${name}`;
   }

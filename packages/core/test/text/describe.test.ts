@@ -206,6 +206,10 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "long-peace": true,
   hegemony: true,
   "other-faith": true,
+  "lives-by-plunder": true,
+  "raids-over": true,
+  piracy: true,
+  "raiders-nest": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */

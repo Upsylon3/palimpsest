@@ -2,6 +2,7 @@ import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
 import { LIFE, type LifeOf } from "../peoples/ways";
 import { HORDE_RULES } from "./hordes";
+import { HAVEN_RULES, isHaven } from "./havens";
 import { LEAGUE_RULES } from "./leagues";
 import { horseLand, innovationEdge, knows } from "./innovations";
 import { isForest } from "../land/land";
@@ -1003,7 +1004,9 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             (stronger ? MOTIVES.strengthAdvantage : 0) +
             (border ? MOTIVES.borderDispute : 0) +
             (holy ? MOTIVES.holyWar * (temple ? TEMPLE_RULES.zeal : 1) : 0) +
-            (raid !== undefined ? MOTIVES.raided : 0) +
+            (raid !== undefined
+              ? MOTIVES.raided * (isHaven(ctx, target) ? HAVEN_RULES.hunted : 1)
+              : 0) +
             (lost ? MOTIVES.citiesLost : 0);
           if (sum === 0) continue;
           const chance =

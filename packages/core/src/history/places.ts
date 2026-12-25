@@ -3,9 +3,16 @@ import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, Resource } from "../land/land";
 import { LIFE } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
+import { voyagesOf } from "./raids";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
-import type { ConditionCode, Effect, EventType, HistoryEvent } from "./types";
+import {
+  GOVERNMENT,
+  type ConditionCode,
+  type Effect,
+  type EventType,
+  type HistoryEvent,
+} from "./types";
 
 /**
  * What strikes a settlement. Shares are of its houses; a cost is the people gone for each house
@@ -24,6 +31,8 @@ export const PLACE_RULES = {
   sackAfterFall: 0.6,
   raid: 0.12,
   sack: { least: 0.15, most: 0.85, cost: 0.85 },
+  /** The same for a raiders' haven that fell, which is always burned. */
+  haven: { least: 0.5, most: 0.9, cost: 0.6 },
   /** Great fires a year, by role: the more crowded, the likelier. Only those that take a quarter of a place are told. */
   fire: { yearly: [1 / 4000, 1 / 900, 1 / 800], least: 0.25, most: 0.7, cost: 0.25 },
   /** Among forests houses are built of timber; in deserts and savannas of earth. */
@@ -48,6 +57,13 @@ export const PLACE_RULES = {
 
 /** The most places an event names. */
 const NAMED_PLACES = 3;
+
+/** One run's raiders' havens that were taken and burned, by its event log: per realm, the event. */
+const havensBurned = new WeakMap<object, Map<number, number>>();
+
+/** The event in which the harbour of the haven `realm` was burned, -1 for none. */
+export const burnedHaven = (ctx: SimContext, realm: number): number =>
+  havensBurned.get(ctx.log)?.get(realm) ?? -1;
 
 /** Told of a battle that an army won in land its enemy held (the event's first realm won it). */
 export type AfterBattle = (ctx: SimContext, year: number, battle: number) => void;
@@ -186,6 +202,8 @@ export function createPlacesSystem(
       wars?: number[];
       cause: number | { code: ConditionCode; value: number };
       notable: boolean;
+      /** The raiders' haven that the place was, -1 for none. */
+      nest?: number;
     },
   ): number => {
     const { settlements } = ctx.society.history;
@@ -194,7 +212,7 @@ export function createPlacesSystem(
     const provinces = [...new Set(places.map((s) => settlements[s]!.province))];
     const owner = state.provinceOwner[first.province]!;
     const realms = more.realms ?? (more.notable && owner >= 0 ? [owner] : []);
-    const { cause } = more;
+    const { cause, nest = -1 } = more;
     const event = ctx.log.add({
       year,
       type,
@@ -216,6 +234,18 @@ export function createPlacesSystem(
               people: -1,
               value: cause.value,
             },
+        ...(nest < 0
+          ? []
+          : [
+              {
+                kind: "condition" as const,
+                code: "raiders-nest" as const,
+                province: first.province,
+                realm: nest,
+                people: ctx.society.history.realms[nest]!.people,
+                value: voyagesOf(ctx, nest).length,
+              },
+            ]),
       ],
       effects,
       notable: more.notable,
@@ -236,19 +266,34 @@ export function createPlacesSystem(
     }
     if (town < 0 || year - (besieged[town] ?? -R.siegeRest) < R.siegeRest) return;
     let cause = battle;
-    if (rng.chance(R.siege[state.settlementRole[town]!]!)) {
+    // Nobody spares the harbour of those who lived by robbing them.
+    const owner = state.provinceOwner[province] ?? -1;
+    const haven =
+      state.realmGovernment[owner] === GOVERNMENT.haven && state.realmCapital[owner] === town;
+    if (haven || rng.chance(R.siege[state.settlementRole[town]!]!)) {
       const held = rng.chance(R.holds[index.walls[town]!.kind ?? "open"]);
       const months = rng.int(1, R.siegeMonths);
       besieged[town] = year;
       const effects: Effect[] = [{ kind: "siege", settlement: town, held, months }];
       const notable = isSeat(state, town) || (isGreat(state, town) && !held);
       cause = tell(ctx, year, "siege", [town], effects, { realms, wars, cause, notable });
-      if (held || !rng.chance(R.sackAfterFall)) return;
+      if (held || !(haven || rng.chance(R.sackAfterFall))) return;
     } else if (!rng.chance(R.raid)) return;
-    const share = rng.range(R.sack.least, R.sack.most);
+    const { least, most, cost } = haven ? R.haven : R.sack;
+    const share = rng.range(least, most);
     const notable = isGreat(state, town) || (state.settlementRole[town] === 1 && share >= 0.6);
-    const effects = [strike(ctx, town, share, R.sack.cost)];
-    tell(ctx, year, "settlement-sacked", [town], effects, { realms, wars, cause, notable });
+    const effects = [strike(ctx, town, share, cost)];
+    const event = tell(ctx, year, "settlement-sacked", [town], effects, {
+      realms,
+      wars,
+      cause,
+      notable,
+      nest: haven ? owner : -1,
+    });
+    if (!haven) return;
+    let burned = havensBurned.get(ctx.log);
+    if (burned === undefined) havensBurned.set(ctx.log, (burned = new Map()));
+    burned.set(owner, event);
   };
 
   /** How likely a place is to burn or to be flooded, by where it lies. */

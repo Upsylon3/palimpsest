@@ -13,6 +13,7 @@ import { createSettlementIndex, createSettlementsSystem } from "../history/settl
 import { createRealmsSystem } from "../history/realms";
 import { createColoniesSystem } from "../history/colonies";
 import { createHordesSystem } from "../history/hordes";
+import { createHavensSystem } from "../history/havens";
 import { createLeaguesSystem } from "../history/leagues";
 import { createRaidsSystem } from "../history/raids";
 import { createSoldiersSystem } from "../history/soldiers";
@@ -88,6 +89,7 @@ export function createHistorySystems(): HistorySystem[] {
     createWarSystem({ afterBattle: places.afterBattle }),
     createSoldiersSystem(index),
     createRaidsSystem(index),
+    createHavensSystem(),
     createFeudsSystem(index),
     createDiplomacySystem(),
     createTradeSystem(),

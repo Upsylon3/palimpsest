@@ -23,6 +23,7 @@ const FORM_NAMES = [
   "Horde",
   "League",
   "Temple state",
+  "Raiders' haven",
 ] as const;
 
 /** "1st", "2nd", "3rd", "11th". */

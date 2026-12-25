@@ -20,6 +20,7 @@ import {
   type EconomyYear,
   type Good,
 } from "./economy";
+import { pirateOf } from "./havens";
 import { LEVY_SHARE } from "./realms";
 import type { HistorySystem, SimContext } from "./simulate";
 import { TEMPLE_RULES, isTemple } from "./temples";
@@ -923,7 +924,7 @@ const frontAcross = (r: Route, { owner, atWar }: TradeLaws): number =>
 /**
  * The trade system, every year after the wars. Each year an open route closes when one of its
  * markets fell (abandoned, or no longer a town) or its path has crossed the border of two realms
- * at war for 3 years (`war-closed-route`); every 10 years the markets trade (`allocate`) and the routes
+ * at war for 3 years (`war-closed-route`), or a raiders' haven robs its ships (`piracy`, `havens.ts`); every 10 years the markets trade (`allocate`) and the routes
  * open and close by volume (`settleRoutes`, `ROUTE_MIN`), each a `route-opened` or `route-closed`
  * event (notable for the 20 largest). Then every realm earns 0.02 per person and 0.1 per unit of
  * route volume through its provinces, and spends 0.05 per levy in a year of war; its wealth never
@@ -961,6 +962,21 @@ export function createTradeSystem(): HistorySystem {
           const event = latestAbout(ctx, ["settlement-abandoned", "settlement-declined"], gone);
           close(ctx, id, key, year, [
             event >= 0 ? { kind: "event", event } : marketCondition(ctx, "trade-fell", gone, 0),
+          ]);
+          continue;
+        }
+        const pirate = pirateOf(ctx, id);
+        if (pirate >= 0) {
+          const seat = h.settlements[state.realmCapital[pirate]!]!;
+          close(ctx, id, key, year, [
+            {
+              kind: "condition",
+              code: "piracy",
+              province: seat.province,
+              realm: pirate,
+              people: h.realms[pirate]!.people,
+              value: seat.id,
+            },
           ]);
           continue;
         }

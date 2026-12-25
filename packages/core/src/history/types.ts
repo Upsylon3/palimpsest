@@ -165,7 +165,11 @@ export type ConditionCode =
   | "term-over"
   | "long-peace"
   | "hegemony"
-  | "other-faith";
+  | "other-faith"
+  | "lives-by-plunder"
+  | "raids-over"
+  | "piracy"
+  | "raiders-nest";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -185,8 +189,8 @@ export type Cause =
 
 /** Village, town, city. */
 export type SettlementRole = 0 | 1 | 2;
-/** Chiefdom, kingdom, empire, city-state, horde. */
-export type GovernmentForm = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+/** Chiefdom, kingdom, empire, city-state, horde, league, temple state, raiders' haven. */
+export type GovernmentForm = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** The government forms by name (the numbers of `GovernmentForm`). */
 export const GOVERNMENT = {
   chiefdom: 0,
@@ -196,6 +200,7 @@ export const GOVERNMENT = {
   horde: 4,
   league: 5,
   temple: 6,
+  haven: 7,
 } as const;
 
 /**

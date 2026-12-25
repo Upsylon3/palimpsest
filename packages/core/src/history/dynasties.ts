@@ -36,6 +36,7 @@ export function lawFor(
     case GOVERNMENT.cityState:
     case GOVERNMENT.league:
     case GOVERNMENT.temple:
+    case GOVERNMENT.haven:
       return "elective";
     case GOVERNMENT.empire:
       return vassalCount >= 3 ? "elective" : "agnatic-primogeniture";
