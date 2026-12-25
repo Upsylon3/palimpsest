@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+Worlds that differ. One is a dry steppe whose riders overrun the farmed coasts, the next an archipelago of harbours and colonies, another a cold land of furs and long winters. The same seed makes another world than in 1.0; worlds you kept or saved open as they are.
+
 ### Changed
 
 - **Worlds of every climate.** A seed can put its world anywhere from the tropics to the cold, and on a few islands as well as on wide continents. Until now every world lay in the same mild belt. The same seed makes another world than before; worlds that were kept or saved open as they are, and links to them still find them.

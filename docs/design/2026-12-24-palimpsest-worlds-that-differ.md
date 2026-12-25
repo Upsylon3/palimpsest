@@ -20,6 +20,16 @@ Whoever opens three worlds can say in one sentence what each of them is: the one
 - Farmers hold under half of the land in some worlds and over 85 % in others.
 - The number of events stays where it is (17 000 to 32 000 in a standard world). A history gets different, not longer.
 
+### Where version 1.1.0 stands
+
+Measured in 40 standard worlds, the shared mix in 100 ([CALIBRATION.md](../CALIBRATION.md), "Worlds that differ, at 1.1.0"):
+
+- **The mix of events** two worlds share fell from 89 to 81 %. The target of 75 is missed. The founding of places, raising of walls and weddings that every history is made of keep it up; the powers and the learning of 1.2.0 add what only some worlds have.
+- **Farmers** hold 23 to 96 % of the land: under half in 11 worlds, over 85 % in 3. For that the rain had to be drawn too, for it had been two and a half times what falls on Earth.
+- **Events**: 6 400 to 33 400 in a world, 19 350 in the middle. Calm and dry worlds have less to tell than was planned, 13 of the 40 under 17 000.
+- **One sentence** says what a world is, and its own page now begins with it: "A mild and dry world. Herders hold 62% of the settled land, farmers 32% and hill people 6%."
+- **The tours** differ more as well: the commonest kind of first story opens 7 % of them, where it opened 14 % before the rain was drawn.
+
 **Anti-goals:** a theme drawn for a world ("the pirate world"), which is recognised after five of them; new content that every world gets alike; text written by hand for one place or person.
 
 ## 3. Approaches
