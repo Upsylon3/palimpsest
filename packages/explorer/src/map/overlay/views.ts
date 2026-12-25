@@ -157,6 +157,9 @@ export function densityStep(edges: readonly number[], density: number): number {
   return step;
 }
 
+/** The land view of each world: the same in every year, so its outlines are joined once. */
+const landViews = new WeakMap<OverlayScene, ViewColouring>();
+
 /** How `kind` colours the land in the year of `state`; `by` is what the wealth view goes by. */
 export function viewColouring(
   kind: MapViewKind,
@@ -214,12 +217,17 @@ export function viewColouring(
         entryOf: kindOfRoute,
       };
     }
-    case "land":
-      return {
+    case "land": {
+      const known = landViews.get(scene);
+      if (known !== undefined) return known;
+      const view: ViewColouring = {
         kind,
         groupOf: (biome) => biome,
         colourOf: (biome) => CLIMATE_TINTS[biome as Biome] ?? PAINTED_LAND,
         entryOf: (biome) => biome,
       };
+      landViews.set(scene, view);
+      return view;
+    }
   }
 }

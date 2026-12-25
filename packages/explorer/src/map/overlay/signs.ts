@@ -206,7 +206,7 @@ export function signsOf(
     lines(
       "realm-border",
       "Realm's border",
-      realmBorder(view.kind === "political", style === "painted"),
+      realmBorder(view.kind === "political", washIn(view.kind, style) !== null),
       between((a, b) => a !== b),
     );
     if (level >= PROVINCE_BORDER_LEVEL)
