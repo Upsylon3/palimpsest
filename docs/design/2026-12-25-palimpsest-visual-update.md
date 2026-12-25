@@ -60,7 +60,11 @@ The number behind a view's colour leads the panel under the pointer: people per 
 
 Wealth counts what the people of a province **have and sell**, not what the land could give: of each good what the province itself uses, what its market carries away, what its towns make, and its share of the trade that passes. The figures are the model's own (`FOOD_SOLD` and `WEALTH` in `history/economy.ts`). It is worked out from what a world records, so no event changes, nothing new is saved, and worlds kept from before 1.3 have it as well.
 
-It is shown per person first, with a small switch to the total. Pointing at a province shows both.
+How it is reckoned (`provinceWealth`, described in `docs/architecture/history-systems.md`): what they use of their own, what they sell at the market they reach most cheaply, their towns' share of what a realm earns from the routes that pass, less the food they have to buy. What everybody eats is left out, since it would make the total a map of people. So wealth is what is left beyond the food, and it is told in food: "87 days of food" for each person, "food for 27,000" in all. It can fall below nothing where the land feeds nobody.
+
+It is shown per person first, with a small switch to the total. Pointing at a province shows both, with its rank, and its page says what the wealth comes from. What a realm has put by is another thing, and is called its treasury.
+
+Looked at in five worlds: the richest per person are great markets and the lands of silk, sugar, salt and grain; the richest in all are crowded coasts with a market or a craft. Empty land beside a road is not among them.
 
 ## 6. The land, and a key to the signs
 

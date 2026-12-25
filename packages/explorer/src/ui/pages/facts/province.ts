@@ -1,9 +1,20 @@
-import { Resource, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import {
+  GOODS,
+  Resource,
+  type EntityRef,
+  type Good,
+  type SentencePart,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
+import { densityIn, wealthIn } from "../../../state/province-figures.js";
 import { ownerOf } from "../../../state/year-state.js";
 import type { WorldIndex } from "../../../worker/index-build.js";
+import { densityText, inAllText, perPersonText, rankText } from "../../figures-text.js";
 import { grouped } from "../../text.js";
 import { subjectEvents } from "../subject-events.js";
 import { joined, type Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import { coinedYearOf, link, linkList } from "./names.js";
 import { whyOf } from "./why.js";
 
@@ -23,6 +34,50 @@ function resourcesOf(world: World, province: number): string[] {
     bits |= world.land.resources[cell]!;
   return RESOURCE_NAMES.filter(([bit]) => (bits & bit) !== 0).map(([, name]) => name);
 }
+
+/** How densely peopled and how rich a province is, with its place among the others; none where nobody lives. */
+function figureFacts(world: World, s: YearState, province: number): Fact[] {
+  if (!(s.provincePopulation[province]! > 0)) return [];
+  const density = densityIn(world, s);
+  const { person, all } = wealthIn(world, s);
+  const ranked = (text: string, values: Float64Array): SentencePart[] => [
+    `${text}, ${rankText(values, province)}`,
+  ];
+  const sources = wealthSources(world, s, province);
+  return [
+    { label: "People per km²", value: ranked(densityText(density[province]!), density) },
+    { label: "Wealth per person", value: ranked(perPersonText(person[province]!), person) },
+    { label: "Wealth in all", value: ranked(inAllText(all[province]!), all) },
+    ...(sources.length > 0 ? [{ label: "Wealth from", value: sources }] : []),
+  ];
+}
+
+/** The most sources of its wealth that a province names, and the least share that one of them has. */
+const SOURCES = 3;
+const LEAST_SHARE = 0.1;
+
+/** Where a province's wealth comes from: "Salt, cloth and passing trade, less the food it buys". */
+function wealthSources(world: World, s: YearState, province: number): SentencePart[] {
+  const { goods, passing, total } = wealthIn(world, s).from;
+  const all: { good: Good | null; worth: number }[] = GOODS.map((good, g) => {
+    return { good, worth: goods[province * GOODS.length + g]! };
+  });
+  all.push({ good: null, worth: passing[province]! });
+  const sum = all.reduce((n, { worth }) => n + worth, 0);
+  const least = LEAST_SHARE * sum;
+  const most = all
+    .filter(({ worth }) => worth > 0 && worth >= least)
+    .sort((a, b) => b.worth - a.worth)
+    .slice(0, SOURCES);
+  // Their page links, with the trade that passes in its place among them.
+  const names = most.map(({ good }) => (good ? goodLinks(world, [good], s.year) : [PASSING]));
+  const last = names.pop();
+  if (last === undefined) return [];
+  const listed = names.length === 0 ? last : [...joined(names, ", "), " and ", ...last];
+  return sum - total[province]! > least ? [...listed, ", less the food it buys"] : listed;
+}
+
+const PASSING = "the trade that passes";
 
 export function provinceFacts(
   world: World,
@@ -57,6 +112,7 @@ export function provinceFacts(
     },
     { label: "Population", value: [grouped.format(s.provincePopulation[ref.id]!)] },
     { label: "Area", value: [`${grouped.format(province.areaKm2)} km²`] },
+    ...figureFacts(world, s, ref.id),
     {
       label: "Settlements",
       value: [

@@ -11,7 +11,7 @@ import {
   type World,
   type YearState,
 } from "@palimpsest/core";
-import { grouped, plural } from "../../text.js";
+import { grouped, ordinal, plural } from "../../text.js";
 import { joined, LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { goodLinks } from "./good.js";
 import { link, linkList } from "./names.js";
@@ -27,13 +27,6 @@ const FORM_NAMES = [
   "Temple state",
   "Raiders' haven",
 ] as const;
-
-/** "1st", "2nd", "3rd", "11th". */
-function ordinal(n: number): string {
-  const teen = n % 100 >= 11 && n % 100 <= 13;
-  const end = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-  return `${n}${end}`;
-}
 
 /** What the ruler is called on the page of a realm whose head is chosen, and who chooses; by form. */
 const CHOSEN: Partial<Record<number, { label: string; how: string }>> = {
@@ -186,7 +179,7 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
       : []),
     { label: "Population", value: [grouped.format(sum(s.provincePopulation, owned))] },
     {
-      label: "Wealth",
+      label: "Treasury",
       value: [`${ordinal(wealthRank)} of ${plural(living.length, "realm", "realms")}`],
     },
     { label: "Peoples ruled", value: linkList(world, "people", peoples, year) },

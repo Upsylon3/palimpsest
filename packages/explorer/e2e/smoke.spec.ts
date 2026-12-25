@@ -143,9 +143,8 @@ test("hover shows the cell's figures", async ({ page }) => {
         expect(text).toMatch(/Depth [\d,]+ m/);
       } else if (/mm\/yr/.test(text)) {
         land = true;
-        expect(text).toMatch(/Elevation -?[\d,]+ m/);
-        expect(text).toMatch(/Temperature -?\d+\.\d °C/);
-        expect(text).toMatch(/Precipitation [\d,]+ mm\/yr/);
+        expect(text).toMatch(/Land [A-Z][a-z ]+, -?[\d,]+ m/);
+        expect(text).toMatch(/Climate -?\d+\.\d °C, [\d,]+ mm\/yr/);
       }
     }
   }

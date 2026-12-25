@@ -9,7 +9,7 @@ const COLUMNS: readonly { key: RankColumn; label: string; format: (n: number) =>
   { key: "land", label: "Provinces", format: (n) => grouped.format(n) },
   { key: "area", label: "km²", format: (n) => compact.format(n) },
   { key: "people", label: "People", format: (n) => compact.format(n) },
-  { key: "wealth", label: "Wealth", format: (n) => compact.format(n) },
+  { key: "wealth", label: "Treasury", format: (n) => compact.format(n) },
   { key: "age", label: "Age", format: (n) => grouped.format(n) },
 ];
 

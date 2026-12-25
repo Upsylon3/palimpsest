@@ -287,7 +287,16 @@ The trade system runs every year after the wars and draws nothing at random; the
 
 The snapshots and `stateAt` carry `routeActive` per route, changed only by the `route-active` effect.
 
-**Wealth** (`state.realmWealth`; the snapshots carry `realmWealth`, which `stateAt` interpolates like the populations): each year a living realm earns 0.02 per person and 0.1 per unit of the volume of each open route through its provinces, and spends 0.05 per levy in a year of war; it never falls below 0, and a union passes the lost realm's wealth to the crown that keeps it.
+**Wealth** (`state.realmWealth`; the snapshots carry `realmWealth`, which `stateAt` interpolates like the populations): each year a living realm earns 0.02 per person and 0.1 per unit of the volume of each open route through its provinces, and spends 0.05 per levy in a year of war; it never falls below 0, and a union passes the lost realm's wealth to the crown that keeps it. The pages call it the realm's treasury.
+
+**What the provinces have** (`provinceWealth(world, state)`, `history/wealth.ts`) is another thing, and no part of the simulation: it is worked out for a year from what the world records, for the wealth view and the pages of provinces, so it changes no event and works on every kept world. It is what the people of a province have in a year beyond the food they eat, in units of a person's food for a year:
+
+- what they use of what their land and towns give them, food aside (the lesser of `provinceSupply` and `provinceNeed` per good);
+- what they sell. Every land brings what it has left over to the market it reaches most cheaply, within `MARKET_RULES.country` over land and the near seas (`countryGraph`). The lands of a market sell to each other first. Of the rest its open routes take, for the goods in their cargo, the share that the markets short of them want, and no more in all than the routes' volume. The way to market takes its part of the price: `cost / GoodDef.reach`;
+- what passing trade leaves: the tenth of its volume that a realm earns from a route (`WEALTH.perVolume`) is shared by the realm's provinces along it, by the people in their towns;
+- less the food they have to buy (`FOOD_SOLD` of what they lack), which can take it below 0.
+
+So ore that nobody buys makes no one rich, and neither does a road through empty land. Per person the great markets lead, with the lands of silk, sugar, salt and grain; in all the crowded coasts do.
 
 A realm counts as at war as a leader or an ally (`realmsAtWar`), and paths are closed between any two realms on opposite sides of a war. A vassal pays 0.1 of its income (`WEALTH.vassalDues`) to its overlord, and a tribute's payer the treaty's share of its income to the receiver, each year.
 

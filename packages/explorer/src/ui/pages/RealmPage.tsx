@@ -8,7 +8,7 @@ import { ReignList } from "./ReignList.js";
 
 /**
  * The page of a realm: the arms of its ruling house, its facts at the viewed year (the ruler, the
- * law of succession, its overlord, vassals, allies, faith, wealth, innovations and landmarks among
+ * law of succession, its overlord, vassals, allies, faith, treasury, innovations and landmarks among
  * them), how it stands with its neighbours, allies, overlord and vassals and why, its rulers,
  * then its history.
  */

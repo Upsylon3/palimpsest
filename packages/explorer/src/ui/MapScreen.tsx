@@ -23,13 +23,7 @@ import {
 import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
-import {
-  MAP_VIEWS,
-  onlyEntry,
-  onMap,
-  viewColouring,
-  type MapViewKind,
-} from "../map/overlay/views.js";
+import { MAP_VIEWS, onlyEntry, onMap, viewColouring } from "../map/overlay/views.js";
 import {
   boxesOf,
   drawLitNames,
@@ -41,7 +35,7 @@ import {
 import { highlightOf } from "../map/highlight/geometry.js";
 import { drawLight, lightOf, lightOfGood } from "../map/highlight/light.js";
 import { MapView, type LitNames } from "../map/MapView.js";
-import { lookOf, type MapStyle } from "../map/style.js";
+import { lookOf } from "../map/style.js";
 import { tileLevel, type TileKey } from "../map/tiles.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
@@ -54,6 +48,7 @@ import { CardReader } from "./HoverCard.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
 import { Legend, type Pointed } from "./Legend.js";
+import { RadioRow } from "./RadioRow.js";
 import { Shortcuts } from "./Shortcuts.js";
 import { ViewSwitcher } from "./ViewSwitcher.js";
 import { mapTestHook } from "./map-test-hook.js";
@@ -66,8 +61,8 @@ import { Timeline, type TimelineHandle, type TimelineMark } from "./Timeline.js"
 import { marksFor } from "./pages/marks.js";
 import {
   HOVER_ROWS_MAX,
-  cellFigures,
-  hoverRows,
+  HOVER_ROWS_SHORT,
+  hoverCard,
   landmarkNear,
   scaleBar,
   settlementNear,
@@ -75,11 +70,12 @@ import {
 import { chosenText } from "./settings-text.js";
 import { encodeView, showInAddress, type SharedView } from "./share.js";
 import type { WorkerTiles } from "../map/tile-client.js";
+import type { WealthMeasure } from "../state/province-figures.js";
 import { refKey } from "./refs.js";
 import { Cover } from "./show/Cover.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
-import { useMapState } from "./use-map-state.js";
+import { useMapState, type MapShown } from "./use-map-state.js";
 import { useSave } from "./use-save.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
@@ -142,20 +138,25 @@ const tourOff = (): boolean => new URLSearchParams(window.location.search).get("
 /** On a phone the legend would lie over the world: it starts folded there. */
 const legendStartsOpen = (): boolean => !window.matchMedia("(max-width: 639.98px)").matches;
 
+/** The two things the wealth view can go by, for the switch in its legend. */
+const WEALTH_BY: readonly { value: WealthMeasure; label: string }[] = [
+  { value: "person", label: "Per person" },
+  { value: "all", label: "In all" },
+];
+
 /** What a link to this world, and to what is shown of it, shares. */
 function viewOf(
   world: World,
-  year: number,
-  page: EntityRef | null,
-  view: MapViewKind,
-  style: MapStyle,
+  { year, pages, view, wealthBy, style }: MapShown,
   plan: number | undefined,
 ): SharedView {
+  const page = openPage(pages);
   return {
     ...recipeOf(world),
     year,
     ...(page === null ? {} : { page: { kind: page.kind, id: page.id } }),
     view,
+    wealth: wealthBy,
     style,
     ...(plan === undefined ? {} : { plan }),
   };
@@ -182,7 +183,7 @@ export function MapScreen({
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const shown = useMapState(world, overlay, shared);
-  const { map, year, state, view, style, only, pages, highlighted, flight } = shown;
+  const { map, year, state, view, wealthBy, style, only, pages, highlighted, flight } = shown;
   const look = lookOf(style);
   // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
@@ -197,8 +198,8 @@ export function MapScreen({
   const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
   const { years, yearStates } = map;
   const colouring = useMemo(
-    () => viewColouring(view, world, overlay, state),
-    [view, world, overlay, state],
+    () => viewColouring(view, world, overlay, state, wealthBy),
+    [view, world, overlay, state, wealthBy],
   );
   // What the map has in colour of it: all, or what the reader chose in the legend.
   const coloured = useMemo(
@@ -368,7 +369,7 @@ export function MapScreen({
       },
     }),
     // A new view or style makes a new reader, so every chip in text takes its colour.
-    [map, overlay, view, style],
+    [map, overlay, view, wealthBy, style],
   );
   const legend = useMemo(
     () => legendOf(colouring, world, state, only),
@@ -504,7 +505,7 @@ export function MapScreen({
   // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
   const addressWritten = useRef(false);
   useEffect(() => {
-    const hash = encodeView(viewOf(world, year, openPage(pages), view, style, planOf));
+    const hash = encodeView(viewOf(world, map.now.current, planOf));
     if (!addressWritten.current) {
       addressWritten.current = true;
       showInAddress(hash);
@@ -512,7 +513,7 @@ export function MapScreen({
     }
     const timer = window.setTimeout(() => showInAddress(hash), 300);
     return () => window.clearTimeout(timer);
-  }, [world, year, pages, view, style, planOf]);
+  }, [world, map, year, pages, view, wealthBy, style, planOf]);
 
   // A link to a world that another version made, and that was not kept here: say so until dismissed.
   const [notice, setNotice] = useState(
@@ -528,8 +529,7 @@ export function MapScreen({
   const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const copyLink = useCallback(() => {
-    const { year, pages, view, style } = map.now.current;
-    showInAddress(encodeView(viewOf(world, year, openPage(pages), view, style, planOf)));
+    showInAddress(encodeView(viewOf(world, map.now.current, planOf)));
     const say = (answer: "yes" | "no"): void => {
       setCopied(answer);
       window.clearTimeout(copyTimer.current);
@@ -587,11 +587,7 @@ export function MapScreen({
   const entryUnder = groupUnder >= 0 ? colouring.entryOf(groupUnder) : null;
 
   const bar = scale === null ? null : scaleBar(scale);
-  const figures = cellFigures(world.geography, hover.cell);
-  const rows =
-    figures === null
-      ? []
-      : [...figures.rows, ...hoverRows(world, state, hover.cell, hover.settlement, hover.landmark)];
+  const card = hoverCard(world, state, colouring, hover);
 
   return (
     <CardReader base={reader} text={cardFor}>
@@ -672,7 +668,17 @@ export function MapScreen({
             onOpen={setLegendOpen}
             onPoint={setPointed}
             onOnly={map.showOnly}
-          />
+          >
+            {view === "wealth" && (
+              <RadioRow
+                label="Wealth"
+                className="legend-switch"
+                options={WEALTH_BY}
+                value={wealthBy}
+                onChange={map.setWealthBy}
+              />
+            )}
+          </Legend>
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>
@@ -691,22 +697,40 @@ export function MapScreen({
           <p className="hover-title">&nbsp;</p>
           <dl>
             {Array.from({ length: HOVER_ROWS_MAX }, (_, i) => (
-              <div key={i}>
+              <div key={i} className={i < HOVER_ROWS_SHORT ? undefined : "is-more"}>
                 <dt>&nbsp;</dt>
               </div>
             ))}
           </dl>
         </div>
-        {figures !== null && planShown === null && (
+        {card !== null && planShown === null && (
           <div className="hover-panel" role="group" aria-label="Cell details">
-            <p className="hover-title">{figures.title}</p>
+            {card.isProvince ? (
+              <p className="hover-title">
+                {card.title} <span>province</span>
+              </p>
+            ) : (
+              <p className="hover-title is-plain">{card.title}</p>
+            )}
             <dl>
-              {rows.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd title={value}>{value}</dd>
-                </div>
-              ))}
+              {card.rows.map(({ label, value, ref, isMore }) => {
+                const colour = ref === undefined ? null : reader.chip(ref);
+                return (
+                  <div key={label} className={isMore ? "is-more" : ref && "is-lead"}>
+                    <dt>
+                      {colour !== null && (
+                        <span
+                          className="chip"
+                          aria-hidden="true"
+                          style={{ backgroundColor: colour }}
+                        />
+                      )}
+                      {label}
+                    </dt>
+                    <dd title={value}>{value}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </div>
         )}

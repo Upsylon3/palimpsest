@@ -35,7 +35,7 @@ const WORDINGS: Record<RecordKey, Wording> = {
   "town-people": { label: "Largest settlement", figure: people },
   "realm-land": { label: "Largest realm", figure: provinces },
   "realm-people": { label: "Most people ruled", figure: people },
-  "realm-wealth": { label: "Richest realm", figure: (n) => `${compact.format(n)} of wealth` },
+  "realm-wealth": { label: "Richest realm", figure: (n) => `${compact.format(n)} in its treasury` },
   "realm-age": { label: "Longest-lived realm", figure: years, lasted: true },
   "realm-wars": { label: "Most wars fought", figure: count("war", "wars") },
   "realm-landmarks": { label: "Most landmarks built", figure: count("landmark", "landmarks") },

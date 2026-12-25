@@ -186,6 +186,8 @@ A filled tile costs about 1 ms more than one with a band. The limits stay 16 and
 
 **The legend.** Pointing at an entry draws its light with the names, in the next frame: 5 to 18 ms, once 25, against 2 ms for a frame without it (seed `palimpsest`, standard, the whole world in view at 1280 x 820, one pixel read back). Nothing of it is kept, since the map stands still while the pointer is on the legend.
 
+**Wealth by province.** `provinceWealth` takes 4 to 5 ms for a year of a standard world the first few times and 2 ms after that, and 5 to 9 ms for a deep one (seeds `palimpsest` and `b`, Node 26), once per year shown and only when something asks for it. A run through 120 years is as fast in the wealth view as in the population view. The ways of a land to its market need a graph without the open sea (`countryGraph`): 8 ms for a standard world and 14 for a deep one, once.
+
 Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
 
 ## A world in the making (0.8.0)

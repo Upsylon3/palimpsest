@@ -60,6 +60,15 @@ describe("share links", () => {
     expect(odd).toEqual(base);
   });
 
+  it("what the wealth view goes by rides in the link, per person when it says none", () => {
+    const base: SharedView = { seed: "s", size: "tiny", years: 400, version: "1.4.0" };
+    const all: SharedView = { ...base, view: "wealth", wealth: "all" };
+    expect(encodeView(all)).toMatch(/&view=wealth&wealth=all$/);
+    expect(decodeView(encodeView(all))).toEqual(all);
+    expect(encodeView({ ...all, wealth: "person" })).toMatch(/&view=wealth$/);
+    expect(encodeView({ ...all, view: "faith" })).toMatch(/&view=faith$/);
+  });
+
   it("the style rides in the link, painted when it says none", () => {
     const base: SharedView = { seed: "s", size: "tiny", years: 400, version: "1.4.0" };
     const classic: SharedView = { ...base, view: "faith", style: "classic" };

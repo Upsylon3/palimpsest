@@ -5,6 +5,7 @@ import type { Flight, Goal } from "../map/MapView.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import type { MapStyle } from "../map/style.js";
+import type { WealthMeasure } from "../state/province-figures.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
 import { keepStyle, styleToOpen } from "./kept-style.js";
 import { placeOf } from "./pages/place-of.js";
@@ -30,6 +31,8 @@ export interface MapShown {
   state: YearState;
   /** What colours the land. */
   view: MapViewKind;
+  /** What the wealth view goes by. */
+  wealthBy: WealthMeasure;
   /** How the map is drawn. */
   style: MapStyle;
   /** The entry of the view's legend that alone has its colour, or null when all have theirs. */
@@ -53,6 +56,8 @@ export interface MapControls {
   jumpToYear(year: number): void;
   /** Colours the land by a view, all of it. */
   setView(view: MapViewKind): void;
+  /** Has the wealth view go by what each person has, or by what all of them have. */
+  setWealthBy(measure: WealthMeasure): void;
   /** Leaves its colour to one entry of the view's legend, through the years, or to all (null). */
   showOnly(entry: number | null): void;
   /** Draws the map in a style from now on, and opens the worlds to come in it. */
@@ -91,6 +96,7 @@ export function useMapState(
   const yearStates = useMemo(() => createYearStates(world), [world]);
   const state = useMemo(() => yearStates(year), [yearStates, year]);
   const [view, setView] = useState<MapViewKind>(() => shared?.view ?? "political");
+  const [wealthBy, setWealthBy] = useState<WealthMeasure>(() => shared?.wealth ?? "person");
   const [style, setStyle] = useState<MapStyle>(() => styleToOpen(shared));
   const [only, showOnly] = useState<number | null>(null);
   // A shared link's page opens at once; the map pans to it once it has a camera.
@@ -104,7 +110,7 @@ export function useMapState(
   const [flight, setFlight] = useState<Flight | null>(null);
   const [highlighted, setHighlighted] = useState<EntityRef | null>(null);
 
-  const shown: MapShown = { year, state, view, style, only, pages, highlighted };
+  const shown: MapShown = { year, state, view, wealthBy, style, only, pages, highlighted };
   const now = useRef(shown);
   now.current = shown;
 
@@ -141,6 +147,7 @@ export function useMapState(
         setView(to);
         showOnly(null);
       },
+      setWealthBy,
       showOnly,
       setStyle: (to) => {
         keepStyle(to);
