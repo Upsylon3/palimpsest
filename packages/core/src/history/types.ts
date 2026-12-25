@@ -68,7 +68,9 @@ export type EventType =
   | "walls-raised"
   | "raid"
   | "colony-founded"
-  | "colony-freed";
+  | "colony-freed"
+  | "soldiers-hired"
+  | "feud";
 
 export type ConditionCode =
   | "fertile-land"
@@ -145,7 +147,8 @@ export type ConditionCode =
   | "clans-part"
   | "plunder"
   | "raid-by-sea"
-  | "rule-over-sea";
+  | "rule-over-sea"
+  | "quarrel";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -234,7 +237,11 @@ export type Effect =
    * What the raiders of `realm` carried off, a good (an index of `GOODS`) or -1 for captives, and
    * how many people died or were led away.
    */
-  | { kind: "loot"; realm: number; good: number; lost: number };
+  | { kind: "loot"; realm: number; good: number; lost: number }
+  /** So many men of `realm` fight for the pay of another realm in its war. */
+  | { kind: "hired"; realm: number; men: number }
+  /** How long a feud between two clans lasted, and how many people died in it. */
+  | { kind: "feud"; years: number; lost: number };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;

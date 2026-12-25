@@ -1,3 +1,5 @@
+import type { TRADES } from "../plan/legends";
+
 /**
  * The lines legends are put together from.
  *
@@ -2360,18 +2362,18 @@ export const ACTS: readonly string[] = [
   "turns a wheel",
   "mends a shoe",
   "taps a barrel",
+  "sews a pelt",
 ];
 
-/** What a trade's neighbours have to bear, in the order of `GOODS`. */
-export const NUISANCES: readonly string[] = [
-  "dust",
-  "smell",
-  "smell",
-  "smoke",
-  "noise",
-  "noise",
-  "dust",
-];
+/** What a trade's neighbours have to bear, where it is not noise. */
+export const NUISANCES: Readonly<Partial<Record<(typeof TRADES)[number], string>>> = {
+  miller: "dust",
+  tanner: "smell",
+  fisher: "smell",
+  salter: "smoke",
+  mason: "dust",
+  furrier: "smell",
+};
 
 /** The words of settlement names by what a story can do with them. */
 export const NAME_WORDS: Record<string, string> = {

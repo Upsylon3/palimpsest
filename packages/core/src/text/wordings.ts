@@ -10,6 +10,7 @@ import {
   type QuarterKind,
   type WallKind,
 } from "../history/types";
+import type { Way } from "../peoples/ways";
 import { capitalise } from "./capitalise";
 import { formPhrase } from "./entity";
 import { counted, nth, roughly, say, years } from "./parts";
@@ -414,6 +415,14 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`${w.realm(0)} swore fealty to ${w.realm(1)} at ${w.place()}`,
     (w) => say`At ${w.place()}, ${w.realm(0)} became a vassal of ${w.realm(1)}`,
     (w) => say`${w.realm(1)} became the overlord of ${w.realm(0)} at ${w.place()}`,
+    (w) =>
+      livesFrom(w, 0) === "forest"
+        ? say`${w.realm(0)} swore fealty to ${w.realm(1)} at ${w.place()}, and its hunters owed the overlord furs every year`
+        : null,
+    (w) =>
+      livesFrom(w, 0) === "forest"
+        ? say`At ${w.place()}, ${w.realm(0)} kept its woods but became a vassal of ${w.realm(1)}, for a yearly load of furs`
+        : null,
   ],
   "vassal-freed": [
     (w) => say`${w.realm(0)} was freed of its fealty to ${w.realm(1)} at ${w.place()}`,
@@ -433,6 +442,10 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       afterRaid(w)
         ? say`${w.realm(0)} agreed at ${w.place()} to a yearly tribute, so that ${w.realm(1)} would raid it no more`
+        : null,
+    (w) =>
+      livesFrom(w, 0) === "forest"
+        ? say`At ${w.place()}, ${w.realm(0)} agreed to pay ${w.realm(1)} a yearly tribute in furs`
         : null,
   ],
   "treaty-ended": [
@@ -485,6 +498,30 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       w.e.realms.length > 1
         ? say`In ${w.place()}, which ${w.realm(1)} held, ${raiders(w).men} of ${w.people(0)} from ${w.realm(0)} ${raidDone(w)}`
         : null,
+  ],
+  // Realms: the one at war, then the one its soldiers come from; peoples: the soldiers'.
+  "soldiers-hired": [
+    (w) =>
+      say`${w.realm(0)} hired about ${menHired(w)} soldiers of ${w.people(0)} at ${w.place()} in ${w.realm(1)} to fight in ${w.warFor(0)}`,
+    (w) =>
+      say`About ${menHired(w)} men of ${w.people(0)} went from ${w.place()} in ${w.realm(1)} to fight in ${w.warFor(0)} for the pay of ${w.realm(0)}`,
+    (w) =>
+      say`${w.realm(0)} sent silver to ${w.place()}, and ${w.realm(1)} sent it about ${menHired(w)} men of ${w.people(0)} for ${w.war(0)}`,
+    (w) =>
+      say`At ${w.place()}, ${w.realm(1)} promised ${w.realm(0)} about ${menHired(w)} soldiers of ${w.people(0)} for ${w.war(0)}, at a price`,
+  ],
+  // Settlements: the two whose clans fought, the one that was struck last at the end.
+  feud: [
+    (w) =>
+      say`After ${feudOf(w).time} of feuding, the clans of ${w.settlement(0)} and ${w.settlement(1)} in ${heldLand(w)} made peace: ${feudOf(w).lost} of ${w.people(0)} were dead${feudFire(w, ", and ", " had burned down")}`,
+    (w) =>
+      say`A feud between two clans of ${w.people(0)}, at ${w.settlement(0)} and ${w.settlement(1)} in ${heldLand(w)}, ended after ${feudOf(w).time}: it had killed ${feudOf(w).lost} people${feudFire(w, " and burned down ", "")}`,
+    (w) =>
+      say`The elders of ${w.people(0)} in ${heldLand(w)} settled the feud of ${w.settlement(0)} and ${w.settlement(1)}, which had taken ${feudOf(w).time} and ${feudOf(w).lost} lives${feudFire(w, ", and ", " with them")}`,
+    (w) =>
+      struckShare(w) === null
+        ? null
+        : say`Clansmen of ${w.settlement(0)} set fire to ${w.settlement(1)} in ${heldLand(w)} and burned down ${struckShare(w)!} of it, the last blow of a feud among ${w.people(0)} that had killed ${feudOf(w).lost} in ${feudOf(w).time}`,
   ],
   // Subjects: the epidemic; settlements: the market where it broke out.
   "epidemic-began": [
@@ -987,7 +1024,46 @@ const housesLost = (w: Writer): string =>
 const colony = (w: Writer): Piece[] =>
   say`the colony ${w.e.settlements.length > 1 ? say`of ${w.settlement(1)} ` : ""}around ${w.settlement(0)} in ${w.place()}`;
 
-/** How raiders come: on horseback, or by ship. */
+/** The way of life of the people of the event's `i`th realm. */
+function livesFrom(w: Writer, i: number): Way | undefined {
+  const { history, peoples } = w.world.society;
+  return peoples[history.realms[w.e.realms[i] ?? -1]?.people ?? -1]?.culture.subsistence;
+}
+
+/** How many soldiers a realm hired: "2,400". */
+function menHired(w: Writer): string {
+  for (const f of w.e.effects) if (f.kind === "hired") return roughly(f.men);
+  return "300";
+}
+
+/** How long a feud lasted and how many died in it: "12 years", "about 240". */
+function feudOf(w: Writer): { time: string; lost: string } {
+  for (const f of w.e.effects)
+    if (f.kind === "feud")
+      return {
+        time: counted(f.years, "year", "years"),
+        lost: f.lost < 20 ? String(Math.max(2, f.lost)) : `about ${roughly(f.lost)}`,
+      };
+  return { time: "some years", lost: "a few" };
+}
+
+/** The share of its last settlement that a feud burned, "half"; null when nothing burned. */
+function struckShare(w: Writer): string | null {
+  for (const f of w.e.effects) if (f.kind === "damage") return shareSaid(f.share);
+  return null;
+}
+
+/** What a feud burned, if anything: `before` "about half of <settlement>" `after`. */
+function feudFire(w: Writer, before: string, after: string): Piece[] {
+  const share = struckShare(w);
+  return share === null ? [] : say`${before}about ${share} of ${w.settlement(1)}${after}`;
+}
+
+/** The land of an event and the realm that holds it, if any: "<province> in <realm>". */
+const heldLand = (w: Writer): Piece[] =>
+  w.e.realms.length > 0 ? say`${w.place()} in ${w.realm(0)}` : w.place();
+
+/** How raiders come: on horseback, by ship, or on foot, when nobody paid them for their last war. */
 const RAIDERS = {
   land: { band: "riders", they: "they", men: "riders", went: "rode into", from: "" },
   sea: {
@@ -997,11 +1073,22 @@ const RAIDERS = {
     went: "landed in",
     from: " from the sea",
   },
+  unpaid: {
+    band: "unpaid soldiers",
+    they: "they",
+    men: "unpaid soldiers",
+    went: "marched into",
+    from: "",
+  },
 } as const;
 
-const raiders = (w: Writer): (typeof RAIDERS)["land" | "sea"] =>
+const raiders = (w: Writer): (typeof RAIDERS)[keyof typeof RAIDERS] =>
   RAIDERS[
-    w.e.causes.some((c) => c.kind === "condition" && c.code === "raid-by-sea") ? "sea" : "land"
+    w.e.causes.some((c) => c.kind === "condition" && c.code === "raid-by-sea")
+      ? "sea"
+      : w.e.causes.some((c) => c.kind === "condition" && c.code === "debt")
+        ? "unpaid"
+        : "land"
   ];
 
 /** Where raiders came: "<province> in <realm>", or "<province>, home of <people>" and `closing`. */
@@ -1016,6 +1103,7 @@ const LOOT: Readonly<Record<number, string>> = {
   [GOOD.livestock]: "drove off the herds",
   [GOOD.salt]: "carried off the salt",
   [GOOD.ore]: "carried off the ore",
+  [GOOD.furs]: "carried off the furs",
 };
 
 /** What raiders did: "burned A and B and drove off the herds". */

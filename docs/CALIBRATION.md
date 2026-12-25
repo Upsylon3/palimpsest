@@ -538,3 +538,13 @@ The table of 500 worlds was measured again. Weighed against that of 0.4.2, two t
 - **Broken free**: 2 to 18 a world, the middle one after 70 to 167 years, 0 to 7 of them while the realm was at war. Without the end after 300 years, some still broke away "as a colony" after more than a thousand.
 - **Raids by sea**: 0 to 318 a world, 40 to 78 % of them burned or plundered a place. With them a world has up to 832 raids (`alike-4`), 3 % of its events.
 - **Empty land** at the present, as a share of what all land could feed: 32 % as before in `alike-0`; 1, 5, 6, 6, 0, 1 and 15 % in `alike-1` to `alike-7`, before 3, 7, 8, 22, 5, 1 and 20 %.
+
+## Hills and cold woods at 1.1.0
+
+`LIFE`, `HIRE_RULES`, `FEUD_RULES` and the furs of `SUPPLY` and `NEED`, measured in the standard worlds `alike-0` to `alike-11`:
+
+- **Hills under strangers**: of the provinces where a hill people lives, 76 of 575 (13 %) belong to a realm of another people in the year 1500 of `alike-0` to `alike-7`; before the hills had an edge in battle, twice the unrest and half the wars, 184 of 514 (36 %).
+- **Soldiers for hire**: 4 to 112 times a world, in 3 to 15 % of its wars (4 of 831 in `alike-11`). The side that hired them won 228 of 497 wars, though it was the weaker one in all. 1 to 24 times a world they went unpaid and robbed their employer. When any side 1.2 times weaker could hire at any time, 31 to 46 % of the wars of the first eleven worlds had hired soldiers, and their side won one in seven.
+- **Feuds**: 1 to 42 a world, about half of them burned a place; one in five followed a famine or began under a ruler who was a child.
+- **Cold woods**: only `alike-10` and `alike-11` have peoples who live from them (4 and 69 realms). In `alike-11` 189 wars were started on such realms and 80 won; no war took more than one province.
+- **Furs** are among the goods of 44 of the 202 routes of `alike-11`, of 3 of 59 in `alike-10` and of 3 of 340 in `alike-8`, and of none elsewhere.

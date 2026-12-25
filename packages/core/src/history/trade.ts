@@ -611,12 +611,14 @@ export function routeKey(a: number, b: number, mode: RouteMode): string {
   return `${Math.min(a, b)}:${Math.max(a, b)}:${mode}`;
 }
 
-/** The wants trade meets, by the good wanted: food (on the grain index), salt, ore, timber, stone. */
-const CLASSES: readonly number[] = [GOOD.grain, GOOD.salt, GOOD.ore, GOOD.timber, GOOD.stone];
+/** The wants trade meets, by the good wanted: food (on the grain index), then each other good. */
+const CLASSES: readonly number[] = GOODS.map((_, g) => g).filter(
+  (g) => g === GOOD.grain || !FOODS.includes(g),
+);
 
 /**
  * One interval's trade between `markets`: for each want (food, met by grain, then livestock, then
- * fish; salt; ore; timber; stone), the scarcer side searches, in settlement id order. When the
+ * fish; salt; ore; timber; stone; furs), the scarcer side searches, in settlement id order. When the
  * surpluses of a want add up to less than the shortfalls, each market with a surplus gives it to
  * the cheapest markets short of it (`explore` from its province, up to `cutoff`); otherwise each
  * market short of it takes from the cheapest markets with a surplus. Each delivery is

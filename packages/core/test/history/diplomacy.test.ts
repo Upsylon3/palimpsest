@@ -179,8 +179,8 @@ describe("diplomacy", () => {
     expect(sworn).toBeGreaterThan(0);
   });
 
-  it("tribute ends after 20 years", () => {
-    const tributes = h.treaties.filter((t) => t.kind === "tribute");
+  it("tribute agreed on in a peace ends after 20 years", () => {
+    const tributes = h.treaties.filter((t) => t.kind === "tribute" && t.war >= 0);
     expect(tributes.length).toBeGreaterThan(0);
     for (const t of tributes) {
       expect(t.tribute).toBe(TRIBUTE.share);
@@ -192,12 +192,12 @@ describe("diplomacy", () => {
       if (!fell) expect(t.ended - t.year, `treaty ${t.id}`).toBe(TRIBUTE.years);
       else expect(t.ended - t.year).toBeLessThanOrEqual(TRIBUTE.years);
     }
-    const ends = h.events.filter((e) => e.type === "treaty-ended");
+    const ends = h.events.filter(
+      (e) => e.type === "treaty-ended" && tributes.some((t) => t.id === e.subjects[0]!.id),
+    );
     expect(ends.length).toBeGreaterThan(0);
-    for (const e of ends) {
-      const t = h.treaties[e.subjects[0]!.id]!;
-      expect([t.kind, e.year - t.year]).toEqual(["tribute", TRIBUTE.years]);
-    }
+    for (const e of ends)
+      expect(e.year - h.treaties[e.subjects[0]!.id]!.year).toEqual(TRIBUTE.years);
   });
 
   it("a peace may arrange a marriage between adults", () => {

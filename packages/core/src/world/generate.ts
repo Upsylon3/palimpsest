@@ -14,6 +14,8 @@ import { createRealmsSystem } from "../history/realms";
 import { createColoniesSystem } from "../history/colonies";
 import { createHordesSystem } from "../history/hordes";
 import { createRaidsSystem } from "../history/raids";
+import { createSoldiersSystem } from "../history/soldiers";
+import { createFeudsSystem } from "../history/feuds";
 import { createUnrestSystem } from "../history/unrest";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
@@ -78,7 +80,9 @@ export function createHistorySystems(): HistorySystem[] {
     createMarriageSystem(),
     createUnrestSystem(),
     createWarSystem({ afterBattle: places.afterBattle }),
+    createSoldiersSystem(index),
     createRaidsSystem(index),
+    createFeudsSystem(index),
     createDiplomacySystem(),
     createTradeSystem(),
     createColoniesSystem(index),

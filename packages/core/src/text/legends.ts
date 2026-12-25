@@ -2,7 +2,7 @@ import { Biome } from "../biomes/biomes";
 import type { HistoryEvent } from "../history/types";
 import type { Family } from "../plan/families";
 import { middleOf, type Point } from "../plan/geometry";
-import { TRADES, type ChangeKind, type Legend } from "../plan/legends";
+import { TRADES, tradeOf, type ChangeKind, type Legend } from "../plan/legends";
 import type { Plan } from "../plan/plan";
 import type { Prng } from "../rng/prng";
 import { createStreams } from "../rng/streams";
@@ -525,7 +525,7 @@ class Tale extends Linker {
       case "act":
         return ACTS[this.trade()] ?? null;
       case "nuisance":
-        return NUISANCES[this.trade()] ?? "noise";
+        return NUISANCES[TRADES[this.trade()] ?? "smith"] ?? "noise";
       case "taste":
         return this.kind === "fire" ? "smoke" : this.kind === "earthquake" ? "iron" : "salt";
       case "beast": {
@@ -659,7 +659,7 @@ class Tale extends Linker {
   /** The trade of a craft's quarter, else that of whoever the story is about or is told by. */
   private trade(): number {
     const q = this.plan.quarters.find((x) => x.event === this.event?.id);
-    if (q?.kind === "craft") return q.of;
+    if (q?.kind === "craft") return tradeOf(q.of);
     if (this.s.owner !== null) return this.legend.hero.trade;
     return this.legend.teller.kind === "trade" ? this.legend.teller.of : -1;
   }

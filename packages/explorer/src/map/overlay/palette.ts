@@ -77,6 +77,7 @@ export const GOOD_INKS: readonly string[] = [
   "rgb(158,58,48)", // ore
   "rgb(58,108,58)", // timber
   "rgb(104,88,112)", // stone
+  "rgb(28,118,112)", // furs
 ];
 
 /** The painted view: how much of a realm's tint covers its land, and how much of that a vassal's. */
