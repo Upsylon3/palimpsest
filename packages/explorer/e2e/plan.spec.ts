@@ -37,12 +37,12 @@ const drawn = (page: Page, year = 400) =>
     .poll(() => page.evaluate(() => window.__palimpsest?.plan()), { intervals: [100] })
     .toMatchObject({ year, isOpen: true, isSharp: true });
 
-/** The first city or town that the map shows clear of the controls, and where. */
+/** The first city or town that the map shows, clear of the controls if there is one, and where. */
 const firstOf = async (page: Page, role: "City" | "Town") => {
   const { width, height } = (await map(page).boundingBox())!;
-  return (await hook(page, "drawnSettlements")).find(
-    (s) => s.role === role && s.x > 150 && s.x < width - 300 && s.y > 60 && s.y < height - 200,
-  )!;
+  const all = (await hook(page, "drawnSettlements")).filter((s) => s.role === role);
+  const clear = all.find((s) => s.x > 150 && s.x < width - 300 && s.y > 60 && s.y < height - 200);
+  return clear ?? all[0]!;
 };
 
 test("zooming on leads into a city, and out again to the same spot", ENGINES, async ({ page }) => {
