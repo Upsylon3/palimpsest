@@ -168,8 +168,8 @@ export function resolveSettings(
   const dims = SIZE_TABLE[size];
   const rng = createStreams(seed)("settings");
   const places = placesOf(version);
-  const drawnLand = rng.range(...places.landFraction);
-  const drawnCenter = rng.range(...places.latitudeCenter);
+  const drawnLand = rng.range(places.landFraction[0], places.landFraction[1]);
+  const drawnCenter = rng.range(places.latitudeCenter[0], places.latitudeCenter[1]);
   const drawnSpan = rng.range(22, 34);
   const continentalShare = rng.range(0.3, 0.5);
   const maxPeak = rng.range(3500, 6000);
