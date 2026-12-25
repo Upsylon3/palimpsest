@@ -462,7 +462,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     (p, e) => {
       const mine = e.subjects[1]!.id;
       const earlier = p.c.reigns[e.realms[0]!]!.filter((r) => r.start <= e.year);
-      const n = new Set(earlier.map((r) => r.dynasty).filter((d) => d !== mine)).size + 1;
+      const n = new Set(earlier.map((r) => r.dynasty).filter((d) => d >= 0 && d !== mine)).size + 1;
       return n < 3 ? null : `It was the ${nth(n)} house to rule the realm`;
     },
   ],

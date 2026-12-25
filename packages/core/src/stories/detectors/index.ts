@@ -3,6 +3,7 @@ import { DISASTERS } from "./disasters";
 import { FAITHS } from "./faiths";
 import { PEOPLES } from "./peoples";
 import { PLACES } from "./places";
+import { POWERS } from "./powers";
 import { REALMS } from "./realms";
 import { RULERS } from "./rulers";
 import { TIMES } from "./times";
@@ -22,4 +23,5 @@ export const DETECTORS: readonly Detector[] = [
   ...TIMES,
   ...WAYS_OF_LIFE,
   ...DISASTERS,
+  ...POWERS,
 ];

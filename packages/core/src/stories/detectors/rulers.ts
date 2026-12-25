@@ -248,7 +248,11 @@ export const RULERS: readonly Detector[] = [
     least: 3,
     find: (c) =>
       c.reigns.flatMap((list, id) =>
-        runs(list, (a, b) => person(c, a.ruler).sex === person(c, b.ruler).sex)
+        // The chosen head of a league or a temple state, of no house, had no throne.
+        runs(
+          list.filter((r) => r.dynasty >= 0),
+          (a, b) => person(c, a.ruler).sex === person(c, b.ruler).sex,
+        )
           .filter((run) => person(c, run[0]!.ruler).sex === "female")
           .map((run) => ({
             id,
@@ -740,6 +744,7 @@ export const RULERS: readonly Detector[] = [
           const lost = held[before]!.at(-1)!;
           const to = held[before + 1]![0]!;
           // A throne that passes to a branch of the house, and back, was never lost.
+          if (to.dynasty < 0) return [];
           if (rootOf(c, to.dynasty) === rootOf(c, dynasty)) return [];
           return [
             {
