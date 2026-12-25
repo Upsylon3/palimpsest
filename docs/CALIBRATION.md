@@ -53,9 +53,20 @@ Clamped to [0, 1]: 0.35 x fertility; +0.2 with a river through the cell (dischar
 The rules of `packages/core/src/peoples/`. All thresholds are estimates.
 
 - **Cradle landmasses.** A landmass with an area of at least min(500 000 km², half the largest landmass) can have a cradle. They stand for the continents everywhere in the founding code (coverage, count, "islands never get a cradle"), so a tiny world, which has no landmass of 500 000 km², still gets cradles on its largest ones. A cradle landmass with no province at or above the 60th density percentile gets no cradle. The count is max(`foundingPeoples`, cradle landmasses that have a candidate). If the candidates number fewer than the count, the pool widens with the next-densest provinces on the cradle landmasses, in descending density, skipping any whose capacity is below 1 000 people, until the count is met or none remains (tiny `inv-0` has one candidate and widens). Coverage is unchanged: each cradle landmass with a candidate gets its first cradle at its best candidate, and islands never get one.
-- **Candidates.** Provinces whose capacity density (capacity over area) is at or above the 60th percentile, nearest rank, of all land provinces, on a cradle landmass.
-- **Subsistence**, in order: density of 15 or more is farming; else a homeland biome of TemperateGrassland, Shrubland or Savanna is herding; else a coastal homeland is fishing; else farming. The homeland biome is the one covering most of the province's area (ties: lower `Biome` value). A province is coastal when one of its cells borders a sea or ocean cell (lake shores do not count).
-- **Seafaring** is the coastal share of the provinces within 3 steps (land borders and sea links, the province itself included) times U(0.6, 1.2), clamped to [0, 1], and at most 0.5 when the homeland is not coastal. **Martial** and **mercantile** are each the mean of three uniforms; martial gets +0.2 for a TemperateGrassland, Savanna or Shrubland homeland, mercantile +0.2 for a coastal one; both are clamped to [0, 1].
+- **Ways of life** (since 1.1.0). What suits a province: hills where 45 % of it is alpine or above 1 300 m; herding where half of it is grassland, scrub, savanna or desert; the forest where 60 % of it is taiga, tundra or ice; fishing on the coast of a landmass under min(250 000 km², 15 % of the largest); else farming. The people of a cradle live as its land asks. What a people of a way (across) gets out of a land (down), against its capacity:
+
+  | Land          | Farmers | Herders | Seafarers | Hill people | Forest people |
+  | ------------- | ------- | ------- | --------- | ----------- | ------------- |
+  | Farmland      | 1       | 0.4     | 0.6       | 0.6         | 0.5           |
+  | Open land     | 0.3     | 0.35    | 0.3       | 0.3         | 0.3           |
+  | Small islands | 0.8     | 0.2     | 1.2       | 0.6         | 0.6           |
+  | Hills         | 0.6     | 0.4     | 0.4       | 1           | 0.6           |
+  | The cold      | 0.5     | 0.4     | 0.5       | 0.6         | 1.5           |
+
+  Farmers with the heavy plough get 0.8 out of open land where a year's rain exceeds 250 mm and 20 mm more per °C.
+
+- **Candidates.** For each way of life apart, the provinces at or above the 60th percentile of what the provinces of that way feed for their size, feeding at least 10 000, on a cradle landmass (a fishing people's may be a small island). In eight worlds of every climate (`alike-0` to `alike-7`) the 3 to 8 founding peoples of a world live in 1 to 4 of the ways; while density alone decided, every one of them farmed.
+- **Seafaring** is the coastal share of the provinces within 3 steps (land borders and sea links, the province itself included) times U(0.6, 1.2), clamped to [0, 1], and at most 0.5 when the homeland is not coastal. **Martial** and **mercantile** are each the mean of three uniforms; martial gets +0.2 for hill people and for a homeland of TemperateGrassland, Savanna or Shrubland, mercantile +0.2 for a coastal homeland; both are clamped to [0, 1].
 - **Population.** min(20 000, the cradle's effective capacity for its people) in each cradle province at year 0 (a widened-pool cradle that feeds fewer than 20 000 starts at its capacity, so the population never exceeds 1.05 times the capacity), 0 elsewhere.
 
 ## History: demography, expansion and settlements
@@ -64,8 +75,8 @@ The rules of `packages/core/src/history/demography.ts` and `settlements.ts`. Con
 
 | Constant                                     | Value                                                                                                                                                                                                                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Growth rate `r` (farming, herding, fishing)  | 0.008, 0.006, 0.007 to 0.016, 0.012, 0.014 per year, logistic (the 8 : 6 : 7 ratios kept)                                                                                                                                                         |
-| Capacity where the way of life does not suit | x 0.6                                                                                                                                                                                                                                             |
+| Growth rate `r` (farming, herding, fishing)  | 0.008, 0.006, 0.007 to 0.016, 0.012, 0.014 per year, logistic (the 8 : 6 : 7 ratios kept); hills 0.013, forest 0.012                                                                                                                              |
+| Capacity where the way of life does not suit | by the table of the ways of life above (x 0.6 until 1.1.0)                                                                                                                                                                                        |
 | Bad harvest                                  | 2 % a year per landmass with people, 300 km, above 0.6 K, loss 10 to 25 %, notable from 20 000 deaths                                                                                                                                             |
 | Expansion threshold                          | P >= 0.5 K to P >= 0.4 K (and 1 000 people), 10 % a year (unchanged)                                                                                                                                                                              |
 | Colonists                                    | max(500, 15 % of the source) (unchanged), at most half the target's K; target K >= 1 000; the source keeps at least 500                                                                                                                           |
@@ -130,14 +141,15 @@ A settlement at a river's mouth was called "falls" when the sea floor beside it 
 
 The rules of `packages/core/src/history/splits.ts`. The thresholds are estimates from the plan; only `SPLIT_KM` was tuned (below).
 
-| Constant                             | Value                                                                                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Run every                            | 25 years                                                                                                            |
-| Cut off (cause `separated-by-sea`)   | a connected group (land borders, sea links of at most 400 km) cut off from the origin for 100 years                 |
-| Far away (cause `distance-from-kin`) | at least 5 provinces, all farther than `SPLIT_KM` in travel cost from the origin; the people at least 300 years old |
-| `SPLIT_KM`                           | tiny 300, standard 750, deep 900 (was 500, 1 200, 1 400)                                                            |
-| Daughter language                    | `deriveLanguage`, mean root distance to the parent in [0.1, 0.5]                                                    |
-| Culture drift                        | seafaring, martial and mercantile each by U(-0.15, 0.15), clamped to [0, 1]; subsistence kept                       |
+| Constant                                        | Value                                                                                                                                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run every                                       | 25 years                                                                                                                                             |
+| Cut off (cause `separated-by-sea`)              | a connected group (land borders, sea links of at most 400 km) cut off from the origin for 100 years                                                  |
+| Far away (cause `distance-from-kin`)            | at least 5 provinces, all farther than `SPLIT_KM` in travel cost from the origin; the people at least 300 years old                                  |
+| `SPLIT_KM`                                      | tiny 300, standard 750, deep 900 (was 500, 1 200, 1 400)                                                                                             |
+| Daughter language                               | `deriveLanguage`, mean root distance to the parent in [0.1, 0.5]                                                                                     |
+| Culture drift                                   | seafaring, martial and mercantile each by U(-0.15, 0.15), clamped to [0, 1]                                                                          |
+| Another way of life (cause `other-way-of-life`) | at least 2 provinces, together as large as 3 (tiny), 5 or 9 (deep) mean ones, that have called for another way for 150 years since they were settled |
 
 ### Calibrating `SPLIT_KM`
 

@@ -79,6 +79,9 @@ export type { Told } from "./text/legends.js";
 export { familyLine, placesOn, plotAt } from "./text/plan.js";
 export type { PlanPlace } from "./text/plan.js";
 export { regnalNumber } from "./text/rulers.js";
+export { LIVES_AS } from "./text/ways.js";
+export { WAYS, waysOfLand } from "./peoples/ways.js";
+export type { Way } from "./peoples/ways.js";
 export { landRecords, recordsAt } from "./records/records.js";
 export type {
   LandKey,

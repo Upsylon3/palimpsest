@@ -10,8 +10,14 @@ beforeAll(() => {
   h = generateWorld({ seed: "palimpsest", size: "standard" }).society.history;
 }, 60_000);
 
+/** Whether someone of the dynasty ruled in `year`; a ruler may have founded it during the reign. */
 const reigning = (dynasty: number, year: number): boolean =>
-  h.reigns.some((r) => r.dynasty === dynasty && r.start <= year && (r.end < 0 || r.end >= year));
+  h.reigns.some(
+    (r) =>
+      (r.dynasty === dynasty || h.characters[r.ruler]!.dynasty === dynasty) &&
+      r.start <= year &&
+      (r.end < 0 || r.end >= year),
+  );
 
 describe("marriages", () => {
   it("both partners are adults on the wedding year", () => {

@@ -1,22 +1,26 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
-import { capacityFactor } from "./innovations";
+import { INNOVATION, capacityFactor } from "./innovations";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
-import { homelandBiome, subsistenceSuits } from "../peoples/culture";
+import { homelandBiome } from "../peoples/culture";
+import { BROKEN_SOD, LIFE, WAY, feeds, landUse, waysOfLand, type Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
-import type { ProvinceMap } from "../provinces/provinces";
 import { nameFeaturesOnSettling } from "./features";
 import { foundSettlement, refreshPopulations, type SettlementIndex } from "./settlements";
-import type { Cause, Culture } from "./types";
+import type { Cause } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 
 /** Yearly logistic growth rate by way of life. */
-export const GROWTH_RATE = { farming: 0.016, herding: 0.012, fishing: 0.014 };
-/** The share of its capacity a province gives a people whose way of life does not suit it. */
-export const UNSUITED_FACTOR = 0.6;
+export const GROWTH_RATE: Readonly<Record<Way, number>> = {
+  farming: 0.016,
+  herding: 0.012,
+  fishing: 0.014,
+  hills: 0.013,
+  forest: 0.012,
+};
 
 /** Yearly chance, per landmass with people, of a bad harvest. */
 export const FAMINE_CHANCE = 0.02;
@@ -29,10 +33,10 @@ export const FAMINE_LOSS: readonly [number, number] = [0.1, 0.25];
 /** A famine this deadly is notable. */
 export const NOTABLE_FAMINE_DEATHS = 20_000;
 
-/** Yearly chance that a province at least 0.4 full sends colonists. */
+/** Yearly chance that a province full enough (`LIFE`) sends colonists. */
 export const EXPANSION_CHANCE = 0.1;
-/** A province sends colonists from this share of its capacity. */
-export const EXPANSION_FULLNESS = 0.4;
+/** ...and settlers bound for land that does not suit their way of life go this seldom. */
+export const ELSEWHERE_CHANCE = 0.5;
 /** The share of the source's people who go. */
 export const COLONIST_SHARE = 0.15;
 /** At least this many go; a target must have room for them (see `MIN_SETTLEABLE_CAPACITY`). */
@@ -46,42 +50,36 @@ export const MIN_SEAFARING = 0.4;
 /** The reach of the sea in km at seafaring 0, and its growth: `150 x (1 + 2 x seafaring)`. */
 export const SEA_REACH_KM = 150;
 
-const SUBSISTENCE_INDEX: Record<Culture["subsistence"], number> = {
-  farming: 0,
-  herding: 1,
-  fishing: 2,
+/** What the capacity of a province depends on in the run. */
+type Fields = Pick<SimContext, "world" | "society"> & {
+  state?: {
+    provinceOwner: ArrayLike<number>;
+    provincePopulation: ArrayLike<number>;
+    realmInnovations: ArrayLike<number>;
+  };
 };
-/**
- * Whether a way of life suits a province, per world (`suits[province * 3 + subsistence]`: -1
- * not yet known, 0, 1). It memoises a pure function of the world's land, never of the run.
- */
-const suitability = new WeakMap<ProvinceMap, Int8Array>();
 
 /**
- * People the province feeds when `people` live in it: its capacity, or 0.6 of it where the
- * people's way of life does not suit the land (`subsistenceSuits`).
+ * People the province feeds when `people` live in it: its capacity, of which each way of life
+ * gets its own part out of each kind of land (`feeds`), and more of it with the inventions its
+ * owner knows. The heavy plough lets farmers break the sod of open land; under an owner who does
+ * not know it, the fields stay that they work already, and no new ones come.
  */
-export function effectiveCapacity(
-  province: number,
-  people: number,
-  ctx: Pick<SimContext, "world" | "society"> & {
-    state?: { provinceOwner: ArrayLike<number>; realmInnovations: ArrayLike<number> };
-  },
-): number {
-  const pm = ctx.world.provinces;
-  let suits = suitability.get(pm);
-  if (suits === undefined) {
-    suits = new Int8Array(pm.provinces.length * 3).fill(-1);
-    suitability.set(pm, suits);
-  }
-  const subsistence = ctx.society.peoples[people]!.culture.subsistence;
-  const key = province * 3 + SUBSISTENCE_INDEX[subsistence];
-  if (suits[key]! < 0) suits[key] = subsistenceSuits(subsistence, province, ctx.world) ? 1 : 0;
-  const base = pm.provinces[province]!.capacity * (suits[key] === 1 ? 1 : UNSUITED_FACTOR);
+export function effectiveCapacity(province: number, people: number, ctx: Fields): number {
+  const { capacity } = ctx.world.provinces.provinces[province]!;
+  const way = ctx.society.peoples[people]!.culture.subsistence;
+  const land = landUse(ctx.world);
   // The owner's innovations: ploughs, mills and rotation (`capacityFactor`).
   const owner = ctx.state?.provinceOwner[province] ?? -1;
   const bits = owner >= 0 ? (ctx.state!.realmInnovations[owner] ?? 0) : 0;
-  return bits === 0 ? base : base * capacityFactor(ctx.world, province, subsistence, bits);
+  let part = feeds(WAY[way], land.way[province]!);
+  if (way === "farming" && land.sod[province] === 1 && capacity > 0) {
+    const worked = (ctx.state?.provincePopulation[province] ?? 0) / capacity;
+    const ploughed = (bits & (1 << INNOVATION["heavy-plough"])) !== 0;
+    part = ploughed ? BROKEN_SOD : Math.min(BROKEN_SOD, Math.max(part, worked));
+  }
+  const base = capacity * part;
+  return bits === 0 ? base : base * capacityFactor(ctx.world, province, way, bits);
 }
 
 /**
@@ -226,9 +224,10 @@ interface Target {
 
 /**
  * Expansion, every year. A province with people, at least 1 000 of them and at least 0.4 of its
- * effective capacity, has a 10 % chance to send colonists to the best uninhabited neighbour:
+ * effective capacity (0.2 for herders), has a 10 % chance to send colonists to the best uninhabited neighbour:
  * over land, or over a sea link of at most `150 x (1 + 2 x seafaring)` km when the people's
- * seafaring is at least 0.4 (a sea crossing then also needs a draw below the seafaring). The best
+ * seafaring is at least 0.4 (a sea crossing then also needs a draw below the seafaring, and land
+ * of another way of life one below 0.5). The best
  * target has the highest `capacity / travel cost` among those with room (effective capacity of
  * at least 1 000). The colonists are `max(500, 15 %)` of the source but at most half the target's
  * capacity; they leave the source and make the target's people. The `province-settled` event
@@ -242,19 +241,22 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
     every: 1,
     step(ctx, year) {
       const rng = ctx.rng("expansion");
-      const { state } = ctx;
+      const { state, society } = ctx;
+      const ways = waysOfLand(ctx.world);
       for (let source = 0; source < state.provincePeople.length; source++) {
         const people = state.provincePeople[source]!;
         if (people < 0) continue;
         const pop = state.provincePopulation[source]!;
         const k = effectiveCapacity(source, people, ctx);
-        if (!(k > 0 && pop >= EXPANSION_FULLNESS * k && pop >= 2 * MIN_COLONISTS)) continue;
+        const life = society.peoples[people]!.culture.subsistence;
+        if (!(k > 0 && pop >= LIFE[life].settlersFrom * k && pop >= 2 * MIN_COLONISTS)) continue;
         if (!rng.chance(EXPANSION_CHANCE)) continue;
 
         const target = bestTarget(ctx, source, people);
         if (target === undefined) continue;
         const seafaring = cultureNow(ctx, people).seafaring;
         if (target.sea && !rng.chance(seafaring)) continue;
+        if (ways[target.province] !== WAY[life] && !rng.chance(ELSEWHERE_CHANCE)) continue;
         settle(ctx, index, rng, source, target, year);
       }
     },

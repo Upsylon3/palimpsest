@@ -68,17 +68,17 @@ function fixture(entries: Entry[]): WorldIndex {
 describe("search", () => {
   it("finds a name from the middle and from the start, whatever the case and accents", () => {
     const made = fixture([
-      ["Velmar", "realm", 0],
+      ["Velqmar", "realm", 0],
       ["Hamsted", "realm", 1],
     ]);
-    const sub = search(made, world, "elm", present);
+    const sub = search(made, world, "elqm", present);
     expect(sub.map((h) => h.ref)).toEqual([{ kind: "realm", id: 0 }]);
-    const pre = search(made, world, "VELM", present);
+    const pre = search(made, world, "VELQM", present);
     expect(pre.map((h) => h.ref)).toEqual([{ kind: "realm", id: 0 }]);
     expect(pre[0]!.text).toBe(displayName(world, { kind: "realm", id: 0 }, present));
-    const accented = fixture([["Vélmar", "realm", 0]]);
-    expect(search(accented, world, "velm", present)).toHaveLength(1);
-    expect(search(accented, world, "VÉLM", present)).toHaveLength(1);
+    const accented = fixture([["Vélqmar", "realm", 0]]);
+    expect(search(accented, world, "velqm", present)).toHaveLength(1);
+    expect(search(accented, world, "VÉLQM", present)).toHaveLength(1);
   });
 
   it("finds nothing for an empty or blank query", () => {

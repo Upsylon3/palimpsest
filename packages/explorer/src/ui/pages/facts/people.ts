@@ -1,4 +1,4 @@
-import type { EntityRef, World, YearState } from "@palimpsest/core";
+import { LIVES_AS, type EntityRef, type World, type YearState } from "@palimpsest/core";
 import { grouped } from "../../text.js";
 import { provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
@@ -11,6 +11,7 @@ export function peopleFacts(world: World, ref: EntityRef, s: YearState): Fact[] 
     .filter((q) => q.parent === ref.id && q.founded <= year)
     .map((q) => q.id);
   return [
+    { label: "They live as", value: [LIVES_AS[p.culture.subsistence]] },
     { label: "Language", value: [link(world, "language", p.languageId, year)] },
     { label: "Homeland", value: [link(world, "province", p.originProvince, year)] },
     { label: "Provinces held", value: [`${held.length}`] },

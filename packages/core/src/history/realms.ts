@@ -1,3 +1,4 @@
+import { LIFE } from "../peoples/ways";
 import { wealthFactor } from "./economy";
 import { cultureNow } from "../peoples/culture";
 import { horseLand, inheritedInnovations, innovationEffects } from "./innovations";
@@ -11,8 +12,6 @@ import { GOVERNMENT, SUCCESSION_LAWS, type Cause, type GovernmentForm, type Real
 
 export { GOVERNMENT } from "./types";
 
-/** A settled, unowned province founds a realm only from this many people (and a town as its largest settlement). */
-export const REALM_MIN_POPULATION = 40_000;
 /** Yearly chance, before the turbulence factor `1 + turbulence`, that such a province founds a realm. Calibrated: docs/CALIBRATION.md. */
 export const REALM_FOUNDING_CHANCE = 0.01;
 /** Yearly chance that an unowned settled neighbour of the same people joins a realm. Calibrated: docs/CALIBRATION.md. */
@@ -548,8 +547,9 @@ function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: nu
 }
 
 /**
- * The realms system, every year. In province order, a settled unowned province with at least
- * 40 000 people whose largest settlement is a town or bigger founds a chiefdom (or a city-state)
+ * The realms system, every year. In province order, a settled unowned province with enough
+ * people (40 000 where they farm) whose largest settlement is a town or bigger, or any at all
+ * where people live without towns (`LIFE`), founds a chiefdom (or a city-state)
  * with a chance of 0.01 x (1 + turbulence) (`realm-founded`, causes `growth` and the event that
  * settled the province). Then, realm by realm, each unowned settled land neighbour of one of its
  * provinces that has the same people as that province joins with a chance of 0.03
@@ -578,10 +578,11 @@ export function createRealmsSystem(): HistorySystem {
       const chance = REALM_FOUNDING_CHANCE * (1 + world.settings.turbulence);
       for (let p = 0; p < count; p++) {
         if (state.provinceOwner[p]! >= 0 || state.provincePeople[p]! < 0) continue;
-        if (state.provinceSettled[p]! < 0 || state.provincePopulation[p]! < REALM_MIN_POPULATION)
+        const life = LIFE[society.peoples[state.provincePeople[p]!]!.culture.subsistence];
+        if (state.provinceSettled[p]! < 0 || state.provincePopulation[p]! < life.realmFrom)
           continue;
         const capital = largestLiving(ctx, work, [p]);
-        if (capital < 0 || state.settlementRole[capital]! < 1) continue;
+        if (capital < 0 || (life.realmNeedsTown && state.settlementRole[capital]! < 1)) continue;
         if (!rng.chance(chance)) continue;
         const causes: Cause[] = [
           {

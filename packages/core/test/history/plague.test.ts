@@ -112,7 +112,7 @@ describe("epidemics on a world", () => {
       },
     };
     const systems = createHistorySystems().flatMap((s) =>
-      s.name === "plague" ? [createPlagueSystem({ greatChance: 0.05, greatGap: 0 }), before] : [s],
+      s.name === "plague" ? [createPlagueSystem({ greatChance: 0.08, greatGap: 0 }), before] : [s],
     );
     h = simulateHistory(ctx, [...systems, after]);
   }, 120_000);

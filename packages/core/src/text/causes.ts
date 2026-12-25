@@ -2,10 +2,12 @@ import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/economy";
 import { TRAITS } from "../history/traits";
 import { SUCCESSION_LAWS, type Cause, type ConditionCode } from "../history/types";
+import { WAYS, waysOfLand } from "../peoples/ways";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
 import { LAW_WORDS, Linker, group, parts, counted, inWords, roughly } from "./parts";
 import type { Piece } from "./parts";
+import { LIVES_AS } from "./ways";
 
 type Condition = Extract<Cause, { kind: "condition" }>;
 
@@ -339,6 +341,14 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("people", c.people, "people"),
     ` for ${counted(Math.round(c.value), "year", "years")}`,
   ],
+  "other-way-of-life": (w, c) => {
+    const way = WAYS[waysOfLand(w.world)[c.province] ?? -1];
+    return [
+      "the settlers around ",
+      w.link("province", c.province, "the new lands"),
+      ` had lived ${way === undefined ? "another life" : `as ${LIVES_AS[way]}`} for ${counted(Math.round(c.value), "year", "years")}`,
+    ];
+  },
   kinship: (w, c) => [
     "the ",
     w.link("people", c.people, "people"),

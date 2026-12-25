@@ -173,7 +173,9 @@ describe("labels on a standard world", () => {
       expect(c.priority).toBeGreaterThan(
         Math.max(...cands.filter((o) => o.kind !== "realm").map((o) => o.priority)) - 1e-9,
       );
+      // On its land, or on a lake in the middle of it.
       const cell = mesh.cellAt(c.x, c.y);
+      if (world.geography.hydrology.lakeOf[cell]! >= 0) continue;
       expect(state.provinceOwner[world.provinces.provinceOf[cell]!]).toBe(c.ref.id);
     }
   });

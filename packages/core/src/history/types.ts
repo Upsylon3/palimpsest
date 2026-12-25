@@ -136,7 +136,8 @@ export type ConditionCode =
   | "crowded-streets"
   | "high-water"
   | "storm"
-  | "restless-ground";
+  | "restless-ground"
+  | "other-way-of-life";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -353,7 +354,7 @@ export interface War {
 
 /** How a people lives, each trait from 0 to 1 except the subsistence kind. */
 export interface Culture {
-  subsistence: "farming" | "herding" | "fishing";
+  subsistence: "farming" | "herding" | "fishing" | "hills" | "forest";
   seafaring: number;
   martial: number;
   mercantile: number;

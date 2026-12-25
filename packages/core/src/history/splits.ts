@@ -1,4 +1,4 @@
-import { addCulture, cultureNow } from "../peoples/culture";
+import { CULTURE_BONUS, addCulture, cultureNow } from "../peoples/culture";
 import {
   DERIVE_DISTANCE,
   NoSoundChangeError,
@@ -8,9 +8,11 @@ import {
 import { coinName } from "../language/names";
 import { nameLanguage, peopleTuples, provinceGraph } from "../peoples/peoples";
 import type { ProvinceGraph } from "../peoples/peoples";
+import { WAY, WAYS, feeds, waysOfLand, type Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
 import type { WorldSize } from "../world/settings";
+import { effectiveCapacity } from "./demography";
 import type { HistorySystem, SimContext } from "./simulate";
 import type { Cause, Culture, Effect } from "./types";
 import { clamp01 } from "../math/clamp";
@@ -53,6 +55,10 @@ export const LINK_KM = 400;
 export const FAR_GROUP_PROVINCES = 5;
 /** A far group splits off only from a people at least this old (years). */
 export const FAR_AGE_YEARS = 300;
+/** Settlers on land that feeds them better in another way of life take it up after this many years. */
+export const OTHER_LIFE_YEARS = 150;
+/** They become a people of their own when they hold as much land in one piece as so many mean provinces. */
+export const OTHER_LIFE_PROVINCES: Record<WorldSize, number> = { tiny: 3, standard: 5, deep: 9 };
 /** A daughter's seafaring, martial and mercantile each drift by up to this much either way. */
 export const CULTURE_DRIFT = 0.15;
 /** Daughter languages tried before a split is put off to the next run of the system. */
@@ -65,22 +71,48 @@ export interface SplitsOptions {
 
 interface Group {
   provinces: number[];
-  code: "separated-by-sea" | "distance-from-kin";
-  /** Years cut off, or the km from the origin of the group's oldest province. */
+  code: "separated-by-sea" | "distance-from-kin" | "other-way-of-life";
+  /** Years cut off or lived there, or the km from the origin of the group's oldest province. */
   value: (oldest: number) => number;
+}
+
+/**
+ * How the people of `provinces` live once they are on their own: as the most of them can, if that
+ * feeds everybody in every province, else as their parent people does.
+ */
+function livesBy(ctx: SimContext, provinces: readonly number[], parent: Way): Way {
+  const ways = waysOfLand(ctx.world);
+  let best = parent;
+  let most = 0;
+  for (const way of [parent, ...WAYS]) {
+    let people = 0;
+    let fits = true;
+    for (const p of provinces) {
+      const fed = ctx.world.provinces.provinces[p]!.capacity * feeds(WAY[way], ways[p]!);
+      people += fed;
+      if (fed < ctx.state.provincePopulation[p]!) fits = false;
+    }
+    if (people > most && (fits || way === parent)) {
+      most = people;
+      best = way;
+    }
+  }
+  return best;
 }
 
 /**
  * People splits, every 25 years. A people (alive) splits when a connected group of its provinces
  * (land borders, and sea links of at most 400 km) either (a) has been cut off from the group that
  * holds its origin for 100 years, or (b) numbers at least 5 provinces, all farther than
- * `SPLIT_KM` in travel cost from the origin (a people of at least 300 years). The group becomes
- * a daughter people: its language is derived from the parent's (`deriveLanguage`, a mean root
+ * `SPLIT_KM` in travel cost from the origin (a people of at least 300 years), or (c) has lived
+ * for 150 years on land that feeds more people in another way of life, all of it the same
+ * (`OTHER_LIFE_PROVINCES`; never the whole people). The group becomes
+ * a daughter people: it lives as its land feeds the most of it (`livesBy`), its language is derived from the parent's (`deriveLanguage`, a mean root
  * distance in [0.1, 0.5], else the split waits), its culture is the parent's with seafaring,
  * martial and mercantile drifted by up to 0.15, and its name is coined in that language from
  * the parent name's concepts, so the two names are related. The daughter's origin is the group's
  * oldest province. One notable `people-split` event records it (causes `separated-by-sea` or
- * `distance-from-kin`, then the event that settled the oldest province; effects `people` for
+ * `distance-from-kin` or `other-way-of-life`, then the event that settled the oldest province; effects `people` for
  * each province and `people-alive` for the daughter, and false for a parent left with nothing,
  * which ends that year). The parent's language stays as it was: it lives on as the "Old" form of
  * its daughters, whose `Language.parent` names it. Every draw comes from `ctx.rng("splits")`.
@@ -95,6 +127,9 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
   let since = new Int32Array(0);
   /** Per province, the people `since` was recorded for. */
   let sinceOf = new Int32Array(0);
+  /** Per province, the people that holds it and since when. */
+  let heldBy = new Int32Array(0);
+  let heldSince = new Int32Array(0);
   /** Per province, the event that founded it (`people-founded` or `province-settled`), -1 for none. */
   let foundedBy = new Int32Array(0);
   let scanned = 0;
@@ -202,10 +237,13 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
 
     // From the parent's culture as it has drifted by now.
     const from = cultureNow(ctx, parentId);
+    const subsistence = livesBy(ctx, group.provinces, from.subsistence);
+    const hard = subsistence === "herding" || subsistence === "hills";
+    const harder = hard && subsistence !== from.subsistence ? CULTURE_BONUS : 0;
     const culture: Culture = {
-      subsistence: from.subsistence,
+      subsistence,
       seafaring: clamp01(from.seafaring + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
-      martial: clamp01(from.martial + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
+      martial: clamp01(from.martial + harder + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
       mercantile: clamp01(from.mercantile + rng.range(-CULTURE_DRIFT, CULTURE_DRIFT)),
     };
 
@@ -284,12 +322,22 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
       if (since.length !== n) {
         since = new Int32Array(n).fill(-1);
         sinceOf = new Int32Array(n).fill(-1);
+        heldBy = new Int32Array(n).fill(-1);
+        heldSince = new Int32Array(n);
       }
+      const ways = waysOfLand(ctx.world);
+      let landKm2 = 0;
+      for (const p of ctx.world.provinces.provinces) landKm2 += p.areaKm2;
+      const enough = (landKm2 / n) * OTHER_LIFE_PROVINCES[ctx.world.settings.size];
       const splitKm = options.splitKm ?? SPLIT_KM[ctx.world.settings.size];
 
       const held = new Map<number, number[]>();
       for (let p = 0; p < n; p++) {
         const owner = state.provincePeople[p]!;
+        if (owner !== heldBy[p]) {
+          heldSince[p] = heldBy[p]! < 0 ? state.provinceSettled[p]! : year;
+          heldBy[p] = owner;
+        }
         if (owner < 0) continue;
         const list = held.get(owner);
         if (list === undefined) held.set(owner, [p]);
@@ -342,11 +390,35 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
               code: "distance-from-kin",
               value: (oldest) => Math.round(dist[oldest]!),
             });
+            for (const p of part) claimed.add(p);
+          }
+        }
+        const way = WAY[people.culture.subsistence];
+        const elsewhere = provinces.filter((p) => {
+          if (claimed.has(p) || ways[p] === way) return false;
+          if (year - heldSince[p]! < OTHER_LIFE_YEARS) return false;
+          const { capacity } = ctx.world.provinces.provinces[p]!;
+          return feeds(ways[p]!, ways[p]!) * capacity > effectiveCapacity(p, id, ctx);
+        });
+        for (const land of WAYS.keys()) {
+          for (const part of components(
+            ctx,
+            elsewhere.filter((p) => ways[p] === land),
+          )) {
+            let km2 = 0;
+            for (const p of part) km2 += ctx.world.provinces.provinces[p]!.areaKm2;
+            if (part.length < 2 || km2 < enough) continue;
+            groups.push({
+              provinces: part,
+              code: "other-way-of-life",
+              value: (oldest) => year - heldSince[oldest]!,
+            });
           }
         }
 
         let left = provinces.length;
         for (const group of groups) {
+          if (group.code === "other-way-of-life" && group.provinces.length === left) continue;
           if (split(ctx, rng, id, group, year, left)) left -= group.provinces.length;
         }
       }

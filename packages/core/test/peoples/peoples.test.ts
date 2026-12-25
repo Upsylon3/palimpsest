@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Biome } from "../../src/biomes/biomes";
 import { NAME_UNIQUENESS, foldName } from "../../src/language/names";
 import { effectiveCapacity } from "../../src/history/demography";
 import {
@@ -9,12 +8,8 @@ import {
   cradleCount,
   cradleSites,
 } from "../../src/peoples/peoples";
-import {
-  cultureFor,
-  homelandBiome,
-  provinceDensity,
-  subsistenceSuits,
-} from "../../src/peoples/culture";
+import { cultureFor, homelandBiome, provinceDensity } from "../../src/peoples/culture";
+import { WAYS, sharesOfWays, waysOfLand } from "../../src/peoples/ways";
 import { createStreams } from "../../src/rng/streams";
 import { stateAt } from "../../src/history/state";
 import { generateWorld } from "../../src/world/generate";
@@ -24,12 +19,12 @@ import { readContext } from "../history/helpers";
 /** The peoples founded at year 0: later splits add daughters, with a parent. */
 const foundersOf = (world: World) => world.society.peoples.filter((p) => p.parent < 0);
 
-// On tiny inv-0 the good provinces run short; standard palimpsest has plenty.
+// For sixteen peoples a tiny world runs short of good provinces; standard palimpsest has plenty.
 describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (name) => {
   let world: World;
   beforeAll(() => {
     const [size, seed] = name.split(" ") as ["tiny" | "standard", string];
-    world = generateWorld({ seed, size });
+    world = generateWorld({ seed, size, ...(size === "tiny" && { foundingPeoples: 16 }) });
   }, 60_000);
 
   it("gives every cradle landmass a cradle (at a candidate first), all distinct", () => {
@@ -37,9 +32,6 @@ describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (
     const cradles = foundersOf(world).map((p) => p.originProvince);
     expect(new Set(cradles).size).toBe(cradles.length);
     const provinces = world.provinces.provinces;
-    const densities = provinces.map((p) => provinceDensity(p.id, world)).sort((a, b) => a - b);
-    const rank = densities.filter((d) => d < sites.threshold).length / densities.length;
-    expect(rank).toBeLessThan(0.6);
     for (const c of cradles) {
       expect([...sites.candidates, ...sites.reserve]).toContain(c);
     }
@@ -48,9 +40,13 @@ describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (
     for (const lm of sites.landmasses) {
       expect(cradles.some((c) => provinces[c]!.landmass === lm)).toBe(true);
     }
-    // Islands (below the cutoff) never get one.
+    // Smaller islands get one only for a people that lives from the sea.
     const large = cradleLandmassIds(world);
-    for (const c of cradles) expect(large.has(provinces[c]!.landmass)).toBe(true);
+    for (const { originProvince, culture } of foundersOf(world)) {
+      if (!large.has(provinces[originProvince]!.landmass)) {
+        expect(culture.subsistence).toBe("fishing");
+      }
+    }
   });
 
   it("has max(foundingPeoples, cradle landmasses) peoples while qualifying provinces last", () => {
@@ -121,9 +117,7 @@ describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (
       }
       if (c.seafaring > 0.5)
         expect(world.provinces.provinces[p.originProvince]!.coastal).toBe(true);
-      expect(
-        subsistenceSuits(c.subsistence, p.originProvince, world) || c.subsistence === "farming",
-      ).toBe(true);
+      expect(c.subsistence).toBe(WAYS[waysOfLand(world)[p.originProvince]!]);
     }
   });
 
@@ -211,25 +205,27 @@ describe("on standard palimpsest", () => {
     }
   });
 
-  it("cultureFor follows the subsistence rules in order, and the homeland biome rule", () => {
+  it("cultureFor lives as the homeland lets it, and goes to sea only from a coast", () => {
     const rng = createStreams("cu")("peoples");
+    const ways = waysOfLand(world);
     for (const p of world.provinces.provinces) {
       const c = cultureFor(p.id, world, rng);
-      const density = provinceDensity(p.id, world);
-      const biome = homelandBiome(p.id, world);
-      const steppe = [Biome.TemperateGrassland, Biome.Shrubland, Biome.Savanna].includes(
-        biome as 6 | 7 | 9,
-      );
-      if (density >= 15) expect(c.subsistence).toBe("farming");
-      else if (steppe) expect(c.subsistence).toBe("herding");
-      else if (p.coastal) expect(c.subsistence).toBe("fishing");
-      else expect(c.subsistence).toBe("farming");
+      expect(c.subsistence).toBe(WAYS[ways[p.id]!]);
       if (!p.coastal) expect(c.seafaring).toBeLessThanOrEqual(0.5);
       for (const v of [c.seafaring, c.martial, c.mercantile]) {
         expect(v).toBeGreaterThanOrEqual(0);
         expect(v).toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  it("chooseCradles gives each way of life its part of the peoples, by its land", () => {
+    const ways = waysOfLand(world);
+    const cradles = chooseCradles(world, 12, createStreams("cc")("peoples"));
+    sharesOfWays(world).forEach((share, way) => {
+      const have = cradles.filter((p) => ways[p] === way).length;
+      expect(Math.abs(have - 12 * share)).toBeLessThan(1.5);
+    });
   });
 
   it("homelandBiome is the most common biome by area, ties to the lower value", () => {

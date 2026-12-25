@@ -1,3 +1,4 @@
+import type { Way } from "../peoples/ways";
 import { Resource } from "../land/land";
 import type { World } from "../world/types";
 import type { SimContext } from "./simulate";
@@ -25,13 +26,10 @@ export const FOODS: readonly number[] = [GOOD.grain, GOOD.livestock, GOOD.fish];
  * carries it; the floodplain counts for the share of its cells on one.
  */
 export const SUPPLY = {
-  /** Grain for a farming people, times the province's mean fertility; on the floodplain share, `floodplainGrain`. */
+  /** Grain for farmers, times the province's mean fertility; on the floodplain share, `floodplainGrain`. */
   grain: 1.3,
   floodplainGrain: 1.6,
-  /** Livestock for a herding people. */
-  livestock: 1.2,
-  /** Fish for a fishing people, plus `fishResource` on the share with the Fish resource for anyone. */
-  fish: 1.0,
+  /** Fish for anyone on the share with the Fish resource, on top of what their way of life brings. */
   fishResource: 0.3,
   salt: 0.05,
   ore: 0.03,
@@ -146,10 +144,21 @@ export function economyYear(ctx: Reckoning): EconomyYear {
   return { urban, atWar: realmsAtWar(ctx) };
 }
 
+/** The food each way of life brings in, per person: grain against the farmers', livestock and fish. */
+export const FOOD_OF: Readonly<
+  Record<Way, { readonly grain: number; readonly livestock: number; readonly fish: number }>
+> = {
+  farming: { grain: 1, livestock: 0, fish: 0 },
+  herding: { grain: 0, livestock: 1.2, fish: 0 },
+  fishing: { grain: 0.3, livestock: 0, fish: 0.9 },
+  hills: { grain: 0.4, livestock: 0.7, fish: 0 },
+  forest: { grain: 0, livestock: 0.5, fish: 0.6 },
+};
+
 /**
- * What province `p` makes this year, per `GOODS` index, into `out`: grain for a farming people
- * (1.3 x mean fertility, 1.6 x on the floodplain share), livestock for a herding one (1.2),
- * fish for a fishing one (1.0) plus 0.3 with the Fish resource for anyone, and salt, ore, timber
+ * What province `p` makes this year, per `GOODS` index, into `out`: the food its people's way of
+ * life brings in (`FOOD_OF`; a farmer's grain is 1.3 x mean fertility, 1.6 x on the floodplain
+ * share), 0.3 fish more with the Fish resource, and salt, ore, timber
  * and stone at 0.05, 0.03, 0.08 and 0.02 with their resource; each per person living there.
  */
 export function provinceSupply(ctx: Reckoning, p: number, out: Float64Array): void {
@@ -158,15 +167,12 @@ export function provinceSupply(ctx: Reckoning, p: number, out: Float64Array): vo
   const people = ctx.state.provincePeople[p]!;
   if (people < 0 || !(pop > 0)) return;
   const land = provinceLand(ctx.world);
-  const subsistence = ctx.society.peoples[people]!.culture.subsistence;
-  if (subsistence === "farming") {
-    const flood = land.floodplain[p]!;
-    const rate = SUPPLY.grain + (SUPPLY.floodplainGrain - SUPPLY.grain) * flood;
-    out[GOOD.grain] = pop * land.fertility[p]! * rate;
-  }
-  if (subsistence === "herding") out[GOOD.livestock] = pop * SUPPLY.livestock;
-  out[GOOD.fish] =
-    pop * ((subsistence === "fishing" ? SUPPLY.fish : 0) + SUPPLY.fishResource * land.fish[p]!);
+  const food = FOOD_OF[ctx.society.peoples[people]!.culture.subsistence];
+  const flood = land.floodplain[p]!;
+  const rate = SUPPLY.grain + (SUPPLY.floodplainGrain - SUPPLY.grain) * flood;
+  out[GOOD.grain] = pop * food.grain * land.fertility[p]! * rate;
+  out[GOOD.livestock] = pop * food.livestock;
+  out[GOOD.fish] = pop * (food.fish + SUPPLY.fishResource * land.fish[p]!);
   out[GOOD.salt] = pop * SUPPLY.salt * land.salt[p]!;
   out[GOOD.ore] = pop * SUPPLY.ore * land.ore[p]!;
   out[GOOD.timber] = pop * SUPPLY.timber * land.timber[p]!;
