@@ -321,3 +321,41 @@ export function cargoAt(route: Pick<Route, "cargo">, year: number): readonly Goo
   for (const c of route.cargo) if (c.year <= year) goods = c.goods;
   return goods;
 }
+
+/** What merchants bring to a market or take away from it, from each year on in which that changed. */
+export interface MarketGoods {
+  year: number;
+  goods: Good[];
+}
+
+/** Every market with the goods of all the routes that meet in it, by settlement. */
+export function marketGoods(
+  routes: readonly Pick<Route, "from" | "to" | "cargo" | "closed">[],
+): Map<number, MarketGoods[]> {
+  const loads = new Map<number, { year: number; until: number; goods: readonly Good[] }[]>();
+  for (const { from, to, cargo, closed } of routes)
+    cargo.forEach(({ year, goods }, i) => {
+      const until = cargo[i + 1]?.year ?? (closed < 0 ? Infinity : closed);
+      for (const town of [from, to]) {
+        const list = loads.get(town);
+        if (list === undefined) loads.set(town, [{ year, until, goods }]);
+        else list.push({ year, until, goods });
+      }
+    });
+  const out = new Map<number, MarketGoods[]>();
+  for (const [town, list] of [...loads].sort(([a], [b]) => a - b)) {
+    const turns = new Set(list.flatMap((l) => [l.year, l.until]).filter((y) => y < Infinity));
+    out.set(
+      town,
+      [...turns]
+        .sort((a, b) => a - b)
+        .map((year) => {
+          const here = new Set(
+            list.filter((l) => l.year <= year && l.until > year).flatMap((l) => l.goods),
+          );
+          return { year, goods: GOODS.filter((g) => here.has(g)) };
+        }),
+    );
+  }
+  return out;
+}

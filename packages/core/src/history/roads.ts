@@ -71,6 +71,10 @@ export function legsIn(
   });
 }
 
+/** How long a course of a road is, km. */
+export const courseKm = (world: World, { year, stops }: Road["courses"][number]): number =>
+  legsIn(world.society.history, stops, year).reduce((km, leg) => km + routeKm(world, leg), 0);
+
 /** Whether more of a road's legs lead over the sea than not. */
 export function mostlyBySea(
   h: Pick<History, "routes">,

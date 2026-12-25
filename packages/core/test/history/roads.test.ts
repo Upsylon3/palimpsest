@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { GOODS, sourceOpen } from "../../src/history/goods";
 import { bestWay, legsIn, ROAD_RULES, roadCourse } from "../../src/history/roads";
+import { stateAt } from "../../src/history/state";
 import { generateWorld } from "../../src/index";
+import { chronicleOf } from "../../src/stories/chronicle";
+import { DETECTORS } from "../../src/stories/detectors";
 import { describePlain } from "../../src/text/describe";
 import { roadName } from "../../src/text/roads";
 import type { World } from "../../src/world/types";
@@ -25,41 +29,52 @@ describe("bestWay", () => {
 });
 
 describe("great roads", () => {
-  let worlds: World[];
+  let world: World;
   beforeAll(() => {
-    worlds = ["sameness-3"].map((seed) => generateWorld({ seed, size: "standard" }));
+    world = generateWorld({ seed: "sameness-3", size: "standard" });
   }, 180_000);
 
   it("rise on open routes that carry their good, one of a good at a time", () => {
-    for (const world of worlds) {
-      const h = world.society.history;
-      expect(h.roads.length).toBeGreaterThan(3);
-      for (const r of h.roads) {
-        const legs = legsIn(h, r.courses[0]!.stops, r.begun);
-        expect(legs.length).toBeGreaterThanOrEqual(ROAD_RULES.legs);
-        for (const l of legs) {
-          expect(l.closed < 0 || l.closed > r.begun, `route ${l.id} of road ${r.id}`).toBe(true);
-          const carried = l.cargo.filter((c) => c.year <= r.begun).at(-1)!.goods;
-          expect(carried, `route ${l.id} of road ${r.id}`).toContain(r.good);
-        }
-        const others = h.roads.filter((o) => o.good === r.good && o.id > r.id);
-        for (const o of others) expect(r.ended >= 0 && r.ended <= o.begun).toBe(true);
+    const h = world.society.history;
+    expect(h.roads.length).toBeGreaterThan(3);
+    for (const r of h.roads) {
+      const legs = legsIn(h, r.courses[0]!.stops, r.begun);
+      expect(legs.length).toBeGreaterThanOrEqual(ROAD_RULES.legs);
+      for (const l of legs) {
+        expect(l.closed < 0 || l.closed > r.begun, `route ${l.id} of road ${r.id}`).toBe(true);
+        const carried = l.cargo.filter((c) => c.year <= r.begun).at(-1)!.goods;
+        expect(carried, `route ${l.id} of road ${r.id}`).toContain(r.good);
       }
+      const others = h.roads.filter((o) => o.good === r.good && o.id > r.id);
+      for (const o of others) expect(r.ended >= 0 && r.ended <= o.begun).toBe(true);
     }
   });
 
   it("have names of their own, which the chronicle uses", () => {
-    for (const world of worlds) {
-      const h = world.society.history;
-      const names = h.roads.map((r) => roadName(world, r.id));
-      expect(new Set(names).size).toBe(names.length);
-      for (const e of h.events.filter((x) => x.type === "road-rose")) {
-        const road = e.effects[0]!.kind === "road" ? h.roads[e.effects[0]!.road]! : undefined;
-        expect(describePlain(world, e)).toContain(roadName(world, road!.id));
-        expect(e.settlements).toEqual([
-          roadCourse(road!, e.year).stops[0],
-          roadCourse(road!, e.year).stops.at(-1),
-        ]);
+    const h = world.society.history;
+    const names = h.roads.map((r) => roadName(world, r.id));
+    expect(new Set(names).size).toBe(names.length);
+    for (const e of h.events.filter((x) => x.type === "road-rose")) {
+      const road = e.effects[0]!.kind === "road" ? h.roads[e.effects[0]!.road]! : undefined;
+      expect(describePlain(world, e)).toContain(roadName(world, road!.id));
+      expect(e.settlements).toEqual([
+        roadCourse(road!, e.year).stops[0],
+        roadCourse(road!, e.year).stops.at(-1),
+      ]);
+    }
+  });
+
+  it("share the map with realms that had all of a good, as their stories say", () => {
+    const h = world.society.history;
+    const only = DETECTORS.find((d) => d.id === "good.only")!.find(chronicleOf(world));
+    expect(only.length).toBeGreaterThan(0);
+    for (const { subject, others, from, to } of only) {
+      const good = GOODS[others[0]!.id]!;
+      for (let year = from; year < to; year += 20) {
+        const { provinceOwner } = stateAt(h, year);
+        const open = h.sources.filter((s) => s.good === good && sourceOpen(s, year));
+        const lords = open.flatMap((s) => s.provinces.map((p) => provinceOwner[p]));
+        expect(new Set(lords), `${good} in ${year}`).toEqual(new Set([subject.id]));
       }
     }
   });

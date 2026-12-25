@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { cargoAt } from "../../src/history/goods";
 import { LANDMARK_STATE } from "../../src/history/landmarks";
+import { courseKm } from "../../src/history/roads";
 import { stateAt, type YearState } from "../../src/history/state";
 import { TRADE_INTERVAL } from "../../src/history/trade";
 import { warSides } from "../../src/history/types";
@@ -139,6 +141,24 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
       (of) =>
         h.routes.forEach((r) => {
           if (s.routeActive[r.id] === 1) add(of, r.id, r.volume[Math.floor(year / TRADE_INTERVAL)]);
+        }),
+    ),
+    road: count(
+      () => true,
+      (of) =>
+        h.roads.forEach((r) => {
+          if (r.begun > year || (r.ended >= 0 && r.ended <= year)) return;
+          add(of, r.id, courseKm(world, r.courses.filter((x) => x.year <= year).at(-1)!));
+        }),
+    ),
+    market: count(
+      () => true,
+      (of) =>
+        h.settlements.forEach(({ id }) => {
+          const here = h.routes.filter(
+            (r) => s.routeActive[r.id] === 1 && (r.from === id || r.to === id),
+          );
+          add(of, id, new Set(here.flatMap((r) => cargoAt(r, year))).size);
         }),
     ),
     landmark: count(
