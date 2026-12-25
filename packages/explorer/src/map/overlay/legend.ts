@@ -1,4 +1,11 @@
-import { displayName, GOODS, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import {
+  displayName,
+  GOODS,
+  LIVES_AS,
+  type EntityRef,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { GOOD_INKS, WEALTH_STEPS } from "./palette.js";
 import { mainGood, STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
 import { capitalise } from "../../ui/text.js";
@@ -9,6 +16,8 @@ export const LEGEND_MAX = 8;
 export interface LegendEntry {
   colour: string;
   text: string;
+  /** How a people lives, when it does not farm. */
+  way?: string;
   /** What the entry names, for its link; null for a step or a good, which have no page. */
   ref: EntityRef | null;
 }
@@ -84,10 +93,12 @@ export function legendOf(view: ViewColouring, world: World, state: YearState): L
       const kind = view.kind === "faith" ? "religion" : "people";
       const entries = byPeople(state, (p) => view.groupOf(p)).map((id) => {
         const ref: EntityRef = { kind, id };
-        const name = displayName(world, ref, year);
+        const lives =
+          kind === "people" ? world.society.peoples[id]!.culture.subsistence : "farming";
         return {
           colour: view.colourOf(id),
-          text: capitalise(name),
+          text: capitalise(displayName(world, ref, year)),
+          ...(lives === "farming" ? {} : { way: LIVES_AS[lives] }),
           ref,
         };
       });

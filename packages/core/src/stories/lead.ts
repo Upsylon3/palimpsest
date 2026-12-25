@@ -11,6 +11,7 @@ import {
   type SentencePart,
 } from "../text/entity";
 import { group, nth, type Piece } from "../text/parts";
+import { LIVES_AS } from "../text/ways";
 import type { World } from "../world/types";
 import { chronicleOf, countAt, idAt, peakOf } from "./chronicle";
 import { townIn } from "./closing";
@@ -259,9 +260,10 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     const sizes = t.c.peopleSizes[id]!;
     return [
       t.people(id),
+      `, ${LIVES_AS[p.culture.subsistence]}`,
       p.parent < 0
-        ? ", one of the first peoples of the world,"
-        : [", who split from ", t.people(p.parent), " in ", t.year(p.founded), ","],
+        ? " and one of the first peoples of the world,"
+        : [" who split from ", t.people(p.parent), " in ", t.year(p.founded), ","],
       over(t, p.ended)
         ? ` lived in ${provinces(peakOf(sizes).count)} at their height`
         : ` live in ${provinces(countAt(sizes, t.now))}`,

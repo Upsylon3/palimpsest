@@ -1,3 +1,4 @@
+import { HUNGER } from "../../history/hunger";
 import type { Piece } from "../../text/parts";
 import { group, roughly } from "../../text/parts";
 import { endOf, entryAt, idAt, type Chronicle, type Hold } from "../chronicle";
@@ -555,7 +556,7 @@ export const PLACES: readonly Detector[] = [
       c.history.events.flatMap((e) => {
         if (e.type !== "settlement-abandoned") return [];
         const famine = e.causes.find(
-          (x) => x.kind === "event" && c.history.events[x.event]!.type === "famine",
+          (x) => x.kind === "event" && HUNGER.has(c.history.events[x.event]!.type),
         );
         if (famine?.kind !== "event") return [];
         const id = e.settlements[0]!;
@@ -571,7 +572,7 @@ export const PLACES: readonly Detector[] = [
       t.year(f.facts.year),
       `, about ${roughly(f.value)} people lived in `,
       s.them,
-      ". The famine of ",
+      `. The ${t.c.history.events[f.events[0]!]!.type.replace("-", " ")} of `,
       t.year(f.from),
       " was its end: by ",
       t.year(f.to),
@@ -627,6 +628,10 @@ export const PLACES: readonly Detector[] = [
         if (e.type !== "settlement-abandoned") return [];
         const id = e.settlements[0]!;
         const { people, year } = c.heights[id]!;
+        const cause = e.causes[0];
+        // What fire buried has a rule of its own.
+        if (cause?.kind === "event" && c.history.events[cause.event]!.type === "eruption")
+          return [];
         const taken = e.causes.find(
           (x) => x.kind === "event" && c.history.events[x.event]!.type === "province-conquered",
         );

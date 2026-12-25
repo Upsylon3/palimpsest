@@ -139,6 +139,10 @@ function turnsOf(e: HistoryEvent, plan: Plan, spared: number): ChangeKind[] {
       return ["owed", "warned", ...(spared > 0 ? (["wonder", "wonder"] as const) : [])];
     case "earthquake":
       return ["owed", "warned"];
+    case "raid":
+      return ["trick", "trick", "warned", "betrayal", "hidden"];
+    case "eruption":
+      return ["owed", "owed", "warned", "slight", ...(spared > 0 ? (["wonder"] as const) : [])];
     case "settlement-founded":
       return ["named", "named", "named", "sign", "chance", "single"];
     case "quarter-founded": {
@@ -165,6 +169,8 @@ function turnsOf(e: HistoryEvent, plan: Plan, spared: number): ChangeKind[] {
 const TOLD: Partial<Record<HistoryEvent["type"], number>> = {
   siege: 9,
   "settlement-sacked": 7,
+  eruption: 8,
+  raid: 5,
   "landmark-begun": 5,
   "settlement-founded": 4,
   "quarter-founded": 4,
@@ -217,7 +223,9 @@ export function legendsOf(
     if (e.year < plan.founded || e.year > now - 50) continue;
     const told = TOLD[e.type];
     if (told === undefined) continue;
-    const here = e.settlements[0] === plan.settlement || e.settlements.includes(plan.settlement);
+    const here =
+      e.settlements.includes(plan.settlement) ||
+      e.effects.some((f) => f.kind === "damage" && f.settlement === plan.settlement);
     if (e.type === "quarter-founded") {
       if (!mine.has(e.id)) continue;
     } else if (e.type === "landmark-begun") {

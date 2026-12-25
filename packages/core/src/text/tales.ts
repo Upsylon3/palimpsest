@@ -135,6 +135,37 @@ export const OPENINGS: Record<string, readonly Line[]> = {
       "The dust stood over {town} for {few} days, and in it people called each other by the wrong names",
     ),
   ],
+  raid: [
+    l("{foe} had been there in spring to sell {combs|horses|rope}, and knew the way"),
+    l(
+      "{foe} came {at milking time|between two harvests|on the day of a funeral}, and were gone by supper",
+    ),
+    l("That year {foe} came twice. The first time they had only counted"),
+    l("{foe} had come for {loot}, and took {the doors|the ladders|every left shoe} as well"),
+    l("{foe} asked for the road to {neighbour}. They were shown it, and stayed"),
+    l("{foe} had run out of {salt|bread|patience} on the way, and {town} was nearer than home"),
+    l("{foe} had been looking for {neighbour}, and nobody had the heart to tell them"),
+    l("{foe} brought their own sacks, with {few} different names on them"),
+    l("{foe} wiped their feet at the first house, and that was the last of it"),
+    l("{foe} were early that year. In {town} the {soup|washing|hay} was not even dry"),
+    l("Everybody in {town} had heard of {foe}, and thought that they would be taller"),
+    l("{foe} took {loot}, and forgot a man, who was given a bed and a wife"),
+  ],
+  eruption: [
+    l("The ash came down like snow, and the children ran out with their tongues out"),
+    l("It was dark at noon, and in {town} they lit the lamps and went on eating"),
+    l("{mountain} had always been somebody else's mountain"),
+    l("{mountain} had been asleep for so long that goats were named after it"),
+    l("For {few} days the sun had come up green, and somebody in {town} had sold hats against it"),
+    l(
+      "{mountain} had smoked for {few} days, and people had hung their hams on the roof to make use of it",
+    ),
+    l(
+      "The ash lay so deep that for {few} weeks people went in and out by the {chimney|upper window}",
+    ),
+    l("{mountain} cleared its throat in the night, and every dish in {town} answered"),
+    l("The first stone came through the roof of {who}, who paid for the hole and kept the stone"),
+  ],
   conquest: [
     l(
       "{?after-peace}It was decided at a table a long way off, by people who said the name of {town} wrong",
@@ -294,6 +325,12 @@ export const OPENINGS: Record<string, readonly Line[]> = {
     l("{?since-sack}There were more chimneys than houses that year"),
     l("{?since-earthquake}Everybody still slept with the door open, because of the earthquake"),
     l("{?since-earthquake}The bell still rang by itself now and then, after the earthquake"),
+    l("{?since-raid}The cows were still counted twice a night, because of the raid"),
+    l(
+      "{?since-raid}Nobody in {town} could hear a horse that year without going down to the cellar",
+    ),
+    l("{?since-eruption}They were still sweeping the ash from one side of the street to the other"),
+    l("{?since-eruption}Everything was still grey that year, and people wore red to be found"),
     l("{?since-sickness}There were more beds than people that year"),
     l("{?since-sickness}The bells had only just been given a rest"),
     l("{?since-market}The market was new, and nobody knew yet what to ask for a goose"),
@@ -384,6 +421,83 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{who}, {motive}, went out with the geese that evening and left the small door on the latch",
       "goose",
       "drives a goose out by {way} and home by another road",
+    ),
+  ],
+  "betrayal:raid": [
+    l("{who}, {motive}, had put the dogs in that night", "dog", "lets every dog out at dusk"),
+    l(
+      "{who}, {motive}, had said aloud in {neighbour} how many cows there were in {town}",
+      "count",
+      "counts the cows aloud and gets the number wrong",
+    ),
+    l(
+      "{who}, {motive}, had left a lamp burning by {spot}, where nobody had ever needed one",
+      "lamp",
+      "lights a lamp by {there} and blows it out at once",
+    ),
+    l(
+      "{who}, {motive}, had chalked a cross on every door that was worth the trouble",
+      "chalk",
+      "chalks a cross on every door in the street, so that none stands out",
+    ),
+    l(
+      "{who}, {motive}, had told them which houses had a cellar",
+      "cellar",
+      "leaves the cellar door open for a night",
+    ),
+  ],
+  "trick:raid": [
+    l(
+      "{who} hung bells on {few} goats and drove them round {town} in the dark. It was taken for an army with a great many cooks",
+      "goat bell",
+      "drives a goat with a bell round {town} after dark",
+    ),
+    l(
+      "{who} chalked the mark of the sickness on every door by {spot}, and there they turned round",
+      "chalk mark",
+      "chalks a door by {there} and washes it before noon",
+    ),
+    l(
+      "{who} rolled out all the beer in {town} and went to hide. Most of them were still there in the morning, and were given back for {loot}",
+      "barrel",
+      "leaves a barrel by {spot} overnight",
+    ),
+    l(
+      "{who} sold them {his} own cows by {way}, and had them home again before light. It was done {few} times",
+      "cow",
+      "sells a cow for a penny and leads it home by another road",
+    ),
+    l(
+      "{who} sat by {spot} with a ledger and asked each of them for a name. They had never been written down before, and went away",
+      "ledger",
+      "writes down the name of every stranger",
+    ),
+    l(
+      "{who} walked home the way they had come, and moved every signpost",
+      "signpost",
+      "turns a signpost round for a day",
+    ),
+  ],
+  "warned:raid": [
+    l(
+      "The geese by {spot} had made such a noise that {who} got up and threw a shoe at them",
+      "shoe",
+      "throws a shoe at a goose",
+    ),
+    l(
+      "A pedlar had asked how many dogs there were in {town}, and what they were called. {heed}",
+      "dog",
+      "calls every dog in the street by its name",
+    ),
+    l(
+      "For {few} evenings a child had said that there were lamps where nobody lived. {heed}",
+      "lamp",
+      "looks out after dark until a lamp is lit",
+    ),
+    l(
+      "{who} had buried {his} spoons that week, and said that it was good for them",
+      "spoon",
+      "buries a spoon and digs it up again",
     ),
   ],
   trick: [
@@ -803,6 +917,28 @@ export const TURNS: Record<string, readonly Line[]> = {
       "walks round the temple barefoot",
     ),
   ],
+  "wonder:eruption": [
+    l(
+      "The ash fell everywhere but on the roof of {temple}, and in the morning there was a cat asleep on it",
+      "cat",
+      "carries a cat up to the roof of the temple",
+    ),
+    l(
+      "The fire came down as far as {temple}, and went round it on both sides, as people go round someone who is asleep",
+      "quiet",
+      "walks round the temple once without a word",
+    ),
+    l(
+      "{who} swept the step of {temple} all night, and as long as the broom went the ash stayed off it",
+      "broom",
+      "sweeps the step of the temple until sunrise",
+    ),
+    l(
+      "A stone as large as a cow lay before the door of {temple} in the morning. It had rolled uphill for the last part, and stopped",
+      "great stone",
+      "sits on the great stone before the temple",
+    ),
+  ],
   "wonder:sack": [
     l(
       "They came as far as the temple. There one of them took off his helmet, and then all of them did, and nobody could say afterwards why",
@@ -1068,6 +1204,38 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{who} had dug a well too deep, and heard somebody down there say: that is far enough",
       "well",
       "lets down a rope into a well, stops short of the water and draws it up",
+    ),
+  ],
+  "owed:eruption": [
+    l(
+      "{mountain} had been promised a goat every {few} years, and nobody had kept count",
+      "goat",
+      "leads a goat as far as the first ash and home again",
+    ),
+    l(
+      "In {town} they had called it a hill for {few} generations, and to its face",
+      "greeting",
+      "greets {mountain} by its name and waits for an answer",
+    ),
+    l(
+      "{who} had climbed up to look in, and had dropped a hat",
+      "hat",
+      "throws a hat towards {mountain}",
+    ),
+    l(
+      "Somebody has a forge up there, and {town} had complained of the noise",
+      "hammer",
+      "strikes an anvil once, and calls up that it is no trouble",
+    ),
+    l(
+      "{who} had lit a pipe at the top, and had knocked it out before leaving",
+      "pipe",
+      "smokes a pipe by {spot} and carries the ash home in a bag",
+    ),
+    l(
+      "The first house in {town} was built of its stones, and {mountain} had never been thanked for them",
+      "stone",
+      "carries a stone as far as the mountain and says thank you",
     ),
   ],
   "owed:crossing": [
@@ -1555,6 +1723,16 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{?after-end}The last to leave {other} took the bell with them. It is rung on still days, in case anyone is left there to hear it",
       "bell",
       "rings the bell and listens",
+    ),
+    l(
+      "{?after-raid}They came from {other} with a door on their cart. It was the only one that had been left to them",
+      "door",
+      "knocks at a door by {spot} that has no house",
+    ),
+    l(
+      "{?after-eruption}They came from {other} as grey as statues, and were stood in the rain until somebody knew them",
+      "rain",
+      "stands in the rain with a grey face until somebody says a name",
     ),
     l(
       "{?after-earthquake}They came from {other}, and slept out of doors for a year, to be on the safe side",

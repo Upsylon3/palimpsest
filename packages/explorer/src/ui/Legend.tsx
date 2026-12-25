@@ -35,6 +35,7 @@ export function Legend({ title, legend }: Props) {
                   {e.text}
                 </a>
               )}
+              {e.way !== undefined && <span className="legend-way">{e.way}</span>}
             </li>
           ))}
         </ul>

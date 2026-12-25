@@ -25,7 +25,17 @@ export type StoryFamily =
   | "trade"
   | "cities"
   | "works"
-  | "knowledge";
+  | "knowledge"
+  | "hordes"
+  | "raids"
+  | "colonies"
+  | "soldiers"
+  | "unbowed"
+  | "feuds"
+  | "divided"
+  | "masters"
+  | "volcanoes"
+  | "weather";
 
 /** The numbers a finding's sentences need, by name. */
 export type Facts = Readonly<Record<string, number>>;

@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { GOODS, type Good } from "../history/economy";
 import type { HistoryEvent } from "../history/types";
 import type { Family } from "../plan/families";
 import { middleOf, type Point } from "../plan/geometry";
@@ -60,6 +61,8 @@ type Kind =
   | "fire"
   | "flood"
   | "earthquake"
+  | "raid"
+  | "eruption"
   | "conquest"
   | "founding"
   | "market"
@@ -115,6 +118,7 @@ const KEPT = new Set(
 export const SLOTS = [
   ...["town", "gate", "way", "neighbour", "spot", "there", "temple", "mill", "water", "stream"],
   ...["foe", "enemy", "realm", "lord", "lord-he", "lord-him", "other", "quarter", "landmark"],
+  ...["mountain", "loot"],
   ...["wall", "stuff", "taste", "nuisance", "trade", "trades", "act", "family", "faith"],
   ...["he", "him", "his", "few", "span", "beast", "hoard"],
   ...[
@@ -136,9 +140,10 @@ export const CONDITIONS = [
   ...["walls", "stone", "market", "river", "sea", "cold", "timber", "dry", "crowded"],
   ...["kept", "short", "any-hour", "house", "lost", "name", "by-land"],
   ...["after-flood", "after-fire", "after-sack", "after-conquest", "after-end", "after-earthquake"],
-  "after-peace",
+  ...["after-peace", "after-raid", "after-eruption"],
   ...["since-fire", "since-flood", "since-siege", "since-sack", "since-earthquake"],
   ...["since-sickness", "since-market", "since-conquest", "since-founding"],
+  ...["since-raid", "since-eruption"],
   ...["bridge", "standing-stones", "monastery", "lighthouse", "tomb", "castle"],
 ] as const;
 
@@ -149,6 +154,8 @@ const AFTER: Partial<Record<HistoryEvent["type"], string>> = {
   "province-conquered": "after-conquest",
   "settlement-abandoned": "after-end",
   earthquake: "after-earthquake",
+  raid: "after-raid",
+  eruption: "after-eruption",
   peace: "after-peace",
 };
 
@@ -159,14 +166,16 @@ const SINCE: Partial<Record<HistoryEvent["type"], string>> = {
   siege: "since-siege",
   "settlement-sacked": "since-sack",
   earthquake: "since-earthquake",
+  raid: "since-raid",
+  eruption: "since-eruption",
   "market-granted": "since-market",
   "province-conquered": "since-conquest",
 };
 
 /** Kinds that are never told without how they began. */
 const BEGUN: readonly Kind[] = [
-  ...(["siege", "sack", "fire", "flood", "earthquake", "conquest"] as const),
-  "sickness",
+  ...(["siege", "sack", "fire", "flood", "earthquake", "raid", "eruption"] as const),
+  ...(["conquest", "sickness"] as const),
 ];
 
 /** Who "they" are at the start of a tale of arrivals. */
@@ -175,7 +184,23 @@ const THEY: Partial<Record<Kind, string>> = {
   newcomers: "The newcomers",
 };
 
+/** What raiders are said to have come for, by its place in `GOODS`. */
+const CARRIED: Partial<Record<Good, string>> = {
+  grain: "the harvest",
+  livestock: "the herds",
+  salt: "the salt",
+  ore: "the ore",
+  furs: "the furs",
+};
+
 const FEW = [3, 5, 7, 9, 12] as const;
+
+/** What the water tasted of before it happened. */
+const TASTES: Partial<Record<Kind, string>> = {
+  fire: "smoke",
+  earthquake: "iron",
+  eruption: "ash",
+};
 
 const RANKS = new WeakMap<World, Int32Array>();
 
@@ -477,7 +502,7 @@ class Tale extends Linker {
       case "foe": {
         const moved = legend.changes.find((c) => c.kind === "moved");
         if (moved === undefined)
-          return say`the army of ${this.link("realm", event?.realms[0], "a stranger")}`;
+          return say`the ${this.kind === "raid" ? "raiders" : "army"} of ${this.link("realm", event?.realms[0], "a stranger")}`;
         this.show("moved");
         return characterName(this.world, h.reigns[moved.of]!.ruler);
       }
@@ -492,6 +517,12 @@ class Tale extends Linker {
       }
       case "few":
         return inWords(this.rng.pick(FEW));
+      case "mountain":
+        return this.volcano(event?.subjects.find((x) => x.kind === "volcano")?.id ?? -1);
+      case "loot": {
+        const loot = event?.effects.find((f) => f.kind === "loot");
+        return loot?.kind === "loot" ? (CARRIED[GOODS[loot.good]!] ?? null) : null;
+      }
       case "enemy":
         return this.link("realm", legend.changes[0]!.of, "the old enemy");
       case "realm":
@@ -527,7 +558,7 @@ class Tale extends Linker {
       case "nuisance":
         return NUISANCES[TRADES[this.trade()] ?? "smith"] ?? "noise";
       case "taste":
-        return this.kind === "fire" ? "smoke" : this.kind === "earthquake" ? "iron" : "salt";
+        return TASTES[this.kind] ?? "salt";
       case "beast": {
         const [said, thing] = this.rng.pick(BEASTS[landOf(plan.ground.biome)]);
         this.s = { ...this.s, thing };
@@ -823,6 +854,8 @@ function kindOf(plan: Plan, e: HistoryEvent | null): Kind {
     case "fire":
     case "flood":
     case "earthquake":
+    case "raid":
+    case "eruption":
       return e.type;
     case "settlement-sacked":
       return "sack";
@@ -842,6 +875,11 @@ function kindOf(plan: Plan, e: HistoryEvent | null): Kind {
       return "founding";
   }
 }
+
+/** Kinds that cost a place houses. */
+const STRIKES: readonly Kind[] = [
+  ...(["siege", "sack", "fire", "flood", "earthquake", "raid", "eruption"] as const),
+];
 
 /** What each change made of the record, in a few words. */
 function changesOf(t: Tale): Piece[][] {
@@ -878,10 +916,10 @@ function changesOf(t: Tale): Piece[][] {
         out.push(say`two events, ${years(c.n)} apart, became one night`);
         break;
       case "betrayal":
-        out.push(["a defeat became a betrayal"]);
+        out.push([`a ${kind === "raid" ? "raid" : "defeat"} became a betrayal`]);
         break;
       case "trick":
-        out.push(["walls and patience became a trick"]);
+        out.push([kind === "raid" ? "a loss became a trick" : "walls and patience became a trick"]);
         break;
       case "denied":
         out.push([
@@ -916,7 +954,7 @@ function changesOf(t: Tale): Piece[][] {
         out.push([
           kind === "crossing"
             ? "a bridge became a bargain"
-            : `${kind === "flood" ? "a flood" : "an earthquake"} became a debt`,
+            : `${kind === "flood" ? "a flood" : `an ${kind}`} became a debt`,
         ]);
         break;
       case "warned":
@@ -984,7 +1022,7 @@ function recordOf(t: Tale, second: HistoryEvent | null): Piece[] {
     if (plan.houseFrom[i]! < e.year && plan.houseTo[i]! >= e.year) stood++;
   }
   const were = `${inWords(lost)} ${lost === 1 ? "was" : "were"}`;
-  if (lost > 0 && !["siege", "sack", "fire", "flood", "earthquake"].includes(t.kind))
+  if (lost > 0 && !STRIKES.includes(t.kind))
     out.push(`Of its ${group(stood)} houses, ${inWords(lost)} made way for it. `);
   else if (lost > 0) out.push(say`Of the ${group(stood)} houses in ${t.town}, ${were} lost. `);
   const sack = t.kind === "siege" ? sackAfter(world, plan, e) : null;

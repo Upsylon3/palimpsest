@@ -39,7 +39,7 @@ A plan grows in the order its history went. For every quarter, market, wall or l
 
 A legend is a fact first and words later.
 
-`legendsOf(world, plan, families, streams)` in `plan/legends.ts` picks the events of a place that people would still tell of, at least 50 years old, and says for each what its tellers made of it: a list of `Change`s. The first is what the story turns on (a fall by hunger became the work of a traitor, a flood became a debt, the name of the place got a story). Others may follow: months became years, the deed went to a better known ruler, two disasters became one night. Then who tells it, whom it is about, and a number that chooses among the ways to word it. That is all that is ever kept of a legend.
+`legendsOf(world, plan, families, streams)` in `plan/legends.ts` picks the events of a place that people would still tell of, at least 50 years old, and says for each what its tellers made of it: a list of `Change`s. The first is what the story turns on (a fall by hunger became the work of a traitor, a flood became a debt, the name of the place got a story). Others may follow: months became years, the deed went to a better known ruler, two disasters became one night. A raid turns on a trick, a warning or somebody who had counted the cows aloud; an eruption mostly on what the mountain was owed. Then who tells it, whom it is about, and a number that chooses among the ways to word it. That is all that is ever kept of a legend.
 
 `tellLegends(world, plan, families, legends)` in `text/legends.ts` puts them into words with the lines of `text/tales.ts`, and says next to each what the record has and what was changed. A legend is an opening, a turn and often an ending, each a line with gaps:
 

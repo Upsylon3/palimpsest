@@ -1023,6 +1023,7 @@ function formerName(w: Writer): string {
 
 /** Shares of the known world's people an epidemic killed, in words, the largest first. */
 const SHARES: readonly (readonly [number, string])[] = [
+  [9 / 10, "nine tenths"],
   [3 / 4, "three quarters"],
   [2 / 3, "two thirds"],
   [1 / 2, "half"],
