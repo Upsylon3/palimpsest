@@ -173,10 +173,15 @@ describe("labels on a standard world", () => {
       expect(c.priority).toBeGreaterThan(
         Math.max(...cands.filter((o) => o.kind !== "realm").map((o) => o.priority)) - 1e-9,
       );
-      // On its land, or on a lake in the middle of it.
+      // On its land, or on a lake or a neighbour's corner one cell wide in the middle of it.
       const cell = mesh.cellAt(c.x, c.y);
       if (world.geography.hydrology.lakeOf[cell]! >= 0) continue;
-      expect(state.provinceOwner[world.provinces.provinceOf[cell]!]).toBe(c.ref.id);
+      const { neighborStart, neighborList } = world.geography.mesh;
+      const near = neighborList.slice(neighborStart[cell], neighborStart[cell + 1]);
+      const owners = [cell, ...near].map(
+        (at) => state.provinceOwner[world.provinces.provinceOf[at]!],
+      );
+      expect(owners).toContain(c.ref.id);
     }
   });
 

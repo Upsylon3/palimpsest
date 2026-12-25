@@ -41,7 +41,7 @@ export const TOWN_RULES = {
    */
   market: { oldest: 0.012, younger: 0.018 },
   walls: {
-    /** For so many years people remember a battle or a siege in their province or the next. */
+    /** For so many years people remember a battle, a siege or a raid in their province or the next. */
     fear: 40,
     /** The people a place needs to wall itself in at all, in stone, and with bastions. */
     people: 900,
@@ -70,6 +70,7 @@ const WATCHED: ReadonlySet<EventType> = new Set([
   "battle",
   "siege",
   "landmark-built",
+  "raid",
 ]);
 
 /** A quarter on its way, unless the place falls or stays too small. */
@@ -99,7 +100,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
   const quarters: { kind: QuarterKind; of: number }[][] = [];
   /** Per province, the town that holds its market, -1 for none. */
   let market: Int32Array | undefined;
-  /** Per province, the last battle or siege in it or in the next, -1 for none. */
+  /** Per province, the last battle, siege or raid in it or in the next, -1 for none. */
   let fright: Int32Array | undefined;
   /** Per route, the event of its opening. */
   const opening: number[] = [];
@@ -217,7 +218,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
       const settlement = refuge(ctx, rng, of, R.refugees.reach, []);
       if (settlement >= 0)
         plan(rng, year, R.leavers, { settlement, kind: "newcomers", of, people: -1, cause: e.id });
-    } else if (e.type === "battle" || e.type === "siege") {
+    } else if (e.type === "battle" || e.type === "siege" || e.type === "raid") {
       const pm = ctx.world.provinces;
       fright![e.province] = e.id;
       for (let i = pm.adjacencyStart[e.province]!; i < pm.adjacencyStart[e.province + 1]!; i++)

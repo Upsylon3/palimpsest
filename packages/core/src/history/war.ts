@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { HORDE_RULES } from "./hordes";
 import { horseLand, innovationEdge, knows } from "./innovations";
 import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
@@ -11,10 +12,11 @@ import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf } from "./family";
 import { peaceMarriage } from "./marriage";
 import type { AfterBattle } from "./places";
+import { rememberedRaid } from "./raids";
 import {
-  LEVY_SHARE,
   endRealm,
   largestLiving,
+  levyOf,
   ownedProvinces,
   realmWork,
   repairCapital,
@@ -33,7 +35,7 @@ import {
   swear,
   vassalsOf,
 } from "./treaties";
-import { ADULT_AGE, ageAt, type Cause, type War, type WarGoalKind } from "./types";
+import { ADULT_AGE, GOVERNMENT, ageAt, type Cause, type War, type WarGoalKind } from "./types";
 
 /** A realm founded less than this many years ago (by any founding, a revolt included) cannot be the target of a war. */
 export const YOUNG_REALM_YEARS = 30;
@@ -49,6 +51,8 @@ export const MOTIVES = {
   borderDispute: 1,
   /** A pious ruler of a proselytizing faith against a realm of another. */
   holyWar: 2,
+  /** Against raiders, for as long as the last raid is remembered (`RAID_RULES`). */
+  raided: 2,
   /** The weights are summed and divided by this. */
   scale: 3,
 };
@@ -210,11 +214,29 @@ function traitCauses(
     }));
 }
 
+/** Whether `realm` is a horde now. */
+const isHorde = (ctx: SimContext, realm: number): boolean =>
+  ctx.state.realmGovernment[realm] === GOVERNMENT.horde;
+
+/** The most provinces a war of `realm` aims at. */
+const mostGoals = (ctx: SimContext, realm: number): number =>
+  isHorde(ctx, realm) ? HORDE_RULES.goal : WAR_RULES.goalProvinces;
+
+/** Whether the peace that `realm` made in `then` still holds it back in `year`. */
+const atPeace = (ctx: SimContext, realm: number, then: number | undefined, year: number) =>
+  then !== undefined &&
+  year - then < (isHorde(ctx, realm) ? HORDE_RULES.peaceYears : WAR_RULES.peaceYears);
+
 /**
  * The provinces of `list` nearest the provinces `own` (by the squared distance between seats,
- * ties the lower id), at most `WAR_RULES.goalProvinces`, ascending.
+ * ties the lower id), at most `most`, ascending.
  */
-function nearest(ctx: SimContext, list: readonly number[], own: readonly number[]): number[] {
+function nearest(
+  ctx: SimContext,
+  list: readonly number[],
+  own: readonly number[],
+  most: number,
+): number[] {
   const pm = ctx.world.provinces;
   const d = new Map<number, number>();
   for (const p of list) {
@@ -226,7 +248,7 @@ function nearest(ctx: SimContext, list: readonly number[], own: readonly number[
   }
   return [...list]
     .sort((a, b) => d.get(a)! - d.get(b)! || a - b)
-    .slice(0, WAR_RULES.goalProvinces)
+    .slice(0, most)
     .sort((a, b) => a - b);
 }
 
@@ -254,7 +276,7 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * is neither its ally nor below it among its vassals. The motives are `claim-on-kin` (weight 3:
  * the target holds a province of the attacker's people), `grievance` (2: the attacker lost to
  * the target within 100 years, citing that `peace`), `strength-advantage` (2: levy ratio at
- * least 1.5) and `border-dispute` (1: a land border). The chance is `DECLARE_CHANCE x (0.5 +
+ * least 1.5), `border-dispute` (1: a land border) and the target's last raid (2: within 15 years). The chance is `DECLARE_CHANCE x (0.5 +
  * turbulence) x (0.5 + martial) x sum / 3 x traitFactor(actor, "war")`, with `DECLARE_CHANCE`
  * 0.01 (the plan said 0.02; see CALIBRATION.md); each trait that moved it is a `ruler-trait`
  * cause. The goal is the claimed provinces nearest the attacker (`claim`), else up to 3 of the
@@ -265,6 +287,8 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * independence: when the overlord's levy is under twice its own and their score is below 0, with
  * chance 0.01 x `traitFactor(actor, "war")` (cause `alliance`). A realm founded less than 30
  * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
+ * A horde declares 3 times as often, 8 years after a peace, on up to 6 provinces, and its riders
+ * add 0.12 to the odds on open land (`HORDE_RULES`).
  *
  * Joining. At the declaration the attacker's vassals and its allies at a score of 4 or more join
  * its side; the target's vassals, its overlord and its allies at a score of 3 or more (or whose
@@ -579,7 +603,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       enemyGunpowder: knows(state, enemy, "gunpowder"),
       bastion: knows(state, holder, "bastion"),
     });
-    const attackerWins = rng.chance(battleOdds(a, d, terrainFactor(ctx.world, cell), edge));
+    // The riders of a horde are strong where nothing stands in their way.
+    const terrain = terrainFactor(ctx.world, cell);
+    const open = terrain === 1 ? HORDE_RULES.open : 0;
+    const riders = (isHorde(ctx, attacker) ? open : 0) - (isHorde(ctx, defender) ? open : 0);
+    const attackerWins = rng.chance(battleOdds(a, d, terrain, edge + riders));
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
     const lossLoser = WAR_RULES.loserLoss * (attackerWins ? d : a);
@@ -801,7 +829,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         const owner = state.provinceOwner[p]!;
         if (owner < 0) continue;
         owned[owner]!.push(p);
-        levy[owner]! += LEVY_SHARE * state.provincePopulation[p]!;
+        levy[owner]! += levyOf(ctx, p);
       }
 
       for (let attacker = 0; attacker < realmCount; attacker++) {
@@ -848,8 +876,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         if (overlord >= 0) {
           const contact = contacts.get(overlord);
           if (contact === undefined || warOf.has(overlord)) continue;
-          const peace = lastPeace.get(pairKey(attacker, overlord));
-          if (peace !== undefined && year - peace < WAR_RULES.peaceYears) continue;
+          if (atPeace(ctx, attacker, lastPeace.get(pairKey(attacker, overlord)), year)) continue;
           if (levy[overlord]! >= VASSALAGE.independenceRatio * levy[attacker]!) continue;
           const score = relationsOf(ctx, year).score(attacker, overlord);
           if (score >= 0 || !rng.chance(VASSALAGE.independence * temper)) continue;
@@ -864,7 +891,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             },
             ...traitCauses(ctx, actor, attacker, "war"),
           ];
-          const goal = nearest(ctx, [...contact.provinces], owned[attacker]!);
+          const most = mostGoals(ctx, attacker);
+          const goal = nearest(ctx, [...contact.provinces], owned[attacker]!, most);
           declare(ctx, year, attacker, overlord, goal, "independence", -1, causes);
           continue;
         }
@@ -873,8 +901,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         for (const target of [...contacts.keys()].sort((x, y) => x - y)) {
           if (warOf.has(target)) continue;
           if (year - history.realms[target]!.founded < YOUNG_REALM_YEARS) continue;
-          const peace = lastPeace.get(pairKey(attacker, target));
-          if (peace !== undefined && year - peace < WAR_RULES.peaceYears) continue;
+          if (atPeace(ctx, attacker, lastPeace.get(pairKey(attacker, target)), year)) continue;
           if (allies.includes(target) || isAbove(state, attacker, target)) continue;
           const contact = contacts.get(target)!;
 
@@ -891,16 +918,19 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           const border = contact.landKm > 0;
           const targetFaith = state.realmReligion[target] ?? -1;
           const holy = zealous && targetFaith >= 0 && targetFaith !== faith;
+          const raid = rememberedRaid(ctx, target, attacker, year);
 
           const sum =
             (claimed.length > 0 ? MOTIVES.claimOnKin : 0) +
             (grievance ? MOTIVES.grievance : 0) +
             (stronger ? MOTIVES.strengthAdvantage : 0) +
             (border ? MOTIVES.borderDispute : 0) +
-            (holy ? MOTIVES.holyWar : 0);
+            (holy ? MOTIVES.holyWar : 0) +
+            (raid !== undefined ? MOTIVES.raided : 0);
           if (sum === 0) continue;
           const chance =
             (declareChance *
+              (isHorde(ctx, attacker) ? HORDE_RULES.war : 1) *
               (0.5 + world.settings.turbulence) *
               (0.5 + culture.martial) *
               sum *
@@ -950,14 +980,16 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: contact.landKm,
             });
           }
+          if (raid !== undefined) causes.push({ kind: "event", event: raid.event });
           causes.push(...traitCauses(ctx, actor, attacker, "war"));
 
+          const most = mostGoals(ctx, attacker);
           let goal: number[];
-          if (claimed.length > 0) goal = nearest(ctx, claimed, owned[attacker]!);
+          if (claimed.length > 0) goal = nearest(ctx, claimed, owned[attacker]!, most);
           else {
             const near = [...contact.provinces].sort((x, y) => x - y);
             goal = [];
-            while (goal.length < WAR_RULES.goalProvinces && near.length > 0) {
+            while (goal.length < most && near.length > 0) {
               goal.push(near.splice(rng.int(0, near.length - 1), 1)[0]!);
             }
             goal.sort((x, y) => x - y);

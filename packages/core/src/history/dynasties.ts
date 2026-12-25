@@ -39,6 +39,8 @@ export function lawFor(
       return vassalCount >= 3 ? "elective" : "agnatic-primogeniture";
     case GOVERNMENT.chiefdom:
       return culture.martial >= 0.5 ? "agnatic-seniority" : "elective";
+    case GOVERNMENT.horde:
+      return "partible";
     default:
       if ((culture.subsistence === "herding" || horseCountry) && culture.martial >= 0.55) {
         return "partible";

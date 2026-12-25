@@ -29,13 +29,14 @@ describe("governments", () => {
     population: 50_000,
     peoples: 1,
     cityState: false,
+    roams: false,
     vassals: 0,
     withVassals: 1,
     ...over,
   });
 
   it("governmentFor steps a realm by its provinces, its people and its peoples", () => {
-    const { chiefdom, kingdom, empire, cityState } = GOVERNMENT;
+    const { chiefdom, kingdom, empire, cityState, horde } = GOVERNMENT;
     for (const [before, over, after] of [
       // A chiefdom is a kingdom at 4 provinces or 300,000 people, for good.
       [chiefdom, { provinces: 3 }, chiefdom],
@@ -53,6 +54,9 @@ describe("governments", () => {
       [cityState, { cityState: true }, cityState],
       [cityState, { provinces: 4 }, kingdom],
       [cityState, { provinces: 2 }, chiefdom],
+      // Herders without a city stay a chiefdom however wide, and a horde changes in its own ways.
+      [chiefdom, { provinces: 12, population: 400_000, roams: true }, chiefdom],
+      [horde, { provinces: 30, peoples: 2 }, horde],
     ] as const) {
       expect(governmentFor(before, facts(over)), `${before}, ${JSON.stringify(over)}`).toBe(after);
     }
@@ -69,6 +73,9 @@ describe("governments", () => {
       [3, 0, false],
       [1, 3, false],
       [2, 3, false],
+      [0, 4, true],
+      [4, 1, true],
+      [4, 0, false],
     ];
     for (const [before, after, grew] of table) {
       expect(governmentGrew(before, after), `${before} to ${after}`).toBe(grew);

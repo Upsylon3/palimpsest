@@ -167,11 +167,12 @@ export class Writer extends Linker {
   }
   /**
    * The places a disaster struck, the worst first: "A in <province>", "A in <province>, B and
-   * five other places". The event names three at most; its effects have them all.
+   * five other places"; without the province when `placed` is false. The event names three at most;
+   * its effects have them all.
    */
-  struckPlaces(): SentencePart[] {
+  struckPlaces(placed = true): SentencePart[] {
     const shown = this.e.settlements.map((_, i) =>
-      i === 0 ? parts(this.settlement(0), " in ", this.place()) : this.settlement(i),
+      i === 0 && placed ? parts(this.settlement(0), " in ", this.place()) : this.settlement(i),
     );
     const others = this.e.effects.filter((f) => f.kind === "damage").length - shown.length;
     if (others > 0) shown.push([counted(others, "other place", "other places")]);

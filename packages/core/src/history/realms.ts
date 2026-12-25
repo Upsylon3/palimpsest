@@ -16,8 +16,12 @@ export { GOVERNMENT } from "./types";
 export const REALM_FOUNDING_CHANCE = 0.01;
 /** Yearly chance that an unowned settled neighbour of the same people joins a realm. Calibrated: docs/CALIBRATION.md. */
 export const JOIN_CHANCE = 0.03;
-/** The levy: the share of the population of its provinces a realm can raise. */
+/** ...and with these yearly chances a horde: a neighbour of its own people, and other herders. */
+export const HORDE_JOIN_CHANCE = { kin: 0.25, herders: 0.08 } as const;
+/** The levy: the share of the population of its provinces a realm can raise, where they farm (`LIFE`). */
 export const LEVY_SHARE = 0.02;
+/** ...and how many more of its riders a horde takes along. */
+export const HORDE_LEVY = 1.5;
 
 /** The thresholds of the government forms. */
 export const GOVERNMENT_RULES = {
@@ -90,6 +94,12 @@ function refreshWork(ctx: SimContext, work: RealmWork): void {
   }
 }
 
+/** Whether herders live in province `p`. */
+export function herdersLive(ctx: SimContext, p: number): boolean {
+  const people = ctx.state.provincePeople[p]!;
+  return people >= 0 && ctx.society.peoples[people]!.culture.subsistence === "herding";
+}
+
 /** The living settlement of `provinces` with the most people (ties: the lower id), -1 for none. */
 export function largestLiving(
   ctx: SimContext,
@@ -132,18 +142,35 @@ export function ownedProvinces(ctx: SimContext, realm: number): number[] {
 }
 
 /**
- * A realm's strength in a war: its levy, `LEVY_SHARE` (2 %) of the people living in the provinces
- * it owns, times what its wealth adds (`wealthFactor`, up to x1.3). Reads the run's state
- * (ownership, populations and wealth).
+ * How many of the people of province `p` its owner can raise: `LEVY_SHARE` (2 %) of them, times
+ * what their way of life makes of it (twice as many where they ride), and `HORDE_LEVY` times that
+ * of the riders of a horde.
+ */
+export function levyOf(ctx: SimContext, p: number): number {
+  const { state } = ctx;
+  const people = state.provincePeople[p]!;
+  let ride = people < 0 ? 1 : LIFE[ctx.society.peoples[people]!.culture.subsistence].levy;
+  if (ride > 1 && state.realmGovernment[state.provinceOwner[p]!] === GOVERNMENT.horde)
+    ride *= HORDE_LEVY;
+  return LEVY_SHARE * ride * state.provincePopulation[p]!;
+}
+
+/**
+ * A realm's strength in a war: the levies of the provinces it owns (`levyOf`), times what its
+ * wealth adds (`wealthFactor`, up to x1.3). Reads the run's state (ownership, populations and
+ * wealth).
  */
 export function strengthOf(realm: number | Pick<Realm, "id">, ctx: SimContext): number {
   const id = typeof realm === "number" ? realm : realm.id;
   const { provinceOwner, provincePopulation } = ctx.state;
   let people = 0;
+  let levy = 0;
   for (let p = 0; p < provinceOwner.length; p++) {
-    if (provinceOwner[p] === id) people += provincePopulation[p]!;
+    if (provinceOwner[p] !== id) continue;
+    people += provincePopulation[p]!;
+    levy += levyOf(ctx, p);
   }
-  return LEVY_SHARE * people * wealthFactor(ctx.state.realmWealth[id] ?? 0, people);
+  return levy * wealthFactor(ctx.state.realmWealth[id] ?? 0, people);
 }
 
 /** What a government form depends on. */
@@ -154,6 +181,8 @@ export interface GovernmentFacts {
   peoples: number;
   /** The city-state conditions hold: few provinces, a coastal city as capital, a mercantile ruling people. */
   cityState: boolean;
+  /** Its ruling people herds and its seat is no city: however wide, it is not a kingdom yet. */
+  roams: boolean;
   /** Its vassals, and the provinces it and they hold together. */
   vassals: number;
   withVassals: number;
@@ -167,17 +196,19 @@ export interface GovernmentFacts {
  * at 25 provinces holding 2 peoples or with 3 vassals and 30 provinces with theirs, an empire a
  * kingdom below 15 provinces unless it still has those vassals. A kingdom never
  * falls back to a chiefdom. One step a year at most (a chiefdom that qualifies for both
- * becomes a kingdom, then an empire the next year).
+ * becomes a kingdom, then an empire the next year). A chiefdom of herders waits for a city; what
+ * becomes a horde, and of a horde, the hordes system decides (`hordes.ts`).
  */
 export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): GovernmentForm {
   const r = GOVERNMENT_RULES;
+  if (current === GOVERNMENT.horde) return current;
   if (facts.cityState) return GOVERNMENT.cityState;
   const kingdom = facts.provinces >= r.kingdomProvinces || facts.population >= r.kingdomPopulation;
   const overlordship = facts.vassals >= r.empireVassals && facts.withVassals >= r.empireWithVassals;
   switch (current) {
     case GOVERNMENT.cityState:
     case GOVERNMENT.chiefdom:
-      return kingdom ? GOVERNMENT.kingdom : GOVERNMENT.chiefdom;
+      return kingdom && !facts.roams ? GOVERNMENT.kingdom : GOVERNMENT.chiefdom;
     case GOVERNMENT.kingdom:
       return (facts.provinces >= r.empireProvinces && facts.peoples >= r.empirePeoples) ||
         overlordship
@@ -191,9 +222,9 @@ export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): 
 }
 
 /**
- * Whether a change of form is growth (else decline): chiefdom to kingdom or city-state, kingdom
- * to empire and city-state to kingdom or empire are growth; empire to kingdom, city-state to
- * chiefdom and kingdom or empire to city-state are decline.
+ * Whether a change of form is growth (else decline): chiefdom to anything else, kingdom to empire,
+ * city-state to kingdom or empire and horde to kingdom are growth; empire to kingdom, city-state or
+ * horde to chiefdom and kingdom or empire to city-state are decline.
  */
 export function governmentGrew(before: GovernmentForm, after: GovernmentForm): boolean {
   switch (before) {
@@ -203,6 +234,8 @@ export function governmentGrew(before: GovernmentForm, after: GovernmentForm): b
       return after === GOVERNMENT.empire;
     case GOVERNMENT.cityState:
       return after !== GOVERNMENT.chiefdom;
+    case GOVERNMENT.horde:
+      return after === GOVERNMENT.kingdom;
     default:
       return false;
   }
@@ -412,7 +445,6 @@ export function repairCapital(
   const best = largestLiving(ctx, work, owned);
   if (best < 0) return;
   if (causeEvent < 0 && old >= 0) causeEvent = endedCapitalEvent(ctx, realm, old);
-  const seat = settlements[best]!;
   const people = society.history.realms[realm]!.people;
   const causes: Cause[] = [
     {
@@ -425,19 +457,32 @@ export function repairCapital(
     },
   ];
   if (causeEvent >= 0) causes.push({ kind: "event", event: causeEvent });
-  state.realmCapital[realm] = best;
+  moveCapital(ctx, realm, best, year, causes);
+}
+
+/** Moves the capital of `realm` to `settlement`: one `capital-moved` event. */
+export function moveCapital(
+  ctx: SimContext,
+  realm: number,
+  settlement: number,
+  year: number,
+  causes: Cause[],
+): void {
+  const { state, society } = ctx;
+  const seat = society.history.settlements[settlement]!;
+  state.realmCapital[realm] = settlement;
   ctx.log.add({
     year,
     type: "capital-moved",
     province: seat.province,
     cell: seat.cell,
     realms: [realm],
-    peoples: [people],
-    settlements: [best],
+    peoples: [society.history.realms[realm]!.people],
+    settlements: [settlement],
     wars: [],
     provinces: [seat.province],
     causes,
-    effects: [{ kind: "capital", realm, settlement: best }],
+    effects: [{ kind: "capital", realm, settlement }],
     notable: false,
     actor: actorOf(state, realm),
   });
@@ -476,6 +521,9 @@ export function reviewGovernment(
     population,
     peoples: peoples.size,
     cityState: cityStateHolds(ctx, capital, owned.length, r.people),
+    roams:
+      society.peoples[r.people]!.culture.subsistence === "herding" &&
+      state.settlementRole[capital] !== ROLE_CITY,
     vassals: vassals.length,
     withVassals,
   });
@@ -494,23 +542,40 @@ export function reviewGovernment(
           people: r.people,
           value: owned.length,
         };
-  state.realmGovernment[realm] = after;
-  ctx.log.add({
+  changeGovernment(ctx, realm, after, year, [cause]);
+}
+
+/**
+ * Gives `realm` the government `form`: one notable `government-changed` event at its capital, and
+ * the law of succession that goes with it. Returns the event.
+ */
+export function changeGovernment(
+  ctx: SimContext,
+  realm: number,
+  form: GovernmentForm,
+  year: number,
+  causes: Cause[],
+): number {
+  const { state, society } = ctx;
+  const seat = society.history.settlements[state.realmCapital[realm]!];
+  state.realmGovernment[realm] = form;
+  const event = ctx.log.add({
     year,
     type: "government-changed",
     province: seat?.province ?? -1,
     cell: seat?.cell ?? -1,
     realms: [realm],
-    peoples: [r.people],
+    peoples: [society.history.realms[realm]!.people],
     settlements: seat === undefined ? [] : [seat.id],
     wars: [],
     provinces: [],
-    causes: [cause],
-    effects: [{ kind: "government", realm, form: after }],
+    causes,
+    effects: [{ kind: "government", realm, form }],
     notable: true,
     actor: actorOf(state, realm),
   });
-  reviewLaw(ctx, realm, year, ctx.log.events.length - 1);
+  reviewLaw(ctx, realm, year, event);
+  return event;
 }
 
 /**
@@ -553,7 +618,8 @@ function reviewLaw(ctx: SimContext, realm: number, year: number, changeEvent: nu
  * with a chance of 0.01 x (1 + turbulence) (`realm-founded`, causes `growth` and the event that
  * settled the province). Then, realm by realm, each unowned settled land neighbour of one of its
  * provinces that has the same people as that province joins with a chance of 0.03
- * (`province-joined`, cause `kinship`). A realm whose capital is gone gets the largest living
+ * (`province-joined`, cause `kinship`); a horde draws them with 0.25, and herders of other peoples
+ * with 0.08 (cause `protection`). A realm whose capital is gone gets the largest living
  * settlement it owns, and every realm's government form is re-evaluated (see `governmentFor`).
  * Draws come from `ctx.rng("realms")`. Build one per run: it keeps working state.
  */
@@ -604,17 +670,26 @@ export function createRealmsSystem(): HistorySystem {
       for (let realm = 0; realm < owned.length; realm++) {
         if (state.realmAlive[realm] !== 1) continue;
         const mine = owned[realm]!;
-        const candidates = new Set<number>();
+        const horde = state.realmGovernment[realm] === GOVERNMENT.horde;
+        /** The neighbours that may join, and whether they are kin of the province beside them. */
+        const candidates = new Map<number, boolean>();
         for (const p of mine) {
           const people = state.provincePeople[p]!;
           for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
             const q = pm.adjacency[i]!;
             if (state.provinceOwner[q]! >= 0 || state.provinceSettled[q]! < 0) continue;
-            if (state.provincePeople[q] === people) candidates.add(q);
+            const living = state.provincePeople[q]!;
+            if (living === people) candidates.set(q, true);
+            else if (horde && !candidates.has(q) && herdersLive(ctx, q)) candidates.set(q, false);
           }
         }
-        for (const q of [...candidates].sort((a, b) => a - b)) {
-          if (state.provinceOwner[q]! >= 0 || !rng.chance(JOIN_CHANCE)) continue;
+        for (const [q, kin] of [...candidates].sort((a, b) => a[0] - b[0])) {
+          const joins = !horde
+            ? JOIN_CHANCE
+            : kin
+              ? HORDE_JOIN_CHANCE.kin
+              : HORDE_JOIN_CHANCE.herders;
+          if (state.provinceOwner[q]! >= 0 || !rng.chance(joins)) continue;
           state.provinceOwner[q] = realm;
           state.provinceUnrest[q] = 0;
           mine.push(q);
@@ -632,7 +707,7 @@ export function createRealmsSystem(): HistorySystem {
             causes: [
               {
                 kind: "condition",
-                code: "kinship",
+                code: kin ? "kinship" : "protection",
                 province: q,
                 realm,
                 people: state.provincePeople[q]!,

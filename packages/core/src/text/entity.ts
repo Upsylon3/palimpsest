@@ -118,10 +118,17 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "quarter-founded": "new quarter",
   "market-granted": "market granted",
   "walls-raised": "walls raised",
+  raid: "raid",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */
-export const FORM_NOUNS: readonly string[] = ["chiefdom", "kingdom", "empire", "city-state"];
+export const FORM_NOUNS: readonly string[] = [
+  "chiefdom",
+  "kingdom",
+  "empire",
+  "city-state",
+  "horde",
+];
 
 type Timeline = { year: number; event: number; form: GovernmentForm }[];
 
@@ -396,11 +403,12 @@ const RULER_TITLES: readonly (readonly [string, string])[] = [
   ["King", "Queen"],
   ["Emperor", "Empress"],
   ["Lord", "Lady"],
+  ["Khan", "Khan"],
 ];
 
 /**
  * The title of the ruler of `reign` as their realm stood in `year`, by its government and the
- * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state).
+ * ruler's sex: "Chief", "King", "Empress", "Lady" (of a city-state), "Khan" (of a horde).
  */
 export function throneTitle(history: History, reign: Reign, year: number): string {
   const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
@@ -423,6 +431,8 @@ function realmName(world: World, id: number, year: number, beforeEvent?: number)
       return `${name} Empire`;
     case 3:
       return `City of ${name}`;
+    case 4:
+      return `${name} Horde`;
     default:
       return `Chiefdom of ${name}`;
   }
@@ -454,7 +464,7 @@ function warName(world: World, id: number, year: number): string {
 
 /**
  * The words that name an entity as it was called in `year`. Realms follow their government at that
- * year ("Kingdom of X", "X Empire", "Chiefdom of X", "City of X"); a language is "Old X" once a
+ * year ("Kingdom of X", "X Empire", "X Horde", "Chiefdom of X", "City of X"); a language is "Old X" once a
  * daughter language's people exists; a war is "the war between the A and the B (812-815)" ("the
  * holy war" for one of faith, and "from 812" until it has ended). Every name comes from the world's
  * name records. With `beforeEvent` a realm is named by the government it had just before that

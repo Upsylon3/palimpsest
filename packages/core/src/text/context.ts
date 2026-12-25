@@ -36,9 +36,10 @@ function keysOf(c: Chronicle, e: HistoryEvent): string[] {
   else if (e.type === "usurpation") keys.push(`seized ${e.realms[0]!}`);
   else if (e.type === "famine") for (const p of e.provinces) keys.push(`famine at ${p}`);
   else if (e.type === "landmark-damaged") keys.push(`damaged ${e.subjects[0]!.id}`);
-  else if (PLACE_EVENTS.has(e.type))
+  else if (PLACE_EVENTS.has(e.type)) {
     for (const s of placesStruck(e)) keys.push(`${e.type} at ${s}`);
-  else if (e.type === "route-opened") {
+    if (e.type === "raid") keys.push(`raided ${e.province}`);
+  } else if (e.type === "route-opened") {
     const { mode } = c.history.routes[e.subjects[0]!.id]!;
     keys.push(`route ${pair(e.settlements[0]!, e.settlements[1]!)}`, `route by ${mode}`);
   } else if (e.type === "settlement-grew")
@@ -634,6 +635,14 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   "landmark-damaged": [stoodFor],
   siege: [again("siege of the place")],
   "settlement-sacked": [again("sack of the place")],
+  raid: [
+    inCentury(
+      (e) => `raided ${e.province}`,
+      3,
+      (n) => `it was the ${nth(n)} raid there in a century`,
+      (n) => `${counted(n - 1, "raid", "raids")} had struck there in the hundred years before`,
+    ),
+  ],
   fire: [again("great fire there")],
   flood: [again("flood there")],
   earthquake: [again("earthquake there")],

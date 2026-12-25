@@ -2,6 +2,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import {
+  PARTITION_PROVINCES_PER_SON,
   USURP,
   announceDynasty,
   canUsurp,
@@ -32,12 +33,21 @@ import {
   widow,
   type Family,
 } from "./family";
-import { endRealm, foundRealm, largestLiving, ownedProvinces, realmWork } from "./realms";
-import { logSworn, swear } from "./treaties";
+import { HORDE_RULES, leaderTrait } from "./hordes";
+import {
+  changeGovernment,
+  endRealm,
+  foundRealm,
+  largestLiving,
+  ownedProvinces,
+  realmWork,
+} from "./realms";
+import { freeVassal, logSworn, swear, vassalsOf } from "./treaties";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRAITS, drawTraits } from "./traits";
 import {
   ADULT_AGE,
+  GOVERNMENT,
   SUCCESSION_LAWS,
   ageAt,
   type Cause,
@@ -646,8 +656,13 @@ function succeed(ctx: SimContext, fam: Family, realm: number, year: number): voi
   });
   if (regent >= 0) fam.regencyEvent[realm] = event;
   if (founded >= 0) announceDynasty(ctx, founded, realm, year, { kind: "event", event });
-  if (law === "partible" && chars[heir]!.father === late) {
-    partition(ctx, fam, realm, heir, late, year, event);
+  if (ctx.state.realmGovernment[realm] === GOVERNMENT.horde) {
+    divideHorde(ctx, fam, realm, heir, late, year, event);
+  } else if (law === "partible" && chars[heir]!.father === late) {
+    const sons = youngerSons(ctx, fam, heir, late, year);
+    partition(ctx, realm, sons, year, event, APPANAGE_CHANCE, () =>
+      realmCondition(ctx, realm, "partible-law", sons.length + 1),
+    );
   }
 }
 
@@ -712,15 +727,33 @@ function unite(
   fam.exRulers = fam.exRulers.filter((id) => id !== heir);
 }
 
+/** The living adult sons of `late`, other than `heir`, who rule nothing, the eldest first. */
+function youngerSons(
+  ctx: SimContext,
+  fam: Family,
+  heir: number,
+  late: number,
+  year: number,
+): number[] {
+  const chars = ctx.society.history.characters;
+  return (fam.children[late] ?? [])
+    .filter((k) => {
+      const c = chars[k]!;
+      return k !== heir && c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
+    })
+    .filter((k) => !fam.rules.has(k))
+    .sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
+}
+
 /**
- * The partible law divides `realm` on the death of `late`, whose son `heir` keeps the capital:
- * each living adult younger son who rules nothing takes a connected share (`partitionShares`) as
- * a new realm, a `realm-partitioned` event (causes `partible-law` and the succession), and
- * founds a cadet branch there. A share with no living settlement stays with the heir. With
- * chance 0.5 a share is an appanage: its ruler swears to the heir's realm at once
- * (`vassal-sworn`, caused by the partition).
+ * What becomes of a horde when its ruler `late` dies and `heir` follows. The grown younger sons
+ * take their shares by its law. The clans hold together under an heir of age who is ambitious or
+ * brave with chance 0.75, under any other with 0.35; else the horde falls apart: up to three parts
+ * go to other men of the house, the nearest first, and to captains of no house (causes `clans-part`
+ * and the succession), and what is left to an heir nobody follows is a chiefdom again. Clans that
+ * had sworn leave with chance 0.6, all of them when it falls apart.
  */
-function partition(
+function divideHorde(
   ctx: SimContext,
   fam: Family,
   realm: number,
@@ -729,45 +762,93 @@ function partition(
   year: number,
   succession: number,
 ): void {
+  const { state } = ctx;
+  const R = HORDE_RULES;
+  const rng = rngOf(ctx);
   const chars = ctx.society.history.characters;
-  const sons = (fam.children[late] ?? [])
-    .filter((k) => {
-      const c = chars[k]!;
-      return k !== heir && c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
-    })
-    .filter((k) => !fam.rules.has(k))
-    .sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
+  const clans = vassalsOf(state, realm);
+  const takers = youngerSons(ctx, fam, heir, late, year).slice(0, R.shares);
+  const sons = takers.length;
+  const strong = leaderTrait(ctx, realm, year) !== undefined;
+  const holds = rng.chance(strong ? R.holds.strong : R.holds.weak);
+  if (!holds) {
+    const { father, dynasty } = chars[late]!;
+    const brother = (k: number): number => Number(father >= 0 && chars[k]!.father === father);
+    const taken = new Set([heir, state.realmRegent[realm]!, ...takers]);
+    const kin = [...(fam.members.get(dynasty) ?? [])]
+      .filter((k) => {
+        const c = chars[k]!;
+        return c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
+      })
+      .filter((k) => !taken.has(k) && !fam.rules.has(k))
+      .sort((a, b) => brother(b) - brother(a) || a - b);
+    // As many as the horde has room for, the heir included.
+    const room = Math.floor(ownedProvinces(ctx, realm).length / PARTITION_PROVINCES_PER_SON) - 1;
+    const parts = Math.min(room, rng.int(Math.max(1, sons), R.shares));
+    while (takers.length < parts) takers.push(kin.shift() ?? -1);
+  }
+  partition(ctx, realm, takers, year, succession, R.appanage, (i) =>
+    i < sons
+      ? realmCondition(ctx, realm, "partible-law", sons + 1)
+      : realmCondition(ctx, realm, "clans-part", heir),
+  );
+  const why: Cause[] = [{ kind: "event", event: succession }];
+  for (const clan of clans) {
+    if (state.realmOverlord[clan] !== realm || (holds && !rng.chance(R.leaves))) continue;
+    freeVassal(ctx, clan, year, why);
+  }
+  if (!holds && !strong) {
+    changeGovernment(ctx, realm, GOVERNMENT.chiefdom, year, [
+      realmCondition(ctx, realm, "clans-part", heir),
+      ...why,
+    ]);
+  }
+}
+
+/**
+ * Divides `realm` after its ruler's death, whose heir keeps the capital: each of `takers` takes a
+ * connected share (`partitionShares`) as a new realm, a `realm-partitioned` event (causes `why`
+ * and the succession). One of the ruling house founds a cadet branch there; -1 stands for a new
+ * man, who founds a house. Nobody takes anything when there are too few provinces for all. A share with no living settlement stays with the heir. With chance `appanage` a share is held of
+ * the heir: its ruler swears to his realm at once (`vassal-sworn`, caused by the partition).
+ */
+function partition(
+  ctx: SimContext,
+  realm: number,
+  takers: readonly number[],
+  year: number,
+  succession: number,
+  appanage: number,
+  why: (taker: number) => Cause,
+): void {
   const pm = ctx.world.provinces;
+  const owned = ownedProvinces(ctx, realm);
   const shares = partitionShares(
     pm.adjacencyStart,
     pm.adjacency,
-    ownedProvinces(ctx, realm),
+    owned,
     seatOf(ctx, realm).province,
-    sons.length + 1,
+    takers.length + 1,
   );
   const work = realmWork(ctx);
   const people = ctx.society.history.realms[realm]!.people;
   shares.forEach((share, i) => {
     const capital = largestLiving(ctx, work, share);
     if (capital < 0) return;
-    const causes: Cause[] = [
-      realmCondition(ctx, realm, "partible-law", sons.length + 1),
-      { kind: "event", event: succession },
-    ];
+    const causes: Cause[] = [why(i), { kind: "event", event: succession }];
     const younger = foundRealm(ctx, year, share, capital, people, causes, {
       type: "realm-partitioned",
-      ruler: sons[i]!,
+      ruler: takers[i]!,
       from: realm,
     });
-    // An appanage: with chance 0.5 the younger son holds his share as the heir's vassal.
-    if (rngOf(ctx).chance(APPANAGE_CHANCE)) {
+    if (rngOf(ctx).chance(appanage)) {
       const founded = ctx.society.history.realms[younger]!.foundingEvent;
       logSworn(ctx, swear(ctx, younger, realm, year), year, [{ kind: "event", event: founded }]);
     }
   });
 }
 
-/** The chance that a younger son's share of a partition is an appanage, his brother's vassal. */
+/** The chance that a younger son's share of a kingdom is an appanage, held of his brother. */
 export const APPANAGE_CHANCE = 0.5;
 
 /** A regency of `realm` ends when the ruler comes of age, and passes on when the regent dies. */
