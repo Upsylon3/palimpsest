@@ -1,6 +1,6 @@
 # Palimpsest: worlds that differ
 
-Proposed on 2026-12-24, waiting for the owner's approval. It continues the main design (`2026-12-05-palimpsest-design.md`) after version 1.0.0 and comes before its §12, the whole planet.
+The owner approved this design on 2026-12-25. It continues the main design (`2026-12-05-palimpsest-design.md`) after version 1.0.0 and comes before its §12, the whole planet.
 
 ## 1. Why
 
