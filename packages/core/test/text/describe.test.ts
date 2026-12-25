@@ -206,6 +206,10 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "long-peace": true,
   hegemony: true,
   "other-faith": true,
+  "lives-by-plunder": true,
+  "raids-over": true,
+  piracy: true,
+  "raiders-nest": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -1673,7 +1677,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "c7d1534f8ac8af286628ab4eaf7052111d058ecac21a909acd9e041056339e92",
+      "84f0535c36449b9f346c76a19eaee1a6b2d9688724a435ebfb8bad8dcf54561c",
     );
   });
 

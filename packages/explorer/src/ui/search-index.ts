@@ -34,6 +34,7 @@ export type SearchKind =
   | "horde"
   | "league"
   | "temple state"
+  | "raiders' haven"
   | "village"
   | "town"
   | "city"
@@ -71,7 +72,8 @@ type RulerWord =
   | "khan"
   | "warden"
   | "high priest"
-  | "high priestess";
+  | "high priestess"
+  | "captain";
 /** A landmark's kind in words, as its title says it ("temple", "standing stones"). */
 type LandmarkWord =
   | "standing stones"
@@ -94,6 +96,7 @@ const REALM_FORMS: readonly SearchKind[] = [
   "horde",
   "league",
   "temple state",
+  "raiders' haven",
 ];
 const SETTLEMENT_ROLES: readonly SearchKind[] = ["village", "town", "city"];
 const RULER_WORDS: readonly RulerWord[] = [
@@ -108,6 +111,7 @@ const RULER_WORDS: readonly RulerWord[] = [
   "warden",
   "high priest",
   "high priestess",
+  "captain",
 ];
 /** A ruler's title by government and sex, indexed by `GovernmentForm`. */
 const TITLES: readonly (readonly [RulerWord, RulerWord])[] = [
@@ -118,6 +122,7 @@ const TITLES: readonly (readonly [RulerWord, RulerWord])[] = [
   ["khan", "khan"],
   ["warden", "warden"],
   ["high priest", "high priestess"],
+  ["captain", "captain"],
 ];
 const LANDMARK_WORDS = Object.values(LANDMARK_TITLE).map((t) => t.toLowerCase()) as LandmarkWord[];
 const EPIDEMICS: readonly SearchKind[] = ["plague", "sickness"];
@@ -144,6 +149,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   leagues: ["league"],
   "temple-state": ["temple state"],
   "temple-states": ["temple state"],
+  haven: ["raiders' haven"],
+  havens: ["raiders' haven"],
   settlement: SETTLEMENT_ROLES,
   settlements: SETTLEMENT_ROLES,
   city: ["city"],
@@ -190,6 +197,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   priests: ["high priest", "high priestess"],
   priestess: ["high priestess"],
   priestesses: ["high priestess"],
+  captain: ["captain"],
+  captains: ["captain"],
   dynasty: ["house"],
   dynasties: ["house"],
   house: ["house"],
@@ -235,6 +244,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   horde: "realm",
   league: "realm",
   "temple state": "realm",
+  "raiders' haven": "realm",
   village: "settlement",
   town: "settlement",
   city: "settlement",
@@ -260,6 +270,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   warden: "character",
   "high priest": "character",
   "high priestess": "character",
+  captain: "character",
   ruler: "character",
   person: "character",
   house: "dynasty",

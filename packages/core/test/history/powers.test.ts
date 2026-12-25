@@ -8,7 +8,7 @@ import type { World } from "../../src/world/types";
 
 let worlds: World[] = [];
 beforeAll(() => {
-  worlds = ["isle-10", "isle-106", "isle-281"].map((seed) =>
+  worlds = ["isle-10", "isle-46", "isle-106", "isle-281"].map((seed) =>
     generateWorld({ seed, size: "tiny", historyYears: 2500 }),
   );
 }, 60_000);
@@ -82,5 +82,47 @@ describe("temple states", () => {
       }
     }
     expect(temples).toBeGreaterThan(2);
+  });
+});
+
+describe("raiders' havens", () => {
+  it("live from raids by ship until somebody burns them out or no ship sails any more", () => {
+    let havens = 0;
+    let burned = 0;
+    let robbed = 0;
+    for (const w of worlds) {
+      const h = w.society.history;
+      const isHaven = (realm: number, year: number) =>
+        governmentAt(h, realm, year) === GOVERNMENT.haven;
+      const about = (e: HistoryEvent, code: string) =>
+        e.causes.find((c) => c.kind === "condition" && c.code === code);
+      for (const e of h.events) {
+        const realm = e.realms[0]!;
+        if (e.effects.some((f) => f.kind === "government" && f.form === GOVERNMENT.haven)) {
+          havens++;
+          const before = h.events.filter(
+            (x) => x.type === "raid" && x.realms[0] === realm && x.year <= e.year,
+          );
+          const voyages = before.filter((x) => about(x, "raid-by-sea") !== undefined);
+          expect(voyages.filter((x) => e.year - x.year < 40).length).toBeGreaterThanOrEqual(4);
+        }
+        const nest = about(e, "raiders-nest");
+        if (nest?.kind === "condition") {
+          burned++;
+          expect(isHaven(nest.realm, e.year - 1)).toBe(true);
+          expect(isHaven(nest.realm, e.year + 1)).toBe(false);
+          expect(e.effects.some((f) => f.kind === "damage" && f.share >= 0.5)).toBe(true);
+        }
+        const pirates = about(e, "piracy");
+        if (pirates?.kind === "condition") {
+          robbed++;
+          expect(isHaven(pirates.realm, e.year)).toBe(true);
+          expect(e.realms).not.toContain(pirates.realm);
+        }
+      }
+    }
+    expect(havens).toBeGreaterThan(2);
+    expect(burned).toBeGreaterThan(0);
+    expect(robbed).toBeGreaterThan(0);
   });
 });

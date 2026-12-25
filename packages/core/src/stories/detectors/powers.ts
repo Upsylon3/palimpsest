@@ -1,4 +1,4 @@
-/** What cities did together and what priests did alone: the leagues and the temple states. */
+/** What cities did together, priests alone and raiders for a living: leagues, temple states, havens. */
 import { GOVERNMENT, type GovernmentForm, type HistoryEvent } from "../../history/types";
 import { endOf, idAt, type Chronicle } from "../chronicle";
 import { counted, inWords, times, years } from "../teller";
@@ -41,6 +41,18 @@ function oathsOf(c: Chronicle): Map<number, HistoryEvent[]> {
     }
   }
   return out;
+}
+
+/** The event in which `realm` changed its government in `year`. */
+const changeAt = (c: Chronicle, realm: number, year: number): number =>
+  c.history.events.findIndex(
+    (e) => e.year === year && e.type === "government-changed" && e.realms[0] === realm,
+  );
+
+/** The raiders' haven whose harbour an event burned, -1 for any other. */
+function nestOf(e: HistoryEvent): number {
+  for (const c of e.causes) if (c.kind === "condition" && c.code === "raiders-nest") return c.realm;
+  return -1;
 }
 
 export const POWERS: readonly Detector[] = [
@@ -271,5 +283,111 @@ export const POWERS: readonly Detector[] = [
           : `, and it lost ${lost === f.value ? "all" : inWords(lost)} of them`,
       ];
     },
+  }),
+  define({
+    id: "haven.raids",
+    family: "havens",
+    kind: "realm",
+    perHistory: true,
+    ends: true,
+    least: 8,
+    like: "a raiders' haven",
+    find: (c) =>
+      rulesOf(c, GOVERNMENT.haven).flatMap(({ realm, from, to, after }) => {
+        const events = c.history.events.slice(changeAt(c, realm, from));
+        const raids = events.filter(
+          (e) => e.type === "raid" && e.realms[0] === realm && e.year <= to,
+        );
+        if (raids.length === 0) return [];
+        const raided = new Map<number, number>();
+        for (const { realms } of raids)
+          if (realms.length > 1) raided.set(realms[1]!, (raided.get(realms[1]!) ?? 0) + 1);
+        const [most] = [...raided].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+        const burned = events.find((e) => nestOf(e) === realm && e.year <= to);
+        const by = burned?.realms[0] ?? -1;
+        return [
+          {
+            id: realm,
+            value: raids.length,
+            from,
+            to,
+            events: [raids[0]!.id, ...(burned === undefined ? [] : [burned.id])].sort(
+              (a, b) => a - b,
+            ),
+            others: refs("realm", [
+              ...(most === undefined ? [] : [most[0]]),
+              ...(by >= 0 && by !== most?.[0] ? [by] : []),
+            ]),
+            facts: {
+              most: most?.[0] ?? -1,
+              often: most?.[1] ?? 0,
+              by,
+              after: burned === undefined ? after : -3,
+              at: burned?.year ?? to,
+            },
+          },
+        ];
+      }),
+    title: (_, f) => `${years(f.to - f.from)} of plunder`,
+    tell: (t, f, s) => {
+      const { most, often, by, after, at } = f.facts;
+      return [
+        "from ",
+        t.year(f.from),
+        " on ",
+        s.at(f.from),
+        ` lived from plunder. Its ships raided the coasts ${times(f.value)}`,
+        often < 2
+          ? ""
+          : [
+              often === f.value ? ", every time" : `, ${times(often)}`,
+              " those of ",
+              t.realm(most, f.from),
+            ],
+        after === -2
+          ? ", and they sail still"
+          : after === -3
+            ? [", until ", t.realm(by, at), " burned its harbour in ", t.year(at)]
+            : [
+                after === -1 ? ", until it fell in " : ", until its raids were over in ",
+                t.year(f.to),
+              ],
+      ];
+    },
+  }),
+  define({
+    id: "haven.routes",
+    family: "havens",
+    kind: "realm",
+    perHistory: true,
+    least: 3,
+    find: (c) => {
+      const closed = new Map<number, HistoryEvent[]>();
+      for (const e of c.history.events) {
+        if (e.type !== "route-closed") continue;
+        const cause = e.causes.find((x) => x.kind === "condition" && x.code === "piracy");
+        if (cause?.kind !== "condition") continue;
+        const list = closed.get(cause.realm);
+        if (list === undefined) closed.set(cause.realm, [e]);
+        else list.push(e);
+      }
+      return [...closed]
+        .sort(([a], [b]) => a - b)
+        .map(([id, list]) => ({
+          id,
+          value: list.length,
+          from: list[0]!.year,
+          to: list.at(-1)!.year,
+          facts: {},
+        }));
+    },
+    title: () => "the waters no merchant sailed",
+    tell: (t, f, s) => [
+      "the merchants gave up ",
+      `${inWords(f.value)} sea lanes that ran past `,
+      s.at(f.from),
+      f.from === f.to ? [" in ", t.year(f.from)] : [" ", t.span(f.from, f.to)],
+      ", for its ships let none of them through",
+    ],
   }),
 ];

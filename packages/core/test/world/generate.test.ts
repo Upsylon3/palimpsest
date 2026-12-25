@@ -37,7 +37,7 @@ const GOLDEN_STANDARD: Record<string, string> = {
   "0.5.0": "8ef37b1b6ee28c4df99f0cd7da2f5322",
   "1.1.0-dev": "2031aabd68d279d417571877e8186afe",
   "1.1.0": "2852ce9744f7c8eeb4254e9e3480a2c1",
-  "1.2.0-dev": "255ede20934ff7f8517926fc9ea2543a",
+  "1.2.0-dev": "7901d4c6ce9baac0d023b26644ddcbbd",
 };
 
 describe("generateWorld", () => {

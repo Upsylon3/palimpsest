@@ -214,12 +214,13 @@ export interface GovernmentFacts {
  * kingdom below 15 provinces unless it still has those vassals. A kingdom never
  * falls back to a chiefdom. One step a year at most (a chiefdom that qualifies for both
  * becomes a kingdom, then an empire the next year). A chiefdom of herders waits for a city; what
- * becomes a horde, and of a horde, the hordes system decides (`hordes.ts`), as the leagues and the
- * temples systems do for theirs.
+ * becomes a horde, and of a horde, the hordes system decides (`hordes.ts`), as the leagues, the
+ * temples and the havens systems do for theirs.
  */
 export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): GovernmentForm {
   const r = GOVERNMENT_RULES;
-  if (current === GOVERNMENT.horde || headChosen(current)) return current;
+  if (current === GOVERNMENT.horde || current === GOVERNMENT.haven || headChosen(current))
+    return current;
   if (facts.cityState) return GOVERNMENT.cityState;
   const kingdom = facts.provinces >= r.kingdomProvinces || facts.population >= r.kingdomPopulation;
   const overlordship = facts.vassals >= r.empireVassals && facts.withVassals >= r.empireWithVassals;
@@ -241,7 +242,7 @@ export function governmentFor(current: GovernmentForm, facts: GovernmentFacts): 
 
 /**
  * Whether a change of form is growth (else decline): chiefdom to anything else, kingdom to empire,
- * city-state to kingdom or empire and horde, league or temple state to kingdom are growth; empire to
+ * city-state to kingdom or empire and horde, league, temple state or haven to kingdom are growth; empire to
  * kingdom, city-state or horde to chiefdom and kingdom or empire to city-state are decline.
  */
 export function governmentGrew(before: GovernmentForm, after: GovernmentForm): boolean {
@@ -255,6 +256,7 @@ export function governmentGrew(before: GovernmentForm, after: GovernmentForm): b
     case GOVERNMENT.horde:
     case GOVERNMENT.league:
     case GOVERNMENT.temple:
+    case GOVERNMENT.haven:
       return after === GOVERNMENT.kingdom;
     default:
       return false;

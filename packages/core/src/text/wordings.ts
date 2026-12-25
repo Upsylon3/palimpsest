@@ -34,6 +34,10 @@ const clansPart = (w: Writer): boolean =>
 /** Whether a share of a divided realm went to a son of its late ruler, by its law. */
 const youngerSon = (w: Writer): boolean => !clansPart(w);
 
+/** Whether the place that was sacked was the harbour of a raiders' haven. */
+const ofRaiders = (w: Writer): boolean =>
+  w.e.causes.some((c) => c.kind === "condition" && c.code === "raiders-nest");
+
 /** Whether the first cause of an event is a raid. */
 const afterRaid = (w: Writer): boolean => {
   const cause = w.e.causes[0];
@@ -196,6 +200,14 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       formTaken(w.e) !== GOVERNMENT.horde
         ? null
         : say`${w.realmPeople(0)} came together under one leader at ${w.settlement(0)} in ${w.place()}, and ${w.realm(0)}${becoming(w.e)}`,
+    (w) =>
+      formTaken(w.e) !== GOVERNMENT.haven
+        ? null
+        : say`${w.realmPeople(0)} of ${w.settlement(0)} in ${w.place()} gave themselves up to plunder, and ${w.realm(0)}${becoming(w.e)}`,
+    (w) =>
+      formTaken(w.e) !== GOVERNMENT.haven
+        ? null
+        : say`Raiders gathered at ${w.settlement(0)} in ${w.place()} to share in what the ships of ${w.realmPeople(0)} brought home, and ${w.realm(0)}${becoming(w.e)}`,
     (w) =>
       clansPart(w)
         ? say`The clans of ${w.realmPeople(0)} went their own ways, and ${w.realm(0)}${becoming(w.e)}, ruled from ${w.settlement(0)} in ${w.place()}`
@@ -746,10 +758,18 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       say`${w.settlement(0)} in ${w.place()}, which ${w.realm(1)} held, was sacked by the army of ${w.realm(0)} in ${w.warFor(0)}, and ${housesLost(w)} were lost`,
     (w) => {
       const { before, after } = damageOf(w);
-      return before < 200
+      return before < 200 || ofRaiders(w)
         ? null
         : say`In ${w.warFor(0)}, the soldiers of ${w.realm(0)} sacked ${w.settlement(0)} in ${w.place()}, held by ${w.realm(1)}: of about ${roughly(before)} people, about ${roughly(after)} were left`;
     },
+    (w) =>
+      ofRaiders(w)
+        ? say`${w.realm(0)} burned out the raiders of ${w.realm(1)} in ${w.warFor(0)}: ${w.settlement(0)} in ${w.place()} lost ${housesLost(w)}`
+        : null,
+    (w) =>
+      ofRaiders(w)
+        ? say`The ships of ${w.realm(1)} burned at their moorings when ${w.realm(0)} took ${w.settlement(0)} in ${w.place()} in ${w.warFor(0)}, and ${housesLost(w)} with them`
+        : null,
   ],
   // Settlements: the place; the effect: what was lost; realms: who holds it, when it is a great one.
   fire: [

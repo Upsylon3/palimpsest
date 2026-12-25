@@ -23,6 +23,8 @@ export const RAID_RULES = {
   >,
   /** Times this for a horde, and for so many years after hunger at home (`hungerAt`). */
   horde: 3,
+  /** Out of a raiders' haven ships sail so many times as often, and so many times as far. */
+  haven: { times: 4, reach: 1.5 },
   hungry: { times: 5, years: 3 },
   /** A realm so many times stronger is left alone. */
   dread: 4,
@@ -65,6 +67,18 @@ function raidsOn(ctx: SimContext, raider: number, victim: number): Raid[] {
   const key = raider * 1_000_000 + victim;
   let list = all.get(key);
   if (list === undefined) all.set(key, (list = []));
+  return list;
+}
+
+/** One run's raids by ship, by its event log: per raider, in order. */
+const voyages = new WeakMap<object, Map<number, Raid[]>>();
+
+/** The raids by ship of `raider` in this run so far, in order. */
+export function voyagesOf(ctx: SimContext, raider: number): Raid[] {
+  let all = voyages.get(ctx.log);
+  if (all === undefined) voyages.set(ctx.log, (all = new Map()));
+  let list = all.get(raider);
+  if (list === undefined) all.set(raider, (list = []));
   return list;
 }
 
@@ -170,6 +184,7 @@ export function raidLand(
     actor: actorOf(state, raider),
   });
   for (const d of struck) index.struck[d.settlement] = event;
+  if (ships) voyagesOf(ctx, raider).push({ year, event });
   if (victim >= 0) raidsOn(ctx, raider, victim).push({ year, event });
   return event;
 }
@@ -177,7 +192,7 @@ export function raidLand(
 /**
  * The raids system, every year after the wars. A realm whose people lives by its herds rides out
  * against a neighbour, and one that lives by the sea sails out against a coast, with a chance of
- * 0.05 a year, times 3 for a horde, times 5 in the 3 years after hunger at home, times its
+ * 0.05 a year, times 3 for a horde, 4 for a raiders' haven, 5 in the 3 years after hunger at home, times its
  * martial culture and its ruler's temper (`raid`; causes: the hunger, a weaker neighbour, the
  * ruler, and `raid-by-sea` for ships or `plunder` when nothing else moved the riders). It picks a
  * province beside its own, or over a sea link as far as its settlers would go (`seaReachKm`), the
@@ -217,9 +232,11 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         }
         const actor = actorOf(state, raider);
         const traits = characters[actor]?.traits ?? [];
+        const haven = state.realmGovernment[raider] === GOVERNMENT.haven;
         const chance =
           R.yearly[wayOf(people)] *
           (state.realmGovernment[raider] === GOVERNMENT.horde ? R.horde : 1) *
+          (haven ? R.haven.times : 1) *
           (hunger >= 0 ? R.hungry.times : 1) *
           (0.5 + cultureNow(ctx, people).martial) *
           traitFactor(traits, "war");
@@ -240,7 +257,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
             strength[o]! <= R.dread * strength[raider]!);
         const ships = wayOf(people) === "fishing";
         const start = ships ? pm.seaLinkStart : pm.adjacencyStart;
-        const reach = seaReachKm(cultureNow(ctx, people).seafaring);
+        const reach = seaReachKm(cultureNow(ctx, people).seafaring) * (haven ? R.haven.reach : 1);
         /** The provinces within reach, each with the one the raiders leave and the km of sea. */
         const targets = new Map<number, { from: number; km: number }>();
         for (const from of mine) {

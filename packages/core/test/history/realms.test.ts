@@ -100,6 +100,9 @@ describe("realms on five tiny seeds", () => {
               "revolt",
               "province-conquered",
               "league-formed",
+              // A raiders' haven begins with a raid, and ends when its harbour burns.
+              "raid",
+              "settlement-sacked",
               "league-joined",
               "league-parted",
               "temple-founded",
@@ -111,6 +114,7 @@ describe("realms on five tiny seeds", () => {
             expect([
               governmentGrew(before!, f.form) ? "growth" : "decline",
               ...(before === GOVERNMENT.horde ? ends : []),
+              ...(before === GOVERNMENT.haven ? ["raids-over", "growth"] : []),
             ]).toContain(cause.code);
           }
         }
