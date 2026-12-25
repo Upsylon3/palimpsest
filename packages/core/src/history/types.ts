@@ -66,7 +66,9 @@ export type EventType =
   | "quarter-founded"
   | "market-granted"
   | "walls-raised"
-  | "raid";
+  | "raid"
+  | "colony-founded"
+  | "colony-freed";
 
 export type ConditionCode =
   | "fertile-land"
@@ -141,7 +143,9 @@ export type ConditionCode =
   | "other-way-of-life"
   | "clan-leader"
   | "clans-part"
-  | "plunder";
+  | "plunder"
+  | "raid-by-sea"
+  | "rule-over-sea";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -435,6 +439,10 @@ export interface Marriage {
 
 /** How goods mostly travel along a route. */
 export type RouteMode = "land" | "river" | "sea";
+
+/** Whether an event is a part of a realm breaking away from it: a revolt, or a colony that frees itself. */
+export const isUprising = (e: { type: EventType } | undefined): boolean =>
+  e?.type === "revolt" || e?.type === "colony-freed";
 
 /** What a war is fought for. */
 export const WAR_GOAL_KINDS = [

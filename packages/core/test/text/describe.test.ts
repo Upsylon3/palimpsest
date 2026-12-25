@@ -107,6 +107,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "market-granted": true,
   "walls-raised": true,
   raid: true,
+  "colony-founded": true,
+  "colony-freed": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -182,6 +184,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "clan-leader": true,
   "clans-part": true,
   plunder: true,
+  "raid-by-sea": true,
+  "rule-over-sea": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -954,8 +958,29 @@ function fixture(base: World): {
     realms: [1, 0],
     peoples: [1],
     settlements: [0, 1],
-    causes: [cond("plunder", { province: p1, people: 1 })],
+    causes: [
+      cond("plunder", { province: p1, people: 1 }),
+      cond("raid-by-sea", { province: p2, people: 1, value: 180 }),
+    ],
     effects: [loss(0, 0.5), loss(1, 0.1), { kind: "loot", realm: 1, good: -1, lost: 240 }],
+  });
+  const colony = add(440, "colony-founded", {
+    ...town,
+    realms: [0],
+    peoples: [0],
+    settlements: [0, 1],
+    provinces: [p1, p0],
+    causes: [{ kind: "event", event: siege.id }],
+  });
+  add(520, "colony-freed", {
+    ...town,
+    realms: [0],
+    peoples: [0],
+    settlements: [0, 1],
+    causes: [
+      { kind: "event", event: colony.id },
+      cond("rule-over-sea", { province: p1, realm: 0, value: 640 }),
+    ],
   });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
@@ -1539,7 +1564,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "ba1c3c65e26553890032993f34ef014a59bbddbf746cfdbf52e1c1493740a03e",
+      "ea8d8bf1d64b8e69928aa117d6daa4d3bf69abf8c691048902fd47f9fb78e226",
     );
   });
 

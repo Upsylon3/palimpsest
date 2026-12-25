@@ -210,14 +210,22 @@ export function tradeGraph(world: Pick<World, "geography" | "provinces">): Trade
   return out;
 }
 
-/**
- * The open-sea legs of a world. Each coastal province has a port, the cell of it on the sea
- * nearest its centroid. Two ports more than `seaKm` and at most `openKm` apart are joined when
- * the straight line between them runs over water (checked one cell spacing at a time, past the
- * first and last), unless the two provinces share a border or a sea link; each province keeps its
- * `openLegs` nearest such legs, and a leg kept by either end stays. Its km is the straight line.
- */
-export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[] {
+/** The ports of a world, and the straight ways over water between them. */
+export interface SeaPorts {
+  /** Per province, its port: the cell of it on the sea nearest its centroid, -1 for none. */
+  port: Int32Array;
+  /** The straight line between the ports of two provinces, km. */
+  km(a: number, b: number): number;
+  /** Whether that line runs over water (checked one cell spacing at a time, past the first and last). */
+  clear(a: number, b: number): boolean;
+}
+
+const portCache = new WeakMap<object, SeaPorts>();
+
+/** The ports of a world (`SeaPorts`), found once per province map. */
+export function seaPorts(world: Pick<World, "geography" | "provinces">): SeaPorts {
+  const known = portCache.get(world.provinces);
+  if (known !== undefined) return known;
   const pm = world.provinces;
   const g = world.geography;
   const m = g.mesh;
@@ -248,21 +256,17 @@ export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[
       }
     }
   }
-  const linked = new Set<number>();
-  for (let p = 0; p < n; p++) {
-    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
-      linked.add(p * n + pm.adjacency[i]!);
-    }
-    for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
-      linked.add(p * n + pm.seaLinks[i]!);
-    }
-  }
-  const ports = [...port.keys()].filter((p) => port[p]! >= 0);
+  const between = (a: number, b: number): number => {
+    const dx = m.x[port[b]!]! - m.x[port[a]!]!;
+    const dy = m.y[port[b]!]! - m.y[port[a]!]!;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
   const overWater = new Map<number, boolean>();
-  const clear = (a: number, b: number, km: number): boolean => {
+  const clear = (a: number, b: number): boolean => {
     const key = Math.min(a, b) * n + Math.max(a, b);
     const known = overWater.get(key);
     if (known !== undefined) return known;
+    const km = between(a, b);
     const ax = m.x[port[a]!]!;
     const ay = m.y[port[a]!]!;
     const bx = m.x[port[b]!]!;
@@ -278,21 +282,44 @@ export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[
     overWater.set(key, ok);
     return ok;
   };
+  const out: SeaPorts = { port, km: between, clear };
+  portCache.set(world.provinces, out);
+  return out;
+}
+
+/**
+ * The open-sea legs of a world. Two ports (`seaPorts`) more than `seaKm` and at most `openKm` apart
+ * are joined when the way between them runs over water, unless the two provinces share a border or
+ * a sea link; each province keeps its `openLegs` nearest such legs, and a leg kept by either end
+ * stays. Its km is the straight line.
+ */
+export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[] {
+  const pm = world.provinces;
+  const n = pm.provinces.length;
+  const { port, km: between, clear } = seaPorts(world);
+  const linked = new Set<number>();
+  for (let p = 0; p < n; p++) {
+    for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
+      linked.add(p * n + pm.adjacency[i]!);
+    }
+    for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
+      linked.add(p * n + pm.seaLinks[i]!);
+    }
+  }
+  const ports = [...port.keys()].filter((p) => port[p]! >= 0);
   const kept = new Map<number, Leg>();
   for (const a of ports) {
     const near: { b: number; km: number }[] = [];
     for (const b of ports) {
       if (b === a || linked.has(a * n + b)) continue;
-      const dx = m.x[port[b]!]! - m.x[port[a]!]!;
-      const dy = m.y[port[b]!]! - m.y[port[a]!]!;
-      const km = Math.sqrt(dx * dx + dy * dy);
+      const km = between(a, b);
       if (km > PATH.seaKm && km <= PATH.openKm) near.push({ b, km });
     }
     near.sort((x, y) => x.km - y.km || x.b - y.b);
     let count = 0;
     for (const { b, km } of near) {
       if (count >= PATH.openLegs) break;
-      if (!clear(a, b, km)) continue;
+      if (!clear(a, b)) continue;
       count++;
       const key = Math.min(a, b) * n + Math.max(a, b);
       if (!kept.has(key)) {
@@ -845,7 +872,7 @@ function latestAbout(ctx: SimContext, types: readonly string[], s: number): numb
 }
 
 /** The `war-declared` event of war `war`, -1 for none. */
-function latestWar(ctx: SimContext, war: number): number {
+export function declarationOf(ctx: SimContext, war: number): number {
   const events = ctx.log.events;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
@@ -907,7 +934,7 @@ export function createTradeSystem(): HistorySystem {
             const [x, y] = warSides(w);
             return (x.includes(a) && y.includes(b)) || (x.includes(b) && y.includes(a));
           })!;
-          const declared = latestWar(ctx, war.id);
+          const declared = declarationOf(ctx, war.id);
           const p = r.provinces[i]!;
           const causes: Cause[] = declared < 0 ? [] : [{ kind: "event", event: declared }];
           causes.push({

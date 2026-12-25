@@ -50,6 +50,10 @@ export const MIN_SEAFARING = 0.4;
 /** The reach of the sea in km at seafaring 0, and its growth: `150 x (1 + 2 x seafaring)`. */
 export const SEA_REACH_KM = 150;
 
+/** How far along the sea links a people of this seafaring goes, km; 0 for one that keeps ashore. */
+export const seaReachKm = (seafaring: number): number =>
+  seafaring < MIN_SEAFARING ? 0 : SEA_REACH_KM * (1 + 2 * seafaring);
+
 /** What the capacity of a province depends on in the run. */
 type Fields = Pick<SimContext, "world" | "society"> & {
   state?: {
@@ -222,6 +226,18 @@ interface Target {
   seaKm: number;
 }
 
+/** Who goes to settle a province, and how. */
+export interface Settlers {
+  /** The province they leave, and the empty one they go to. */
+  from: number;
+  to: number;
+  count: number;
+  /** The km of sea they cross, 0 over land. */
+  seaKm: number;
+  /** The concepts of their first settlement's name, tried before those of its site. */
+  named?: string[];
+}
+
 /**
  * Expansion, every year. A province with people, at least 1 000 of them and at least 0.4 of its
  * effective capacity (0.2 for herders), has a 10 % chance to send colonists to the best uninhabited neighbour:
@@ -257,7 +273,12 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
         const seafaring = cultureNow(ctx, people).seafaring;
         if (target.sea && !rng.chance(seafaring)) continue;
         if (ways[target.province] !== WAY[life] && !rng.chance(ELSEWHERE_CHANCE)) continue;
-        settle(ctx, index, rng, source, target, year);
+        const count = Math.min(
+          Math.max(MIN_COLONISTS, COLONIST_SHARE * pop),
+          COLONY_FILL * effectiveCapacity(target.province, people, ctx),
+        );
+        const settlers = { from: source, to: target.province, count, seaKm: target.seaKm };
+        settleProvince(ctx, index, rng, settlers, year);
       }
     },
   };
@@ -269,7 +290,6 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   const g = world.geography;
   const mesh = g.mesh;
   const from = pm.provinces[source]!.seat;
-  const seafaring = cultureNow(ctx, people).seafaring;
   let best: Target | undefined;
   const consider = (t: number, cost: number, sea: boolean, seaKm: number): void => {
     if (state.provinceSettled[t]! >= 0) return;
@@ -286,8 +306,8 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
     const dy = mesh.y[from]! - mesh.y[to]!;
     consider(t, travelCost(g, from, to, Math.sqrt(dx * dx + dy * dy)), false, 0);
   }
-  if (seafaring >= MIN_SEAFARING) {
-    const reach = SEA_REACH_KM * (1 + 2 * seafaring);
+  const reach = seaReachKm(cultureNow(ctx, people).seafaring);
+  if (reach > 0) {
     for (let i = pm.seaLinkStart[source]!; i < pm.seaLinkStart[source + 1]!; i++) {
       const km = pm.seaKm[i]!;
       if (km <= reach) consider(pm.seaLinks[i]!, km, true, km);
@@ -296,22 +316,22 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   return best;
 }
 
-function settle(
+/**
+ * Moves settlers into an empty province in `year`: their people and faith go with them, the land is
+ * named in their language, and they found its seat (`province-settled`, then `settlement-founded`
+ * caused by it), all drawn from `rng`, the calling system's stream. Returns the settling event and
+ * the new settlement.
+ */
+export function settleProvince(
   ctx: SimContext,
   index: SettlementIndex,
   rng: Prng,
-  source: number,
-  target: Target,
+  { from: source, to: t, count: colonists, seaKm, named }: Settlers,
   year: number,
-): void {
+): { event: number; settlement: number } {
   const { state, society, world } = ctx;
   const people = state.provincePeople[source]!;
-  const t = target.province;
   const pop = state.provincePopulation[source]!;
-  const colonists = Math.min(
-    Math.max(MIN_COLONISTS, COLONIST_SHARE * pop),
-    COLONY_FILL * effectiveCapacity(t, people, ctx),
-  );
 
   const causes: Cause[] = [
     {
@@ -323,14 +343,14 @@ function settle(
       value: pop / effectiveCapacity(source, people, ctx),
     },
   ];
-  if (target.sea) {
+  if (seaKm > 0) {
     causes.push({
       kind: "condition",
       code: "sea-crossing",
       province: source,
       realm: -1,
       people,
-      value: target.seaKm,
+      value: seaKm,
     });
   }
 
@@ -373,6 +393,7 @@ function settle(
     ],
     notable: false,
   });
-  foundSettlement(ctx, index, rng, t, year, { kind: "event", event });
+  const settlement = foundSettlement(ctx, index, rng, t, year, { kind: "event", event }, named);
   refreshPopulations(ctx, index, t, year);
+  return { event, settlement };
 }

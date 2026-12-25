@@ -35,7 +35,15 @@ import {
   swear,
   vassalsOf,
 } from "./treaties";
-import { ADULT_AGE, GOVERNMENT, ageAt, type Cause, type War, type WarGoalKind } from "./types";
+import {
+  ADULT_AGE,
+  GOVERNMENT,
+  ageAt,
+  isUprising,
+  type Cause,
+  type War,
+  type WarGoalKind,
+} from "./types";
 
 /** A realm founded less than this many years ago (by any founding, a revolt included) cannot be the target of a war. */
 export const YOUNG_REALM_YEARS = 30;
@@ -252,14 +260,14 @@ function nearest(
     .sort((a, b) => a - b);
 }
 
-/** The revolt `target` was founded by, with the realm it broke away from; undefined for none. */
+/** The uprising `target` was founded by, with the realm it broke away from; undefined for none. */
 function revoltOf(ctx: SimContext, target: number): { event: number; from: number } | undefined {
   const events = ctx.log.events;
   const founding = events[ctx.society.history.realms[target]!.foundingEvent];
   for (const c of founding?.causes ?? []) {
     if (c.kind !== "event") continue;
     const e = events[c.event];
-    if (e?.type === "revolt") return { event: e.id, from: e.realms[0] ?? -1 };
+    if (e !== undefined && isUprising(e)) return { event: e.id, from: e.realms[0] ?? -1 };
   }
   return undefined;
 }

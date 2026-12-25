@@ -11,6 +11,7 @@ import { createDemographySystem, createExpansionSystem } from "../history/demogr
 import { EventLog } from "../history/log";
 import { createSettlementIndex, createSettlementsSystem } from "../history/settlements";
 import { createRealmsSystem } from "../history/realms";
+import { createColoniesSystem } from "../history/colonies";
 import { createHordesSystem } from "../history/hordes";
 import { createRaidsSystem } from "../history/raids";
 import { createUnrestSystem } from "../history/unrest";
@@ -59,7 +60,8 @@ import {
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * characters, marriage, unrest, war, diplomacy, trade, religion, culture, innovations, landmarks.
+ * hordes, characters, marriage, unrest, war, raids, diplomacy, trade, colonies, religion, culture,
+ * innovations, what strikes places, landmarks, towns.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -79,6 +81,7 @@ export function createHistorySystems(): HistorySystem[] {
     createRaidsSystem(index),
     createDiplomacySystem(),
     createTradeSystem(),
+    createColoniesSystem(index),
     createReligionSystem(),
     createCultureSystem(),
     createInnovationSystem(),
