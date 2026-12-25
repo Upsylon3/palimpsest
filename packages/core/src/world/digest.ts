@@ -173,6 +173,11 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(c.id).update(c.good).update(c.settlement).update(c.since).update(c.until);
     h.update(c.from);
   }
+  h.update(hi.roads.length);
+  for (const r of hi.roads) {
+    h.update(r.id).update(r.good).update(r.begun).update(r.ended);
+    for (const c of r.courses) h.update(c.year).update(ints(c.stops));
+  }
   h.update(hi.treaties.length);
   for (const t of hi.treaties) {
     h.update(t.id).update(t.kind).update(t.year).update(t.ended).update(ints(t.parties));

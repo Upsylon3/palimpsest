@@ -8,6 +8,7 @@ import {
   governmentAt,
   placeQualifier,
   reignsOf,
+  roadOpen,
   settlementNameAt,
   stateAt,
   type EntityKind,
@@ -58,6 +59,7 @@ export type SearchKind =
   | "plague"
   | "sickness"
   | "route"
+  | "road"
   | "innovation"
   | "book";
 
@@ -223,6 +225,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   epidemics: EPIDEMICS,
   route: ["route"],
   routes: ["route"],
+  road: ["road"],
+  roads: ["road"],
   range: ["range"],
   ranges: ["range"],
   mountains: ["range"],
@@ -294,6 +298,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   plague: "epidemic",
   sickness: "epidemic",
   route: "route",
+  road: "road",
   innovation: "innovation",
   book: "book",
 };
@@ -358,6 +363,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   volcano: "places",
   landmark: "places",
   route: "places",
+  road: "places",
   religion: "faiths",
   world: "others",
   people: "others",
@@ -385,6 +391,7 @@ const REST_ORDER = [
   "dynasty",
   "religion",
   "landmark",
+  "road",
   "route",
   "epidemic",
   "innovation",
@@ -517,6 +524,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     innovation: index.byInnovation,
     volcano: index.byVolcano,
     book: index.byBook,
+    road: index.byRoad,
   };
   const row = rows[ref.kind];
   if (row === undefined || ref.id < 0 || ref.id + 1 >= row.start.length) return 0;
@@ -864,6 +872,14 @@ function listKinds(
       if (!named(s.features.river[r.id])) continue;
       const ref: EntityRef = { kind: "river", id: r.id };
       add(ref, riverKm(world, r.cells), displayName(world, ref, year));
+    }
+  }
+  if (wants("road")) {
+    // The great roads that merchants go in the year, the busiest pages first.
+    for (const r of h.roads) {
+      if (!roadOpen(r, year)) continue;
+      const ref: EntityRef = { kind: "road", id: r.id };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
     }
   }
   if (wants("war") || wants("route") || wants("epidemic")) {

@@ -1,11 +1,16 @@
 import {
   displayName,
   findRanges,
+  legsIn,
+  roadCourse,
+  roadOpen,
   type EntityRef,
   type World,
   type YearState,
 } from "@palimpsest/core";
+import { capitalise } from "../../ui/text.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
+import type { RouteLine } from "../overlay/routes.js";
 import {
   STAR_RADIUS,
   STAR_UP,
@@ -25,6 +30,7 @@ export type LabelKind =
   | "capital"
   | "city"
   | "river"
+  | "road"
   | "lake"
   | "range"
   | "town"
@@ -101,6 +107,7 @@ export const LABEL_STYLE: Record<LabelKind, LabelStyle> = {
   capital: { italic: false, bold: true, spacing: 0, colour: INK },
   city: { italic: false, bold: false, spacing: 0, colour: INK },
   river: { italic: true, bold: false, spacing: 0.04, colour: WATER_INK },
+  road: { italic: true, bold: true, spacing: 0.06, colour: INK },
   lake: { italic: true, bold: false, spacing: 0.04, colour: WATER_INK },
   range: { italic: false, bold: false, spacing: 0.42, colour: INK_SOFT },
   town: { italic: false, bold: false, spacing: 0, colour: INK },
@@ -116,6 +123,7 @@ const TIER: Record<LabelKind, number> = {
   water: 80,
   capital: 70,
   city: 60,
+  road: 75,
   river: 50,
   lake: 40,
   range: 40,
@@ -131,6 +139,8 @@ export const PROVINCE_LABEL_LEVEL = 3;
 export const LAKE_LABEL_LEVEL = 1;
 export const RANGE_LABEL_LEVEL = 1;
 export const VOLCANO_LABEL_LEVEL = 2;
+/** From here on a great road is named along each of its routes, not only the longest. */
+export const ROAD_LABELS_LEVEL = 2;
 export const CITY_LEVEL = 1;
 export const TOWN_LABEL_LEVEL = 2;
 export const VILLAGE_LABEL_LEVEL = 4;
@@ -252,6 +262,22 @@ export function rangeAxes(world: Pick<World, "geography" | "settings">): RangeAx
   return out;
 }
 
+/** The middle of a route's line, km, how it runs there and the straight way over its middle half. */
+function legLine(
+  line: RouteLine | undefined,
+): { x: number; y: number; angle: number; chord: number } | null {
+  const piece = line?.pieces.reduce((a, b) => (b.length > a.length ? b : a), new Float32Array());
+  const n = (piece?.length ?? 0) >> 1;
+  if (piece === undefined || n < 4) return null;
+  const [a, m, b] = [n >> 2, n >> 1, (3 * n) >> 2];
+  const dx = piece[2 * b]! - piece[2 * a]!;
+  const dy = piece[2 * b + 1]! - piece[2 * a + 1]!;
+  let angle = Math.atan2(dy, dx);
+  if (angle > Math.PI / 2) angle -= Math.PI;
+  else if (angle <= -Math.PI / 2) angle += Math.PI;
+  return { x: piece[2 * m]!, y: piece[2 * m + 1]!, angle, chord: Math.hypot(dx, dy) };
+}
+
 /**
  * The ways to write a realm's name, as lines: the full name, the name without its government
  * form ("THATSJEMXO" for "KINGDOM OF THATSJEMXO" or "THATSJEMXO EMPIRE"), then the full name
@@ -284,6 +310,7 @@ export function labelCandidates(
   dpr = 1,
   scale?: number,
   measure: TextMeasure = modelMeasure,
+  trade = false,
 ): LabelCandidate[] {
   const society = world.society;
   const mesh = world.geography.mesh;
@@ -501,6 +528,33 @@ export function labelCandidates(
         extent: 1.7 * Math.hypot(dx, dy),
       });
     });
+  }
+
+  // Great roads, on the trade map alone: along the longest route on each, and from the third level
+  // on along every one that has room for the name.
+  if (trade) {
+    for (const road of society.history.roads) {
+      if (!roadOpen(road, year)) continue;
+      const legs = legsIn(society.history, roadCourse(road, year).stops, year)
+        .map((r) => legLine(overlay.routes.lines[r.id]))
+        .filter((l) => l !== null)
+        .sort((a, b) => b.chord - a.chord);
+      const ref: EntityRef = { kind: "road", id: road.id };
+      for (const l of level < ROAD_LABELS_LEVEL ? legs.slice(0, 1) : legs) {
+        out.push({
+          kind: "road",
+          text: capitalise(displayName(world, ref, year).replace(/^the /, "")),
+          x: l.x,
+          y: l.y,
+          angle: l.angle,
+          size: 12,
+          priority: TIER.road + tie(l.chord, 800),
+          ref,
+          anchorRadius: 0,
+          extent: 1.6 * l.chord,
+        });
+      }
+    }
   }
 
   // Provinces, once settled (that is when they are named).

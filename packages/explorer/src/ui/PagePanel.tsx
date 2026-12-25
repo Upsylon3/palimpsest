@@ -16,6 +16,7 @@ import { EpidemicPage } from "./pages/EpidemicPage.js";
 import { InnovationPage } from "./pages/InnovationPage.js";
 import { LandmarkPage } from "./pages/LandmarkPage.js";
 import { ReligionPage } from "./pages/ReligionPage.js";
+import { RoadPage } from "./pages/RoadPage.js";
 import { RoutePage } from "./pages/RoutePage.js";
 import { WarPage } from "./pages/WarPage.js";
 import { WorldPage } from "./pages/WorldPage.js";
@@ -61,6 +62,8 @@ function Page(props: PageProps) {
       return <EpidemicPage {...props} />;
     case "innovation":
       return <InnovationPage {...props} />;
+    case "road":
+      return <RoadPage {...props} />;
     case "book":
       return <BookPage {...props} />;
     default:

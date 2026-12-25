@@ -2,6 +2,7 @@ import { bandAt } from "../history/culture";
 import { GOOD, type Good } from "../history/goods";
 import { craftWords, type CraftWords } from "./crafts";
 import { INNOVATIONS } from "../history/innovations";
+import { roadCourse } from "../history/roads";
 import {
   GOVERNMENT,
   SUCCESSION_LAWS,
@@ -458,6 +459,27 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => say`Now that ${w.realm(0)} knew it in ${w.place()}, ${secretOf(w)} was a secret no more`,
     (w) =>
       say`From ${w.place()} in ${w.realm(0)}, others soon learned what a few realms had kept to themselves: ${secretOf(w)}`,
+  ],
+  // Settlements: the first and the last market on it.
+  "road-rose": [
+    (w) =>
+      say`Merchants took ${roadOf(w).good} all the way from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} now, and people spoke of ${roadOf(w).link}`,
+    (w) =>
+      say`The way of ${roadOf(w).good} from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} had a name now: ${roadOf(w).link}`,
+    (w) =>
+      say`Over ${roadOf(w).markets} markets, ${roadOf(w).link} now led from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}`,
+  ],
+  "road-moved": [
+    (w) =>
+      say`Merchants gave ${roadOf(w).link} another course: it led from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)} now`,
+    (w) =>
+      say`From ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}, ${roadOf(w).link} went another way from now on`,
+  ],
+  "road-fell": [
+    (w) =>
+      say`No more ${roadOf(w).good} went from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}, and ${roadOf(w).link} fell silent`,
+    (w) =>
+      say`Nobody travelled ${roadOf(w).link} any more, from ${w.settlement(0)} in ${w.place()} to ${w.settlement(1)}`,
   ],
   "source-spent": [
     (w) => say`${sourceOf(w).end} ${w.place()}${homeOf(w)}${w.realmsTail(", in ")}`,
@@ -1391,6 +1413,18 @@ function sourceOf(w: Writer): { good: Good; found: string; work: string; end: st
   const good = source?.good ?? "gems";
   const words = SOURCE_WORDS[good] ?? { found: `Merchants found ${good}`, work: `sell ${good}` };
   return { good, end: `No more ${good} came from`, ...words };
+}
+
+/** The great road that an event is about, its good, and how many markets are on it then. */
+function roadOf(w: Writer): { link: Piece; good: string; markets: string } {
+  const f = w.e.effects[0]!;
+  const id = f.kind === "road" ? f.road : -1;
+  const road = w.world.society.history.roads[id];
+  return {
+    link: w.link("road", id, "the great road"),
+    good: road?.good ?? "goods",
+    markets: inWords(road === undefined ? 4 : roadCourse(road, w.e.year).stops.length),
+  };
 }
 
 /** What was a secret until an event: "silk weaving". */

@@ -191,17 +191,18 @@ export function MapScreen({
     () =>
       (level: number, dpr: number, scale: number): PlacedLabel[] => {
         const { step } = labelStep(scale);
-        const key = `${state.year}/${level}/${dpr}/${step}`;
+        const trade = view === "trade";
+        const key = `${state.year}/${level}/${dpr}/${step}/${trade ? "roads" : ""}`;
         const kept = placements.current.get(key);
         if (kept !== undefined) return kept;
-        const placed = placeAt(world, overlay, state, level, dpr, scale, measure);
+        const placed = placeAt(world, overlay, state, level, dpr, scale, measure, trade);
         placements.current.set(key, placed);
         if (placements.current.size > PLACEMENTS_KEPT) {
           placements.current.delete(placements.current.keys().next().value!);
         }
         return placed;
       },
-    [world, overlay, state, size, measure],
+    [world, overlay, state, size, measure, view],
   );
   // A realm's name slides only where its box stays off the other realms' land in the year shown.
   const labelInRealm = useMemo(

@@ -86,6 +86,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "craft-begun": true,
   "craft-ended": true,
   "secret-out": true,
+  "road-rose": true,
+  "road-moved": true,
+  "road-fell": true,
   "alliance-formed": true,
   "alliance-ended": true,
   "vassal-sworn": true,
@@ -170,6 +173,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "rare-land": true,
   "worked-out": true,
   "craft-land": true,
+  "good-gone": true,
   "craftsmen-came": true,
   "craftsmen-called": true,
   "craftsmen-taken": true,
@@ -250,7 +254,7 @@ function allowed(e: HistoryEvent): Set<string> {
   for (const p of e.peoples) add("people", p);
   for (const s of e.settlements) add("settlement", s);
   for (const w of e.wars) add("war", w);
-  for (const x of e.subjects) if (x.kind === "book") add("book", x.id);
+  for (const x of e.subjects) if (x.kind === "book" || x.kind === "road") add(x.kind, x.id);
   for (const c of e.causes) {
     if (c.kind === "event") add("event", c.event);
     else {
@@ -1045,6 +1049,15 @@ function fixture(base: World): {
     actor: 0,
     subjects: [{ kind: "character", id: 0 }],
   });
+  for (const type of ["road-rose", "road-moved", "road-fell"] as const) {
+    add(434, type, {
+      ...town,
+      settlements: [0, 1],
+      causes: [cond("good-gone", { province: p1, realm: 0, value: GOODS.indexOf("silk") })],
+      effects: [{ kind: "road", road: 0 }],
+      subjects: [{ kind: "road", id: 0 }],
+    });
+  }
   add(434, "craft-ended", {
     ...town,
     realms: [0],
@@ -1252,6 +1265,15 @@ function fixture(base: World): {
     books,
     sources,
     crafts,
+    roads: [
+      {
+        id: 0,
+        good: "silk" as const,
+        begun: 434,
+        ended: -1,
+        courses: [{ year: 434, stops: [0, 1] }],
+      },
+    ],
   };
   return { world: { ...base, society: { ...base.society, history } }, byType, lonePeace };
 }
@@ -1807,7 +1829,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "79980537340c81d80d1cc9dc3929c1893a667ec5f25e90b1e27c8e46de4bdb19",
+      "9b503fb1d7e6c2c602f2a9f39b0995e4563705aafce80f2ed97c4604896cbcc7",
     );
   });
 
@@ -1891,7 +1913,7 @@ describe("describeCause", () => {
           ["school", "learned-from-book", "market-moved", "by-way-of", "undersold"].includes(
             code,
           ) ||
-          ["secret-married", "craft-land"].includes(code) ||
+          ["secret-married", "craft-land", "good-gone"].includes(code) ||
           code.startsWith("craftsmen");
         const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };

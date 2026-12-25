@@ -5,6 +5,7 @@ import { foldName, type NameRecord } from "../language/names";
 import type { EventType, GovernmentForm, History, Reign, Society, War } from "../history/types";
 import type { World } from "../world/types";
 import { bookTitle } from "./books";
+import { roadName } from "./roads";
 import { epithet, regnalNumber, roman } from "./rulers";
 
 export type EntityKind =
@@ -29,7 +30,8 @@ export type EntityKind =
   | "innovation"
   | "range"
   | "volcano"
-  | "book";
+  | "book"
+  | "road";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -98,6 +100,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "craft-begun": "beginning of a town's craft",
   "craft-ended": "end of a town's craft",
   "secret-out": "end of a secret",
+  "road-rose": "rise of a great road",
+  "road-moved": "new course of a great road",
+  "road-fell": "end of a great road",
   "alliance-formed": "forming of an alliance",
   "alliance-ended": "end of an alliance",
   "vassal-sworn": "swearing of fealty",
@@ -566,6 +571,8 @@ export function displayName(
       return innovationName(ref.id);
     case "book":
       return bookTitle(world, ref.id);
+    case "road":
+      return `the ${roadName(world, ref.id)}`;
   }
 }
 

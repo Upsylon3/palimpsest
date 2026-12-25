@@ -1,4 +1,10 @@
-import { findRanges, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import {
+  findRanges,
+  roadCourse,
+  type EntityRef,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { provincesOf } from "./facts/common.js";
 
@@ -109,6 +115,12 @@ export function placeOf(
       return at(h.landmarks[ref.id]?.cell ?? -1);
     case "book":
       return at(h.settlements[h.books[ref.id]?.settlement ?? -1]?.cell ?? -1);
+    case "road": {
+      const road = h.roads[ref.id];
+      const stops = road === undefined ? [] : roadCourse(road, state.year).stops;
+      const middle = { kind: "settlement", id: stops[stops.length >> 1] ?? -1 } as const;
+      return placeOf(world, scene, middle, state);
+    }
     case "route":
       return placeOf(world, scene, { kind: "settlement", id: h.routes[ref.id]?.from ?? -1 }, state);
     case "epidemic":

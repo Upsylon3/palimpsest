@@ -9,6 +9,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ### Added
 
+- **Great roads.** Where silk, spices, salt or another good that goes to far lands takes the same way from market to market for a generation, people give it a name: the Silk Road, the Spice Way, the Amber Road. It leads over many towns and thousands of kilometres, takes another course when a war or the fall of a market cuts it, and falls silent when nobody travels it any more. Each has a page and stands on the trade map, and a town's page says which of them it lies on.
 - **What towns make.** A few towns become known for one thing: the cloth of one, the glass, sugar, paper or arms of another. A ruler calls masters to his court, weavers move to a town that has none, and when a town is sacked its masters are carried off by the victors or flee to the next one and begin again there. Furnaces that burn for centuries use up the woods, and a small town gives up when a great one sells more for less. The pages of towns and realms say what they are known for, and what they were known for once.
 - **Seven inventions**: the treadle loom, glassblowing, silk weaving, sugar refining, papermaking, porcelain and the printing press. Each world has them in another century, and some worlds never print.
 - **Secrets.** Whoever learns to weave silk or to fire porcelain keeps it to himself, often for three hundred years. It gets out with a bride who has seen how it is done, with masters led away from a burning town, or in a book.

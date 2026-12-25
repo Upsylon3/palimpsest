@@ -1,5 +1,6 @@
 import { cargoAt } from "../history/goods";
 import { LANDMARK_STATE } from "../history/landmarks";
+import { roadCourse } from "../history/roads";
 import type { YearState } from "../history/state";
 import type { Character, Reign, War } from "../history/types";
 import { BOOK_WORDS } from "../text/books";
@@ -522,6 +523,21 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
       ` is a volcano that has erupted ${seen.length === 1 ? "once" : `${inWords(seen.length)} times`}, `,
       seen.length === 1 ? "in " : "last in ",
       t.year(last.year),
+    ];
+  },
+  road: (t, id) => {
+    const r = t.c.history.roads[id]!;
+    const { stops } = roadCourse(r, t.now);
+    const gone = over(t, r.ended);
+    return [
+      t.name("road", id),
+      gone ? " was" : " is",
+      ` the way of ${r.good} from `,
+      t.name("settlement", stops[0]!),
+      " to ",
+      t.name("settlement", stops.at(-1)!),
+      `, over ${inWords(stops.length)} markets`,
+      ...(gone ? ["; nobody has travelled it since ", t.year(r.ended)] : []),
     ];
   },
   book: (t, id) => {

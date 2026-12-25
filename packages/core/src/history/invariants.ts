@@ -1,5 +1,6 @@
 import { CULTURE } from "./culture";
 import { GOODS } from "./goods";
+import { legsIn } from "./roads";
 import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
 import { BIRTH } from "./characters";
@@ -1015,6 +1016,14 @@ function checkRoutes(world: World, add: Add): void {
   for (const s of h.sources) {
     if (s.provinces.length === 0 || (s.spent >= 0 && s.spent < s.found)) {
       add("source-years", `source ${s.id} of ${s.good}: found in ${s.found}, spent in ${s.spent}`);
+    }
+  }
+  for (const r of h.roads) {
+    const years = r.courses.map((c) => c.year);
+    const ordered = years.every((y, i) => (i === 0 ? y === r.begun : y > years[i - 1]!));
+    const whole = r.courses.every((c) => legsIn(h, c.stops, c.year).length === c.stops.length - 1);
+    if (!ordered || !whole || (r.ended >= 0 && r.ended < years.at(-1)!)) {
+      add("road-course", `road ${r.id} of ${r.good}: ${years.join(", ")}, ended ${r.ended}`);
     }
   }
   for (const c of h.crafts) {

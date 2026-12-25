@@ -41,6 +41,9 @@ export type EventType =
   | "craft-begun"
   | "craft-ended"
   | "secret-out"
+  | "road-rose"
+  | "road-moved"
+  | "road-fell"
   | "alliance-formed"
   | "alliance-ended"
   | "vassal-sworn"
@@ -192,7 +195,8 @@ export type ConditionCode =
   | "craftsmen-fled"
   | "undersold"
   | "woods-burned"
-  | "secret-married";
+  | "secret-married"
+  | "good-gone";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -313,7 +317,9 @@ export type Effect =
   /** The town of `craft` lives from it from now on, or no more. */
   | { kind: "craft"; craft: number }
   /** What was known of `innovation` in a few realms alone is a secret no more. */
-  | { kind: "secret"; innovation: number };
+  | { kind: "secret"; innovation: number }
+  /** The great road that an event is about. */
+  | { kind: "road"; road: number };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;
@@ -367,7 +373,8 @@ export type SubjectKind =
   | "epidemic"
   | "innovation"
   | "volcano"
-  | "book";
+  | "book"
+  | "road";
 
 export interface Subject {
   kind: SubjectKind;
@@ -840,6 +847,19 @@ export interface History {
   sources: Source[];
   /** What towns came to make for others, in order. */
   crafts: Craft[];
+  /** The ways of one good over many markets that people had a name for, in order. */
+  roads: Road[];
+}
+
+/** A great road: the way of one good from market to market, over 1 000 km or more. */
+export interface Road {
+  id: number;
+  good: Good;
+  begun: number;
+  /** The year it fell silent, -1 while it has not. */
+  ended: number;
+  /** The markets on it, from the end its good comes from, and from when on it led that way. */
+  courses: { year: number; stops: number[] }[];
 }
 
 /** What a town makes for others to buy: the glass of one, the silk of another. */

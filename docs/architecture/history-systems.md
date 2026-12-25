@@ -291,6 +291,18 @@ The snapshots and `stateAt` carry `routeActive` per route, changed only by the `
 
 A realm counts as at war as a leader or an ally (`realmsAtWar`), and paths are closed between any two realms on opposite sides of a war. A vassal pays 0.1 of its income (`WEALTH.vassalDues`) to its overlord, and a tribute's payer the treaty's share of its income to the receiver, each year.
 
+## Great roads
+
+Files: `history/roads.ts`, names in `text/roads.ts`.
+
+`createRoadsSystem()` runs every ten years right after trade and draws nothing. `History.roads` holds every way of one good that people had a name for (`Road`: its good, the years, and its courses: the markets on it from the end the good comes from, and since when it led that way).
+
+**Rising** (`road-rose`): only a good that goes to far lands (`GoodDef.reach` of 5 000 km or more) or salt has a great road, and one at a time. The open routes that carry it make a network, on which a route counts for its km if the good is its main one, for 0.6 of them if it is the second and for 0.25 otherwise. `bestWay` takes the shortest way between two markets that is worth the most, over at least three routes and 1 500 km, worth at least half its length. If that way, or one with half of its markets, has been there for 30 years, and no more than half of it is part of another great road, it gets a name.
+
+**Moving** (`road-moved`): when a route on it has been closed for 20 years and the good finds another way through half of its markets, or when it comes to reach 1.4 times as far. **Falling silent** (`road-fell`): when nobody has gone it for 50 years. The cause is the route on it that opened or closed last, or `good-gone` where all are open and merchants no longer take the good along.
+
+**Names** (`roadName`): the first road of a good bears its name alone, "the Silk Road", or "the Silk Way" where more of its routes lead over the sea than not. A later one has the town at its far end before that, or the next one back along it that no earlier road of the good is called by. The trade map letters them along their routes (`map/labels/candidates.ts`).
+
 ## What towns make
 
 Files: `history/crafts.ts`.

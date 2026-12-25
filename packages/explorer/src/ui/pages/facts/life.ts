@@ -45,6 +45,8 @@ export function recordExists(world: World, ref: EntityRef): boolean {
       return h.landmarks[ref.id] !== undefined;
     case "route":
       return h.routes[ref.id] !== undefined;
+    case "road":
+      return h.roads[ref.id] !== undefined;
     case "epidemic":
       return h.epidemics[ref.id] !== undefined;
     case "innovation":
@@ -108,6 +110,10 @@ function spanOf(world: World, ref: EntityRef): [number, number] | null {
       const l = h.landmarks[ref.id];
       return l === undefined ? null : [l.begun, l.ruined];
     }
+    case "road": {
+      const r = h.roads[ref.id];
+      return r === undefined ? null : [r.begun, r.ended];
+    }
     case "route": {
       const r = h.routes[ref.id];
       return r === undefined ? null : [r.opened, r.closed];
@@ -141,6 +147,7 @@ const LIVED: ReadonlySet<EntityKind> = new Set([
   "religion",
   "landmark",
   "route",
+  "road",
   "epidemic",
   "innovation",
   "book",
@@ -178,6 +185,7 @@ const NOT_YET: Partial<Record<EntityKind, (from: number) => string>> = {
   character: (y) => `Not yet born — born in Year ${y}`,
   landmark: (y) => `Not yet begun — begun in Year ${y}`,
   route: (y) => `Not yet opened — opens in Year ${y}`,
+  road: (y) => `Not yet travelled — gets its name in Year ${y}`,
   epidemic: (y) => `Not yet broken out — breaks out in Year ${y}`,
   innovation: (y) => `Not yet known — first appears in Year ${y}`,
   book: (y) => `Not yet written — written in Year ${y}`,
@@ -190,6 +198,7 @@ const NO_LONGER: Partial<Record<EntityKind, (at: number) => string>> = {
   dynasty: (y) => `Died out in Year ${y}`,
   landmark: (y) => `In ruins since Year ${y}`,
   route: (y) => `Closed in Year ${y}`,
+  road: (y) => `Silent since Year ${y}`,
   book: (y) => `Lost since Year ${y}`,
 };
 

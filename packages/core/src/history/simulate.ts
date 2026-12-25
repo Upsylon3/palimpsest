@@ -316,6 +316,7 @@ export function simulateHistory(
     goods: h.goods,
     sources: h.sources,
     crafts: h.crafts,
+    roads: h.roads,
   };
 }
 
@@ -369,6 +370,7 @@ export function createSociety(
       goods: GOODS.length,
       sources: [],
       crafts: [],
+      roads: [],
     },
   };
 }

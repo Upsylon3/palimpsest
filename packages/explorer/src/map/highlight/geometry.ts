@@ -1,4 +1,11 @@
-import { displayName, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import {
+  displayName,
+  legsIn,
+  roadCourse,
+  type EntityRef,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { lifeOf } from "../../ui/pages/facts/index.js";
 import { placeOf } from "../../ui/pages/place-of.js";
 import { rangeAxes } from "../labels/candidates.js";
@@ -260,6 +267,17 @@ export function computeHighlight(
     case "route":
       if (scene.routes.lines[ref.id] !== undefined) lit.routes.push(ref.id);
       break;
+    case "road": {
+      // Every route on it in the year, and its two ends.
+      const road = h.roads[ref.id];
+      if (road === undefined) break;
+      const course = roadCourse(road, year);
+      for (const r of legsIn(h, course.stops, Math.max(year, course.year)))
+        if (scene.routes.lines[r.id] !== undefined) lit.routes.push(r.id);
+      for (const id of [course.stops[0]!, course.stops.at(-1)!])
+        ring(placeOf(world, scene, { kind: "settlement", id }, state));
+      break;
+    }
     case "book":
       // Every place that has a copy.
       for (const c of h.books[ref.id]?.copies ?? [])
