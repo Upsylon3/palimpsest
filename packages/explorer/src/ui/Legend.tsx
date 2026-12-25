@@ -90,7 +90,12 @@ export function Legend({
   // Tab stops at one entry: the one the keyboard was on last, else the chosen one, else the first.
   const stop = (listed.find((e) => e.id === last) ?? chosen ?? listed[0])?.id;
   return (
-    <div className="map-legend" role="group" aria-label={`Legend: ${title}`} data-cards="beside">
+    <div
+      className={isOpen ? "map-legend is-open" : "map-legend"}
+      role="group"
+      aria-label={`Legend: ${title}`}
+      data-cards="beside"
+    >
       <div className="legend-head">
         <button
           type="button"

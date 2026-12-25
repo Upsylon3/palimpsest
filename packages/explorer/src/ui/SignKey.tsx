@@ -30,7 +30,11 @@ export function SignKey({ signs, hasMore, kept, isOpen, onOpen, onPoint, onKeep 
   const stop = (tools.find((s) => s.id === last) ?? tools.find((s) => s.id === kept) ?? tools[0])
     ?.id;
   return (
-    <div className="map-legend map-key" role="group" aria-label="Key to the map signs">
+    <div
+      className={isOpen ? "map-legend map-key is-open" : "map-legend map-key"}
+      role="group"
+      aria-label="Key to the map signs"
+    >
       <div className="legend-head">
         <button
           type="button"

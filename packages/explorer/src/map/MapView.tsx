@@ -2,12 +2,16 @@ import type { EntityRef } from "@palimpsest/core";
 import { useEffect, useRef } from "react";
 import { sameRef } from "../ui/refs.js";
 import {
+  cameraAt,
   cameraFor,
+  clearOf,
   fitCamera,
   flightPath,
+  middleOf,
   panBy,
   pinchCamera,
   screenToWorld,
+  within,
   worldToScreen,
   zoomAt,
   zoomLimits,
@@ -42,16 +46,23 @@ import {
   type TileRenderer,
   type TileSource,
 } from "./tiles.js";
+import { ZoomButtons } from "./ZoomButtons.js";
 
 /** A cached tile: a canvas drawn here, or a bitmap the tile worker drew. */
 type Tile = HTMLCanvasElement | ImageBitmap;
 
 /**
- * Where the camera is asked to go: to a point (km), at the zoom it has or at its closest; to a
- * part of the map, which it zooms to fit (null for the whole map); or, at once, to a view it had.
+ * Where the camera is asked to go: to a point (km), at the zoom it has or at its closest; only as
+ * far as it takes to have a point (km), or what is in the middle (null), clear of the panels; back
+ * by as much as it made way for a panel that is gone; to a part of the map, which it zooms to fit
+ * (null for the whole map); or, at once, to a view it had.
  */
 export type Goal =
-  { x: number; y: number; isClosest?: boolean } | { bounds: Bounds | null } | { camera: Camera };
+  | { x: number; y: number; isClosest?: boolean }
+  | { clear: Point | null }
+  | { comesBack: true }
+  | { bounds: Bounds | null }
+  | { camera: Camera };
 
 /** A new key is a new request. */
 export type Flight = { key: number } & Goal;
@@ -600,7 +611,7 @@ export function MapView({
         return;
       }
       past.within();
-      setCamera(panBy(zoomAt(camera, vp, at.x, at.y, factor, limits), 0, 0, world));
+      setCamera(within(zoomAt(camera, vp, at.x, at.y, factor, limits), camera, world));
     };
     const zoomPast = (at: Point, by: "wheel" | "click" | "pinch"): void => {
       const { x, y } = screenToWorld(camera!, vp, at.x, at.y);
@@ -638,7 +649,7 @@ export function MapView({
         const middle = { x: (after[0].x + after[1].x) / 2, y: (after[0].y + after[1].y) / 2 };
         if (camera.scale < limits.max || to <= from) past.within();
         else if (past.push(to / from, "pinch")) return zoomPast(middle, "pinch");
-        setCamera(panBy(pinchCamera(camera, vp, before, after, limits), 0, 0, world));
+        setCamera(within(pinchCamera(camera, vp, before, after, limits), camera, world));
       },
       zoom: zoomBy,
       // It picks the point it is on.
@@ -653,30 +664,50 @@ export function MapView({
       zoomBy(centre(), factor, "click");
     };
 
-    // A flight to a point is a short pan at the same zoom, and any other a longer way out and in.
-    // Either ends with the place in the middle of what the panels leave in view.
+    // How far the map has made way for the panels: from its middle to the point that has what was
+    // there, or would have it, CSS px.
+    let aside: Point = { x: 0, y: 0 };
+    // A flight at the same zoom is a short pan, and any other a longer way out and in. One to a
+    // place ends with it in the middle of what the panels leave in view.
     // A touch of the map or a key that moves it ends the flight.
     fly.current = (to, inset = NO_INSET) => {
       if (!camera) return;
       stopFlight();
       const from = camera;
+      const middle = centre();
+      const free = middleOf(vp, inset);
+      let ends: Point = { x: free.x - middle.x, y: free.y - middle.y };
       let goal: Camera;
-      if ("camera" in to) goal = to.camera;
-      else if ("bounds" in to) {
+      let isPan = false;
+      if ("camera" in to) {
+        goal = to.camera;
+        ends = aside;
+      } else if ("bounds" in to) {
         goal = to.bounds === null ? whole() : cameraFor(to.bounds, vp, inset, world);
+        if (to.bounds === null) ends = { x: 0, y: 0 };
+      } else if ("x" in to) {
+        isPan = !to.isClosest;
+        goal = cameraAt(to, free, isPan ? from.scale : zoomLimits(world, vp).max, vp);
       } else {
-        const scale = to.isClosest ? zoomLimits(world, vp).max : from.scale;
-        const sx = (inset.left + vp.widthCss - inset.right) / 2;
-        const sy = (inset.top + vp.heightCss - inset.bottom) / 2;
-        const centerX = to.x - (sx - vp.widthCss / 2) / scale;
-        const centerY = to.y - (sy - vp.heightCss / 2) / scale;
-        goal = panBy({ centerX, centerY, scale }, 0, 0, world);
+        isPan = true;
+        if ("clear" in to) {
+          const { sx, sy } =
+            to.clear === null
+              ? { sx: middle.x, sy: middle.y }
+              : worldToScreen(from, vp, to.clear.x, to.clear.y);
+          const seen = clearOf({ x: sx, y: sy }, vp, inset);
+          ends = { x: aside.x + seen.x - sx, y: aside.y + seen.y - sy };
+        }
+        const { centerX: x, centerY: y } = from;
+        const at = { x: middle.x + ends.x - aside.x, y: middle.y + ends.y - aside.y };
+        goal = cameraAt({ x, y }, at, from.scale, vp);
       }
+      aside = ends;
       let ms = FLY_MS;
       const path = flightPath(from, goal, vp);
       // It sets off and lands gently.
       let along = (t: number): Camera => path(t * t * (3 - 2 * t));
-      if ("x" in to && !to.isClosest) {
+      if (isPan) {
         ms = PAN_MS;
         along = (t) => {
           const k = 1 - (1 - t) ** 3;
@@ -835,14 +866,10 @@ export function MapView({
         aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, Space plays the years and stops them, 1 to 7 show realms, faiths, peoples, wealth, population, trade or the land, and P turns from the painted map to the classic one and back. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
-      <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">
-        <button type="button" className="quiet" onClick={() => zoomCentre.current(ZOOM_STEP)}>
-          Zoom in
-        </button>
-        <button type="button" className="quiet" onClick={() => zoomCentre.current(1 / ZOOM_STEP)}>
-          Zoom out
-        </button>
-      </div>
+      <ZoomButtons
+        className="map-zoom"
+        onZoom={(inwards) => zoomCentre.current(inwards ? ZOOM_STEP : 1 / ZOOM_STEP)}
+      />
     </>
   );
 }

@@ -490,11 +490,45 @@ img.world-picture {
   outline-offset: -4px;
 }
 
+/* The heights of what can be pressed on the map, and what the bottom bar adds up to. */
+.map-screen {
+  --control: 2rem;
+  --small-control: 1.7rem;
+  /* A row of a list that can be pressed, and a small choice above one. */
+  --row: 1.75rem;
+  --choice: 1.5rem;
+  /* The timeline: the range, and above it the marks of an open page's events. */
+  --range: 1.75rem;
+  --mark: 1rem;
+  --marks: 0rem;
+  --seed-row: calc(var(--small-control) + 0.35rem);
+  --scale: calc(var(--range) / 2 + 22px);
+  --timeline: calc(var(--marks) + var(--scale) + 0.2rem + var(--small-control) + 0.8rem + 2px);
+  /* From the window's edge to what stands above the bar, which leaves out the notices. */
+  --above-bar: calc(0.75rem + var(--seed-row) + var(--timeline) + 0.35rem);
+  /* The page beside the map. */
+  --panel: 380px;
+}
+
+.map-screen:has(.timeline-marks) {
+  --marks: calc(var(--mark) - var(--range) / 2 + 0.55rem);
+}
+
+/* A finger needs 40 px. */
+@media (pointer: coarse), (max-width: 639.98px) {
+  .map-screen {
+    --control: 2.5rem;
+    --small-control: 2.5rem;
+    --row: 2.5rem;
+    --choice: 2.5rem;
+    --range: 2.5rem;
+    --mark: 2.5rem;
+  }
+}
+
 .map-screen button.quiet {
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  padding: 0.25rem 0.9rem;
+  height: var(--control);
+  padding: 0 0.9rem;
   font-size: 0.9rem;
   color: var(--ink-soft);
   background: rgba(243, 236, 216, 0.85);
@@ -518,8 +552,7 @@ img.world-picture {
   pointer-events: auto;
 }
 
-.map-screen .map-top button.quiet {
-  position: static;
+.map-top button {
   flex: none;
 }
 
@@ -530,15 +563,12 @@ img.world-picture {
   min-width: 0;
 }
 
-.map-search .search-input {
-  min-width: 0;
-}
-
-.search-input {
-  box-sizing: border-box;
+/* The selector outweighs the general rule for text inputs. */
+.map-search input.search-input {
   width: 100%;
-  padding: 0.25rem 0.6rem;
-  font: inherit;
+  min-width: 0;
+  height: var(--control);
+  padding: 0 0.6rem;
   font-size: 0.9rem;
   color: var(--ink);
   background: rgba(243, 236, 216, 0.9);
@@ -609,10 +639,35 @@ img.world-picture {
   margin: 0 0 0.4rem;
 }
 
+/* By finger they are as many, but in one row that slides under it. */
+@media (pointer: coarse), (max-width: 639.98px) {
+  .search-filters,
+  .event-filters {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .search-filters button,
+  .event-filters button {
+    padding: 0 0.6rem;
+    font-size: 0.875rem;
+  }
+
+  /* A browser enlarges the page for a field with smaller letters. */
+  .map-search input.search-input,
+  .timeline input.timeline-year-field {
+    font-size: 1rem;
+  }
+}
+
 .search-filters button,
 .event-filters button {
-  padding: 0 0.32rem;
-  font-size: 0.78rem;
+  flex: none;
+  min-height: var(--choice);
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
   color: var(--ink-soft);
   background: transparent;
   border: 1px solid rgba(107, 90, 68, 0.45);
@@ -633,7 +688,7 @@ img.world-picture {
 }
 
 .search-list {
-  max-height: min(20rem, calc(100vh - 6rem));
+  max-height: min(20rem, calc(100dvh - 6rem));
   padding: 0.2rem 0;
   overflow-y: auto;
   list-style: none;
@@ -647,10 +702,11 @@ img.world-picture {
 
 .search-option {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.3rem 0.75rem;
+  min-height: var(--row);
+  padding: 0.15rem 0.75rem;
   cursor: pointer;
 }
 
@@ -692,13 +748,18 @@ img.world-picture {
   pointer-events: none;
 }
 
-.zoom-controls {
+/* Under the top row: the two zoom buttons as one, and beside them one button naming the view,
+   which opens the views as a list below it, and the two styles of the map, the one shown reading
+   as pressed. */
+.zoom-controls,
+.view-switcher {
   position: absolute;
-  top: 3.25rem;
+  top: calc(1.15rem + var(--control));
   left: 0.75rem;
+}
+
+.zoom-controls {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
 }
 
 /* Over the picture that a new world opens under, like the other controls. */
@@ -706,16 +767,25 @@ img.world-picture {
   z-index: 1;
 }
 
-.map-screen .zoom-controls button.quiet {
-  position: static;
+.map-screen .zoom-controls button {
+  width: var(--control);
+  padding: 0;
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
-/* One button naming the view, under the zoom buttons, which opens the views as a list below it;
-   beside it the two styles of the map, the one shown reading as pressed. */
-.view-switcher {
-  position: absolute;
-  top: 8rem;
-  left: 0.75rem;
+.zoom-controls button:first-child {
+  border-radius: 2px 0 0 2px;
+}
+
+.zoom-controls button:last-child {
+  margin-left: -1px;
+  border-radius: 0 2px 2px 0;
+}
+
+.view-row,
+.view-list {
+  margin-left: calc(2 * var(--control) + 0.35rem);
 }
 
 .view-row {
@@ -745,14 +815,20 @@ img.world-picture {
 .view-list {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.2rem;
   margin-top: 0.2rem;
 }
 
+.view-list button {
+  min-width: 7rem;
+}
+
 .view-row button,
 .view-list button {
-  padding: 0.1rem 0.6rem;
-  font-size: 0.8rem;
+  height: var(--control);
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
   text-align: left;
   color: var(--ink-soft);
   background: rgba(243, 236, 216, 0.85);
@@ -788,7 +864,7 @@ img.world-picture {
 }
 
 .map-legend :is(button, .legend-entry) {
-  min-height: 1.75rem;
+  min-height: var(--row);
 }
 
 .map-legend button {
@@ -875,10 +951,15 @@ img.world-picture {
   border-color: var(--ink);
 }
 
-/* The whole list of a view with many entries scrolls: it ends above the scale bar, or above the
-   timeline where that reaches under it. */
+/* The whole list of a view with many entries scrolls: with its heading, its last button and the
+   heading of the signs it ends above the timeline, or above the scale bar where that stands
+   beside it. */
 .map-legend ul {
-  max-height: max(8.75rem, calc(100dvh - 23.5rem));
+  --under-list: var(--above-bar);
+  max-height: max(
+    calc(5 * var(--row)),
+    calc(100dvh - 2.35rem - 2 * var(--control) - 3 * var(--row) - var(--under-list))
+  );
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -929,7 +1010,7 @@ img.world-picture {
   display: grid;
   flex: none;
   place-items: center;
-  width: 1.75rem;
+  width: var(--row);
   font-size: 1.15rem;
   line-height: 1;
   color: var(--ink-soft);
@@ -982,8 +1063,11 @@ img.world-picture {
 }
 
 .map-key ul {
-  columns: 2;
   column-gap: 0;
+}
+
+.map-key.is-open ul {
+  columns: 2;
 }
 
 .map-key .legend-row {
@@ -999,26 +1083,23 @@ img.world-picture {
   flex: none;
 }
 
-/* Room for a finger. */
+/* Room for a finger, here and on the pages. */
 @media (pointer: coarse), (max-width: 639.98px) {
-  .map-legend :is(button, .legend-entry) {
-    min-height: 2.5rem;
-  }
-
-  .legend-page {
-    width: 2.5rem;
-  }
-
   .legend-goods .page-link {
     display: inline-block;
     padding: 0.35rem 0;
+  }
+
+  .page-body :is(.quiet-link, .story-link),
+  .record-table button {
+    min-height: 2.5rem;
   }
 }
 
 /* A wide window: the timeline ends beside the legend. */
 @media (min-width: 1100px) {
   .map-legend ul {
-    max-height: max(8.75rem, calc(100dvh - 18.5rem));
+    --under-list: 4rem;
   }
 }
 
@@ -1143,23 +1224,22 @@ img.world-picture {
 /* Under the top row where there is no room beside it. */
 @media (max-width: 719.98px) {
   .plan-card {
-    top: 3.25rem;
+    top: calc(1.15rem + var(--control));
     width: auto;
-    max-width: calc(100% - 8.5rem);
+    max-width: calc(100% - 2 * var(--control) - 2rem);
   }
 }
 
 @media (min-width: 900px) and (max-width: 1099.98px) {
   .page-open .plan-card {
-    top: 3.25rem;
+    top: calc(1.15rem + var(--control));
   }
 }
 
 .map-screen .plan-card button.quiet {
-  position: static;
+  height: var(--small-control);
   margin-top: 0.2rem;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
+  padding: 0 0.6rem;
 }
 
 /* The small plan at the top of a settlement's page, with what a click on it does. */
@@ -1167,6 +1247,7 @@ img.world-picture {
   position: relative;
   display: block;
   width: 100%;
+  height: auto;
   margin: 0.7rem 0 0;
   padding: 0;
   overflow: hidden;
@@ -1201,21 +1282,9 @@ img.world-picture {
    space: the timeline, and under it the seed chip, which a long seed cuts short on screen but
    keeps whole for copying and reading. The bar lets the pointer through; its parts do not. It is
    above the tour's card, so that a notice can always be read, and under an open page's sheet,
-   except while it lists the events of a mark. What stands above it on a narrow window starts
-   --above-bar from the window's edge, which leaves out the notices. */
-.map-screen {
-  --above-bar: 7.75rem;
-}
-
-.map-screen:has(.timeline-marks) {
-  --above-bar: 8.85rem;
-}
-
-.bottom-bar:has(.mark-list) {
-  z-index: 6;
-}
-
+   except while it lists the events of a mark. */
 .bottom-bar {
+  container: bar / inline-size;
   position: absolute;
   left: 50%;
   bottom: 0.75rem;
@@ -1228,12 +1297,20 @@ img.world-picture {
   pointer-events: none;
 }
 
+.bottom-bar:has(.mark-list) {
+  z-index: 6;
+}
+
 .timeline {
-  --play: 2rem;
+  --play: max(2rem, var(--small-control));
+  --side: 0.75rem;
+  /* From its sides to the range. */
+  --before-range: calc(var(--play) + 0.6rem + var(--side) + 1px);
+  --after-range: calc(var(--side) + 1px);
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 0.4rem 0.75rem;
+  padding: calc(0.4rem + var(--marks)) var(--side) 0.4rem;
   font-size: 0.85rem;
   line-height: 1.35;
   background: rgba(243, 236, 216, 0.9);
@@ -1248,20 +1325,17 @@ img.world-picture {
   gap: 0.6rem;
 }
 
-.map-screen .timeline button.quiet {
-  position: static;
-}
-
 .map-screen .timeline .timeline-play {
   display: grid;
   flex: none;
   place-items: center;
   width: var(--play);
-  height: 28px;
+  height: var(--range);
   padding: 0;
 }
 
-.timeline-play svg {
+.timeline svg {
+  display: block;
   fill: currentcolor;
 }
 
@@ -1269,14 +1343,14 @@ img.world-picture {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
-  height: 36px;
+  height: var(--scale);
 }
 
 /* A century after a century in ink and paper, like the frame of an old map. What is still to come
    is pale. It runs from the middle of the thumb at the first year to its middle at the last. */
 .timeline-scale {
   position: absolute;
-  top: 10px;
+  top: calc(var(--range) / 2 - 4px);
   left: 8px;
   right: 8px;
   height: 8px;
@@ -1300,7 +1374,7 @@ img.world-picture {
   top: 0;
   left: 0;
   width: 100%;
-  height: 28px;
+  height: var(--range);
   margin: 0;
   appearance: none;
   background: none;
@@ -1308,13 +1382,13 @@ img.world-picture {
 }
 
 .timeline-range input::-webkit-slider-runnable-track {
-  height: 28px;
+  height: var(--range);
 }
 
 .timeline-range input::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
-  margin-top: 6px;
+  margin-top: calc(var(--range) / 2 - 8px);
   appearance: none;
   background: var(--ink);
   border: 2px solid rgb(250, 245, 230);
@@ -1334,7 +1408,7 @@ img.world-picture {
 
 .timeline-figures span {
   position: absolute;
-  top: 22px;
+  top: calc(var(--range) / 2 + 8px);
   font-size: 0.75rem;
   line-height: 14px;
   color: var(--ink-soft);
@@ -1344,29 +1418,30 @@ img.world-picture {
 }
 
 /* The open page's events above the scale, clear of the thumb: a line each, or, where they would
-   touch, their number over a line as long as the years they fill. */
-.timeline:has(.timeline-marks) {
-  padding-top: 1.1rem;
-}
-
+   touch, their number over a line as long as the years they fill. A finger has all of --mark. */
 .timeline-marks {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% - 5px);
-  height: 16px;
+  bottom: calc(100% - var(--range) / 2 + 9px);
+  height: var(--mark);
+  pointer-events: none;
 }
 
 .map-screen .timeline-mark {
   position: absolute;
   bottom: 0;
-  width: 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: max(18px, var(--mark));
   height: 100%;
-  padding: 0;
+  padding: 0 0 2px;
   color: rgb(250, 245, 230);
   background: none;
   border: 0;
   transform: translateX(-50%);
+  pointer-events: auto;
 }
 
 .timeline-mark::before {
@@ -1387,12 +1462,11 @@ img.world-picture {
 
 .timeline-mark.is-several {
   width: auto;
-  min-width: 18px;
+  min-width: max(18px, var(--mark));
 }
 
 .timeline-mark span {
   position: relative;
-  display: block;
   padding: 0 3px;
   font-size: 0.75rem;
   line-height: 14px;
@@ -1412,12 +1486,12 @@ img.world-picture {
 }
 
 /* The events of a mark that stands for several, over the timeline and as wide: it is placed from
-   the range, past the button that plays and the padding. */
+   the range. */
 .mark-list {
   position: absolute;
-  left: calc(-1 * (var(--play) + 0.6rem + 0.75rem + 1px));
-  right: calc(-0.75rem - 1px);
-  bottom: calc(100% + 1.1rem + 0.35rem);
+  left: calc(-1 * var(--before-range));
+  right: calc(-1 * var(--after-range));
+  bottom: calc(100% + var(--marks) + 0.75rem + 1px);
   z-index: 1;
   max-height: min(14rem, 40dvh);
   margin: 0;
@@ -1431,8 +1505,10 @@ img.world-picture {
 
 .mark-list button {
   display: flex;
+  align-items: center;
   gap: 0.75rem;
   width: 100%;
+  min-height: var(--row);
   padding: 0.2rem 0.75rem;
   text-align: left;
   background: none;
@@ -1467,16 +1543,75 @@ img.world-picture {
 .map-screen .timeline-buttons button.quiet {
   flex: none;
   min-width: 2.4rem;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
+  height: var(--small-control);
+  padding: 0 0.6rem;
 }
 
 .map-screen .timeline-buttons .timeline-present {
   margin-left: 0.75rem;
 }
 
+.timeline-present svg {
+  display: none;
+}
+
+/* Where there is little room the scale has the whole width, and the button that plays stands with
+   the others under it. */
+@container bar (max-width: 29.99rem) {
+  .timeline {
+    --side: 0.4rem;
+    --before-range: calc(var(--side) + 0.35rem + 1px);
+    --after-range: var(--before-range);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 2.5rem)) minmax(4.3rem, 1fr) repeat(
+        3,
+        minmax(0, 2.5rem)
+      );
+    column-gap: 0.3rem;
+  }
+
+  .timeline-track,
+  .timeline-buttons {
+    display: contents;
+  }
+
+  .timeline-range {
+    grid-column: 1 / -1;
+    margin: 0 0.35rem;
+  }
+
+  .timeline-play,
+  .timeline-buttons > * {
+    grid-row: 2;
+  }
+
+  .map-screen .timeline button.quiet {
+    width: 100%;
+    min-width: 0;
+    height: var(--small-control);
+    margin: 0;
+    padding: 0;
+  }
+
+  .timeline .timeline-year,
+  .timeline input.timeline-year-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .timeline-present span {
+    display: none;
+  }
+
+  .timeline-present svg {
+    display: block;
+    margin: 0 auto;
+  }
+}
+
 .timeline-year {
   min-width: 6rem;
+  height: var(--small-control);
   font-size: 1rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -1506,8 +1641,8 @@ button.timeline-year:focus-visible {
 .timeline-buttons input.timeline-year-field {
   width: 6rem;
   min-width: 0;
+  height: var(--small-control);
   padding: 0 0.3rem;
-  box-sizing: border-box;
   font-size: 1rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -1518,9 +1653,10 @@ button.timeline-year:focus-visible {
   align-self: center;
   max-width: 100%;
   margin: 0;
-  padding: 0.15rem 0.6rem;
+  padding: 0 0.6rem;
   overflow: hidden;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  line-height: calc(var(--small-control) - 2px);
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: auto;
@@ -1542,21 +1678,20 @@ button.timeline-year:focus-visible {
 }
 
 .map-screen .seed-row button.quiet {
-  position: static;
   flex: none;
+  height: var(--small-control);
   margin-left: 0.35rem;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.8rem;
+  padding: 0 0.6rem;
   pointer-events: auto;
 }
 
 /* Both as wide as the longest they say, so that nothing moves when it changes. */
 .map-screen .seed-row button.copy {
-  min-width: 5.2rem;
+  min-width: 5.6rem;
 }
 
 .map-screen .seed-row button.save {
-  min-width: 4.2rem;
+  min-width: 4.4rem;
 }
 
 .map-screen .seed-row button.save[aria-disabled="true"] {
@@ -1594,10 +1729,9 @@ button.timeline-year:focus-visible {
 }
 
 .map-screen .notice button.quiet {
-  position: static;
   flex: none;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
+  height: var(--small-control);
+  padding: 0 0.6rem;
 }
 
 /* A fixed width, so the corner the names keep clear of never changes: a long value is cut short
@@ -1725,10 +1859,10 @@ button.timeline-year:focus-visible {
 }
 
 /* The page panel: the page of whatever was clicked or linked. Its box is fixed (never as tall as
-   its content), so the names the map draws keep clear of it by its rectangle alone. From 900 px
-   it is 380 px wide on the right edge and the controls move aside for it; below that it is a
-   sheet over the lower part of the map, above the timeline, so New world, the zoom buttons and
-   the timeline stay reachable. */
+   its content), so the names the map draws keep clear of it by its rectangle alone. From 900 px,
+   and on a phone on its side, it stands on the right edge and the controls move aside for it;
+   else it is a sheet over the lower part of the map, above the timeline, so New world, the zoom
+   buttons and the timeline stay reachable. */
 .page-panel {
   position: absolute;
   z-index: 5;
@@ -1742,24 +1876,24 @@ button.timeline-year:focus-visible {
   border: 1px solid var(--ink-soft);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 640px) and (max-height: 499.98px) {
   .page-panel {
     top: 0;
     right: 0;
     bottom: 0;
-    width: 380px;
+    width: var(--panel);
     border-width: 0 0 0 1px;
   }
 
   .page-open .hover-panel,
   .page-open .plan-card,
   .page-open .compass {
-    right: calc(380px + 0.75rem);
+    right: calc(var(--panel) + 0.75rem);
   }
 
   .page-open .bottom-bar {
     left: 10rem;
-    right: calc(380px + 7.5rem);
+    right: calc(var(--panel) + 7.5rem);
     width: auto;
     max-width: 42rem;
     margin: 0 auto;
@@ -1767,7 +1901,57 @@ button.timeline-year:focus-visible {
   }
 }
 
-@media (max-width: 899.98px) {
+/* The timeline has the compass's room where there is little. */
+@media (min-width: 900px) and (max-width: 1199.98px) {
+  .page-open .compass {
+    display: none;
+  }
+
+  .page-open .bottom-bar {
+    right: calc(var(--panel) + 0.75rem);
+  }
+}
+
+/* A phone on its side: the timeline is one row, and has the whole width. An open list lies over it,
+   and is gone while a page is open. */
+@media (min-width: 640px) and (max-height: 499.98px) {
+  .map-screen {
+    --panel: min(380px, 46vw);
+    --timeline: calc(var(--marks) + var(--scale) + 0.8rem + 2px);
+  }
+
+  .map-screen .bottom-bar {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .page-open .bottom-bar {
+    right: calc(var(--panel) + 0.75rem);
+  }
+
+  .map-screen:not(.page-open) .timeline {
+    flex-direction: row;
+    gap: 0.6rem;
+  }
+
+  .timeline-track {
+    flex: 1;
+  }
+
+  .view-switcher:has(.is-open) {
+    z-index: 6;
+  }
+
+  :is(.scale-bar, .compass),
+  .page-open :is(.seed-row, .map-legend) {
+    display: none;
+  }
+}
+
+@media (max-width: 639.98px), (max-width: 899.98px) and (min-height: 500px) {
   /* The sheet would cover the lower rows of the hover panel; the page says the same. The hidden
      twin stays, so its corner is still kept clear of names. */
   .page-open :is(.hover-panel:not(.hover-sizer), .plan-card) {
@@ -1779,12 +1963,21 @@ button.timeline-year:focus-visible {
     display: none;
   }
 
+  .map-screen {
+    --sheet: min(50vh, 24rem);
+  }
+
   .page-panel {
     left: 0;
     right: 0;
     bottom: var(--above-bar);
-    height: min(50vh, 24rem);
+    height: var(--sheet);
     border-width: 1px 0;
+  }
+
+  /* An open legend ends above the sheet. */
+  .page-open .map-legend ul {
+    --under-list: calc(var(--above-bar) + var(--sheet));
   }
 
   /* The sheet covers the top of the bottom bar, so the notices go above the sheet (the bar ends
@@ -1793,7 +1986,14 @@ button.timeline-year:focus-visible {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(var(--above-bar) - 0.75rem + min(50vh, 24rem) + 0.35rem);
+    bottom: calc(var(--above-bar) - 0.75rem + var(--sheet) + 0.35rem);
+  }
+}
+
+/* Too low for a legend above a sheet. */
+@media (max-width: 899.98px) and (min-height: 500px) and (max-height: 999.98px) {
+  .page-open .map-legend {
+    display: none;
   }
 }
 
@@ -1806,8 +2006,10 @@ button.timeline-year:focus-visible {
 }
 
 .page-button {
-  padding: 0.1rem 0.7rem;
-  font-size: 0.85rem;
+  min-width: var(--small-control);
+  height: var(--small-control);
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
   color: var(--ink-soft);
   background: var(--land);
   border: 1px solid var(--ink-soft);
@@ -2181,6 +2383,24 @@ button.timeline-year:focus-visible {
   stroke-width: 1;
 }
 
+@media (pointer: coarse), (max-width: 639.98px) {
+  .family-tree {
+    --tree-indent: 1.5rem;
+    --tree-row: 2.5rem;
+  }
+
+  .tree-row {
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .tree-toggle {
+    width: 1.75rem;
+    line-height: 2.5rem;
+    text-align: center;
+  }
+}
+
 .page-relations h3,
 .page-volume h3,
 .page-summary h3,
@@ -2511,7 +2731,7 @@ button.timeline-year:focus-visible {
   flex-direction: column;
   box-sizing: border-box;
   width: min(22rem, calc(100% - 1.5rem));
-  max-height: calc(100% - var(--above-bar) - 10.25rem);
+  max-height: calc(100% - var(--above-bar) - 2 * var(--control) - 1.95rem);
   padding: 0.6rem 0.9rem 0.7rem;
   font-size: 0.9rem;
   line-height: 1.45;
@@ -2572,8 +2792,9 @@ button.timeline-year:focus-visible {
 }
 
 .tour-buttons button {
-  padding: 0.15rem 0.7rem;
-  font-size: 0.85rem;
+  height: var(--small-control);
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
   border-color: var(--ink-soft);
 }
 
@@ -2590,26 +2811,19 @@ button.timeline-year:focus-visible {
   margin-left: auto;
 }
 
-/* On a narrow window the card spans the map, and leaves more than half of its height. */
-@media (max-width: 599.98px) {
+/* On a phone the card spans the map, and leaves more than half of its height. */
+@media (max-width: 639.98px) {
   .tour-card {
+    width: calc(100% - 1.5rem);
     max-height: 42%;
   }
 }
 
-/* A phone: the bottom bar has the whole width, with the scale bar and the compass above it, where
-   an open page's sheet covers them. */
+/* A phone: the bottom bar has the whole width, with the scale bar and the compass above it. An
+   open page, or the tour, has the place of all that is not needed for it. */
 @media (max-width: 639.98px) {
   .bottom-bar {
     width: calc(100% - 1.5rem);
-  }
-
-  .timeline-year {
-    min-width: 5rem;
-  }
-
-  .map-screen .timeline-buttons .timeline-present {
-    margin-left: 0;
   }
 
   .scale-bar,
@@ -2617,29 +2831,57 @@ button.timeline-year:focus-visible {
     bottom: var(--above-bar);
   }
 
-  /* A notice takes their place until it is dismissed. */
-  .map-screen:has(.notice) :is(.scale-bar, .compass) {
+  .map-screen:is(.page-open, .tour-open) {
+    --seed-row: 0rem;
+  }
+
+  .map-screen:is(.page-open, .tour-open) :is(.seed-row, .scale-bar, .compass),
+  .page-open :is(.zoom-controls, .view-switcher),
+  /* So have a list that is open, and a notice until it is dismissed. */
+  .map-screen:has(.map-legend.is-open, .view-list, .notice) :is(.scale-bar, .compass) {
     display: none;
+  }
+
+  /* The legend and the key to the signs stand side by side while they are folded. */
+  .view-switcher {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 0.35rem;
+    max-width: calc(100% - 1.5rem);
+    pointer-events: none;
+  }
+
+  .view-switcher > * {
+    pointer-events: auto;
+  }
+
+  .view-row {
+    flex-basis: 100%;
+    pointer-events: none;
+  }
+
+  .view-row > * {
+    pointer-events: auto;
+  }
+
+  .map-legend {
+    min-width: 0;
   }
 }
 
 /* The legend moves up beside the buttons, out of the card's way. */
-.tour-open .map-legend {
-  position: absolute;
-  top: -4.75rem;
-  left: calc(100% + 0.5rem);
-  margin-top: 0;
+@media (min-width: 640px) {
+  .tour-open .map-legend {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 0.5rem);
+    margin-top: 0;
+  }
 }
 
 .tour-open .map-key {
   display: none;
-}
-
-/* Beside the zoom buttons where there is no more room; it is folded there. */
-@media (max-width: 639.98px) {
-  .tour-open .map-legend {
-    left: 6.75rem;
-  }
 }
 
 /* The keyboard shortcuts, over the map. */

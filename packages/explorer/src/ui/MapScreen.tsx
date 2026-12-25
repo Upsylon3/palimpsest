@@ -12,14 +12,7 @@ import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import type { PlacedLabel } from "../map/labels/place.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
-import {
-  asideCamera,
-  fitCamera,
-  screenToWorld,
-  type Camera,
-  type Inset,
-  type Viewport,
-} from "../map/camera.js";
+import { asideCamera, fitCamera, type Camera, type Inset, type Viewport } from "../map/camera.js";
 import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
 import { renderOverlayTile } from "../map/overlay/render-overlay.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
@@ -140,7 +133,10 @@ interface Props {
 const tourOff = (): boolean => new URLSearchParams(window.location.search).get("tour") === "off";
 
 /** On a phone the legend would lie over the world: it starts folded there. */
-const legendStartsOpen = (): boolean => !window.matchMedia("(max-width: 639.98px)").matches;
+const legendStartsOpen = (): boolean => !window.matchMedia("(max-width: 899.98px)").matches;
+/** Whether an open legend covers the land: there it folds once something is chosen in it. */
+const isNarrow = (): boolean =>
+  window.matchMedia("(max-width: 639.98px), (max-height: 499.98px)").matches;
 
 /** The two things the wealth view can go by, for the switch in its legend. */
 const WEALTH_BY: readonly { value: WealthMeasure; label: string }[] = [
@@ -307,7 +303,7 @@ export function MapScreen({
         else if (lake >= 0) ref = { kind: "lake", id: lake };
         else if (water >= 0) ref = { kind: "water", id: water };
       }
-      if (ref !== null) map.open(ref, false);
+      if (ref !== null) map.pick(ref, { x, y });
     },
     [mesh, world, overlay, size, map],
   );
@@ -494,20 +490,7 @@ export function MapScreen({
     (ref: EntityRef) => cardText(world, index, state, ref),
     [world, index, state],
   );
-  // Closing the page: the place in the middle of the map the panel left in view comes to the
-  // middle of the whole map, so what the reader was looking at stays in front of them.
-  const closePage = useCallback(() => {
-    const canvas = screen.current?.querySelector<HTMLElement>(".map-canvas");
-    let at: { x: number; y: number } | null = null;
-    if (camera.current && canvas) {
-      const room = inset();
-      const vp = { widthCss: canvas.clientWidth, heightCss: canvas.clientHeight, dpr: 1 };
-      const sx = (room.left + vp.widthCss - room.right) / 2;
-      const sy = (room.top + vp.heightCss - room.bottom) / 2;
-      at = screenToWorld(camera.current, vp, sx, sy);
-    }
-    map.closePage(at);
-  }, [inset, map]);
+  const closePage = useCallback(() => map.closePage(), [map]);
   const pageOpen = openPage(pages) !== null;
   useEffect(() => {
     // The whole hook, and what it needs, is behind the constant, so production builds drop it.
@@ -712,7 +695,10 @@ export function MapScreen({
               setKeyOpen(false);
             }}
             onPoint={point}
-            onOnly={map.showOnly}
+            onOnly={(entry) => {
+              map.showOnly(entry);
+              if (entry !== null && isNarrow()) setLegendOpen(false);
+            }}
           >
             {view === "wealth" && (
               <RadioRow
@@ -729,9 +715,15 @@ export function MapScreen({
             hasMore={hasMoreSigns(level)}
             kept={keptSign}
             isOpen={isKeyOpen}
-            onOpen={setKeyOpen}
+            onOpen={(isOpen) => {
+              setKeyOpen(isOpen);
+              if (isOpen && isNarrow()) setLegendOpen(false);
+            }}
             onPoint={setPointedSign}
-            onKeep={setKeptSign}
+            onKeep={(sign) => {
+              setKeptSign(sign);
+              if (sign !== null && isNarrow()) setKeyOpen(false);
+            }}
           />
         </ViewSwitcher>
         <div className="map-top">
@@ -742,7 +734,7 @@ export function MapScreen({
           <button
             type="button"
             className="quiet"
-            onClick={() => map.open({ kind: "world", id: 0 }, false)}
+            onClick={() => map.open({ kind: "world", id: 0 }, true)}
           >
             Records
           </button>
