@@ -30,7 +30,7 @@ export { RELATION, relationOf } from "./history/diplomacy.js";
 export { goodsOf, makersOf } from "./history/economy.js";
 export { CRAFTS } from "./history/crafts.js";
 export { GOODS, cargoAt, craftOpen, isRare, sourceOpen, type Good } from "./history/goods.js";
-export { legsIn, roadCourse, roadOpen, routeKm } from "./history/roads.js";
+export { courseKm, legsIn, roadCourse, roadOpen } from "./history/roads.js";
 export { featureCounts, findRanges } from "./history/features.js";
 export { blazon } from "./history/heraldry.js";
 export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/heraldry.js";

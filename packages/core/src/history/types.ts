@@ -851,7 +851,7 @@ export interface History {
   roads: Road[];
 }
 
-/** A great road: the way of one good from market to market, over 1 000 km or more. */
+/** A great road: the way of one good from market to market, over 1 500 km or more. */
 export interface Road {
   id: number;
   good: Good;

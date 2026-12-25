@@ -31,3 +31,14 @@ export const GOOD_LINES: Readonly<Record<Good, string>> = {
   paper: "made from rags and water, for schools, scribes and merchants",
   porcelain: "fired by those who know the secret of the white clay",
 };
+
+export const PLURAL_GOODS: ReadonlySet<Good> = new Set([
+  "livestock",
+  "furs",
+  "horses",
+  "dyes",
+  "spices",
+  "pearls",
+  "gems",
+  "arms",
+]);

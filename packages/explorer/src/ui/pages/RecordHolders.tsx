@@ -51,6 +51,11 @@ const WORDINGS: Record<RecordKey, Wording> = {
   taken: { label: "Most often conquered", figure: count("time", "times") },
   plague: { label: "Deadliest epidemic", figure: count("death", "deaths") },
   route: { label: "Busiest trade route", figure: (n) => `${plural(n, "load", "loads")} a year` },
+  road: {
+    label: "Longest great road",
+    figure: (n) => `${grouped.format(Math.round(n / 10) * 10)} km`,
+  },
+  market: { label: "Most goods in one market", figure: count("kind", "kinds") },
   landmark: { label: "Longest-standing landmark", figure: years, lasted: true },
   book: { label: "Most copied book", figure: count("copy", "copies") },
 };
@@ -74,7 +79,7 @@ const GROUPS: readonly { title: string; keys: readonly RecordKey[] }[] = [
   },
   { title: "Faiths and peoples", keys: ["faith", "people"] },
   { title: "War and disease", keys: ["war", "taken", "plague"] },
-  { title: "Trade, landmarks and books", keys: ["route", "landmark", "book"] },
+  { title: "Trade, landmarks and books", keys: ["route", "road", "market", "landmark", "book"] },
 ];
 
 const inUnits =

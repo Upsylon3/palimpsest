@@ -1,4 +1,4 @@
-import { legsIn, roadCourse, routeKm, type EntityRef, type World } from "@palimpsest/core";
+import { courseKm, roadCourse, type EntityRef, type World } from "@palimpsest/core";
 import { grouped } from "../../text.js";
 import { joined, LIST_MAX, type Fact } from "./common.js";
 import { goodLinks } from "./good.js";
@@ -10,8 +10,7 @@ export function roadFacts(world: World, ref: EntityRef, year: number): Fact[] {
   const road = h.roads[ref.id]!;
   const now = roadCourse(road, year);
   const { stops } = now;
-  const legs = legsIn(h, stops, Math.max(year, now.year));
-  const km = legs.reduce((sum, r) => sum + routeKm(world, r), 0);
+  const km = courseKm(world, now);
   const town = (id: number) => link(world, "settlement", id, year);
   const before = road.courses.filter((c) => c.year < now.year).slice(-LIST_MAX);
   return [

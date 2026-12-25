@@ -12,6 +12,11 @@ const VIEW_OF: Partial<Record<StoryFamily, MapViewKind>> = {
   "lost-peoples": "peoples",
   stateless: "peoples",
   trade: "trade",
+  roads: "trade",
+  crafts: "trade",
+  secrets: "trade",
+  riches: "trade",
+  markets: "trade",
   plague: "population",
   hunger: "population",
 };

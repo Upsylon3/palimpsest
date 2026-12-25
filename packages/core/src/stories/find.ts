@@ -1,4 +1,5 @@
 import { dlog } from "../math/dmath";
+import { GOODS } from "../history/goods";
 import type { World } from "../world/types";
 import { BASELINE, rarity, scaled, type Baseline } from "./baseline";
 import { chronicleOf, idAt, kmBetween, provincesWith, type Chronicle } from "./chronicle";
@@ -90,6 +91,8 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [h.settlements[h.books[id]!.settlement]!.province];
     case "road":
       return h.roads[id]!.courses[0]!.stops.map((s) => h.settlements[s]!.province);
+    case "good":
+      return h.sources.filter((s) => s.good === GOODS[id]).flatMap((s) => s.provinces);
     case "volcano":
       return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {

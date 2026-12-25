@@ -1,3 +1,5 @@
+import { marketGoods } from "../history/goods";
+import { courseKm, roadCourse, roadOpen } from "../history/roads";
 import { everyYear, stateAt, type YearState } from "../history/state";
 import { TRADE_INTERVAL } from "../history/trade";
 import { warSides, type Book, type History, type Reign } from "../history/types";
@@ -26,6 +28,8 @@ export type RecordKey =
   | "taken"
   | "plague"
   | "route"
+  | "road"
+  | "market"
   | "landmark"
   | "book";
 
@@ -255,6 +259,7 @@ export function contestsOf(world: World): Contest[] {
   const conquests = [...conquestsOf(c)].flatMap(([reign, events]) =>
     events.map((e) => ({ ruler: h.reigns[reign]!.ruler, year: h.events[e]!.year })),
   );
+  const goods = marketGoods(h.routes);
   const all: Contest[] = [
     { key: "town-people", kind: "settlement", ...yearly("towns") },
     { key: "realm-land", kind: "realm", ...yearly("land") },
@@ -357,6 +362,24 @@ export function contestsOf(world: World): Contest[] {
         h.routes.map((r, i) => {
           return s.routeActive[i]! * r.volume[Math.floor(s.year / TRADE_INTERVAL)]!;
         }),
+    },
+    {
+      key: "road",
+      kind: "road",
+      peaks: h.roads.map((r) =>
+        peaksOf(r.courses.map((x) => ({ year: x.year, value: courseKm(world, x) }))),
+      ),
+      now: (s) =>
+        h.roads.map((r) => (roadOpen(r, s.year) ? courseKm(world, roadCourse(r, s.year)) : 0)),
+    },
+    {
+      key: "market",
+      kind: "settlement",
+      peaks: h.settlements.map(({ id }) =>
+        peaksOf((goods.get(id) ?? []).map((x) => ({ year: x.year, value: x.goods.length }))),
+      ),
+      now: (s) =>
+        h.settlements.map(({ id }) => entryAt(goods.get(id) ?? [], s.year)?.goods.length ?? 0),
     },
     {
       key: "landmark",
