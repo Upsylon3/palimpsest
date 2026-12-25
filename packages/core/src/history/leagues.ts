@@ -56,18 +56,18 @@ interface Willing {
 
 /**
  * The leagues system, every year after the unrest and before the wars. A city of a people that
- * lives by trade calls the cities within 500 km with a chance of 0.004 a year. Those that are free
+ * lives by trade calls the cities within 500 km with a chance of 0.00015 a year. Those that are free
  * (the capital of a city-state) answer, and those that want to be rid of their realm: one that was
  * at war for much of the last ten years, one under a greedy or harsh ruler, or one that is
  * restless; never a realm's capital. Three or more found a league (`league-formed`, over the
- * provinces of its cities, up to 7, the largest its seat; causes: what they left or feared, and
+ * provinces of its cities, up to 6, the largest its seat; causes: what they left or feared, and
  * `common-trade`), under a head they choose for nine years (`characters.ts`). The city-states among
  * them end with it, and a realm that lost cities may want them back (`war.ts`).
  *
- * One more willing city nearby joins with a chance of 0.05 a year, up to 12 provinces
+ * One more willing city nearby joins with a chance of 0.03 a year, up to 9 provinces
  * (`league-joined`). A league only goes to war against raiders and whoever wronged it, for one
- * province at the most, and hires soldiers when it is the weaker. After 60 years without a war it
- * parts with a chance of 0.015 a year (`league-parted`, cause `long-peace`): each of its cities
+ * province at the most, and hires soldiers when it is the weaker. After 40 years without a war it
+ * parts with a chance of 0.02 a year (`league-parted`, cause `long-peace`): each of its cities
  * is a city-state of its own again. One whose first city holds half of the people of 4 provinces or
  * more can become its kingdom (`government-changed`, cause `hegemony`), and one that is down to a
  * single province is a city-state. Draws come from `ctx.rng("leagues")`. Build one per run.

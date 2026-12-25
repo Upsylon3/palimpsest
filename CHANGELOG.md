@@ -7,6 +7,12 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Leagues of cities.** Trading cities that have had enough of their lord's wars or his greed swear to stand together, with the free cities near them. A league has no ruling house: its cities choose a warden for nine years, hire soldiers when they are attacked, and take in more cities. In a long peace they may go their own ways again, or the first among them makes itself the master of the others.
+- **Temple states.** The priests of a great faith may take their holy city out of the hands of a ruler of another faith, or of a weak one of their own, and rule it themselves under a high priest whom they choose for life. Pilgrims from every land of the faith make it rich, and its realms come to defend it.
+- Pages, search and stories know both: cities that swore the same oath again a century later, empires that lost their cities one by one, and priests who ruled for eight hundred years.
+
 ## [1.1.0] - 2026-12-25
 
 Worlds that differ. One is a dry steppe whose riders overrun the farmed coasts, the next an archipelago of harbours and colonies, another a cold land of furs and long winters. The same seed makes another world than in 1.0; worlds you kept or saved open as they are.

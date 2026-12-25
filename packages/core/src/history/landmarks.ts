@@ -58,8 +58,10 @@ export const LANDMARK_COST: Readonly<Record<LandmarkKind, { wealth: number; year
 };
 
 export const LANDMARK_RULES = {
-  /** The yearly chance that a realm starts a project, times `traitFactor(ruler, "build")`. */
+  /** The yearly chance that a realm starts a project, times `traitFactor(ruler, "build")`... */
   start: 0.008,
+  /** ...and times this for a temple state, which spends what the pilgrims bring. */
+  priests: 3,
   /** Walls and forts answer wars against the realm in the last this many years. */
   threatYears: 30,
   /** Walls go up around a city of at least this many people. */
@@ -938,7 +940,8 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
     // Whoever decides for the realm (a regent for a child) decides to build.
     const actor = actorOf(state, r);
     const traits = actor >= 0 ? h.characters[actor]!.traits : [];
-    if (!rng.chance(LANDMARK_RULES.start * traitFactor(traits, "build"))) continue;
+    const keen = state.realmGovernment[r] === GOVERNMENT.temple ? LANDMARK_RULES.priests : 1;
+    if (!rng.chance(LANDMARK_RULES.start * keen * traitFactor(traits, "build"))) continue;
     y ??= yearOf(ctx, year);
     const projects = projectsFor(ctx, r, year, y).filter(
       (p) => state.realmWealth[r]! >= costOf(ctx, p.kind, r),

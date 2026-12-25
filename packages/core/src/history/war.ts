@@ -324,7 +324,7 @@ function revoltOf(ctx: SimContext, target: number): { event: number; from: numbe
  * years ago (`YOUNG_REALM_YEARS`) is never a target, and a realm is in at most one war at a time.
  * A horde declares 5 times as often, 3 years after a peace, on up to 8 provinces, all of which it
  * means to take, in 3 battles a year; its riders add 0.12 to the odds on open land (`HORDE_RULES`).
- * Whoever holds land of a league has 0.12 more there (`LEAGUE_RULES`).
+ * Whoever holds land of a league has 0.08 more there (`LEAGUE_RULES`).
  * Who fights for land of his own people has 0.2 more in the hills and 0.12 in the woods of the
  * cold, where others start half as many wars; a war on a forest people takes one province at the
  * most, and mostly makes a vassal of it (`LIFE`).
