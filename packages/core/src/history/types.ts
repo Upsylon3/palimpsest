@@ -78,7 +78,9 @@ export type EventType =
   | "league-joined"
   | "league-parted"
   | "head-chosen"
-  | "temple-founded";
+  | "temple-founded"
+  | "book-written"
+  | "library-burned";
 
 export type ConditionCode =
   | "fertile-land"
@@ -171,7 +173,8 @@ export type ConditionCode =
   | "piracy"
   | "raiders-nest"
   | "rich-city"
-  | "school";
+  | "school"
+  | "learned-from-book";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -284,7 +287,9 @@ export type Effect =
   /** How many years the hunger lasts, and how many people it costs in all. */
   | { kind: "hunger"; years: number; lost: number }
   /** How far the ash of an eruption falls, km. */
-  | { kind: "eruption"; ash: number };
+  | { kind: "eruption"; ash: number }
+  /** The copies of books that a settlement lost, and those of them that were the last (their ids). */
+  | { kind: "books"; settlement: number; burned: number; lost: number[] };
 
 /** Why a quarter was built: for a court, a harbour, the far bank of a river, a craft, people from elsewhere. */
 export const QUARTER_KINDS = ["court", "harbour", "crossing", "craft", "newcomers"] as const;
@@ -337,7 +342,8 @@ export type SubjectKind =
   | "treaty"
   | "epidemic"
   | "innovation"
-  | "volcano";
+  | "volcano"
+  | "book";
 
 export interface Subject {
   kind: SubjectKind;
@@ -451,7 +457,8 @@ export type Trait =
   | "diligent"
   | "idle";
 
-export type CharacterRole = "ruler" | "consort" | "kin" | "regent" | "general" | "prophet";
+export type CharacterRole =
+  "ruler" | "consort" | "kin" | "regent" | "general" | "prophet" | "scholar";
 
 /**
  * A person of the history. Birth years may come before year 0 for someone already grown when the
@@ -793,6 +800,43 @@ export interface History {
   /** One record per innovation, in catalogue order. */
   innovations: InnovationRecord[];
   landmarks: Landmark[];
+  /** Every book ever written, in order. */
+  books: Book[];
+}
+
+/** What a book is. A saved world points into this list, so it only grows, at its end. */
+export const BOOK_KINDS = ["chronicle", "life", "teaching", "craft", "travels", "songs"] as const;
+export type BookKind = (typeof BOOK_KINDS)[number];
+
+/** What a book is about: a thing of the history, by its kind and id. */
+export interface BookTopic {
+  kind: "war" | "realm" | "character" | "religion" | "epidemic" | "innovation" | "settlement";
+  id: number;
+}
+
+/** A copy of a book: the place that has it, from when, and the year it was lost there (-1). */
+export interface BookCopy {
+  settlement: number;
+  from: number;
+  until: number;
+}
+
+export interface Book {
+  id: number;
+  kind: BookKind;
+  author: number;
+  /** The year and the place it was written in. */
+  year: number;
+  settlement: number;
+  /** What it is about, null for songs. */
+  about: BookTopic | null;
+  /** Which pattern of its kind the title follows, and the concepts in it, for songs (`bookTitle`). */
+  form: number;
+  words: string[];
+  /** The first is the author's own. */
+  copies: BookCopy[];
+  /** The event that destroyed the last copy, -1 while there is one. */
+  lost: number;
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

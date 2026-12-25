@@ -628,6 +628,33 @@ export function makeProphet(
   }).id;
 }
 
+/** A scholar's age when the first book is written. */
+export const SCHOLAR_AGE = [28, 60] as const;
+
+/**
+ * Someone who writes books at the school of a place in `province`: a new adult of `people`, of no
+ * dynasty, a woman with chance 0.25 (from the characters stream, like every character).
+ */
+export function makeScholar(
+  ctx: SimContext,
+  people: number,
+  province: number,
+  year: number,
+): number {
+  const rng = rngOf(ctx);
+  const age = rng.int(SCHOLAR_AGE[0], SCHOLAR_AGE[1]);
+  return addCharacter(ctx, familyOf(ctx), year, {
+    sex: rng.chance(0.25) ? "female" : "male",
+    born: year - age,
+    father: -1,
+    mother: -1,
+    dynasty: -1,
+    people,
+    birthProvince: province,
+    roles: ["scholar"],
+  }).id;
+}
+
 /** A general's age when first given a command. */
 export const GENERAL_AGE = [25, 50] as const;
 

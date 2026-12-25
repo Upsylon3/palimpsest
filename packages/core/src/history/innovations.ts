@@ -536,6 +536,43 @@ const schooling = (ctx: SimContext, realm: number, school: number | undefined): 
         },
       ];
 
+/**
+ * Teaches `realm` innovation `i` out of `book`, a copy of which just came to `settlement`, when it
+ * knows all that it requires. Returns whether it learned it.
+ */
+export function learnFromBook(
+  ctx: SimContext,
+  realm: number,
+  i: number,
+  book: number,
+  settlement: number,
+  year: number,
+): boolean {
+  const bits = ctx.state.realmInnovations[realm]!;
+  if ((bits & (1 << i)) !== 0 || !requirementsMet(bits, i)) return false;
+  teach(ctx, realm, i);
+  const { province } = ctx.society.history.settlements[settlement]!;
+  ctx.log.add({
+    year,
+    type: "innovation-adopted",
+    province,
+    cell: ctx.world.provinces.provinces[province]!.seat,
+    realms: [realm],
+    peoples: [],
+    settlements: [],
+    wars: [],
+    provinces: [],
+    causes: [
+      { kind: "condition", code: "learned-from-book", province, realm, people: -1, value: book },
+    ],
+    effects: [{ kind: "innovation", realm, innovation: i }],
+    notable: false,
+    subjects: [],
+    actor: -1,
+  });
+  return true;
+}
+
 /** Per realm, its provinces now, ascending. */
 function provincesOf(ctx: SimContext): number[][] {
   const out: number[][] = ctx.state.realmAlive.map(() => []) as unknown as number[][];

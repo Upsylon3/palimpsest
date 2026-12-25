@@ -359,6 +359,7 @@ export function createSociety(
         province: -1,
       })),
       landmarks: [],
+      books: [],
     },
   };
 }
