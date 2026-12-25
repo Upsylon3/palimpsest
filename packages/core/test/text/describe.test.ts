@@ -210,6 +210,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "raids-over": true,
   piracy: true,
   "raiders-nest": true,
+  "rich-city": true,
+  school: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */

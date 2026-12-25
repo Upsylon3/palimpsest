@@ -86,7 +86,8 @@ type LandmarkWord =
   | "walls"
   | "bridge"
   | "lighthouse"
-  | "tomb";
+  | "tomb"
+  | "school";
 
 const REALM_FORMS: readonly SearchKind[] = [
   "chiefdom",
@@ -286,6 +287,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   bridge: "landmark",
   lighthouse: "landmark",
   tomb: "landmark",
+  school: "landmark",
   plague: "epidemic",
   sickness: "epidemic",
   route: "route",

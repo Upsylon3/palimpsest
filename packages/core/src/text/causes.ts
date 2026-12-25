@@ -208,6 +208,18 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ` had lost a ruler who reigned ${counted(c.value, "year", "years")}`,
   ],
+  // The value is the city's people.
+  "rich-city": (w, c) => [
+    `about ${roughly(c.value)} people lived in the largest city of `,
+    w.link("realm", c.realm, "the realm"),
+    ", enough to pay for teachers",
+  ],
+  // The value is the school.
+  school: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    " had teachers at ",
+    w.link("landmark", c.value, "its school"),
+  ],
   "remote-piety": (w, c) => [
     "the faithful sought the hills and forests of ",
     w.link("province", c.province, "the province"),

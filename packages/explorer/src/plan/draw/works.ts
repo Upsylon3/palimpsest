@@ -146,6 +146,11 @@ function drawWork(sheet: Sheet, work: Work): void {
       m.box(-a * 0.7, -a * 0.35, -b * 0.35, b * 0.6, ROOF);
       m.box(a * 0.35, a * 0.7, -b * 0.35, b * 0.6, ROOF);
       return m.box(-a * 0.7, a * 0.7, b * 0.6, b * 0.88, ROOF);
+    case "school":
+      // Four wings round a court, with a round reading room in the middle.
+      m.box(-a, a, -b, b, STONE);
+      m.box(-a * 0.62, a * 0.62, -b * 0.56, b * 0.56, COURT);
+      return m.round(0, 0, b * 0.3, ROOF);
     case "tomb":
       m.box(-a, a, -b, b, LAWN);
       return m.box(-a * 0.45, a * 0.45, -b * 0.45, b * 0.45, STONE);
