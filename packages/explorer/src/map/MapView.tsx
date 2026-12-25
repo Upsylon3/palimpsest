@@ -101,6 +101,8 @@ export interface MapViewProps {
   hidden?: boolean;
   /** The `Y` key while the map has the focus: type a year. */
   onTypeYear?: () => void;
+  /** The space bar while the map has the focus: play the years, or stop them. */
+  onPlay?: () => void;
   /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `7`). */
   onDigit?: (digit: number) => void;
   /** The `P` key while the map has the focus: draw the map in the other style. */
@@ -180,6 +182,7 @@ export function MapView({
   onZoomPast,
   hidden = false,
   onTypeYear,
+  onPlay,
   onDigit,
   onOtherStyle,
   flyTo,
@@ -207,6 +210,7 @@ export function MapView({
     onZoomPast,
     hidden,
     onTypeYear,
+    onPlay,
     onDigit,
     onOtherStyle,
     flyTo,
@@ -230,6 +234,7 @@ export function MapView({
     onZoomPast,
     hidden,
     onTypeYear,
+    onPlay,
     onDigit,
     onOtherStyle,
     flyTo,
@@ -740,6 +745,10 @@ export function MapView({
           e.preventDefault();
           props.current.onTypeYear?.();
           return;
+        case " ":
+          e.preventDefault();
+          if (!e.repeat) props.current.onPlay?.();
+          return;
         case "p":
         case "P":
           e.preventDefault();
@@ -823,7 +832,7 @@ export function MapView({
         className="map-canvas"
         tabIndex={0}
         data-reticle="off"
-        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, 1 to 7 show realms, faiths, peoples, wealth, population, trade or the land, and P turns from the painted map to the classic one and back. Question mark lists every key."
+        aria-label="Map of the world. Drag to pan, scroll or pinch to zoom. With the keyboard, arrow keys move, plus and minus zoom, Enter opens what is at the centre, Y types a year, Space plays the years and stops them, 1 to 7 show realms, faiths, peoples, wealth, population, trade or the land, and P turns from the painted map to the classic one and back. Question mark lists every key."
       />
       <canvas ref={labelCanvasRef} className="label-canvas" aria-hidden="true" />
       <div className="zoom-controls map-zoom" role="group" aria-label="Zoom">

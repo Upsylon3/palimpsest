@@ -59,7 +59,8 @@ import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
-import { Timeline, type TimelineHandle, type TimelineMark } from "./Timeline.js";
+import { Timeline, type TimelineHandle } from "./Timeline.js";
+import type { TimelineMark } from "./timeline-scale.js";
 import { marksFor } from "./pages/marks.js";
 import {
   HOVER_ROWS_MAX,
@@ -78,6 +79,7 @@ import { Cover } from "./show/Cover.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState, type MapShown } from "./use-map-state.js";
+import { usePlay } from "./use-play.js";
 import { useSave } from "./use-save.js";
 
 /** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
@@ -357,6 +359,12 @@ export function MapScreen({
   const planOf = planShown?.settlement;
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
   const timeline = useRef<TimelineHandle>(null);
+  // The years play as fast as they are drawn: on the map, or on the plan that covers it.
+  const drawnYear = useRef(-1);
+  const player = usePlay(map, year, () => {
+    const sheet = plan.stage.current?.view();
+    return sheet?.isOpen === true ? sheet.isSharp : drawnYear.current === map.now.current.year;
+  });
   const reader = useMemo<Reader>(
     () => ({
       open: (ref) => map.open(ref, true),
@@ -420,7 +428,7 @@ export function MapScreen({
     return marksFor(world, index, subject ?? of)
       .map((id) => {
         const e = events[id]!;
-        return { year: e.year, event: id, label: `Year ${e.year}: ${describePlain(world, e)}` };
+        return { year: e.year, event: id, text: describePlain(world, e) };
       })
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
@@ -627,6 +635,7 @@ export function MapScreen({
           look={look}
           drawOverlay={drawOverlay}
           onTypeYear={() => timeline.current?.typeYear()}
+          onPlay={player.toggle}
           onDigit={(d) => {
             const picked = MAP_VIEWS[d - 1];
             if (picked !== undefined) map.setView(picked.kind);
@@ -653,6 +662,7 @@ export function MapScreen({
           }}
           onDrawn={() => {
             setDrawn(true);
+            drawnYear.current = year;
             tour.drawn(year);
           }}
           onCameraChange={onCameraChange}
@@ -678,6 +688,7 @@ export function MapScreen({
             leaves={planShown.leaves}
             plan={plan}
             onTypeYear={() => timeline.current?.typeYear()}
+            onPlay={player.toggle}
           />
         )}
         <ViewSwitcher view={view} onView={map.setView} style={style} onStyle={map.setStyle}>
@@ -823,6 +834,8 @@ export function MapScreen({
             onYearTyped={map.jumpToYear}
             marks={marks}
             onMark={map.jumpToYear}
+            isPlaying={player.isPlaying}
+            onPlay={player.toggle}
             onYear={(y) => {
               if (TEST_HOOK) applications.current++;
               map.setYear(y);

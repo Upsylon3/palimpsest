@@ -1209,15 +1209,16 @@ img.world-picture {
   flex-direction: column;
   gap: 0.35rem;
   z-index: 5;
-  width: min(36rem, calc(100% - 22rem));
+  width: min(42rem, calc(100% - 22rem));
   transform: translateX(-50%);
   pointer-events: none;
 }
 
 .timeline {
+  --play: 2rem;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.2rem;
   padding: 0.4rem 0.75rem;
   font-size: 0.85rem;
   line-height: 1.35;
@@ -1227,67 +1228,161 @@ img.world-picture {
   pointer-events: auto;
 }
 
+/* The years on one line: the button that plays them, and the range over its scale. */
 .timeline-track {
   display: flex;
-  align-items: center;
   gap: 0.6rem;
 }
 
-.timeline-track label {
-  color: var(--ink-soft);
-  font-style: italic;
+.map-screen .timeline button.quiet {
+  position: static;
+}
+
+.map-screen .timeline .timeline-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--play);
+  height: 28px;
+  padding: 0;
+}
+
+.timeline-play svg {
+  fill: currentcolor;
 }
 
 .timeline-range {
   position: relative;
-  display: flex;
   flex: 1 1 auto;
   min-width: 0;
+  height: 36px;
 }
 
-.timeline-track input[type="range"] {
-  flex: 1 1 auto;
-  min-width: 0;
+/* A century after a century in ink and paper, like the frame of an old map. What is still to come
+   is pale. It runs from the middle of the thumb at the first year to its middle at the last. */
+.timeline-scale {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+  right: 8px;
+  height: 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--ink) 0 var(--century),
+    rgb(250, 245, 230) var(--century) calc(2 * var(--century))
+  );
+  border: 1px solid var(--ink);
+}
+
+.timeline-scale::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 var(--gone);
+  background: rgba(243, 236, 216, 0.68);
+}
+
+.timeline-range input[type="range"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 28px;
   margin: 0;
-  accent-color: var(--ink);
+  appearance: none;
+  background: none;
   cursor: pointer;
 }
 
-/* The open page's events, as ticks just above the range, clear of the thumb. */
+.timeline-range input::-webkit-slider-runnable-track {
+  height: 28px;
+}
+
+.timeline-range input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: 6px;
+  appearance: none;
+  background: var(--ink);
+  border: 2px solid rgb(250, 245, 230);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.timeline-range input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  background: var(--ink);
+  border: 2px solid rgb(250, 245, 230);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.timeline-figures span {
+  position: absolute;
+  top: 22px;
+  font-size: 0.75rem;
+  line-height: 14px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The open page's events above the scale, clear of the thumb: a line each, or their number where
+   they would touch. */
+.timeline:has(.timeline-marks) {
+  padding-top: 1.1rem;
+}
+
 .timeline-marks {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 100%;
-  height: 0.6rem;
-  pointer-events: none;
+  bottom: calc(100% - 5px);
+  height: 16px;
 }
 
-.timeline-mark {
+.map-screen .timeline-mark {
   position: absolute;
   bottom: 0;
-  width: 7px;
+  width: 18px;
   height: 100%;
-  margin: 0 0 0 -3.5px;
   padding: 0;
+  color: rgb(250, 245, 230);
+  background: none;
   border: 0;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
+  transform: translateX(-50%);
 }
 
 .timeline-mark::before {
   content: "";
   position: absolute;
-  left: 2.5px;
+  left: calc(50% - 1px);
   bottom: 0;
   width: 2px;
-  height: 100%;
+  height: 12px;
   background: var(--ink-soft);
 }
 
-.timeline-mark:hover::before,
-.timeline-mark:focus-visible::before {
+.timeline-mark.is-several {
+  width: auto;
+  min-width: 18px;
+}
+
+.timeline-mark span {
+  position: relative;
+  display: block;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  background: var(--ink-soft);
+  border-radius: 2px;
+}
+
+.timeline-mark:is(:hover, :focus-visible, [aria-expanded="true"])::before,
+.timeline-mark:is(:hover, :focus-visible, [aria-expanded="true"]) span {
   background: var(--ink);
 }
 
@@ -1296,9 +1391,73 @@ img.world-picture {
   outline-offset: 1px;
 }
 
-.timeline-year {
-  min-width: 5.2rem;
+/* The events of a mark that stands for several, over the timeline and as wide: it is placed from
+   the range, past the button that plays and the padding. */
+.mark-list {
+  position: absolute;
+  left: calc(-1 * (var(--play) + 0.6rem + 0.75rem + 1px));
+  right: calc(-0.75rem - 1px);
+  bottom: calc(100% + 1.1rem + 0.35rem);
+  z-index: 1;
+  max-height: min(14rem, 40dvh);
+  margin: 0;
+  padding: 0.25rem 0;
+  overflow-y: auto;
+  list-style: none;
+  background: rgba(243, 236, 216, 0.97);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+.mark-list button {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.2rem 0.75rem;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.mark-list button:is(:hover, :focus-visible) {
+  background: rgba(107, 90, 68, 0.2);
+}
+
+.mark-list button[aria-current] {
+  background: var(--sea);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.mark-list button span {
+  flex: none;
+  min-width: 2.1rem;
   text-align: right;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The year stands between the buttons that step it. */
+.timeline-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.map-screen .timeline-buttons button.quiet {
+  min-width: 2.4rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.map-screen .timeline-buttons .timeline-present {
+  margin-left: 0.75rem;
+}
+
+.timeline-year {
+  min-width: 6rem;
+  font-size: 1rem;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1308,7 +1467,6 @@ button.timeline-year {
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
   cursor: text;
 }
 
@@ -1322,34 +1480,16 @@ button.timeline-year:focus-visible {
   outline-offset: 1px;
 }
 
-/* The year typed in place of the year's text: as wide, so the range does not jump. The selector
-   outweighs the general rule for text inputs. */
-.timeline-track input.timeline-year-field {
-  width: 5.2rem;
+/* The year typed in place of the year's text: as wide, so nothing jumps. The selector outweighs
+   the general rule for text inputs. */
+.timeline-buttons input.timeline-year-field {
+  width: 6rem;
   min-width: 0;
   padding: 0 0.3rem;
   box-sizing: border-box;
-  font: inherit;
-  text-align: right;
+  font-size: 1rem;
+  text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-.timeline-buttons {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.map-screen .timeline-buttons button.quiet {
-  position: static;
-  min-width: 2.4rem;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
-}
-
-.map-screen .timeline-buttons button.quiet:last-child {
-  margin-left: 0.5rem;
 }
 
 .seed-chip {
@@ -1600,7 +1740,7 @@ button.timeline-year:focus-visible {
     left: 10rem;
     right: calc(380px + 7.5rem);
     width: auto;
-    max-width: 36rem;
+    max-width: 42rem;
     margin: 0 auto;
     transform: none;
   }
