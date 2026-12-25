@@ -81,7 +81,8 @@ function turn(x: number, y: number, t: number): { x: number; y: number } {
  * Annual precipitation in mm. Moist air is carried along the prevailing wind:
  * it is recharged over the sea and rains out over land, faster where the ground
  * rises (windward slopes), which leaves rain shadows behind ranges. The wind
- * bands' boundaries meander with a low-frequency noise.
+ * bands' boundaries meander with a low-frequency noise. `share` of what the air
+ * would bring falls, everywhere alike: that is what tells a dry world from a wet one.
  */
 export function computePrecipitation(
   mesh: Mesh,
@@ -89,6 +90,7 @@ export function computePrecipitation(
   latitude: Float64Array,
   temperature: Float32Array,
   rng: Prng,
+  share = 1,
 ): Float32Array {
   const n = mesh.cellCount;
   const { x, y, area, neighborStart, neighborList } = mesh;
@@ -165,7 +167,7 @@ export function computePrecipitation(
   const out = new Float32Array(n);
   for (let c = 0; c < n; c++) {
     const f = 1 + NOISE_AMPLITUDE * fbm(noise, x[c]! / NOISE_SCALE, y[c]! / NOISE_SCALE, 4);
-    out[c] = Math.min(MAX_PRECIPITATION, Math.max(0, rain[c]! * f));
+    out[c] = Math.min(MAX_PRECIPITATION, Math.max(0, rain[c]! * f * share));
   }
   return out;
 }

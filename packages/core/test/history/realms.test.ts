@@ -99,8 +99,14 @@ describe("realms on five tiny seeds", () => {
             expect(["revolt", "province-conquered"]).toContain(
               w.society.history.events[cause.event]!.type,
             );
+          } else if (f.form === GOVERNMENT.horde) {
+            expect(cause.code).toBe("clan-leader");
           } else {
-            expect(cause.code).toBe(governmentGrew(before!, f.form) ? "growth" : "decline");
+            const ends = ["clans-part", "protection", "long-rule", "decline"];
+            expect([
+              governmentGrew(before!, f.form) ? "growth" : "decline",
+              ...(before === GOVERNMENT.horde ? ends : []),
+            ]).toContain(cause.code);
           }
         }
       }
@@ -190,8 +196,9 @@ describe("realms on five tiny seeds", () => {
           "ruler",
         ]);
         const cause = e.causes[0]!;
-        if (cause.kind === "event") expect(events[cause.event]!.type).toBe("revolt");
-        else expect(cause.code).toBe("growth");
+        if (cause.kind === "event") {
+          expect(["revolt", "colony-freed"]).toContain(events[cause.event]!.type);
+        } else expect(cause.code).toBe("growth");
         const name = w.society.names[realm.nameId]!;
         expect(name.kind).toBe("realm");
         expect(name.coinedBy).toBe(realm.people);
@@ -228,8 +235,8 @@ describe("realms on five tiny seeds", () => {
           expect(snapshots.at(-1)!.realmAlive[r.id]).toBe(0);
         }
       }
-      // A realm is made alive by one realm-founded event only, and every name is its own.
-      const alive = eventsOf(w, "realm-founded").flatMap((e) =>
+      // A realm is made alive by one event only, and every name is its own.
+      const alive = w.society.history.events.flatMap((e) =>
         e.effects.filter((f) => f.kind === "realm-alive" && f.alive),
       );
       expect(alive.length).toBe(realms.length);

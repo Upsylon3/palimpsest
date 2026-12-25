@@ -1,7 +1,14 @@
 import type { ChosenSettings } from "@palimpsest/core";
 import { useState } from "react";
 import { slownessOf } from "./pace.js";
-import { climateText, landText, peoplesText, spanText, turbulenceText } from "./settings-text.js";
+import {
+  climateText,
+  landText,
+  peoplesText,
+  rainText,
+  spanText,
+  turbulenceText,
+} from "./settings-text.js";
 
 /** What the reader asks of the next world. */
 export interface Wishes {
@@ -71,6 +78,16 @@ const SLIDERS: readonly Slider[] = [
     rests: 30,
     per: 1,
     text: spanText,
+  },
+  {
+    key: "rain",
+    label: "Rain",
+    min: 2,
+    max: 12,
+    step: 1,
+    rests: 7,
+    per: 10,
+    text: rainText,
   },
   {
     key: "foundingPeoples",

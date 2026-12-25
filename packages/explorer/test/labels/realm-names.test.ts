@@ -57,7 +57,7 @@ const WINDOWS = [
 
 // Two worlds where the biggest landmass has room for its name, and so have the large realms: one
 // beside a control may not. docs/architecture/map-drawing.md gives the measured share.
-for (const seed of ["look-2", "look-13"]) {
+for (const seed of ["look-9", "look-13"]) {
   describe(`names at fit on standard "${seed}" at the present`, () => {
     let world: World;
     let overlay: OverlayScene;

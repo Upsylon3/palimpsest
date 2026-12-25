@@ -10,12 +10,15 @@ export const MIGRATIONS: readonly Migration[] = [
   // Format 2, from 0.5.0 on, has what befalls single places: new kinds of events, causes and
   // effects. A world made before them has none, and needs nothing.
   (world) => world,
-  // Format 3, from 1.1.0 on, knows the volcanoes and their names. Worlds made before have none.
+  // Format 3, from 1.1.0 on, knows the volcanoes and their names, and how much rain falls. Worlds
+  // made before have no volcano, and all the rain that the winds could bring.
   (world) => {
-    const { geography, society } = world as {
+    const { settings, geography, society } = world as {
+      settings: Record<string, unknown>;
       geography: Record<string, unknown>;
       society: { features: Record<string, unknown> };
     };
+    settings["rain"] = 1;
     geography["volcanoes"] = new Int32Array(0);
     society.features["volcano"] = new Int32Array(0);
     return world;

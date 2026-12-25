@@ -18,14 +18,16 @@ export function workOf(input: Omit<WorldSettingsInput, "seed">): {
   map: number;
 } {
   const { size = "standard", historyYears = 1500, foundingPeoples = 5.5 } = input;
-  const { landFraction = 0.32, latitudeCenter = 35, turbulence = 0.5 } = input;
+  const { landFraction = 0.32, latitudeCenter = 35, rain = 0.7, turbulence = 0.5 } = input;
   const usual = USUAL[size];
   const years = (historyYears / 1500) ** 1.65;
   const room = (landFraction / 0.36) ** 0.7;
   // A hot world holds more people, and so more towns, wars and roads.
   const warmth = 1.5 - Math.abs(latitudeCenter) / 90;
   const peoples = (foundingPeoples / 5.5) ** 0.5;
-  const history = usual.history * years * room * warmth * peoples * (0.9 + 0.2 * turbulence);
+  // A dry one holds fewer, and a restless one has more wars.
+  const rest = (0.87 + 0.18 * rain) * (0.9 + 0.2 * turbulence);
+  const history = usual.history * years * room * warmth * peoples * rest;
   return { land: usual.land, history, map: 0.9 * usual.land * landFraction + 0.1 * history };
 }
 

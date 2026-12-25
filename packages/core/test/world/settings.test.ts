@@ -12,6 +12,7 @@ const DRAWN = {
   landFraction: 0.43260059898253533,
   latitudeCenter: 45.514608444646,
   latitudeSpan: 26.54042673204094,
+  rain: 1,
   foundingPeoples: 3,
   turbulence: 0.5549477229826153,
 };
@@ -42,6 +43,8 @@ describe("resolveSettings", () => {
       { foundingPeoples: 16 },
       { turbulence: 0 },
       { turbulence: 1 },
+      { rain: 0.2 },
+      { rain: 1.2 },
     ]) {
       expect(resolveSettings({ seed: "stable", ...over })).toEqual({ ...base, ...over });
     }
@@ -59,10 +62,11 @@ describe("resolveSettings", () => {
       expect(chosenSettings({ ...old, turbulence: 0.9 }, version)).toEqual({ turbulence: 0.9 });
     }
     // The same seed draws another land, climate and unrest now, and what it drew of the rest stays.
-    const { landFraction, latitudeCenter, turbulence } = DRAWN;
+    const { landFraction, latitudeCenter, rain, turbulence } = DRAWN;
     expect(chosenSettings(old, GENERATOR_VERSION)).toEqual({
       landFraction,
       latitudeCenter,
+      rain,
       turbulence,
     });
   });
@@ -75,6 +79,8 @@ describe("resolveSettings", () => {
     expect(share((s) => s.latitudeCenter > 50)).toBeGreaterThan(0.1);
     expect(share((s) => s.landFraction < 0.22)).toBeGreaterThan(0.1);
     expect(share((s) => s.landFraction > 0.42)).toBeGreaterThan(0.1);
+    expect(share((s) => s.rain < 0.5)).toBeGreaterThan(0.1);
+    expect(share((s) => s.rain > 0.9)).toBeGreaterThan(0.1);
     expect(share((s) => s.turbulence < 0.2)).toBeGreaterThan(0.1);
     expect(share((s) => s.turbulence > 0.8)).toBeGreaterThan(0.1);
   });
@@ -89,6 +95,7 @@ describe("resolveSettings", () => {
           ["landFraction", 0.16, 0.48],
           ["latitudeCenter", 10, 60],
           ["latitudeSpan", 22, 34],
+          ["rain", 0.4, 1],
           ["continentalShare", 0.3, 0.5],
           ["maxPeak", 3500, 6000],
           ["maxDepth", 4000, 6000],
@@ -136,6 +143,9 @@ describe("resolveSettings", () => {
       ["turbulence", -0.1],
       ["turbulence", 1.1],
       ["turbulence", NaN],
+      ["rain", 0.1],
+      ["rain", 1.3],
+      ["rain", NaN],
     ] as const) {
       let error: unknown;
       try {

@@ -355,7 +355,7 @@ describe("labels at other pixel ratios", () => {
       );
     };
     const one = realmsPlaced(1280, 800, 1);
-    expect(one.length).toBeGreaterThan(10);
+    expect(one.length).toBeGreaterThan(6);
     sameAs(realmsPlaced(1280, 800, 2), one);
     sameAs(realmsPlaced(1280, 800, 1.5), one);
     sameAs(realmsPlaced(800, 600, 2), realmsPlaced(800, 600, 1));

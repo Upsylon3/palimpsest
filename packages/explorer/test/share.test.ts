@@ -23,6 +23,7 @@ describe("share links", () => {
           landFraction: 0.35,
           latitudeCenter: -60,
           latitudeSpan: 5,
+          rain: 0.4,
           foundingPeoples: 16,
           turbulence: 0.1,
         },
@@ -35,7 +36,7 @@ describe("share links", () => {
       /^#seed=.+&size=tiny&years=400&v=0\.3\.0-rc\.1&year=0&page=realm%3A12$/,
     );
     expect(encodeView(views[3]!)).toContain(
-      "&years=300&land=0.35&latitude=-60&span=5&peoples=16&turbulence=0.1&v=0.5.0",
+      "&years=300&land=0.35&latitude=-60&span=5&rain=0.4&peoples=16&turbulence=0.1&v=0.5.0",
     );
   });
 

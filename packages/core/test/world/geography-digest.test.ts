@@ -12,8 +12,8 @@ import { resolveSettings } from "../../src/world/settings";
 describe("geography digest", () => {
   it("is unchanged for tiny 'palimpsest-golden' where it used to lie", () => {
     const asked = { seed: "palimpsest-golden", size: "tiny" } as const;
-    const { landFraction, latitudeCenter } = resolveSettings(asked, "0.5.0");
-    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter }))).toBe(
+    const { landFraction, latitudeCenter, rain } = resolveSettings(asked, "0.5.0");
+    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter, rain }))).toBe(
       "5e677261dc9e319900ba10eeb08abcc4",
     );
   });

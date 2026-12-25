@@ -37,9 +37,13 @@ const drawn = (page: Page, year = 400) =>
     .poll(() => page.evaluate(() => window.__palimpsest?.plan()), { intervals: [100] })
     .toMatchObject({ year, isOpen: true, isSharp: true });
 
-/** The first city or town that the map shows, and where. */
-const firstOf = async (page: Page, role: "City" | "Town") =>
-  (await hook(page, "drawnSettlements")).find((s) => s.role === role)!;
+/** The first city or town that the map shows clear of the controls, and where. */
+const firstOf = async (page: Page, role: "City" | "Town") => {
+  const { width, height } = (await map(page).boundingBox())!;
+  return (await hook(page, "drawnSettlements")).find(
+    (s) => s.role === role && s.x > 150 && s.x < width - 300 && s.y > 60 && s.y < height - 200,
+  )!;
+};
 
 test("zooming on leads into a city, and out again to the same spot", ENGINES, async ({ page }) => {
   await generateTiny(page, "hello");
@@ -104,7 +108,7 @@ test("the page of a city begins with its plan and tells its legends beside the t
   const city = await firstOf(page, "City");
   await page.mouse.click(city.x, city.y);
   const sheet = page.getByRole("complementary", { name: "Page" });
-  await expect(sheet.getByText("Short of")).toBeVisible();
+  await expect(sheet.getByText("Makes", { exact: true })).toBeVisible();
   await expect(sheet.getByText("Among the founders").first()).toBeVisible();
   const told = /Told .+What happened in (Year )?\d+/s;
   await expect(sheet.locator(".legend").first()).toContainText(told);

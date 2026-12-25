@@ -6,21 +6,21 @@ From the settings to the provinces: the stages of `generateWorld` and what each 
 
 `generateWorld(settings, onProgress?)` (`world/generate.ts`) runs the stages below in order and returns a `World`: the generator version, the resolved settings and a `Geography` of plain typed arrays and records, so it survives `structuredClone` and can be sent from a worker. `onProgress` is called once after each stage; the elevation stage and the erosion stage also carry the elevation so far as a preview, and the mesh stage carries the mesh (`ProgressEvent.mesh`, the same object that ends up in `world.geography.mesh`), so a viewer can place the preview's per-cell values before the world exists. From the regions stage on every event has the world so far (`ProgressEvent.soFar`: the generator's own objects, to be read before the handler returns and never changed). The mesh is stored as `MeshData`; `meshFromData` rebuilds the methods.
 
-| Stage     | What it does                                                                                       | Random stream                              |
-| --------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| settings  | Fills every unset setting (land fraction, latitude, plate count, relief, peoples, turbulence).     | `settings`                                 |
-| mesh      | Irregular Voronoi cells over the map rectangle.                                                    | `mesh`                                     |
-| plates    | Tectonic plates and which are continental.                                                         | `plates`                                   |
-| elevation | Continents, mountain ranges, coasts and the sea floor.                                             | `elevation` (and `known-world`, see below) |
-| erosion   | Smooths the raw terrain.                                                                           | none                                       |
-| climate   | Latitude, temperature (latitude and height) and precipitation (moist wind, rain shadows).          | `climate.precipitation`                    |
-| hydrology | Drainage, lakes (open and endorheic), dry basins and rivers, from precipitation minus evaporation. | none                                       |
-| biomes    | Ocean, lake, or a land biome from temperature, precipitation, height and wetness.                  | none                                       |
-| regions   | Landmasses (continent, island, islet) and water bodies (ocean, sea, lake); the volcanoes.          | none                                       |
-| land      | Fertility, carrying capacity, resources and site quality of every cell (see below).                | `land`                                     |
-| provinces | The land divided into provinces, with their land borders and sea links (see below).                | `provinces`                                |
-| peoples   | Founds the first peoples at year 0: cradles, cultures, languages and names (see History).          | `peoples`, `language`, `naming`            |
-| history   | Runs the year loop over the history systems and records the event log and snapshots (see History). | `history.<system>`, one per system         |
+| Stage     | What it does                                                                                                                      | Random stream                              |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| settings  | Fills every unset setting (land fraction, latitude, rain, plate count, relief, peoples, turbulence).                              | `settings`                                 |
+| mesh      | Irregular Voronoi cells over the map rectangle.                                                                                   | `mesh`                                     |
+| plates    | Tectonic plates and which are continental.                                                                                        | `plates`                                   |
+| elevation | Continents, mountain ranges, coasts and the sea floor.                                                                            | `elevation` (and `known-world`, see below) |
+| erosion   | Smooths the raw terrain.                                                                                                          | none                                       |
+| climate   | Latitude, temperature (latitude and height) and precipitation (moist wind, rain shadows, and `rain`, the share of it that falls). | `climate.precipitation`                    |
+| hydrology | Drainage, lakes (open and endorheic), dry basins and rivers, from precipitation minus evaporation.                                | none                                       |
+| biomes    | Ocean, lake, or a land biome from temperature, precipitation, height and wetness.                                                 | none                                       |
+| regions   | Landmasses (continent, island, islet) and water bodies (ocean, sea, lake); the volcanoes.                                         | none                                       |
+| land      | Fertility, carrying capacity, resources and site quality of every cell (see below).                                               | `land`                                     |
+| provinces | The land divided into provinces, with their land borders and sea links (see below).                                               | `provinces`                                |
+| peoples   | Founds the first peoples at year 0: cradles, cultures, languages and names (see History).                                         | `peoples`, `language`, `naming`            |
+| history   | Runs the year loop over the history systems and records the event log and snapshots (see History).                                | `history.<system>`, one per system         |
 
 Sea is every cell below 0 m. `isLand` is dry land: at or above 0 m and not a lake.
 

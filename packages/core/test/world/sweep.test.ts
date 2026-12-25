@@ -103,8 +103,8 @@ describe("the standard worlds det-0 and det-2", () => {
     for (const world of worlds) checkWorld(world);
     // Captured at milestone 1 and never edited, like the values of geography-digest.test.ts.
     const asked = { seed: "det-0", size: "standard", historyYears: 100 } as const;
-    const { landFraction, latitudeCenter } = resolveSettings(asked, "0.5.0");
-    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter }))).toBe(
+    const { landFraction, latitudeCenter, rain } = resolveSettings(asked, "0.5.0");
+    expect(geographyDigest(generateWorld({ ...asked, landFraction, latitudeCenter, rain }))).toBe(
       "25aa20fd737cc059dc4959979bee2ca7",
     );
   });

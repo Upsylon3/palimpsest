@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  ROLE_HYSTERESIS,
   ROLE_THRESHOLDS,
   createSettlementIndex,
   createSettlementsSystem,
@@ -264,8 +265,8 @@ describe("roles", () => {
         if (last.settlementAlive[i] !== 1) continue;
         const pop = last.settlementPopulation[i]!;
         const role = last.settlementRole[i]!;
-        // Roles move with a 10 % band below each threshold, and populations were last set 0 to 4 years ago.
-        if (role === 2) expect(pop).toBeGreaterThan(0.85 * ROLE_THRESHOLDS.city);
+        // A role is kept for a while below its threshold, and populations were last set 0 to 4 years ago.
+        if (role === 2) expect(pop).toBeGreaterThan(0.95 * ROLE_HYSTERESIS * ROLE_THRESHOLDS.city);
         if (role === 0) expect(pop).toBeLessThan(1.15 * ROLE_THRESHOLDS.town);
       }
     }
