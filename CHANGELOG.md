@@ -15,12 +15,18 @@ All notable changes to Palimpsest are documented here. The format follows
 - **Seafarers sail.** Peoples of the islands raid the coasts within their reach. Harbours send ships to found colonies on shores that nobody lives on, farther once the compass is known, so that far lands fill up late in a history. A colony is named after its mother town, belongs to her realm, and often breaks free after a century or so.
 - **Hills hold out.** Hill people fight best on their own ground, bear strangers badly, and lend their soldiers to the weaker side of other people's wars, for money; an employer who cannot pay is robbed. At home their clans feud for years, over a stolen herd or an old insult.
 - **The cold woods trade in furs.** Peoples of the cold forests lose little land in a war but become vassals who pay in furs. Furs are a new good, wanted by the towns of cold countries, and have their own colour among the trade routes.
+- **Disasters are rarer and greater.** The dry lands know droughts that last for years, the cold ones winters that kill the herds, and here and there a volcano buries a town and spoils the harvests far around. People who go hungry leave, raid their neighbours or ride out as a horde, so the wake of one bad year can be followed down the centuries. Everyday fires and floods are fewer: only those that take a good part of a place are told.
 - The map shows its climates: the ground takes a soft colour from what grows there, jungles are drawn with palms, and grasslands with tufts of grass.
 - In a small window a realm's name that has to make way for a button may reach over the coast, so more realms keep their names there.
 
 ### Added
 
+- **Volcanoes** stand where a sea floor sinks under the land. They have a mark on the map, a name, and a page that lists their eruptions, and the search finds them all under "volcano".
 - A design for [worlds that differ](docs/design/2026-12-24-palimpsest-worlds-that-differ.md): lands of every climate, peoples who live as their land lets them, and rarer but greater disasters. The check of how alike worlds are now also compares what happens in their histories.
+
+### Fixed
+
+- Two gates of one town no longer share a name: a second one on the same side is the "Little North Gate", and those of an old ring of walls within a new one are the old ones.
 
 ## [1.0.0] - 2026-12-24
 

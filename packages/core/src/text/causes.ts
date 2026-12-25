@@ -204,6 +204,20 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   ],
   "high-water": (w, c) => ["long rains had swollen ", w.river(c.value)],
   storm: () => ["a storm drove the sea over the shore"],
+  "dry-land": (w, c) => [
+    "little rain falls in ",
+    w.link("province", c.province, "the province"),
+    `${c.value >= 500 ? " for so warm a land" : ""}, about ${group(c.value)} mm in a common year`,
+  ],
+  "cold-land": (w, c) => [
+    "the year is cold in ",
+    w.link("province", c.province, "the province"),
+    `, with a mean of ${String(c.value).replace("-", "−")} °C`,
+  ],
+  "sinking-plate": (w, c) => [
+    w.volcano(c.value),
+    " stands where one plate of the earth sinks under another",
+  ],
   "restless-ground": (w, c) => [
     "the ground is restless in ",
     w.link("province", c.province, "the province"),

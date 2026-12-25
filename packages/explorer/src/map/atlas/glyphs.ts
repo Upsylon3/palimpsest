@@ -21,6 +21,9 @@ const DENSE_EXTRA = 2;
 const MOUNTAIN_MIN_PX = 6;
 const MOUNTAIN_MAX_PX = 14;
 
+/** Bare ground (device px) round a volcano, whose own mark is drawn over the borders. */
+const VOLCANO_ROOM_PX = 20;
+
 /** Rivers and shores the glyphs keep off, in km. A river carries the first level it is drawn at. */
 export interface GlyphObstacles {
   shores: readonly Polyline[];
@@ -232,8 +235,10 @@ export function placeGlyphs(
   );
 
   const kept: number[] = [];
+  const volcanoes = Array.from(g.volcanoes, (c) => [mesh.x[c]!, mesh.y[c]!] as const);
   for (let z = 0; z <= maxLevel; z++) {
     const spacing = GLYPH_SPACING_PX / scaleAt(z);
+    const room = VOLCANO_ROOM_PX / scaleAt(z);
     const grid = new Map<number, number[]>();
     const keyOf = (v: number): number => Math.floor(v / spacing);
     const add = (i: number): void => {
@@ -243,13 +248,15 @@ export function placeGlyphs(
       else list.push(i);
     };
     const crowded = (i: number): boolean => {
-      const gx = keyOf(glyphs[i]!.x);
-      const gy = keyOf(glyphs[i]!.y);
+      const { x, y } = glyphs[i]!;
+      if (volcanoes.some(([vx, vy]) => (vx - x) ** 2 + (vy - y) ** 2 < room ** 2)) return true;
+      const gx = keyOf(x);
+      const gy = keyOf(y);
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           for (const j of grid.get((gx + dx) * 262144 + gy + dy) ?? []) {
-            const ex = glyphs[j]!.x - glyphs[i]!.x;
-            const ey = glyphs[j]!.y - glyphs[i]!.y;
+            const ex = glyphs[j]!.x - x;
+            const ey = glyphs[j]!.y - y;
             if (ex * ex + ey * ey < spacing * spacing) return true;
           }
         }

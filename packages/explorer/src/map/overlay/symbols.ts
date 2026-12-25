@@ -5,7 +5,7 @@ import {
   type Settlement,
   type YearState,
 } from "@palimpsest/core";
-import { INK, LAND } from "../atlas/palette.js";
+import { EMBER, INK, LAND } from "../atlas/palette.js";
 
 export type SymbolKind = "village" | "town" | "city" | "ruin";
 
@@ -404,5 +404,60 @@ export function drawLandmark(
       ctx.stroke();
       break;
   }
+  ctx.restore();
+}
+
+/** The first tile level that shows volcanoes. */
+export const VOLCANO_LEVEL = 1;
+/** Half the width of a volcano's foot, CSS px. */
+export const VOLCANO_PX = 9;
+
+/**
+ * Draws a volcano with its middle at (x, y) tile px, times `k`: a cone hatched on its right flank,
+ * fire in its open top, and smoke that drifts off.
+ */
+export function drawVolcano(ctx: CanvasRenderingContext2D, x: number, y: number, k = 1): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = LAND;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-VOLCANO_PX, 5);
+  ctx.quadraticCurveTo(-3.8, 1.5, -2.4, -4.5);
+  ctx.quadraticCurveTo(0, -2.2, 2.4, -4.5);
+  ctx.quadraticCurveTo(3.8, 1.5, VOLCANO_PX, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (const [topX, topY, footX] of [
+    [1.5, -1.6, 1.2],
+    [2.5, 0.4, 3.2],
+    [3.8, 2.4, 5.2],
+  ] as const) {
+    ctx.moveTo(topX, topY);
+    ctx.lineTo(footX, 4.6);
+  }
+  ctx.moveTo(0.4, -9.4);
+  ctx.quadraticCurveTo(-1.6, -12.4, 2.6, -12);
+  ctx.quadraticCurveTo(4.6, -14.4, 8.6, -12.8);
+  ctx.stroke();
+  ctx.strokeStyle = EMBER;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-1.7, -4.4);
+  ctx.quadraticCurveTo(0, -2.8, 1.7, -4.4);
+  for (const [foot, tip, up] of [
+    [-1, -2.4, -7.4],
+    [0, 0, -8.6],
+    [1, 2.4, -7.4],
+  ] as const) {
+    ctx.moveTo(foot, -4.6);
+    ctx.lineTo(tip, up);
+  }
+  ctx.stroke();
   ctx.restore();
 }

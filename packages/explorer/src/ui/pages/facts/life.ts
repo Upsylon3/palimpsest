@@ -33,6 +33,8 @@ export function recordExists(world: World, ref: EntityRef): boolean {
       return g.hydrology.rivers.some((r) => r.id === ref.id);
     case "range":
       return world.society.features.range[ref.id] !== undefined;
+    case "volcano":
+      return g.volcanoes[ref.id] !== undefined;
     case "character":
       return h.characters[ref.id] !== undefined;
     case "dynasty":

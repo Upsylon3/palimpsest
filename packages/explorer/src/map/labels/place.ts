@@ -25,8 +25,12 @@ const AIR = 2;
 /** The gap between a symbol and its label, CSS px. */
 const GAP = 1.5;
 
-const isSettlement = (kind: LabelKind): boolean =>
-  kind === "capital" || kind === "city" || kind === "town" || kind === "village";
+/** The kinds with a symbol, which their name stands beside: settlements and volcanoes. */
+const hasSymbol = (kind: LabelKind): boolean =>
+  ["capital", "city", "town", "village", "volcano"].includes(kind);
+
+/** Names from this priority on (rivers, lakes and all above them) may stand over a volcano's mark. */
+const FIRM = 40;
 
 /** The kinds whose name must win a place: a few nearby tries are made for them. */
 const isBig = (kind: LabelKind): boolean =>
@@ -127,7 +131,7 @@ export function labelBoxes(
     cy + z.hh * k,
   ];
   let boxes: LabelBox[];
-  if (isSettlement(c.kind)) {
+  if (hasSymbol(c.kind)) {
     const s = symbolBox(c, level, baseScale, scale);
     const gap = GAP * k;
     const midY = c.y;
@@ -137,6 +141,9 @@ export function labelBoxes(
       box(c.x, s[1] - gap - z.hh * k),
       box(c.x, s[3] + gap + z.hh * k),
     ];
+    // A volcano's own cell has no town, but its corners often have room where its sides have none.
+    if (c.kind === "volcano")
+      for (const cy of [s[1], s[3]]) boxes.push(box(s[2] + z.hw * k, cy), box(s[0] - z.hw * k, cy));
   } else if (isBig(c.kind)) {
     const w = z.width * k;
     const h = z.height * k * 1.2;
@@ -230,10 +237,12 @@ export function placeLabels(
   const ref = referenceScale(level, baseScale, scale);
   const cellKm = 64 / ref;
   const symbols = new BoxGrid(cellKm);
+  // The marks of volcanoes, which keep off only names no more important than theirs.
+  const marks = new BoxGrid(cellKm);
   const taken = new BoxGrid(cellKm);
   for (const c of cands) {
-    if (isSettlement(c.kind) && c.anchorRadius > 0)
-      symbols.add(symbolBox(c, level, baseScale, scale));
+    if (!hasSymbol(c.kind) || c.anchorRadius <= 0) continue;
+    (c.kind === "volcano" ? marks : symbols).add(symbolBox(c, level, baseScale, scale));
   }
   const order = cands
     .map((c, i) => ({ c, i }))
@@ -249,7 +258,9 @@ export function placeLabels(
     let at: LabelBox | undefined;
     let used: Wording | undefined;
     for (const { w, boxes } of tries) {
-      at = boxes.find((b) => !taken.hits(b) && !symbols.hits(b));
+      at = boxes.find(
+        (b) => !taken.hits(b) && !symbols.hits(b) && (c.priority >= FIRM || !marks.hits(b)),
+      );
       if (at !== undefined) used = w;
       if (at !== undefined) break;
     }

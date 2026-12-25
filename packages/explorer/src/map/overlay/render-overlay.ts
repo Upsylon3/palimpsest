@@ -30,6 +30,8 @@ import {
   chooseSymbols,
   drawLandmark,
   drawSymbol,
+  drawVolcano,
+  VOLCANO_LEVEL,
   type PlacedLandmark,
   type PlacedSymbol,
 } from "./symbols.js";
@@ -334,9 +336,8 @@ function strokeDotted(
  * `state` has it: for each living realm a watercolour tint band along its edge (inside the realm
  * only; a vassal's in its overlord's tint with a hatched inner edge), the inked dotted borders
  * where realms meet each other or unowned land, faint dotted province borders inside realms from
- * level 3, the trade routes open in the year from level 1, the landmarks from level 2, and the
- * settlement symbols (villages from level 4,
- * towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
+ * level 3, the trade routes open in the year from level 1, the volcanoes from level 1, the
+ * landmarks from level 2, and the settlement symbols (villages from level 4, towns from level 2, cities always, ruins from level 3, a star on each living realm's capital),
  * thinned to one per 24 px. Lengths are CSS px: a tile drawn for a screen of `dpr` device px per
  * CSS px draws them `dpr` times wider, so borders and symbols are the same size on every screen
  * (the atlas below still draws in tile px). Returns false when the
@@ -529,6 +530,15 @@ export function renderOverlayTile(
       ctx.lineDashOffset = 0;
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Volcanoes, from the second level, under all that people built.
+  for (const c of key.z >= VOLCANO_LEVEL ? world.geography.volcanoes : []) {
+    const x = (scene.spotXY[2 * c]! - f.left) * f.scale;
+    const y = (scene.spotXY[2 * c + 1]! - f.top) * f.scale;
+    if (x < -margin || x > TILE_SIZE + margin || y < -margin || y > TILE_SIZE + margin) continue;
+    drawVolcano(ctx, x, y, dpr);
+    drew = true;
   }
 
   // Landmarks, from the third level, under the settlement symbols.

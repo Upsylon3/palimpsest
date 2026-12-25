@@ -50,6 +50,8 @@ export function nameIdOf(world: World, ref: EntityRef, year = -1): number {
       return s.languages[ref.id]?.nameId ?? -1;
     case "range":
       return f.range[ref.id] ?? -1;
+    case "volcano":
+      return f.volcano[ref.id] ?? -1;
     case "character":
       return s.history.characters[ref.id]?.nameId ?? -1;
     case "dynasty":

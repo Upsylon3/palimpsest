@@ -66,6 +66,7 @@ const WATCHED: ReadonlySet<EventType> = new Set([
   "fire",
   "flood",
   "earthquake",
+  "eruption",
   "route-opened",
   "battle",
   "siege",

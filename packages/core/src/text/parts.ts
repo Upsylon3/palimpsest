@@ -123,6 +123,10 @@ export function subjectText(world: World, subject: Subject, year: number): strin
     }
     case "innovation":
       return innovationName(subject.id);
+    case "volcano":
+      return (
+        world.society.names[world.society.features.volcano[subject.id] ?? -1]?.text ?? "a volcano"
+      );
   }
 }
 
@@ -171,6 +175,13 @@ export class Linker {
     const name = this.world.society.features.river[id] ?? -1;
     const coined = this.world.society.names[name]?.coinedYear ?? Infinity;
     return coined > this.year ? ["the river"] : parts("the ", this.link("river", id, "river"));
+  }
+
+  /** A link to a volcano once it has a name, else "the volcano". */
+  volcano(id: number): SentencePart[] {
+    const name = this.world.society.features.volcano[id] ?? -1;
+    const coined = this.world.society.names[name]?.coinedYear ?? Infinity;
+    return coined > this.year ? ["the volcano"] : this.link("volcano", id, "the volcano");
   }
 
   /** A link to an entity named by the record, or `fallback` text when there is none (an id below 0). */

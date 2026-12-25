@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import { hungerAt } from "./hunger";
 import { INNOVATION, capacityFactor } from "./innovations";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { conceptsOf } from "../language/concepts";
@@ -35,6 +36,8 @@ export const NOTABLE_FAMINE_DEATHS = 20_000;
 
 /** Yearly chance that a province full enough (`LIFE`) sends colonists. */
 export const EXPANSION_CHANCE = 0.1;
+/** Hungry people go from land however empty, and so much more often (`hungerAt`). */
+export const HUNGRY_LEAVE = 3;
 /** ...and settlers bound for land that does not suit their way of life go this seldom. */
 export const ELSEWHERE_CHANCE = 0.5;
 /** The share of the source's people who go. */
@@ -236,18 +239,21 @@ export interface Settlers {
   seaKm: number;
   /** The concepts of their first settlement's name, tried before those of its site. */
   named?: string[];
+  /** The event that drove them out, where it was not the crowd at home. */
+  because?: number;
 }
 
 /**
  * Expansion, every year. A province with people, at least 1 000 of them and at least 0.4 of its
- * effective capacity (0.2 for herders), has a 10 % chance to send colonists to the best uninhabited neighbour:
+ * effective capacity (0.2 for herders), has a 10 % chance to send colonists to the best uninhabited
+ * neighbour, and one that goes hungry (`hungerAt`) 30 %, however empty it is:
  * over land, or over a sea link of at most `150 x (1 + 2 x seafaring)` km when the people's
  * seafaring is at least 0.4 (a sea crossing then also needs a draw below the seafaring, and land
  * of another way of life one below 0.5). The best
  * target has the highest `capacity / travel cost` among those with room (effective capacity of
  * at least 1 000). The colonists are `max(500, 15 %)` of the source but at most half the target's
  * capacity; they leave the source and make the target's people. The `province-settled` event
- * (causes `population-pressure`, plus `sea-crossing` by sea; effect `people`) is followed by the
+ * (causes `population-pressure` or the hunger, plus `sea-crossing` by sea; effect `people`) is followed by the
  * `settlement-founded` of the seat, caused by it. The province, and any landmass, sea, lake or river on it that is still unnamed, is named in the settlers' language (`nameFeaturesOnSettling`).
  * Draws come from `ctx.rng("expansion")`.
  */
@@ -265,8 +271,10 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
         const pop = state.provincePopulation[source]!;
         const k = effectiveCapacity(source, people, ctx);
         const life = society.peoples[people]!.culture.subsistence;
-        if (!(k > 0 && pop >= LIFE[life].settlersFrom * k && pop >= 2 * MIN_COLONISTS)) continue;
-        if (!rng.chance(EXPANSION_CHANCE)) continue;
+        const hunger = hungerAt(ctx, source, year, 0);
+        const full = hunger >= 0 || pop >= LIFE[life].settlersFrom * k;
+        if (!(k > 0 && full && pop >= 2 * MIN_COLONISTS)) continue;
+        if (!rng.chance(EXPANSION_CHANCE * (hunger >= 0 ? HUNGRY_LEAVE : 1))) continue;
 
         const target = bestTarget(ctx, source, people);
         if (target === undefined) continue;
@@ -277,7 +285,13 @@ export function createExpansionSystem(index: SettlementIndex): HistorySystem {
           Math.max(MIN_COLONISTS, COLONIST_SHARE * pop),
           COLONY_FILL * effectiveCapacity(target.province, people, ctx),
         );
-        const settlers = { from: source, to: target.province, count, seaKm: target.seaKm };
+        const settlers: Settlers = {
+          from: source,
+          to: target.province,
+          count,
+          seaKm: target.seaKm,
+        };
+        if (hunger >= 0) settlers.because = hunger;
         settleProvince(ctx, index, rng, settlers, year);
       }
     },
@@ -326,7 +340,7 @@ export function settleProvince(
   ctx: SimContext,
   index: SettlementIndex,
   rng: Prng,
-  { from: source, to: t, count: colonists, seaKm, named }: Settlers,
+  { from: source, to: t, count: colonists, seaKm, named, because }: Settlers,
   year: number,
 ): { event: number; settlement: number } {
   const { state, society, world } = ctx;
@@ -334,14 +348,16 @@ export function settleProvince(
   const pop = state.provincePopulation[source]!;
 
   const causes: Cause[] = [
-    {
-      kind: "condition",
-      code: "population-pressure",
-      province: source,
-      realm: -1,
-      people,
-      value: pop / effectiveCapacity(source, people, ctx),
-    },
+    because !== undefined
+      ? { kind: "event", event: because }
+      : {
+          kind: "condition",
+          code: "population-pressure",
+          province: source,
+          realm: -1,
+          people,
+          value: pop / effectiveCapacity(source, people, ctx),
+        },
   ];
   if (seaKm > 0) {
     causes.push({

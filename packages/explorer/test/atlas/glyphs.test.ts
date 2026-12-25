@@ -32,7 +32,7 @@ function synthetic(
   }
   return {
     settings: { seed: "synthetic" },
-    geography: { mesh, isLand, elevation, biome, hydrology: { lakeOf } },
+    geography: { mesh, isLand, elevation, biome, hydrology: { lakeOf }, volcanoes: [] },
   } as unknown as World;
 }
 

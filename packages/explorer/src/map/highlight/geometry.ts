@@ -210,6 +210,7 @@ const FEATURES: ReadonlySet<EntityRef["kind"]> = new Set([
   "lake",
   "river",
   "range",
+  "volcano",
 ]);
 
 /** `highlightOf` without the cache: what the test hook times. */

@@ -59,6 +59,14 @@ export function featureFacts(world: World, ref: EntityRef, year: number): Fact[]
       );
       break;
     }
+    case "volcano": {
+      const c = g.volcanoes[ref.id]!;
+      facts.push(
+        { label: "Height", value: [`${grouped.format(Math.round(g.elevation[c]!))} m`] },
+        { label: "In", value: [link(world, "province", world.provinces.provinceOf[c]!, year)] },
+      );
+      break;
+    }
   }
   return facts;
 }

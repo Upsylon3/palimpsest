@@ -45,6 +45,7 @@ export type SearchKind =
   | "river"
   | "war"
   | "range"
+  | "volcano"
   | RulerWord
   | "ruler"
   | "person"
@@ -178,6 +179,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   range: ["range"],
   ranges: ["range"],
   mountains: ["range"],
+  volcano: ["volcano"],
+  volcanoes: ["volcano"],
   innovation: ["innovation"],
   innovations: ["innovation"],
 };
@@ -207,6 +210,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   river: "river",
   war: "war",
   range: "range",
+  volcano: "volcano",
   chief: "character",
   king: "character",
   queen: "character",
@@ -293,6 +297,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   lake: "places",
   river: "places",
   range: "places",
+  volcano: "places",
   landmark: "places",
   route: "places",
   religion: "faiths",
@@ -316,6 +321,7 @@ const REST_ORDER = [
   "lake",
   "river",
   "range",
+  "volcano",
   "character",
   "dynasty",
   "religion",
@@ -449,6 +455,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     route: index.byRoute,
     epidemic: index.byEpidemic,
     innovation: index.byInnovation,
+    volcano: index.byVolcano,
   };
   const row = rows[ref.kind];
   if (row === undefined || ref.id < 0 || ref.id + 1 >= row.start.length) return 0;
@@ -464,6 +471,7 @@ const BY_EVENTS: ReadonlySet<EntityRef["kind"]> = new Set([
   "route",
   "epidemic",
   "innovation",
+  "volcano",
 ]);
 
 /** The kind of an entity in the year of `state`, with its years when it is not standing then. */
@@ -807,6 +815,13 @@ function listKinds(
       const ref: EntityRef = { kind: "range", id: r };
       add(ref, cells[r + 1]! - cells[r]!, displayName(world, ref, year));
     }
+  }
+  if (wants("volcano")) {
+    s.features.volcano.forEach((nameId, v) => {
+      if (!named(nameId)) return;
+      const ref: EntityRef = { kind: "volcano", id: v };
+      add(ref, eventCount(index, ref), displayName(world, ref, year));
+    });
   }
   if (wants("character")) {
     // The rulers reigning in the year, by title.

@@ -5,6 +5,7 @@ import {
   folkAspects,
   type Cradle,
 } from "../../src/history/religion";
+import { HUNGER } from "../../src/history/hunger";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
 import type { History, HistoryEvent, Religion } from "../../src/history/types";
@@ -111,7 +112,7 @@ describe("religion", () => {
         expect(sick.length, `epidemic ${ep.id} reached province ${e.province}`).toBeGreaterThan(0);
         continue;
       }
-      expect(["famine", "province-conquered"]).toContain(crisis.type);
+      expect([...HUNGER, "province-conquered"]).toContain(crisis.type);
       expect(crisis.provinces).toContain(e.province);
       expect(e.year - crisis.year).toBeLessThanOrEqual(RELIGION.crisisYears);
     }

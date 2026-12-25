@@ -7,6 +7,7 @@ import { coinName } from "../language/names";
 import { isForest } from "../land/land";
 import type { Prng } from "../rng/prng";
 import type { WorldSize } from "../world/settings";
+import { HUNGER } from "./hunger";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import type { Cause, SettlementRole, WallKind } from "./types";
 
@@ -414,13 +415,13 @@ function recentBlow(
   return id >= 0 && year - ctx.log.events[id]!.year <= ABANDON_LOOKBACK ? id : -1;
 }
 
-/** The event that most plausibly emptied `province` in the last 20 years: its latest famine or conquest, or -1. */
+/** The event that most plausibly emptied `province` in the last 20 years: its latest hunger or conquest, or -1. */
 function recentCalamity(ctx: SimContext, province: number, year: number): number {
   const events = ctx.log.events;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
     if (e.year < year - ABANDON_LOOKBACK) break;
-    if ((e.type === "famine" || e.type === "province-conquered") && e.provinces.includes(province))
+    if ((HUNGER.has(e.type) || e.type === "province-conquered") && e.provinces.includes(province))
       return e.id;
   }
   return -1;
@@ -438,7 +439,7 @@ function capitalSet(state: SimState): Set<number> {
 /**
  * Abandons the smallest settlement of `province` that is neither its seat (the oldest living
  * one) nor a realm capital: one `settlement-abandoned` event, caused by what struck it within 20
- * years, else by the province's latest famine or conquest in that time, else by `decline`. Returns
+ * years, else by the province's latest hunger or conquest in that time, else by `decline`. Returns
  * the id, or -1 if none qualifies.
  */
 export function abandonSettlement(
@@ -474,11 +475,43 @@ export function abandonSettlement(
           people: settlement.people,
           value: state.provincePopulation[province]!,
         };
+  giveUp(ctx, index, victim, year, cause);
+  return victim;
+}
+
+/**
+ * Gives up `id`, which `event` destroyed, unless it is the seat of its province (the oldest living
+ * place there) or the capital of a realm: those are built again.
+ */
+export function buryPlace(
+  ctx: SimContext,
+  index: SettlementIndex,
+  id: number,
+  year: number,
+  event: number,
+): void {
+  ensureIndex(ctx, index);
+  const { province } = ctx.society.history.settlements[id]!;
+  if (index.living[province]![0] === id || capitalSet(ctx.state).has(id)) return;
+  giveUp(ctx, index, id, year, { kind: "event", event });
+}
+
+/** Leaves `victim` empty from `year` on: one `settlement-abandoned` event with this cause. */
+function giveUp(
+  ctx: SimContext,
+  index: SettlementIndex,
+  victim: number,
+  year: number,
+  cause: Cause,
+): void {
+  const { state, society } = ctx;
+  const settlement = society.history.settlements[victim]!;
+  const { province } = settlement;
   settlement.abandoned = year;
   state.settlementAlive[victim] = 0;
   state.settlementPopulation[victim] = 0;
   index.ruined[settlement.cell] = year;
-  index.living[province] = living.filter((id) => id !== victim);
+  index.living[province] = index.living[province]!.filter((id) => id !== victim);
   ctx.log.add({
     year,
     type: "settlement-abandoned",
@@ -493,7 +526,6 @@ export function abandonSettlement(
     effects: [{ kind: "settlement-alive", settlement: victim, alive: false }],
     notable: false,
   });
-  return victim;
 }
 
 /** The role a settlement of `population` has, moving up at a threshold and down only below 90 % of it. */

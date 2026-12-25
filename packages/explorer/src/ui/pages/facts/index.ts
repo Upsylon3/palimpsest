@@ -70,6 +70,7 @@ export function keyFacts(
       case "lake":
       case "river":
       case "range":
+      case "volcano":
         return featureFacts(world, ref, state.year);
       case "character":
         return characterFacts(world, ref, life, s);

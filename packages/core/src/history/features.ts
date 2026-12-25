@@ -1,4 +1,4 @@
-import { conceptsOf } from "../language/concepts";
+import { conceptById, conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { NameKind } from "../language/names";
@@ -118,6 +118,7 @@ interface Touching {
   lakes: number[];
   rivers: number[];
   ranges: number[];
+  volcanoes: number[];
 }
 
 interface Index {
@@ -168,6 +169,9 @@ function touching(world: SimContext["world"], province: number): Touching {
   const rivers = new Set<number>();
   const ranges = new Set<number>();
   const rangeOf = findRanges(world).rangeOf;
+  const volcanoes = [...g.volcanoes.keys()].filter(
+    (v) => world.provinces.provinceOf[g.volcanoes[v]!] === province,
+  );
   for (const c of p.cells) {
     for (const r of index.riverAt.get(c) ?? []) rivers.add(r);
     if (rangeOf[c]! >= 0) ranges.add(rangeOf[c]!);
@@ -189,6 +193,7 @@ function touching(world: SimContext["world"], province: number): Touching {
     lakes: ascending(lakes),
     rivers: ascending(rivers),
     ranges: ascending(ranges),
+    volcanoes,
   };
   index.byProvince[province] = result;
   return result;
@@ -219,9 +224,11 @@ function tuples(head: string, modifiers: readonly Concept[], rng: Prng): string[
  * - the rivers through it with 100 m³/s at their end or at least ten cells: a colour or quality
  *   with "river";
  * - the mountain ranges in it (`findRanges`): a colour or quality with "mountain", "peak" or
- *   "ridge".
+ *   "ridge";
+ * - the volcanoes in it (`nameVolcano`).
  *
- * Names go to `ctx.society.features`, in the order landmass, seas, lakes, rivers, ranges, each by id.
+ * Names go to `ctx.society.features`, in the order landmass, seas, lakes, rivers, ranges,
+ * volcanoes, each by id.
  */
 export function nameFeaturesOnSettling(
   ctx: SimContext,
@@ -262,44 +269,79 @@ export function nameFeaturesOnSettling(
     if (names.range[id]! >= 0) continue;
     names.range[id] = coin("range", tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng));
   }
+  for (const id of near.volcanoes) nameVolcano(ctx, id, year, people);
+}
+
+const VOLCANO_MODIFIERS = [
+  ...["fire", "storm", "god", "spirit"],
+  ...["red", "black", "grey", "dark", "warm", "bitter", "sacred", "wild"],
+].map(conceptById);
+
+/**
+ * Names `volcano` in the language of `people`, unless it has a name: "mountain" or "peak" with
+ * fire, a storm, a god or a spirit, or a colour or quality that fits one.
+ */
+export function nameVolcano(ctx: SimContext, volcano: number, year: number, people: number): void {
+  const { society, world, book } = ctx;
+  const names = society.features.volcano;
+  if (names[volcano]! >= 0) return;
+  const rng = ctx.rng("features");
+  const { mesh, volcanoes } = world.geography;
+  const cell = volcanoes[volcano]!;
+  const language = society.languages[society.peoples[people]!.languageId]!;
+  const concepts = tuples(rng.pick(["mountain", "peak"]), VOLCANO_MODIFIERS, rng);
+  const at = { x: mesh.x[cell]!, y: mesh.y[cell]! };
+  names[volcano] = coinName(book, language, "volcano", concepts, year, people, rng, at).id;
 }
 
 const RANGE_HEADS = ["mountain", "peak", "ridge"] as const;
 
+/** The founding people whose cradle seat is nearest `cell` (ties to the lower id), -1 for none. */
+function nearestFounders(ctx: SimContext, cell: number): number {
+  const { society, world } = ctx;
+  const m = world.geography.mesh;
+  let best = -1;
+  let bestD = Infinity;
+  for (const p of society.peoples) {
+    if (p.parent >= 0) continue;
+    const seat = world.provinces.provinces[p.originProvince]!.seat;
+    const dx = m.x[seat]! - m.x[cell]!;
+    const dy = m.y[seat]! - m.y[cell]!;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      best = p.id;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /**
- * Names, in `year`, every range no people settled beside: in the language of the founding people
- * whose cradle seat is nearest the range's first cell (ties to the lower id), placed there.
+ * Names, in `year`, every range and volcano no people settled beside: in the language of the
+ * founding people whose cradle seat is nearest its first cell (ties to the lower id), placed there.
  */
-export function nameRemainingRanges(ctx: SimContext, year: number): void {
+export function nameRemainingHeights(ctx: SimContext, year: number): void {
   const { society, world, book } = ctx;
   const ranges = findRanges(world);
   const names = society.features.range;
-  const founders = society.peoples.filter((p) => p.parent < 0);
-  if (founders.length === 0) return;
   const rng = ctx.rng("features");
   const m = world.geography.mesh;
-  const pm = world.provinces.provinces;
   for (let r = 0; r < names.length; r++) {
     if (names[r]! >= 0) continue;
     const c = ranges.cells[ranges.start[r]!]!;
-    let best = founders[0]!;
-    let bestD = Infinity;
-    for (const p of founders) {
-      const seat = pm[p.originProvince]!.seat;
-      const dx = m.x[seat]! - m.x[c]!;
-      const dy = m.y[seat]! - m.y[c]!;
-      const d = dx * dx + dy * dy;
-      if (d < bestD) {
-        best = p;
-        bestD = d;
-      }
-    }
-    const language = society.languages[best.languageId]!;
+    const people = nearestFounders(ctx, c);
+    if (people < 0) return;
+    const language = society.languages[society.peoples[people]!.languageId]!;
     const concepts = tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng);
-    names[r] = coinName(book, language, "range", concepts, year, best.id, rng, {
-      x: m.x[c]!,
-      y: m.y[c]!,
-    }).id;
+    const at = { x: m.x[c]!, y: m.y[c]! };
+    names[r] = coinName(book, language, "range", concepts, year, people, rng, at).id;
+  }
+  const { volcanoes } = world.geography;
+  for (let v = 0; v < volcanoes.length; v++) {
+    if (society.features.volcano[v]! >= 0) continue;
+    const people = nearestFounders(ctx, volcanoes[v]!);
+    if (people < 0) return;
+    nameVolcano(ctx, v, year, people);
   }
 }
 

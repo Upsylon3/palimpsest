@@ -85,6 +85,8 @@ export function placeOf(
       if (ref.id < 0 || ref.id + 1 >= r.start.length) return null;
       return middle(r.cells.subarray(r.start[ref.id]!, r.start[ref.id + 1]!));
     }
+    case "volcano":
+      return at(world.geography.volcanoes[ref.id] ?? -1);
     case "character": {
       const province = h.characters[ref.id]?.birthProvince ?? -1;
       return placeOf(world, scene, { kind: "province", id: province }, state);

@@ -26,7 +26,8 @@ export type EntityKind =
   | "route"
   | "epidemic"
   | "innovation"
-  | "range";
+  | "range"
+  | "volcano";
 
 export interface EntityRef {
   kind: EntityKind;
@@ -63,6 +64,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "settlement-declined": "decline of a settlement",
   "settlement-abandoned": "abandoning of a settlement",
   famine: "famine",
+  drought: "drought",
+  "great-winter": "great winter",
   "people-split": "split of a people",
   "realm-founded": "founding of a realm",
   "province-joined": "joining of a province",
@@ -115,6 +118,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   fire: "great fire",
   flood: "flood",
   earthquake: "earthquake",
+  eruption: "eruption",
   "quarter-founded": "new quarter",
   "market-granted": "market granted",
   "walls-raised": "walls raised",
@@ -516,6 +520,8 @@ export function displayName(
       return feature(f.river, "river");
     case "range":
       return feature(f.range, "mountain range");
+    case "volcano":
+      return feature(f.volcano, "volcano");
     case "character":
       return characterName(world, ref.id);
     case "dynasty":

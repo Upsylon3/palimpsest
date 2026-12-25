@@ -548,3 +548,12 @@ The table of 500 worlds was measured again. Weighed against that of 0.4.2, two t
 - **Feuds**: 1 to 42 a world, about half of them burned a place; one in five followed a famine or began under a ruler who was a child.
 - **Cold woods**: only `alike-10` and `alike-11` have peoples who live from them (4 and 69 realms). In `alike-11` 189 wars were started on such realms and 80 won; no war took more than one province.
 - **Furs** are among the goods of 44 of the 202 routes of `alike-11`, of 3 of 59 in `alike-10` and of 3 of 340 in `alike-8`, and of none elsewhere.
+
+## Disasters at 1.1.0
+
+`DISASTER_RULES`, `VOLCANO_RULES` and the new fires and floods of `PLACE_RULES`, measured in the standard worlds `alike-0` to `alike-11`:
+
+- **Droughts**: 0 to 26 a world (none in the two without dry lands). The worst of a world killed 0.1 to 1.3 million people. **Great winters**: 0 to 13, the worst 451 000 dead in `alike-11`, the coldest world.
+- **Volcanoes**: 1 to 8 a world. 5 to 29 eruptions are told, 1 to 19 of them destroyed places, and 0 to 9 places a world were given up for good after one.
+- **In their wake**: droughts and great winters caused up to 36 raids a world, and with the famines up to 26 settlings of new land; seldom a horde, a feud or a new faith.
+- **Fires and floods**: 403 to 1 712 and 267 to 707 a world, where all of them were told before (2 944 and 1 247 on average at 0.5.0). With one great fire in 1 600 years for a town, towns came to look more alike: over eight times 24 tiny worlds the closest twin of a town rose from 0.716 to 0.748. With one in 900 it is 0.726.

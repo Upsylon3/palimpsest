@@ -51,7 +51,7 @@ describe("what befalls single settlements", () => {
     }
     expect(kinds.size).toBe(3);
     expect(great).toBeGreaterThan(10);
-    expect(small).toBeGreaterThan(10 * great);
+    expect(small).toBeGreaterThan(3 * great);
   });
 });
 

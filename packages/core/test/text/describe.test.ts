@@ -51,6 +51,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   "settlement-declined": true,
   "settlement-abandoned": true,
   famine: true,
+  drought: true,
+  "great-winter": true,
   "people-split": true,
   "realm-founded": true,
   "province-joined": true,
@@ -103,6 +105,7 @@ const EVENT_TYPES: Record<EventType, true> = {
   fire: true,
   flood: true,
   earthquake: true,
+  eruption: true,
   "quarter-founded": true,
   "market-granted": true,
   "walls-raised": true,
@@ -189,6 +192,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "raid-by-sea": true,
   "rule-over-sea": true,
   quarrel: true,
+  "dry-land": true,
+  "cold-land": true,
+  "sinking-plate": true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */
@@ -210,6 +216,7 @@ function allowed(e: HistoryEvent): Set<string> {
       add("realm", c.realm);
       add("people", c.people);
       if (c.code === "high-water") add("river", c.value);
+      if (c.code === "sinking-plate") add("volcano", c.value);
     }
   }
   return out;
@@ -1004,6 +1011,27 @@ function fixture(base: World): {
     causes: [cond("quarrel", { province: p1, people: 1, value: 1 })],
     effects: [loss(0, 0.5), { kind: "feud", years: 12, lost: 240 }],
   });
+  add(523, "drought", {
+    province: p0,
+    peoples: [0, 1],
+    provinces: [p0, p1],
+    causes: [cond("dry-land", { province: p0, people: 0, value: 320 })],
+    effects: [{ kind: "hunger", years: 4, lost: 21000 }],
+  });
+  add(524, "great-winter", {
+    province: p1,
+    peoples: [1],
+    provinces: [p1],
+    causes: [cond("cold-land", { province: p1, people: 1, value: -2 })],
+    effects: [{ kind: "hunger", years: 1, lost: 900 }],
+  });
+  add(525, "eruption", {
+    ...town,
+    realms: [1],
+    causes: [cond("sinking-plate", { province: p1, value: 0 })],
+    effects: [loss(0, 0.5), { kind: "eruption", ash: 340 }],
+    subjects: [{ kind: "volcano", id: 0 }],
+  });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
@@ -1586,7 +1614,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "12318c9b41d02c9973fba83f14350536b91f72e7f9a9ba3c18b9f66f0a1f58e3",
+      "fe1a5f7b01cf09dc0e998a47417725c71cc8c3c227f1ef6d14c3a16b952c74d3",
     );
   });
 

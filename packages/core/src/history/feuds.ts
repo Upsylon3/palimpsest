@@ -1,4 +1,5 @@
 import type { Way } from "../peoples/ways";
+import { hungerAt } from "./hunger";
 import { strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem } from "./simulate";
@@ -18,7 +19,7 @@ export const QUARRELS = [
 export const FEUD_RULES = {
   /** The yearly chance in a province with two places or more... */
   yearly: 0.0005,
-  /** ...times this for so many years after a famine there, and under a ruler who is a child. */
+  /** ...times this for so many years after hunger there (`hungerAt`), and under a ruler who is a child. */
   hungry: { times: 6, years: 3 },
   child: 3,
   /** How many years it lasts. */
@@ -46,17 +47,14 @@ interface Feud {
 /**
  * The feuds system, every year after the raids. In a province of hill people with two places or
  * more the clans of two of them fall out with chance 0.0005 a year, 6 times that in the 3 years
- * after a famine there and 3 times under a ruler who is a child. The feud lasts 3 to 24 years and
- * is told when it ends (`feud`; causes the famine, `minor-ruler` and the `quarrel`; settlements the
+ * after hunger there and 3 times under a ruler who is a child. The feud lasts 3 to 24 years and
+ * is told when it ends (`feud`; causes the hunger, `minor-ruler` and the `quarrel`; settlements the
  * two places, the one that lost last): 1 to 5 % of their people have died, one place in two feuds
  * burned (`damage`), and the province is less quiet. Nothing is told of one whose places are gone
  * by then. Draws come from `ctx.rng("feuds")`. Build one per run.
  */
 export function createFeudsSystem(index: SettlementIndex): HistorySystem {
   const R = FEUD_RULES;
-  /** Per province, the last famine there, -1 for none, and the events seen so far. */
-  let hunger: Int32Array | undefined;
-  let scanned = 0;
   let feuds: Feud[] = [];
 
   return {
@@ -64,13 +62,7 @@ export function createFeudsSystem(index: SettlementIndex): HistorySystem {
     every: 1,
     step(ctx, year) {
       const { state, society } = ctx;
-      const { events } = ctx.log;
       const { realms, characters, settlements } = society.history;
-      hunger ??= new Int32Array(state.provinceOwner.length).fill(-1);
-      for (; scanned < events.length; scanned++) {
-        const e = events[scanned]!;
-        if (e.type === "famine") for (const p of e.provinces) hunger[p] = e.id;
-      }
       const rng = ctx.rng("feuds");
 
       const clans = society.peoples.map((p) => p.culture.subsistence === CLANS);
@@ -117,12 +109,11 @@ export function createFeudsSystem(index: SettlementIndex): HistorySystem {
       for (let p = 0; p < state.provincePeople.length; p++) {
         const people = state.provincePeople[p]!;
         if (people < 0 || !clans[people]) continue;
-        const famine = hunger[p]!;
-        const hungry = famine >= 0 && year - events[famine]!.year <= R.hungry.years;
+        const hunger = hungerAt(ctx, p, year, R.hungry.years);
         const owner = state.provinceOwner[p]!;
         const ruler = owner < 0 ? undefined : characters[state.realmRuler[owner] ?? -1];
         const child = ruler !== undefined && ageAt(ruler, year) < ADULT_AGE;
-        const chance = R.yearly * (hungry ? R.hungry.times : 1) * (child ? R.child : 1);
+        const chance = R.yearly * (hunger >= 0 ? R.hungry.times : 1) * (child ? R.child : 1);
         if (!rng.chance(chance)) continue;
         const towns = livingSettlements(ctx, index, p);
         if (towns.length < 2 || feuds.some((f) => f.province === p)) continue;
@@ -130,7 +121,7 @@ export function createFeudsSystem(index: SettlementIndex): HistorySystem {
         const other = rng.pick(towns.filter((s) => s !== one));
 
         const causes: Cause[] = [];
-        if (hungry) causes.push({ kind: "event", event: famine });
+        if (hunger >= 0) causes.push({ kind: "event", event: hunger });
         const about = (code: "minor-ruler" | "quarrel", realm: number, value: number): Cause => ({
           kind: "condition",
           code,

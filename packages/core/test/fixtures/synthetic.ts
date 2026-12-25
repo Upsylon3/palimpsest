@@ -71,6 +71,7 @@ export function landTerrain(options: LandTerrainOptions = {}): { mesh: Mesh; g: 
     landmasses: [],
     waterBodyOf: new Int32Array(n).fill(-1),
     waterBodies: [],
+    volcanoes: new Int32Array(0),
   } as Geography;
   return { mesh, g };
 }

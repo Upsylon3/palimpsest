@@ -20,6 +20,7 @@ import { createUnrestSystem } from "../history/unrest";
 import { createTradeSystem } from "../history/trade";
 import { createWarSystem } from "../history/war";
 import { createDiplomacySystem } from "../history/diplomacy";
+import { createDisastersSystem } from "../history/disasters";
 import { createPlagueSystem } from "../history/plague";
 import { createReligionSystem } from "../history/religion";
 import { createCultureSystem } from "../history/culture";
@@ -43,6 +44,7 @@ import { computeProvinces } from "../provinces/provinces";
 import { computeHydrology } from "../hydrology/hydrology";
 import { createStreams } from "../rng/streams";
 import { computeElevation } from "../terrain/elevation";
+import { findVolcanoes } from "../terrain/volcanoes";
 import { erode } from "../terrain/erosion";
 import { knownWorld } from "../terrain/known-world";
 import { assignPlates } from "../terrain/plates";
@@ -63,7 +65,7 @@ import {
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
  * hordes, characters, marriage, unrest, war, raids, diplomacy, trade, colonies, religion, culture,
- * innovations, what strikes places, landmarks, towns.
+ * innovations, disasters, what strikes places, landmarks, towns.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -89,6 +91,7 @@ export function createHistorySystems(): HistorySystem[] {
     createReligionSystem(),
     createCultureSystem(),
     createInnovationSystem(),
+    createDisastersSystem(index),
     places,
     createLandmarkSystem(),
     createTownsSystem(index),
@@ -188,6 +191,7 @@ export function generateWorld(
     landmasses,
     waterBodyOf,
     waterBodies,
+    volcanoes: findVolcanoes(mesh, { plateOf, plates }, elevation, isLand),
   };
   const soFar: WorldSoFar = { settings: s, geography };
   made.soFar = soFar;
