@@ -86,6 +86,8 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [...new Set(h.epidemics[id]!.provinces)];
     case "landmark":
       return [h.landmarks[id]!.province];
+    case "book":
+      return [h.settlements[h.books[id]!.settlement]!.province];
     case "volcano":
       return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {

@@ -49,6 +49,8 @@ export function recordExists(world: World, ref: EntityRef): boolean {
       return h.epidemics[ref.id] !== undefined;
     case "innovation":
       return (h.innovations[ref.id]?.year ?? -1) >= 0;
+    case "book":
+      return h.books[ref.id] !== undefined;
   }
 }
 
@@ -118,6 +120,10 @@ function spanOf(world: World, ref: EntityRef): [number, number] | null {
       const x = h.innovations[ref.id];
       return x === undefined || x.year < 0 ? null : [x.year, -1];
     }
+    case "book": {
+      const b = h.books[ref.id];
+      return b === undefined ? null : [b.year, h.events[b.lost]?.year ?? -1];
+    }
     default:
       return null;
   }
@@ -137,6 +143,7 @@ const LIVED: ReadonlySet<EntityKind> = new Set([
   "route",
   "epidemic",
   "innovation",
+  "book",
 ]);
 
 /** Whether an entity has been founded, born or begun by `year`: only those can be linked to in a fact. */
@@ -173,6 +180,7 @@ const NOT_YET: Partial<Record<EntityKind, (from: number) => string>> = {
   route: (y) => `Not yet opened — opens in Year ${y}`,
   epidemic: (y) => `Not yet broken out — breaks out in Year ${y}`,
   innovation: (y) => `Not yet known — first appears in Year ${y}`,
+  book: (y) => `Not yet written — written in Year ${y}`,
 };
 
 /** What a status says after an entity's life, by kind ("Ended in Year N"). */
@@ -182,6 +190,7 @@ const NO_LONGER: Partial<Record<EntityKind, (at: number) => string>> = {
   dynasty: (y) => `Died out in Year ${y}`,
   landmark: (y) => `In ruins since Year ${y}`,
   route: (y) => `Closed in Year ${y}`,
+  book: (y) => `Lost since Year ${y}`,
 };
 
 export function statusFact(ref: EntityRef, life: Life): Fact | null {

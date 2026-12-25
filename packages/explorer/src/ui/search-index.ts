@@ -58,7 +58,8 @@ export type SearchKind =
   | "plague"
   | "sickness"
   | "route"
-  | "innovation";
+  | "innovation"
+  | "book";
 
 /** A reigning ruler's title as a kind: what "king" or "queen" lists. */
 type RulerWord =
@@ -229,6 +230,8 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   volcanoes: ["volcano"],
   innovation: ["innovation"],
   innovations: ["innovation"],
+  book: ["book"],
+  books: ["book"],
 };
 
 /** `KIND_WORDS` as a map, so a word such as "constructor" is not found on the object's prototype. */
@@ -292,6 +295,7 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   sickness: "epidemic",
   route: "route",
   innovation: "innovation",
+  book: "book",
 };
 
 /**
@@ -362,6 +366,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   event: "others",
   epidemic: "others",
   innovation: "others",
+  book: "others",
 };
 
 const ROLE_LABELS = ["village", "town", "city"] as const;
@@ -383,6 +388,7 @@ const REST_ORDER = [
   "route",
   "epidemic",
   "innovation",
+  "book",
 ] as const satisfies readonly string[];
 
 /** Which of the groups a hit falls in: 0 realm, 1 settlement, 2 people, 3 and up the rest. */
@@ -510,6 +516,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     epidemic: index.byEpidemic,
     innovation: index.byInnovation,
     volcano: index.byVolcano,
+    book: index.byBook,
   };
   const row = rows[ref.kind];
   if (row === undefined || ref.id < 0 || ref.id + 1 >= row.start.length) return 0;
@@ -526,6 +533,7 @@ const BY_EVENTS: ReadonlySet<EntityRef["kind"]> = new Set([
   "epidemic",
   "innovation",
   "volcano",
+  "book",
 ]);
 
 /** The kind of an entity in the year of `state`, with its years when it is not standing then. */
@@ -912,6 +920,14 @@ function listKinds(
       if (!want.has(LANDMARK_TITLE[l.kind].toLowerCase())) continue;
       const ref: EntityRef = { kind: "landmark", id: l.id };
       add(ref, eventCount(index, ref), displayName(world, ref, year));
+    }
+  }
+  if (wants("book")) {
+    // The books that somebody still has, by how many places have one.
+    for (const b of h.books) {
+      const have = b.copies.filter((c) => c.from <= year && (c.until < 0 || c.until > year)).length;
+      const ref: EntityRef = { kind: "book", id: b.id };
+      if (have > 0) add(ref, have, displayName(world, ref, year));
     }
   }
   if (wants("innovation")) {

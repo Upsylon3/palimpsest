@@ -1,6 +1,7 @@
 import { LANDMARK_STATE } from "../history/landmarks";
 import type { YearState } from "../history/state";
 import type { Character, Reign, War } from "../history/types";
+import { BOOK_WORDS } from "../text/books";
 import { describeEvent } from "../text/describe";
 import {
   isYearPart,
@@ -347,6 +348,15 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
         t.person(served.ruler),
       ];
     }
+    const wrote = h.books.filter((b) => b.author === id && b.year <= t.now);
+    if (wrote.length > 0)
+      return [
+        it,
+        dead ? " was a scholar of " : " is a scholar of ",
+        t.place(wrote[0]!.settlement, wrote[0]!.year),
+        ` who ${dead ? "wrote" : "has written"} `,
+        wrote.length === 1 ? t.name("book", wrote[0]!.id) : `${inWords(wrote.length)} books`,
+      ];
     const tie = kin(t, who);
     if (tie !== null) return [it, is, tie];
     const realm = ledFor(t, id);
@@ -510,6 +520,23 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
       ` is a volcano that has erupted ${seen.length === 1 ? "once" : `${inWords(seen.length)} times`}, `,
       seen.length === 1 ? "in " : "last in ",
       t.year(last.year),
+    ];
+  },
+  book: (t, id) => {
+    const b = t.c.history.books[id]!;
+    const have = b.copies.filter((c) => c.from <= t.now && !over(t, c.until)).length;
+    return [
+      t.name("book", id),
+      over(t, b.lost < 0 ? -1 : t.c.history.events[b.lost]!.year) ? " was " : " is ",
+      `${BOOK_WORDS[b.kind]}, written by `,
+      t.person(b.author),
+      " in ",
+      t.place(b.settlement, b.year),
+      have === 0
+        ? "; nobody has a copy any more"
+        : have === 1
+          ? "; one place has a copy"
+          : `; ${inWords(have)} places have a copy`,
     ];
   },
 };

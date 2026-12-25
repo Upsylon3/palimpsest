@@ -4,7 +4,7 @@ import { makeScholar } from "./characters";
 import { INNOVATIONS, canLearn, learnFromBook } from "./innovations";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";
-import { seaPorts } from "./trade";
+import { km } from "./religion";
 import {
   GOVERNMENT,
   type Book,
@@ -41,8 +41,11 @@ export const BOOK_RULES = {
   life: { years: 40, reign: 15 },
   /** Priests who rule have so many times more books of faith written. */
   priests: 3,
-  /** Travels go this far at least, over this many markets at most. */
-  travels: { km: 400, markets: 6 },
+  /**
+   * Travels go so far, km, at least and at most: over so many markets, to the holy city of the
+   * faith or to the greatest city that is not its own, if so many people live there.
+   */
+  travels: { km: 300, most: 2500, markets: 6, great: 20_000 },
   /** The yearly chance per living copy (so many count) that one more is made elsewhere. */
   copied: 0.015,
   counted: 3,
@@ -82,7 +85,8 @@ interface Idea {
 /**
  * The books system, last of all each year. At a school that stands a book is written with a chance
  * of 0.02 a year (`book-written`): about a war its realm fought, a ruler it lost, its faith, a craft
- * it knows, a far town its merchants go to, a great plague or its own past, or songs; never twice
+ * it knows, a far town that its merchants, its pilgrims or its curious go to, a great plague or its
+ * own past, or songs; never twice
  * about the same thing in one place, nor with a title that another book has. An invention made in a
  * realm with a school is written down there at once, with a chance of 0.7. Its author is a
  * scholar of the place, who may write more, or now and then the ruler. Each living copy (3 at most
@@ -157,7 +161,7 @@ export function createBooksSystem(): HistorySystem {
 
   /** What a book written in `settlement` could be about: the weight of each kind is shared out. */
   const ideas = (ctx: SimContext, year: number, settlement: number, realm: number): Idea[] => {
-    const { state, society, world } = ctx;
+    const { state, society } = ctx;
     const h = society.history;
     const out: Idea[] = [];
     const { province } = h.settlements[settlement]!;
@@ -220,11 +224,18 @@ export function createBooksSystem(): HistorySystem {
       ),
     );
 
-    // Far places that its merchants reach, over a few markets.
-    const { km } = seaPorts(world);
+    // Far places: those that its merchants reach over a few markets, the holy city of its faith
+    // and the greatest city that anybody has heard of.
+    const goals: Topic[] = [];
+    const goal = (to: number, by: number): void => {
+      if (state.settlementAlive[to] !== 1 || goals.some((g) => g.about.id === to)) return;
+      const far = km(ctx, h.settlements[settlement]!.cell, h.settlements[to]!.cell);
+      if (far >= R.travels.km && far <= R.travels.most)
+        goals.push({ about: { kind: "settlement", id: to }, share: 1, by });
+    };
     const first = new Map<number, number>([[settlement, -1]]);
     let edge = [settlement];
-    for (let hop = 0; hop < R.travels.markets; hop++) {
+    for (let hop = 0; hop < R.travels.markets && edge.length > 0; hop++) {
       const next: number[] = [];
       for (const r of h.routes) {
         if (state.routeActive[r.id] !== 1) continue;
@@ -239,15 +250,18 @@ export function createBooksSystem(): HistorySystem {
       }
       edge = next;
     }
-    add(
-      "travels",
-      R.weights.travels,
-      [...first].flatMap(([to, by]) =>
-        by >= 0 && km(province, h.settlements[to]!.province) >= R.travels.km
-          ? [{ about: { kind: "settlement" as const, id: to }, share: 1, by }]
-          : [],
-      ),
-    );
+    for (const [to, by] of first) if (by >= 0) goal(to, by);
+    const holy = h.religions[faith]?.holySites[0];
+    if (holy !== undefined) goal(holy, -1);
+    let greatest = -1;
+    for (const x of h.settlements) {
+      if (state.provinceOwner[x.province] === realm) continue;
+      const people = state.settlementPopulation[x.id]!;
+      if (people > (greatest < 0 ? R.travels.great : state.settlementPopulation[greatest]!))
+        greatest = x.id;
+    }
+    if (greatest >= 0) goal(greatest, -1);
+    add("travels", R.weights.travels, goals);
     out.push({ kind: "songs", about: null, weight: R.weights.songs, by: -1 });
     return out;
   };
@@ -419,7 +433,7 @@ export function createBooksSystem(): HistorySystem {
         if (book.lost >= 0) continue;
         const have = book.copies.filter((x) => x.until < 0);
         const free = (s: number): boolean =>
-          !shelf(s).has(book.id) && state.settlementRole[s]! >= 1;
+          !shelf(s).has(book.id) && state.settlementAlive[s] === 1 && state.settlementRole[s]! >= 1;
         // A craft is wanted most where nobody knows it.
         const craft = book.about?.kind === "innovation" ? book.about.id : -1;
         if (craft >= 0 && rng.chance(R.wanted)) {
@@ -472,9 +486,10 @@ function originOf(
         );
       case "settlement":
         return (
-          e.type === "route-opened" &&
-          e.settlements.includes(by) &&
-          e.settlements.includes(settlement)
+          (e.type === "route-opened" &&
+            e.settlements.includes(by) &&
+            e.settlements.includes(settlement)) ||
+          (by < 0 && e.type === "religion-founded" && e.settlements.includes(id))
         );
     }
   };

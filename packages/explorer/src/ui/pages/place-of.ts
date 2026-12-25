@@ -107,6 +107,8 @@ export function placeOf(
     }
     case "landmark":
       return at(h.landmarks[ref.id]?.cell ?? -1);
+    case "book":
+      return at(h.settlements[h.books[ref.id]?.settlement ?? -1]?.cell ?? -1);
     case "route":
       return placeOf(world, scene, { kind: "settlement", id: h.routes[ref.id]?.from ?? -1 }, state);
     case "epidemic":

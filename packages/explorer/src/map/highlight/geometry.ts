@@ -260,6 +260,13 @@ export function computeHighlight(
     case "route":
       if (scene.routes.lines[ref.id] !== undefined) lit.routes.push(ref.id);
       break;
+    case "book":
+      // Every place that has a copy.
+      for (const c of h.books[ref.id]?.copies ?? [])
+        if (c.from <= year && (c.until < 0 || c.until > year))
+          ring(placeOf(world, scene, { kind: "settlement", id: c.settlement }, state));
+      if (lit.rings.length === 0) ring(site);
+      break;
     case "character":
     case "dynasty": {
       const held = realmsHeld(world, year, ref.id, ref.kind === "dynasty");
