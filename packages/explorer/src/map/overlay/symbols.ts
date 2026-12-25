@@ -8,6 +8,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { EMBER, INK, LAND } from "../atlas/palette.js";
+import { PAPER, SIGN_CASING_ALPHA, SIGN_CASING_SIDE } from "./palette.js";
 
 export type SymbolKind = "village" | "town" | "city" | "ruin";
 
@@ -198,11 +199,26 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number):
   ctx.closePath();
 }
 
+/**
+ * Strokes the path that is set in paper, a little beyond a line `line` px wide, so that what is
+ * then drawn on it in ink shows on dark land too.
+ */
+function paperEdge(ctx: CanvasRenderingContext2D, line = 0): void {
+  ctx.save();
+  ctx.strokeStyle = PAPER;
+  ctx.globalAlpha = SIGN_CASING_ALPHA;
+  ctx.lineWidth = line + 2 * SIGN_CASING_SIDE;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** A village in the ink that is set: about 5 px across, whatever it looks like. */
-function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook): void {
+function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook, edged: boolean): void {
   ctx.beginPath();
   if (look === "dot") {
     ctx.arc(0, 0, BODY.village, 0, Math.PI * 2);
+    if (edged) paperEdge(ctx);
     ctx.fill();
     return;
   }
@@ -212,6 +228,7 @@ function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook): void {
     ctx.lineTo(4, 2.6);
     ctx.lineTo(-4, 2.6);
     ctx.lineTo(0.9, -4.6);
+    if (edged) paperEdge(ctx, 1.1);
     ctx.fillStyle = LAND;
     ctx.fill();
     ctx.lineWidth = 1.1;
@@ -226,6 +243,7 @@ function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook): void {
     ctx.rect(-2, -2, 4, 5);
     for (const x of [-2.6, -0.6, 1.4]) ctx.rect(x, -4, 1.2, 1.4);
     ctx.rect(-2.6, -2.8, 5.2, 1.2);
+    if (edged) paperEdge(ctx);
     ctx.fill();
     ctx.fillStyle = LAND;
     ctx.fillRect(-0.6, 1.2, 1.2, 1.8);
@@ -236,7 +254,8 @@ function drawVillage(ctx: CanvasRenderingContext2D, look: VillageLook): void {
 /**
  * Draws one symbol with its centre at (x, y) tile px, in ink on the parchment: a village is a
  * dot, a tent or a tower, a town a ring with a dot, a city a double ring, a ruin a small cross; a capital also has
- * a star above it. Its sizes are multiplied by `k` (the tile's dpr).
+ * a star above it. Its sizes are multiplied by `k` (the tile's dpr); `edged` puts paper round
+ * what is all ink.
  */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
@@ -244,6 +263,7 @@ export function drawSymbol(
   x: number,
   y: number,
   k = 1,
+  edged = false,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -254,7 +274,7 @@ export function drawSymbol(
   ctx.lineCap = "round";
   switch (s.kind) {
     case "village":
-      drawVillage(ctx, s.look);
+      drawVillage(ctx, s.look, edged);
       break;
     case "town":
       ctx.beginPath();
@@ -290,6 +310,7 @@ export function drawSymbol(
       ctx.lineTo(4, 4);
       ctx.moveTo(4, -4);
       ctx.lineTo(-4, 4);
+      if (edged) paperEdge(ctx, SYMBOL_LINE);
       ctx.stroke();
       break;
   }
@@ -297,6 +318,7 @@ export function drawSymbol(
     const up =
       s.kind === "city" ? STAR_UP.city : s.kind === "town" ? STAR_UP.town : STAR_UP.village;
     star(ctx, 0, -up, STAR_RADIUS);
+    if (edged) paperEdge(ctx);
     ctx.fillStyle = INK;
     ctx.fill();
   }
@@ -384,7 +406,7 @@ export function chooseLandmarks(
  * Draws a landmark's symbol with its centre at (x, y) tile px, in ink (faded for a ruin), a few
  * CSS px across, times `k`: standing stones as three uprights, a temple as a pediment on two
  * columns, a castle as a crenellated keep, a tower as a tall narrow keep, a bridge as an arch,
- * a school as an open book.
+ * a school as an open book. `edged` puts paper round it.
  */
 export function drawLandmark(
   ctx: CanvasRenderingContext2D,
@@ -392,6 +414,7 @@ export function drawLandmark(
   x: number,
   y: number,
   k = 1,
+  edged = false,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -407,6 +430,7 @@ export function drawLandmark(
       ctx.rect(-3.5, -2, 1.6, 4.5);
       ctx.rect(-0.8, -3.5, 1.6, 6);
       ctx.rect(1.9, -2, 1.6, 4.5);
+      if (edged) paperEdge(ctx);
       ctx.fill();
       break;
     case "temple":
@@ -417,6 +441,7 @@ export function drawLandmark(
       ctx.rect(-3, -0.5, 1.2, 3.5);
       ctx.rect(1.8, -0.5, 1.2, 3.5);
       ctx.rect(-4, 3, 8, 1);
+      if (edged) paperEdge(ctx);
       ctx.fill();
       break;
     case "book":
@@ -427,6 +452,7 @@ export function drawLandmark(
         ctx.lineTo(side * 0.4, 3);
         ctx.closePath();
       }
+      if (edged) paperEdge(ctx);
       ctx.fill();
       break;
     case "castle":
@@ -443,6 +469,7 @@ export function drawLandmark(
       ctx.lineTo(3.5, -3.5);
       ctx.lineTo(3.5, 4);
       ctx.closePath();
+      if (edged) paperEdge(ctx);
       ctx.fill();
       break;
     case "tower":
@@ -452,6 +479,7 @@ export function drawLandmark(
       ctx.lineTo(1.75, -3);
       ctx.lineTo(1.75, 4);
       ctx.closePath();
+      if (edged) paperEdge(ctx);
       ctx.fill();
       break;
     case "bridge":
@@ -460,6 +488,7 @@ export function drawLandmark(
       ctx.quadraticCurveTo(0, -4, 4.5, 1.5);
       ctx.moveTo(-4.5, -1);
       ctx.lineTo(4.5, -1);
+      if (edged) paperEdge(ctx, 1.2);
       ctx.stroke();
       break;
   }

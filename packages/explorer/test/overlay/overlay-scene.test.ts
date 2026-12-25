@@ -1,36 +1,41 @@
-import { applyEffects, generateWorld, stateAt, type World } from "@palimpsest/core";
+import { applyEffects, generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
+import { legendOf } from "../../src/map/overlay/legend.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { landmarksFor, TINTS } from "../../src/map/overlay/render-overlay.js";
+import { viewColouring } from "../../src/map/overlay/views.js";
+import { ownerOf, sphereOf } from "../../src/state/year-state.js";
 import { placeOf } from "../../src/ui/pages/place-of.js";
 
 /**
- * Realm pairs that were ever neighbours while both lived: a full scan of the province borders at
- * every snapshot, and after every event that changes an owner. Written separately from the
- * scene's own incremental scan so the two can disagree.
+ * Pairs of realms whose land, with that of their vassals, ever touched: a full scan of the
+ * province borders at every snapshot, and after every event that changes an owner or an overlord.
+ * Written separately from the scene's own incremental scan so the two can disagree.
  */
 function neighbourRealms(world: World): Set<string> {
   const h = world.society.history;
   const p = world.provinces;
   const found = new Set<string>();
-  const scan = (owner: Int32Array, alive: Uint8Array): void => {
+  const scan = (s: Pick<YearState, "provinceOwner" | "realmAlive" | "realmOverlord">): void => {
+    const sphere = p.provinces.map((_, a) => {
+      const owner = ownerOf(s, a);
+      return owner < 0 ? -1 : sphereOf(s, owner);
+    });
     for (let a = 0; a < p.provinces.length; a++) {
       for (let i = p.adjacencyStart[a]!; i < p.adjacencyStart[a + 1]!; i++) {
-        const b = p.adjacency[i]!;
-        const ra = owner[a]!;
-        const rb = owner[b]!;
-        if (ra < 0 || rb < 0 || ra === rb || alive[ra] !== 1 || alive[rb] !== 1) continue;
+        const [ra, rb] = [sphere[a]!, sphere[p.adjacency[i]!]!];
+        if (ra < 0 || rb < 0 || ra === rb) continue;
         found.add(`${Math.min(ra, rb)}/${Math.max(ra, rb)}`);
       }
     }
   };
-  for (const s of h.snapshots) scan(s.provinceOwner, s.realmAlive);
+  for (const s of h.snapshots) scan(s);
   const state = stateAt(h, 0);
   for (const e of h.events) {
     if (e.year <= 0) continue;
     applyEffects(state, e.effects);
-    if (e.effects.some((x) => x.kind === "owner")) scan(state.provinceOwner, state.realmAlive);
+    if (e.effects.some((x) => x.kind === "owner" || x.kind === "overlord")) scan(state);
   }
   return found;
 }
@@ -42,19 +47,18 @@ function expectDistinctTints(world: World, scene: OverlayScene): void {
   const pairs = neighbourRealms(world);
   for (const k of pairs) {
     const [a, b] = k.split("/").map(Number) as [number, number];
-    expect(scene.realmTint[a], `realms ${a} and ${b} touch while both live`).not.toBe(
-      scene.realmTint[b],
-    );
+    expect(scene.realmTint[a], `realms ${a} and ${b} touch`).not.toBe(scene.realmTint[b]);
   }
-  expect(scene.tintConflicts).toBe(0);
+  // What a legend lists in one year has as many colours as entries.
+  for (let year = 0; year <= world.society.history.years; year += 25) {
+    const state = stateAt(world.society.history, year);
+    for (const kind of ["faith", "peoples"] as const) {
+      const { entries } = legendOf(viewColouring(kind, world, scene, state), world, state);
+      const colours = new Set(entries.map((e) => e.colour));
+      expect(colours.size, `${kind} in ${year}`).toBe(entries.length);
+    }
+  }
 }
-
-describe("the 8 tints", () => {
-  it("are eight authored colour strings", () => {
-    expect(TINTS).toHaveLength(8);
-    expect(new Set(TINTS).size).toBe(8);
-  });
-});
 
 describe("buildOverlayScene on the tiny fixture", () => {
   let world: World;
@@ -110,7 +114,7 @@ describe("buildOverlayScene on the tiny fixture", () => {
     expect(built).toBeGreaterThan(0);
   });
 
-  it("tints realms that touch while both live differently", () => {
+  it("tints what touches, and what a legend lists together, differently", () => {
     expect(world.society.history.realms.length).toBeGreaterThan(2);
     expect(neighbourRealms(world).size).toBeGreaterThan(0);
     expectDistinctTints(world, scene);
@@ -119,7 +123,7 @@ describe("buildOverlayScene on the tiny fixture", () => {
 
 describe("buildOverlayScene on standard worlds", () => {
   for (const seed of ["palimpsest", "a"]) {
-    it(`tints realms that touch while both live differently (seed ${seed})`, () => {
+    it(`tints what touches, and what a legend lists together, differently (seed ${seed})`, () => {
       const world = generateWorld({ seed, size: "standard" });
       const scene = buildOverlayScene(world);
       expect(neighbourRealms(world).size).toBeGreaterThan(5);

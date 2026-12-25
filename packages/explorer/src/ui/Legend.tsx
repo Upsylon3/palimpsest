@@ -6,6 +6,8 @@ import { linkHandlers } from "./Sentence.js";
 interface Props {
   title: string;
   legend: LegendData;
+  /** The colour that an entry's has on the map. */
+  shown: (colour: string) => string;
 }
 
 /**
@@ -13,7 +15,7 @@ interface Props {
  * scale bar. An entry that names a faith, a people or goods is a link like any other: it lights its
  * provinces or its routes on the map, shows its card and opens its page.
  */
-export function Legend({ title, legend }: Props) {
+export function Legend({ title, legend, shown }: Props) {
   const reader = useReader();
   return (
     <div className="map-legend" role="group" aria-label={`Legend: ${title}`}>
@@ -24,7 +26,11 @@ export function Legend({ title, legend }: Props) {
         <ul>
           {legend.entries.map((e, i) => (
             <li key={`${i}-${e.text}`}>
-              <span className="chip" aria-hidden="true" style={{ backgroundColor: e.colour }} />
+              <span
+                className="chip"
+                aria-hidden="true"
+                style={{ backgroundColor: shown(e.colour) }}
+              />
               {e.each !== undefined ? (
                 <span>
                   {e.each.map((x, n) => (

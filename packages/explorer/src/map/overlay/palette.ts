@@ -1,19 +1,40 @@
 /** The political layer's look. Lengths are CSS px at the tile's own scale; a tile multiplies them by its dpr. */
 
 /**
- * Eight muted watercolour tints for the edges of realms: brick, slate blue, sage, ochre, mauve,
- * teal, rose and umber. They sit on the atlas's parchment (land rgb(239,228,198)) and are told
- * apart by hue first, so two neighbours read as different at a glance even at low strength.
+ * Twelve watercolour tints for what has a name: realms, faiths and peoples. They differ in
+ * lightness as well as in hue, so that eyes that do not tell red from green can keep them apart,
+ * and none of them is near the water of a painted map (`test/overlay/palette.test.ts`).
  */
 export const TINTS: readonly string[] = [
-  "rgb(176,84,66)",
-  "rgb(78,112,150)",
-  "rgb(118,144,78)",
-  "rgb(196,146,56)",
-  "rgb(134,92,146)",
-  "rgb(62,138,126)",
-  "rgb(198,108,120)",
-  "rgb(112,92,64)",
+  "rgb(34,132,152)",
+  "rgb(209,131,94)",
+  "rgb(95,104,0)",
+  "rgb(75,85,141)",
+  "rgb(162,132,6)",
+  "rgb(69,173,147)",
+  "rgb(161,91,87)",
+  "rgb(141,139,203)",
+  "rgb(112,56,2)",
+  "rgb(30,77,67)",
+  "rgb(106,10,13)",
+  "rgb(57,41,97)",
+];
+
+/**
+ * The pairs of tints that eyes weak in red or in green find nearer to each other than the rest,
+ * by their index: they are told apart, but neighbours do not wear them while there is a choice.
+ */
+export const NEAR_TINTS: readonly (readonly [number, number])[] = [
+  [0, 3],
+  [0, 7],
+  [1, 4],
+  [1, 5],
+  [1, 6],
+  [2, 4],
+  [2, 8],
+  [3, 11],
+  [6, 9],
+  [8, 10],
 ];
 
 /** The tint band inside a realm's edge: nested strips, so the colour is strongest at the edge and fades inwards. */
@@ -46,37 +67,91 @@ export const OVERLAY_MARGIN = 20;
 /** In every view but the political one, realm borders are drawn this much thinner, under the view's own colours. */
 export const VIEW_BORDER_SCALE = 0.6;
 
-/** The wealth view's five steps of a realm's wealth rank, the richest first: deep gold down to slate. */
+/** The wealth view's five steps, the richest first: one green, from dark to light. */
 export const WEALTH_STEPS: readonly string[] = [
-  "rgb(170,118,18)",
-  "rgb(192,154,58)",
-  "rgb(160,150,108)",
-  "rgb(128,124,118)",
-  "rgb(98,100,112)",
+  "rgb(24,59,36)",
+  "rgb(48,87,51)",
+  "rgb(79,115,65)",
+  "rgb(113,143,81)",
+  "rgb(147,168,106)",
 ];
 
-/** The population view's five steps of people per km², the sparsest first: pale sage up to deep madder. */
+/** The population view's five steps of people per km², the sparsest first: one red, from light to dark. */
 export const DENSITY_STEPS: readonly string[] = [
-  "rgb(146,158,116)",
-  "rgb(188,158,86)",
-  "rgb(198,118,68)",
-  "rgb(166,70,58)",
-  "rgb(118,40,52)",
+  "rgb(207,138,98)",
+  "rgb(185,104,74)",
+  "rgb(154,70,54)",
+  "rgb(115,43,40)",
+  "rgb(74,21,27)",
 ];
 
 /** In the trade view the routes are the subject: this much wider, and this strong. */
 export const TRADE_ROUTE_WIDTH_SCALE = 1.6;
 export const TRADE_ROUTE_ALPHA = 0.9;
 
-/** The painted view: how much of a realm's tint covers its land, and how much of that a vassal's. */
-export const WASH_ALPHA = 0.4;
-export const WASH_VASSAL = 0.72;
-/** The pigment gathering at a realm's edge: strips this wide inside it, each this strong, adding up. */
-export const WASH_RIMS: ReadonlyArray<readonly [width: number, alpha: number]> = [
-  [1.6, 0.264],
-  [4, 0.12],
-  [8, 0.096],
-  [14, 0.072],
-];
-/** The most of the paint that the uneven pigment leaves out. */
-export const WASH_UNEVEN = 0.5;
+/** How a painted map covers the land of a group with its colour. */
+export interface Wash {
+  /** How much of the colour covers the land. */
+  alpha: number;
+  /** The pigment gathering at its edge: strips this wide inside it, each this strong, adding up. */
+  rims: ReadonlyArray<readonly [width: number, alpha: number]>;
+  /** The most of the paint that the uneven pigment leaves out. */
+  uneven: number;
+}
+
+/** The land of a realm, a faith or a people: the hills show through, and the paint is uneven. */
+export const TINT_WASH: Wash = {
+  alpha: 0.72,
+  rims: [
+    [1.6, 0.264],
+    [4, 0.12],
+    [8, 0.096],
+    [14, 0.072],
+  ],
+  uneven: 0.22,
+};
+
+/**
+ * The land of a step of people or wealth: strong and even, since a paler or a darker patch would
+ * be taken for another step.
+ */
+export const STEP_WASH: Wash = {
+  alpha: 0.8,
+  rims: [[1.2, 0.3]],
+  uneven: 0.06,
+};
+
+/** How much of a wash the uneven pigment leaves out on average, of the most it can (`Wash.uneven`). */
+export const UNEVEN_MEAN = 0.36;
+
+/** Flat land on a painted map, as it is drawn. */
+export const PAINTED_LAND: readonly [r: number, g: number, b: number] = [243, 233, 207];
+
+/** The colour that `colour` makes on flat land under `wash`, for what stands beside the map. */
+export function onLand(colour: string, wash: Wash): string {
+  const strength = wash.alpha * (1 - wash.uneven * UNEVEN_MEAN);
+  const [r, g, b] = (colour.match(/\d+/g) ?? []).map((v, i) =>
+    Math.round(Number(v) * strength + PAINTED_LAND[i]! * (1 - strength)),
+  );
+  return `rgb(${r},${g},${b})`;
+}
+
+/**
+ * On a painted map a vassal's land has its overlord's wash, with diagonal lines through it where
+ * this much of the paint is left out: about this far apart along a tile's side, and this wide.
+ */
+export const HATCH_THINNER = 0.5;
+export const HATCH_GAP = 8;
+export const HATCH_LINE = 1.2;
+
+/** Paper under what is drawn in ink on painted land, so that it shows on dark land too. */
+export const PAPER = "rgb(243,236,216)";
+/** Under a realm's border, in every view but the political one. */
+export const REALM_BORDER_CASING_WIDTH = 2.8;
+export const REALM_BORDER_CASING_ALPHA = 0.7;
+/** Beyond either side of a road. */
+export const ROUTE_CASING_SIDE = 1.1;
+export const ROUTE_CASING_ALPHA = 0.45;
+/** Beyond the edge of a village, a ruin, a landmark or a capital's star. */
+export const SIGN_CASING_SIDE = 1.1;
+export const SIGN_CASING_ALPHA = 0.8;

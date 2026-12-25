@@ -10,12 +10,10 @@ import {
 } from "@palimpsest/core";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import { WEALTH_STEPS } from "./palette.js";
+import { LEGEND_MAX } from "./tints.js";
 import { STEPS, wealthSteps, type MapViewKind, type ViewColouring } from "./views.js";
 import { andList } from "../../ui/pages/facts/common.js";
 import { capitalise } from "../../ui/text.js";
-
-/** The most entries a legend lists; the rest are counted. */
-export const LEGEND_MAX = 8;
 
 export interface LegendEntry {
   colour: string;

@@ -6,7 +6,7 @@ import type { PlacedLabel, TextMeasure } from "./place.js";
 export const LABEL_FONT_FAMILY = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
 
 /** The paper-coloured halo that keeps a name legible over coast lines and borders. */
-const HALO = "rgba(243,236,216,0.88)";
+export const LABEL_HALO = "rgba(243,236,216,0.88)";
 /** Air kept between a drawn name and an exclusion, CSS px. */
 const MARGIN = 3;
 
@@ -442,7 +442,7 @@ export function drawLabels(
     ctx.save();
     ctx.translate(sx, sy);
     if (p.angle !== 0) ctx.rotate(p.angle);
-    ctx.strokeStyle = HALO;
+    ctx.strokeStyle = LABEL_HALO;
     ctx.lineWidth = Math.max(2.5, size * 0.3);
     ctx.fillStyle = style.colour;
     const pitch = size * 1.15;

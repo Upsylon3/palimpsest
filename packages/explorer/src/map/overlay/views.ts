@@ -1,9 +1,18 @@
 import { cargoAt, type World, type YearState } from "@palimpsest/core";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
 import type { OverlayScene } from "./overlay-scene.js";
-import { DENSITY_STEPS, TINTS, WEALTH_STEPS } from "./palette.js";
+import {
+  DENSITY_STEPS,
+  onLand,
+  STEP_WASH,
+  TINT_WASH,
+  TINTS,
+  WEALTH_STEPS,
+  type Wash,
+} from "./palette.js";
 import { politicalColouring } from "./render-overlay.js";
 import { ownerOf } from "../../state/year-state.js";
+import type { MapStyle } from "../style.js";
 
 /** What colours the land. */
 export type MapViewKind = "political" | "faith" | "peoples" | "wealth" | "population" | "trade";
@@ -32,11 +41,23 @@ export interface ViewColouring {
   edges?: readonly number[];
 }
 
+/** What covers the land of a view: null on a classic map, and for trade, which leaves the land bare. */
+export function washIn(kind: MapViewKind, style: MapStyle): Wash | null {
+  if (style !== "painted" || kind === "trade") return null;
+  return kind === "wealth" || kind === "population" ? STEP_WASH : TINT_WASH;
+}
+
+/** The colour that `colour` of a view has on the map, for its chips in the legend and the pages. */
+export function onMap(colour: string, kind: MapViewKind, style: MapStyle): string {
+  const wash = washIn(kind, style);
+  return wash === null ? colour : onLand(colour, wash);
+}
+
 /** What the views need that does not depend on the year, built once per world with the overlay scene. */
 export interface ViewPalettes {
-  /** Tint index per religion; faiths that ever touch differ. */
+  /** Tint index per religion; faiths that ever touch, or that the legend ever lists together, differ. */
   faith: Uint8Array;
-  /** Tint index per people; peoples that ever touch differ. */
+  /** Tint index per people, likewise. */
   people: Uint8Array;
   /** The four edges (people per km²) between the five density steps, rising. */
   densitySteps: readonly number[];

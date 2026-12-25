@@ -5,7 +5,8 @@ import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/over
 import { GOOD_KINDS } from "../../src/map/overlay/good-kinds.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { renderOverlayTile } from "../../src/map/overlay/render-overlay.js";
-import { LEGEND_MAX, legendOf } from "../../src/map/overlay/legend.js";
+import { legendOf } from "../../src/map/overlay/legend.js";
+import { LEGEND_MAX } from "../../src/map/overlay/tints.js";
 import { viewColouring } from "../../src/map/overlay/views.js";
 import { visibleTiles } from "../../src/map/tiles.js";
 
