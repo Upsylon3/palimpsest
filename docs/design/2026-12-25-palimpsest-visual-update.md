@@ -87,7 +87,8 @@ The legend folds, and leaves the world free; it folds again once something is ch
 
 - A real map behind the title: one land at four years of its history, which go by once, from the first chiefdoms to the realms of the present. The title stands on its open sea, in a frame like that of an old map. A button opens that world. An icon and a description for the browser's tab.
 - Making a new world comes first, then the settings and the way to a file, then the kept worlds, each with "Open" as its one plain button.
-- Five sizes of text, one accent colour for what is selected, italics for names only.
+- Five sizes of text, one accent colour for what is selected, italics for names only. The accent is the red ink of old books, used sparingly: what is chosen, the year, how far a world in the making has come, an error.
+- The paper of the panels, the ink and the sizes have one name each, and a test keeps every rule to them. There used to be 17 sizes and fifteen shades of the same paper.
 - The headings on Records, realms and trade routes, which lost their looks to a misplaced rule, are repaired.
 
 ## 10. Roads
