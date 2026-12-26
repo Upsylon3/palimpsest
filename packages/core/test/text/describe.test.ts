@@ -136,6 +136,8 @@ const EVENT_TYPES: Record<EventType, true> = {
   accident: true,
   murder: true,
   abdication: true,
+  "ruler-captured": true,
+  "ruler-freed": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -187,6 +189,11 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "court-enemies": true,
   "old-age": true,
   mourning: true,
+  "storm-at-sea": true,
+  ransom: true,
+  "ransom-land": true,
+  escape: true,
+  "long-captivity": true,
   "craftsmen-came": true,
   "craftsmen-called": true,
   "craftsmen-taken": true,
@@ -1268,6 +1275,27 @@ function fixture(base: World): {
       { kind: "landmark", id: 0 },
     ],
   });
+  const taken = add(536, "ruler-captured", {
+    ...rules,
+    realms: [1, 0],
+    wars: [0],
+    causes: [{ kind: "event", event: 14 }],
+    effects: [{ kind: "regent", realm: 1, character: 1 }],
+    subjects: [
+      { kind: "character", id: 3 },
+      { kind: "character", id: 1 },
+    ],
+  });
+  add(539, "ruler-freed", {
+    ...rules,
+    realms: [1, 0],
+    causes: [cond("ransom", { realm: 1, value: 4 }), { kind: "event", event: taken.id }],
+    effects: [{ kind: "regent", realm: 1, character: -1 }],
+    subjects: [
+      { kind: "character", id: 3 },
+      { kind: "character", id: 1 },
+    ],
+  });
 
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
@@ -1867,7 +1895,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "c99972d4296be73c02be648cb50d8fd4dfc1ee936e91005e94913ada3bce1f97",
+      "b63aa2ae48ee8b7a08ad0cf3a9d1b01b15585120d7b32b354eaad1cabb7d723f",
     );
   });
 

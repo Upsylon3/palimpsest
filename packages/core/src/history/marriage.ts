@@ -6,6 +6,7 @@ import {
   circleOf,
   closeKin,
   familyOf,
+  isHeld,
   marry,
   seatOf,
   spouseOf,
@@ -234,9 +235,12 @@ function royalMarriage(
   });
 }
 
-/** Alive and unmarried; who has laid down a crown has done with the world, and marries no more. */
+/** Alive, unmarried and in nobody's prison; who has laid down a crown marries no more. */
 const free = (ctx: SimContext, fam: Family, id: number): boolean =>
-  alive(ctx.society.history.characters[id]!) && spouseOf(ctx, fam, id) < 0 && !fam.left.has(id);
+  alive(ctx.society.history.characters[id]!) &&
+  spouseOf(ctx, fam, id) < 0 &&
+  !fam.left.has(id) &&
+  !isHeld(fam, id);
 
 /**
  * The marriage system, every year after the characters: in the circle's order, each unmarried

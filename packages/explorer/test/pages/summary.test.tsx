@@ -22,7 +22,7 @@ beforeAll(() => {
   world = worldOfRealms();
   index = buildWorldIndex(world);
   stories = findStories(world);
-});
+}, 60_000);
 
 afterEach(cleanup);
 

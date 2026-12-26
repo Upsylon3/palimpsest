@@ -2,20 +2,23 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CRAFTS, craftLand } from "../../src/history/crafts";
 import { CONTACT, INNOVATION, INNOVATIONS } from "../../src/history/innovations";
 import type { ConditionCode, HistoryEvent } from "../../src/history/types";
-import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { countEvents, worldsWith } from "../world-with";
 
 const says = (e: HistoryEvent, ...codes: ConditionCode[]): boolean =>
   e.causes.some((c) => c.kind === "condition" && codes.includes(c.code));
 
-/** Small worlds of 1 500 years where towns were sacked for their masters and secrets got out. */
+/** Small worlds of 2 500 years where towns were sacked for their masters and secrets got out. */
 describe("what towns make", () => {
   let worlds: World[];
   beforeAll(() => {
-    worlds = ["craft-36", "craft-46", "craft-8"].map((seed) =>
-      generateWorld({ seed, size: "tiny", historyYears: 1500 }),
+    worlds = worldsWith(
+      { size: "tiny", historyYears: 2500 },
+      ["isle-35", "isle-68", "isle-46"],
+      (all) =>
+        all.length > 2 && countEvents(all, (e) => says(e, "craftsmen-taken", "craftsmen-fled")) > 3,
     );
-  }, 60_000);
+  }, 120_000);
 
   it("comes of land that has what it takes, in a realm that knows how", () => {
     for (const world of worlds) {

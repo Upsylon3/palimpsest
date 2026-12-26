@@ -41,6 +41,8 @@ export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   accident: "rulers",
   murder: "rulers",
   abdication: "rulers",
+  "ruler-captured": "rulers",
+  "ruler-freed": "rulers",
   "dynasty-founded": "rulers",
   "cadet-branch-founded": "rulers",
   "dynasty-extinct": "rulers",

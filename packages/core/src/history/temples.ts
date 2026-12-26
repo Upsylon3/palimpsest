@@ -1,3 +1,4 @@
+import { captivityOf } from "./captivity";
 import { warSideOf } from "./diplomacy";
 import {
   changeGovernment,
@@ -145,7 +146,9 @@ export function createTemplesSystem(): HistorySystem {
           continue;
         }
 
-        const child = (state.realmRegent[owner] ?? -1) >= 0;
+        // A regent who governs for a prisoner makes no realm weak.
+        const child =
+          (state.realmRegent[owner] ?? -1) >= 0 && captivityOf(ctx, owner) === undefined;
         const traits = characters[state.realmRuler[owner]!]?.traits ?? [];
         const trait = R.rulers.find((t) => traits.includes(t));
         if (own && !child && trait === undefined) continue;

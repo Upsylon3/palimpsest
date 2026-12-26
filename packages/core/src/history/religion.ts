@@ -5,7 +5,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
-import { familyOf, spouseOf } from "./family";
+import { familyOf, isHeld, spouseOf } from "./family";
 import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
 import { isTemple } from "./temples";
@@ -695,7 +695,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     }
 
     const ruler = h.characters[state.realmRuler[realm]!];
-    if (ruler === undefined) continue;
+    if (ruler === undefined || isHeld(fam, ruler.id)) continue;
     const spouse = spouseOf(ctx, fam, ruler.id);
     if (spouse < 0) continue;
     const consort = h.characters[spouse]!;

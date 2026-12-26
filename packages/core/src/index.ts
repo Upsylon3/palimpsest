@@ -38,6 +38,7 @@ export { CRAFTS } from "./history/crafts.js";
 export { GOODS, cargoAt, craftOpen, isRare, sourceOpen, type Good } from "./history/goods.js";
 export { courseKm, legsIn, roadCourse, roadOpen } from "./history/roads.js";
 export { featureCounts, findRanges } from "./history/features.js";
+export { captivities, heldFrom, type Held } from "./history/held.js";
 export { blazon } from "./history/heraldry.js";
 export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/heraldry.js";
 export { INNOVATIONS } from "./history/innovations.js";

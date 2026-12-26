@@ -1,17 +1,33 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { stateAt } from "../../src/history/state";
-import { GOVERNMENT, type HistoryEvent } from "../../src/history/types";
+import { GOVERNMENT, type ConditionCode, type HistoryEvent } from "../../src/history/types";
 import { governmentAt } from "../../src/text/entity";
-import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { countEvents, worldsWith } from "../world-with";
+
+const makes =
+  (form: number) =>
+  (e: HistoryEvent): boolean =>
+    e.effects.some((f) => f.kind === "government" && f.form === form);
+const has =
+  (code: ConditionCode) =>
+  (e: HistoryEvent): boolean =>
+    e.causes.some((c) => c.kind === "condition" && c.code === code);
 
 let worlds: World[] = [];
 beforeAll(() => {
-  worlds = ["isle-250", "isle-16", "isle-355", "isle-2"].map((seed) =>
-    generateWorld({ seed, size: "tiny", historyYears: 2500 }),
+  worlds = worldsWith(
+    { size: "tiny", historyYears: 2500 },
+    ["isle-132", "isle-35", "isle-16", "isle-58"],
+    (all) =>
+      countEvents(all, (e) => e.type === "league-formed") > 5 &&
+      countEvents(all, makes(GOVERNMENT.temple)) > 1 &&
+      countEvents(all, makes(GOVERNMENT.haven)) > 2 &&
+      countEvents(all, has("raiders-nest")) > 0 &&
+      countEvents(all, has("piracy")) > 0,
   );
-}, 60_000);
+}, 120_000);
 
 const ofType = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
   w.society.history.events.filter((e) => e.type === type);

@@ -8,6 +8,16 @@ export interface Fate {
   cause: Cause;
 }
 
+/** A ruler in the hands of another realm. */
+export interface Captivity {
+  ruler: number;
+  /** The realm that holds them. */
+  captor: number;
+  since: number;
+  /** The `ruler-captured` event. */
+  event: number;
+}
+
 /**
  * What the characters system keeps between years beside the records: who is married, who are
  * whose children, who rules, and the living members of each dynasty. One per run, keyed by the
@@ -45,6 +55,15 @@ export interface Family {
   fates: Map<number, Fate>;
   /** Who laid down a crown: never chosen again, and out of the life of the house. */
   left: Set<number>;
+  /** Per realm whose ruler is held by another, that captivity (`captivity.ts`). */
+  captives: Map<number, Captivity>;
+}
+
+/** Whether `id` sits in another realm's prison: such a one leads, weds and inherits nothing. */
+export function isHeld(fam: Family, id: number): boolean {
+  if (fam.captives.size === 0) return false;
+  for (const { ruler } of fam.captives.values()) if (ruler === id) return true;
+  return false;
 }
 
 const families = new WeakMap<SimState, Family>();
@@ -69,6 +88,7 @@ export function familyOf(ctx: SimContext): Family {
     veterans: new Map(),
     fates: new Map(),
     left: new Set(),
+    captives: new Map(),
   };
   const history = ctx.society.history;
   for (let i = 0; i < history.characters.length; i++) {
@@ -240,7 +260,9 @@ export function circleOf(ctx: SimContext, fam: Family): { id: number; home: numb
     // The head of a league or a temple state has no house to carry on.
     if (ruler < 0 || chars[ruler]!.dynasty < 0) continue;
     const home = seatOf(ctx, realm).province;
-    add(ruler, home);
+    // A prisoner lives where the captor does, and dies of the plagues there.
+    const held = fam.captives.get(realm);
+    add(ruler, held === undefined ? home : seatOf(ctx, held.captor).province);
     add(spouseOf(ctx, fam, ruler), home);
     for (const child of fam.children[ruler]!) {
       add(child, home);

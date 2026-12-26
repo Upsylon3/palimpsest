@@ -21,27 +21,37 @@ describe("drift", () => {
   });
 });
 
+/** One world has too few peoples to tell: those of eight small ones are taken together. */
+describe("the nature of a people", () => {
+  it("shows through all it lives through", () => {
+    const mean = (v: number[]): number => v.reduce((sum, x) => sum + x, 0) / v.length;
+    const pairs = CULTURE_TRAITS.map((): [number, number][] => []);
+    for (let i = 0; i < 8; i++) {
+      const { peoples, history } = generateWorld({ seed: `nature-${i}`, size: "tiny" }).society;
+      const last = history.snapshots.at(-1)!;
+      const living = [...new Set(last.provincePeople)].filter((p) => p >= 0);
+      CULTURE_TRAITS.forEach((trait, t) => {
+        const born = living.map((p) => peoples[p]!.culture[trait]);
+        const now = living.map((p) => last.peopleCulture[p * CULTURE_TRAITS.length + t]!);
+        const [b, n] = [mean(born), mean(now)];
+        born.forEach((x, j) => pairs[t]!.push([x - b, now[j]! - n]));
+      });
+    }
+    CULTURE_TRAITS.forEach((trait, t) => {
+      const sum = (f: (b: number, n: number) => number): number =>
+        pairs[t]!.reduce((all, [b, n]) => all + f(b, n), 0);
+      const together = sum((b, n) => b * n) / Math.sqrt(sum((b) => b * b) * sum((_, n) => n * n));
+      expect(together, trait).toBeGreaterThan(0.5);
+    });
+  }, 60_000);
+});
+
 /** A standard world of 1 500 years: long enough for provinces to assimilate and towns to be renamed. */
 describe("assimilation and renaming on a standard world", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "a", size: "standard" });
   }, 120_000);
-
-  it("a people keeps something of its nature through all it lives through", () => {
-    const { peoples, history } = world.society;
-    const last = history.snapshots.at(-1)!;
-    const living = [...new Set(last.provincePeople)].filter((p) => p >= 0);
-    const mean = (v: number[]): number => v.reduce((sum, x) => sum + x, 0) / v.length;
-    CULTURE_TRAITS.forEach((trait, t) => {
-      const born = living.map((p) => peoples[p]!.culture[trait]);
-      const now = living.map((p) => last.peopleCulture[p * CULTURE_TRAITS.length + t]!);
-      const [b, n] = [mean(born), mean(now)];
-      const both = mean(born.map((x, i) => (x - b) * (now[i]! - n)));
-      const alone = mean(born.map((x) => (x - b) ** 2)) * mean(now.map((x) => (x - n) ** 2));
-      expect(both / Math.sqrt(alone), trait).toBeGreaterThan(0.5);
-    });
-  });
 
   it("assimilation needs long rule", () => {
     const h = world.society.history;

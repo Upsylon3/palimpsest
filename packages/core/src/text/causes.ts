@@ -330,6 +330,26 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   feasting: (w, c) => [w.person(c.value), " kept a full table until late at night"],
   "palace-stairs": () => ["the stairs of the palace were steep and dark"],
   "court-enemies": (w, c) => [w.person(c.value), " had enemies at court"],
+  "storm-at-sea": (w, c) => [w.person(c.value), " sailed into a storm"],
+  // The value is what the ransom came to, in years of what the realm earned.
+  ransom: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` paid a ransom of what it earned in ${counted(Math.max(1, c.value), "year", "years")}`,
+  ],
+  "ransom-land": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    " had no silver to spare for its ruler",
+  ],
+  // The value is the years in captivity.
+  escape: (_, c) => [
+    c.value < 2
+      ? "the prisoner found a door unlocked"
+      : `the prisoner had watched the guards for ${counted(c.value, "year", "years")}`,
+  ],
+  "long-captivity": (w, c) => [
+    `after ${counted(c.value, "year", "years")} there was nobody left who hoped for a ransom from `,
+    w.link("realm", c.realm, "the realm"),
+  ],
   // The value is the ruler; the year of the event gives the age.
   "old-age": (w, c) => {
     const born = w.world.society.history.characters[c.value]?.born ?? w.year;

@@ -1,4 +1,5 @@
 import {
+  heldFrom,
   GOVERNMENT,
   INNOVATIONS,
   LANDMARK_STATE,
@@ -14,7 +15,7 @@ import {
 import { grouped, ordinal, plural } from "../../text.js";
 import { joined, LIST_MAX, provincesOf, sum, type Fact } from "./common.js";
 import { goodLinks } from "./good.js";
-import { link, linkList } from "./names.js";
+import { link, linkList, realmBare } from "./names.js";
 import { whyOf } from "./why.js";
 
 const FORM_NAMES = [
@@ -56,6 +57,7 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
   const regent = s.realmRegent[ref.id] ?? -1;
   const law = SUCCESSION_LAWS[s.realmLaw[ref.id] ?? -1];
   const h = world.society.history;
+  const held = regent < 0 ? undefined : heldFrom(h, ref.id, year);
   const overlord = s.realmOverlord[ref.id] ?? -1;
   const living = h.realms.map((_, i) => i).filter((i) => s.realmAlive[i] === 1);
   const vassals = living.filter((i) => s.realmOverlord[i] === ref.id);
@@ -129,7 +131,18 @@ export function realmFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
         ]
       : []),
     ...(regent >= 0
-      ? [{ label: "Regent", value: [link(world, "character", regent, year)], why: why("regent") }]
+      ? [
+          {
+            label: "Regent",
+            value: [
+              link(world, "character", regent, year),
+              ...(held === undefined
+                ? []
+                : [", while the ruler is a prisoner of ", realmBare(world, held.captor)]),
+            ],
+            why: why("regent"),
+          },
+        ]
       : []),
     ...(law === undefined
       ? []

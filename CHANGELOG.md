@@ -10,11 +10,14 @@ All notable changes to Palimpsest are documented here. The format follows
 ### Added
 
 - **Reigns end in more ways than one.** Rulers still die of age and illness, but the plague takes some of them too, and others are thrown by a horse, drown at a ford, break through the ice or fall on the hunt. Some are murdered, by a brother who wants the throne or by somebody who was never found. And some, tired, pious or in mourning, lay down the crown, often for a monastery, and never rule or marry again. Each of these is an event with its causes, and the lists of rulers say how a reign ended.
+- **Rulers who go to war may not come home.** A ruler at the head of an army can fall in battle, go down with a ship on the way to a war across the sea, or be taken prisoner. A captive's realm is governed by the heir, the consort or another regent, and gets its ruler back for a ransom, for a province, with the peace, by an escape, or not at all. Pages say who was held by whom, and who governed meanwhile.
+- **Worlds have habits.** How often rulers are murdered, fall in battle, are taken, have accidents or lay down the crown now differs from world to world, by up to three times more or less than usual.
 
 ### Fixed
 
 - While the tour of a new world is open, its card no longer lies over the edge of the legend in a low window.
 - The record holders of the first years no longer name a year below 0.
+- The page of a ruler who died on the throne says from when to when they ruled, no longer only since when.
 
 ## [1.4.0] - 2026-12-26
 

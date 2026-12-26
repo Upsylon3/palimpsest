@@ -1,4 +1,5 @@
 import { LIFE } from "../peoples/ways";
+import { fallFrees } from "./captivity";
 import { wealthFactor } from "./economy";
 import { cultureNow } from "../peoples/culture";
 import { horseLand, inheritedInnovations, innovationEffects } from "./innovations";
@@ -433,6 +434,7 @@ export function endRealm(ctx: SimContext, realm: number, year: number, causeEven
     notable: true,
   });
   for (const v of ended.vassals) freeVassal(ctx, v, year, [{ kind: "event", event: fell }]);
+  fallFrees(ctx, realm, year, fell);
 }
 
 /** The latest event that ended settlement `capital` or took its province from `realm`, -1 for none. */

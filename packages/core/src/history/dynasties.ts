@@ -456,7 +456,10 @@ export function kinOf(ctx: SimContext, fam: Family): Kin {
     children: (id) =>
       [...(fam.children[id] ?? [])].sort((a, b) => chars[a]!.born - chars[b]!.born || a - b),
     members: (d) => membersOf(fam, d),
-    left: fam.left,
+    left:
+      fam.captives.size === 0
+        ? fam.left
+        : new Set([...fam.left, ...[...fam.captives.values()].map((c) => c.ruler)]),
   };
 }
 

@@ -1,6 +1,7 @@
 import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
+import { familyOf, isHeld } from "./family";
 import { INNOVATIONS, canLearn, knows, learn, secretsNow } from "./innovations";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -319,6 +320,7 @@ export function createBooksSystem(): HistorySystem {
     const head = h.characters[ruler];
     const writer =
       head !== undefined &&
+      !isHeld(familyOf(ctx), ruler) &&
       year - head.born >= R.grown &&
       head.traits.some((t) => R.learned.includes(t));
     let local = scholars.get(settlement);

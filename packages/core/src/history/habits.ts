@@ -1,0 +1,39 @@
+import { dpow } from "../math/dmath";
+import type { SimContext, SimState } from "./simulate";
+
+/**
+ * What befalls rulers more often in one world and less in another: in one they are murdered, in
+ * another they fall in battle or end their days among monks. Each is a factor on its chance, drawn
+ * once for a world.
+ */
+export interface Habits {
+  accident: number;
+  murder: number;
+  abdication: number;
+  falls: number;
+  taken: number;
+}
+
+/** A factor is at most so many times what is usual, and at least that part of it. */
+const SPREAD = 3;
+/** The mean of a factor drawn so (`(s - 1/s) / (2 ln s)`), taken out again: the average world stays the same. */
+const MEAN = 1.2137;
+
+const habits = new WeakMap<SimState, Habits>();
+
+export function habitsOf(ctx: SimContext): Habits {
+  let mine = habits.get(ctx.state);
+  if (mine === undefined) {
+    const rng = ctx.rng("habits");
+    const draw = (): number => dpow(SPREAD, 2 * rng.next() - 1) / MEAN;
+    mine = {
+      accident: draw(),
+      murder: draw(),
+      abdication: draw(),
+      falls: draw(),
+      taken: draw(),
+    };
+    habits.set(ctx.state, mine);
+  }
+  return mine;
+}

@@ -66,6 +66,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   accident: "death by an accident",
   murder: "murder",
   abdication: "laying down of a crown",
+  "ruler-captured": "capture of a ruler",
+  "ruler-freed": "release of a ruler",
   "people-founded": "founding of a people",
   "province-settled": "settling of a province",
   "settlement-founded": "founding of a settlement",

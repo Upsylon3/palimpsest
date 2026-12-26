@@ -1,6 +1,6 @@
 import { cultureNow } from "../peoples/culture";
 import { warSideOf } from "./diplomacy";
-import { alive } from "./family";
+import { alive, familyOf, isHeld } from "./family";
 import { hungerAt } from "./hunger";
 import {
   changeGovernment,
@@ -58,6 +58,7 @@ const ROLE_CITY = 2;
 export function leaderTrait(ctx: SimContext, realm: number, year: number): Trait | undefined {
   const ruler = ctx.society.history.characters[ctx.state.realmRuler[realm] ?? -1];
   if (ruler === undefined || !alive(ruler) || ageAt(ruler, year) < ADULT_AGE) return undefined;
+  if (isHeld(familyOf(ctx), ruler.id)) return undefined;
   return HORDE_RULES.leaders.find((t) => ruler.traits.includes(t));
 }
 

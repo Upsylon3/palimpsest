@@ -717,3 +717,15 @@ What 1.5.0 is to reach, in the same worlds:
 - **Wars for goods**: 3 to 10 % of the wars of all 40 worlds, at least one in 30 of them. All wars together stay within 10 % of 1.3.0.
 - **The mix of events** two worlds share does not rise, and that of the notable ones falls. Below 0.8 is a hope.
 - **Time and memory**: at most 1.10 times 1.3.0 on average, and peaks at most 5 % above it.
+
+### How reigns end, measured
+
+The same 40 worlds with the ends of reigns, the wars and the captivities of 1.5.0:
+
+- Of the 81 776 ended reigns of rulers with a house, in realms that lived on, 26.6 % did not end by a natural death (27.0 % in the middle world, 16.8 to 38.0 % over all): deposed 6.1 %, murdered 5.5 %, an accident 5.5 %, abdicated 4.1 %, fallen in battle 4.0 %, the plague 0.8 %, died a prisoner 0.6 %. No kind is a quarter of them.
+- The median reign is 15 years in the middle world (16 in 1.3.0), 11.6 % of the reigns begin as a minor's (10.2 %) and 7.6 % with a usurpation (7.8 %).
+- There are 5 % fewer wars than in 1.3.0, for the same reasons: a claim 49.1 %, conquest 32.4 %, a throne 11.2 %, a revolt 5.5 %, a faith 1.1 % (in 24 worlds) and independence 0.7 %.
+- 69 rulers are taken in the middle world, one for every six or seven wars. Of 3 857, 41.6 % are ransomed, 31.0 % come home with the peace, 12.3 % die in prison, 6.2 % walk free when a realm falls, 5.7 % escape, 1.5 % lose their throne to another meanwhile and 1.3 % are given back for a province.
+- Without habits of their own, two worlds shared 0.955 of the mix of ends and 0.834 of the mix of events, more than in 1.3.0; with them 0.891 and 0.822, and 0.831 of the notable ones.
+
+The slow suite looks at few seeds. It now lets a standard world have up to 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

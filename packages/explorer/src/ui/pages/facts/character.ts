@@ -1,4 +1,5 @@
 import {
+  captivities,
   reignsOf,
   throneTitle,
   type EntityRef,
@@ -32,6 +33,9 @@ const ENDED: Partial<Record<Reign["out"], string>> = {
   murder: ", murdered",
   abdication: ", laid down the crown",
   deposed: ", deposed",
+  battle: ", fell in battle",
+  sea: ", drowned at sea",
+  captivity: ", died a prisoner",
 };
 
 export const endedHow = (reign: Reign, year: number): string =>
@@ -41,6 +45,8 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
   const h = world.society.history;
   const c = h.characters[ref.id]!;
   const year = s.year;
+  // The page of the dead shows their last year alive; what ended with them is over all the same.
+  const told = life.phase === "ended" ? c.died : year;
   const out: Fact[] = [];
   const born: SentencePart[] = [c.born < 0 ? "Before Year 0" : `Year ${c.born}`];
   if (c.birthProvince >= 0) {
@@ -53,19 +59,19 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
     out.push({ label: "House", value: [link(world, "dynasty", c.dynasty, year)] });
   }
   if (c.people >= 0) out.push({ label: "People", value: [link(world, "people", c.people, year)] });
-  const reigns = reignsOf(h, ref.id).filter((r) => r.start <= year);
+  const reigns = reignsOf(h, ref.id).filter((r) => r.start <= told);
   if (reigns.length > 0) {
     out.push({
       label: reigns.length === 1 ? "Title" : "Titles",
       value: joined(
         reigns.map((r) => [
-          ...reignTitle(world, r, year),
-          endedHow(r, year),
-          ...(r.regent >= 0 && r.start <= year
+          ...reignTitle(world, r, told),
+          endedHow(r, told),
+          ...(r.regent >= 0 && r.start <= told
             ? [
                 ", under the regency of ",
                 link(world, "character", r.regent, year),
-                r.regencyEnd >= 0 && r.regencyEnd <= year ? ` until Year ${r.regencyEnd}` : "",
+                r.regencyEnd >= 0 && r.regencyEnd <= told ? ` until Year ${r.regencyEnd}` : "",
               ]
             : []),
         ]),
@@ -73,7 +79,42 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
       ),
     });
   }
-  const regencies = regenciesOf(h, ref.id).filter((r) => r.start <= year);
+  const prisons = captivities(h).filter((x) => x.ruler === ref.id && x.from <= told);
+  if (prisons.length > 0) {
+    out.push({
+      label: "Prisoner",
+      value: joined(
+        prisons.map((x) => [
+          "of ",
+          realmBare(world, x.captor),
+          " (",
+          ...yearsText(x.from, x.to, told),
+          ")",
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const governed = captivities(h).flatMap((x) =>
+    x.regents.flatMap((r) => (r.id === ref.id && r.from <= told ? [{ ...x, ...r }] : [])),
+  );
+  if (governed.length > 0) {
+    out.push({
+      label: "Governed",
+      value: joined(
+        governed.map((x) => [
+          realmBare(world, x.realm),
+          " while ",
+          link(world, "character", x.ruler, year),
+          " was a prisoner (",
+          ...yearsText(x.from, x.to, told),
+          ")",
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const regencies = regenciesOf(h, ref.id).filter((r) => r.start <= told);
   if (regencies.length > 0) {
     out.push({
       label: "Regent",
@@ -84,7 +125,7 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
           " for ",
           link(world, "character", r.ruler, year),
           " (",
-          ...yearsText(r.start, r.regencyEnd, year),
+          ...yearsText(r.start, r.regencyEnd, told),
           ")",
         ]),
         "; ",

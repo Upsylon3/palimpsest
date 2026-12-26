@@ -3,6 +3,7 @@ import type {
   Character,
   HistoryEvent,
   LandmarkKind,
+  Reign,
   Route,
   RouteMode,
   War,
@@ -101,17 +102,28 @@ export class Writer extends Linker {
     const who = chars[this.e.subjects[i]?.id ?? -1];
     const of = chars[this.e.subjects[j]?.id ?? -1];
     if (who === undefined || of === undefined) return this.subject(i);
-    const tie = kinTie(chars, who, of);
+    const wed = this.world.society.history.marriages.some(
+      (m) =>
+        m.year <= this.e.year &&
+        (m.ended < 0 || m.ended >= this.e.year) &&
+        [m.husband, m.wife].includes(who.id) &&
+        [m.husband, m.wife].includes(of.id),
+    );
+    const tie = wed ? (who.sex === "male" ? "husband" : "wife") : kinTie(chars, who, of);
     const name = this.subject(i);
     return tie === null ? name : `${of.sex === "male" ? "his" : "her"} ${tie} ${name}`;
   }
+  /** How the reign of the `i`th subject over the event's first realm ended this year. */
+  out(i: number): Reign["out"] {
+    const { year, realms, subjects } = this.e;
+    const reign = reignsOf(this.world.society.history, subjects[i]?.id ?? -1).find(
+      (r) => r.realm === realms[0] && r.end === year,
+    );
+    return reign?.out ?? "";
+  }
   /** "died", or "died of the plague" where the reign of the `i`th subject says so. */
   died(i: number): string {
-    const { year, realms, subjects } = this.e;
-    const plague = reignsOf(this.world.society.history, subjects[i]?.id ?? -1).some(
-      (r) => r.realm === realms[0] && r.end === year && r.out === "plague",
-    );
-    return plague ? "died of the plague" : "died";
+    return this.out(i) === "plague" ? "died of the plague" : "died";
   }
   /** How many years the event's `i`th subject had ruled the event's realm, 0 when they had not. */
   reignYears(i: number): number {

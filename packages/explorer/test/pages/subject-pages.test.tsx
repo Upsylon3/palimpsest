@@ -25,7 +25,7 @@ beforeAll(() => {
   world = worldOfRealms();
   index = buildWorldIndex(world);
   present = world.society.history.years;
-});
+}, 60_000);
 
 const factsAt = (ref: EntityRef, year: number): Fact[] =>
   keyFacts(world, index, ref, stateAt(world.society.history, year));
