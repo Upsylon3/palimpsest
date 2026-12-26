@@ -1,6 +1,7 @@
-import { AWNINGS, STONE } from "./palette.js";
-import { Batches, chanceAt, ink, noiseAt, type Point, type Sheet } from "./sheet.js";
-import { peopleIn, placesOf } from "./streets.js";
+import { AWNINGS, OPEN_WATER, STONE, STONE_SHADED } from "./palette.js";
+import { Batches, chanceAt, ink, mix, noiseAt, type Point, type Sheet } from "./sheet.js";
+import { SHADOW } from "./shadows.js";
+import { CITY, peopleIn, placesOf } from "./streets.js";
 import { drawCrowns, type Crown } from "./trees.js";
 
 /** From which scale on there is something to see on an open place, CSS px per metre. */
@@ -23,7 +24,10 @@ function inside(polygon: readonly Point[], x: number, y: number): number {
   return isIn ? least : -least;
 }
 
-/** What stands on the open places: stalls round a market cross, or trees round a well. */
+/** How much of a place the stalls take where there is no market: only what hawkers bring. */
+const HAWKERS = 0.24;
+
+/** What stands on the open places: stalls round a market cross, or trees round a well or a fountain. */
 export function drawPlaces(sheet: Sheet): void {
   const { plan, year, scale } = sheet;
   if (scale < SEEN_FROM || year >= plan.end) return;
@@ -48,19 +52,57 @@ export function drawPlaces(sheet: Sheet): void {
     )
       .map(([u, v]): Point => [x + u * reach, y + v * reach])
       .find(([a, b]) => isFree(a, b) && inside(polygon, a, b) > 6);
-    if (place.marketYear <= year) drawMarket(sheet, polygon, [x, y], reach, people, isFree, middle);
-    if (!isBare || place.marketYear > year) drawGreen(sheet, polygon, isFree);
-    if (middle !== undefined) drawWell(sheet, middle, place.marketYear <= year);
+    const [hasMarket, isCity] = [place.marketYear <= year, people > CITY];
+    if (isCity) drawPaving(sheet, polygon, middle ?? [x, y]);
+    if (hasMarket || isCity) {
+      const busy = hasMarket ? Math.min(0.78, 0.44 + people / 40000) : HAWKERS;
+      drawStalls(sheet, polygon, [x, y], reach, busy, isFree, middle);
+    }
+    if (!isBare || !hasMarket) drawGreen(sheet, polygon, isFree);
+    if (middle === undefined) continue;
+    if (isCity && !hasMarket) drawFountain(sheet, middle);
+    else drawWell(sheet, middle, hasMarket);
   }
 }
 
-/** Rows of stalls under awnings, more of them the more people come. */
-function drawMarket(
+/** The pattern a city lays its squares in: a band along the houses, and rays from the middle to it. */
+function drawPaving(sheet: Sheet, polygon: readonly Point[], [x, y]: Point): void {
+  const { c, px } = sheet;
+  const ring = (metres: number): Point[] =>
+    polygon.map(([a, b]) => {
+      const far = Math.hypot(a - x, b - y) || 1;
+      const t = Math.max(0, 1 - metres / far);
+      return [mix(x, a, t), mix(y, b, t)];
+    });
+  const [outer, inner] = [ring(5), ring(6.6)];
+  c.beginPath();
+  sheet.line(outer, true);
+  sheet.line(inner, true);
+  c.fillStyle = "rgba(122, 96, 62, 0.16)";
+  c.fill("evenodd");
+  // A ray to every corner, or to eight points of a round place.
+  c.beginPath();
+  const every = Math.max(1, Math.round(inner.length / 8));
+  inner.forEach((p, i) => {
+    if (i % every !== 0) return;
+    const far = Math.hypot(p[0] - x, p[1] - y);
+    if (far < 14) return;
+    c.moveTo(mix(x, p[0], 9 / far), mix(y, p[1], 9 / far));
+    c.lineTo(p[0], p[1]);
+  });
+  sheet.stroke("rgba(122, 96, 62, 0.2)", 1.3);
+  c.beginPath();
+  c.arc(x, y, 9, 0, 2 * Math.PI);
+  sheet.stroke("rgba(122, 96, 62, 0.24)", Math.max(1.3, px));
+}
+
+/** Rows of stalls under awnings, on as much of the place as is `busy`. */
+function drawStalls(
   { c, px, scale }: Sheet,
   polygon: readonly Point[],
   [x, y]: Point,
   reach: number,
-  people: number,
+  busy: number,
   isFree: (x: number, y: number) => boolean,
   middle: Point | undefined,
 ): void {
@@ -72,7 +114,6 @@ function drawMarket(
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (long > longest) [longest, dx, dy] = [long, (b[0] - a[0]) / long, (b[1] - a[1]) / long];
   });
-  const busy = Math.min(0.78, 0.44 + people / 40000);
   const [cloths, seams, shadows] = [AWNINGS.map(() => new Batches()), new Batches(), new Batches()];
   const [across, along] = [Math.ceil(reach / ROW), Math.ceil(reach / STALL)];
   for (let v = -across; v <= across; v++)
@@ -125,6 +166,30 @@ function drawGreen(
     }
   });
   drawCrowns(sheet, crowns);
+}
+
+/** The fountain of a city: a basin with a bowl on a pillar in it. */
+function drawFountain(sheet: Sheet, [x, y]: Point): void {
+  const { c, px } = sheet;
+  const round = (r: number, colour: string, edge = 0.75, off = 0): void => {
+    c.beginPath();
+    c.arc(x + off, y + off * 1.2, r, 0, 2 * Math.PI);
+    sheet.fill(colour);
+    if (edge > 0) sheet.stroke(ink(edge), sheet.fine(0.7));
+  };
+  round(5.4, SHADOW, 0, 1);
+  round(5.4, STONE);
+  round(4.4, OPEN_WATER, 0.5);
+  c.beginPath();
+  for (const r of [2.6, 3.5]) {
+    c.moveTo(x + r, y);
+    c.arc(x, y, r, 0, 2 * Math.PI);
+  }
+  sheet.stroke("rgba(255, 255, 255, 0.5)", 0.5 * px);
+  round(1.7, SHADOW, 0, 0.7);
+  round(1.7, STONE_SHADED);
+  round(1.1, OPEN_WATER, 0.4);
+  round(0.35, STONE, 0.6);
 }
 
 /** A well with its rim, or a market cross on its steps. */

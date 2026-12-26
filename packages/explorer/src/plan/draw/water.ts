@@ -1,11 +1,14 @@
 import { widthAt, type Plan } from "@palimpsest/core";
+import type { AnyCanvas } from "../../map/canvas.js";
 import { contours } from "./contour.js";
 import { DEEP, FOAM, MEADOW, OPEN_WATER, rgbOf, SAND, waterInk } from "./palette.js";
-import { chanceAt, curve, distanceTo, noiseAt, type Point, type Sheet } from "./sheet.js";
+import { chanceAt, curve, distanceTo, mix, noiseAt, type Point, type Sheet } from "./sheet.js";
 import { reader, terrainOf } from "./terrain.js";
 
 type River = Plan["ground"]["rivers"][number];
 
+/** Over how many times its width a river narrows where it parts. */
+const NARROWS = 2.5;
 /** Rivers from here on show their depth and their current, m. */
 const DEEP_FROM = 9;
 /** Water-lines off a shore, as on the map: how far out, CSS px, and how strong. */
@@ -78,18 +81,69 @@ function flowOf(line: readonly Point[]): Point[] {
   });
 }
 
-/** The outline of a river, a little wider here and narrower there; no thinner than `least` metres. */
-function bedOf(river: River, least: number): Point[] {
+/**
+ * How wide a river is where one of its ends meets the ends of others, m: as wide as the widest of
+ * them; 0 where it meets none. A brook that runs into a river stays as it is.
+ */
+function meetingOf(river: River, end: number, rivers: readonly River[]): number {
+  const [x, y] = river.line[end]!;
+  let widest = 0;
+  for (const other of rivers)
+    for (const i of [0, other.line.length - 1]) {
+      const [a, b] = other.line[i]!;
+      if (other !== river && Math.hypot(a - x, b - y) < 1)
+        widest = Math.max(widest, widthAt(other, i));
+    }
+  const own = widthAt(river, end);
+  return own < widest / 2 ? 0 : widest > 0 ? Math.max(own, widest) : 0;
+}
+
+/**
+ * The bed of each river, or the `share` of it in its middle: a little wider here and narrower
+ * there, no thinner than `least` metres. One that parts round an island narrows little by little.
+ */
+const bedsOf = (rivers: readonly River[], least: number, share = 1): Path2D[] =>
+  rivers.map((river) => bedOf(river, rivers, least, share));
+
+function bedOf(river: River, rivers: readonly River[], least: number, share: number): Path2D {
+  const path = new Path2D();
   const { line } = river;
+  const last = line.length - 1;
   const flow = flowOf(line);
+  const widths = line.map((_, i) => widthAt(river, i));
+  for (const [end, way] of [
+    [0, 1],
+    [last, -1],
+  ] as const) {
+    const wide = meetingOf(river, end, rivers);
+    if (wide === 0) continue;
+    let far = 0;
+    for (let i = end; line[i] !== undefined && far < NARROWS * wide; i += way) {
+      const t = far / (NARROWS * wide);
+      widths[i] = mix(wide, widths[i]!, t * t * (3 - 2 * t));
+      const next = line[i + way];
+      if (next) far += Math.hypot(next[0] - line[i]![0], next[1] - line[i]![1]);
+    }
+    // Fills what stays open between two pieces that do not go quite the same way. It has to run
+    // round as they do, or it would cut out where they overlap.
+    const [x, y] = line[end]!;
+    const r = Math.max(least, wide * share) / 2;
+    path.moveTo(x + r, y);
+    path.arc(x, y, r, 2 * Math.PI, 0, true);
+  }
   const bank = (side: 1 | -1): Point[] =>
     line.map(([x, y], i) => {
-      const width = widthAt(river, i);
-      const swell = Math.min(3, 0.1 * width) * (2 * noiseAt(i * 0.31, side * 5 + width) - 1);
-      const off = side * Math.max(least / 2, width / 2 + swell);
+      const width = widths[i]!;
+      const calm = Math.min(1, i / 3, (last - i) / 3);
+      const swell =
+        calm * Math.min(3, 0.1 * width) * (2 * noiseAt(i * 0.31, side * 5 + widthAt(river, i)) - 1);
+      const off = side * Math.max(least / 2, (width / 2 + swell) * share);
       return [x - flow[i]![1] * off, y + flow[i]![0] * off];
     });
-  return [...bank(1), ...bank(-1).reverse()];
+  // Each end twice: so its corners are not rounded off.
+  const ends = (points: Point[]): Point[] => [points[0]!, ...points, points.at(-1)!];
+  curve(path, [...ends(bank(1)), ...ends(bank(-1).reverse())], true);
+  return path;
 }
 
 /** A line along a river, `off` of its width beside its middle. */
@@ -112,7 +166,7 @@ export function drawWater(sheet: Sheet): void {
   };
   const coast = shore ? coastAt(0) : null;
   const beds = new Path2D();
-  for (const river of rivers) curve(beds, bedOf(river, 1.7 * px), true);
+  for (const bed of bedsOf(rivers, 1.7 * px)) beds.addPath(bed);
   /** Draws with all that lies inside `shape` left out. */
   const beyond = (shape: Path2D | null, draw: () => void): void => {
     c.save();
@@ -180,14 +234,30 @@ export function drawWater(sheet: Sheet): void {
   if (scale > 0.3) drawWaves(sheet);
 }
 
+/** Puts the rivers of `land`, a picture of the same part, back over what was drawn across them. */
+export function drawRiversAgain(sheet: Sheet, land: AnyCanvas): void {
+  const { c, plan, px } = sheet;
+  const { rivers } = plan.ground;
+  if (rivers.length === 0) return;
+  const beds = new Path2D();
+  for (const bed of bedsOf(rivers, 1.7 * px)) beds.addPath(bed);
+  c.save();
+  c.clip(beds);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(land, 0, 0);
+  c.restore();
+}
+
 /** The deep middle of the wider rivers, which is lost where they reach the sea. */
 function drawDepths(sheet: Sheet): void {
   const { c, plan, px } = sheet;
   const { ground, half } = plan;
   const out = reader(ground.sea, ground.cells, half);
-  for (const { line, width, head } of ground.rivers) {
+  const shares = [0.5, 0.28].map((share) => bedsOf(ground.rivers, 0, share));
+  c.globalAlpha = 0.8;
+  ground.rivers.forEach(({ line, width, head }, id) => {
     const wide = (width + head) / 2;
-    if (wide < DEEP_FROM || wide < 4 * px) continue;
+    if (wide < DEEP_FROM || wide < 4 * px) return;
     const mouth = ground.shore ? line.findIndex(([x, y]) => out(x, y) > 0) : -1;
     let colour: string | CanvasGradient = DEEP;
     if (mouth > 0) {
@@ -200,16 +270,10 @@ function drawDepths(sheet: Sheet): void {
       fades.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       colour = fades;
     }
-    c.strokeStyle = colour;
-    for (const share of [0.5, 0.28]) {
-      c.globalAlpha = 0.8;
-      c.beginPath();
-      curve(c, line);
-      c.lineWidth = wide * share;
-      c.stroke();
-    }
-    c.globalAlpha = 1;
-  }
+    c.fillStyle = colour;
+    for (const beds of shares) c.fill(beds[id]!);
+  });
+  c.globalAlpha = 1;
 }
 
 /** All that is in view but the inside of `shape`, to clip with by the rule "evenodd". */

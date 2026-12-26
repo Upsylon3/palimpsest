@@ -1,7 +1,8 @@
 import { streetsIn, type Plan } from "@palimpsest/core";
-import { context2d, makeCanvas } from "../../map/canvas.js";
+import { context2d, makeCanvas, type AnyCanvas } from "../../map/canvas.js";
 import { EARTH, GREEN, PAVED, VERGE, WORN } from "./palette.js";
-import { ink, shifted, type Point, type Sheet } from "./sheet.js";
+import { ink, shifted, trace, type Point, type Sheet } from "./sheet.js";
+import { drawRiversAgain } from "./water.js";
 
 /** From how many people on streets are paved, and an open place without a market is trodden bare. */
 export const CITY = 6000;
@@ -98,46 +99,61 @@ function settsOn(c: CanvasRenderingContext2D): CanvasPattern {
   return setts;
 }
 
-/**
- * Roads, streets and open places: the ground worn bare beside them, then all their edges, then
- * all of them, so that they run into one another.
- */
+/** Those of the ways that may be in view. */
+const inViewOf = (sheet: Sheet, ways: readonly Way[]): Way[] =>
+  ways.filter(({ line }) => {
+    const [a, b] = [line[0]!, line.at(-1)!];
+    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return sheet.sees(x, y, Math.hypot(a[0] - b[0], a[1] - b[1]) + 150);
+  });
+
+/** Draws ways in a colour, each `wider` metres wider than it is. */
+function drawWays(
+  { c, px }: Sheet,
+  ways: readonly Way[],
+  colour: string | CanvasPattern,
+  wider: number,
+): void {
+  c.strokeStyle = colour;
+  for (const { line, width } of ways) {
+    c.beginPath();
+    trace(c, line);
+    c.lineWidth = Math.max(width, 1.2 * px) + wider;
+    c.stroke();
+  }
+}
+
+/** The ground worn bare beside the streets, but not on the rivers they cross. */
+export function drawWorn(sheet: Sheet, ways: readonly Way[], land: AnyCanvas): void {
+  if (sheet.scale <= 0.3) return;
+  const streets = inViewOf(sheet, ways).filter((way) => !way.isRoad);
+  if (streets.length === 0) return;
+  drawWays(sheet, streets, WORN, peopleIn(sheet) > CITY ? 6 : 4);
+  drawRiversAgain(sheet, land);
+}
+
+/** Roads, streets and open places: all their edges, then all of them, so that they run into one another. */
 export function drawStreets(sheet: Sheet, ways: readonly Way[]): void {
   const { c, px, scale } = sheet;
   const places = placesOf(sheet);
   const isCity = peopleIn(sheet) > CITY;
   const surface = isCity ? PAVED : EARTH;
-  const wide = ({ width }: Way): number => Math.max(width, 1.2 * px);
-  const inView = ways.filter(({ line }) => {
-    const [a, b] = [line[0]!, line.at(-1)!];
-    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    return sheet.sees(x, y, Math.hypot(a[0] - b[0], a[1] - b[1]) + 150);
-  });
-  const draw = (colour: string | CanvasPattern, wider: number, some = inView): void => {
-    c.strokeStyle = colour;
-    for (const way of some) {
-      c.beginPath();
-      sheet.line(way.line);
-      c.lineWidth = wide(way) + wider;
-      c.stroke();
-    }
-  };
+  const inView = inViewOf(sheet, ways);
   const lay = (isBare: boolean, colour: string | null, edge: number): void => {
     c.beginPath();
     for (const p of places) if (p.isBare === isBare) sheet.line(p.place.polygon, true);
     if (colour !== null) sheet.fill(colour);
     else sheet.stroke(VERGE, edge);
   };
-  const streets = inView.filter((way) => !way.isRoad);
-  if (scale > 0.3) draw(WORN, isCity ? 6 : 4, streets);
   lay(false, GREEN, 0);
   lay(false, null, 0.8 * px);
   lay(true, null, 1.7 * px);
-  draw(VERGE, 1.5 * px);
+  drawWays(sheet, inView, VERGE, 1.5 * px);
   lay(true, surface, 0);
-  draw(surface, 0);
+  drawWays(sheet, inView, surface, 0);
   if (isCity && scale > 2.6) {
-    draw(settsOn(c), 0, streets);
+    const streets = inView.filter((way) => !way.isRoad);
+    drawWays(sheet, streets, settsOn(c), 0);
     c.beginPath();
     for (const { place, isBare } of places) if (isBare) sheet.line(place.polygon, true);
     c.fillStyle = settsOn(c);

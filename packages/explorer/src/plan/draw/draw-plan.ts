@@ -8,7 +8,7 @@ import { drawLand } from "./land.js";
 import { drawPlaces } from "./places.js";
 import { drawQuays } from "./quays.js";
 import { Sheet, type Picture } from "./sheet.js";
-import { drawStreets, waysOf } from "./streets.js";
+import { drawStreets, drawWorn, waysOf } from "./streets.js";
 import { drawTrees, drawWoods } from "./trees.js";
 import { drawWalls } from "./walls.js";
 import { drawWater } from "./water.js";
@@ -16,13 +16,15 @@ import { drawWorks } from "./works.js";
 
 /** Draws a part of a plan as it is in a year, from the bare land up. */
 export function drawPlan(c: CanvasRenderingContext2D, plan: Plan, picture: Picture): void {
-  const land = { ...picture, year: landYear(plan, picture.year) };
+  const year = landYear(plan, picture.year);
+  const land = landOf(plan, { ...picture, year });
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.drawImage(landOf(plan, land), 0, 0);
+  c.drawImage(land, 0, 0);
   const sheet = new Sheet(c, plan, picture);
-  drawHerds(sheet);
-  drawTrees(sheet, workedFields(plan, land.year));
   const ways = waysOf(sheet);
+  drawWorn(sheet, ways, land);
+  drawHerds(sheet);
+  drawTrees(sheet, workedFields(plan, year));
   const bridges = bridgesOf(sheet, ways);
   drawQuays(sheet);
   drawStreets(sheet, ways);

@@ -3,7 +3,7 @@ import type { World } from "../../src";
 import { generateWorld } from "../../src";
 import { GOODS } from "../../src/history/goods";
 import { watersOf, type Waters } from "../../src/lines/waters";
-import { meets, middleOf, overlap, toStretch, type Point } from "../../src/plan/geometry";
+import { inside, meets, middleOf, overlap, toStretch, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
 import { createPlan, farmedIn, streetsIn, type Plan } from "../../src/plan/plan";
 import { recordOf, type Act } from "../../src/plan/record";
@@ -120,6 +120,60 @@ describe("the plan of a settlement", () => {
       });
     expect(areas).toHaveLength(1);
     expect(Math.abs(land / areas[0]! - 1)).toBeLessThan(0.05);
+  });
+
+  it("has a landing wherever it lies by the sea, and a quay once it is a town", () => {
+    let [landings, towns] = [0, 0];
+    for (const plan of plans) {
+      const { ground, core, quays, people, founded, settlement: id } = plan;
+      if (!ground.shore || seaAt(plan, core) < -290) continue;
+      landings++;
+      expect(
+        quays.some((q) => q.from === founded && q.piers.length > 0),
+        `${id}`,
+      ).toBe(true);
+      if (Math.max(...people) < 3000) continue;
+      towns++;
+      expect(
+        quays.some((q) => q.line.length > 3 && q.piers.length > 1),
+        `${id}`,
+      ).toBe(true);
+    }
+    expect(Math.min(landings, towns)).toBeGreaterThan(0);
+  });
+
+  it("leads two roads that go the same way over one, and not side by side", () => {
+    for (const { roads, half, settlement: id } of plans)
+      roads.forEach(({ line }, i) => {
+        for (const other of roads.slice(0, i)) {
+          let beside = 0;
+          line.slice(1).forEach(([x, y], k) => {
+            const off = Math.min(
+              ...other.line.slice(1).map((b, n) => toStretch(x, y, other.line[n]!, b)),
+            );
+            const isBeside = off > 4 && off < 12 && Math.max(Math.abs(x), Math.abs(y)) < half;
+            beside = isBeside ? beside + Math.hypot(x - line[k]![0], y - line[k]![1]) : 0;
+            expect(beside, `a road of ${id}`).toBeLessThan(60);
+          });
+        }
+      });
+  });
+
+  it("works no field that a house stands on or a wall runs through", () => {
+    let worked = 0;
+    for (const plan of plans) {
+      const year = Math.min(plan.end - 1, world.society.history.years);
+      const built = standing(plan, year).map((i) => middleOf(corners(plan, plan.houseLot[i]!)));
+      const walls = plan.walls.filter((w) => w.phases[0]!.year <= year);
+      plan.fields.forEach((field, i) => {
+        if (plan.fieldUntil[i]! <= year) return;
+        worked++;
+        const on = built.filter(([x, y]) => inside(field.corners, x, y));
+        expect(on, `houses of ${plan.settlement} on a field`).toEqual([]);
+        for (const { polygon } of walls) expect(meets(polygon, field.corners, -8)).toBe(false);
+      });
+    }
+    expect(worked).toBeGreaterThan(0);
   });
 
   it("puts no house in the water, and none on another", () => {

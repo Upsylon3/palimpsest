@@ -37,6 +37,8 @@ const PAVED_FROM = 2500;
 const BARGES_FROM = 18;
 /** How far apart two piers stand at the least, metres. */
 const PIERS_APART = 16;
+/** How far along the shore room for ships is looked for, metres: first close by, then farther off. */
+const ALONG = [0, 40, -40, 80, -80, 130, -130, 190, -190];
 
 /**
  * Where the ships of a place land: at a pier by the sea or the lake since it was founded, at a quay
@@ -62,13 +64,23 @@ export function quaysOf(
     piers: number,
     since: { year: number; event: number },
   ): void => {
-    const quay = quayAt(ground, water, at, long, piers, since, rng);
-    if (quay === null) return;
-    // What stands stays: a later pier keeps clear of it.
-    quay.piers = quay.piers.filter(([a]) =>
-      out.every((q) => q.piers.every(([b]) => span(a[0] - b[0], a[1] - b[1]) > PIERS_APART)),
-    );
-    if (quay.line.length > 3 || quay.piers.length > 0) out.push(quay);
+    let best: Quay | null = null;
+    let most = 0;
+    for (const off of ALONG) {
+      const start = shoreFrom(water, at, off);
+      const quay = start && quayAt(ground, water, start, long, piers, since, rng);
+      if (!quay) continue;
+      // What stands stays: a later pier keeps clear of it.
+      quay.piers = quay.piers.filter(([a]) =>
+        out.every((q) => q.piers.every(([b]) => span(a[0] - b[0], a[1] - b[1]) > PIERS_APART)),
+      );
+      // Where a river comes in or a cove is shallow there may be more room a little farther on.
+      const worth = STRIDE * quay.line.length + 30 * quay.piers.length - 0.4 * Math.abs(off);
+      if ((quay.line.length > 3 || quay.piers.length > 0) && (best === null || worth > most))
+        [best, most] = [quay, worth];
+      if (long === 0 && best !== null) break;
+    }
+    if (best !== null) out.push(best);
   };
   const { core } = ground;
   const nearest: Water = { depth: ground.water, way: ground.toWater };
@@ -101,18 +113,27 @@ function ashore({ depth, way }: Water, x: number, y: number): Point | null {
   return null;
 }
 
-/** The quay nearest to a point, up to `reach` metres to each side; null when the water is too far. */
+/** The point of the shore nearest to another, or `off` metres on from it, to one side or the other. */
+function shoreFrom(water: Water, at: Point, off: number): Point | null {
+  let p = ashore(water, at[0], at[1]);
+  for (let left = Math.abs(off); p !== null && left > 0; left -= STRIDE) {
+    const [u, v] = water.way(p[0], p[1]);
+    const by = Math.sign(off) * Math.min(STRIDE, left);
+    p = ashore(water, p[0] - v * by, p[1] + u * by);
+  }
+  return p;
+}
+
+/** The quay round a point of the shore, up to `reach` metres to each side; null when there is no room. */
 function quayAt(
   ground: Ground,
   water: Water,
-  at: Point,
+  start: Point,
   reach: number,
   piers: number,
   since: { year: number; event: number },
   rng: Prng,
 ): Quay | null {
-  const start = ashore(water, at[0], at[1]);
-  if (start === null) return null;
   const sides = [1, -1].map((side) => {
     const out: Point[] = [];
     let [x, y] = start;
