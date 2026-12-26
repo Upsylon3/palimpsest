@@ -1,7 +1,6 @@
 import {
   cargoAt,
   findStories,
-  generateWorld,
   relationOf,
   stateAt,
   type EntityKind,
@@ -15,6 +14,7 @@ import { keyFacts, relationWord, relationsOf, type Fact } from "../../src/ui/pag
 import { subjectEvents } from "../../src/ui/pages/subject-events.js";
 import { RoutePage } from "../../src/ui/pages/RoutePage.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
+import { worldOfRealms } from "../world-with.js";
 
 // A tiny world with a long history: faiths, conversions, landmarks, routes, plagues, innovations.
 let world: World;
@@ -22,7 +22,7 @@ let index: WorldIndex;
 let present: number;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "pages-3", size: "tiny", historyYears: 1500 });
+  world = worldOfRealms();
   index = buildWorldIndex(world);
   present = world.society.history.years;
 });
@@ -40,7 +40,7 @@ const linksOf = (parts: readonly SentencePart[] | undefined, kind: EntityKind): 
 
 test("religion page lists its origin, holy sites and followers", () => {
   const h = world.society.history;
-  const r = h.religions[0]!;
+  const r = h.religions.find((x) => x.origin === "folk" && x.ended < 0)!;
   const s = stateAt(h, present);
   const facts = factsAt({ kind: "religion", id: r.id }, present);
   expect(textOf(fact(facts, "Origin"))).toMatch(/^The folk faith of /);
@@ -143,19 +143,24 @@ test("route page lists its ends, goods and trade by decade", () => {
 
 test("settlement page lists its landmarks, trade and faith", () => {
   const h = world.society.history;
-  const x = h.settlements.find(
-    (t) =>
-      h.landmarks.some((l) => l.settlement === t.id) &&
-      h.routes.some((r) => r.from === t.id && r.closed < 0),
-  )!;
+  const routes = (id: number) =>
+    h.routes.filter((r) => (r.from === id || r.to === id) && r.closed < 0);
+  // The page lists six at most.
+  const x = h.settlements.find((t) => {
+    const n = routes(t.id).length;
+    return n > 0 && n <= 6 && h.landmarks.some((l) => l.settlement === t.id);
+  })!;
   expect(x, "a settlement with a landmark and a route").toBeDefined();
   const s = stateAt(h, present);
   const facts = factsAt({ kind: "settlement", id: x.id }, present);
   const landmarks = h.landmarks.filter((l) => l.settlement === x.id).map((l) => l.id);
   expect(linksOf(fact(facts, "Landmarks"), "landmark")).toEqual(landmarks.slice(0, 6));
   const trade = fact(facts, "Trades with");
-  const open = h.routes.filter((r) => (r.from === x.id || r.to === x.id) && r.closed < 0);
-  expect(linksOf(trade, "route").sort()).toEqual(open.map((r) => r.id).sort());
+  expect(linksOf(trade, "route").sort()).toEqual(
+    routes(x.id)
+      .map((r) => r.id)
+      .sort(),
+  );
   expect(textOf(trade)).toMatch(/^\S+ \([a-z0-9, ]+, by (land|river|sea)\)/);
   const faith = s.provinceReligion[x.province]!;
   if (faith >= 0) expect(linksOf(fact(facts, "Faith"), "religion")).toEqual([faith]);

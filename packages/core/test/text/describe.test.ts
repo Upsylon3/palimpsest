@@ -274,7 +274,7 @@ function allowed(e: HistoryEvent): Set<string> {
       add("province", c.province);
       add("realm", c.realm);
       add("people", c.people);
-      if (c.code === "high-water") add("river", c.value);
+      if (c.code === "high-water" || c.code === "ford") add("river", c.value);
       if (c.code === "sinking-plate") add("volcano", c.value);
     }
   }
@@ -1867,7 +1867,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "9b503fb1d7e6c2c602f2a9f39b0995e4563705aafce80f2ed97c4604896cbcc7",
+      "c99972d4296be73c02be648cb50d8fd4dfc1ee936e91005e94913ada3bce1f97",
     );
   });
 

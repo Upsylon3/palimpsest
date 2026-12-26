@@ -103,7 +103,7 @@ export class Writer extends Linker {
     if (who === undefined || of === undefined) return this.subject(i);
     const tie = kinTie(chars, who, of);
     const name = this.subject(i);
-    return tie === null ? name : `${name}, ${of.sex === "male" ? "his" : "her"} ${tie},`;
+    return tie === null ? name : `${of.sex === "male" ? "his" : "her"} ${tie} ${name}`;
   }
   /** "died", or "died of the plague" where the reign of the `i`th subject says so. */
   died(i: number): string {

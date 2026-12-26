@@ -107,7 +107,8 @@ function reached(
   lasts: boolean,
   year: number,
 ): SentencePart[] {
-  if (!lasted) return [yearPart(entry.year)];
+  // The first rulers come with children born before the history began.
+  if (!lasted) return entry.year < 0 ? ["before Year 0"] : [yearPart(entry.year)];
   const from = entry.year - entry.value;
   // Those who were there when the history began have no first year to go to.
   if (from < 0)

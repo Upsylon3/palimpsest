@@ -1,17 +1,23 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { signsOf } from "../../src/map/overlay/signs.js";
 import { MAP_VIEWS, viewColouring, type MapViewKind } from "../../src/map/overlay/views.js";
 import type { MapStyle } from "../../src/map/style.js";
+import { worldWith } from "../world-with.js";
 
 let world: World;
 let scene: OverlayScene;
 let present: YearState;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "palimpsest", size: "standard" });
+  world = worldWith(
+    "standard",
+    (s, w) =>
+      s.realmOverlord.some((lord) => lord >= 0) &&
+      w.society.history.settlements.filter((x) => x.abandoned >= 0).length > 12,
+  );
   scene = buildOverlayScene(world, buildAtlasScene(world));
   present = stateAt(world.society.history, world.society.history.years);
 }, 120_000);
@@ -35,8 +41,10 @@ it("the key lists the signs that the map draws at its zoom, each once and somewh
   const ids = (view: MapViewKind, level: number, style?: MapStyle): string[] =>
     key(view, level, style).map((s) => s.id);
   expect(ids("political", 0)).toEqual(expect.arrayContaining(["capital", "city", "realm-border"]));
-  const closeIn = ["village", "ruin", "temple", "province-border"];
-  for (const id of closeIn) expect(ids("political", 0)).not.toContain(id);
+  const closeIn = ["village", "temple", "province-border"];
+  for (const id of [...closeIn, "ruin"]) expect(ids("political", 0)).not.toContain(id);
+  // A ruin gives way to every place that stands: only the closest zoom has room for one.
+  expect(ids("political", 5)).toContain("ruin");
   expect(ids("political", 4)).toEqual(expect.arrayContaining([...closeIn, "vassal", "road"]));
   // The land view has no borders and no routes, and shows the signs of the ground when painted too.
   const land = ids("land", 4);

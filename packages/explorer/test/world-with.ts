@@ -1,0 +1,26 @@
+import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+
+/**
+ * The first of some worlds in whose present `has` holds. What a seed makes changes with every
+ * generator, so a test that needs something only some worlds have looks for it.
+ */
+export function worldWith(
+  size: "tiny" | "standard",
+  has: (present: YearState, world: World) => boolean,
+): World {
+  for (let i = 0; i < 12; i++) {
+    const world = generateWorld({ seed: `with-${i}`, size, historyYears: 1500 });
+    if (has(stateAt(world.society.history, 1500), world)) return world;
+  }
+  throw new Error(`none of these ${size} worlds has it`);
+}
+
+/** A small world with at least three realms in its present, and a folk faith somebody still holds. */
+export const worldOfRealms = (): World =>
+  worldWith("tiny", (s, { society: { history } }) => {
+    const realms = new Set(s.provinceOwner.filter((r) => r >= 0));
+    return (
+      realms.size >= 3 &&
+      s.provinceReligion.some((r) => r >= 0 && history.religions[r]!.origin === "folk")
+    );
+  });

@@ -442,7 +442,12 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
         ? null
         : `The new ruler was ${counted(age, "year", "years")} old`;
     },
-    reigned("The late ruler", 1, 40),
+    (p, e) =>
+      reigned(
+        reignOf(p, e, 1)?.out === "abdication" ? "The old ruler" : "The late ruler",
+        1,
+        40,
+      )(p, e),
     (p, e) => {
       const rulers = p.c.reigns[e.realms[0]!]!.filter(
         (r) => r.start > e.year - 10 && r.start <= e.year,

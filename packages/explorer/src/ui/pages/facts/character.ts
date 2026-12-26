@@ -25,6 +25,18 @@ export function reignTitle(world: World, reign: Reign, year: number): SentencePa
   ];
 }
 
+/** How a reign that is over ended, where it was not a quiet death; worlds of before 1.5 keep no word of it. */
+const ENDED: Partial<Record<Reign["out"], string>> = {
+  plague: ", died of the plague",
+  accident: ", died in an accident",
+  murder: ", murdered",
+  abdication: ", laid down the crown",
+  deposed: ", deposed",
+};
+
+export const endedHow = (reign: Reign, year: number): string =>
+  reign.end >= 0 && reign.end <= year ? (ENDED[reign.out] ?? "") : "";
+
 export function characterFacts(world: World, ref: EntityRef, life: Life, s: YearState): Fact[] {
   const h = world.society.history;
   const c = h.characters[ref.id]!;
@@ -48,6 +60,7 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
       value: joined(
         reigns.map((r) => [
           ...reignTitle(world, r, year),
+          endedHow(r, year),
           ...(r.regent >= 0 && r.start <= year
             ? [
                 ", under the regency of ",

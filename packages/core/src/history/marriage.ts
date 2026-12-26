@@ -234,6 +234,10 @@ function royalMarriage(
   });
 }
 
+/** Alive and unmarried; who has laid down a crown has done with the world, and marries no more. */
+const free = (ctx: SimContext, fam: Family, id: number): boolean =>
+  alive(ctx.society.history.characters[id]!) && spouseOf(ctx, fam, id) < 0 && !fam.left.has(id);
+
 /**
  * The marriage system, every year after the characters: in the circle's order, each unmarried
  * adult under 55 marries with chance 0.3 (0.2 after a spouse's death). The candidates are the
@@ -255,7 +259,7 @@ export function createMarriageSystem(): HistorySystem {
       const circle = circleOf(ctx, fam);
       const single = (id: number): boolean => {
         const c = chars[id]!;
-        return alive(c) && ageAt(c, year) >= ADULT_AGE && spouseOf(ctx, fam, id) < 0;
+        return free(ctx, fam, id) && ageAt(c, year) >= ADULT_AGE;
       };
       const pool = circle.map((m) => m.id).filter((id) => chars[id]!.dynasty >= 0 && single(id));
       const wed = new Set<number>();
@@ -336,16 +340,16 @@ export function peaceMarriage(
   const da = chars[ctx.state.realmRuler[a]!]?.dynasty ?? -1;
   const db = chars[ctx.state.realmRuler[b]!]?.dynasty ?? -1;
   if (da < 0 || db < 0 || da === db) return;
-  const free = (d: number): number[] =>
+  const unmarried = (d: number): number[] =>
     [...(fam.members.get(d) ?? [])]
       .filter((id) => {
         const c = chars[id]!;
         const age = ageAt(c, year);
-        return alive(c) && age >= ADULT_AGE && age < MARKET.maxAge && spouseOf(ctx, fam, id) < 0;
+        return free(ctx, fam, id) && age >= ADULT_AGE && age < MARKET.maxAge;
       })
       .sort((x, y) => x - y);
-  const ours = free(da);
-  const theirs = free(db);
+  const ours = unmarried(da);
+  const theirs = unmarried(db);
   if (ours.length === 0 || theirs.length === 0 || !rng.chance(PEACE_MARRIAGE_CHANCE)) return;
   let pair: [number, number] | undefined;
   let gap = Infinity;

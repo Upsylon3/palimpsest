@@ -2,7 +2,6 @@
 import {
   displayName,
   findStories,
-  generateWorld,
   stateAt,
   storyTitle,
   type Stories,
@@ -13,13 +12,14 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { rankRows } from "../../src/ui/pages/summary.js";
 import { WorldPage } from "../../src/ui/pages/WorldPage.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
+import { worldOfRealms } from "../world-with.js";
 
 let world: World;
 let index: WorldIndex;
 let stories: Stories;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "pages-3", size: "tiny", historyYears: 1500 });
+  world = worldOfRealms();
   index = buildWorldIndex(world);
   stories = findStories(world);
 });

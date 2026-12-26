@@ -326,6 +326,27 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       },
     ],
     [
+      "reign-end",
+      (w) => {
+        w.society.history.reigns.find((r) => r.end >= 0)!.out = "";
+      },
+    ],
+    [
+      "reign-end",
+      (w) => {
+        const h = w.society.history;
+        h.reigns.find((r) => r.end >= 0 && h.characters[r.ruler]!.died !== r.end)!.out = "murder";
+      },
+    ],
+    [
+      "crown-laid-down",
+      (w) => {
+        const [before, after] = twoReigns(w);
+        before!.out = "abdication";
+        after!.ruler = before!.ruler;
+      },
+    ],
+    [
       "birth-mother-age",
       (w) => {
         const c = child(w);
