@@ -170,8 +170,9 @@ function inAll(spans: readonly (readonly Span[])[]): Pick<Contest, "peaks" | "no
   const apart = spans.map(joined);
   const peaks = apart.map((list) => {
     let total = 0;
+    // A reign over in the year it began adds no year, and so no record.
     return list
-      .filter(([, to]) => to >= 0)
+      .filter(([from, to]) => to > from)
       .map(([from, to]) => ({ year: to, value: (total += to - from) }));
   });
   return {
