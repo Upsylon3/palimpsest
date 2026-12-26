@@ -80,6 +80,22 @@ test("history length defaults to 1,500 years and can be set up to 3,000", async 
   await expect(page.getByText("History length: 3,000 years")).toBeVisible();
 });
 
+test("the first screen goes through the years of a land, and opens it", async ({ page }) => {
+  await page.goto("?size=tiny&tour=off");
+  const year = (name: string) =>
+    page.getByRole("radiogroup", { name: /^Year of the map/ }).getByRole("radio", { name });
+  const shown = page.locator(".first-map img.is-shown");
+  await expect(year("300")).toBeChecked();
+  await expect(year("700")).toBeChecked();
+  await expect(shown).toHaveCount(2);
+  // A chosen year stays, and what nobody waits for is not fetched.
+  await year("300").click();
+  await expect(shown).toHaveCount(1);
+  await expect(page.locator('.first-map img[src*="1500"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Open Chubtuk" }).click();
+  await expect(page.getByText(/^Seed "chronicle" · tiny/)).toBeVisible();
+});
+
 test("a world made with other settings comes back from its link", async ({ page, browser }) => {
   await page.goto("?size=tiny&tour=off");
   await expect(page.getByLabel("Seed")).toBeHidden();

@@ -3,6 +3,8 @@
   --parchment: #f3ecd8;
   --land: rgb(239, 228, 198);
   --sea: rgb(224, 212, 182);
+  /* The sea of a painted map (`PAINTED_SEA`). */
+  --painted-sea: rgb(203, 210, 203);
   --ink: rgb(58, 44, 30);
   --ink-soft: rgb(107, 90, 68);
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
@@ -21,17 +23,6 @@ body {
   line-height: 1.5;
 }
 
-.screen {
-  max-width: 62rem;
-  margin: 0 auto;
-  padding: 3rem 1.5rem;
-}
-
-.start {
-  max-width: 38rem;
-  text-align: center;
-}
-
 h1 {
   margin: 0 0 0.25rem;
   font-size: 2.6rem;
@@ -41,8 +32,9 @@ h1 {
 }
 
 .lede {
-  margin: 0 0 2rem;
+  margin: 0 0 1.75rem;
   color: var(--ink-soft);
+  text-wrap: balance;
 }
 
 button,
@@ -65,9 +57,14 @@ button:hover {
 }
 
 button.primary {
-  padding: 0.9rem 3rem;
+  padding: 0.75rem 2.75rem;
+  color: var(--parchment);
   font-size: 1.4rem;
-  font-style: italic;
+  background: var(--ink);
+}
+
+button.primary:hover {
+  background: rgb(84, 65, 46);
 }
 
 button:focus-visible,
@@ -78,10 +75,145 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-/* The settings of the next world, folded away under the button. */
+/* The first screen: a map behind it all, and the title on its open sea, in a cartouche. In a narrow
+   window the map lies above and the rest follows below it. */
+.start {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding: 44vh 1rem 2rem;
+  background: var(--painted-sea);
+}
+
+.start > :not(.first-map) {
+  max-width: 30rem;
+  margin: 0 auto 0.75rem;
+}
+
+.first-map {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 60vh;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+
+.first-map img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 50%;
+  opacity: 0;
+  transition: opacity 1.4s ease-in-out;
+}
+
+.first-map img.is-shown {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .first-map img {
+    transition: none;
+  }
+}
+
+.cartouche,
+.first-map-years,
+.worlds:has(ul) {
+  background: var(--parchment);
+  border: 1px solid var(--ink);
+  box-shadow: 0 1px 6px rgba(58, 44, 30, 0.25);
+}
+
+.cartouche {
+  padding: 1.75rem 1.75rem 1.5rem;
+  text-align: center;
+  outline: 1px solid var(--ink-soft);
+  outline-offset: -6px;
+}
+
+.cartouche h1 {
+  font-size: 3.4rem;
+  line-height: 1.15;
+}
+
+/* The settings of the next world, folded away under the button, and beside them the way to a file. */
+.start-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.drawer[open] {
+  flex: 1 0 100%;
+}
+
 .drawer {
-  margin-top: 1.5rem;
   color: var(--ink-soft);
+}
+
+.first-map-years,
+.first-map-choice {
+  display: flex;
+  gap: 0.4rem 0.75rem;
+}
+
+.first-map-years {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.first-map-years button {
+  padding: 0.15rem 0.7rem;
+}
+
+.year-choice {
+  display: flex;
+}
+
+.year-choice button + button {
+  border-left: none;
+}
+
+.year-choice button[aria-checked="true"] {
+  background: var(--sea);
+}
+
+@media (min-width: 56rem), (min-width: 40rem) and (orientation: landscape) {
+  .start {
+    --column: clamp(20rem, 34vw, 30rem);
+    --beside: clamp(1rem, 3vw, 4rem);
+    padding: clamp(1rem, 9vh, 7rem) var(--beside) 1rem;
+  }
+
+  .start > :not(.first-map) {
+    width: var(--column);
+    margin: 0 0 1rem;
+  }
+
+  .first-map {
+    position: fixed;
+    inset: 0;
+    height: auto;
+    mask-image: none;
+  }
+
+  .start > .first-map-years {
+    position: fixed;
+    right: 1.1rem;
+    bottom: 1.1rem;
+    width: auto;
+    max-width: calc(100vw - var(--column) - var(--beside) - 2.2rem);
+    margin: 0;
+  }
 }
 
 .drawer summary {
@@ -98,13 +230,22 @@ summary:focus-visible {
 
 .options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 1rem 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.9rem 1.5rem;
+  align-items: end;
   margin-top: 1rem;
 }
 
 .setting {
   position: relative;
+}
+
+.said {
+  color: var(--ink);
+}
+
+.setting.is-seeds .said {
+  color: inherit;
 }
 
 .setting.is-seeds input[type="range"] {
@@ -143,6 +284,11 @@ summary:focus-visible {
   color: var(--ink-soft);
 }
 
+::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
 select,
 input[type="text"] {
   min-width: 13rem;
@@ -171,24 +317,19 @@ input[aria-invalid="true"] {
   font-size: 0.9rem;
 }
 
-/* The kept worlds on the start page. */
-.worlds {
-  margin-top: 1rem;
-  text-align: left;
+.cartouche .error:empty {
+  display: none;
 }
 
-.worlds-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+/* The kept worlds, on the first screen. */
+.worlds:has(ul) {
+  padding: 1rem 1.25rem 0.25rem;
 }
 
 .worlds h2 {
   margin: 0;
   font-size: 1.4rem;
   font-weight: normal;
-  font-style: italic;
 }
 
 .worlds-note {
@@ -197,33 +338,27 @@ input[aria-invalid="true"] {
   color: var(--ink-soft);
 }
 
-.worlds button,
-.file-button {
-  padding: 0.15rem 0.7rem;
-  font-size: 0.9rem;
-}
-
-/* The label of a hidden file input, which takes the focus and the click, made to look a button. */
+/* The label of a hidden input, which takes the focus and the click. */
 .file-button {
   position: relative;
-  background: var(--land);
-  border: 1px solid var(--ink);
+  padding: 0.2rem 0.6rem;
+  color: var(--ink-soft);
   border-radius: 2px;
   cursor: pointer;
 }
 
-/* Alone on the page as long as no world is kept. */
-.file-button:only-child {
-  margin: 0 auto;
-}
-
 .file-button:hover {
-  background: var(--sea);
+  color: var(--ink);
 }
 
 .file-button:focus-within {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+.worlds button {
+  padding: 0.15rem 0.7rem;
+  font-size: 0.9rem;
 }
 
 .worlds ul {
@@ -234,15 +369,13 @@ input[aria-invalid="true"] {
 
 .world {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-columns: clamp(6rem, 30%, 10rem) minmax(0, 1fr);
   gap: 0.4rem 1rem;
   padding: 0.9rem 0;
   border-top: 1px solid var(--ink-soft);
 }
 
 .world-picture {
-  grid-row: span 2;
   display: block;
   width: 100%;
   aspect-ratio: 25 / 16;
@@ -271,10 +404,24 @@ img.world-picture {
 }
 
 .world-buttons {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.35rem;
+}
+
+/* Opening is what a world is mostly wanted for: the rest stands back. */
+.worlds button.quiet {
+  padding-inline: 0.2rem;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  background: none;
+  border-color: transparent;
+}
+
+.worlds button.quiet:hover {
+  color: var(--ink);
 }
 
 .world-buttons input[type="text"] {
@@ -284,26 +431,18 @@ img.world-picture {
   font-size: 0.95rem;
 }
 
-/* A phone: a smaller picture, with the buttons under it. */
-@media (max-width: 479.98px) {
-  .world {
-    grid-template-columns: 6rem minmax(0, 1fr);
-  }
-
-  .world-picture {
-    grid-row: auto;
-  }
-
-  .world-buttons {
-    grid-column: 1 / -1;
-  }
-}
-
 /* A kept world, or a file, being opened. */
 .opening {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  padding: 1rem;
+  background: var(--painted-sea);
+}
+
+.opening .cartouche {
   max-width: 34rem;
   overflow-wrap: anywhere;
-  text-align: center;
 }
 
 .opening-picture {

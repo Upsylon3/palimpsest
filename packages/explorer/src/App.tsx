@@ -151,11 +151,7 @@ export function App() {
         />
       );
     case "finding":
-      return (
-        <main className="screen opening">
-          <h1>Palimpsest</h1>
-        </main>
-      );
+      return <main className="opening" />;
     case "generating":
       return (
         <GenerationScreen

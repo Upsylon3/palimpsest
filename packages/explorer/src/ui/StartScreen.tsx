@@ -1,8 +1,10 @@
 import { SettingsError, resolveSettings, type WorldSettingsInput } from "@palimpsest/core";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { newSeed } from "../worker/transfer.js";
 import type { KeptWorld } from "../saves/kept-world.js";
 import { SettingsDrawer, type Wishes } from "./SettingsDrawer.js";
+import { FirstMap } from "./first-map/FirstMap.js";
+import { FIRST_MAP } from "./first-map/first-map.js";
 import { WorldList } from "./WorldList.js";
 
 /** Tests add `?size=tiny` to the address to get a small, quick world. */
@@ -21,6 +23,7 @@ interface Props {
 
 export function StartScreen({ wishes, onWishes, onStart, onOpen, onFile }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
   const size = sizeOverride() ?? wishes.size;
 
   const submit = (event: FormEvent): void => {
@@ -46,27 +49,48 @@ export function StartScreen({ wishes, onWishes, onStart, onOpen, onFile }: Props
   };
 
   return (
-    <main className="screen start">
-      <h1>Palimpsest</h1>
-      <p className="lede">A world with a history, drawn as an atlas.</p>
-      <form onSubmit={submit} noValidate>
-        <button type="submit" className="primary">
-          New world
-        </button>
-        <SettingsDrawer
-          wishes={wishes}
-          onWishes={(next) => {
-            setError(null);
-            onWishes(next);
-          }}
-          usualYears={size === "tiny" ? 400 : 1500}
-          seedError={error === null ? undefined : "seed-error"}
-        />
-        <p id="seed-error" className="error" role="alert">
-          {error}
-        </p>
-      </form>
-      <WorldList onOpen={onOpen} onFile={onFile} />
+    <main className="start">
+      <div className="cartouche">
+        <h1>Palimpsest</h1>
+        <p className="lede">A world with a history, drawn as an atlas.</p>
+        <form onSubmit={submit} noValidate>
+          <button type="submit" className="primary">
+            New world
+          </button>
+          <div className="start-more">
+            <SettingsDrawer
+              wishes={wishes}
+              onWishes={(next) => {
+                setError(null);
+                onWishes(next);
+              }}
+              usualYears={size === "tiny" ? 400 : 1500}
+              seedError={error === null ? undefined : "seed-error"}
+            />
+            <label className="file-button">
+              Open a file
+              <input
+                ref={file}
+                type="file"
+                className="visually-hidden"
+                // A phone may refuse every file of a kind it does not know, so there it can be any.
+                {...(navigator.maxTouchPoints > 0 ? {} : { accept: ".palimpsest" })}
+                onChange={(e) => {
+                  const chosen = e.currentTarget.files?.[0];
+                  if (chosen) onFile(chosen);
+                }}
+              />
+            </label>
+          </div>
+          <p id="seed-error" className="error" role="alert">
+            {error}
+          </p>
+        </form>
+      </div>
+      <FirstMap
+        onOpen={() => onStart({ seed: FIRST_MAP.seed, size: sizeOverride() ?? "standard" })}
+      />
+      <WorldList onOpen={onOpen} onLastGone={() => file.current?.focus()} />
     </main>
   );
 }

@@ -1,4 +1,12 @@
-import { generateWorld, meshFromData, stateAt, type World, type YearState } from "@palimpsest/core";
+import {
+  GENERATOR_VERSION,
+  generateWorld,
+  meshFromData,
+  stateAt,
+  worldName,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { createPaperPattern } from "../../map/atlas/paper.js";
 import { renderTile } from "../../map/atlas/render-tile.js";
 import { buildAtlasScene } from "../../map/atlas/scene.js";
@@ -36,6 +44,12 @@ const canvasOf = (width: number, height: number): CanvasRenderingContext2D => {
  */
 export function* drawFirstMap(): Generator<{ file: string; data: string }> {
   const world = generateWorld({ seed: FIRST_MAP.seed, size: "standard" });
+  const name = worldName(world);
+  if (name !== FIRST_MAP.name || GENERATOR_VERSION !== FIRST_MAP.version)
+    throw new Error(
+      `first-map.ts must say: name "${name}", version "${GENERATOR_VERSION}", ` +
+        "and years and frames that still suit the world",
+    );
   const atlas = buildAtlasScene(world);
   const overlay = buildOverlayScene(world, atlas);
   const { width, height } = world.geography.mesh;

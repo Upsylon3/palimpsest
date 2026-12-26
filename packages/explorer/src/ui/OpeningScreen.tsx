@@ -36,34 +36,36 @@ export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: 
   const failure = useWorldRun(source, onWorld);
   const kept = "id" in what ? what : null;
   return (
-    <main className="screen opening">
-      <h1>Palimpsest</h1>
-      <p className="lede" role="status">
-        {failure === null ? `Opening ${what.name}` : ""}
-      </p>
-      {what.picture !== null && <img className="opening-picture" src={what.picture} alt="" />}
-      {failure !== null && (
-        <>
-          <p className="error" role="alert">
-            {what.name} could not be opened. {reasonOf(failure)}
-          </p>
-          {failure.problem && kept !== null && kept.version !== GENERATOR_VERSION && (
-            <p>
-              Its seed makes a different world in this version ({GENERATOR_VERSION}) than in version{" "}
-              {kept.version}.
+    <main className="opening">
+      <div className="cartouche">
+        <h1>Palimpsest</h1>
+        <p className="lede" role="status">
+          {failure === null ? `Opening ${what.name}` : ""}
+        </p>
+        {what.picture !== null && <img className="opening-picture" src={what.picture} alt="" />}
+        {failure !== null && (
+          <>
+            <p className="error" role="alert">
+              {what.name} could not be opened. {reasonOf(failure)}
             </p>
-          )}
-        </>
-      )}
-      <div className="choices">
-        {failure?.problem && kept !== null && (
-          <button type="button" onClick={() => onMakeAgain(kept)}>
-            Make a world from its seed
-          </button>
+            {failure.problem && kept !== null && kept.version !== GENERATOR_VERSION && (
+              <p>
+                Its seed makes a different world in this version ({GENERATOR_VERSION}) than in
+                version {kept.version}.
+              </p>
+            )}
+          </>
         )}
-        <button type="button" onClick={onCancel}>
-          {failure === null ? "Cancel" : "Back"}
-        </button>
+        <div className="choices">
+          {failure?.problem && kept !== null && (
+            <button type="button" onClick={() => onMakeAgain(kept)}>
+              Make a world from its seed
+            </button>
+          )}
+          <button type="button" onClick={onCancel}>
+            {failure === null ? "Cancel" : "Back"}
+          </button>
+        </div>
       </div>
     </main>
   );

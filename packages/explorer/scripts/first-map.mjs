@@ -14,8 +14,8 @@ try {
   const page = await browser.newPage();
   const { port } = server.httpServer.address();
   await page.goto(`http://localhost:${port}/palimpsest/test-harness.html`);
-  await page.waitForFunction(() => window.harnessFirstMap !== undefined);
-  const pictures = await page.evaluate(() => [...window.harnessFirstMap()]);
+  await page.waitForFunction(() => globalThis.harnessFirstMap !== undefined);
+  const pictures = await page.evaluate(() => [...globalThis.harnessFirstMap()]);
   for (const { file, data } of pictures) {
     const bytes = Buffer.from(data.slice(data.indexOf(",") + 1), "base64");
     await writeFile(new URL(`../src/ui/first-map/${file}`, import.meta.url), bytes);

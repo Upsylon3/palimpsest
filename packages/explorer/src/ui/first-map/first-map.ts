@@ -3,6 +3,7 @@
  * lie beside this file; `npm run first-map` draws them anew (see `map-pictures.ts`).
  */
 export const FIRST_MAP = {
+  name: "Chubtuk",
   seed: "chronicle",
   /** The generator that made the world: another may make another one from the seed. */
   version: "1.3.0",
