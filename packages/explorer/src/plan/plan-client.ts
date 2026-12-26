@@ -1,4 +1,4 @@
-import type { Details, World } from "@palimpsest/core";
+import type { Details, Waters, World } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
@@ -26,10 +26,14 @@ type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "ques
 
 /**
  * Starts the worker that plans come from. It holds a copy of the world, so it is started when the
- * first plan is asked for. `kept` tells it when the world is in the store, for its settlements to
+ * first plan is asked for, and of the map's shores and rivers. `kept` tells it when the world is in the store, for its settlements to
  * join it. A browser that cannot draw in a worker draws on the page.
  */
-export function startPlanWorker(world: World, kept: Promise<KeptWorld | null>): PlanWorker {
+export function startPlanWorker(
+  world: World,
+  waters: Waters,
+  kept: Promise<KeptWorld | null>,
+): PlanWorker {
   const worker = new Worker(new URL("./plan.worker.ts", import.meta.url), { type: "module" });
   const send = (message: ToPlanWorker): void => worker.postMessage(message);
   const waiting = new Map<number, Waiting>();
@@ -53,7 +57,7 @@ export function startPlanWorker(world: World, kept: Promise<KeptWorld | null>): 
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   };
-  send({ type: "world", world, id: worldId(recipeOf(world)) });
+  send({ type: "world", world, waters, id: worldId(recipeOf(world)) });
   void kept.then((entry) => {
     if (entry !== null) send({ type: "kept" });
   });

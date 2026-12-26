@@ -9,6 +9,7 @@ import type { CropKind } from "./crops";
 import { clamp, span } from "./geometry";
 import type { Family } from "./families";
 import type { Plan } from "./plan";
+import { streamBy } from "./rivers";
 
 /** What tellers do to a story. */
 export type ChangeKind =
@@ -387,7 +388,7 @@ export function legendsOf(
     const trades: (typeof TRADES)[number][] = ["baker", "weaver", "cobbler"];
     if (has("watermill", "windmill")) trades.push("miller", "miller");
     if (plan.walls.some((w) => w.phases[0]!.year <= year)) trades.push("gatekeeper");
-    if (plan.ground.rivers.some((r) => r.width > 18)) trades.push("ferryman");
+    if (streamBy(plan.ground.rivers, plan.core) > 18) trades.push("ferryman");
     if (plan.ground.shore) trades.push("fisher", "fisher");
     if (people < 1500) trades.push("shepherd", "shepherd");
     else trades.push("smith", "carpenter", "potter", "brewer");

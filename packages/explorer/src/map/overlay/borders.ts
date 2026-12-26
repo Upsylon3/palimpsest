@@ -1,13 +1,12 @@
-import type { Geography, MeshData, World } from "@palimpsest/core";
-import type { Csr } from "../../worker/index-build.js";
-import { roughen } from "../atlas/detail.js";
 import {
-  COAST_DETAIL,
-  COAST_DETAIL_LEVELS,
-  COAST_SMOOTHING,
+  chaikin,
+  coastDetail,
+  type Geography,
+  type MeshData,
   type Polyline,
-} from "../atlas/scene.js";
-import { chaikin } from "../atlas/smooth.js";
+  type World,
+} from "@palimpsest/core";
+import type { Csr } from "../../worker/index-build.js";
 
 /**
  * One stretch of boundary between two provinces, or two lands of different climate (`b` is -1 where
@@ -135,11 +134,7 @@ function boundaryEdges(g: Geography, regionOf: ArrayLike<number>): Edges {
 function smooth(raw: number[], coast: boolean, closed: boolean): Float32Array {
   let pts: Float64Array = Float64Array.from(closed ? raw.slice(0, raw.length - 2) : raw);
   if (coast) {
-    pts = chaikin(
-      roughen(pts, 2, closed, COAST_DETAIL, COAST_DETAIL_LEVELS),
-      COAST_SMOOTHING,
-      closed,
-    );
+    pts = coastDetail(pts, closed);
   } else {
     pts = chaikin(pts, 2, closed);
   }

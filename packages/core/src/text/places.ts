@@ -2,6 +2,7 @@ import { GOODS } from "../history/goods";
 import { span, type Point } from "../plan/geometry";
 import { TRADE_OF } from "../plan/legends";
 import type { Plan } from "../plan/plan";
+import { widthAt } from "../plan/rivers";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
 import { Linker, parts, say } from "./parts";
@@ -59,8 +60,8 @@ export function gateName(world: World, plan: Plan, wall: number, gate: number): 
     const i = same.indexOf(g);
     const isLast = i === same.length - 1;
     const [x, y] = g.at;
-    const byRiver = ground.rivers.some(({ line, width }) =>
-      line.some((p) => span(p[0] - x, p[1] - y) < width / 2 + BANK),
+    const byRiver = ground.rivers.some((river) =>
+      river.line.some((p, k) => span(p[0] - x, p[1] - y) < widthAt(river, k) / 2 + BANK),
     );
     if (i > 0 && byRiver) return [`${the} ${isLast ? "Bridge" : "River"} Gate`];
     const name = w.link("settlement", g.to, "Old");

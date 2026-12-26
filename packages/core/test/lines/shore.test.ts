@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ShoreIndex, endAtShore } from "../../src/map/atlas/shore.js";
+import { ShoreIndex, endAtShore } from "../../src/lines/shore";
 
 /** A straight shore along y = 0 from x = -1000 to 1000. */
 const shore = new ShoreIndex([{ points: Float64Array.from([-1000, 0, 1000, 0]), closed: false }]);

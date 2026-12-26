@@ -65,12 +65,12 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
     let isGone = false;
     const show = async (): Promise<void> => {
       const worker = plan.worker();
-      const [details, spot] = await Promise.all([
+      const [details, isNear] = await Promise.all([
         worker.open(settlement),
         plan.approach(settlement),
       ]);
       if (isGone) return;
-      if (spot === null) return plan.closed();
+      if (!isNear) return plan.closed();
       const places = placesOn(world, details);
       setAsked({ plan: details.plan, places });
       const meant = (x: number, y: number, at: Point): PlanPlace | null => {
@@ -93,7 +93,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
       });
       plan.stage.current = stage;
       setPhase("flying");
-      await stage.enter(spot, plan.inset());
+      await stage.enter(plan.spotOf(details.plan), plan.inset());
       if (isGone) return;
       // The keys go to the plan now, unless the reader is typing or at the timeline; whoever came
       // by the zoom button may go on with it.
@@ -133,8 +133,9 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
     // Asked before it was there: nothing has to fly back.
     if (stage === null || !stage.view().isOpen) return plan.closed();
     setPhase("flying");
-    void stage.leave(plan.uncover(settlement)).then(plan.closed);
-  }, [plan, settlement, leaves]);
+    plan.uncover();
+    void stage.leave(plan.spotOf(stage.plan)).then(plan.closed);
+  }, [plan, leaves]);
 
   const ref: EntityRef = { kind: "settlement", id: settlement };
   const name = titleOf(world, ref, state.year);

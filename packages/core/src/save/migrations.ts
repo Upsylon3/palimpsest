@@ -55,6 +55,9 @@ export const MIGRATIONS: readonly Migration[] = [
     }
     return world;
   },
+  // Format 6, from 1.4.0 on, has settlements whose plans lie on the map's own shores and rivers.
+  // Nothing changed in the world itself.
+  (world) => world,
 ];
 
 /**

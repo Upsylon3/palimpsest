@@ -24,9 +24,9 @@ export function workerTilesAvailable(): boolean {
 }
 
 /**
- * Starts the tile worker and, once it reports that it runs, hands it the scene. The scene's
- * buffers are transferred, not copied, so the main thread can no longer draw from it: call this
- * only once per scene. Returns null where tiles cannot be drawn in a worker. A worker that fails
+ * Starts the tile worker and, once it reports that it runs, hands it the scene but for its shores
+ * and rivers. The buffers are transferred, not copied, so the main thread can no longer draw from
+ * the scene: call this only once per scene. Returns null where tiles cannot be drawn in a worker. A worker that fails
  * before it runs never gets the scene: `onFail` is called, and the page draws the tiles itself.
  * One that fails later has the scene, so the tiles it has not drawn stay missing.
  */
@@ -89,9 +89,11 @@ export function startTileWorker(
     const m = e.data;
     if (m.type === "ready") {
       running = true;
+      const { glyphs, levels, heights, climate } = scene;
+      const drawn = { glyphs, levels, heights, climate };
       worker.postMessage(
-        { type: "scene", scene, size } satisfies ToTileWorker,
-        transferablesOf(scene),
+        { type: "scene", scene: drawn, size } satisfies ToTileWorker,
+        transferablesOf(drawn),
       );
       for (const [message, transfer] of waiting.splice(0)) worker.postMessage(message, transfer);
       return;

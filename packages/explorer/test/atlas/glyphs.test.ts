@@ -200,7 +200,7 @@ describe("terrain glyphs on a tiny world", () => {
   });
 
   it("keeps every glyph's box off the shores at the level it first appears", () => {
-    const shores = [...scene.coastlines, ...scene.lakeShores];
+    const shores = [...scene.waters.coastlines, ...scene.waters.lakeShores];
     for (const glyph of scene.glyphs) {
       const e = glyphExtent(glyph);
       const reachKm =

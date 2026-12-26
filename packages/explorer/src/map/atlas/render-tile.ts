@@ -25,7 +25,7 @@ import {
 import { drawGlyphs } from "./draw-glyphs.js";
 import { glyphIndexFor } from "./glyphs.js";
 import { shadeOf, type HeightGrid } from "./relief.js";
-import type { AtlasScene } from "./scene.js";
+import type { TileScene } from "./scene.js";
 
 let scratch: AnyCanvas | null = null;
 function scratchContext(size: number): CanvasRenderingContext2D {
@@ -307,7 +307,7 @@ function inkCoast(ctx: CanvasRenderingContext2D, coast: Path2D | null): void {
  */
 export function renderTile(
   ctx: CanvasRenderingContext2D,
-  scene: AtlasScene,
+  scene: TileScene,
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,
@@ -347,7 +347,7 @@ export function renderBareTile(
   ground: CanvasRenderingContext2D,
   ink: CanvasRenderingContext2D,
   view: LevelView,
-  land: Pick<AtlasScene, "heights" | "climate">,
+  land: Pick<TileScene, "heights" | "climate">,
   dims: WorldSize,
   key: TileKey,
   paper: CanvasPattern,

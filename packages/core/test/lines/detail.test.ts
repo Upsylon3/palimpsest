@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { detailLoops, loopsInCrossing, roughen } from "../../src/map/atlas/detail.js";
-import { signedArea } from "./grid-mesh.js";
+import { detailLoops, loopsInCrossing, roughen } from "../../src/lines/detail";
+import { signedArea } from "./grid-mesh";
 
 const loop = Float64Array.from([0, 0, 100, 0, 100, 60, 40, 90, 0, 60]);
 const line = Float64Array.from([0, 0, 50, 10, 120, 0, 200, 40]);

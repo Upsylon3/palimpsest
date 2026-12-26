@@ -99,7 +99,7 @@ describe("buildOverlayScene on the tiny fixture", () => {
     for (const { id } of harbours) {
       const [x, y] = [settlementXY[2 * id]!, settlementXY[2 * id + 1]!];
       const nearest = Math.min(
-        ...[...atlas.coastlines, ...atlas.lakeShores].flatMap(({ points }) =>
+        ...[...atlas.waters.coastlines, ...atlas.waters.lakeShores].flatMap(({ points }) =>
           Array.from({ length: points.length / 2 }, (_, i) =>
             Math.hypot(points[2 * i]! - x, points[2 * i + 1]! - y),
           ),

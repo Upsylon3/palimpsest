@@ -1,5 +1,6 @@
 import { GOODS, type Good } from "../history/goods";
 import type { Prng } from "../rng/prng";
+import { widthAt } from "./rivers";
 import type { StreamFactory } from "../rng/streams";
 import { createNoise2D, type Noise2D } from "../noise/gradient-noise";
 import {
@@ -1589,7 +1590,7 @@ export class Town {
           const b = r.line[i + 1]!;
           const l = span(b[0] - a[0], b[1] - a[1]) || 1;
           const s = (cx - px) * -(b[1] - a[1]) + (cy - py) * (b[0] - a[0]) > 0 ? 1 : -1;
-          const off = r.width / 2 + wide / 2 + 0.5;
+          const off = widthAt(r, i) / 2 + wide / 2 + 0.5;
           const at: Point = [
             px - ((b[1] - a[1]) / l) * s * off,
             py + ((b[0] - a[0]) / l) * s * off,

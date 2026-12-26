@@ -1,6 +1,6 @@
-import { generateWorld } from "@palimpsest/core";
+import { generateWorld, type Polyline } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
-import { buildAtlasScene, type Polyline } from "../../src/map/atlas/scene.js";
+import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 
 /**
  * Checks on whole worlds, in the slow suite only (HISTORY_SLOW=1): every river ends on the final
@@ -116,19 +116,21 @@ describe.skipIf(!slow)("whole worlds (slow)", () => {
         const hyd = world.geography.hydrology;
         const bad: string[] = [];
         hyd.rivers.forEach((r, i) => {
-          const line = scene.rivers[i]!;
+          const line = scene.waters.rivers[i]!;
           const x = line.points[line.points.length - 2]!;
           const y = line.points[line.points.length - 1]!;
           let d = 0;
-          if (r.endsIn === "sea") d = distToLines(x, y, scene.coastlines);
-          else if (r.endsIn === "lake") d = distToLines(x, y, scene.lakeShores);
+          if (r.endsIn === "sea") d = distToLines(x, y, scene.waters.coastlines);
+          else if (r.endsIn === "lake") d = distToLines(x, y, scene.waters.lakeShores);
           else if (r.endsIn === "river")
-            d = distToLines(x, y, [{ points: scene.rivers[r.joins]!.points, closed: false }]);
+            d = distToLines(x, y, [
+              { points: scene.waters.rivers[r.joins]!.points, closed: false },
+            ]);
           if (d >= 1e-6)
             bad.push(`river ${i} (${r.endsIn}) ends ${d.toExponential(2)} km from its target`);
         });
         expect(bad.slice(0, 10)).toEqual([]);
-        expect(crossings([...scene.coastlines, ...scene.lakeShores])).toBe(0);
+        expect(crossings([...scene.waters.coastlines, ...scene.waters.lakeShores])).toBe(0);
       },
     );
   }

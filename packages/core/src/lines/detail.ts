@@ -1,4 +1,5 @@
-import { chaikin } from "./smooth.js";
+import { span } from "../math/span";
+import { chaikin } from "./smooth";
 
 const QUANT = 65536;
 
@@ -55,7 +56,7 @@ export function roughen(
       const bx = cur[j * stride]!;
       const by = cur[j * stride + 1]!;
       const [u1, u2] = hashPair(ax, ay, bx, by);
-      const len = Math.hypot(bx - ax, by - ay);
+      const len = span(bx - ax, by - ay);
       let ox = 0;
       let oy = 0;
       if (len > 0) {
@@ -88,7 +89,7 @@ export function loopsInCrossing(loops: readonly Float64Array[]): Set<number> {
     const n = p.length / 2;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      total += Math.hypot(p[2 * j]! - p[2 * i]!, p[2 * j + 1]! - p[2 * i + 1]!);
+      total += span(p[2 * j]! - p[2 * i]!, p[2 * j + 1]! - p[2 * i + 1]!);
     }
     count += n;
   }

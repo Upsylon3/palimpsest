@@ -7,6 +7,10 @@ export { chosenSettings, resolveSettings, SettingsError, SIZE_TABLE } from "./wo
 export type { ChosenSettings, WorldSettingsInput, WorldSize } from "./world/settings.js";
 export { STAGES } from "./world/types.js";
 export type { Geography, ProgressEvent, StageId, World, WorldSoFar } from "./world/types.js";
+export { chaikin } from "./lines/smooth.js";
+export { placeSpots, waterside } from "./lines/spots.js";
+export { coastDetail, watersOf } from "./lines/waters.js";
+export type { Polyline, RiverLine, Waters } from "./lines/waters.js";
 export { createDetails } from "./plan/details.js";
 export { peopleOf } from "./plan/record.js";
 export type { Details } from "./plan/details.js";

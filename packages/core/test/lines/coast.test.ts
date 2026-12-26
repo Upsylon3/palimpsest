@@ -1,7 +1,8 @@
-import { generateWorld, type MeshData } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
-import { extractCoastlines } from "../../src/map/atlas/coast.js";
-import { block, gridMesh, setOf, signedArea } from "./grid-mesh.js";
+import type { MeshData } from "../../src/geometry/mesh";
+import { extractCoastlines } from "../../src/lines/coast";
+import { generateWorld } from "../../src/world/generate";
+import { block, gridMesh, setOf, signedArea } from "./grid-mesh";
 
 const W = 14;
 const H = 10;

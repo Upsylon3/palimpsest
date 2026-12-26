@@ -38,8 +38,8 @@ describe("buildAtlasScene", () => {
   it("has one river line per hydrology river, with one width per vertex in 0..1", () => {
     const rivers = world.geography.hydrology.rivers;
     expect(rivers.length).toBeGreaterThan(0);
-    expect(scene.rivers).toHaveLength(rivers.length);
-    for (const r of scene.rivers) {
+    expect(scene.waters.rivers).toHaveLength(rivers.length);
+    for (const r of scene.waters.rivers) {
       expect(r.points.length / 2).toBe(r.widths.length);
       for (const w of r.widths) {
         expect(w).toBeGreaterThanOrEqual(0);
@@ -63,7 +63,7 @@ describe("buildAtlasScene", () => {
   });
 
   it("leaves no coastline or lake shore crossing itself or another", () => {
-    for (const lines of [scene.coastlines, scene.lakeShores]) {
+    for (const lines of [scene.waters.coastlines, scene.waters.lakeShores]) {
       const segs: number[][] = [];
       lines.forEach((l, k) => {
         const n = l.points.length / 2;
@@ -112,8 +112,8 @@ describe("buildAtlasScene", () => {
   });
 
   it("smooths coastlines (closed) and places glyphs", () => {
-    expect(scene.coastlines.length).toBeGreaterThan(0);
-    for (const c of scene.coastlines) {
+    expect(scene.waters.coastlines.length).toBeGreaterThan(0);
+    for (const c of scene.waters.coastlines) {
       expect(c.closed).toBe(true);
       expect(c.points.length / 2).toBeGreaterThanOrEqual(12);
     }
@@ -124,14 +124,14 @@ describe("buildAtlasScene", () => {
     const hyd = world.geography.hydrology;
     let seaEnds = 0;
     hyd.rivers.forEach((r, i) => {
-      const line = scene.rivers[i]!;
+      const line = scene.waters.rivers[i]!;
       const x = line.points[line.points.length - 2]!;
       const y = line.points[line.points.length - 1]!;
       if (r.endsIn === "sea") {
         seaEnds++;
-        expect(distToPolylines(x, y, scene.coastlines)).toBeLessThan(1e-6);
+        expect(distToPolylines(x, y, scene.waters.coastlines)).toBeLessThan(1e-6);
       } else if (r.endsIn === "lake") {
-        expect(distToPolylines(x, y, scene.lakeShores)).toBeLessThan(1e-6);
+        expect(distToPolylines(x, y, scene.waters.lakeShores)).toBeLessThan(1e-6);
       }
     });
     expect(seaEnds).toBeGreaterThan(0);
@@ -143,18 +143,18 @@ describe("buildAtlasScene", () => {
     hyd.rivers.forEach((r, i) => {
       if (r.endsIn !== "river") return;
       joined++;
-      const line = scene.rivers[i]!;
+      const line = scene.waters.rivers[i]!;
       const x = line.points[line.points.length - 2]!;
       const y = line.points[line.points.length - 1]!;
       expect(
-        distToPolylines(x, y, [{ points: scene.rivers[r.joins]!.points, closed: false }]),
+        distToPolylines(x, y, [{ points: scene.waters.rivers[r.joins]!.points, closed: false }]),
       ).toBeLessThan(1e-6);
     });
     expect(joined).toBeGreaterThan(0);
   });
 
   it("grows river widths downstream", () => {
-    for (const r of scene.rivers) {
+    for (const r of scene.waters.rivers) {
       for (let i = 1; i < r.widths.length; i++)
         expect(r.widths[i]!).toBeGreaterThanOrEqual(r.widths[i - 1]! - 1e-6);
     }

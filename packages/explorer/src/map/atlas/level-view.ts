@@ -1,6 +1,6 @@
+import type { Polyline, RiverLine, Waters } from "@palimpsest/core";
 import { baseScale, maxTileLevel } from "../tiles.js";
 import { riverMinLevels, type RiverLodInfo } from "./river-lod.js";
-import type { Polyline, RiverLine } from "./scene.js";
 
 export interface Bounds {
   minX: number;
@@ -100,13 +100,6 @@ function simplifyLoop(line: Polyline, minDist: number, floorDist = 0): LoopView 
   return { points: out, ...bounds(out) };
 }
 
-/** The line data a level view is made from. */
-export interface SceneLines {
-  coastlines: Polyline[];
-  lakeShores: Polyline[];
-  rivers: RiverLine[];
-}
-
 /**
  * The first tile level at which each river is drawn (see `riverMinLevels`). A tile of level z is
  * shown at anywhere from half its own scale up to that scale, so the comb rule measures its
@@ -138,9 +131,9 @@ function defaultWarn(message: string): void {
  * pass `minLevels` when they are already known.
  */
 export function buildLevelViews(
-  scene: SceneLines,
+  waters: Omit<Waters, "fullest">,
   world: { width: number; height: number },
-  minLevels: Uint8Array = riverFirstLevels(scene.rivers, world),
+  minLevels: Uint8Array = riverFirstLevels(waters.rivers, world),
   warn: (message: string) => void = defaultWarn,
 ): LevelView[] {
   const maxLevel = maxTileLevel(world);
@@ -155,7 +148,7 @@ export function buildLevelViews(
         return v ? [v] : [];
       });
     const rivers: RiverView[] = [];
-    scene.rivers.forEach((r, i) => {
+    waters.rivers.forEach((r, i) => {
       if (z < minLevels[i]! || r.points.length < 4) return;
       const idx = keptIndices(r.points, false, minDist);
       const points = new Float64Array(idx.length * 2);
@@ -168,14 +161,14 @@ export function buildLevelViews(
       rivers.push({ points, widths, ...bounds(points) });
     });
     views.push({
-      coasts: loops(scene.coastlines, "coast"),
+      coasts: loops(waters.coastlines, "coast"),
       coastsCoarse: loops(
-        scene.coastlines,
+        waters.coastlines,
         "coast",
         minDist * (RIPPLE_STEP_PX / MIN_STEP_PX),
         minDist,
       ),
-      lakes: loops(scene.lakeShores, "lake"),
+      lakes: loops(waters.lakeShores, "lake"),
       rivers,
     });
   }

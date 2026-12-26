@@ -1,7 +1,7 @@
-import { Biome, createStreams, type World } from "@palimpsest/core";
+import { Biome, createStreams, type Polyline, type World } from "@palimpsest/core";
 import { baseScale, maxTileLevel, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { SegmentGrid } from "./seg-grid.js";
-import type { Glyph, GlyphKind, Polyline } from "./scene.js";
+import type { Glyph, GlyphKind } from "./scene.js";
 
 /** Elevation (m) from which a cell is drawn as a mountain, and from which as a hill. */
 const MOUNTAIN_FROM = 1500;

@@ -2,7 +2,7 @@ import { GOODS } from "../history/goods";
 import { INNOVATION } from "../history/innovations";
 import type { EventType, History, QuarterKind, WallKind } from "../history/types";
 import type { World } from "../world/types";
-import { span, type Point } from "./geometry";
+import { span } from "./geometry";
 
 /** Something that changed a settlement, in the year it did; `event` is what a click on it leads to, -1 for none. */
 export type Act = { year: number; event: number } & (
@@ -22,9 +22,8 @@ export type Act = { year: number; event: number } & (
 
 /** A road to a neighbour: used while both stand and nobody nearer to both does. */
 export interface RoadUse {
-  /** The settlement it leads to, the way there, and how far that is in km. */
+  /** The settlement it leads to, and how far that is in km. */
   to: number;
-  way: Point;
   km: number;
   from: number;
   until: number;
@@ -103,8 +102,7 @@ function roadsOf(world: World, id: number, end: number): RoadUse[] {
       if (k === o || k.km >= o.km || span(k.x - o.x, k.y - o.y) >= o.km) continue;
       if (endOf(k.t) > from) until = Math.min(until, Math.max(from, k.t.founded));
     }
-    if (until > from + 5)
-      out.push({ to: o.t.id, way: [o.x / o.km, o.y / o.km], km: o.km, from, until });
+    if (until > from + 5) out.push({ to: o.t.id, km: o.km, from, until });
   }
   return out;
 }

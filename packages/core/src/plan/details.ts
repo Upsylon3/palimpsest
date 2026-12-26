@@ -1,3 +1,4 @@
+import type { Waters } from "../lines/waters";
 import { createStreams } from "../rng/streams";
 import type { World } from "../world/types";
 import { familiesOf, type Family } from "./families";
@@ -11,9 +12,12 @@ export interface Details {
   legends: Legend[];
 }
 
-/** The plan of a settlement, with the families that live on it and what the place tells. */
-export function createDetails(world: World, settlement: number): Details {
-  const plan = createPlan(world, settlement);
+/**
+ * The plan of a settlement, with the families that live on it and what the place tells. `waters`
+ * are the shores and rivers of the map, from whoever has them.
+ */
+export function createDetails(world: World, settlement: number, waters?: Waters): Details {
+  const plan = createPlan(world, settlement, waters);
   const streams = createStreams(`${world.settings.seed}/plan/${settlement}`);
   const families = familiesOf(world, plan, streams);
   return { plan, families, legends: legendsOf(world, plan, families, streams) };

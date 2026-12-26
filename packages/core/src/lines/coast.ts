@@ -1,5 +1,5 @@
-import type { MeshData } from "@palimpsest/core";
-import type { Polyline } from "./scene.js";
+import type { MeshData } from "../geometry/mesh";
+import type { Polyline } from "./waters";
 
 /** Voronoi vertices closer than this (km) are the same vertex. */
 const EPS = 1e-6;

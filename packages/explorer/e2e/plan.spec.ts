@@ -60,6 +60,8 @@ test("zooming on leads into a city, and out again to the same spot", ENGINES, as
     .toBe(true);
   await drawn(page);
   await expect(card(page)).toContainText(new RegExp(`${city.name}.*City of [\\d,]+ people`, "s"));
+  // It fills the view, as the map did.
+  expect(await plan(page).boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
 
   // The timeline takes its houses away and brings them back.
   const now = await picture(page);
@@ -176,15 +178,18 @@ test.describe("on a phone", () => {
     await expect(plan(page)).toBeHidden();
   });
 
-  test("a tap on a wall says when and why it was built", async ({ page }) => {
+  test("a tap on the name of a wall says when and why it was built", async ({ page }) => {
     await generateTiny(page, "hello");
     const city = await firstOf(page, "City");
     await page.touchscreen.tap(city.x, city.y);
     await page.getByRole("button", { name: "See it up close" }).tap();
     await drawn(page);
-    // Its name stands above the wall it is the name of.
+    // The whole of this city is too small on a phone for the name of its wall.
+    await page.getByRole("button", { name: "Zoom in" }).tap();
+    await drawn(page);
+    // The finger goes through the name to the plan, which knows what was meant.
     const name = (await page.getByRole("button", { name: "Town wall" }).boundingBox())!;
-    await page.touchscreen.tap(name.x + name.width / 2, name.y + name.height + 5);
+    await page.touchscreen.tap(name.x + name.width / 2, name.y + name.height / 2);
     await expect(card(page)).toContainText(/Town wall\s*Year \d+ .*wall of stone/);
     await card(page).getByRole("link", { name: "Why: the walls raised" }).tap();
     await expect(page.getByRole("complementary")).toContainText(/walls raised/i);

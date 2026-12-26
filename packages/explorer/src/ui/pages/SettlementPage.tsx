@@ -106,7 +106,7 @@ function SmallPlan({
           {hasFailed ? NO_PLAN : words}
         </span>
       )}
-      <span className="plan-open">See it up close</span>
+      <span className="plan-ask">See it up close</span>
     </button>
   );
 }

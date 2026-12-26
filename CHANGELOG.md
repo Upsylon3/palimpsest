@@ -32,11 +32,13 @@ All notable changes to Palimpsest are documented here. The format follows
 - A new world takes shape on the land and water that its finished map will have, and the small pictures of kept worlds are painted.
 - **Made for a finger, too.** On a phone everything you press is large enough for a finger. A town you tap stays in sight above its page, the legend folds once you choose something in it, and the timeline and its buttons take two rows instead of three. Turned on its side, the phone shows a page beside the map instead of over it.
 - Zooming in and out are a small + and − beside the view, and the legend stands higher up. In a narrow window the legend starts folded.
+- **Towns lie on the map's own land.** Zoom into a harbour and the coast of the map becomes the coast of the town, at its real size, with the same bays, river mouths and side rivers. Harbour towns with a river stand at its mouth on the map, and rivers that leave a lake begin at its shore. Places by the water that you opened before are laid out once more to fit; those inland stay as you know them.
 - **Calmer menus and pages.** What you have chosen, the year and your place in a list are marked in red ink, and nothing else is. Text comes in five sizes instead of seventeen, the smallest of them larger than it was, and only names are in italics. The parts of a page all begin with the same heading under a line. The seed, "Copy link" and "Save" are one panel, and the button that plays the years stands out from the ones beside it.
 
 ### Fixed
 
 - The map stays where it is when you open a page by clicking on it, unless the page would hide the place, and it comes back when the page closes. It used to creep a little to the side each time.
+- **Small islands keep their shape.** The plan of a village on an island shows the whole island as it is on the map. It used to be another one, a few hundred metres across.
 - **Roads no longer stop at the sea.** They go round bays and lakes, in curves, and take a ship over a deep bay where that is much shorter; the crossing is dotted. They used to run straight on and break off wherever there was water.
 - The dots of a busy sea route no longer run together into a solid line.
 - The headings on the pages of the world, of realms and of trade routes look like headings again.

@@ -1,4 +1,4 @@
-import type { Details, Plan, World } from "@palimpsest/core";
+import type { Details, Plan, Waters, World } from "@palimpsest/core";
 import { context2d, makeCanvas, type AnyCanvas } from "../map/canvas.js";
 import { openDetails, type DetailsStore } from "../saves/details.js";
 import { drawPlan } from "./draw/draw-plan.js";
@@ -6,11 +6,12 @@ import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
 
 /**
- * To the plan worker: the world and its id among the kept worlds (once, first), that it is kept by
- * now, or a numbered question: a settlement to open, or a picture to draw of one.
+ * To the plan worker: the world with the map's shores and rivers and its id among the kept worlds
+ * (once, first), that it is kept by now, or a numbered question: a settlement to open, or a picture
+ * to draw of one.
  */
 export type ToPlanWorker =
-  | { type: "world"; world: World; id: string }
+  | { type: "world"; world: World; waters: Waters; id: string }
   | { type: "kept" }
   | { type: "open"; question: number; settlement: number }
   | { type: "draw"; question: number; settlement: number; picture: Picture };
@@ -38,12 +39,13 @@ export function createPlanHandler(
   store: DetailsStore,
 ): (message: ToPlanWorker) => Promise<void> {
   let world: World;
+  let waters: Waters;
   let id = "";
   let sayKept = (): void => {};
   const kept = new Promise<void>((resolve) => (sayKept = resolve));
 
   const make = async (settlement: number): Promise<Details> => {
-    const { details, keep } = await openDetails(world, id, settlement, store);
+    const { details, keep } = await openDetails(world, waters, id, settlement, store);
     // They belong to a kept world, which may still be on its way into the store.
     void kept
       .then(keep)
@@ -53,7 +55,7 @@ export function createPlanHandler(
   const opened = new LastUsed(make);
 
   return async (message) => {
-    if (message.type === "world") ({ world, id } = message);
+    if (message.type === "world") ({ world, waters, id } = message);
     else if (message.type === "kept") sayKept();
     else {
       const { question, settlement } = message;

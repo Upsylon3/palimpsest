@@ -47,7 +47,7 @@ it("washes the land of each realm and no other land, in any year", () => {
 
 it("ends at the coast exactly where the atlas draws it", () => {
   const drawn = new Set(
-    [...atlas.coastlines, ...atlas.lakeShores].flatMap(({ points }) =>
+    [...atlas.waters.coastlines, ...atlas.waters.lakeShores].flatMap(({ points }) =>
       Array.from({ length: points.length / 2 }, (_, i) =>
         [points[2 * i]!, points[2 * i + 1]!].map(Math.fround).join(),
       ),

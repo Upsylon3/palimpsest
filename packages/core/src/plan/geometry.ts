@@ -1,7 +1,9 @@
+import { span } from "../math/span";
+
+export { span };
+
 /** A place on a plan in metres: x to the east and y to the south of its middle. */
 export type Point = [number, number];
-
-export const span = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 
 export const clamp = (v: number, low: number, high: number): number =>
   v < low ? low : v > high ? high : v;
