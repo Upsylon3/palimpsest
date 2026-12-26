@@ -8,6 +8,7 @@ import {
 } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "../../map/camera.js";
+import { lessMotion } from "../../map/motion.js";
 import type { MapStyle } from "../../map/style.js";
 import { ZoomButtons } from "../../map/ZoomButtons.js";
 import type { Part } from "../../plan/draw/sheet.js";
@@ -71,9 +72,12 @@ export function PlanView(props: Props) {
     let isGone = false;
     const show = async (): Promise<void> => {
       const worker = plan.worker();
+      // Without a flight the map comes along once the plan is there: before that it would only take
+      // the time for land that nobody gets to see.
+      const flies = !lessMotion();
       const [details, isNear] = await Promise.all([
         worker.open(settlement),
-        plan.approach(settlement),
+        flies ? plan.approach(settlement) : true,
       ]);
       if (isGone) return;
       if (!isNear) return plan.closed();
@@ -99,7 +103,7 @@ export function PlanView(props: Props) {
       });
       plan.stage.current = stage;
       setPhase("flying");
-      await stage.enter(plan.spotOf(details.plan), plan.inset());
+      await stage.enter(flies ? plan.spotOf(details.plan) : null, plan.inset());
       if (isGone) return;
       // The keys go to the plan now, unless the reader is typing or at the timeline; whoever came
       // by the zoom button may go on with it.
@@ -107,6 +111,12 @@ export function PlanView(props: Props) {
       if (at?.matches(".map-zoom button")) root.current?.querySelector("button")?.focus();
       else if (!(at instanceof HTMLInputElement)) canvas.current?.focus({ preventScroll: true });
       setPhase("open");
+      if (!flies) {
+        await plan.approach(settlement);
+        // In this frame it asks for its tiles, so that they are ready when the reader goes back.
+        await new Promise(requestAnimationFrame);
+        if (isGone) return;
+      }
       plan.covers(true);
     };
     show().catch((error: unknown) => {

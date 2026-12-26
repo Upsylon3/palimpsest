@@ -116,7 +116,7 @@ export class PlanStage {
   /** Flies in from a spot on the map, or is there at once without one. */
   async enter(from: Spot | null, inset: Inset): Promise<void> {
     const goal = landingCamera(this.plan, this.year, this.vp, inset);
-    if (from === null || lessMotion()) {
+    if (from === null) {
       // Nothing is seen on the way: what is in view at the end comes first, the rest after it.
       await this.take("near", this.nearPicture(goal));
     } else {

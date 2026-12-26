@@ -29,9 +29,9 @@ type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "ques
 
 /**
  * Starts the worker that plans come from. It holds a copy of the world and of the map's shores and
- * rivers, so it is started when the first plan is asked for. `kept` tells it when the world is in
- * the store, for its settlements to join it. A browser that cannot draw in a worker draws on the
- * page.
+ * rivers, so it is started with the first page or plan of a settlement. `kept` tells it when the
+ * world is in the store, for its settlements to join it. A browser that cannot draw in a worker
+ * draws on the page.
  */
 export function startPlanWorker(
   world: World,

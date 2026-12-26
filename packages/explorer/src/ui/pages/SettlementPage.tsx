@@ -21,20 +21,19 @@ function useDetails(plan: PlanControls | undefined, settlement: number) {
   useEffect(() => {
     if (plan === undefined) return;
     let isGone = false;
+    // It takes a moment to start and to get its copy of the world.
+    const worker = plan.worker();
     // A reader who only follows a link further does not wait for a city to be drawn up.
     const soon = setTimeout(() => {
-      plan
-        .worker()
-        .open(settlement)
-        .then(
-          (made) => {
-            if (!isGone) setDetails(made);
-          },
-          (error: unknown) => {
-            console.warn("Palimpsest: no plan", error);
-            setFailed(true);
-          },
-        );
+      worker.open(settlement).then(
+        (made) => {
+          if (!isGone) setDetails(made);
+        },
+        (error: unknown) => {
+          console.warn("Palimpsest: no plan", error);
+          setFailed(true);
+        },
+      );
     }, RESTS.page);
     return () => {
       isGone = true;

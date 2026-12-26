@@ -214,6 +214,7 @@ export function usePlan(around: Around): {
         if (home.current !== null) map.goBackTo(home.current);
       },
       closed: () => {
+        home.current = null;
         setShown((was) =>
           was === null || was.next === null
             ? null
