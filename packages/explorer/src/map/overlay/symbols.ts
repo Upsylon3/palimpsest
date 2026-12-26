@@ -333,7 +333,17 @@ export const LANDMARK_THIN_PX = 14;
 export const LANDMARK_OFFSET_PX = 8;
 
 /** The atlas symbol a landmark is drawn with. */
-export type LandmarkSymbol = "stones" | "temple" | "castle" | "tower" | "bridge" | "book";
+export type LandmarkSymbol =
+  | "stones"
+  | "temple"
+  | "castle"
+  | "tower"
+  | "bridge"
+  | "book"
+  | "statue"
+  | "arena"
+  | "dome"
+  | "mug";
 
 export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
   "standing-stones": "stones",
@@ -348,6 +358,10 @@ export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
   lighthouse: "tower",
   bridge: "bridge",
   school: "book",
+  statue: "statue",
+  arena: "arena",
+  observatory: "dome",
+  inn: "mug",
 };
 
 export interface PlacedLandmark {
@@ -406,7 +420,8 @@ export function chooseLandmarks(
  * Draws a landmark's symbol with its centre at (x, y) tile px, in ink (faded for a ruin), a few
  * CSS px across, times `k`: standing stones as three uprights, a temple as a pediment on two
  * columns, a castle as a crenellated keep, a tower as a tall narrow keep, a bridge as an arch,
- * a school as an open book. `edged` puts paper round it.
+ * a school as an open book, an arena as a ring, an observatory as a dome with a slit, an inn as a
+ * mug. `edged` puts paper round it.
  */
 export function drawLandmark(
   ctx: CanvasRenderingContext2D,
@@ -452,6 +467,56 @@ export function drawLandmark(
         ctx.lineTo(side * 0.4, 3);
         ctx.closePath();
       }
+      if (edged) paperEdge(ctx);
+      ctx.fill();
+      break;
+    case "statue":
+      ctx.rect(-2.6, 2.4, 5.2, 1.7);
+      ctx.moveTo(-1.4, 2.4);
+      ctx.lineTo(-1, -1.6);
+      ctx.lineTo(0.7, -1.6);
+      ctx.lineTo(2.8, -4.4);
+      ctx.lineTo(3.6, -3.8);
+      ctx.lineTo(1.2, -0.4);
+      ctx.lineTo(1.4, 2.4);
+      ctx.closePath();
+      ctx.moveTo(1, -3.1);
+      ctx.arc(-0.2, -3.1, 1.2, 0, 2 * Math.PI);
+      if (edged) paperEdge(ctx);
+      ctx.fill();
+      break;
+    case "arena":
+      ctx.ellipse(0, 0, 4.4, 3.2, 0, 0, 2 * Math.PI);
+      ctx.moveTo(2.4, 0);
+      ctx.ellipse(0, 0, 2.4, 1.3, 0, 0, 2 * Math.PI, true);
+      if (edged) paperEdge(ctx);
+      ctx.fill();
+      break;
+    case "dome": {
+      const slit = 0.24;
+      ctx.moveTo(-3.4, 0);
+      ctx.arc(0, 0, 3.4, Math.PI, 1.6 * Math.PI - slit);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.moveTo(0.6, 0);
+      ctx.arc(0, 0, 3.4, 1.6 * Math.PI + slit, 2 * Math.PI);
+      ctx.closePath();
+      ctx.rect(-3.4, 0.9, 6.8, 3);
+      if (edged) paperEdge(ctx);
+      ctx.fill();
+      break;
+    }
+    case "mug":
+      ctx.rect(-3.4, -3.2, 4.8, 6.8);
+      ctx.moveTo(1.4, -2.2);
+      ctx.lineTo(3.8, -2.2);
+      ctx.lineTo(3.8, 2);
+      ctx.lineTo(1.4, 2);
+      ctx.lineTo(1.4, 0.9);
+      ctx.lineTo(2.7, 0.9);
+      ctx.lineTo(2.7, -1.1);
+      ctx.lineTo(1.4, -1.1);
+      ctx.closePath();
       if (edged) paperEdge(ctx);
       ctx.fill();
       break;

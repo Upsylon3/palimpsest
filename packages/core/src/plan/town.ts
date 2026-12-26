@@ -115,6 +115,9 @@ export type SiteKind =
   | "lighthouse"
   | "standing-stones"
   | "school"
+  | "statue"
+  | "arena"
+  | "observatory"
   | "watermill"
   | "windmill"
   | "workshop"
@@ -1526,6 +1529,21 @@ export class Town {
     return best;
   }
 
+  /** Room for something small on an open place of the town: in the middle, or to one side of it. */
+  private onSquare(size: number): { at: Point; dir: Point; polygon: Point[] } | null {
+    const built = this.sites.filter((s) => s.kind !== "place");
+    for (const { kind, at, dir, long, polygon: square } of this.sites) {
+      if (kind !== "place") continue;
+      for (const k of [0, 0.3, -0.3]) {
+        const spot: Point = [at[0] + dir[0] * k * long, at[1] + dir[1] * k * long];
+        const polygon = this.box(spot, dir, size, size);
+        if (!polygon.every((p) => inside(square, p[0], p[1]))) continue;
+        if (!built.some((s) => overlap(polygon, s.polygon, 0))) return { at: spot, dir, polygon };
+      }
+    }
+    return null;
+  }
+
   /** Whether something else than houses stands on a place, or did. */
   private taken(polygon: readonly Point[]): boolean {
     return this.sites.some((s) => overlap(polygon, s.polygon, 0));
@@ -1697,6 +1715,30 @@ export class Town {
       case "school":
         add(kind, 46, 38, this.spot(46, 38, R * 0.15, R * 0.9 + 30, used, by), act.landmark);
         break;
+      case "arena":
+        add(
+          kind,
+          64 + 30 * S,
+          50 + 24 * S,
+          this.spot(64 + 30 * S, 50 + 24 * S, R * 0.4, R * 1.15 + 60, used, by),
+          act.landmark,
+        );
+        break;
+      case "observatory":
+        add(kind, 18, 18, this.spot(18, 18, R * 0.3, R * 1.1 + 60, used, high), act.landmark);
+        break;
+      case "statue": {
+        add(
+          kind,
+          6,
+          6,
+          this.onSquare(6) ?? this.spot(6, 6, 4, R * 0.6 + 30, used, by),
+          act.landmark,
+        );
+        const last = this.sites.at(-1);
+        if (last?.kind === "statue" && last.event === act.event) last.until = act.until;
+        break;
+      }
       case "tomb":
         add(kind, 26, 22, this.spot(26, 22, R * 0.5, R * 1.2 + 60, used, by), act.landmark);
         break;

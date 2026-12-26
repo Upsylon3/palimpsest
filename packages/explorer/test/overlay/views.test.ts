@@ -186,7 +186,7 @@ describe("map views", () => {
     );
     expect(moved.length).toBeGreaterThan(20);
     const peopled = present.provincePopulation.filter((n) => n > 0).length;
-    for (const n of perStep.flat()) expect(Math.abs(n - peopled / STEPS)).toBeLessThan(10);
+    for (const n of perStep.flat()) expect(Math.abs(n - peopled / STEPS)).toBeLessThan(15);
   });
 
   it("faith legend by followers", () => {

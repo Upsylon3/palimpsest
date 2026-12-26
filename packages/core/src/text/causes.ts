@@ -232,6 +232,24 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ", enough to pay for teachers",
   ],
+  // The value is the city's people.
+  crowds: (w, c) => [
+    `about ${roughly(c.value)} people lived in one city of `,
+    w.link("realm", c.realm, "the realm"),
+    ", and they wanted games",
+  ],
+  // The value is the road.
+  "great-road": (w, c) => [
+    w.link("road", c.value, "a great road"),
+    " led through ",
+    w.link("province", c.province, "the province"),
+  ],
+  // The value is the observatory.
+  stargazers: (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    " had watched the sky for years at ",
+    w.link("landmark", c.value, "its observatory"),
+  ],
   // The value is the school.
   school: (w, c) => [
     w.link("realm", c.realm, "the realm"),

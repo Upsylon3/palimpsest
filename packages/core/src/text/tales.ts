@@ -2048,6 +2048,16 @@ export const TURNS: Record<string, readonly Line[]> = {
       "plan",
       "says nothing until noon",
     ),
+    l(
+      "{?statue}{who} sat for {landmark}, because the ruler had no time. The ruler never came to look, and {he} never said a word",
+      "likeness",
+      "stands before {landmark} and makes the same face",
+    ),
+    l(
+      "{?observatory}{who} counted the stars from {landmark}, and came to one more than the night before. Nobody has found the mistake",
+      "count",
+      "counts the stars and adds one",
+    ),
   ],
   "chance:landmark": [
     l(
@@ -2079,6 +2089,16 @@ export const TURNS: Record<string, readonly Line[]> = {
       "{?castle}{landmark} was built to face the other way. {who} had held the drawing against the light",
       "drawing",
       "holds a drawing up to the light",
+    ),
+    l(
+      "{?arena}The first to win in {landmark} was a bear. It was given the wreath, and ate it",
+      "wreath",
+      "wears a wreath of bread, and eats it",
+    ),
+    l(
+      "{?statue}{landmark} was cast with the hand pointing the way to {neighbour}. It was set up the wrong way round, and {who} followed it",
+      "wrong way",
+      "walks where the statue points until there is no more road",
     ),
   ],
   "overnight:landmark": [

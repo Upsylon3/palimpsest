@@ -18,6 +18,11 @@ export interface Habits {
   gifts: number;
   sales: number;
   masters: number;
+  /** Works: rulers who have statues made of themselves, games for the crowd, towers to watch the sky, inns. */
+  statues: number;
+  games: number;
+  sky: number;
+  inns: number;
 }
 
 /** A factor is at most so many times what is usual, and at least that part of it. */
@@ -43,6 +48,10 @@ export function habitsOf(ctx: SimContext): Habits {
       gifts: draw(),
       sales: draw(),
       masters: draw(),
+      statues: draw(),
+      games: draw(),
+      sky: draw(),
+      inns: draw(),
     };
     habits.set(ctx.state, mine);
   }

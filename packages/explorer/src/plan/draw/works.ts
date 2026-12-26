@@ -1,5 +1,5 @@
 import { GOODS, type Good, type Plan } from "@palimpsest/core";
-import { box, Mason, type Tones, type Work } from "./mason.js";
+import { box, Mason, type Local, type Tones, type Work } from "./mason.js";
 import {
   AWNINGS,
   BEDS,
@@ -22,6 +22,7 @@ import { waterOf } from "./water.js";
 /** How long the walls of a great building outlast the place, years. */
 const RUIN = 200;
 const BASIN = "#a9bfbf";
+const SAND = "#ead9ab";
 
 /** Great buildings have better roofs than the houses round them where those are of straw or wood. */
 function tonesOf({ manners }: Plan): Tones {
@@ -57,6 +58,12 @@ function drawWork(sheet: Sheet, work: Work): void {
       return drawSchool(m, a, b, tones);
     case "tomb":
       return drawTomb(m, a, b);
+    case "statue":
+      return drawStatue(m);
+    case "arena":
+      return drawArena(m, a, b);
+    case "observatory":
+      return drawObservatory(m, a);
     case "graves":
       return drawGraves(sheet, m, a, b);
     case "standing-stones":
@@ -192,6 +199,50 @@ function drawSchool(m: Mason, a: number, b: number, tones: Tones): void {
   m.drum(0, 0, b * 0.36, STONE, 4);
   m.dome(0, 0, b * 0.31, COPPER, 4);
   m.block(box(a - w * 0.6, a + 2, -4, 4), STONE, 7);
+}
+
+/** A figure of bronze on its plinth. */
+function drawStatue(m: Mason): void {
+  m.disc(0, 0, 4.4, COURT, 0.4);
+  m.block(box(-2.6, 2.6, -2.6, 2.6), STONE, 1.4);
+  m.block(box(-1.6, 1.6, -1.6, 1.6), STONE_SHADED, 3);
+  m.shade(box(-0.6, 0.6, -1.2, 1.2), 9);
+  m.dome(0, 0, 1.2, COPPER, 0);
+}
+
+/** An oval of steps round the sand, with a way in at each end. */
+function drawArena(m: Mason, a: number, b: number): void {
+  const oval = (k: number): Local[] =>
+    Array.from({ length: 48 }, (_, i): Local => {
+      const turn = (i * Math.PI) / 24;
+      // The sand is longer than the steps round it would have it.
+      return [(a - (1 - k) * b) * Math.cos(turn), k * b * Math.sin(turn)];
+    });
+  m.block(oval(1), STONE, 10);
+  [0.9, 0.78, 0.66].forEach((k, i) => m.flat(oval(k), i % 2 === 0 ? STONE_SHADED : STONE, 0.45));
+  m.flat(oval(0.54), SAND, 0.8);
+  const [outer, inner] = [oval(0.96), oval(0.56)];
+  for (let i = 3; i < 48; i += 6) m.line([outer[i]!, inner[i]!], ink(0.35), 0.7);
+  for (const side of [-1, 1])
+    m.flat(box(side * (a - b * 0.46), side * (a + 0.4), -2.2, 2.2), SAND, 0.6);
+}
+
+/** A round tower on a terrace, its dome open to the sky by a slit. */
+function drawObservatory(m: Mason, a: number): void {
+  m.block(box(-a, a, -a, a), STONE, 2.4);
+  m.flat(box(-a + 1, a - 1, -a + 1, a - 1), COURT, 0.4);
+  m.drum(0, 0, a * 0.68, STONE, 13);
+  m.dome(0, 0, a * 0.56, COPPER, 5);
+  m.line(
+    [
+      [-a * 0.1, 0],
+      [a * 0.56, 0],
+    ],
+    SOOT,
+    1.3,
+  );
+  for (const along of [-1, 1])
+    for (const across of [-1, 1]) m.disc(along * a * 0.8, across * a * 0.8, 1, STONE_SHADED);
 }
 
 /** A domed tomb on its plinth, between rows of trees. */

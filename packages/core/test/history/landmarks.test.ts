@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { landOf } from "../../src/history/innovations";
 import { LANDMARK_STATE, sackChance } from "../../src/history/landmarks";
+import { legsIn, roadCourse } from "../../src/history/roads";
 import { stateAt } from "../../src/history/state";
 import type { History } from "../../src/history/types";
+import { characterName, landmarkName } from "../../src/text/entity";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { worldsWith } from "../world-with";
 
 /** One standard history (seed `a`, 1 500 years). */
 let world: World;
@@ -75,6 +78,81 @@ describe("landmarks on a standard world", () => {
       expect(b.type).toBe("battle");
       expect(b.province).toBe(e.province);
       expect(b.year).toBe(e.year);
+    }
+  });
+});
+
+describe("the works that came later", () => {
+  const present = [LANDMARK_STATE.building, LANDMARK_STATE.standing, LANDMARK_STATE.damaged];
+  let worlds: World[];
+  beforeAll(() => {
+    const falls = (type: string) => (w: World) => {
+      const { events, landmarks } = w.society.history;
+      return events.some((e) => {
+        const [cause] = e.causes;
+        return (
+          e.type === "landmark-ruined" &&
+          landmarks[e.subjects[0]!.id]!.kind === "statue" &&
+          cause?.kind === "event" &&
+          events[cause.event]!.type === type
+        );
+      });
+    };
+    worlds = worldsWith({ size: "standard" }, ["a", "b"], (all) =>
+      [
+        ...["province-conquered", "usurpation"].map(falls),
+        ...["arena", "observatory", "inn"].map(
+          (kind) => (w: World) => w.society.history.landmarks.some((l) => l.kind === kind),
+        ),
+      ].every((has) => all.some(has)),
+    );
+  }, 120_000);
+
+  it("begins each where it has a reason to be", () => {
+    for (const w of worlds) {
+      const { landmarks, roads, characters, events } = w.society.history;
+      for (const e of events) {
+        if (e.type !== "landmark-begun") continue;
+        const l = landmarks[e.subjects[0]!.id]!;
+        const then = stateAt(w.society.history, l.begun);
+        const why = e.causes[0]!;
+        if (l.kind === "observatory") {
+          const school = landmarks[why.kind === "condition" ? why.value : -1]!;
+          expect([school.kind, school.settlement]).toEqual(["school", l.settlement]);
+        } else if (l.kind === "inn") {
+          const road = roads[why.kind === "condition" ? why.value : -1]!;
+          const { stops } = roadCourse(road, l.begun);
+          expect(legsIn(w.society.history, stops, l.begun).flatMap((r) => r.provinces)).toContain(
+            l.province,
+          );
+        } else if (l.kind === "arena") expect(then.settlementRole[l.settlement]).toBe(2);
+        else if (l.kind === "statue") {
+          expect(e.subjects[1]).toEqual({ kind: "character", id: l.builderCharacter });
+          expect(landmarkName(w, l.id)).toBe(
+            `the Statue of ${characterName(w, l.builderCharacter)}`,
+          );
+          expect(characters[l.builderCharacter]!.born).toBeLessThan(l.begun);
+        }
+      }
+    }
+  });
+
+  it("pulls a statue down with the rule of whoever it shows, for good", () => {
+    for (const w of worlds) {
+      const { landmarks, events } = w.society.history;
+      for (const e of events) {
+        const [cause] = e.causes;
+        if (e.type !== "landmark-ruined" || cause?.kind !== "event") continue;
+        const l = landmarks[e.subjects[0]!.id]!;
+        const { type, year } = events[cause.event]!;
+        if (!["province-conquered", "revolt", "usurpation"].includes(type)) continue;
+        expect([l.kind, year]).toEqual(["statue", e.year]);
+        expect(e.realms).toHaveLength(1);
+        if (type === "usurpation") expect(e.realms[0]).toBe(l.builder);
+        else expect(e.realms[0]).not.toBe(l.builder);
+        const last = stateAt(w.society.history, w.society.history.years);
+        expect(present).not.toContain(last.landmarkState[l.id]);
+      }
     }
   });
 });

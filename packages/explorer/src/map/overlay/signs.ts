@@ -51,6 +51,10 @@ const LANDMARKS: readonly (readonly [LandmarkSymbol, string])[] = [
   ["tower", "Lighthouse"],
   ["bridge", "Bridge"],
   ["book", "School"],
+  ["dome", "Observatory"],
+  ["statue", "Statue"],
+  ["arena", "Arena"],
+  ["mug", "Inn"],
 ];
 
 const GROUND: readonly (readonly [GlyphKind, string])[] = [

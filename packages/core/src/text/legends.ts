@@ -146,6 +146,7 @@ export const CONDITIONS = [
   ...["since-sickness", "since-market", "since-conquest", "since-founding"],
   ...["since-raid", "since-eruption"],
   ...["bridge", "standing-stones", "monastery", "lighthouse", "tomb", "castle"],
+  ...["statue", "arena", "observatory"],
 ] as const;
 
 const AFTER: Partial<Record<HistoryEvent["type"], string>> = {
