@@ -16,7 +16,7 @@ import {
   VASSAL_HATCH_LINE,
   VIEW_BORDER_SCALE,
 } from "./palette.js";
-import { ROUTE_ALPHA, SEA_ROUTE_DASH } from "./routes.js";
+import { ROUTE_ALPHA, SHIP_DOT, SHIP_GAP } from "./routes.js";
 
 /** What a line is drawn with, on the map and in its key. Lengths are CSS px. */
 export interface Pen {
@@ -72,13 +72,16 @@ export const roadCasing = (width: number): Pen => ({
   dash: [],
 });
 
-/** A route `width` wide: a road runs on, a way over the sea is dotted. */
+/**
+ * A route `width` wide: a road runs on, a way by ship is dotted. The round ends of the dots fill
+ * `width` of each gap.
+ */
 export const routePen = (
   width: number,
-  isSea: boolean,
+  isShip: boolean,
   colour = INK,
   alpha = ROUTE_ALPHA,
-): Pen => ({ colour, alpha, width, dash: isSea ? SEA_ROUTE_DASH : [] });
+): Pen => ({ colour, alpha, width, dash: isShip ? [SHIP_DOT, SHIP_GAP + width] : [] });
 
 /**
  * The diagonal lines of a vassal in classic style, in its overlord's `colour`, over a square of

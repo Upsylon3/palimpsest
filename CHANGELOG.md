@@ -36,6 +36,7 @@ All notable changes to Palimpsest are documented here. The format follows
 
 - The map stays where it is when you open a page by clicking on it, unless the page would hide the place, and it comes back when the page closes. It used to creep a little to the side each time.
 - **Roads no longer stop at the sea.** They go round bays and lakes, in curves, and take a ship over a deep bay where that is much shorter; the crossing is dotted. They used to run straight on and break off wherever there was water.
+- The dots of a busy sea route no longer run together into a solid line.
 
 ## [1.3.0] - 2026-12-25
 

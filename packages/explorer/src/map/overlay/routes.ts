@@ -10,8 +10,9 @@ export const ROUTE_WIDTH_MAX = 2.5;
 export const ROUTE_ALPHA = 0.7;
 /** A road does without the seat of a province that makes its way there and on this much longer. */
 const OUT_OF_THE_WAY = 1.5;
-/** The dots of a sea route, CSS px. */
-export const SEA_ROUTE_DASH: readonly number[] = [1, 3];
+/** A way by ship is dotted: the dots and the free space between them, CSS px. */
+export const SHIP_DOT = 1;
+export const SHIP_GAP = 2.25;
 
 /** A route as the map draws it. */
 export interface RouteLine {
