@@ -1,6 +1,6 @@
 import { createPaperPattern } from "./atlas/paper.js";
 import { renderTile } from "./atlas/render-tile.js";
-import type { AtlasScene } from "./atlas/scene.js";
+import type { TileScene } from "./atlas/scene.js";
 import type { WorldSize } from "./camera.js";
 import { context2d } from "./canvas.js";
 import { TILE_SIZE, keyOf, type TileKey, type TileLook } from "./tiles.js";
@@ -11,7 +11,7 @@ import { TILE_SIZE, keyOf, type TileKey, type TileLook } from "./tiles.js";
  * asked for apart from the map (`id` names the answer).
  */
 export type ToTileWorker =
-  | { type: "scene"; scene: AtlasScene; size: WorldSize }
+  | { type: "scene"; scene: TileScene; size: WorldSize }
   | { type: "want"; epoch: number; keys: TileKey[]; look: TileLook }
   | { type: "one"; id: number; key: TileKey; look: TileLook };
 
@@ -26,7 +26,7 @@ export type FromTileWorker =
 
 /** Draws one base tile with the same `renderTile` the main thread uses, into an OffscreenCanvas. */
 export function drawTileBitmap(
-  scene: AtlasScene,
+  scene: TileScene,
   size: WorldSize,
   key: TileKey,
   look: TileLook,
@@ -49,7 +49,7 @@ export function createTileHandler(
   later: (step: () => void) => void,
   draw: typeof drawTileBitmap = drawTileBitmap,
 ): (message: ToTileWorker) => void {
-  let scene: AtlasScene | null = null;
+  let scene: TileScene | null = null;
   let size: WorldSize = { width: 1, height: 1 };
   let epoch = 0;
   let queue: TileKey[] = [];

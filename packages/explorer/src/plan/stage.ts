@@ -80,7 +80,7 @@ export class PlanStage {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly plan: Plan,
+    readonly plan: Plan,
     private year: number,
     private readonly draw: (picture: Picture) => Promise<Drawn>,
     private readonly on: StageEvents,
@@ -295,16 +295,15 @@ export class PlanStage {
   }
 
   /**
-   * Leaves of the plan only a round patch about the place. It stays inside the plan until that is
-   * as large as the view, or nearly in its place.
+   * Leaves of the plan only a round patch, soft towards its edge. It stays inside the plan until
+   * that is as large as the view, or nearly in its place.
    */
   private fade(t: number): void {
     const { c, camera, plan, vp } = this;
-    const at = worldToScreen(camera, vp, plan.core[0], plan.core[1]);
+    const at = worldToScreen(camera, vp, 0, 0);
     const [x, y] = [at.sx * vp.dpr, at.sy * vp.dpr];
     const [width, height] = [this.canvas.width, this.canvas.height];
-    const off = Math.max(Math.abs(plan.core[0]), Math.abs(plan.core[1]));
-    const toEdge = (plan.half - off) * camera.scale * vp.dpr;
+    const toEdge = plan.half * camera.scale * vp.dpr;
     const toCorner = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
     // It outgrows the plan once the edges are out of view, and in any case at the end.
     const ends = Math.max(0, t - 0.75) * 4;

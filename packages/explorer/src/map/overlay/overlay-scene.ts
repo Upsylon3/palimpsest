@@ -1,4 +1,4 @@
-import type { World } from "@palimpsest/core";
+import { placeSpots, type World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene, GlyphKind } from "../atlas/scene.js";
@@ -11,7 +11,6 @@ import {
   type Chains,
 } from "./borders.js";
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
-import { placeSpots } from "./on-the-shore.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { giveTints } from "./tints.js";
@@ -28,7 +27,7 @@ export interface OverlayScene {
   climates: Chains;
   /**
    * x, y in km per cell: where what it holds is drawn, and what the map goes to. The middle of the
-   * cell, or the shore for a settlement by the water.
+   * cell, or the shore or the river's bank for a settlement by the water.
    */
   spotXY: Float32Array;
   /** The spots of the settlements (indexed by settlement id). */
@@ -77,14 +76,15 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
  */
 export function buildOverlayScene(
   world: World,
-  atlas?: Pick<AtlasScene, "rivers" | "coastlines" | "lakeShores" | "glyphs">,
+  atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
 ): OverlayScene {
   const mesh = world.geography.mesh;
-  const shores = atlas === undefined ? [] : [...atlas.coastlines, ...atlas.lakeShores];
+  const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
+  const shores = [...coastlines, ...lakeShores];
   const set = borders ?? buildBorderChains(world, shores);
   const h = world.society.history;
-  const spotXY = placeSpots(world, shores);
+  const spotXY = placeSpots(world, atlas?.waters ?? null);
   const settlementXY = Float32Array.from(
     h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
   );
@@ -102,7 +102,7 @@ export function buildOverlayScene(
     riverLevel:
       atlas === undefined
         ? new Uint8Array(world.geography.hydrology.rivers.length)
-        : riverFirstLevels(atlas.rivers, { width: mesh.width, height: mesh.height }),
+        : riverFirstLevels(atlas.waters.rivers, { width: mesh.width, height: mesh.height }),
     groundLevel,
     labelSites: buildLabelSites(world),
     realmTint: tints.realms,

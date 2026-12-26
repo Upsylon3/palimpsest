@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaikin } from "../../src/map/atlas/smooth.js";
+import { chaikin } from "../../src/lines/smooth";
 
 describe("chaikin", () => {
   const open = Float64Array.from([0, 0, 10, 0, 10, 10, 20, 10]);

@@ -1,5 +1,4 @@
-import { TRADE_INTERVAL, type World, type YearState } from "@palimpsest/core";
-import { waterside } from "./on-the-shore.js";
+import { TRADE_INTERVAL, waterside, type World, type YearState } from "@palimpsest/core";
 import { Ways, type Stretch } from "./ways.js";
 
 /** The first tile level that draws trade routes (the second level). */

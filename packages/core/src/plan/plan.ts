@@ -1,16 +1,19 @@
 import type { QuarterKind, WallKind } from "../history/types";
-import { createStreams } from "../rng/streams";
+import { spotsOf } from "../lines/spots";
+import { watersOf, type Waters } from "../lines/waters";
 import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
+import { createStreams } from "../rng/streams";
 import type { World } from "../world/types";
 import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
 import { cropsIn, cropsOf, type Crop } from "./crops";
 import { Buckets, clamp, mix, span, type Point } from "./geometry";
-import { groundOf, type River } from "./ground";
+import { groundOf } from "./ground";
 import { habitsOf, type Habits, type Roof } from "./habits";
 import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
 import { quayAt, type Quay } from "./quays";
+import { unit, type River } from "./rivers";
 import { layRoads } from "./roads";
 import { quarters, rounded } from "./rounded";
 import { STEP, Town, type SiteKind, type StreetKind } from "./town";
@@ -54,7 +57,12 @@ export interface Plan {
   founded: number;
   /** The first year it no longer stands. */
   end: number;
-  /** Metres from the middle to each edge, and the place's own middle. */
+  /**
+   * Where the middle of the plan lies on the map, metres from its corner. Plans from before 1.4.0
+   * say -1, -1: they lie on shores and rivers of their own, not on those of the map.
+   */
+  at: Point;
+  /** Metres from there to each edge, and the place's own middle. */
   half: number;
   core: Point;
   ground: {
@@ -152,8 +160,16 @@ function own(habits: Habits, rng: Prng): Habits {
   };
 }
 
-/** Draws up the plan of a settlement from its record: the same world gives the same plan everywhere. */
-export function createPlan(world: World, id: number): Plan {
+/**
+ * Draws up the plan of a settlement from its record: the same world gives the same plan everywhere.
+ * It lies on the shores and rivers of the map (`waters`), which take a while to make: whoever has
+ * them, or wants several plans, hands them over.
+ */
+export function createPlan(
+  world: World,
+  id: number,
+  waters: Waters = watersOf(world.geography),
+): Plan {
   const h = world.society.history;
   const s = h.settlements[id]!;
   const record = recordOf(world, id);
@@ -184,15 +200,28 @@ export function createPlan(world: World, id: number): Plan {
     (habits.depth * (1 + 0.35 * rural) * (1 - 0.42 * crowd) + 6) *
     (1.45 + habits.scatter * rural * 2);
   const radius = Math.sqrt((most * plot) / 3.14) * 1.3 + 60;
-  const half = clamp(radius * 1.75 + 480, 700, 5600);
+  const reach = clamp(radius * 1.75 + 480, 700, 5600);
   const gloss = h.settlements[id]!.names[0]!;
   const named = world.society.names[gloss.nameId]!.concepts;
   const wetName = named.some((c) =>
     ["brook", "stream", "water", "ford", "bridge", "spring", "river"].includes(c),
   );
   const brook = wetName || streams("brook").chance(0.32);
-  const ground = groundOf(world, s, half, streams, brook, habits.way === "hills");
-  const roads = layRoads(ground, record.roads, streams("roads"));
+  // The place and its neighbours stand where the map has them, and its roads lead there.
+  const cellOf = (settlement: number): number => h.settlements[settlement]!.cell;
+  const spots = spotsOf(
+    world.geography,
+    waters,
+    [id, ...record.roads.map((r) => r.to)].map(cellOf),
+  );
+  const spot = spots.get(s.cell)!;
+  const ground = groundOf(world, waters, spot, s, reach, streams, brook, habits.way === "hills");
+  const { half } = ground;
+  const uses = record.roads.map((road) => {
+    const there = spots.get(cellOf(road.to))!;
+    return { ...road, way: unit(there.x - spot.x, there.y - spot.y) };
+  });
+  const roads = layRoads(ground, uses, streams("roads"));
   const town = new Town({
     ground,
     roads,
@@ -236,17 +265,20 @@ export function createPlan(world: World, id: number): Plan {
   }
 
   // Fields end where the place grew over them; trees where something was built.
-  const fields = fieldsOf(ground, habits, town.hearts[0]!.dir, streams);
+  // Seafarers far from the sea live as farmers do.
+  const acre = habits.way === "fishing" && !ground.shore ? 1 : habits.acre;
+  const farthest = farmedReach(Math.max(...record.people), acre);
+  const fields = fieldsOf(ground, habits, town.hearts[0]!.dir, farthest, streams);
   const crops = cropsOf(world, id, record.end, habits.way);
   const built = new Buckets<{ x: number; y: number; r: number; from: number }>(40, half);
-  let reach = 60;
+  let widest = 60;
   const seen = new Set<number>();
   for (const house of houses) {
     if (seen.has(house.lot)) continue;
     seen.add(house.lot);
     const l = town.lots[house.lot]!;
     built.add(l.mx, l.my, { x: l.mx, y: l.my, r: l.r, from: house.from });
-    reach = Math.max(reach, span(l.mx - ground.core[0], l.my - ground.core[1]) + l.r);
+    widest = Math.max(widest, span(l.mx - ground.core[0], l.my - ground.core[1]) + l.r);
   }
   for (const site of town.sites) {
     const { at, long, from } = site;
@@ -284,7 +316,7 @@ export function createPlan(world: World, id: number): Plan {
       for (let k = 0; k < n; k++)
         paved.add(mix(ax, bx, k / n), mix(ay, by, k / n), [mix(ax, bx, k / n), mix(ay, by, k / n)]);
     }
-  const view = Math.min(half, reach * 1.6 + 260);
+  const view = Math.min(half, widest * 1.6 + 260);
   const trees = treesOf(ground, fields, view, (x, y) =>
     paved.some(x, y, 9, (p) => span(p[0] - x, p[1] - y) < 9),
   );
@@ -343,6 +375,7 @@ export function createPlan(world: World, id: number): Plan {
     settlement: id,
     founded: s.founded,
     end: record.end,
+    at: [ground.at[0] * 1000, ground.at[1] * 1000],
     half,
     core: ground.core,
     ground: {
@@ -443,8 +476,7 @@ export function createPlan(world: World, id: number): Plan {
     fieldCrop: cropsIn(ground, fields, crops),
     strip: habits.strip,
     hedge: habits.hedge,
-    // Seafarers far from the sea live as farmers do.
-    acre: habits.way === "fishing" && !ground.shore ? 1 : habits.acre,
+    acre,
     trees: Float32Array.from(trees.flatMap((t) => [t.x, t.y])),
     treeField: Int32Array.from(trees, (t) => t.field),
     treeUntil: Uint16Array.from(trees, (t) => firstBuilt(t.x, t.y, 5)),

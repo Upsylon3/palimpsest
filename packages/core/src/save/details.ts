@@ -19,6 +19,16 @@ const DETAILS_MIGRATIONS: readonly Migration[] = [
     plan["fieldCrop"] = new Uint8Array(plan.fields.length);
     return details;
   },
+  // Format 4, from 1.4.0 on, lies on the shores and rivers of the map, and says where. Plans made
+  // before have a land of their own that is nowhere on it, and rivers as wide at both ends.
+  (details) => {
+    const { plan } = details as {
+      plan: { ground: { rivers: Record<string, unknown>[] }; [key: string]: unknown };
+    };
+    plan["at"] = [-1, -1];
+    for (const river of plan.ground.rivers) river["head"] = river["width"];
+    return details;
+  },
 ];
 
 /** The details of a settlement as bytes. They have a format of their own, beside that of the world. */

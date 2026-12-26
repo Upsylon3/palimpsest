@@ -1,4 +1,5 @@
-import type { Polyline } from "./scene.js";
+import { span } from "../math/span";
+import type { Polyline } from "./waters";
 
 const INDEX_CELL = 40; // km
 
@@ -83,7 +84,7 @@ export class ShoreIndex {
         const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
         const qx = ax + t * dx;
         const qy = ay + t * dy;
-        const d = Math.hypot(qx - x, qy - y);
+        const d = span(qx - x, qy - y);
         if (d < best) {
           best = d;
           bx = qx;

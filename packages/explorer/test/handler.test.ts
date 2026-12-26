@@ -78,7 +78,7 @@ describe("worker message handler", () => {
     const last = done[0]!;
     if (last.message.type !== "done") throw new Error("unreachable");
     const { world, scene, index } = last.message;
-    expect(scene.rivers.length).toBe(world.geography.hydrology.rivers.length);
+    expect(scene.waters.rivers.length).toBe(world.geography.hydrology.rivers.length);
     expect(index.names.text).toHaveLength(world.society.names.length);
     // The page gets the world itself, not a copy: thousands of arrays.
     expect(last.transfers).toBeGreaterThan(1000);

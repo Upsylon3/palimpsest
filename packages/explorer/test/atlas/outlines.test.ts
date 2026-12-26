@@ -9,11 +9,12 @@ describe("outlines", () => {
   it("every coast and lake outline of the tiny seeds closes, and survives every level", () => {
     for (const seed of ["palimpsest", "outline-1", "outline-2"]) {
       const scene = buildAtlasScene(generateWorld({ seed, size: "tiny" }));
-      expect(scene.coastlines.length).toBeGreaterThan(0);
-      for (const l of [...scene.coastlines, ...scene.lakeShores]) expect(l.closed).toBe(true);
+      expect(scene.waters.coastlines.length).toBeGreaterThan(0);
+      for (const l of [...scene.waters.coastlines, ...scene.waters.lakeShores])
+        expect(l.closed).toBe(true);
       for (const view of scene.levels) {
-        expect(view.coasts).toHaveLength(scene.coastlines.length);
-        expect(view.lakes).toHaveLength(scene.lakeShores.length);
+        expect(view.coasts).toHaveLength(scene.waters.coastlines.length);
+        expect(view.lakes).toHaveLength(scene.waters.lakeShores.length);
       }
     }
   }, 120_000);

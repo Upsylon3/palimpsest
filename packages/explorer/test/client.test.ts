@@ -40,9 +40,7 @@ const fakeIndex = {} as unknown as WorldIndex;
 const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
 const fakeScene = {
-  coastlines: [],
-  lakeShores: [],
-  rivers: [],
+  waters: { coastlines: [], lakeShores: [], rivers: [], fullest: 1 },
   glyphs: [],
   levels: [],
   heights: { width: 0, height: 0, step: 1, metres: new Float32Array(0) },

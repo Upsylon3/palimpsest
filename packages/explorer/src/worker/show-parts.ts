@@ -155,7 +155,7 @@ export function showParts(level: number, early: MadeEarly): (e: ProgressEvent) =
     }
     if (e.stage === "provinces" && early.scene) {
       const { geography, provinces } = soFar;
-      const { coastlines, lakeShores } = early.scene;
+      const { coastlines, lakeShores } = early.scene.waters;
       const shores = [...coastlines, ...lakeShores];
       early.borders = buildBorderChains({ geography, provinces: provinces! }, shores);
       const kmPerPx = 1 / (baseScale(size) * 2 ** level);

@@ -6,6 +6,8 @@ import type { RoadUse } from "./record";
 
 /** A road as it lies on the ground, from the middle of the settlement to the edge of the plan. */
 export interface Road extends RoadUse {
+  /** The way to the settlement it leads to, a vector of length 1. */
+  way: Point;
   line: Point[];
 }
 
@@ -32,7 +34,7 @@ const MOVES: readonly (readonly [number, number])[] = [
 ];
 
 /** Lays the roads out one after the other: each takes the easiest way, and a road already there is easy to follow. */
-export function layRoads(ground: Ground, uses: readonly RoadUse[], rng: Prng): Road[] {
+export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rng: Prng): Road[] {
   const { half, core } = ground;
   const n = clamp(Math.round((2 * half) / 26), 48, 110);
   const size = (2 * half) / n;
@@ -95,7 +97,8 @@ export function layRoads(ground: Ground, uses: readonly RoadUse[], rng: Prng): R
         if (cost[k] === Infinity) continue;
         const [x, y] = at(k);
         if (ground.water(x, y) > -8) continue;
-        const score = (x * use.way[0] + y * use.way[1]) / span(x, y) - cost[k]! / (half * 16);
+        const [dx, dy] = [x - core[0], y - core[1]];
+        const score = (dx * use.way[0] + dy * use.way[1]) / span(dx, dy) - cost[k]! / (half * 16);
         if (score > best) {
           best = score;
           exit = k;

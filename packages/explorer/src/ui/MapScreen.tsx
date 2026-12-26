@@ -185,7 +185,8 @@ export function MapScreen({
   const shown = useMapState(world, overlay, shared);
   const { map, year, state, view, wealthBy, style, only, pages, highlighted, flight } = shown;
   const look = lookOf(style, view === "land");
-  // With the tile worker the scene's buffers are the worker's: nothing here may draw from them.
+  // With the tile worker the scene's buffers are the worker's, but for its shores and rivers:
+  // nothing here may draw from them.
   const drawTile = useMemo(() => {
     if (tiles) return undefined;
     const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
@@ -350,7 +351,8 @@ export function MapScreen({
     plan,
     ...plans
   } = usePlan({
-    ...{ world, overlay, size, map, flight, kept, camera, screen, inset, shared: shared?.plan },
+    ...{ world, waters: scene.waters, overlay, size, map, flight, kept, camera, screen, inset },
+    shared: shared?.plan,
   });
   const planOf = planShown?.settlement;
   const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);

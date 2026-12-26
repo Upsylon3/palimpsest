@@ -20,11 +20,18 @@ export interface Tree {
   field: number;
 }
 
-/** The fields around a place: parcels on a bent lattice, or set round it, by the habit of its people. */
+/** How much farther than others the farthest fields may lie that are worked at the same time. */
+const UNEVEN = 0.45;
+
+/**
+ * The fields around a place that are ever worked, by those who reach `farthest` metres: parcels on
+ * a bent lattice, or set round it, by the habit of its people.
+ */
 export function fieldsOf(
   ground: Ground,
   habits: Habits,
   dir: Point,
+  farthest: number,
   streams: StreamFactory,
 ): Field[] {
   const rng = streams("fields");
@@ -74,6 +81,8 @@ export function fieldsOf(
     const use = rng.next();
     const turn = rng.chance(0.75);
     if (Math.abs(x) > half * 1.1 || Math.abs(y) > half * 1.1) return;
+    const reach = span(x - core[0], y - core[1]) / (1 + UNEVEN * n2(x / 500, y / 500));
+    if (reach > farthest) return;
     const [sx, sy] = ground.slope(x, y);
     if (ground.inSea(x, y) || span(sx, sy) > (terrace > 0 ? 0.5 : 0.34)) return;
     const [a, b, , d] = corners as [Point, Point, Point, Point];
@@ -83,11 +92,13 @@ export function fieldsOf(
       corners,
       furrow: [side[0]! / l, side[1]! / l],
       use,
-      reach: span(x - core[0], y - core[1]) / (1 + 0.45 * n2(x / 500, y / 500)),
+      reach,
     });
   };
+  // As far as the corners of the plan, or as far as anyone goes to work.
+  const far = Math.min(half * 1.5, farthest * (1 + UNEVEN) + long);
   if (habits.radial) {
-    const rings = Math.ceil((half * 1.5) / long);
+    const rings = Math.ceil(far / long);
     for (let j = 0; j < rings; j++) {
       const parts = Math.max(8, Math.round((6.283 * (40 + (j + 0.5) * long)) / wide));
       for (let i = 0; i < parts; i++) {
@@ -103,8 +114,8 @@ export function fieldsOf(
     }
     return out;
   }
-  const M = Math.ceil((half * 1.5) / wide);
-  const K = Math.ceil((half * 1.5) / long);
+  const M = Math.ceil((far + bend) / wide);
+  const K = Math.ceil((far + bend) / long);
   const joined = new Set<number>();
   for (let j = -M; j < M; j++) {
     for (let i = -K; i < K; i++) {
