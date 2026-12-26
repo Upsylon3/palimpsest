@@ -226,7 +226,10 @@ export type ConditionCode =
   | "ransom"
   | "ransom-land"
   | "escape"
-  | "long-captivity";
+  | "long-captivity"
+  | "crowds"
+  | "great-road"
+  | "stargazers";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -841,7 +844,11 @@ export type LandmarkKind =
   | "bridge"
   | "lighthouse"
   | "tomb"
-  | "school";
+  | "school"
+  | "statue"
+  | "arena"
+  | "observatory"
+  | "inn";
 
 /** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
 export type LandmarkStateCode = 1 | 2 | 3 | 4;

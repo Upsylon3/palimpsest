@@ -6,7 +6,7 @@ import { SHADOW, shadowOf } from "./shadows.js";
 export type Work = Plan["works"][number];
 /** A colour in the light and in the shade. */
 export type Tones = readonly [string, string];
-type Local = readonly [number, number];
+export type Local = readonly [number, number];
 
 /** From which scale on one can see what a roof is laid with, CSS px per metre. */
 const LAID_FROM = 2.3;

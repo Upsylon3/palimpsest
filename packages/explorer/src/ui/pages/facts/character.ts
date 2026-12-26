@@ -79,6 +79,21 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
       ),
     });
   }
+  const statue = h.landmarks.find(
+    (l) => l.kind === "statue" && l.builderCharacter === ref.id && l.begun <= told,
+  );
+  if (statue !== undefined) {
+    out.push({
+      label: "Statue",
+      value: [
+        "At ",
+        link(world, "settlement", statue.settlement, year),
+        ", ",
+        link(world, "landmark", statue.id, year),
+        statue.ruined >= 0 && statue.ruined <= year ? `, until Year ${statue.ruined}` : "",
+      ],
+    });
+  }
   const prisons = captivities(h).filter((x) => x.ruler === ref.id && x.from <= told);
   if (prisons.length > 0) {
     out.push({

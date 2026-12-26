@@ -56,6 +56,11 @@ export function landmarkFacts(
       ],
     },
   ];
+  if (l.kind === "statue")
+    out.splice(1, 0, {
+      label: "Shows",
+      value: [link(world, "character", l.builderCharacter, year)],
+    });
   if (l.religion >= 0)
     out.push({ label: "Faith", value: [link(world, "religion", l.religion, year)] });
   // After its ruin the other facts are those of its last year standing, but it is in ruins.

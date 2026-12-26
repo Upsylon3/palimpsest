@@ -863,8 +863,9 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         : say`${w.realm(0)} learned ${innovationWords(w).phrase} from ${w.link("realm", from, "a realm")}, in ${w.place()}`;
     },
   ],
-  // Landmarks. Subjects: the landmark, then for a tomb the ruler it honours or for a palace the
-  // ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the owner (rebuilt).
+  // Landmarks. Subjects: the landmark, then for a tomb or a statue the ruler it honours or for a
+  // palace the ruler who raised it; realms: the builder (begun, built), the sacker (damaged), the
+  // owner (rebuilt), whoever pulled down a statue (ruined).
   "landmark-begun": [
     (w) => say`${w.realm(0)} began ${landmarkName(w)}${landmarkSite(w)}${inMemory(w)}`,
     (w) =>
@@ -911,8 +912,35 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "rebuilt")} by ${w.realm(0)}`,
   ],
   "landmark-ruined": [
-    (w) => say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " lay", " lay")} in ruins`,
-    (w) => say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "left to ruin")}`,
+    (w) =>
+      pulledFor(w) !== null
+        ? null
+        : say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " lay", " lay")} in ruins`,
+    (w) =>
+      pulledFor(w) !== null
+        ? null
+        : say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkWas(w, "left to ruin")}`,
+    // A statue: a new realm took the town, or somebody of another house the throne.
+    (w) =>
+      pulledFor(w) === "town"
+        ? say`${w.realm(0)} pulled down ${landmarkName(w)}${landmarkSite(w)}`
+        : null,
+    (w) =>
+      pulledFor(w) === "town"
+        ? say`In ${w.place()}, ropes went round ${landmarkName(w)}${atTown(w)}, and people of ${w.realm(0)} pulled`
+        : null,
+    (w) =>
+      pulledFor(w) === "town"
+        ? say`${landmarkName(w)}${landmarkAside(w)} was in the way of ${w.realm(0)}, and came down`
+        : null,
+    (w) =>
+      pulledFor(w) === "throne"
+        ? say`The new ruler of ${w.realm(0)} had ${landmarkName(w)}${landmarkSite(w)}, pulled down`
+        : null,
+    (w) =>
+      pulledFor(w) === "throne"
+        ? say`In ${w.place()}, a crowd pulled down ${landmarkName(w)}${atTown(w)}, now that somebody else ruled ${w.realm(0)}`
+        : null,
   ],
   // Realms: who besieges, then who holds the place; settlements: the place; the effect: how it went.
   siege: [
@@ -1639,6 +1667,14 @@ function harmOf(w: Writer): Piece[] | null {
     default:
       return w.e.realms.length > 0 ? [" when ", w.realm(0), " took the province"] : null;
   }
+}
+
+/** Why a statue was pulled down: for the town it stood in, or for the throne of whoever it showed. */
+function pulledFor(w: Writer): "town" | "throne" | null {
+  const cause = w.e.causes[0];
+  if (w.e.realms.length === 0 || cause?.kind !== "event") return null;
+  const { type } = w.world.society.history.events[cause.event]!;
+  return type === "usurpation" ? "throne" : "town";
 }
 
 /** ", in memory of <ruler>" for a tomb, else nothing. */

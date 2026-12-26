@@ -365,7 +365,12 @@ export function epidemicName(world: World, id: number, fallback = "an epidemic")
 /** A landmark's name with its English kind: "the Temple of Ashavel", or `fallback`. */
 export function landmarkName(world: World, id: number, fallback = "a landmark"): string {
   const l = id < 0 ? undefined : world.society.history.landmarks[id];
-  const name = l === undefined ? undefined : world.society.names[l.nameId]?.text;
+  const name =
+    l?.kind === "statue"
+      ? characterName(world, l.builderCharacter, "a ruler")
+      : l === undefined
+        ? undefined
+        : world.society.names[l.nameId]?.text;
   return l === undefined || name === undefined
     ? fallback
     : `the ${LANDMARK_TITLE[l.kind]} of ${name}`;

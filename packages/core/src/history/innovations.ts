@@ -162,6 +162,9 @@ export const INNOVATION = Object.fromEntries(INNOVATIONS.map((d, i) => [d.id, i]
   number
 >;
 
+/** What those who watch the sky are good for. */
+const OF_SKY: ReadonlySet<InnovationId> = new Set(["compass", "astrolabe"]);
+
 /** The innovation knobs (docs/CALIBRATION.md). */
 export const INNOVATION_RULES = {
   /** Yearly chance that an innovation first appears in a realm that can make it. */
@@ -175,6 +178,8 @@ export const INNOVATION_RULES = {
   overlord: 0.01,
   /** A realm with a standing school makes one so many times as readily, and adopts it so many times. */
   school: { appear: 2, adopt: 1.5 },
+  /** So does one that watches the sky, for the two that steer by it. */
+  sky: { appear: 2, adopt: 1.5 },
   /** The first this many adopters of an innovation get a notable event. */
   notableAdopters: 3,
   /** Ships and instruments appear with a seafaring people and a port of this many... */
@@ -561,11 +566,15 @@ function appear(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   let facts: Facts | undefined;
   let warred: Set<number> | undefined;
   let schools: Map<number, number> | undefined;
+  let skies: Map<number, number> | undefined;
+  const R = INNOVATION_RULES;
   INNOVATIONS.forEach((_, i) => {
     if (h.innovations[i]!.year >= 0 || era < w.from[i]!) return;
     facts ??= factsOf(ctx);
     warred ??= warringRealms(ctx, year);
-    schools ??= schoolsOf(ctx);
+    schools ??= standingIn(ctx, "school");
+    skies ??= standingIn(ctx, "observatory");
+    const isOfSky = OF_SKY.has(INNOVATIONS[i]!.id);
     // Per realm, its most populous province that suits the innovation.
     const best = new Int32Array(state.realmAlive.length).fill(-1);
     for (let p = 0; p < state.provinceOwner.length; p++) {
@@ -577,10 +586,12 @@ function appear(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
     for (let r = 0; r < state.realmAlive.length; r++) {
       const p = best[r]!;
       if (p < 0 || state.realmAlive[r] !== 1) continue;
-      const { appear: chance, school } = INNOVATION_RULES;
       const taught = schools.get(r);
+      const watched = isOfSky ? skies.get(r) : undefined;
       if (!requirementsMet(state.realmInnovations[r]!, i)) continue;
-      if (!rng.chance(chance * (taught === undefined ? 1 : school.appear))) continue;
+      const helped =
+        (taught === undefined ? 1 : R.school.appear) * (watched === undefined ? 1 : R.sky.appear);
+      if (!rng.chance(R.appear * helped)) continue;
       teach(ctx, r, i);
       h.innovations[i] = { innovation: i, year, realm: r, province: p, out: -1 };
       ctx.log.add({
@@ -596,6 +607,7 @@ function appear(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
         causes: [
           { kind: "condition", code: "suitable-land", province: p, realm: r, people: -1, value: i },
           ...schooling(ctx, r, taught),
+          ...schooling(ctx, r, watched, "stargazers"),
         ],
         effects: [{ kind: "innovation", realm: r, innovation: i }],
         notable: true,
@@ -607,26 +619,31 @@ function appear(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   });
 }
 
-/** The realms with a school that stands, each with its first one. */
-function schoolsOf(ctx: SimContext): Map<number, number> {
+/** The realms with a landmark of `kind` that stands, each with its first one. */
+function standingIn(ctx: SimContext, kind: "school" | "observatory"): Map<number, number> {
   const { state, society } = ctx;
   const out = new Map<number, number>();
   for (const l of society.history.landmarks) {
-    if (l.kind !== "school" || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
+    if (l.kind !== kind || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
     const realm = state.provinceOwner[l.province]!;
     if (realm >= 0 && !out.has(realm)) out.set(realm, l.id);
   }
   return out;
 }
 
-/** What a realm's school had to do with an innovation, when it has one (the value). */
-const schooling = (ctx: SimContext, realm: number, school: number | undefined): Cause[] =>
+/** What a realm's school or observatory had to do with an innovation, when it has one (the value). */
+const schooling = (
+  ctx: SimContext,
+  realm: number,
+  school: number | undefined,
+  code: "school" | "stargazers" = "school",
+): Cause[] =>
   school === undefined
     ? []
     : [
         {
           kind: "condition",
-          code: "school",
+          code,
           province: ctx.society.history.landmarks[school]!.province,
           realm,
           people: -1,
@@ -756,7 +773,8 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
   }
   if (learners.length === 0) return;
   const owned = provincesOf(ctx);
-  const schools = schoolsOf(ctx);
+  const schools = standingIn(ctx, "school");
+  const skies = standingIn(ctx, "observatory");
   const stamp = new Int32Array(state.realmAlive.length).fill(-1);
   const trade = tradeOf(ctx, year);
   const vassals = new Map<number, number[]>();
@@ -790,11 +808,13 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
       }
       const kin = [state.realmOverlord[r]!, ...(vassals.get(r) ?? [])].filter(knowing);
       const taught = schools.get(r);
+      const watched = OF_SKY.has(INNOVATIONS[i]!.id) ? skies.get(r) : undefined;
       const chance =
         (R.neighbour * Math.min(R.neighbours, near.length) +
           (total > 0 ? (R.trade * withKnowers) / total : 0) +
           (kin.length > 0 ? R.overlord : 0)) *
-        (taught === undefined ? 1 : R.school.adopt);
+        (taught === undefined ? 1 : R.school.adopt) *
+        (watched === undefined ? 1 : R.sky.adopt);
       if (!(chance > 0) || !rng.chance(chance)) return;
       const [source, kind] =
         near.length > 0
@@ -814,7 +834,11 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
         settlements: [],
         wars: [],
         provinces: [],
-        causes: [contact(source, p, kind), ...schooling(ctx, r, taught)],
+        causes: [
+          contact(source, p, kind),
+          ...schooling(ctx, r, taught),
+          ...schooling(ctx, r, watched, "stargazers"),
+        ],
         effects: [{ kind: "innovation", realm: r, innovation: i }],
         notable: w.adopters[i]! < R.notableAdopters,
         subjects: [],

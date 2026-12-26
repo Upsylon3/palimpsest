@@ -737,4 +737,13 @@ The same 40 worlds with treasures:
 - 8 were lost and found again in the middle world, at least one in each. 5 % are gone for good, and 7 % lie in the ground or with thieves at the present.
 - The mix of events two worlds share is 0.820, that of the notable ones 0.824.
 
-The slow suite looks at few seeds. It now lets a standard world have up to 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.
+### Statues, arenas, observatories and inns, measured
+
+The same 40 worlds with the four later works:
+
+- The middle world has 395 landmarks (146 to 639), a quarter more than before. The older kinds are as many as they were: in 40 other worlds the middle one has 37 schools, 20 palaces, 20 walls and 2 temples, and the same seeds gave 36, 21, 18 and 2 in 1.3.0.
+- Of the new kinds it has 18 statues (3 to 65), 14 arenas (none to 71), 11 observatories (1 to 38) and 20 inns (1 to 82).
+- Three statues in four are raised out of vanity, one after a war. More than half of them are pulled down: 21 % by whoever took the town, 16 % in a revolt and 18 % by whoever took the throne.
+- Two worlds share 0.752 of the mix of their landmarks, against 0.777 without the new kinds, 0.824 of the mix of events and 0.825 of the notable ones.
+
+The slow suite looks at few seeds. It now lets a standard world have up to 700 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

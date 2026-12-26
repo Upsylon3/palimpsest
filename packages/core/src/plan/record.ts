@@ -11,7 +11,8 @@ export type Act = { year: number; event: number } & (
   | { kind: "market" }
   /** `wider`: a new ring round the town, not better walls on the old line. */
   | { kind: "walls"; wall: WallKind; wider: boolean; landmark: number }
-  | { kind: "landmark"; landmark: number }
+  /** Its last year, for a statue that was pulled down; another one stays when it is a ruin. */
+  | { kind: "landmark"; landmark: number; until: number }
   /** A place of worship: 0 a village's, 1 a town's, 2 a city's. */
   | { kind: "temple"; religion: number; size: number }
   | { kind: "mill"; wind: boolean }
@@ -216,7 +217,9 @@ export function recordOf(world: World, id: number): TownRecord {
     if (e.type === "landmark-begun") {
       const l = h.landmarks[e.subjects[0]!.id]!;
       if (l.settlement !== id) continue;
-      if (l.kind !== "walls") acts.push({ year, event: e.id, kind: "landmark", landmark: l.id });
+      const until = l.kind === "statue" && l.ruined >= 0 ? l.ruined : end;
+      if (l.kind !== "walls")
+        acts.push({ year, event: e.id, kind: "landmark", landmark: l.id, until });
       else if (l.built >= 0)
         acts.push({
           year: l.built,

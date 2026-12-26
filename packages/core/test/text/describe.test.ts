@@ -204,6 +204,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "ransom-land": true,
   escape: true,
   "long-captivity": true,
+  crowds: true,
+  "great-road": true,
+  stargazers: true,
   "craftsmen-came": true,
   "craftsmen-called": true,
   "craftsmen-taken": true,
@@ -1946,7 +1949,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "f6ceb28f8a84c32061b78435916d7ee2f38f2c45c961c09f766008f05bb84605",
+      "eff964bef3af00996f6c619ed4e435625aaf9d9845078b1e04bb3b6c9742d33a",
     );
   });
 
@@ -2031,6 +2034,7 @@ describe("describeCause", () => {
             code,
           ) ||
           ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
+          ["great-road", "stargazers"].includes(code) ||
           code.startsWith("craftsmen");
         const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };
@@ -2044,6 +2048,7 @@ describe("describeCause", () => {
             ...{ province, realm, people },
             ...{ landmark: value, book: value, settlement: value, character: value },
             treasure: value,
+            road: value,
           };
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));

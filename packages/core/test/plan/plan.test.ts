@@ -331,6 +331,19 @@ describe("the plan of a settlement", () => {
     expect(rise.filter((m) => m > 10).length / rise.length).toBeGreaterThan(0.8);
   });
 
+  it("has a statue on a square until the year it is pulled down", () => {
+    const fallen = (w: World) =>
+      w.society.history.landmarks.find((l) => l.kind === "statue" && l.ruined >= 0);
+    const has = (all: readonly World[]): boolean => fallen(all.at(-1)!) !== undefined;
+    const w = worldsWith({ size: "tiny" }, ["a"], has).at(-1)!;
+    const { id, settlement, begun, ruined } = fallen(w)!;
+    const plan = createPlan(w, settlement);
+    const statue = plan.works.find((x) => x.kind === "statue" && x.of === id)!;
+    expect([statue.from, statue.to]).toEqual([begun, ruined]);
+    const squares = plan.places.filter((p) => p.from <= begun);
+    if (squares.length > 0) expect(squares.some((p) => inside(p.polygon, ...statue.at))).toBe(true);
+  });
+
   it("grows what its land and its weavers sell, and shows where they work", () => {
     // Weavers who work to this day, where vines or olives grow.
     const weaversIn = (w: World) =>
