@@ -134,9 +134,12 @@ When a ruler dies `heirUnder` applies the law to the living members of the late 
 - `accident`: of the rulers under 55 whose year has come, 16 in 100 die by one (`ACCIDENTS`): thrown by a horse (a people that rides), on a hunt (forest), at a ford (a river in the province), on thin ice, on a steep road, at a feast or on the palace stairs. The place chooses which, and the event's cause names it.
 - `murder`: with chance 0.0006 a year, times 1 + 3 for a harsh, idle or greedy ruler + 2 x the unrest + 1 after a lost war (`MURDER`), a ruler is murdered at court and nobody learns by whom. A usurper kills the ruler he deposes with chance 0.3 to 0.5 by who he is, times his temper (`KILLS`); else the ruler lives on.
 - `abdication`: from 45 on with chance 0.0028 a year (`ABDICATION`), twice that from 60, three times for the pious, more in mourning for a child or a consort, or after a defeat, a quarter of it for the ambitious, a ruler with a grown heir lays down the crown, and often goes into a monastery of the faith. Whoever does so never rules, inherits or marries again (`Family.left`).
+- `battle`, `captivity`, `sea`: see Rulers in the field.
 - `deposed` by a usurper, `term` (a warden's nine years), `office` (the head of a league or temple state whose realm takes another form), `union`, `fall` (the realm ended) and else `died`.
 
 An accident, a murder or an abdication is an event of its own (notable in a kingdom, an empire or a horde), and the `succession` of the same year cites it. The shares are in CALIBRATION.md.
+
+Worlds have habits (`habitsOf`): the chances of an accident, a murder, an abdication, a fall in battle and a capture are each multiplied by a factor of a third to three that is drawn once for a world (stream `habits`), so that in one world rulers are murdered and in another they fall at the head of their armies.
 
 When the law finds nobody, the nearest blood relative who is no forebear succeeds (members of the dynasty first), else a new ruler as at a founding (cause `no-heir`, `how` election); an heir of no dynasty founds one. An heir who already rules another realm joins the two crowns (`realm-inherited`, cause `inheritance`): the realm with fewer provinces passes whole to the other and falls (`realm-fell` caused by the inheritance), and when the dead ruler's realm is the larger the heir moves to its throne (`how` union).
 
@@ -181,6 +184,17 @@ A vassal declares only on its overlord, for independence, when the overlord's le
 The goal kinds (`WAR_GOAL_KINDS`): `independence`; `revolt` when the target broke away from the attacker; `succession` when the attacker's ruler is a close blood relative of the target's (within 4 steps through parents and children, `CLAIM_STEPS`; `claimant` set, cause `succession-claim`); else `claim` (the claimed provinces nearest the attacker) or `conquest`; a goal never lists more than 3 provinces (6 for a horde, 1 against a people of the cold woods).
 
 Each side has a commander (the ruler when adult and brave or of a martial people, else a new `general` of the realm's people), and each battle names both, the winner's first; a general who survives 3 battles may seize the throne.
+
+**Rulers in the field** (`FIELD`, `PRISON` in `history/captivity.ts`): a ruler who leads the beaten army falls with chance 0.06 and is taken prisoner with chance 0.06, one who leads the victors falls with chance 0.008, each times the world's habit; the head of a league or a temple state may fall but is never taken. The ship of a ruler who sets out for a war across the sea goes down with chance 0.05. The `succession` cites the battle or the accident, and there is no verdict on the war in the year a leader fell.
+
+A ruler who is taken stays the ruler, and the realm gets a regent (`ruler-captured`, effect `regent`): the heir if of age, else the consort, else whoever would govern for a child. The prisoner leads no army, decides nothing, neither marries nor has children, inherits nothing and builds nothing; the regent does what a regent does. `freeRuler` is the one way out, and every way out is a `ruler-freed` event whose first cause says which it was:
+
+- each year with chance 0.04 the prisoner escapes, and with chance 0.4 a realm that can pays a ransom: 2 to 6 years of its income as asked, or what it has if that is at least 1.5 years';
+- a province at the captor's border instead, if the realm keeps three: with chance 0.3 when it cannot pay, 0.05 when it could (`province-transferred`, cause `ransom-land`);
+- the peace between the two realms: always, unless their own side lost the war and did not become the victor's vassal, and then with chance 0.6;
+- the fall of the captor's realm or of their own, a usurper or another head at home, or 8 years.
+
+A prisoner dies with chance 0.07 a year on top of what the years bring (`out: "captivity"`). `captivities(history)` reads all of this back from the log, for texts, pages and checks; nothing of it is saved apart.
 
 At the peace an attacker's win makes a defender with 3 provinces or fewer, or 4 times weaker, its vassal instead of losing land with chance 0.55 (a realm of the cold woods always may, with 0.85); when fewer than half the goal provinces pass (and on a defender's win) the loser pays tribute of 0.15 of its income for 20 years (`treaty-signed`); and a peace may be sealed with a marriage between the two ruling houses (chance 0.2, when both have an unmarried adult of the right sex).
 

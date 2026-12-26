@@ -68,6 +68,15 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
   return ends;
 }
 
+/** How each ruler taken in war came out of it; none in a generator before 1.5.0. */
+function prisonsOf(core: Partial<Core>, { history: h }: World["society"]): string[] {
+  return (core.captivities?.(h) ?? []).map((x) => {
+    const how = h.events[x.freed]?.causes[0];
+    if (how === undefined) return x.to < 0 ? "still held" : "died";
+    return how.kind === "event" ? h.events[how.event]!.type : how.code;
+  });
+}
+
 /** The ends that say nothing of a ruler's luck: the realm went with the reign, or a term was over. */
 const APART = new Set(["fall", "union", "office", "term"]);
 
@@ -76,6 +85,7 @@ function figuresOf(core: Core, world: World): Figures {
   const stats = core.historyStats(world);
   const ends = endsOf(world.society);
   const housed = ends.filter((e) => e.housed && !APART.has(e.out));
+  const prisons = prisonsOf(core, world.society);
   return {
     numbers: {
       events: h.events.length,
@@ -90,6 +100,7 @@ function figuresOf(core: Core, world: World): Figures {
       "usurped, %": 100 * stats.usurpationShare,
       "reigns with no natural end, %":
         (100 * housed.filter((e) => e.out !== "died").length) / Math.max(1, housed.length),
+      "rulers taken in war": prisons.length,
       faiths: stats.religions,
       "faiths now": stats.religionsNow,
       schisms: stats.schisms,
@@ -102,6 +113,7 @@ function figuresOf(core: Core, world: World): Figures {
       "ends of reigns of rulers with a house, of realms that lived on": countOf(
         housed.map((e) => e.out),
       ),
+      "how captive rulers came out of it": countOf(prisons),
       wars: stats.goalKinds,
       landmarks: stats.landmarksByKind,
       events: countOf(h.events.map((e) => e.type)),

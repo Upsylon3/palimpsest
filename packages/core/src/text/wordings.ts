@@ -682,13 +682,27 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   ],
   // Subjects: the new head, then the one before.
   "head-chosen": [
-    (w) =>
-      say`${chosenBy(w)} ${w.realm(0)} chose ${w.ruler(0)} in ${w.place()} to follow ${w.ruler(1)}`,
-    (w) => say`${w.ruler(0)} followed ${w.ruler(1)} at the head of ${w.realm(0)} in ${w.place()}`,
-    (w) =>
-      headForLife(w)
-        ? say`${w.ruler(0)} was chosen in ${w.place()} to speak for the gods of ${w.realm(0)} after ${w.ruler(1)}`
-        : say`${w.ruler(1)} handed the seal of ${w.realm(0)} in ${w.place()} on to ${w.ruler(0)}`,
+    (w) => {
+      const lost = LOST_AWAY[w.out(1)];
+      return lost === undefined
+        ? say`${chosenBy(w)} ${w.realm(0)} chose ${w.ruler(0)} in ${w.place()} to follow ${w.ruler(1)}`
+        : say`${w.ruler(1)} had ${lost}, and ${chosenBy(w).replace("The", "the")} ${w.realm(0)} chose ${w.ruler(0)} in ${w.place()}`;
+    },
+    (w) => {
+      const lost = LOST_AWAY[w.out(1)];
+      return lost === undefined
+        ? say`${w.ruler(0)} followed ${w.ruler(1)} at the head of ${w.realm(0)} in ${w.place()}`
+        : say`In ${w.place()}, ${w.ruler(0)} took the place of ${w.ruler(1)}, who had ${lost}, at the head of ${w.realm(0)}`;
+    },
+    (w) => {
+      if (headForLife(w))
+        return say`${w.ruler(0)} was chosen in ${w.place()} to speak for the gods of ${w.realm(0)} after ${w.ruler(1)}`;
+      // Whoever died in office handed nothing on.
+      const out = w.out(1);
+      return out !== "" && out !== "term"
+        ? null
+        : say`${w.ruler(1)} handed the seal of ${w.realm(0)} in ${w.place()} on to ${w.ruler(0)}`;
+    },
   ],
   // Realms: the temple state, then the realm it broke from; subjects: its head, then its faith.
   "temple-founded": [
