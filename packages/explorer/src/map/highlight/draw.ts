@@ -20,15 +20,18 @@ export interface DrawnHighlight {
 
 /** CSS px the map's edges keep clear of an arrow. */
 export const ARROW_EDGE_PX = 24;
-/** How much of a hover's ink an outline and a mark (a ring, a cross, a route) get. */
-const INK_SHARE: Record<HighlightStrength, { outline: number; mark: number }> = {
-  hover: { outline: 1, mark: 1 },
-  story: { outline: 0.6, mark: 1 },
-  follow: { outline: 1 / 3, mark: 1 / 3 },
+/** How much of a hover's ink an outline, a mark (a ring, a cross, a route) and the way of a treasure get. */
+const INK_SHARE: Record<HighlightStrength, { outline: number; mark: number; way: number }> = {
+  hover: { outline: 1, mark: 1, way: 1 },
+  story: { outline: 0.6, mark: 1, way: 1 },
+  follow: { outline: 1 / 3, mark: 1 / 3, way: 1 },
 };
 /** A war's second side: a red ink, as an atlas marks the other party. */
 export const SECOND_INK = "rgb(150, 52, 38)";
 const RING_PX = 10;
+/** The ring of a place where a treasure lay once, and the arrow on its way. */
+const SMALL_RING_PX = 4;
+const ARROW_PX = 5;
 const CROSS_PX = 4;
 const NAME_PX = 14;
 const DASH = [6, 4];
@@ -121,7 +124,24 @@ export function drawMarks(
         false,
       );
     }
-    alpha = INK_SHARE[strength].mark;
+    const isWay = lit.ways.length > 0;
+    for (const { line, ink, dashed, arrow } of lit.ways) {
+      alpha = INK_SHARE[strength].way * ink;
+      const way = (): void => {
+        for (const piece of [...line.roads, ...line.ships]) at.line(piece);
+      };
+      inkLine(way, 2.6, SECOND_INK, dashed);
+      if (arrow === null) continue;
+      const [x, y] = [at.x(arrow.x), at.y(arrow.y)];
+      const [dx, dy] = [arrow.dx * ARROW_PX, arrow.dy * ARROW_PX];
+      const head = (): void => {
+        ctx.moveTo(x - dx - dy, y - dy + dx);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.lineTo(x - dx + dy, y - dy - dx);
+      };
+      inkLine(head, 2.6, SECOND_INK, false);
+    }
+    alpha = INK_SHARE[strength][isWay ? "way" : "mark"];
     for (const r of lit.routes) {
       inkLine(
         () => {
@@ -135,9 +155,13 @@ export function drawMarks(
     }
     for (const ring of lit.rings) {
       inkLine(
-        () => ctx.arc(at.x(ring.x), at.y(ring.y), RING_PX, 0, 2 * Math.PI),
+        () => {
+          const radius = ring.small === true ? SMALL_RING_PX : RING_PX;
+          ctx.moveTo(at.x(ring.x) + radius, at.y(ring.y));
+          ctx.arc(at.x(ring.x), at.y(ring.y), radius, 0, 2 * Math.PI);
+        },
         2,
-        inks.ink,
+        isWay ? SECOND_INK : inks.ink,
         ring.dashed,
       );
     }

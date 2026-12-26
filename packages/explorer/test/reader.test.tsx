@@ -25,6 +25,7 @@ test("a link reports hover, leave, focus and blur", () => {
     hover: vi.fn(),
     unhover: vi.fn(),
     goToYear: vi.fn(),
+    show: vi.fn(),
     chip: () => null,
   };
   render(

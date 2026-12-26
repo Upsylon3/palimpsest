@@ -11,6 +11,7 @@ export function renderWithReader(ui: ReactElement, reader: Partial<Reader> = {})
     hover: () => {},
     unhover: () => {},
     goToYear: () => {},
+    show: () => {},
     chip: () => null,
     ...reader,
   };

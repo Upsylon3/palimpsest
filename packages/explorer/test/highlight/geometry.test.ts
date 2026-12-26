@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { highlightOf, outlineChains } from "../../src/map/highlight/geometry.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { createYearStates } from "../../src/state/year-state.js";
+import { worldWith } from "../world-with.js";
 
 let world: World;
 let scene: OverlayScene;
@@ -64,4 +65,24 @@ test("draws a war's two sides in two inks with its battles", () => {
   for (const c of lit.crosses) {
     expect(c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1).toBe(true);
   }
+});
+
+test("draws the way of a treasure up to the year, and dashes what nobody saw", () => {
+  const moved = worldWith("tiny", (_, w) =>
+    w.society.history.treasures.some((t) => new Set(t.stays.map((s) => s.settlement)).size > 2),
+  );
+  const map = buildOverlayScene(moved);
+  const at = createYearStates(moved);
+  const { treasures, years } = moved.society.history;
+  const t = treasures.find((x) => new Set(x.stays.map((s) => s.settlement)).size > 2)!;
+  const ref = { kind: "treasure", id: t.id } as const;
+  expect(highlightOf(moved, map, at, ref, t.made).ways).toEqual([]);
+  const lit = highlightOf(moved, map, at, ref, years);
+  const moves = t.stays.filter((s, i) => i > 0 && s.settlement !== t.stays[i - 1]!.settlement);
+  expect(lit.ways).toHaveLength(moves.length);
+  lit.ways.forEach(({ dashed }, i) => {
+    const before = t.stays[t.stays.indexOf(moves[i]!) - 1]!;
+    expect(dashed).toBe(before.until < moves[i]!.from);
+  });
+  expect(lit.rings).toHaveLength(new Set(t.stays.map((s) => s.settlement)).size);
 });

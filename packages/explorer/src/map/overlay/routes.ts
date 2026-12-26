@@ -26,6 +26,8 @@ export interface RouteLayer {
   lines: RouteLine[];
   /** The most any route carried in any decade, for the widths. */
   maxVolume: number;
+  /** Per treasure, the way to each place it lay in from the one before; null where it stayed. */
+  treasures: (RouteLine | null)[][];
 }
 
 /**
@@ -77,21 +79,14 @@ export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer 
     return out;
   };
 
-  let maxVolume = 0;
-  const lines = h.routes.map((r): RouteLine => {
-    for (const v of r.volume) maxVolume = Math.max(maxVolume, v);
-    const from = h.settlements[r.from]!;
-    const to = h.settlements[r.to]!;
-    const between = r.provinces.filter((p) => p !== from.province && p !== to.province);
-    const stops = [from.cell, ...between.map((p) => provinces[p]!.seat), to.cell];
+  const lineOf = (way: readonly Stretch[]): RouteLine => {
     const line: RouteLine = {
       roads: [],
       ships: [],
       bounds: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]),
     };
     const b = line.bounds;
-    for (const stretch of (r.mode === "sea" ? voyage(from.cell, to.cell) : null) ??
-      road(onTheWay(stops))) {
+    for (const stretch of way) {
       const piece = Float32Array.from(ways.rounded(stretch));
       (stretch.isShip ? line.ships : line.roads).push(piece);
       for (let i = 0; i < piece.length; i += 2) {
@@ -102,8 +97,26 @@ export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer 
       }
     }
     return line;
+  };
+
+  let maxVolume = 0;
+  const lines = h.routes.map((r) => {
+    for (const v of r.volume) maxVolume = Math.max(maxVolume, v);
+    const from = h.settlements[r.from]!;
+    const to = h.settlements[r.to]!;
+    const between = r.provinces.filter((p) => p !== from.province && p !== to.province);
+    const stops = [from.cell, ...between.map((p) => provinces[p]!.seat), to.cell];
+    return lineOf((r.mode === "sea" ? voyage(from.cell, to.cell) : null) ?? road(onTheWay(stops)));
   });
-  return { lines, maxVolume };
+  const treasures = h.treasures.map((t) =>
+    t.stays.map((stay, i) => {
+      const [from, to] = [t.stays[i - 1]?.settlement ?? stay.settlement, stay.settlement];
+      return from === to
+        ? null
+        : lineOf(road([h.settlements[from]!.cell, h.settlements[to]!.cell]));
+    }),
+  );
+  return { lines, maxVolume, treasures };
 }
 
 /** A route's width in a year, CSS px: by the square root of what it carries, against the busiest. */

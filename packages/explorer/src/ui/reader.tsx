@@ -14,6 +14,8 @@ export interface Reader {
   /** The pointer left the link, or it lost the focus: clears the highlight only if `ref` is lit. */
   unhover(ref: EntityRef): void;
   goToYear(year: number): void;
+  /** Moves the map so that all that lights up for `ref` is in sight. */
+  show(ref: EntityRef): void;
   /** The colour `ref` has on the map now, for the chip before its name, or null for no chip. */
   chip(ref: EntityRef): string | null;
 }
@@ -23,6 +25,7 @@ const NOTHING: Reader = {
   hover: () => {},
   unhover: () => {},
   goToYear: () => {},
+  show: () => {},
   chip: () => null,
 };
 

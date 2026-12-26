@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useReader } from "../reader.js";
 import { Sentence } from "../Sentence.js";
 import { ownerRows } from "./facts/index.js";
 import { PageFrame, type PageProps } from "./PageFrame.js";
@@ -12,8 +13,12 @@ const SHOWN = 8;
  */
 export function TreasurePage(props: PageProps) {
   const [all, setAll] = useState(false);
+  const reader = useReader();
   const { world, entity, state } = props;
   const rows = ownerRows(world, entity.id, state.year);
+  const places = world.society.history.treasures[entity.id]!.stays.filter(
+    (s) => s.from <= state.year,
+  ).map((s) => s.settlement);
   const hidden = all ? 0 : Math.max(0, rows.length - SHOWN);
   return (
     <PageFrame {...props} eventsTitle="History">
@@ -37,6 +42,11 @@ export function TreasurePage(props: PageProps) {
               </li>
             ))}
           </ol>
+          {new Set(places).size > 1 && (
+            <button type="button" className="quiet-link" onClick={() => reader.show(entity)}>
+              Show its way on the map
+            </button>
+          )}
         </section>
       )}
     </PageFrame>

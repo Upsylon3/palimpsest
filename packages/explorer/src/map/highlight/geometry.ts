@@ -15,6 +15,7 @@ import { placeOf } from "../../ui/pages/place-of.js";
 import { rangeAxes } from "../labels/candidates.js";
 import { realmSitesOf } from "../labels/sites.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
+import type { RouteLine } from "../overlay/routes.js";
 
 /** What lights up on the map for one thing named in text, in one year. Every place is in km. */
 export interface Highlight {
@@ -24,14 +25,28 @@ export interface Highlight {
    * that run with the inside on their left, for the wash. Ink 1 is a war's second side.
    */
   outlines: Array<{ chains: Int32Array; loops: Float32Array[]; ink: 0 | 1; dashed: boolean }>;
-  rings: Array<{ x: number; y: number; dashed: boolean }>;
+  /** A small ring marks a place where a treasure lay once. */
+  rings: Array<{ x: number; y: number; dashed: boolean; small?: boolean }>;
   /** A war's battle sites. */
   crosses: Array<{ x: number; y: number }>;
   /** Route ids, drawn bold. */
   routes: number[];
+  /**
+   * The way of a treasure from place to place, the latest last and in the most ink (a share of
+   * it), each with an arrow half way; dashed where nobody saw it go.
+   */
+  ways: Array<{ line: RouteLine; ink: number; dashed: boolean; arrow: Arrow | null }>;
   name: { text: string; x: number; y: number } | null;
   /** minX, minY, maxX, maxY of everything above, or null when nothing lights up. */
   bounds: readonly [number, number, number, number] | null;
+}
+
+/** A point and the direction there, of length 1, x and y in km. */
+export interface Arrow {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
 }
 
 type Scene = Pick<OverlayScene, "chains" | "chainsOfProvince">;
@@ -241,6 +256,7 @@ export function computeHighlight(
     rings: [],
     crosses: [],
     routes: [],
+    ways: [],
     name: null,
     bounds: null,
   };
@@ -303,8 +319,23 @@ export function computeHighlight(
       if (lit.rings.length === 0) ring(site);
       break;
     case "treasure": {
-      // Where it lies in the year, or was last seen.
-      ring(site);
+      // Where it lies in the year or was last seen, and the way it came.
+      const { stays } = h.treasures[ref.id]!;
+      const past = stays.filter((s) => s.from <= year);
+      const here = past.at(-1)?.settlement ?? -1;
+      for (const id of new Set(past.map((s) => s.settlement)))
+        if (id !== here) {
+          const at = placeOf(world, scene, { kind: "settlement", id }, state);
+          if (at !== null) lit.rings.push({ x: at.x, y: at.y, dashed: false, small: true });
+        }
+      ring(site, dashed || (past.at(-1)?.until ?? -1) >= 0);
+      past.forEach((s, i) => {
+        const line = scene.routes.treasures[ref.id]?.[i];
+        if (line === null || line === undefined) return;
+        const unseen = stays[i - 1]!.until < s.from;
+        const ink = 0.55 + (0.45 * (i + 1)) / past.length;
+        lit.ways.push({ line, ink, dashed: unseen, arrow: halfWay(line) });
+      });
       break;
     }
     case "character":
@@ -362,6 +393,29 @@ export function computeHighlight(
   return lit;
 }
 
+/** The middle of the longest piece of a way, and where the way leads there. */
+function halfWay({ roads, ships }: RouteLine): Arrow | null {
+  let best: Arrow | null = null;
+  let most = 0;
+  for (const piece of [...roads, ...ships]) {
+    const steps: number[] = [];
+    let length = 0;
+    for (let i = 2; i < piece.length; i += 2) {
+      length += Math.hypot(piece[i]! - piece[i - 2]!, piece[i + 1]! - piece[i - 1]!);
+      steps.push(length);
+    }
+    if (length <= most) continue;
+    most = length;
+    const k = steps.findIndex((s) => s >= length / 2);
+    const [ax, ay, bx, by] = piece.subarray(2 * k, 2 * k + 4) as unknown as number[];
+    const step = Math.hypot(bx! - ax!, by! - ay!) || 1;
+    const share = (length / 2 - (steps[k - 1] ?? 0)) / step;
+    const [dx, dy] = [(bx! - ax!) / step, (by! - ay!) / step];
+    best = { x: ax! + dx * share * step, y: ay! + dy * share * step, dx, dy };
+  }
+  return best;
+}
+
 function boundsOf(scene: OverlayScene, lit: Highlight): Highlight["bounds"] {
   let x0 = Infinity;
   let y0 = Infinity;
@@ -380,8 +434,10 @@ function boundsOf(scene: OverlayScene, lit: Highlight): Highlight["bounds"] {
     }
   }
   for (const p of [...lit.rings, ...lit.crosses]) add(p.x, p.y, p.x, p.y);
-  for (const r of lit.routes) {
-    const b = scene.routes.lines[r]!.bounds;
+  for (const { bounds: b } of [
+    ...lit.routes.map((r) => scene.routes.lines[r]!),
+    ...lit.ways.map((w) => w.line),
+  ]) {
     if (Number.isFinite(b[0]!)) add(b[0]!, b[1]!, b[2]!, b[3]!);
   }
   if (lit.name !== null) add(lit.name.x, lit.name.y, lit.name.x, lit.name.y);
