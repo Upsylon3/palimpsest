@@ -1,4 +1,5 @@
 import { LIFE } from "../peoples/ways";
+import { fallFrees } from "./captivity";
 import { wealthFactor } from "./economy";
 import { cultureNow } from "../peoples/culture";
 import { horseLand, inheritedInnovations, innovationEffects } from "./innovations";

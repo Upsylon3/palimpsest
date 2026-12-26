@@ -3,6 +3,7 @@ import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
 import { isForest, touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
+import { captivityOf } from "./captivity";
 import { actorOf } from "./characters";
 import { nameRemainingHeights } from "./features";
 import { eraYear, knows, landOf } from "./innovations";

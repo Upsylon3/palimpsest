@@ -1,6 +1,7 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
 import { LIFE, type LifeOf } from "../peoples/ways";
+import { habitsOf } from "./habits";
 import { HORDE_RULES } from "./hordes";
 import { HAVEN_RULES, isHaven } from "./havens";
 import { LEAGUE_RULES } from "./leagues";
@@ -9,10 +10,20 @@ import { isForest } from "../land/land";
 import { dpow } from "../math/dmath";
 import type { Prng } from "../rng/prng";
 import type { World } from "../world/types";
-import { VETERAN_BATTLES, actorOf, addVeteran, makeGeneral } from "./characters";
+import { FIELD, captivityOf, peaceFrees, takeRuler } from "./captivity";
+import {
+  VETERAN_BATTLES,
+  actorOf,
+  addVeteran,
+  drown,
+  follow,
+  makeGeneral,
+  rngOfReigns,
+  strikeDown,
+} from "./characters";
 import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
-import { alive, familyOf, seatOf } from "./family";
+import { alive, familyOf, seatOf, type Fate } from "./family";
 import { peaceMarriage } from "./marriage";
 import type { AfterBattle } from "./places";
 import { rememberedRaid } from "./raids";
@@ -372,6 +383,9 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
   /** Who last lost to whom (`defeatKey`): the year and the peace event. */
   const defeats = new Map<number, { year: number; event: number }>();
 
+  /** The rulers whom this year's wars killed, until somebody follows them (`settleThrones`). */
+  const fallen: { realm: number; ruler: number; fate: Fate }[] = [];
+
   /** The latest `realm-fell` event of `realm`, -1 for none. */
   const fallOf = (ctx: SimContext, realm: number): number => {
     const events = ctx.log.events;
@@ -500,6 +514,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     } else if (outcome === "defender" && war.goalKind !== "independence") {
       imposeTribute(ctx, attacker, defender, year, war.id, peace);
     }
+    peaceFrees(ctx, war, year, peace);
     if (state.realmAlive[attacker] === 1 && state.realmAlive[defender] === 1) {
       peaceMarriage(ctx, attacker, defender, year, peace, war.id, rng);
     }
@@ -597,6 +612,16 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     return cell;
   };
 
+  /** The ruler of `realm` if they lead its army themselves, else undefined: of age, free, and brave or of a martial people. */
+  const leadingRuler = (ctx: SimContext, realm: number, year: number) => {
+    const { state, society } = ctx;
+    const ruler = society.history.characters[state.realmRuler[realm] ?? -1];
+    if (ruler === undefined || !alive(ruler) || ageAt(ruler, year) < ADULT_AGE) return undefined;
+    if (captivityOf(ctx, realm) !== undefined) return undefined;
+    const { martial } = cultureNow(ctx, society.history.realms[realm]!.people);
+    return ruler.traits.includes("brave") || martial >= COMMAND.martial ? ruler : undefined;
+  };
+
   /** Side `i`'s commander for a battle this year, appointing one when there is none fit. */
   const commander = (ctx: SimContext, w: WarWork, i: 0 | 1, year: number): number => {
     const { state, society } = ctx;
@@ -604,17 +629,45 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const realm = w.sides[i][0]!;
     const now = chars[w.commanders[i]];
     if (now !== undefined && alive(now)) {
-      if (state.realmRuler[realm] === now.id || !now.roles.includes("ruler")) return now.id;
+      const rules = state.realmRuler[realm] === now.id;
+      if (rules ? captivityOf(ctx, realm) === undefined : !now.roles.includes("ruler"))
+        return now.id;
     }
-    const ruler = chars[state.realmRuler[realm] ?? -1];
-    const martial = cultureNow(ctx, society.history.realms[realm]!.people).martial;
-    const leads =
-      ruler !== undefined &&
-      alive(ruler) &&
-      ageAt(ruler, year) >= ADULT_AGE &&
-      (ruler.traits.includes("brave") || martial >= COMMAND.martial);
-    w.commanders[i] = leads ? ruler.id : makeGeneral(ctx, realm, year);
+    w.commanders[i] = leadingRuler(ctx, realm, year)?.id ?? makeGeneral(ctx, realm, year);
     return w.commanders[i];
+  };
+
+  /**
+   * What `battle` did to the rulers who led it, of the realms `[winner, loser]`: the beaten one
+   * falls or is taken prisoner, and now and then the victor falls. The head of a league or a temple
+   * state is never taken: his people would choose another before anybody named a price.
+   */
+  const hurtLeaders = (
+    ctx: SimContext,
+    w: WarWork,
+    year: number,
+    battle: number,
+    [winner, loser]: readonly [number, number],
+    [victor, beaten]: readonly [number, number],
+  ): void => {
+    const { state } = ctx;
+    const rng = rngOfReigns(ctx);
+    const fall = (realm: number, ruler: number): void => {
+      strikeDown(ctx, ruler, year);
+      fallen.push({
+        realm,
+        ruler,
+        fate: { out: "battle", cause: { kind: "event", event: battle } },
+      });
+    };
+    if (state.realmRuler[winner] === victor && rng.chance(FIELD.victorFalls)) fall(winner, victor);
+    if (state.realmRuler[loser] !== beaten) return;
+    const habits = habitsOf(ctx);
+    const falls = FIELD.falls * habits.falls;
+    const roll = rng.next();
+    if (roll < falls) fall(loser, beaten);
+    else if (roll < falls + FIELD.taken * habits.taken && !headChosen(state.realmGovernment[loser]))
+      takeRuler(ctx, loser, winner, year, battle, w.war.id);
   };
 
   /** One battle of war `w`; false when there is nowhere to fight. */
@@ -709,6 +762,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     });
     w.lastBattle = id;
     if (winner !== owner) afterBattle?.(ctx, year, id);
+    hurtLeaders(ctx, w, year, id, [winner, loser], [order[0]!, order[1]!]);
     const here = w.battles.get(province);
     if (here === undefined) w.battles.set(province, [id]);
     else here.push(id);
@@ -795,7 +849,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     goalKind: WarGoalKind,
     claimant: number,
     causes: Cause[],
-  ): void => {
+  ): WarWork => {
     const { state } = ctx;
     const history = ctx.society.history;
     const pm = ctx.world.provinces;
@@ -843,6 +897,38 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       actor: actorOf(state, attacker),
     });
     active.push(w);
+    return w;
+  };
+
+  /** A war whose leader died ends in a white peace caused by the fall that ended it. */
+  const endFallenWars = (ctx: SimContext, year: number, rng: Prng): void => {
+    for (const w of [...active]) {
+      const dead = [w.war.attacker, w.war.defender].filter((r) => ctx.state.realmAlive[r] !== 1);
+      if (dead.length === 0) continue;
+      const falls = dead.map((r) => fallOf(ctx, r));
+      const unfallen = dead.find((_, i) => falls[i]! < 0);
+      if (unfallen !== undefined) {
+        throw new Error(
+          `war: realm ${unfallen} is dead but has no realm-fell event, so war ${w.war.id} cannot end on its fall`,
+        );
+      }
+      const fall = Math.max(...falls);
+      endWar(ctx, w, year, "white-peace", [{ kind: "event", event: fall }], rng);
+    }
+  };
+
+  /**
+   * Whoever follows the rulers killed this year does so before anybody decides in their name. A
+   * crown may be joined to another by it, and a realm at war fall or be divided.
+   */
+  const settleThrones = (ctx: SimContext, year: number, rng: Prng): void => {
+    if (fallen.length === 0) return;
+    for (const { realm, ruler, fate } of fallen.splice(0)) {
+      if (ctx.state.realmAlive[realm] === 1 && ctx.state.realmRuler[realm] === ruler)
+        follow(ctx, realm, year, fate);
+    }
+    endFallenWars(ctx, year, rng);
+    for (const w of active) sanitize(ctx, w);
   };
 
   return {
@@ -854,20 +940,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       const pm = world.provinces;
       const history = society.history;
 
-      // A war whose leader died ends in a white peace caused by the fall that ended it.
-      for (const w of [...active]) {
-        const dead = [w.war.attacker, w.war.defender].filter((r) => state.realmAlive[r] !== 1);
-        if (dead.length === 0) continue;
-        const falls = dead.map((r) => fallOf(ctx, r));
-        const unfallen = dead.find((_, i) => falls[i]! < 0);
-        if (unfallen !== undefined) {
-          throw new Error(
-            `war: realm ${unfallen} is dead but has no realm-fell event, so war ${w.war.id} cannot end on its fall`,
-          );
-        }
-        const fall = Math.max(...falls);
-        endWar(ctx, w, year, "white-peace", [{ kind: "event", event: fall }], rng);
-      }
+      endFallenWars(ctx, year, rng);
 
       // The year's fighting.
       for (const w of [...active]) {
@@ -878,6 +951,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         const many = a > WAR_RULES.twoBattles && d > WAR_RULES.twoBattles ? 2 : 1;
         const battles = isHorde(ctx, w.war.attacker) ? HORDE_RULES.battles : many;
         for (let i = 0; i < battles; i++) if (!fight(ctx, w, year, rng)) break;
+        // With a leader dead and nobody in his place yet, nobody can make peace.
+        if (fallen.some((f) => f.realm === w.war.attacker || f.realm === w.war.defender)) continue;
         const v = verdict(ctx, w, year);
         if (v === undefined) continue;
         const causes: Cause[] = [{ kind: "event", event: w.declared }];
@@ -887,6 +962,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         }
         endWar(ctx, w, year, v.outcome, causes, rng);
       }
+      settleThrones(ctx, year, rng);
 
       // Declarations.
       const realmCount = history.realms.length;
@@ -1109,6 +1185,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           if (
             mine >= 0 &&
             theirs >= 0 &&
+            captivityOf(ctx, attacker) === undefined &&
             isBloodRelative(kinOf(ctx, familyOf(ctx)), theirs, mine, CLAIM_STEPS)
           ) {
             goalKind = "succession";
@@ -1122,10 +1199,16 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: mine,
             });
           }
-          declare(ctx, year, attacker, target, goal, goalKind, claimant, causes);
+          const w = declare(ctx, year, attacker, target, goal, goalKind, claimant, causes);
+          const sails = border ? undefined : leadingRuler(ctx, attacker, year);
+          if (sails !== undefined && rngOfReigns(ctx).chance(FIELD.drowns)) {
+            const fate = drown(ctx, attacker, year, w.declared);
+            fallen.push({ realm: attacker, ruler: sails.id, fate });
+          }
           break;
         }
       }
+      settleThrones(ctx, year, rng);
     },
   };
 }

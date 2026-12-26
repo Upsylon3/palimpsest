@@ -6,6 +6,7 @@ import {
   circleOf,
   closeKin,
   familyOf,
+  isHeld,
   marry,
   seatOf,
   spouseOf,

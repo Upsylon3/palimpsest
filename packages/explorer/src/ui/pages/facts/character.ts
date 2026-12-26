@@ -1,4 +1,5 @@
 import {
+  captivities,
   reignsOf,
   throneTitle,
   type EntityRef,
@@ -32,6 +33,9 @@ const ENDED: Partial<Record<Reign["out"], string>> = {
   murder: ", murdered",
   abdication: ", laid down the crown",
   deposed: ", deposed",
+  battle: ", fell in battle",
+  sea: ", drowned at sea",
+  captivity: ", died a prisoner",
 };
 
 export const endedHow = (reign: Reign, year: number): string =>
@@ -68,6 +72,41 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
                 r.regencyEnd >= 0 && r.regencyEnd <= year ? ` until Year ${r.regencyEnd}` : "",
               ]
             : []),
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const prisons = captivities(h).filter((x) => x.ruler === ref.id && x.from <= year);
+  if (prisons.length > 0) {
+    out.push({
+      label: "Prisoner",
+      value: joined(
+        prisons.map((x) => [
+          "of ",
+          realmBare(world, x.captor),
+          " (",
+          ...yearsText(x.from, x.to, year),
+          ")",
+        ]),
+        "; ",
+      ),
+    });
+  }
+  const governed = captivities(h).flatMap((x) =>
+    x.regents.flatMap((r) => (r.id === ref.id && r.from <= year ? [{ ...x, ...r }] : [])),
+  );
+  if (governed.length > 0) {
+    out.push({
+      label: "Governed",
+      value: joined(
+        governed.map((x) => [
+          realmBare(world, x.realm),
+          " while ",
+          link(world, "character", x.ruler, year),
+          " was a prisoner (",
+          ...yearsText(x.from, x.to, year),
+          ")",
         ]),
         "; ",
       ),

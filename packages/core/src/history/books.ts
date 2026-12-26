@@ -1,6 +1,7 @@
 import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
+import { familyOf, isHeld } from "./family";
 import { INNOVATIONS, canLearn, knows, learn, secretsNow } from "./innovations";
 import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";

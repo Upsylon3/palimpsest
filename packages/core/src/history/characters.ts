@@ -37,6 +37,7 @@ import {
   type Fate,
 } from "./family";
 import { freeRuler, yearInPrison } from "./captivity";
+import { habitsOf } from "./habits";
 import { HORDE_RULES, leaderTrait } from "./hordes";
 import { riverOfCell } from "./landmarks";
 import {
@@ -778,7 +779,8 @@ function fateOf(ctx: SimContext, fam: Family, realm: number, year: number): Fate
   if (struck !== undefined) return struck;
   const ruler = ctx.society.history.characters[id]!;
   const age = ageAt(ruler, year);
-  if (age >= ADULT_AGE && age < ACCIDENTS.before && rngOfReigns(ctx).chance(ACCIDENTS.share))
+  const share = ACCIDENTS.share * habitsOf(ctx).accident;
+  if (age >= ADULT_AGE && age < ACCIDENTS.before && rngOfReigns(ctx).chance(share))
     return accident(ctx, realm, year);
   return { out: "died", cause: realmCondition(ctx, realm, "ruler-died", id) };
 }
@@ -1279,10 +1281,7 @@ export function drown(ctx: SimContext, realm: number, year: number, declared: nu
   const event = ctx.log.add({
     ...realmEvent(ctx, realm, year),
     type: "accident",
-    causes: [
-      { kind: "event", event: declared },
-      realmCondition(ctx, realm, "storm-at-sea", id),
-    ],
+    causes: [{ kind: "event", event: declared }, realmCondition(ctx, realm, "storm-at-sea", id)],
     effects: [],
     subjects: [{ kind: "character", id }],
     notable: isGreat(ctx, realm),
@@ -1308,7 +1307,7 @@ function killsRuler(ctx: SimContext, usurper: Character, regent: boolean, kin: b
       ? KILLS.soft
       : 1;
   const chance = regent ? KILLS.regent : kin ? KILLS.kin : KILLS.other;
-  return rngOfReigns(ctx).chance(chance * nature);
+  return rngOfReigns(ctx).chance(chance * nature * habitsOf(ctx).murder);
 }
 
 /** The ruler of `realm` is murdered in `year` by `killer`, -1 for nobody ever found. */
@@ -1344,7 +1343,7 @@ function secretMurder(
   const ruler = ctx.society.history.characters[id]!;
   const rng = rngOfReigns(ctx);
   // Drawn before what it depends on is looked up: it nearly always fails.
-  const roll = rng.next() / MURDER.base;
+  const roll = rng.next() / (MURDER.base * habitsOf(ctx).murder);
   if (roll >= 1 + MURDER.bad + MURDER.unrest + MURDER.defeat) return null;
   const bad = ruler.traits.find((t) => t === "idle" || t === "harsh" || t === "greedy");
   const unrest = shares()[realm] ?? 0;
@@ -1417,7 +1416,7 @@ function abdication(ctx: SimContext, fam: Family, realm: number, year: number): 
   const pious = has("pious");
   const tired = has("content", "idle");
   // Drawn before what it depends on is looked up: it nearly always fails.
-  const roll = rng.next() / A.base;
+  const roll = rng.next() / (A.base * habitsOf(ctx).abdication);
   const nature =
     (age >= A.old ? A.oldFactor : 1) *
     (pious !== undefined ? A.pious : 1) *

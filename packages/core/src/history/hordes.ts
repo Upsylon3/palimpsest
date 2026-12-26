@@ -1,6 +1,6 @@
 import { cultureNow } from "../peoples/culture";
 import { warSideOf } from "./diplomacy";
-import { alive } from "./family";
+import { alive, familyOf, isHeld } from "./family";
 import { hungerAt } from "./hunger";
 import {
   changeGovernment,

@@ -1,3 +1,4 @@
+import { captivities, heldFrom } from "../history/held";
 import { cargoAt, GOODS } from "../history/goods";
 import { LANDMARK_STATE } from "../history/landmarks";
 import { roadCourse } from "../history/roads";
@@ -325,6 +326,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
       const last = new Map((now.length > 0 ? now : reigns).map((r) => [r.realm, r]));
       const thrones = [...last.values()].map((r) => throne(t, r));
       const regent = now.length > 0 ? s.realmRegent[now[0]!.realm]! : -1;
+      const held = regent < 0 ? undefined : heldFrom(h, now[0]!.realm, t.now);
       return [
         it,
         dead || now.length > 0 ? is : " was once ",
@@ -332,7 +334,9 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
         regent < 0
           ? ""
           : [
-              ", but ",
+              held === undefined
+                ? ", but "
+                : [", but sits in the prison of ", t.realm(held.captor), ", and "],
               t.person(regent),
               ` governs in ${who.sex === "female" ? "her" : "his"} name`,
             ],
@@ -349,6 +353,20 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
         t.realm(served.realm, done ? served.start : t.now),
         " in the name of ",
         t.person(served.ruler),
+      ];
+    }
+    for (const held of captivities(h)) {
+      const time = held.regents.find((r) => r.id === id && r.from <= t.now);
+      if (time === undefined) continue;
+      const done = dead || over(t, time.to);
+      return [
+        it,
+        done ? " governed " : " governs ",
+        t.realm(held.realm, done ? time.from : t.now),
+        " while ",
+        t.person(held.ruler),
+        ` ${done ? "was" : "is"} a prisoner of `,
+        t.realm(held.captor, time.from),
       ];
     }
     const wrote = h.books.filter((b) => b.author === id && b.year <= t.now);

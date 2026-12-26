@@ -5,7 +5,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
-import { familyOf, spouseOf } from "./family";
+import { familyOf, isHeld, spouseOf } from "./family";
 import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
 import { isTemple } from "./temples";

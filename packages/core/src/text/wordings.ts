@@ -12,6 +12,7 @@ import {
   type HistoryEvent,
   type QuarterKind,
   type WallKind,
+  type Reign,
 } from "../history/types";
 import type { Way } from "../peoples/ways";
 import { capitalise } from "./capitalise";
@@ -382,18 +383,33 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         ? say`${w.ruler(0)} gave up the throne of ${w.realm(0)} in ${w.place()}${intoMonastery(w)}`
         : say`After ${years(w.reignYears(0))} on the throne of ${w.realm(0)}, ${w.ruler(0)} gave it up in ${w.place()}${intoMonastery(w)}`,
   ],
+  // Realms: the ruler's, then the captor; subjects: the ruler, then who governs meanwhile.
+  "ruler-captured": [
+    (w) =>
+      say`${w.realm(1)} took ${w.ruler(0)}, ruler of ${w.realm(0)}, prisoner at ${w.place()} in ${w.warFor(0)}, and ${w.tied(1, 0)} governed at home`,
+    (w) =>
+      say`In ${w.warFor(0)}, ${w.ruler(0)} was led away from ${w.place()} a prisoner of ${w.realm(1)}; ${w.realm(0)} was governed by ${w.tied(1, 0)}`,
+    (w) =>
+      say`${w.realm(0)} lost more than a battle at ${w.place()}: its ruler ${w.ruler(0)} fell into the hands of ${w.realm(1)}, and ${w.tied(1, 0)} had to govern while ${w.warFor(0)} went on`,
+  ],
+  // Realms: the ruler's and the captor, as far as they stand; subjects: the ruler, then who governed.
+  "ruler-freed": [(w) => freedTold(w, 0), (w) => freedTold(w, 1)],
   // Subjects: the usurper, the deposed ruler, then the regent if there was one other than the usurper.
   usurpation: [
     (w) =>
       byMurder(w)
         ? say`In ${w.place()}, ${w.ruler(0)} took the throne of the murdered ${w.ruler(1)} and ruled ${w.realm(0)}`
-        : say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
+        : inPrison(w)
+          ? say`While ${w.ruler(1)} sat in a foreign prison, ${w.ruler(0)} took the throne of ${w.realm(0)} in ${w.place()}`
+          : say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
     (w) =>
       byMurder(w)
         ? say`${w.ruler(0)} had ${w.self(0)} crowned in ${w.place()}, and ${w.realm(0)} obeyed the murderer of ${w.ruler(1)}`
-        : say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
+        : inPrison(w)
+          ? say`${w.ruler(0)} would not wait for the captive ${w.ruler(1)} to come home, and had ${w.self(0)} crowned in ${w.place()} as ruler of ${w.realm(0)}`
+          : say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
     (w) =>
-      byMurder(w)
+      byMurder(w) || inPrison(w)
         ? null
         : say`${w.ruler(1)} lost the throne of ${w.realm(0)} to ${w.ruler(0)}, who seized it in ${w.place()}`,
   ],
@@ -544,11 +560,15 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       sold(w)
         ? say`${w.realm(1)} sold ${w.place()} to ${w.realm(0)}`
-        : say`${w.realm(1)} gave ${w.place()} to ${w.realm(0)} as the dowry of ${w.subject(0)}`,
+        : forRuler(w)
+          ? say`${w.realm(1)} gave ${w.place()} to ${w.realm(0)} for the freedom of its ruler, ${w.subject(0)}`
+          : say`${w.realm(1)} gave ${w.place()} to ${w.realm(0)} as the dowry of ${w.subject(0)}`,
     (w) =>
       sold(w)
         ? say`${w.place()} was sold by ${w.realm(1)} to ${w.realm(0)}`
-        : say`${w.place()} passed from ${w.realm(1)} to ${w.realm(0)} with ${w.subject(0)}, the bride of ${w.subject(1)}`,
+        : forRuler(w)
+          ? say`${w.place()} was the price that ${w.realm(1)} paid ${w.realm(0)} for ${w.subject(0)}, its captive ruler`
+          : say`${w.place()} passed from ${w.realm(1)} to ${w.realm(0)} with ${w.subject(0)}, the bride of ${w.subject(1)}`,
   ],
   // Realms: the two allies.
   "alliance-formed": [
@@ -1018,7 +1038,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       nextRegent(w.e) < 0
         ? say`In ${w.place()}, ${w.subject(0)} came of age and ruled ${w.realm(0)} without a regent`
-        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the young ${w.subject(0)} after ${w.subject(1)} died`,
+        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the ${inPrison(w) ? "captive" : "young"} ${w.subject(0)} after ${w.subject(1)} died`,
     (w) =>
       nextRegent(w.e) < 0
         ? say`The regency of ${w.subject(1)} over ${w.realm(0)} ended in ${w.place()} as ${w.subject(0)} came of age`
@@ -1063,6 +1083,8 @@ function succeeding(
   by: Record<"chosen" | "elected" | "born", () => Piece[]>,
 ): Piece[] {
   if (laidDown(w)) return AFTER_ABDICATION[which % AFTER_ABDICATION.length]!(w);
+  const lost = LOST_AWAY[w.out(1)];
+  if (lost !== undefined) return AFTER_LOSS[which % AFTER_LOSS.length]!(w, lost);
   const told = noHeir(w.e) ? by.chosen() : electedByLaw(w.e) ? by.elected() : by.born();
   return [...told, w.regentClause()];
 }
@@ -1087,6 +1109,84 @@ const AFTER_ABDICATION: readonly ((w: Writer) => Piece[])[] = [
   (w) =>
     say`${w.realm(0)} passed in ${w.place()} from a living ruler to the next: ${w.ruler(0)} followed ${w.late()}`,
 ];
+
+/** How a ruler was lost far from the seat, after "had". */
+const LOST_AWAY: Partial<Record<Reign["out"], string>> = {
+  battle: "fallen in battle",
+  sea: "drowned at sea",
+  captivity: "died a prisoner",
+};
+
+/** Successions after a ruler who was lost far from the seat. */
+const AFTER_LOSS: readonly ((w: Writer, lost: string) => Piece[])[] = [
+  (w, lost) =>
+    say`Word came to ${w.place()} that ${w.ruler(1)} had ${lost}, and ${w.heir()} was made ruler of ${w.realm(0)}${w.regentClause()}`,
+  (w, lost) =>
+    say`${w.ruler(1)} had ${lost}, and in ${w.place()} ${w.realm(0)} passed to ${w.heir()}${w.regentClause()}`,
+  (w, lost) =>
+    say`${w.heir()} was crowned in ${w.place()} as ruler of ${w.realm(0)}, for ${w.ruler(1)} had ${lost}${w.regentClause()}`,
+];
+
+/** Whether the ruler an event is about sat in another realm's prison. */
+const inPrison = (w: Writer): boolean => causedBy(w, "ruler-captured") !== undefined;
+
+/** Whether a province was given for the freedom of a ruler. */
+const forRuler = (w: Writer): boolean => inPrison(w);
+
+/** How a ruler came free: two ways of telling each. */
+function freedTold(w: Writer, which: 0 | 1): Piece[] {
+  const taken = causedBy(w, "ruler-captured");
+  const [own, captor] = taken?.realms ?? [];
+  const home = w.realm(w.e.realms.indexOf(own ?? -1));
+  const from = w.realm(w.e.realms.indexOf(captor ?? -1));
+  const n = w.e.year - (taken?.year ?? w.e.year);
+  const after = n < 1 ? "after some months" : `after ${years(n)}`;
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  const how = w.e.causes[0]!;
+  if (how.kind === "condition") {
+    if (how.code === "ransom") {
+      const price = `what it earned in ${years(Math.max(1, how.value))}`;
+      return either(
+        say`${home} paid ${from} ${price}, and ${after} ${w.ruler(0)} came home to ${w.place()}`,
+        say`${w.ruler(0)} was ransomed from ${from} ${after} and ruled ${home} from ${w.place()} again; it had cost the realm ${price}`,
+      );
+    }
+    if (how.code === "escape")
+      return either(
+        say`${w.ruler(0)} escaped from ${from} ${after} and ruled ${home} from ${w.place()} again`,
+        say`One night ${w.ruler(0)} slipped out of a prison of ${from}, and ${after} ${home} had its ruler back in ${w.place()}`,
+      );
+    return either(
+      say`${from} let ${w.ruler(0)} go home to ${w.place()} ${after}: ${home} had never been able to pay`,
+      say`${after} in the hands of ${from}, ${w.ruler(0)} was sent back to ${w.place()} for nothing, and ruled ${home} again`,
+    );
+  }
+  const type = w.world.society.history.events[how.event]?.type;
+  if (type === "province-transferred")
+    return either(
+      say`${from} had its province and let ${w.ruler(0)} go: ${after}, ${home} had its ruler back in ${w.place()}`,
+      say`${w.ruler(0)} came home to ${w.place()} ${after}, for ${home} had given ${from} land`,
+    );
+  if (type === "peace")
+    return either(
+      say`The peace set ${w.ruler(0)} free: ${from} sent the ruler of ${home} home to ${w.place()} ${after}`,
+      say`${w.ruler(0)} came home to ${w.place()} with the peace, ${after} as a prisoner of ${from}, and ruled ${home} again`,
+    );
+  if (type === "realm-fell")
+    return w.e.realms.includes(own ?? -1)
+      ? either(
+          say`Nobody was left to hold ${w.ruler(0)}, whose captors had lost their realm: ${after}, ${home} had its ruler back in ${w.place()}`,
+          say`${w.ruler(0)} walked home to ${w.place()} ${after} when the realm of the captors fell, and ruled ${home} again`,
+        )
+      : either(
+          say`${from} let ${w.subject(0)} go in ${w.place()} ${after}: there was no realm left to pay for its ruler`,
+          say`${w.subject(0)} left the prison of ${from} in ${w.place()} ${after}, with no realm to go back to`,
+        );
+  return either(
+    say`${from} had no more use for ${w.ruler(0)}, whose throne in ${home} somebody else had taken, and opened the prison in ${w.place()} ${after}`,
+    say`${w.ruler(0)} was let go in ${w.place()} ${after}, for ${home} had another ruler and would pay ${from} nothing`,
+  );
+}
 
 /** "On the death of X", or "When X laid down the crown". */
 const onParting = (w: Writer): Piece[] =>
@@ -1131,6 +1231,12 @@ const ACCIDENTS: Partial<Record<ConditionCode, readonly [Wording, Wording]>> = {
     (w) =>
       say`A feast in ${w.place()} was the last of ${w.ruler(0)}, who had ruled ${w.realm(0)}${forYears(w)}`,
   ],
+  "storm-at-sea": [
+    (w) =>
+      say`${w.ruler(0)}, ruler of ${w.realm(0)}, set out from ${w.place()} for the war across the sea, and a storm sank the ship`,
+    (w) =>
+      say`The ship that ${w.ruler(0)} of ${w.realm(0)} had taken from ${w.place()} to the war never reached the other shore`,
+  ],
   "palace-stairs": [
     (w) =>
       say`${w.ruler(0)}, ruler of ${w.realm(0)}, fell on the stairs of the palace in ${w.place()} and never woke`,
@@ -1140,8 +1246,8 @@ const ACCIDENTS: Partial<Record<ConditionCode, readonly [Wording, Wording]>> = {
 };
 
 const accidentTold = (w: Writer, which: 0 | 1): Piece[] | null => {
-  const cause = w.e.causes[0];
-  const told = cause?.kind === "condition" ? ACCIDENTS[cause.code] : undefined;
+  const cause = w.e.causes.find((c) => c.kind === "condition");
+  const told = cause === undefined ? undefined : ACCIDENTS[cause.code];
   return (
     told?.[which](w) ??
     say`${w.ruler(0)}, ruler of ${w.realm(0)}, died by an accident in ${w.place()}`

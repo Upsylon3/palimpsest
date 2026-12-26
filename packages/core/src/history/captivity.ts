@@ -35,11 +35,13 @@ export const PRISON = {
   dies: 0.07,
   escapes: 0.04,
   /** The ransom asked, the least that is taken, and the chance that a realm that can pays it. */
-  ransom: 4,
+  ransom: [2, 6],
   least: 1.5,
   pays: 0.4,
-  /** A realm too poor to pay may give a province at the border, while it keeps so many. */
+  /** A captor may want a province at the border instead, and a realm too poor to pay gives one... */
+  wantsLand: 0.05,
   cedes: 0.3,
+  /** ...while it keeps so many. */
   keeps: 3,
   /** The terms of a lost war set the ruler free, too. */
   terms: 0.6,
@@ -194,10 +196,7 @@ function cede(ctx: SimContext, realm: number, held: Captivity, province: number,
     cell: world.provinces.provinces[province]!.seat,
     realms: [held.captor, realm],
     provinces: [province],
-    causes: [
-      because(held.event),
-      { ...realmCondition(ctx, realm, "ransom-land", held.ruler), province },
-    ],
+    causes: [because(held.event), realmCondition(ctx, realm, "ransom-land", held.ruler)],
     effects: [{ kind: "owner", province, realm: held.captor }],
     subjects: [{ kind: "character", id: held.ruler }],
     notable: true,
@@ -226,7 +225,8 @@ export function yearInPrison(ctx: SimContext, realm: number, year: number): Fate
     return null;
   }
   const income = incomeOf(state, realm);
-  const price = Math.min(PRISON.ransom * income, state.realmWealth[realm]!);
+  const asked = rngOfReigns(ctx).int(PRISON.ransom[0], PRISON.ransom[1]);
+  const price = Math.min(asked * income, state.realmWealth[realm]!);
   const enough = income > 0 && price >= PRISON.least * income;
   if (enough && chance(ctx, PRISON.pays)) {
     state.realmWealth[realm]! -= price;
@@ -235,8 +235,8 @@ export function yearInPrison(ctx: SimContext, realm: number, year: number): Fate
     freeRuler(ctx, realm, year, [realmCondition(ctx, realm, "ransom", worth)]);
     return null;
   }
-  const lands = enough ? [] : ransomLands(ctx, realm, held.captor);
-  if (lands.length > 0 && chance(ctx, PRISON.cedes)) {
+  const lands = ransomLands(ctx, realm, held.captor);
+  if (lands.length > 0 && chance(ctx, enough ? PRISON.wantsLand : PRISON.cedes)) {
     const given = cede(ctx, realm, held, rngOfReigns(ctx).pick(lands), year);
     freeRuler(ctx, realm, year, [because(given)]);
     return null;

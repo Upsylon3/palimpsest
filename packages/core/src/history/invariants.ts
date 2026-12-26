@@ -3,6 +3,8 @@ import { GOODS } from "./goods";
 import { legsIn } from "./roads";
 import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
+import { PRISON } from "./captivity";
+import { captivities } from "./held";
 import { BIRTH } from "./characters";
 import { eligible } from "./dynasties";
 import { closeKin } from "./family";
@@ -75,6 +77,10 @@ const OVERFED_FACTOR = 1.05;
  * - `reign-end`: a reign that is over without a word of how it ended, one still open that has one,
  *   or one that ended with its ruler's death though the ruler lived on.
  * - `crown-laid-down`: a ruler who laid down a crown and reigns again, or marries.
+ * - `captivity-endless`: a ruler held for more than `PRISON.years`.
+ * - `captive-acts`: a prisoner who decides an event, leads a battle, marries, begets or bears a
+ *   child, begins a landmark or takes another throne.
+ * - `captive-ungoverned`: the realm of a prisoner without a living regent of age.
  * - `birth-mother-age`, `birth-after-mother-death`: a child born to a mother under 16 or over 45,
  *   or after she died.
  * - `succession-ineligible`: a succession whose heir the realm's law (its `law` cause) does not
@@ -299,6 +305,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
 
   checkWars(world, add);
   checkCharacters(world, add);
+  checkCaptives(world, add);
   checkDynasties(world, add);
   checkMarriages(world, add);
   checkRoutes(world, add);
@@ -873,7 +880,48 @@ function checkRulers(world: World, add: Add): void {
 }
 
 /** The ends of a reign that are its ruler's death. */
-const DEADLY: ReadonlySet<Reign["out"]> = new Set(["died", "plague", "accident", "murder"]);
+const DEADLY: ReadonlySet<Reign["out"]> = new Set([
+  "died",
+  "plague",
+  "accident",
+  "murder",
+  "battle",
+  "sea",
+  "captivity",
+]);
+
+/** Every captivity: how long it lasts, who governs meanwhile, and that the prisoner does nothing. */
+function checkCaptives(world: World, add: Add): void {
+  const h = world.society.history;
+  const chars = h.characters;
+  for (const x of captivities(h)) {
+    const who = `${x.ruler}, held by ${x.captor} from ${x.from} to ${x.to}`;
+    if ((x.to < 0 ? h.years : x.to) - x.from > PRISON.years) add("captivity-endless", who);
+    const inside = (year: number): boolean => year > x.from && (x.to < 0 || year < x.to);
+    for (const e of h.events) {
+      if (e.id <= x.taken || (x.freed >= 0 ? e.id >= x.freed : x.to >= 0 && e.year >= x.to))
+        continue;
+      const leads =
+        e.type === "battle" && e.subjects.some((s) => s.kind === "character" && s.id === x.ruler);
+      if (leads || e.actor === x.ruler)
+        add("captive-acts", `event ${e.id} (${e.type}, year ${e.year}) by ${who}`);
+    }
+    const deeds = [
+      ...h.marriages.filter((m) => m.husband === x.ruler || m.wife === x.ruler).map((m) => m.year),
+      ...chars.filter((c) => c.father === x.ruler || c.mother === x.ruler).map((c) => c.born),
+      ...h.landmarks.filter((l) => l.builderCharacter === x.ruler).map((l) => l.begun),
+      ...h.reigns.filter((r) => r.ruler === x.ruler && r.realm !== x.realm).map((r) => r.start),
+    ];
+    for (const year of deeds.filter(inside))
+      add("captive-acts", `a marriage, birth, landmark or reign in ${year} of ${who}`);
+    for (const r of x.regents) {
+      const c = chars[r.id]!;
+      const gone = c.died >= 0 && (r.to < 0 || c.died < r.to);
+      if (gone || ageAt(c, r.from) < ADULT_AGE)
+        add("captive-ungoverned", `${r.id} (born ${c.born}, died ${c.died}) governs for ${who}`);
+    }
+  }
+}
 
 /** The actors and rulers of the log, the reigns, and every character's birth. */
 function checkCharacters(world: World, add: Add): void {

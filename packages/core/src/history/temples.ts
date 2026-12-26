@@ -1,3 +1,4 @@
+import { captivityOf } from "./captivity";
 import { warSideOf } from "./diplomacy";
 import {
   changeGovernment,

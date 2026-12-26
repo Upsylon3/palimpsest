@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import { INNOVATION } from "../../src/history/innovations";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { generateWorld } from "../../src/world/generate";
+import { PRISON } from "../../src/history/captivity";
+import type { EventType, HistoryEvent } from "../../src/history/types";
 import type { InvariantViolation, World } from "../../src/world/types";
 import type { WorldSettingsInput } from "../../src/world/settings";
+import { worldsWith } from "../world-with";
 
 function summary(world: World): string {
   return checkHistoryInvariants(world)
     .map((v) => `${v.code}: ${v.message}`)
     .join("\n");
 }
-
-const TINY_SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"] as const;
 
 // The default histories of 30 tiny worlds and two standard ones are checked in world/sweep.test.ts.
 describe("checkHistoryInvariants", () => {
@@ -41,44 +42,30 @@ describe("checkHistoryInvariants", () => {
 });
 
 describe("checkHistoryInvariants on a corrupted world", () => {
-  const cache = new Map<string, World>();
-  /** A tiny world, generated once per seed. */
-  function base(seed: string): World {
-    let w = cache.get(seed);
-    if (w === undefined) {
-      w = generateWorld({ seed, size: "tiny" });
-      cache.set(seed, w);
-    }
-    return w;
-  }
-
   /**
-   * A world with wars, a realm that fell and two languages, and events after the first fall
-   * and the first peace (for the cases that place a realm or a war after its end): the first of
-   * the tiny seeds that has them.
+   * A world with wars, a captured ruler, a dead house, a realm that fell and two languages, and
+   * events after the first fall and the first peace (for the cases that place a realm or a war
+   * after its end).
    */
-  function rich(): World {
-    for (const seed of TINY_SEEDS) {
-      const w = base(seed);
-      const h = w.society.history;
-      const last = h.events.at(-1)?.year ?? -1;
-      const fell = h.realms.filter((r) => r.ended >= 0).map((r) => r.ended);
-      const peace = h.wars.filter((x) => x.ended >= 0).map((x) => x.ended);
-      if (
-        h.wars.length > 0 &&
-        fell.length > 0 &&
-        Math.min(...fell) < last &&
-        peace.length > 0 &&
-        Math.min(...peace) < last &&
-        w.society.languages.length >= 2 &&
-        h.settlements.length >= 2 &&
-        h.events.some((e) => e.type === "province-conquered")
-      ) {
-        return w;
-      }
-    }
-    throw new Error("no tiny seed has wars, a conquest, a fallen realm and two languages");
-  }
+  const isRich = (w: World): boolean => {
+    const h = w.society.history;
+    const last = h.events.at(-1)?.year ?? -1;
+    const happened = (type: EventType): boolean => h.events.some((e) => e.type === type);
+    return (
+      h.realms.some((r) => r.ended >= 0 && r.ended < last) &&
+      h.wars.some((x) => x.ended >= 0 && x.ended < last) &&
+      h.dynasties.some((d) => d.extinct >= 0) &&
+      w.society.languages.length >= 2 &&
+      h.settlements.length >= 2 &&
+      happened("province-conquered") &&
+      happened("ruler-captured")
+    );
+  };
+  let found: World | undefined;
+  const rich = (): World =>
+    (found ??= worldsWith({ size: "tiny", historyYears: 2500 }, ["isle-58", "isle-2"], (all) =>
+      isRich(all.at(-1)!),
+    ).at(-1)!);
 
   function codesAfter(corrupt: (w: World) => void): string[] {
     const w = structuredClone(rich());
@@ -346,6 +333,38 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         after!.ruler = before!.ruler;
       },
     ],
+    ...(
+      [
+        [
+          "captivity-endless",
+          (w, taken) => {
+            w.society.history.events.splice(taken.id + 1);
+            taken.year -= PRISON.years + 1;
+          },
+        ],
+        [
+          "captive-acts",
+          (w, taken) => {
+            const after = w.society.history.events[taken.id + 1]!;
+            after.type = "peace";
+            after.actor = taken.subjects[0]!.id;
+          },
+        ],
+        [
+          "captive-ungoverned",
+          (w, taken) => {
+            w.society.history.characters[taken.subjects[1]!.id]!.born = taken.year - 10;
+          },
+        ],
+      ] satisfies [string, (w: World, taken: HistoryEvent) => void][]
+    ).map(([code, corrupt]): [string, (w: World) => void] => [
+      code,
+      (w) =>
+        corrupt(
+          w,
+          w.society.history.events.find((e) => e.type === "ruler-captured")!,
+        ),
+    ]),
     [
       "birth-mother-age",
       (w) => {
