@@ -34,7 +34,10 @@ const soleOwners = (world: World) =>
 describe("great roads", () => {
   let world: World;
   beforeAll(() => {
-    world = worldWith((w) => w.society.history.roads.length > 3 && soleOwners(w).length > 0);
+    world = worldWith(
+      (w) => w.society.history.roads.length > 3 && soleOwners(w).length > 0,
+      ["with-8"],
+    );
   }, 180_000);
 
   it("rise on open routes that carry their good, one of a good at a time", () => {

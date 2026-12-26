@@ -172,10 +172,11 @@ describe("buildWorldIndex names", () => {
   it("finds every tomb and statue by the name of its ruler, though several bear it", () => {
     const honours = (w: World) =>
       w.society.history.landmarks.filter((l) => w.society.names[l.nameId]?.kind === "given");
-    const w = worldWith("standard", (_, x) => {
+    const twice = (x: World) => {
       const all = honours(x).map((l) => l.nameId);
       return new Set(all).size < all.length;
-    });
+    };
+    const w = worldWith("standard", (_, x) => twice(x), 9);
     const found = buildWorldIndex(w);
     for (const { id, nameId } of honours(w)) {
       const hits = search(found, w, w.society.names[nameId]!.text, 1500, 999);
