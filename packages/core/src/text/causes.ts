@@ -265,6 +265,10 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ", and they wanted games",
   ],
+  "dry-wells": (w, c) => [
+    w.link("province", c.province, "the province"),
+    ` had a city of about ${roughly(c.value)} people, whose wells ran dry in summer`,
+  ],
   // The value is the road.
   "great-road": (w, c) => [
     w.link("road", c.value, "a great road"),

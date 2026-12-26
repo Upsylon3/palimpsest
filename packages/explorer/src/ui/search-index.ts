@@ -100,7 +100,9 @@ type LandmarkWord =
   | "statue"
   | "arena"
   | "observatory"
-  | "inn";
+  | "inn"
+  | "dike"
+  | "aqueduct";
 
 const REALM_FORMS: readonly SearchKind[] = [
   "chiefdom",
@@ -237,6 +239,10 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   observatories: ["observatory"],
   inn: ["inn"],
   inns: ["inn"],
+  dike: ["dike"],
+  dikes: ["dike"],
+  aqueduct: ["aqueduct"],
+  aqueducts: ["aqueduct"],
   plague: EPIDEMICS,
   plagues: EPIDEMICS,
   epidemic: EPIDEMICS,
@@ -333,6 +339,8 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   arena: "landmark",
   observatory: "landmark",
   inn: "landmark",
+  dike: "landmark",
+  aqueduct: "landmark",
   plague: "epidemic",
   sickness: "epidemic",
   route: "route",

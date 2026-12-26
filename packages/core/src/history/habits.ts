@@ -27,6 +27,9 @@ export interface Habits {
   councils: number;
   /** Wars: over what a court lacks and a neighbour has. */
   prizes: number;
+  /** Works of water: dikes and aqueducts. */
+  dikes: number;
+  aqueducts: number;
 }
 
 /** A factor is at most so many times what is usual, and at least that part of it. */
@@ -58,6 +61,8 @@ export function habitsOf(ctx: SimContext): Habits {
       inns: draw(),
       councils: draw(),
       prizes: draw(),
+      dikes: draw(),
+      aqueducts: draw(),
     };
     habits.set(ctx.state, mine);
   }

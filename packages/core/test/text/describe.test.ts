@@ -232,6 +232,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "rule-refused": true,
   "faith-asks": true,
   "good-wanted": true,
+  "dry-wells": true,
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
@@ -1991,7 +1992,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "0f9dde34948f3e250e1dc775247f0ed6024d78c7da73324adf7c410430a2c808",
+      "4ffd0b1f82e4a5fcf6f329e30405d0edf3412d68fcf82a6443a483d0674c2ab7",
     );
   });
 

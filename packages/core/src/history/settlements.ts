@@ -9,6 +9,7 @@ import type { Prng } from "../rng/prng";
 import type { WorldSize } from "../world/settings";
 import { HUNGER } from "./hunger";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { worksIn } from "./standing";
 import type { Cause, SettlementRole, WallKind } from "./types";
 
 /**
@@ -35,7 +36,7 @@ export const ROLE_HYSTERESIS = 0.75;
 /** Years back to look for the famine or conquest that emptied a settlement. */
 export const ABANDON_LOOKBACK = 20;
 /** The share of a province's people who live in its settlements, where they farm (`LIFE`). */
-export const URBAN_SHARE = { base: 0.12, capital: 0.08, harbour: 0.04 };
+export const URBAN_SHARE = { base: 0.12, capital: 0.08, harbour: 0.04, water: 0.03 };
 /** ...times this among a people as mercantile as that: who trades, lives in towns. */
 const townsOf = (mercantile: number): number => 0.55 + 0.9 * mercantile;
 /** A coastal people at least this mercantile gets the harbour bonus. */
@@ -69,6 +70,8 @@ export const DRAW = {
   crossing: 1.1,
   craft: 1.1,
   newcomers: 1.05,
+  /** Water from the hills, while the aqueduct stands. */
+  water: 1.15,
 };
 /** Chance of "new" as the modifier when every head the site allows is already used by the people. */
 export const NEW_CHANCE = 0.1;
@@ -542,7 +545,7 @@ function roleFor(current: number, population: number): SettlementRole {
 /**
  * Sets the population of every living settlement of `province`: the province's people times its
  * urban share (0.12, +0.08 when a realm capital stands in it, +0.04 when it is coastal and its
- * people are at least 0.6 mercantile; all of it 0.55 to 1.45 times, by how mercantile they are)
+ * people are at least 0.6 mercantile, +0.03 when an aqueduct brings water to one of its towns; all of it 0.55 to 1.45 times, by how mercantile they are)
  * split by `siteQuality^2 / rank`, rank 1 being the oldest, times what draws people to each
  * (`DRAW`), times the settlement's own vigour (`VIGOUR`): who is missing in one lives in the
  * country around it.
@@ -569,6 +572,8 @@ export function refreshPopulations(
       break;
     }
   }
+  const isWatered = living.map((id) => worksIn(state, "aqueduct", id));
+  if (isWatered.includes(true)) share += URBAN_SHARE.water;
   const culture = people >= 0 ? cultureNow(ctx, people) : undefined;
   if (
     culture !== undefined &&
@@ -580,7 +585,7 @@ export function refreshPopulations(
 
   const weights = living.map((id, i) => {
     const q = quality[settlements[id]!.cell]!;
-    return ((q * q) / (i + 1)) * index.draw[id]!;
+    return ((q * q) / (i + 1)) * index.draw[id]! * (isWatered[i] === true ? DRAW.water : 1);
   });
   const total = weights.reduce((a, b) => a + b, 0);
   const urban = state.provincePopulation[province]! * share;
