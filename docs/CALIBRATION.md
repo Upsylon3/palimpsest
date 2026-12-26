@@ -687,3 +687,33 @@ Measured in the same 40 standard worlds, `sameness-0` to `sameness-39`, each mad
 - **Great roads**: 516, for 14 goods: 109 salt roads, 56 for dyes, 48 silk, 44 sugar, 39 gems, 37 silver, 35 tea, 33 porcelain and 31 ivory. Half of them last 140 years or longer, a quarter 290, the longest 1 270.
 - **What came with it**: wars, realms, towns and people are within 5 % of what they were in all worlds together. Leagues are more (222 in 38 worlds, where 151 were in 32), and so are temple states (30 in 22, where 22 were in 16); why was not looked into. Books have more roads to travel and presses that copy them four times as often, so there are nearly four times as many copies, and 11 % of the books are lost for good, where 16 % were.
 - **How alike** the 100 worlds of the check are: they share 0.827 of the mix of events (0.812 at 1.2.0; the target is 0.75), 0.434 of the shapes of sentences (0.427) and 0.403 of the stops of their tours (0.418); the same rule leads 7 % of the tours (8 %).
+
+## Rulers, treasures and faiths, for 1.5.0
+
+`npm run figures` makes the 40 standard worlds `sameness-0` to `sameness-39` and counts what is in them; with `--of <folder>` it does so with the generator of another checkout. Where 1.3.0 stood (1.4.0 made the same worlds):
+
+| In a world                   | Least | Middle | Most   |
+| ---------------------------- | ----- | ------ | ------ |
+| Events                       | 8 552 | 23 221 | 33 726 |
+| Notable events               | 2 026 | 5 860  | 9 250  |
+| Reigns                       | 1 076 | 2 394  | 4 073  |
+| Median reign, in years       | 14    | 16     | 18     |
+| Reigns begun as a minor      | 8.3 % | 10.2 % | 11.7 % |
+| Reigns begun by a usurpation | 6.0 % | 7.8 %  | 9.3 %  |
+| Schisms                      | 2     | 6      | 15     |
+| Faiths ever                  | 10    | 16     | 25     |
+| Landmarks                    | 123   | 319    | 532    |
+| Wars per realm and century   | 0.4   | 1.4    | 2.5    |
+
+- **How reigns end**: of 88 266 that are over, 79.6 % ended with the ruler's death, 8.0 % with a usurpation, 4.8 % with the fall of the realm, 4.2 % with a union of crowns and 3.5 % with the choice of another head. Of the 75 577 of rulers with a house, in realms that lived on, 9.3 % did not end with the ruler's death. Nothing recorded who of the others died of a plague.
+- **What wars are fought for**: of 24 858, claims 48.4 %, conquest 31.8 %, a throne 11.8 %, a revolt 6.1 %, a faith 1.1 % (in 17 of the 40 worlds) and independence 0.8 %.
+- **The mix of events** two of these worlds share is 0.829 (0.827 over the 100 of the sameness check), and that of the notable ones alone 0.839.
+
+What 1.5.0 is to reach, in the same worlds:
+
+- **Reigns**: 25 to 35 % of the ended reigns of rulers with a house, in realms that lived on, did not end by a natural death, usurpations included, and no single kind is more than half of these. The limits of the slow suite hold.
+- **Treasures**: 20 to 40 in the middle world, 5 or more in 36 of the 40, a median of 3 holders or more, and one lost and found again in half of the worlds.
+- **Faiths**: every living faith of a prophet or a schism asks two or three things. Every schism names one of them in its causes and changes exactly that one.
+- **Wars for goods**: 3 to 10 % of the wars of all 40 worlds, at least one in 30 of them. All wars together stay within 10 % of 1.3.0.
+- **The mix of events** two worlds share does not rise, and that of the notable ones falls. Below 0.8 is a hope.
+- **Time and memory**: at most 1.10 times 1.3.0 on average, and peaks at most 5 % above it.

@@ -3039,7 +3039,8 @@ button.timeline-year:focus-visible {
   .tour-open .map-legend {
     position: absolute;
     top: 0;
-    left: calc(100% + 0.5rem);
+    /* Past the buttons and past the card, which is wider. */
+    left: max(calc(100% + 0.5rem), 22.5rem);
     margin-top: 0;
   }
 }

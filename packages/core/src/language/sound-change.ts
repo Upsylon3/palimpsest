@@ -357,7 +357,10 @@ function trialDistance(parent: Language, t: Trial): number {
 /** How many of the parent's roots a trial changed, relative to the one before it. */
 function changedRoots(before: Trial, after: Trial): number {
   let n = 0;
-  for (const [id, root] of before.roots) if (root.join("+") !== after.roots.get(id)!.join("+")) n++;
+  for (const [id, root] of before.roots) {
+    const now = after.roots.get(id)!;
+    if (root.length !== now.length || root.some((ph, i) => ph !== now[i])) n++;
+  }
   return n;
 }
 

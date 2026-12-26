@@ -124,7 +124,7 @@ The budgets of the deeper history (0.3.0), measured on seed `palimpsest` (`npm r
 | Deep `done` payload, structured clone | 129.8 MB                       | 160 MB |
 | `stateAt` on standard                 | 0.027 ms on average, 0.13 most | 1 ms   |
 
-The payload is the length of `v8.serialize({ world, scene, index })`, which counts what the transferred buffers leave out (the events, names and other records): 129.8 MB deep, of which 104.1 MB are the transferred buffers and 12.0 MB the society (45.5, 35.7 and 6.8 MB standard). `stateAt` was timed over 2 000 years spread across the history after a warm-up; it replays at most 50 years of effects from the nearest snapshot. Every figure is inside its budget, so nothing was optimised.
+The payload is the length of `v8.serialize({ world, scene, index })`, which counts what the transferred buffers leave out (the events, names and other records): 129.8 MB deep, of which 104.1 MB are the transferred buffers and 12.0 MB the society (45.5, 35.7 and 6.8 MB standard). `stateAt` was timed over 2 000 years spread across the history after a warm-up; it replays at most 50 years of effects from the nearest snapshot. Every figure is inside its budget, so nothing was optimised. At 1.3.0, with goods, books and great roads, it is 139.2 MB deep (society 11.7 MB, 16 825 events) and 43.0 MB standard.
 
 ## The map's new layers (0.3.0)
 
@@ -466,6 +466,8 @@ How long a world takes at the ends of every setting, in Node on the machine abov
 | the same on the equator, 16 peoples, wildest, wettest | 59 and 65 s   | 221 461 and 227 513 | 118 s  | 309 990 |
 
 **Version 1.3.0** was timed beside 1.2.0 on the slower machine of "Deep worlds" above, the generator alone, so the table keeps the times of 1.2.0 and these say how they changed. As usual a standard world takes 1.13 times as long, on average over 40 of them (`sameness-0` to `sameness-39`; 0.86 to 1.47 for one world, whose history is another one now). They have 1.10 times as many events. At the ends of the settings, with seed `a`, a standard world of 3 000 years takes 1.10 times as long, one with the most land 1.13, both together 0.93, and the dearest of all 0.99.
+
+**Before 1.5.0** two places that asked the same question over and over were made cheaper, without a change to any world (41 worlds compared by their digests): who a ruler is married to is looked up and no longer searched for in all marriages, and two forms of a root are compared sound by sound, not as text. A standard world takes 0.957 times as long, on average over the same 40, each made in a process of its own beside 1.4.0 (`npm run figures -- --time --of <a checkout of the other version>`).
 
 The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5), the warmth of the climate, and a little with the rain and the turbulence.
 
