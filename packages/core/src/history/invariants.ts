@@ -363,7 +363,7 @@ function checkTreasures(world: World, add: Add): void {
         wrong(`is in two places in ${s.from}`);
       if (h.events[s.event]?.year !== s.from) wrong(`moves in ${s.from} by event ${s.event}`);
     }
-    if (t.ended >= 0 && t.stays.at(-1)!.until !== h.events[t.ended]!.year)
+    if (t.ended >= 0 && t.stays.at(-1)!.until !== h.events[t.ended]?.year)
       wrong("is gone for good and lies somewhere");
   }
 }

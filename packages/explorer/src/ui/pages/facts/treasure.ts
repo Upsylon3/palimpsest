@@ -23,7 +23,7 @@ const stayIn = (t: Treasure, year: number) =>
 function keeper(world: World, o: TreasureOwner, year: number): SentencePart[] {
   if (o.religion >= 0)
     return ["the house of worship of ", link(world, "religion", o.religion, year)];
-  if (o.realm < 0) return ["nobody's court"];
+  if (o.realm < 0) return ["the people of the town"];
   const ref: EntityRef = { kind: "realm", id: o.realm };
   return ["the ", { ref, text: displayName(world, ref, Math.max(o.from, year)) }];
 }
@@ -69,7 +69,7 @@ export function treasureFacts(world: World, ref: EntityRef, year: number): Fact[
 
 /** How an owner came to it, before a link to what happened. */
 const CAME: Record<TreasureWay, string> = {
-  made: "made for them",
+  made: "from the beginning",
   plunder: "taken in a sack",
   raid: "taken in a raid",
   spoils: "won with a town",
@@ -138,7 +138,7 @@ export function ownerRows(world: World, id: number, year: number): OwnerRow[] {
       o.religion >= 0
         ? ["House of worship of ", link(world, "religion", o.religion, o.from)]
         : o.realm < 0
-          ? ["Nobody's court"]
+          ? ["The people of the town"]
           : [realmBare(world, o.realm)];
     const until = o.until < 0 ? h.years + 1 : o.until;
     const reigns =

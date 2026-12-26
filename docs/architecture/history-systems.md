@@ -139,7 +139,7 @@ When a ruler dies `heirUnder` applies the law to the living members of the late 
 
 An accident, a murder or an abdication is an event of its own (notable in a kingdom, an empire or a horde), and the `succession` of the same year cites it. The shares are in CALIBRATION.md.
 
-Worlds have habits (`habitsOf`): the chances of an accident, a murder, an abdication, a fall in battle and a capture are each multiplied by a factor of a third to three that is drawn once for a world (stream `habits`), so that in one world rulers are murdered and in another they fall at the head of their armies.
+Worlds have habits (`habitsOf`): the chances of an accident, a murder, an abdication, a fall in battle and a capture, and those of what befalls a treasure, are each multiplied by a factor of a third to three that is drawn once for a world (stream `habits`), so that in one world rulers are murdered and in another they fall at the head of their armies.
 
 When the law finds nobody, the nearest blood relative who is no forebear succeeds (members of the dynasty first), else a new ruler as at a founding (cause `no-heir`, `how` election); an heir of no dynasty founds one. An heir who already rules another realm joins the two crowns (`realm-inherited`, cause `inheritance`): the realm with fewer provinces passes whole to the other and falls (`realm-fell` caused by the inheritance), and when the dead ruler's realm is the larger the heir moves to its throne (`how` union).
 
@@ -441,6 +441,20 @@ The cost (`LANDMARK_COST`: years of building and years of income) is paid when t
 **Losses**: whatever destroys a quarter of a place or more (`damage`) burns each copy there with 0.9 times its share as the chance, and an abandoned place loses them all. One `library-burned` tells it, caused by that event: its effect `books` has how many copies were lost and which books with them for good. It is notable when there are any, or when five copies were lost.
 
 Titles are not stored but made by `bookTitle` (`text/books.ts`) from the names as they were in the year of writing: "The Second War for Dweled", "The Life of Oru II the Bold", "On the Windmill", "A Journey to Ashavel", "The Wolf and the River". The two words in a book of songs are `words`, ids of concepts.
+
+## Treasures
+
+`history/treasures.ts` (`TREASURE_RULES`, the last system of every year, stream `treasures`) keeps `History.treasures`. A `Treasure` has its kind (`TREASURE_KINDS`), its name, the good it is made of, the year and the place it was made in, the ruler or prophet it was made for, and its stays: every place it lay in, how it came there and by which event, from when, until when, and the faith whose house of worship kept it. `ended` is the event that destroyed it. The system runs after all others and reads what they logged that year.
+
+Whose it is is not stored. `ownersOf` (`history/owners.ts`) reads it from the stays and from who held the place in each year (`lordsOf`), so a town that changes hands takes its treasures along.
+
+**Making** (`treasure-made`): a crown when a realm becomes an empire (chance 0.5) or a kingdom (0.05); a sword for a grown ruler who won a war (0.012); the staff of a prophet when a faith is founded (0.9), kept by that faith; a great stone when a source of gems, pearls or amber is found (0.7) and with 0.0015 a year after (`rich-source`); and with 0.0005 a year the finest thing of a town's craft (`masters`): a sword, a robe or tapestry, a vase or bowl. All but the staff go to the seat of the lord of the place. Names are of the kind `treasure`, unique in the world and of three syllables at most, from the words in `NAMED`.
+
+**Changing hands**: a sack takes it to the victor's seat (0.6), a raid too (0.3), and so does a conquest (0.45): `treasure-taken`. A bride brings one from her home, never a crown (0.09), a captive ruler's realm adds one to the ransom (0.3), and a pious ruler gives one to a house of worship of the faith (0.008 a year): `treasure-given`. A greedy ruler sells one (0.005 a year), and so do the beaten after a war (0.08), to the richest court on an open route, which pays a tenth of what it has: `treasure-sold`. A court that moves takes its treasures along, without an event of its own. When the people of a holy place turn to another faith, the faithful bring what it kept to another of their holy places (0.5), or the lord of the place has it.
+
+**Losing and finding**: thieves take one with 0.0006 a year (`treasure-stolen`, `thieves`); it turns up on the market of a town within 1 500 km with 0.02 a year. A sack buries one in haste (0.15) or breaks it, and a fire, flood, earthquake or eruption that destroys 30 % of a place or more does so with 0.4 times its share (`treasure-lost`): robes and vases are gone for good, the rest lies in the ground and is dug up with 0.006 a year from the 20th year on (`treasure-found`). The sword made for a ruler goes into the grave with them (0.15).
+
+Every event names the treasure as its first subject; all but the making of a sword, a stone, a robe or a vase are notable. How often brides, thieves, gifts, sales and masters play their part is a habit of the world (`habitsOf`).
 
 ## What towns become
 

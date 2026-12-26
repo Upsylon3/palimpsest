@@ -302,6 +302,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   h.dynasties.forEach((d) => claim(d.nameId, slotOf("dynasty"), d.id));
   h.religions.forEach((r) => claim(r.nameId, slotOf("religion"), r.id));
   h.landmarks.forEach((l) => claim(l.nameId, slotOf("landmark"), l.id));
+  h.treasures.forEach((t) => claim(t.nameId, slotOf("treasure"), t.id));
 
   const others = {
     folded: [] as string[],

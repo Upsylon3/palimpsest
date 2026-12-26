@@ -59,6 +59,12 @@ export function ownersOf(h: History, t: Treasure): TreasureOwner[] {
     }
     const lords = lordsOf(h, h.settlements[settlement]!.province);
     let first = true;
+    // Nobody ruled the place yet.
+    const none = Math.min(end, lords[0]?.from ?? h.years + 1);
+    if (none > stay.from) {
+      add(-1, stay.from, none > h.years ? -1 : none, false);
+      first = false;
+    }
     lords.forEach((lord, i) => {
       const from = Math.max(stay.from, lord.from);
       const until = Math.min(end, lords[i + 1]?.from ?? h.years + 1);
@@ -66,7 +72,6 @@ export function ownersOf(h: History, t: Treasure): TreasureOwner[] {
       add(lord.realm, from, until > h.years ? -1 : until, !first);
       first = false;
     });
-    if (first) add(-1, stay.from, stay.until, false);
   }
   return out;
 }

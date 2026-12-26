@@ -129,6 +129,8 @@ describe("buildWorldIndex names", () => {
           return h.religions[id]?.nameId;
         case "landmark":
           return h.landmarks[id]?.nameId;
+        case "treasure":
+          return h.treasures[id]?.nameId;
         default:
           return undefined;
       }

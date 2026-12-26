@@ -58,7 +58,8 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       w.society.languages.length >= 2 &&
       h.settlements.length >= 2 &&
       happened("province-conquered") &&
-      happened("ruler-captured")
+      happened("ruler-captured") &&
+      h.treasures.some((t) => t.stays.length > 1)
     );
   };
   let found: World | undefined;
@@ -83,6 +84,14 @@ describe("checkHistoryInvariants on a corrupted world", () => {
   const child = (w: World) => w.society.history.characters.find((c) => c.mother >= 0)!;
 
   const corruptions: [code: string, corrupt: (w: World) => void][] = [
+    [
+      "treasure-way",
+      (w) => {
+        // Still in its first town after it went to the next.
+        const t = w.society.history.treasures.find((x) => x.stays.length > 1)!;
+        t.stays[0]!.until = -1;
+      },
+    ],
     [
       "event-order",
       (w) => {

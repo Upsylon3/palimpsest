@@ -1414,7 +1414,7 @@ function madeTold(w: Writer, which: 0 | 1): Piece[] {
       return t.about !== null
         ? either(
             say`After the war, a sword was forged at ${inPlace(w)}, for ${w.ruler(1)} of ${w.realm(0)}: ${name}`,
-            say`The sword that ${w.ruler(1)}, ruler of ${w.realm(0)}, had carried to victory was hung up at ${inPlace(w)}, under a name of its own: ${name}`,
+            say`The sword that ${w.ruler(1)} had carried to victory for ${w.realm(0)} was hung up at ${inPlace(w)}, under a name of its own: ${name}`,
           )
         : either(
             say`The smiths of ${inPlace(w)}, forged the sword ${name} for ${court}${broughtOn(w, " at ")}`,
@@ -1469,23 +1469,22 @@ function takenTold(w: Writer, which: 0 | 1): Piece[] {
 
 function givenTold(w: Writer, which: 0 | 1): Piece[] {
   const it = treasureOf(w);
-  const t = treasureIn(w);
-  const how = t?.stays.find((s) => s.event === w.e.id)?.how;
+  const cause = backTo(w)?.type;
   const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
   const at = inPlace(w);
   const old = w.e.settlements.length > 1 ? [" from ", w.settlement(1)] : [];
-  if (how === "bride")
+  if (cause === "royal-marriage")
     return either(
       say`${w.subject(1)} of ${w.realm(1)} came to her wedding with ${it}: she brought it${old} to ${w.realm(0)}, at ${at}`,
       say`Among what the bride ${w.subject(1)} of ${w.realm(1)} brought${old} to ${at}, was ${it}: from now on ${w.realm(0)} had it`,
     );
-  if (how === "ransom")
+  if (cause === "ruler-freed")
     return either(
       say`Silver was not enough for ${w.subject(1)}: ${w.realm(1)} sent ${it}${old} to ${w.realm(0)}, at ${at}, as well`,
       say`${it} was part of what ${w.realm(1)} paid for ${w.subject(1)}: it went${old} to ${w.realm(0)}, at ${at}`,
     );
   const faith = w.faith(w.e.subjects.find((s) => s.kind === "religion")?.id);
-  if (how === "rescued")
+  if (cause !== undefined)
     return either(
       say`The last faithful carried ${it}${old} to ${at}, where people still kept to ${faith}${w.realmsTail(" in ", " in ")}`,
       say`${it} was saved for ${faith}: it was brought${old} to ${at}${w.realmsTail(" in ", " in ")}`,

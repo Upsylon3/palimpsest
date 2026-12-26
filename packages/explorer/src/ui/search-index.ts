@@ -449,7 +449,7 @@ function groupOf(kind: string): number {
 
 interface Candidate {
   ref: EntityRef;
-  /** 0 for a prefix match, 1 for a substring match, 2 for what a kind word lists. */
+  /** -1 for the very name, 0 for a prefix match, 1 for a substring match, 2 for what a kind word lists. */
   match: number;
   /** 0 for something that exists in the viewed year, 1 for what has ended by then, 2 for what is not founded yet. */
   phase: number;
@@ -666,7 +666,7 @@ function nameCandidates(
     const phase = life.phase;
     candidates.push({
       ref,
-      match: at === 0 ? 0 : 1,
+      match: Math.sign(at),
       phase: phase === "unborn" ? 2 : phase === "ended" ? 1 : 0,
       group: groupOf(ref.kind),
       size:
@@ -708,7 +708,7 @@ function nameCandidates(
         }
       }
     }
-    push(ref, at, text, aka);
+    push(ref, names.folded[i] === q ? -1 : at, text, aka);
   }
   // Characters by given name (and regnal number), houses by their seat, innovations by phrase.
   const others = index.others;
@@ -1018,8 +1018,9 @@ function listKinds(
 /**
  * The names that match `query` in the year `year`, best first, at most `limit`. Matching folds case
  * and diacritics and looks for the query anywhere in a name's own text (the name record, so
- * "Velmar" is found by "elm" though the realm is shown as "Kingdom of Velmar"); a name that starts
- * with the query ranks before one that only holds it. Within each of those classes what exists in
+ * "Velmar" is found by "elm" though the realm is shown as "Kingdom of Velmar"); the very name
+ * ranks first (but a person's, which many share), then one that starts with the query, then one
+ * that only holds it. Within each of those classes what exists in
  * the viewed year comes first, then what has ended by then (its page says so, and its kind says "until Year N"), then what is not
  * founded yet (ditto), and in each of these realms, settlements (the most populous first),
  * peoples and the rest, then by name and id. Text and kind are those of the viewed year, and a province or a feature is offered only once its
@@ -1051,7 +1052,7 @@ export function search(
     candidates = nameCandidates(index, world, q, year, stateNow);
   } else if (asKind.text === "") {
     // Only names that start with the word: with short names many hold "war" or "sea" inside.
-    const byName = nameCandidates(index, world, q, year, stateNow).filter((c) => c.match === 0);
+    const byName = nameCandidates(index, world, q, year, stateNow).filter((c) => c.match <= 0);
     const seen = new Set(byName.map((c) => refKey(c.ref)));
     const listed = listKinds(world, index, asKind.kinds, stateNow());
     candidates = [...byName, ...listed.filter((c) => !seen.has(refKey(c.ref)))];

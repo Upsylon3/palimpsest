@@ -24,6 +24,9 @@ import type {
   Realm,
   Reign,
   Settlement,
+  Subject,
+  Treasure,
+  TreasureWay,
   War,
 } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
@@ -284,7 +287,7 @@ function allowed(e: HistoryEvent): Set<string> {
   for (const p of e.peoples) add("people", p);
   for (const s of e.settlements) add("settlement", s);
   for (const w of e.wars) add("war", w);
-  for (const x of e.subjects) if (x.kind === "book" || x.kind === "road") add(x.kind, x.id);
+  for (const x of e.subjects) if (["book", "road", "treasure"].includes(x.kind)) add(x.kind, x.id);
   for (const c of e.causes) {
     if (c.kind === "event") add("event", c.event);
     else {
@@ -1307,6 +1310,43 @@ function fixture(base: World): {
     ],
   });
 
+  // A sword made for ruler 1, that went from hand to hand and came to lie in the ground.
+  const treasure: Treasure = {
+    ...{ id: 0, kind: "sword", nameId: 0, good: -1, made: 540, settlement: 1 },
+    about: { kind: "character", id: 1 },
+    ...{ stays: [], ended: -1 },
+  };
+  const by = (type: EventType): Cause => ({
+    kind: "event",
+    event: events.find((e) => e.type === type)!.id,
+  });
+  const moves: [EventType, TreasureWay | null, Cause, Subject[]][] = [
+    ["treasure-made", "made", { kind: "event", event: 14 }, [{ kind: "character", id: 1 }]],
+    ["treasure-taken", "raid", by("raid"), []],
+    ["treasure-given", "bride", by("royal-marriage"), [{ kind: "character", id: 2 }]],
+    ["treasure-sold", "sale", cond("ruler-trait", { realm: 0, value: 1 }), []],
+    ["treasure-stolen", null, cond("thieves", { province: p1, realm: 1, value: 0 }), []],
+    ["treasure-found", "found", { kind: "event", event: taken.id }, []],
+    ["treasure-lost", null, { kind: "event", event: 14 }, []],
+  ];
+  moves.forEach(([type, how, cause, others], i) => {
+    const year = 540 + i;
+    const { id } = add(year, type, {
+      ...town,
+      realms: type === "treasure-made" ? [1] : [1, 0],
+      settlements: how === null || i === 0 ? [1] : [1, 0],
+      causes: [cause],
+      subjects: [{ kind: "treasure", id: 0 }, ...others],
+    });
+    const last = treasure.stays.at(-1);
+    if (last !== undefined && last.until < 0) last.until = year;
+    if (how !== null)
+      treasure.stays.push({
+        ...{ settlement: i % 2, how, event: id, from: year },
+        ...{ until: -1, religion: -1 },
+      });
+  });
+
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
   const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
@@ -1339,6 +1379,7 @@ function fixture(base: World): {
     innovations: base.society.history.innovations,
     landmarks,
     books,
+    treasures: [treasure],
     sources,
     crafts,
     roads: [
@@ -1905,7 +1946,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "b63aa2ae48ee8b7a08ad0cf3a9d1b01b15585120d7b32b354eaad1cabb7d723f",
+      "f6ceb28f8a84c32061b78435916d7ee2f38f2c45c961c09f766008f05bb84605",
     );
   });
 
@@ -1989,7 +2030,7 @@ describe("describeCause", () => {
           ["school", "learned-from-book", "market-moved", "by-way-of", "undersold"].includes(
             code,
           ) ||
-          ["secret-married", "craft-land", "good-gone"].includes(code) ||
+          ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
           code.startsWith("craftsmen");
         const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };
@@ -2002,6 +2043,7 @@ describe("describeCause", () => {
           const own: Partial<Record<EntityKind, number>> = {
             ...{ province, realm, people },
             ...{ landmark: value, book: value, settlement: value, character: value },
+            treasure: value,
           };
           expect(link.ref.id, code).toBe(own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));
