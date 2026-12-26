@@ -29,6 +29,9 @@ const GAP = 1.5;
 const hasSymbol = (kind: LabelKind): boolean =>
   ["capital", "city", "town", "village", "volcano"].includes(kind);
 
+/** CSS px: two copies of a sea's name stand at least this far apart, so that a small screen has one. */
+const SEA_NAMES_APART = 500;
+
 /** Names from this priority on (rivers, lakes and all above them) may stand over a volcano's mark. */
 const FIRM = 40;
 
@@ -223,6 +226,7 @@ class BoxGrid {
  * is dropped; a wording wider than the room it has (`extent`) has no place. `bounds` (km) are the
  * map's edges: a place outside them is only used when none is inside. `baseScale` is the CSS px
  * per km of level 0; a level doubles it.
+ * A sea's name is not repeated within `SEA_NAMES_APART`.
  * Candidates with empty text are symbols: they only keep labels off them. Measured at
  * `LABEL_SLACK` of the level's scale, so the boxes hold at every scale the level is used for.
  */
@@ -250,6 +254,16 @@ export function placeLabels(
     .sort((p, q) => q.c.priority - p.c.priority || p.i - q.i);
   const placed: PlacedLabel[] = [];
   for (const { c } of order) {
+    if (
+      c.kind === "water" &&
+      placed.some(
+        (p) =>
+          p.kind === "water" &&
+          p.ref.id === c.ref.id &&
+          Math.hypot(p.x - c.x, p.y - c.y) * ref < SEA_NAMES_APART,
+      )
+    )
+      continue;
     const wordings = wordingsOf(c);
     const tries = wordings.map((w) => ({
       w,

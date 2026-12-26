@@ -43,6 +43,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - **Roads no longer stop at the sea.** They go round bays and lakes, in curves, and take a ship over a deep bay where that is much shorter; the crossing is dotted. They used to run straight on and break off wherever there was water.
 - **Roads and rivers in towns.** Two roads that ran side by side are one now, bridges go straight over their river, and rivers part and join without corners. Every harbour has a place to land, and no field lies on another or under a wall. A place inland that you opened before keeps its streets and is only drawn anew.
 - The small plan on a town's page fills its frame on a phone.
+- A sea is named once on a small screen, where it lies widest, and not two or three times.
 - The dots of a busy sea route no longer run together into a solid line.
 - The headings on the pages of the world, of realms and of trade routes look like headings again.
 - The search lists a place once, also when both its name and a former one match.

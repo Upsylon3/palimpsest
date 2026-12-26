@@ -277,6 +277,14 @@ describe("labels on a standard world", () => {
     }
   });
 
+  it("names an ocean once on a small screen, and again where there is room", () => {
+    const names = [0, 1, 2].map((k) =>
+      candidate({ kind: "water", text: "Ocean", x: 1000 + 1600 * k, y: 1000, priority: 90 - k }),
+    );
+    const drawn = (scale: number): number => placeLabels(names, 0, 1, modelMeasure, scale).length;
+    expect([0.08, 0.2, 0.4].map(drawn)).toEqual([1, 2, 3]);
+  });
+
   it("gives a settlement four positions beside its symbol, clear of it", () => {
     const state = stateOf(present());
     const base = baseScale(dims);
