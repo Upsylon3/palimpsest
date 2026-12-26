@@ -13,7 +13,7 @@ import { followGestures, PastTheEnd } from "../map/gestures.js";
 import { lessMotion } from "../map/motion.js";
 import { flightFrom, heldIn, landingCamera, planLimits, type Spot } from "./camera.js";
 import { paperOf } from "./draw/land.js";
-import type { Picture } from "./draw/sheet.js";
+import type { Part } from "./draw/sheet.js";
 import type { Drawn } from "./plan-client.js";
 
 /** How long it takes to fly from the map to a plan or back, ms. */
@@ -60,7 +60,7 @@ export interface MapMoved {
 
 interface Shot {
   drawn: Drawn;
-  picture: Picture;
+  picture: Part;
 }
 
 /** The pictures there are at a time, from the lowest up. */
@@ -97,7 +97,7 @@ export class PlanStage {
     private readonly canvas: HTMLCanvasElement,
     readonly plan: Plan,
     private year: number,
-    private readonly draw: (picture: Picture) => Promise<Drawn>,
+    private readonly draw: (picture: Part) => Promise<Drawn>,
     private readonly on: StageEvents,
   ) {
     this.c = canvas.getContext("2d")!;
@@ -191,14 +191,14 @@ export class PlanStage {
   // Pictures
 
   /** The whole plan, as large as the view and coarse on a fine screen. */
-  private wholePicture(): Picture {
+  private wholePicture(): Part {
     const side = Math.max(this.vp.widthCss, this.vp.heightCss);
     const scale = side / (2 * this.plan.half);
     return { year: this.year, x: 0, y: 0, scale, width: side, height: side, dpr: 1 };
   }
 
   /** More than the camera shows, and coarser; null where the whole plan is fine enough for that. */
-  private betweenPicture({ centerX: x, centerY: y, scale: near } = this.camera): Picture | null {
+  private betweenPicture({ centerX: x, centerY: y, scale: near } = this.camera): Part | null {
     const { widthCss: width, heightCss: height } = this.vp;
     const whole = Math.max(width, height) / (2 * this.plan.half);
     if (near < BETWEEN_FROM * whole) return null;
@@ -206,7 +206,7 @@ export class PlanStage {
   }
 
   /** What the camera shows, with a margin, pixel for pixel. */
-  private nearPicture(camera = this.camera): Picture {
+  private nearPicture(camera = this.camera): Part {
     const { centerX: x, centerY: y, scale } = camera;
     const { dpr } = this.vp;
     const margin = Math.round(MARGIN * dpr);
@@ -220,12 +220,12 @@ export class PlanStage {
     const has = this.shots.near?.picture;
     return (
       has !== undefined &&
-      (Object.keys(wanted) as (keyof Picture)[]).every((k) => wanted[k] === has[k])
+      (Object.keys(wanted) as (keyof Part)[]).every((k) => wanted[k] === has[k])
     );
   }
 
   /** The most wanted picture that is not there: first what is in view, then what lies round it. */
-  private missing(): [Kind, Picture] | null {
+  private missing(): [Kind, Part] | null {
     if (!this.isSharp()) return ["near", this.nearPicture()];
     const { whole, between } = this.shots;
     if (whole?.picture.year !== this.year) return ["whole", this.wholePicture()];
@@ -241,7 +241,7 @@ export class PlanStage {
   }
 
   /** Has a picture drawn and puts it in the place of the last one of its kind. */
-  private async take(kind: Kind, picture: Picture): Promise<void> {
+  private async take(kind: Kind, picture: Part): Promise<void> {
     const shot = { drawn: await this.draw(picture), picture };
     if (this.hasEnded) return forget(shot);
     forget(this.shots[kind]);
@@ -276,7 +276,7 @@ export class PlanStage {
   }
 
   /** Where a picture lies in the view now, CSS px. */
-  private placeOf({ x, y, scale, width, height }: Picture): Record<"x" | "y" | "w" | "h", number> {
+  private placeOf({ x, y, scale, width, height }: Part): Record<"x" | "y" | "w" | "h", number> {
     const by = this.camera.scale / scale;
     const { sx, sy } = worldToScreen(this.camera, this.vp, x, y);
     const [w, h] = [width * by, height * by];
@@ -284,7 +284,7 @@ export class PlanStage {
   }
 
   /** How far a picture reaches beyond the view on the side where that is least, CSS px. */
-  private spareOf(picture: Picture): number {
+  private spareOf(picture: Part): number {
     const { x, y, w, h } = this.placeOf(picture);
     return Math.min(-x, -y, x + w - this.vp.widthCss, y + h - this.vp.heightCss);
   }

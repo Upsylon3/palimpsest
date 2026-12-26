@@ -40,7 +40,11 @@ export function contours(
   level: number,
 ): Point[][] {
   const step = (2 * half) / cells;
-  // Outside the grid everything lies below, so that every line closes.
+  // With one more corner on every side. There everything lies below, so that every line closes.
+  const row = cells + 3;
+  const isAbove = new Uint8Array(row * row);
+  for (let j = 0, k = 0; j <= cells; j++)
+    for (let i = 0; i <= cells; i++) isAbove[(j + 1) * row + i + 1] = values[k++]! > level ? 1 : 0;
   const above = (i: number, j: number): number =>
     i < 0 || j < 0 || i > cells || j > cells ? -9999 : values[j * (cells + 1) + i]! - level;
   const metres = (u: number): number =>
@@ -51,20 +55,22 @@ export function contours(
     const t = a / (a - above(i2, j2));
     return [metres(i + (i2 - i) * t), metres(j + (j2 - j) * t)];
   };
-  const pieces = new Map<string, { at: Point; to: string }>();
+  /** By the edge where each begins: from a corner to the right (even) or down (odd). */
+  const pieces = new Map<number, { at: Point; to: number }>();
   for (let j = -1; j <= cells; j++) {
     for (let i = -1; i <= cells; i++) {
+      const corner = (j + 1) * row + i + 1;
       const code =
-        (above(i, j) > 0 ? 1 : 0) |
-        (above(i + 1, j) > 0 ? 2 : 0) |
-        (above(i + 1, j + 1) > 0 ? 4 : 0) |
-        (above(i, j + 1) > 0 ? 8 : 0);
+        isAbove[corner]! |
+        (isAbove[corner + 1]! << 1) |
+        (isAbove[corner + row + 1]! << 2) |
+        (isAbove[corner + row]! << 3);
       if (code === 0 || code === 15) continue;
-      const key: Record<Side, string> = {
-        top: `h${i},${j}`,
-        bottom: `h${i},${j + 1}`,
-        left: `v${i},${j}`,
-        right: `v${i + 1},${j}`,
+      const key: Record<Side, number> = {
+        top: 2 * corner,
+        bottom: 2 * (corner + row),
+        left: 2 * corner + 1,
+        right: 2 * corner + 3,
       };
       const at: Record<Side, () => Point> = {
         top: () => crossing(i, j, i + 1, j),

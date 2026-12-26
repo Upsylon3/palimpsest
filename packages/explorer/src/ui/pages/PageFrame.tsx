@@ -1,6 +1,7 @@
 import type { EntityRef, SentencePart, Stories, World, YearState } from "@palimpsest/core";
 import { describeEvent, EVENT_LABELS, leadOf, placeQualifier } from "@palimpsest/core";
 import { useMemo, useState, type ReactNode } from "react";
+import type { MapStyle } from "../../map/style.js";
 import type { WorldIndex } from "../../worker/index-build.js";
 import { useReader } from "../reader.js";
 import { linkHandlers, Sentence, YearLink } from "../Sentence.js";
@@ -31,6 +32,8 @@ export interface PageProps {
   /** What shows settlements up close, and the one that is seen so now. */
   plan?: PlanControls;
   planOf?: number | null;
+  /** The style of the map, which small plans take their water from. */
+  style?: MapStyle;
   /** The state of the year the map shows. */
   state: YearState;
   entity: EntityRef;

@@ -1,4 +1,5 @@
 import type { Details, Waters, World } from "@palimpsest/core";
+import { madePaper } from "../map/atlas/paper.js";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
@@ -28,9 +29,10 @@ interface Waiting {
 type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "question"> : never;
 
 /**
- * Starts the worker that plans come from. It holds a copy of the world, so it is started when the
- * first plan is asked for, and of the map's shores and rivers. `kept` tells it when the world is in the store, for its settlements to
- * join it. A browser that cannot draw in a worker draws on the page.
+ * Starts the worker that plans come from. It holds a copy of the world and of the map's shores and
+ * rivers, so it is started when the first plan is asked for. `kept` tells it when the world is in
+ * the store, for its settlements to join it. A browser that cannot draw in a worker draws on the
+ * page.
  */
 export function startPlanWorker(
   world: World,
@@ -60,7 +62,7 @@ export function startPlanWorker(
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   };
-  send({ type: "world", world, waters, id: worldId(recipeOf(world)) });
+  send({ type: "world", world, waters, id: worldId(recipeOf(world)), paper: madePaper() });
   void kept.then((entry) => {
     if (entry !== null) send({ type: "kept" });
   });

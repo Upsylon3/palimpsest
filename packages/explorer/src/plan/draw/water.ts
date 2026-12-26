@@ -1,7 +1,7 @@
 import { widthAt, type Plan } from "@palimpsest/core";
 import type { AnyCanvas } from "../../map/canvas.js";
 import { contours } from "./contour.js";
-import { DEEP, FOAM, MEADOW, OPEN_WATER, rgbOf, SAND, waterInk } from "./palette.js";
+import { FOAM, MEADOW, rgbOf, SAND } from "./palette.js";
 import { chanceAt, curve, distanceTo, mix, noiseAt, type Point, type Sheet } from "./sheet.js";
 import { reader, terrainOf } from "./terrain.js";
 
@@ -197,15 +197,15 @@ export function drawWater(sheet: Sheet): void {
     c.save();
     c.clip(coast, "evenodd");
     const side = 2 * plan.half;
-    c.drawImage(terrainOf(plan).water!, -plan.half, -plan.half, side, side);
+    c.drawImage(terrainOf(plan, sheet.water).water!, -plan.half, -plan.half, side, side);
     c.restore();
   }
   // Rivers run into one another and into the sea without an edge.
   beyond(coast, () => {
-    c.strokeStyle = waterInk(0.72);
+    c.strokeStyle = sheet.waterInk(0.72);
     c.lineWidth = 2.4 * px;
     c.stroke(beds);
-    c.fillStyle = OPEN_WATER;
+    c.fillStyle = sheet.water.open;
     c.fill(beds);
     drawDepths(sheet);
     if (scale > 0.35) drawCurrents(sheet);
@@ -222,12 +222,12 @@ export function drawWater(sheet: Sheet): void {
     c.strokeStyle = FOAM;
     c.lineWidth = 1.4 * px;
     c.stroke(coastAt(1.8 * px));
-    c.strokeStyle = waterInk(0.8);
+    c.strokeStyle = sheet.waterInk(0.8);
     c.lineWidth = 1.3 * px;
     c.stroke(coast);
     c.lineWidth = 0.8 * px;
     for (const [out, alpha] of RIPPLES) {
-      c.strokeStyle = waterInk(alpha);
+      c.strokeStyle = sheet.waterInk(alpha);
       c.stroke(coastAt(out * px));
     }
   });
@@ -253,20 +253,21 @@ function drawDepths(sheet: Sheet): void {
   const { c, plan, px } = sheet;
   const { ground, half } = plan;
   const out = reader(ground.sea, ground.cells, half);
+  const { deep } = sheet.water;
   const shares = [0.5, 0.28].map((share) => bedsOf(ground.rivers, 0, share));
   c.globalAlpha = 0.8;
   ground.rivers.forEach(({ line, width, head }, id) => {
     const wide = (width + head) / 2;
     if (wide < DEEP_FROM || wide < 4 * px) return;
     const mouth = ground.shore ? line.findIndex(([x, y]) => out(x, y) > 0) : -1;
-    let colour: string | CanvasGradient = DEEP;
+    let colour: string | CanvasGradient = deep;
     if (mouth > 0) {
       const at = line[mouth]!;
       let i = mouth;
       while (i > 0 && Math.hypot(line[i]![0] - at[0], line[i]![1] - at[1]) < 3 * wide) i--;
       const fades = c.createLinearGradient(line[i]![0], line[i]![1], at[0], at[1]);
-      const [r, g, b] = rgbOf(DEEP);
-      fades.addColorStop(0, DEEP);
+      const [r, g, b] = rgbOf(deep);
+      fades.addColorStop(0, deep);
       fades.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       colour = fades;
     }
@@ -302,7 +303,7 @@ function drawCurrents(sheet: Sheet): void {
       });
     }
   });
-  sheet.stroke(waterInk(0.26), 0.8 * px);
+  sheet.stroke(sheet.waterInk(0.26), 0.8 * px);
 }
 
 /** Small waves out on the water, few and far between. */
@@ -322,7 +323,7 @@ function drawWaves(sheet: Sheet): void {
       c.quadraticCurveTo(x - long, y - 0.55 * long, x - 0.4 * long, y);
       c.quadraticCurveTo(x + 0.1 * long, y - 0.55 * long, x + 0.7 * long, y);
     }
-  sheet.stroke(waterInk(0.27), 0.8 * px);
+  sheet.stroke(sheet.waterInk(0.27), 0.8 * px);
 }
 
 /** The point of a river nearest to another, and the way it flows there. */

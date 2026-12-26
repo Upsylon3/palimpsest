@@ -1,4 +1,5 @@
 import { Biome, type CropKind, type Plan } from "@palimpsest/core";
+import type { MapStyle } from "../../map/style.js";
 
 // The colours of the plans: those of the painted map, as they look from closer by. All of them are
 // here, so that they can be weighed against one another.
@@ -91,11 +92,21 @@ export const SHADED = "#7d6a4e";
 export const MEADOW = "#c5d295";
 export const SAND = "#ecdcae";
 
-/** Water from the shore outwards; a river is as shallow water with a deeper middle. */
-export const SHALLOW = "#d3dbd0";
-export const OPEN_WATER = "#c5d0ca";
-export const DEEP = "#b2c2c2";
-export const waterInk = (alpha: number): string => `rgba(52, 62, 78, ${alpha})`;
+/**
+ * Water from the shore outwards, and the ink of the lines on it; a river is open water with a deeper
+ * middle.
+ */
+export interface Water {
+  shallow: string;
+  open: string;
+  deep: string;
+  ink: string;
+}
+/** Blue like the sea of the painted map that the reader comes from, or parchment like the classic one's. */
+export const WATERS: Readonly<Record<MapStyle, Water>> = {
+  painted: { shallow: "#d3dbd0", open: "#c5d0ca", deep: "#b2c2c2", ink: "52, 62, 78" },
+  classic: { shallow: "#e6dabb", open: "#ddcfac", deep: "#d0c19a", ink: "66, 54, 38" },
+};
 export const FOAM = "rgba(252, 250, 238, 0.75)";
 
 /** What grows for the place itself, by the use of a field: each in three shades. */

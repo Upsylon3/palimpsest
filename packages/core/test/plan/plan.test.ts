@@ -159,6 +159,28 @@ describe("the plan of a settlement", () => {
       });
   });
 
+  it("takes its roads straight over a river, however flat the angle they come at", () => {
+    let bridges = 0;
+    for (const { ground, roads, settlement: id } of plans)
+      for (const { line } of roads)
+        for (const river of ground.rivers) {
+          const wide = Math.max(river.width, river.head);
+          const off = ([x, y]: Point): number =>
+            Math.min(
+              ...river.line.slice(1).map((b, i) => toStretch(x, y, river.line[i]!, b) - wide / 2),
+            );
+          let wet = 0;
+          line.slice(1).forEach((b, i) => {
+            const a = line[i]!;
+            const isWet = wide > 9 && off([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) < 0;
+            if (isWet && wet === 0) bridges++;
+            wet = isWet ? wet + Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+            expect(wet, `a bridge of ${id}`).toBeLessThan(1.7 * wide + 14);
+          });
+        }
+    expect(bridges).toBeGreaterThan(0);
+  });
+
   it("works no field that a house stands on or a wall runs through", () => {
     let worked = 0;
     for (const plan of plans) {

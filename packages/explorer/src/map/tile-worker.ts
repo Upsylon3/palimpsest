@@ -1,4 +1,4 @@
-import { createPaperPattern } from "./atlas/paper.js";
+import { createPaperPattern, madePaper, type Paper } from "./atlas/paper.js";
 import { renderTile } from "./atlas/render-tile.js";
 import type { TileScene } from "./atlas/scene.js";
 import type { WorldSize } from "./camera.js";
@@ -16,11 +16,12 @@ export type ToTileWorker =
   | { type: "one"; id: number; key: TileKey; look: TileLook };
 
 /**
- * From the tile worker: that it is running (sent once, first, before it has the scene), a tile
- * drawn, or the error its drawing threw.
+ * From the tile worker: that it is running (sent once, first, before it has the scene), the paper's
+ * texture (once, for other workers to have it), a tile drawn, or the error its drawing threw.
  */
 export type FromTileWorker =
   | { type: "ready" }
+  | { type: "paper"; paper: Paper }
   | { type: "tile"; epoch: number; key: TileKey; bitmap?: ImageBitmap; error?: string }
   | { type: "one"; id: number; bitmap?: ImageBitmap; error?: string };
 
@@ -56,6 +57,7 @@ export function createTileHandler(
   let look: TileLook = "painted";
   const ones: { id: number; key: TileKey; look: TileLook }[] = [];
   let scheduled = false;
+  let isPaperTold = false;
 
   const drawn = (key: TileKey, look: TileLook): { bitmap?: ImageBitmap; error?: string } => {
     try {
@@ -67,6 +69,11 @@ export function createTileHandler(
   };
   const step = (): void => {
     scheduled = false;
+    const paper = madePaper();
+    if (paper !== null && !isPaperTold) {
+      isPaperTold = true;
+      post({ type: "paper", paper }, []);
+    }
     const one = ones.shift();
     if (one) {
       const r = drawn(one.key, one.look);

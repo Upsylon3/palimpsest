@@ -8,8 +8,9 @@ import {
 } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "../../map/camera.js";
+import type { MapStyle } from "../../map/style.js";
 import { ZoomButtons } from "../../map/ZoomButtons.js";
-import type { Picture } from "../../plan/draw/sheet.js";
+import type { Part } from "../../plan/draw/sheet.js";
 import { isThere, pick } from "../../plan/pick.js";
 import { PlanStage } from "../../plan/stage.js";
 import { scaleBar } from "../map-info.js";
@@ -29,6 +30,8 @@ interface Props {
   /** Set once the reader goes back to the map. */
   leaves: boolean;
   plan: PlanControls;
+  /** The style of the map under it. */
+  style: MapStyle;
   onTypeYear: () => void;
   onPlay: () => void;
 }
@@ -50,7 +53,8 @@ const SLACK = 9;
  * A settlement up close, over the map: its houses, streets and fields in the year shown. The map
  * flies on into it and back out of it, and the timeline builds and burns it.
  */
-export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, onPlay }: Props) {
+export function PlanView(props: Props) {
+  const { world, state, settlement, leaves, plan, style, onTypeYear, onPlay } = props;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<"opening" | "flying" | "open">("opening");
@@ -60,6 +64,8 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
   const [chosen, setChosen] = useState<PlanPlace | null>(null);
   const year = useRef(state.year);
   year.current = state.year;
+  const mapStyle = useRef(style);
+  mapStyle.current = style;
 
   useEffect(() => {
     let isGone = false;
@@ -79,7 +85,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
         const slack = SLACK / plan.stage.current!.view().camera.scale;
         return pick(details.plan, places, { x, y, year: year.current, slack });
       };
-      const draw = (picture: Picture) => worker.draw(settlement, picture);
+      const draw = (part: Part) => worker.draw(settlement, { ...part, style: mapStyle.current });
       const stage = new PlanStage(canvas.current!, details.plan, year.current, draw, {
         onCamera: (camera, vp) => {
           setScale(camera.scale);

@@ -1,5 +1,6 @@
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
+import { straightOver, type Crossing } from "./crossings";
 import { Buckets, clamp, mix, span, type Point } from "./geometry";
 import type { Ground } from "./ground";
 import type { RoadUse } from "./record";
@@ -76,6 +77,7 @@ export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rn
   }
   const worn = new Uint8Array(nodes);
   const laid = new Buckets<Point>(PARTED, half);
+  const bridges: Crossing[] = [];
   const follow = 0.2 + 0.5 * rng.next();
   const start = Math.round((core[1] + half) / size) * row + Math.round((core[0] + half) / size);
   const out: Road[] = [];
@@ -157,7 +159,7 @@ export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rn
       next.push(line.at(-1)!);
       line = next;
     }
-    line = onto(line, laid);
+    line = onto(straightOver(line, ground, bridges), laid);
     for (const p of line) laid.add(p[0], p[1], p);
     out.push({ ...use, line });
   }

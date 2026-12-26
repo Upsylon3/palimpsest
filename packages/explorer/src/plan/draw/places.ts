@@ -1,4 +1,4 @@
-import { AWNINGS, OPEN_WATER, STONE, STONE_SHADED } from "./palette.js";
+import { AWNINGS, STONE, STONE_SHADED } from "./palette.js";
 import { Batches, chanceAt, ink, mix, noiseAt, type Point, type Sheet } from "./sheet.js";
 import { SHADOW } from "./shadows.js";
 import { CITY, peopleIn, placesOf } from "./streets.js";
@@ -179,7 +179,7 @@ function drawFountain(sheet: Sheet, [x, y]: Point): void {
   };
   round(5.4, SHADOW, 0, 1);
   round(5.4, STONE);
-  round(4.4, OPEN_WATER, 0.5);
+  round(4.4, sheet.water.open, 0.5);
   c.beginPath();
   for (const r of [2.6, 3.5]) {
     c.moveTo(x + r, y);
@@ -188,7 +188,7 @@ function drawFountain(sheet: Sheet, [x, y]: Point): void {
   sheet.stroke("rgba(255, 255, 255, 0.5)", 0.5 * px);
   round(1.7, SHADOW, 0, 0.7);
   round(1.7, STONE_SHADED);
-  round(1.1, OPEN_WATER, 0.4);
+  round(1.1, sheet.water.open, 0.4);
   round(0.35, STONE, 0.6);
 }
 

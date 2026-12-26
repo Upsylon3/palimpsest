@@ -1,6 +1,6 @@
 import type { Plan } from "@palimpsest/core";
 import { context2d, makeCanvas, type AnyCanvas } from "../../map/canvas.js";
-import { DEEP, landOf, LIT, MEADOW, OPEN_WATER, rgbOf, SHADED, SHALLOW } from "./palette.js";
+import { landOf, LIT, MEADOW, rgbOf, SHADED, type Water } from "./palette.js";
 import { curve, mix, noiseAt } from "./sheet.js";
 
 /** Pixels a side of the pictures below: what they show is soft, and they are drawn enlarged. */
@@ -115,10 +115,10 @@ function alongRivers(
 }
 
 /** The water: pale by the shore, darker farther out, uneven as if laid on with a wet brush. */
-function waterPicture(plan: Plan): AnyCanvas | null {
+function waterPicture(plan: Plan, colours: Water): AnyCanvas | null {
   const { ground, half } = plan;
   if (!ground.shore) return null;
-  const [shallow, open, deep] = [rgbOf(SHALLOW), rgbOf(OPEN_WATER), rgbOf(DEEP)];
+  const [shallow, open, deep] = [rgbOf(colours.shallow), rgbOf(colours.open), rgbOf(colours.deep)];
   const [ox, oy] = origin(plan);
   const out = reader(ground.sea, ground.cells, half);
   const canvas = painted(half, (x, y) => {
@@ -128,22 +128,23 @@ function waterPicture(plan: Plan): AnyCanvas | null {
     const colour = towards(shallow, open, eased(far / OPENS));
     return towards(colour, deep, 0.75 * eased((far - OPENS) / (DEEPENS - OPENS)));
   });
-  alongRivers(canvas, plan, OPEN_WATER, 0.34, [70, 40, 15]);
+  alongRivers(canvas, plan, colours.open, 0.34, [70, 40, 15]);
   return canvas;
 }
 
 interface Terrain {
   ground: AnyCanvas;
   water: AnyCanvas | null;
+  colours: Water;
 }
 const made = new WeakMap<Plan, Terrain>();
 
-/** The soft pictures of a plan's ground and of its sea or lake, each painted once. */
-export function terrainOf(plan: Plan): Terrain {
-  let terrain = made.get(plan);
-  if (terrain === undefined) {
-    terrain = { ground: groundPicture(plan), water: waterPicture(plan) };
-    made.set(plan, terrain);
-  }
+/** The soft pictures of a plan's ground and of its sea or lake in these colours, painted once. */
+export function terrainOf(plan: Plan, colours: Water): Terrain {
+  const old = made.get(plan);
+  if (old?.colours === colours) return old;
+  const ground = old?.ground ?? groundPicture(plan);
+  const terrain = { ground, water: waterPicture(plan, colours), colours };
+  made.set(plan, terrain);
   return terrain;
 }

@@ -1,3 +1,4 @@
+import { givePaper } from "./atlas/paper.js";
 import type { AtlasScene } from "./atlas/scene.js";
 import type { WorldSize } from "./camera.js";
 import type { FromTileWorker, ToTileWorker } from "./tile-worker.js";
@@ -98,6 +99,7 @@ export function startTileWorker(
       for (const [message, transfer] of waiting.splice(0)) worker.postMessage(message, transfer);
       return;
     }
+    if (m.type === "paper") return givePaper(m.paper);
     if (m.type === "one") {
       const waiting = asked.get(m.id);
       asked.delete(m.id);

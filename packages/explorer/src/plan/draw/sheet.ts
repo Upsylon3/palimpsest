@@ -1,11 +1,13 @@
 import type { Plan } from "@palimpsest/core";
 import { createPaperPattern, PAPER_SIZE } from "../../map/atlas/paper.js";
+import type { MapStyle } from "../../map/style.js";
+import { WATERS, type Water } from "./palette.js";
 
 /** A point of a plan, m from its middle: x to the east, y to the south. */
 export type Point = readonly [number, number];
 
 /** What to draw of a plan: a year, and the part in view. */
-export interface Picture {
+export interface Part {
   year: number;
   /** The point in the middle, m. */
   x: number;
@@ -17,6 +19,11 @@ export interface Picture {
   height: number;
   /** Device pixels per CSS pixel. */
   dpr: number;
+}
+
+/** A picture of a part, with water as the map has it that the reader comes from. */
+export interface Picture extends Part {
+  style: MapStyle;
 }
 
 const INK = "58, 44, 30";
@@ -35,12 +42,14 @@ export class Sheet {
   readonly bottom: number;
   /** Device pixels per metre. */
   private readonly k: number;
+  readonly water: Water;
 
   constructor(
     readonly c: CanvasRenderingContext2D,
     readonly plan: Plan,
-    { year, x, y, scale, width, height, dpr }: Picture,
+    { year, x, y, scale, width, height, dpr, style }: Picture,
   ) {
+    this.water = WATERS[style];
     this.px = 1 / scale;
     this.year = year;
     this.scale = scale;
@@ -92,6 +101,11 @@ export class Sheet {
     c.fillStyle = paper;
     c.fillRect(0, 0, c.canvas.width, c.canvas.height);
     c.restore();
+  }
+
+  /** The ink of the lines on the water, as strong as `alpha`. */
+  waterInk(alpha: number): string {
+    return `rgba(${this.water.ink}, ${alpha})`;
   }
 
   fill(colour: string): void {
