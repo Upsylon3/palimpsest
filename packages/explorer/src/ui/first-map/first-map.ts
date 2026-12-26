@@ -6,7 +6,7 @@ export const FIRST_MAP = {
   name: "Chubtuk",
   seed: "chronicle",
   /** The generator that made the world: another may make another one from the seed. */
-  version: "1.3.0",
+  version: "1.5.0",
   years: [300, 700, 1100, 1500],
 } as const;
 

@@ -469,6 +469,8 @@ How long a world takes at the ends of every setting, in Node on the machine abov
 
 **Before 1.5.0** two places that asked the same question over and over were made cheaper, without a change to any world (41 worlds compared by their digests): who a ruler is married to is looked up and no longer searched for in all marriages, and two forms of a root are compared sound by sound, not as text. A standard world takes 0.957 times as long, on average over the same 40, each made in a process of its own beside 1.4.0 (`npm run figures -- --time --of <a checkout of the other version>`).
 
+**Version 1.5.0**, with its rulers, treasures and faiths, was timed in the same way beside 1.4.0, on the same day: a standard world takes 1.04 times as long, on average over the 40 (0.92 to 1.21 for one world, whose history is another one now), and 0.99 times the memory at the most. The layers of the map that change with the year (`buildOverlayScene`, once per world in the worker) take 0.34 s for the deep world `palimpsest` and 0.18 s for the standard one, where they took 0.31 and 0.15 s; the index and the stories take as long as before. The payload is 139.0 MB deep (society 11.5 MB, 16 741 events) and 42.5 MB standard.
+
 The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5), the warmth of the climate, and a little with the rain and the turbulence.
 
 Tried before the drawer was drawn: 480 tiny worlds with settings at random, 54 standard ones with one setting at an end and one for each of the 64 combinations of ends. None failed, and no standard world broke an invariant.

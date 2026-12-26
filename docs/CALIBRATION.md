@@ -815,6 +815,8 @@ The 40 worlds `sameness-0` to `sameness-39`, against the goals above:
 | All wars, within 10 %                                  | 24 858 | 24 681                   |
 | The mix of events two worlds share: not more           | 0.829  | 0.827                    |
 | That of the notable ones: less                         | 0.839  | 0.834                    |
+| Time to make a world: at most 1.10 times               | 1      | 1.04                     |
+| Memory at the most: at most 1.05 times                 | 1      | 0.99                     |
 
 The hope of a mix below 0.8 was not reached: the commonest events are those every world needs, marriages, successions, new buildings and lost provinces.
 
