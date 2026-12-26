@@ -3,6 +3,7 @@ import { bandAt } from "../history/culture";
 import { GOOD, type Good } from "../history/goods";
 import { craftWords, type CraftWords } from "./crafts";
 import { INNOVATIONS } from "../history/innovations";
+import { landGives } from "../history/prizes";
 import { roadCourse } from "../history/roads";
 import {
   GOVERNMENT,
@@ -321,6 +322,14 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       say`${w.place()} fell to ${w.realm(0)} in ${w.warFor(0)}, and ${w.realm(1)} lost ${w.peopleList()} who lived there`,
     (w) =>
       say`${w.realm(1)} lost ${w.place()}, home of ${w.peopleList()}, to ${w.realm(0)} in ${w.warFor(0)}`,
+    (w) =>
+      hasPrize(w)
+        ? say`${w.realm(0)} had what it came for when ${w.warShort(0)} ended: ${w.realm(1)} lost ${w.place()} and its ${w.prize()!}, and ${w.peopleList()} there gained new rulers`
+        : null,
+    (w) =>
+      hasPrize(w)
+        ? say`${w.place()} and its ${w.prize()!} passed from ${w.realm(1)} to ${w.realm(0)} at the end of ${w.warShort(0)}, and with them ${w.peopleList()} who lived there`
+        : null,
   ],
   revolt: [
     (w) => say`${w.peopleList()} of ${w.provinces()} rose against ${w.realm(0)}${startOf(w)}`,
@@ -1738,6 +1747,13 @@ function harmOf(w: Writer): Piece[] | null {
     default:
       return w.e.realms.length > 0 ? [" when ", w.realm(0), " took the province"] : null;
   }
+}
+
+/** Whether the land of the event still gives what its war was fought for. */
+function hasPrize(w: Writer): boolean {
+  const { world, e } = w;
+  const good = world.society.history.wars[e.wars[0] ?? -1]?.good ?? -1;
+  return good >= 0 && landGives(world, good, e.province, e.year);
 }
 
 /** Why a statue was pulled down: for the town it stood in, or for the throne of whoever it showed. */

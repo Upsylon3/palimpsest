@@ -154,6 +154,7 @@ export type ConditionCode =
   | "rule-wanted"
   | "rule-refused"
   | "faith-asks"
+  | "good-wanted"
   | "faith-majority"
   | "trade-route"
   | "crowding"
@@ -492,6 +493,8 @@ export interface War {
   defenderAllies: number[];
   /** In a war of succession, the character claiming the defender's throne; else -1. */
   claimant: number;
+  /** In a war for goods, what the attacker wants of the lands of its goal, by its place in `GOODS`; else -1. */
+  good: number;
 }
 
 /** How a people lives, each trait from 0 to 1 except the subsistence kind. */
@@ -582,6 +585,7 @@ export const WAR_GOAL_KINDS = [
   "holy-war",
   "independence",
   "revolt",
+  "goods",
 ] as const;
 export type WarGoalKind = (typeof WAR_GOAL_KINDS)[number];
 

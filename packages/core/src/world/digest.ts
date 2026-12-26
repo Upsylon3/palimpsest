@@ -136,7 +136,8 @@ function feedSociety(h: Hasher, so: Society): void {
   for (const w of hi.wars) {
     h.update(w.id).update(w.attacker).update(w.defender).update(w.started).update(w.ended);
     h.update(ints(w.goal)).update(w.outcome).update(w.goalKind);
-    h.update(ints(w.attackerAllies)).update(ints(w.defenderAllies)).update(w.claimant);
+    h.update(ints(w.attackerAllies)).update(ints(w.defenderAllies));
+    h.update(w.claimant).update(w.good);
   }
   h.update(hi.characters.length);
   for (const c of hi.characters) {
@@ -287,7 +288,8 @@ export function geographyDigest(world: World): string {
  *       and the count of its names, then the year and nameId of each;
  *     - realms: the count, then id, nameId, founded, ended, people, foundingEvent, law;
  *     - wars: the count, then id, attacker, defender, started, ended, the goal as an Int32
- *       array, outcome, goalKind, attackerAllies and defenderAllies as Int32 arrays, claimant;
+ *       array, outcome, goalKind, attackerAllies and defenderAllies as Int32 arrays, claimant,
+ *       good;
  *     - characters: the count, then id, nameId, sex, born, died, father, mother, dynasty,
  *       people, birthProvince, the traits and the roles each joined by spaces;
  *     - reigns: the count, then id, realm, ruler, start, end, how, out, regent, regencyEnd,

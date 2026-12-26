@@ -79,11 +79,13 @@ function changes(old: Shape, today: Shape): string[] {
 }
 
 describe("worlds saved in every format so far", () => {
-  const worlds = ["fen", "loam"].map((seed) =>
+  const worlds = ["fen", "loam", "silt"].map((seed) =>
     generateWorld({ seed, size: "tiny", historyYears: 800 }),
   );
   const today = shapeOf("world", worlds);
-  const settlements = worlds.flatMap((w) => [10, 13, 20, 35].map((id) => createDetails(w, id)));
+  const settlements = worlds
+    .slice(0, 2)
+    .flatMap((w) => [10, 13, 20, 35].map((id) => createDetails(w, id)));
   const detailsToday = shapeOf("details", settlements);
 
   it.each(Array.from({ length: SAVE_FORMAT }, (_, i) => i + 1))(

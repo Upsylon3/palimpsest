@@ -1,4 +1,4 @@
-import { cargoAt } from "../history/goods";
+import { GOODS, cargoAt, type Good } from "../history/goods";
 import type {
   Character,
   HistoryEvent,
@@ -276,7 +276,15 @@ export class Writer extends Linker {
    */
   goal(): SentencePart[] {
     const ids = new Set(this.e.provinces.filter((p) => p >= 0));
-    return ids.size <= GOAL_NAMES ? this.provinces() : parts("the borderlands of ", this.place());
+    const lands =
+      ids.size <= GOAL_NAMES ? this.provinces() : parts("the borderlands of ", this.place());
+    const prize = this.prize();
+    return prize === null ? lands : parts(`the ${prize} of `, lands);
+  }
+  /** What the event's war is fought for if that is a good of the land, else null. */
+  prize(): Good | null {
+    const war = this.world.society.history.wars[this.e.wars[0] ?? -1];
+    return war === undefined || war.good < 0 ? null : GOODS[war.good]!;
   }
   /** What the event's war is about. */
   private goalKind(): War["goalKind"] | undefined {

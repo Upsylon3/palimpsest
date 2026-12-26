@@ -183,6 +183,7 @@ describe("wars on five tiny seeds with a raised chance", () => {
       "ruler-trait",
       "succession-claim",
       "alliance",
+      "good-wanted",
     ];
     let checked = 0;
     for (const ctx of runs) {

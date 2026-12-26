@@ -162,6 +162,7 @@ const GOALS: Record<War["goalKind"], (t: Teller, w: War, lands: Piece) => Piece>
   "holy-war": (_t, _w, lands) => [" in a holy war over ", lands],
   independence: () => " to be free of its rule",
   revolt: (_t, _w, lands) => [" over ", lands, ", which had risen in revolt"],
+  goods: (_t, w, lands) => [` for the ${GOODS[w.good]!} of `, lands],
 };
 
 /** "King of Ashford": a throne with the realm by its bare name, as it stood by the reign's end. */

@@ -9,7 +9,13 @@ import { asksAt, changed } from "../../src/history/asks";
 import { HUNGER } from "../../src/history/hunger";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import { ASKS, type History, type HistoryEvent, type Religion } from "../../src/history/types";
+import {
+  ASKS,
+  type History,
+  type HistoryEvent,
+  type Landmark,
+  type Religion,
+} from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
@@ -73,8 +79,14 @@ function km(a: number, b: number): number {
 }
 
 /** Where a religion began: its first holy site, else its people's cradle. */
-function originCell(r: Religion): number {
-  if (r.holySites.length > 0) return h.settlements[r.holySites[0]!]!.cell;
+/** Where a faith comes from: its first holy site, or the cradle of its people until it has one. */
+function originCell(r: Religion, year: number): number {
+  const site = r.holySites[0] ?? -1;
+  // A folk faith has no holy site before its first temple or ring of stones stands.
+  const isHoly = (l: Landmark): boolean =>
+    l.settlement === site && l.religion === r.id && l.built >= 0 && l.built < year;
+  if (site >= 0 && (r.origin !== "folk" || h.landmarks.some(isHoly)))
+    return h.settlements[site]!.cell;
   const province = ctx.society.peoples[r.people]!.originProvince;
   return ctx.world.provinces.provinces[province]!.seat;
 }
@@ -176,7 +188,7 @@ describe("religion", () => {
       const held: number[] = [];
       s.provinceReligion.forEach((f, p) => f === parent.id && held.push(p));
       const realms = [...new Set(held.map((p) => s.provinceOwner[p]!).filter((r) => r >= 0))];
-      const origin = originCell(parent);
+      const origin = originCell(parent, e.year);
       const distance = (r: number): number => km(h.settlements[s.realmCapital[r]!]!.cell, origin);
       const far = realms.sort((a, b) => distance(b) - distance(a) || a - b)[0];
       expect(e.realms[0]).toBe(far);
