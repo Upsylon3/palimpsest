@@ -9,6 +9,7 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
 - `tiles.spec.ts` runs in Chromium, Firefox and WebKit. Four level-2 tiles of a tiny world look the same, painted and classic, drawn by the tile worker and on a page opened with `?tiles=main` (`atlasTilePixels` in the hook, to 2 of 255); WebKit skips this one: on CI its page died while drawing the first tiles, in 4 of 11 runs. In all three browsers a small window shows a map with land, sea and ink in both styles, not a blank; in Chromium, a 2 s drag across a zoomed-in standard world has no long task of 50 ms or more (`PerformanceObserver`, `longtask`).
 - `smoke.spec.ts` runs in Chromium:
 
+  - the first screen goes through the years of its land until one is chosen, and opens it;
   - generate a tiny world and see a map with land- and sea-coloured pixels;
   - hover shows the cell's figures and hides them off the map;
   - the wheel changes the scale bar;

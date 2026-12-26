@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A land of three realms, as the painted map has them. -->
+  <rect width="32" height="32" rx="5" fill="#cbd2cb" />
+  <clipPath id="land">
+    <path id="coast" d="M8 4l5-1 2 3 4-3 6 1 4 4-2 4 2 4-3 4-5-1-2 3 3 3-1 4-6 1-3-2-4 1-3-3 3-4-1-4-4-2 1-5 4-2z" />
+  </clipPath>
+  <g clip-path="url(#land)" stroke="#3a2c1e" stroke-width="1">
+    <path fill="#5da5ae" d="M-2-2h18l-1 8 1 5-3 5-5 3-10 1z" />
+    <path fill="#e2a07c" d="M16-2h18v24l-14-3-7-3 3-5-1-5z" />
+    <path fill="#8d9237" d="M-2 20l10-1 5-3 7 3 14 3v12H-2z" />
+  </g>
+  <use href="#coast" fill="none" stroke="#3a2c1e" stroke-width="1.7" stroke-linejoin="round" />
+  <circle cx="27" cy="26" r="1.7" fill="#efe4c6" stroke="#3a2c1e" stroke-width="1.2" />
+</svg>

@@ -8,13 +8,13 @@ import { askToPersist } from "./use-save.js";
 
 interface Props {
   onOpen: (world: KeptWorld) => void;
-  onFile: (file: File) => void;
+  /** The last world was deleted: the focus has to go elsewhere. */
+  onLastGone: () => void;
 }
 
-/** The worlds kept in this browser, the one opened last first, and a way to open one from a file. */
-export function WorldList({ onOpen, onFile }: Props) {
-  /** Null until the browser has answered: the list and Open a file then come at once. */
-  const [worlds, setWorlds] = useState<KeptWorld[] | null>(null);
+/** The worlds kept in this browser, the one opened last first. */
+export function WorldList({ onOpen, onLastGone }: Props) {
+  const [worlds, setWorlds] = useState<readonly KeptWorld[]>([]);
   /** Only one world asks at a time, so that an answer never lands on another. */
   const [asked, setAsked] = useState<{ id: string; asking: Asking } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -30,9 +30,7 @@ export function WorldList({ onOpen, onFile }: Props) {
         (kept) => {
           if (shown) setWorlds(kept);
         },
-        () => {
-          if (shown) setWorlds((before) => before ?? []);
-        },
+        () => {},
       );
     };
     read();
@@ -55,37 +53,21 @@ export function WorldList({ onOpen, onFile }: Props) {
     );
   }, []);
 
-  if (worlds === null) return null;
-
-  /** Deletes a world. The focus goes to a neighbour, or to Open a file when there is none. */
+  /** Deletes a world. The focus goes to a neighbour, if it has one. */
   const remove = (at: number): void => {
     const entries = section.current?.querySelectorAll("li");
-    const beside = entries?.[at + 1] ?? entries?.[at - 1] ?? section.current;
-    beside?.querySelector<HTMLElement>("button, input")?.focus();
+    const beside = entries?.[at + 1] ?? entries?.[at - 1];
+    if (beside) beside.querySelector("button")?.focus();
+    else onLastGone();
     const { id, name } = worlds[at]!;
     run(deleteWorld(id), `${name} is deleted`);
   };
 
   return (
     <section className="worlds" ref={section}>
-      <div className="worlds-head">
-        {worlds.length > 0 && <h2 id="worlds-title">Your worlds</h2>}
-        <label className="file-button">
-          Open a file
-          <input
-            type="file"
-            className="visually-hidden"
-            // A phone may refuse every file of a kind it does not know, so there it can be any.
-            {...(navigator.maxTouchPoints > 0 ? {} : { accept: ".palimpsest" })}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              if (file) onFile(file);
-            }}
-          />
-        </label>
-      </div>
       {worlds.length > 0 && (
         <>
+          <h2 id="worlds-title">Your worlds</h2>
           <p className="worlds-note">
             The last five you opened are kept in this browser, and every one you save. Browsers can
             clear such data, so download the worlds you care about.
@@ -210,17 +192,22 @@ function Entry({ world, asking, onAsk, onOpen, onDelete, run }: EntryProps) {
       {asking === null && (
         <div className="world-buttons" ref={buttons}>
           <button type="button" className="world-open" onClick={onOpen} {...label("Open")} />
-          {!saved && <button type="button" onClick={save} {...label("Save")} />}
+          {!saved && <button type="button" className="quiet" onClick={save} {...label("Save")} />}
           <button
             type="button"
-            className="world-name"
+            className="world-name quiet"
             onClick={() => onAsk("name")}
             {...label("Rename")}
           />
-          <button type="button" onClick={() => run(downloadWorld(world))} {...label("Download")} />
           <button
             type="button"
-            className="world-delete"
+            className="quiet"
+            onClick={() => run(downloadWorld(world))}
+            {...label("Download")}
+          />
+          <button
+            type="button"
+            className="world-delete quiet"
             onClick={() => onAsk("delete")}
             {...label("Delete")}
           />

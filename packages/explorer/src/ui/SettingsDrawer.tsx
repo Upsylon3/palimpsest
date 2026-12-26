@@ -168,7 +168,10 @@ export function SettingsDrawer({ wishes, onWishes, usualYears, seedError }: Prop
         </label>
         <div className="setting">
           <label>
-            <span>History length: {(years ?? usualYears).toLocaleString("en-US")} years</span>
+            <span>
+              History length:{" "}
+              <span className="said">{(years ?? usualYears).toLocaleString("en-US")} years</span>
+            </span>
             <input
               type="range"
               aria-label="History length in years"
@@ -188,7 +191,7 @@ export function SettingsDrawer({ wishes, onWishes, usualYears, seedError }: Prop
             <div key={key} className={`setting${value === undefined ? " is-seeds" : ""}`}>
               <label>
                 <span>
-                  {label}: {said}
+                  {label}: <span className="said">{said}</span>
                 </span>
                 <input
                   type="range"

@@ -38,6 +38,8 @@ Other rules for `core`: no DOM access (its `tsconfig` uses `lib: ["ES2022"]` onl
 
 Then run `npm run baseline`. It generates 500 worlds in about ten minutes and counts how rare each kind of story is among them; a test fails while that table belongs to another version.
 
+`npm run first-map` draws the pictures behind the title of the first screen anew, from the world that their seed makes now; a test asks for that, too. Look at them: the land may have moved, or another seed may suit better (`packages/explorer/src/ui/first-map/first-map.ts`). The names on them need the font Palatino Linotype, which Windows has.
+
 ## Changing what a world holds
 
 Readers keep their worlds, so a world outlives the generator that made it. A change to what `World` holds (a new field, another type, a renamed kind of event or cause) must therefore say what the worlds saved before it get instead:
