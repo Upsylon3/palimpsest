@@ -42,29 +42,67 @@ function periodicNoise(cells: number, salt: number): Noise {
   };
 }
 
+/** What changes slowly is worked out at every so many pixels, and evenly in between. */
+const COARSE = 4;
+const CORNERS = PAPER_SIZE / COARSE;
+
+/** A noise at the corners of a coarse grid, and the values between them along one row at a time. */
+class CoarseNoise {
+  private readonly at = new Float32Array(CORNERS * CORNERS);
+  private readonly row = new Float32Array(CORNERS + 1);
+  private y = -1;
+
+  constructor(noise: Noise) {
+    for (let j = 0; j < CORNERS; j++)
+      for (let i = 0; i < CORNERS; i++) this.at[j * CORNERS + i] = noise(i * COARSE, j * COARSE);
+  }
+
+  goTo(y: number): void {
+    if (y === this.y) return;
+    this.y = y;
+    const j = Math.floor(y / COARSE);
+    const t = y / COARSE - j;
+    const [above, below] = [j * CORNERS, ((j + 1) % CORNERS) * CORNERS];
+    for (let i = 0; i <= CORNERS; i++) {
+      const k = i % CORNERS;
+      this.row[i] = this.at[above + k]! * (1 - t) + this.at[below + k]! * t;
+    }
+  }
+
+  read(x: number): number {
+    const i = x >> 2;
+    const t = (x & 3) / COARSE;
+    return this.row[i]! * (1 - t) + this.row[i + 1]! * t;
+  }
+}
+
 /**
- * The coarse unevenness: lattices of 3, 5, 9 and 17 cells per texture (none a power of two, so
- * no two share an alignment), with the weight on the finer ones so no blotch dominates, all
- * read through a slowly bending domain so the lattices' axes do not show.
+ * Fills `out` with the unevenness of a row of the paper: lattices of 3, 5, 9 and 17 cells per
+ * texture (none a power of two, so no two share an alignment), with the weight on the finer ones so
+ * no blotch dominates, all read through a slowly bending domain so the lattices' axes do not show.
  */
-function unevenness(): Noise {
-  const [bendX, bendY] = [periodicNoise(6, 11), periodicNoise(6, 12)];
+function unevenness(): (y: number, out: Float32Array) => void {
+  const bent = (cells: number, salt: number): CoarseNoise => {
+    const noise = periodicNoise(cells, salt);
+    return new CoarseNoise((x, y) => (noise(x, y) - 0.5) * 0.05 * PAPER_SIZE);
+  };
+  const [bendX, bendY] = [bent(6, 11), bent(6, 12)];
   const [a, b, c] = [periodicNoise(3, 1), periodicNoise(5, 2), periodicNoise(9, 5)];
   const [d, e, f] = [periodicNoise(17, 6), periodicNoise(41, 3), periodicNoise(128, 4)];
-  return (x, y) => {
-    const wx = (bendX(x, y) - 0.5) * 0.05 * PAPER_SIZE;
-    const wy = (bendY(x, y) - 0.5) * 0.05 * PAPER_SIZE;
-    // Wrapping keeps the warped coordinates inside the period, so the texture stays seamless.
-    const u = wrapped(x + wx);
-    const v = wrapped(y + wy);
-    return (
-      0.06 * a(u, v) +
-      0.1 * b(u, v) +
-      0.2 * c(u, v) +
-      0.28 * d(u, v) +
-      0.2 * e(u, v) +
-      0.16 * f(u, v)
-    );
+  // Wrapping keeps the warped coordinates inside the period, so the texture stays seamless.
+  const blotches = new CoarseNoise((x, y) => {
+    bendX.goTo(y);
+    bendY.goTo(y);
+    const [u, v] = [wrapped(x + bendX.read(x)), wrapped(y + bendY.read(x))];
+    return 0.06 * a(u, v) + 0.1 * b(u, v) + 0.2 * c(u, v) + 0.28 * d(u, v);
+  });
+  return (y, out) => {
+    for (const noise of [bendX, bendY, blotches]) noise.goTo(y);
+    for (let x = 0; x < PAPER_SIZE; x++) {
+      const u = wrapped(x + bendX.read(x));
+      const v = wrapped(y + bendY.read(x));
+      out[x] = blotches.read(x) + 0.2 * e(u, v) + 0.16 * f(u, v);
+    }
   };
 }
 
@@ -75,10 +113,12 @@ function unevenness(): Noise {
  */
 export function paperPixels(): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(new ArrayBuffer(PAPER_SIZE * PAPER_SIZE * 4));
-  const uneven = unevenness();
+  const read = unevenness();
+  const uneven = new Float32Array(PAPER_SIZE);
   for (let y = 0; y < PAPER_SIZE; y++) {
+    read(y, uneven);
     for (let x = 0; x < PAPER_SIZE; x++) {
-      const v = (uneven(x, y) - 0.5) * 3.4 + (hash(x, y, 9) - 0.5) * 0.22;
+      const v = (uneven[x]! - 0.5) * 3.4 + (hash(x, y, 9) - 0.5) * 0.22;
       const o = (y * PAPER_SIZE + x) * 4;
       if (v >= 0) {
         out[o] = 255;

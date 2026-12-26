@@ -1,4 +1,5 @@
 import { woodsOf, type Plan } from "@palimpsest/core";
+import { context2d, makeCanvas, type AnyCanvas } from "../../map/canvas.js";
 import { between, landOf } from "./palette.js";
 import { Batches, chanceAt, ink, noiseAt, type Point, type Sheet } from "./sheet.js";
 import { reader } from "./terrain.js";
@@ -50,33 +51,97 @@ function addStar(path: Path2D, x: number, y: number, r: number, turn: number): v
   path.closePath();
 }
 
+const SHADOW = "rgba(52, 56, 34, 0.3)";
+const lightOn = (tone: string): string => between(tone, "#fbf7dc", 0.28);
+/** Which of the three greens a tree has. */
+const toneOf = ({ chance }: Crown): 0 | 1 | 2 => (chance < 0.55 ? 0 : chance < 0.84 ? 1 : 2);
+/** How far a tree's shadow falls to the east, in radii of its crown; to the south a little farther. */
+const shadowOf = (conifers: boolean): number => (conifers ? 0.62 : 0.42);
+
 /** Trees, each with its shadow and the light on its crown. */
 export function drawCrowns(sheet: Sheet, crowns: readonly Crown[]): void {
-  const { c, plan, px, scale } = sheet;
+  if (sheet.scale <= SHAPED_FROM) return stampCrowns(sheet, crowns);
+  const { c, plan, px } = sheet;
   const { crowns: tones, conifers } = landOf(plan);
-  const isShaped = scale > SHAPED_FROM;
-  const shape = (batches: Batches, x: number, y: number, r: number, turn: number): void => {
-    if (!isShaped) batches.addRound(x, y, r);
-    else (conifers ? addStar : addLobes)(batches.next(), x, y, r, turn * 6.28);
-  };
+  const add = conifers ? addStar : addLobes;
+  const long = shadowOf(conifers);
   const shadows = new Batches();
   const bodies = tones.map(() => new Batches());
   const lights = tones.map(() => new Batches());
-  for (const { x, y, r, chance } of crowns) {
-    const tone = chance < 0.55 ? 0 : chance < 0.84 ? 1 : 2;
-    if (r > 1.5 * px) {
-      const long = conifers ? 0.62 : 0.42;
-      shape(shadows, x + long * r, y + long * 1.2 * r, r, chance);
-    }
-    shape(bodies[tone]!, x, y, r, chance);
-    if (r > 2 * px) shape(lights[tone]!, x - 0.2 * r, y - 0.24 * r, r * 0.58, chance + 0.4);
+  for (const crown of crowns) {
+    const { x, y, r, chance } = crown;
+    const tone = toneOf(crown);
+    const turn = chance * 6.28;
+    add(shadows.next(), x + long * r, y + long * 1.2 * r, r, turn);
+    add(bodies[tone]!.next(), x, y, r, turn);
+    add(lights[tone]!.next(), x - 0.2 * r, y - 0.24 * r, r * 0.58, turn + 2.5);
   }
-  shadows.fill(c, "rgba(52, 56, 34, 0.3)");
+  shadows.fill(c, SHADOW);
   bodies.forEach((batches, i) => {
     batches.fill(c, tones[i]!);
-    if (scale > 0.5) batches.stroke(c, ink(isShaped ? 0.42 : 0.3), 0.6 * px);
+    batches.stroke(c, ink(0.42), 0.6 * px);
   });
-  lights.forEach((batches, i) => batches.fill(c, between(tones[i]!, "#fbf7dc", 0.28)));
+  lights.forEach((batches, i) => batches.fill(c, lightOn(tones[i]!)));
+}
+
+/** A small picture of a round crown, and how many pixels from its corner the crown's middle lies. */
+interface Stamp {
+  image: CanvasImageSource;
+  off: number;
+}
+/** Made once for each look and size, and then put down thousands of times. */
+const stamps = new Map<string, Stamp>();
+
+/** A crown of `r` device pixels with its shadow and its light, in ink if it `isInked`. */
+function stampOf(tone: string, r: number, long: number, dpr: number, isInked: boolean): Stamp {
+  const key = [tone, r, long, dpr, isInked].join(" ");
+  const old = stamps.get(key);
+  if (old !== undefined) return old;
+  const off = Math.ceil(r) + 1;
+  const side = off + Math.ceil(r * (1 + 1.2 * long)) + 1;
+  const canvas: AnyCanvas = makeCanvas(side, side);
+  const c = context2d(canvas)!;
+  const round = (x: number, y: number, r: number, colour: string): void => {
+    c.beginPath();
+    c.arc(off + x, off + y, r, 0, 2 * Math.PI);
+    c.fillStyle = colour;
+    c.fill();
+  };
+  if (r > 1.5 * dpr) round(long * r, 1.2 * long * r, r, SHADOW);
+  round(0, 0, r, tone);
+  if (isInked) {
+    c.strokeStyle = ink(0.3);
+    c.lineWidth = 0.6 * dpr;
+    c.stroke();
+  }
+  if (r > 2 * dpr) round(-0.2 * r, -0.24 * r, 0.58 * r, lightOn(tone));
+  const image = "transferToImageBitmap" in canvas ? canvas.transferToImageBitmap() : canvas;
+  const stamp = { image, off };
+  stamps.set(key, stamp);
+  return stamp;
+}
+
+/** Trees from so far off that all crowns are round. */
+function stampCrowns(sheet: Sheet, crowns: readonly Crown[]): void {
+  const { plan, scale, dpr } = sheet;
+  const { crowns: tones, conifers } = landOf(plan);
+  const long = shadowOf(conifers);
+  const own: Stamp[][] = tones.map(() => []);
+  sheet.stamp((put) => {
+    // Away from the light, so that each lies over the shadow of the one before.
+    for (const crown of [...crowns].sort((a, b) => a.x + a.y - b.x - b.y)) {
+      const tone = toneOf(crown);
+      const halves = Math.max(1, Math.round(2 * crown.r * scale * dpr));
+      const { image, off } = (own[tone]![halves] ??= stampOf(
+        tones[tone],
+        halves / 2,
+        long,
+        dpr,
+        scale > 0.5,
+      ));
+      put(image, off, crown.x, crown.y);
+    }
+  });
 }
 
 /** What the drawing wants to know of a plan's trees, worked out once. */

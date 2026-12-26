@@ -115,15 +115,20 @@ export class PlanStage {
 
   /** Flies in from a spot on the map, or is there at once without one. */
   async enter(from: Spot | null, inset: Inset): Promise<void> {
-    await this.take("whole", this.wholePicture());
-    if (this.hasEnded) return;
     const goal = landingCamera(this.plan, this.year, this.vp, inset);
-    const between = this.betweenPicture(goal);
-    const others = (between === null ? Promise.resolve() : this.take("between", between)).then(() =>
-      this.take("near", this.nearPicture(goal)),
-    );
-    if (from !== null) await this.fly(from, goal, false);
-    await others;
+    if (from === null || lessMotion()) {
+      // Nothing is seen on the way: what is in view at the end comes first, the rest after it.
+      await this.take("near", this.nearPicture(goal));
+    } else {
+      await this.take("whole", this.wholePicture());
+      if (this.hasEnded) return;
+      const between = this.betweenPicture(goal);
+      const others = (between === null ? Promise.resolve() : this.take("between", between)).then(
+        () => this.take("near", this.nearPicture(goal)),
+      );
+      await this.fly(from, goal, false);
+      await others;
+    }
     if (this.hasEnded) return;
     this.isAt = "open";
     this.on.moveMap(null);
@@ -159,7 +164,7 @@ export class PlanStage {
   view(): { camera: Camera; year: number; isOpen: boolean; isSharp: boolean } {
     const { camera, year } = this;
     const isOpen = this.isAt === "open";
-    return { camera, year, isOpen, isSharp: isOpen && !this.isDrawing && this.isSharp() };
+    return { camera, year, isOpen, isSharp: isOpen && this.isSharp() };
   }
 
   end(): void {

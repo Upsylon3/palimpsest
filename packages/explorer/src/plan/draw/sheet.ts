@@ -32,8 +32,9 @@ export const ink = (alpha: number): string => `rgba(${INK}, ${alpha})`;
 
 /** A canvas set to the metres of a plan, and what every part of the drawing asks of it. */
 export class Sheet {
-  /** How many metres a CSS pixel is. */
+  /** How many metres a CSS pixel is, and how many device pixels it has. */
   readonly px: number;
+  readonly dpr: number;
   readonly year: number;
   readonly scale: number;
   readonly left: number;
@@ -51,6 +52,7 @@ export class Sheet {
   ) {
     this.water = WATERS[style];
     this.px = 1 / scale;
+    this.dpr = dpr;
     this.year = year;
     this.scale = scale;
     this.left = x - width / 2 / scale;
@@ -117,6 +119,22 @@ export class Sheet {
     c.globalAlpha = amount;
     c.fillStyle = paper;
     c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+    c.restore();
+  }
+
+  /**
+   * Lets `draw` put small pictures down pixel for pixel, each with the point that lies `off` device
+   * pixels from its corner on a point of the plan.
+   */
+  stamp(
+    draw: (put: (image: CanvasImageSource, off: number, x: number, y: number) => void) => void,
+  ): void {
+    const { c, k, left, top } = this;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    draw((image, off, x, y) =>
+      c.drawImage(image, Math.round((x - left) * k) - off, Math.round((y - top) * k) - off),
+    );
     c.restore();
   }
 
@@ -241,6 +259,24 @@ export function noiseAt(x: number, y: number): number {
   const north = mix(chanceAt(i, j), chanceAt(i + 1, j), a);
   const south = mix(chanceAt(i, j + 1), chanceAt(i + 1, j + 1), a);
   return mix(north, south, v * v * (3 - 2 * v));
+}
+
+/** Fills `out` with that noise along a row of points: from (x, y) on, each `step` farther on. */
+export function noiseAlong(out: Float32Array, x: number, y: number, step: number): void {
+  const j = Math.floor(y);
+  const v = y - j;
+  const b = v * v * (3 - 2 * v);
+  let [cell, west, east] = [NaN, 0, 0];
+  for (let k = 0; k < out.length; k++) {
+    const i = Math.floor(x + k * step);
+    if (i !== cell) {
+      cell = i;
+      west = mix(chanceAt(i, j), chanceAt(i, j + 1), b);
+      east = mix(chanceAt(i + 1, j), chanceAt(i + 1, j + 1), b);
+    }
+    const u = x + k * step - i;
+    out[k] = mix(west, east, u * u * (3 - 2 * u));
+  }
 }
 
 /** Cattle, sheep or horses from above: a thick short stroke each. */

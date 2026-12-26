@@ -436,12 +436,12 @@ A new standard world takes 4.4 s in Node (seed `perf-1`), of which the history i
 
 | Settlement                          | People | Plan on its page | From the click to the whole plan | 95 % of the frames | Slowest frame of a drag |
 | ----------------------------------- | ------ | ---------------- | -------------------------------- | ------------------ | ----------------------- |
-| a village on an island, shown whole | 80     | 0.38 / 0.67 s    | 2.3 / 2.3 s                      | 35 / 41 ms         | 21 / 26 ms              |
-| a town                              | 8 600  | 0.82 / 1.01 s    | 2.4 / 2.4 s                      | 43 / 51 ms         | 20 / 20 ms              |
-| a city by the sea                   | 39 000 | 1.19 / 1.46 s    | 2.4 / 2.5 s                      | 34 / 49 ms         | 18 / 19 ms              |
-| a city that once had 70 000         | 27 100 | 2.10 / 2.38 s    | 2.5 / 2.5 s                      | 41 / 53 ms         | 21 / 20 ms              |
+| a village on an island, shown whole | 80     | 0.38 / 0.63 s    | 2.3 / 2.3 s                      | 33 / 43 ms         | 20 / 26 ms              |
+| a town                              | 8 600  | 0.80 / 0.97 s    | 2.4 / 2.4 s                      | 42 / 51 ms         | 19 / 21 ms              |
+| a city by the sea                   | 39 000 | 1.21 / 1.41 s    | 2.4 / 2.5 s                      | 37 / 49 ms         | 21 / 19 ms              |
+| a city that once had 70 000         | 27 100 | 2.09 / 2.39 s    | 2.5 / 2.4 s                      | 37 / 52 ms         | 19 / 18 ms              |
 
-So the first look at a town comes 0.2 to 0.3 s later than before, and the flight is as long. The paper's texture used to take half a second to make (in Node); with its noise read from tables it takes 0.03 s, for the same pixels, and the map has it sooner as well.
+So the first look at a town comes 0.2 to 0.3 s later than before, and the flight is as long. With less motion the first town of a tiny world is there 0.27 s after the click (0.17 s in 1.3.0), what is in view being drawn first; the browser test allows 1 s, which GitHub's machine, two and a half times slower, keeps as well. The paper's texture used to take half a second to make (in Node). With its noise read from tables, and what changes slowly worked out at every fourth pixel, it takes 0.015 s and looks the same, and the map has it sooner as well.
 
 ## Settings (0.6.0, measured again at 1.2.0)
 
