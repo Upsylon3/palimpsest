@@ -138,6 +138,13 @@ const EVENT_TYPES: Record<EventType, true> = {
   abdication: true,
   "ruler-captured": true,
   "ruler-freed": true,
+  "treasure-made": true,
+  "treasure-taken": true,
+  "treasure-given": true,
+  "treasure-sold": true,
+  "treasure-stolen": true,
+  "treasure-lost": true,
+  "treasure-found": true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -260,6 +267,9 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "rich-city": true,
   school: true,
   "learned-from-book": true,
+  masters: true,
+  "rich-source": true,
+  thieves: true,
 };
 
 /** The refs a sentence about `e` may link: its place, participants and causes. */

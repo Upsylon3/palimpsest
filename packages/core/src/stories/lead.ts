@@ -1,3 +1,4 @@
+import { treasureGloss } from "../text/treasures";
 import { captivities, heldFrom } from "../history/held";
 import { cargoAt, GOODS } from "../history/goods";
 import { LANDMARK_STATE } from "../history/landmarks";
@@ -561,6 +562,32 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
       t.name("settlement", stops.at(-1)!),
       `, over ${inWords(stops.length)} markets`,
       ...(gone ? ["; nobody has travelled it since ", t.year(r.ended)] : []),
+    ];
+  },
+  treasure: (t, id) => {
+    const h = t.c.history;
+    const treasure = h.treasures[id]!;
+    const gone = over(t, h.events[treasure.ended]?.year ?? -1);
+    const stay = treasure.stays.findLast((s) => s.from <= t.now)!;
+    const place = t.place(stay.settlement, over(t, stay.until) ? stay.until : t.now);
+    const made = treasure.stays[0]!;
+    return [
+      t.name("treasure", id),
+      gone ? " was " : " is ",
+      ...treasureGloss(t.c.world, treasure),
+      treasure.kind === "jewel" ? ", found in " : ", made in ",
+      t.year(treasure.made),
+      gone
+        ? ["; it was destroyed at ", place]
+        : over(t, stay.until)
+          ? ["; it was last seen at ", place, " in ", t.year(stay.until)]
+          : stay === made
+            ? ["; it still lies at ", place]
+            : [
+                "; it lies at ",
+                place,
+                stay.religion >= 0 ? [", in the house of worship of ", t.faith(stay.religion)] : "",
+              ],
     ];
   },
   book: (t, id) => {

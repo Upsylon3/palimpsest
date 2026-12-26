@@ -89,6 +89,8 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [h.landmarks[id]!.province];
     case "book":
       return [h.settlements[h.books[id]!.settlement]!.province];
+    case "treasure":
+      return [h.settlements[h.treasures[id]!.settlement]!.province];
     case "road":
       return h.roads[id]!.courses[0]!.stops.map((s) => h.settlements[s]!.province);
     case "good":

@@ -5,6 +5,7 @@ import { foldName, type NameRecord } from "../language/names";
 import type { EventType, GovernmentForm, History, Reign, Society, War } from "../history/types";
 import type { World } from "../world/types";
 import { bookTitle } from "./books";
+import { treasureName } from "./treasures";
 import { roadName } from "./roads";
 import { GOODS } from "../history/goods";
 import { epithet, regnalNumber, roman } from "./rulers";
@@ -32,6 +33,7 @@ export type EntityKind =
   | "range"
   | "volcano"
   | "book"
+  | "treasure"
   | "road"
   | "good";
 
@@ -154,6 +156,13 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "temple-founded": "founding of a temple state",
   "book-written": "writing of a book",
   "library-burned": "loss of books",
+  "treasure-made": "making of a treasure",
+  "treasure-taken": "taking of a treasure",
+  "treasure-given": "gift of a treasure",
+  "treasure-sold": "sale of a treasure",
+  "treasure-stolen": "theft of a treasure",
+  "treasure-lost": "loss of a treasure",
+  "treasure-found": "find of a treasure",
 };
 
 /** The government forms as nouns, indexed by `GovernmentForm`. */
@@ -578,6 +587,8 @@ export function displayName(
       return innovationName(ref.id);
     case "book":
       return bookTitle(world, ref.id);
+    case "treasure":
+      return treasureName(world, ref.id);
     case "road":
       return `the ${roadName(world, ref.id)}`;
     case "good":

@@ -217,6 +217,18 @@ function feedSociety(h: Hasher, so: Society): void {
     for (const c of b.copies) h.update(c.settlement).update(c.from).update(c.until);
     h.update(b.lost);
   }
+  h.update(hi.treasures.length);
+  for (const t of hi.treasures) {
+    h.update(t.id).update(t.kind).update(t.nameId).update(t.good).update(t.made);
+    h.update(t.settlement)
+      .update(t.about?.kind ?? "")
+      .update(t.about?.id ?? -1);
+    for (const s of t.stays) {
+      h.update(s.settlement).update(s.how).update(s.event).update(s.from).update(s.until);
+      h.update(s.religion);
+    }
+    h.update(t.ended);
+  }
 }
 
 /**

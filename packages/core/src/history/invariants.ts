@@ -314,6 +314,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkInnovations(world, add);
   checkLandmarks(world, add);
   checkBooks(world, add);
+  checkTreasures(world, add);
   return out;
 }
 
@@ -340,6 +341,30 @@ function checkBooks(world: World, add: Add): void {
         wrong(`has two copies in one place (${c.settlement})`);
     }
     if (b.lost >= 0 !== b.copies.every((c) => c.until >= 0)) wrong("is lost or not, but not both");
+  }
+}
+
+/**
+ * `treasure-way`: a treasure that lies in two places at once or in one that does not stand, that
+ * came there by an event of another year, or that is gone for good and lies somewhere all the same.
+ */
+function checkTreasures(world: World, add: Add): void {
+  const h = world.society.history;
+  for (const t of h.treasures) {
+    const wrong = (what: string): void => add("treasure-way", `treasure ${t.id} ${what}`);
+    if (t.stays[0]?.how !== "made" || t.stays[0].from !== t.made) wrong("was not made");
+    for (const [i, s] of t.stays.entries()) {
+      const place = h.settlements[s.settlement]!;
+      const end = s.until < 0 ? h.years : s.until;
+      const next = t.stays[i + 1];
+      if (s.from < place.founded || (place.abandoned >= 0 && place.abandoned < end))
+        wrong(`lies in a place that does not stand (${s.settlement})`);
+      if (end < s.from || (next !== undefined && (s.until < 0 || next.from < s.until)))
+        wrong(`is in two places in ${s.from}`);
+      if (h.events[s.event]?.year !== s.from) wrong(`moves in ${s.from} by event ${s.event}`);
+    }
+    if (t.ended >= 0 && t.stays.at(-1)!.until !== h.events[t.ended]!.year)
+      wrong("is gone for good and lies somewhere");
   }
 }
 

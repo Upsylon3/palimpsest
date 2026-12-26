@@ -43,6 +43,7 @@ export function sampleOf(world: World): Sample {
       epidemic: h.epidemics.length,
       landmark: h.landmarks.length,
       book: h.books.length,
+      treasure: h.treasures.length,
       road: h.roads.length,
       good: h.goods,
       innovation: h.innovations.length,

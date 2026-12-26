@@ -1,3 +1,4 @@
+import { ownersOf } from "../history/owners";
 import type {
   EventType,
   HistoryEvent,
@@ -232,6 +233,17 @@ const stoodFor: Fact = (p, e) =>
     (span) => `${landmarkIt(p, e)} had stood for ${span}`,
     (_, year) => [`${landmarkIt(p, e)} dated from `, year],
   )(p, e);
+
+/** How many had a treasure before it changed hands, or how long it had been where it was. */
+const hadOwners: Fact = (p, e) => {
+  const h = p.c.history;
+  const t = h.treasures[e.subjects[0]!.id]!;
+  const before = ownersOf(h, t).filter((x) => x.from < e.year);
+  if (before.length > 2) return `${inWords(before.length, true)} had owned it before`;
+  const last = before.at(-1);
+  const span = last === undefined ? 0 : e.year - last.from;
+  return span < 60 ? null : `It had been there for ${years(span)}`;
+};
 
 /** What a sentence can add, by kind of event: the first that holds is told. */
 const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
@@ -641,6 +653,11 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     ),
   ],
   "landmark-damaged": [stoodFor],
+  "treasure-taken": [hadOwners],
+  "treasure-given": [hadOwners],
+  "treasure-sold": [hadOwners],
+  "treasure-stolen": [hadOwners],
+  "treasure-lost": [hadOwners],
   siege: [again("siege of the place")],
   "settlement-sacked": [again("sack of the place")],
   raid: [
