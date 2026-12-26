@@ -159,7 +159,7 @@ A realm that falls ends its reign (`endReign`), clears its ruler and regent in t
 
 ## Wars
 
-Files: `history/war.ts`.
+Files: `history/war.ts`, `history/prizes.ts`.
 
 `createWarSystem()` runs every year, after unrest, and draws only from `history.war`. Its working state (each war's score, exhaustion, battles per province and occupied provinces, when two realms last made peace, who last lost to whom) is built by the factory per run, never module-level; occupation itself is `state.occupiedBy` (per province, the realm holding it in a war, -1 for none), working state that is not snapshotted and not an effect. A realm is in at most one war at a time, as attacker or defender.
 
@@ -181,7 +181,11 @@ A war whose realm died (a revolt took its last province, a `realm-fell` earlier 
 
 A vassal declares only on its overlord, for independence, when the overlord's levy is under twice its own and their score is below 0 (chance 0.01 a year); it is freed when it wins or its overlord falls. Allies and the attacker's own vassals (at any depth) are never targets. The declaration chance and the peace threshold of exhaustion are multiplied by the trait factors of the deciding ruler (`traitFactor`, "war" and "peace"), and each trait that moved them is a `ruler-trait` cause.
 
-The goal kinds (`WAR_GOAL_KINDS`): `independence`; `revolt` when the target broke away from the attacker; `succession` when the attacker's ruler is a close blood relative of the target's (within 4 steps through parents and children, `CLAIM_STEPS`; `claimant` set, cause `succession-claim`); else `claim` (the claimed provinces nearest the attacker) or `conquest`; a goal never lists more than 3 provinces (6 for a horde, 1 against a people of the cold woods).
+The goal kinds (`WAR_GOAL_KINDS`): `independence`; `revolt` when the target broke away from the attacker; `succession` when the attacker's ruler is a close blood relative of the target's (within 4 steps through parents and children, `CLAIM_STEPS`; `claimant` set, cause `succession-claim`); else `claim` (the claimed provinces nearest the attacker), `goods` (below) or `conquest`; a goal never lists more than 3 provinces (6 for a horde, 1 against a people of the cold woods).
+
+**Wars for goods** (`prizeOf` in `history/prizes.ts`): a court wants what only few lands have (`courtWants`, in Economy and trade: silver, furs, wine, horses, spices, incense, silk, glass and the like, by the asks of its faith). It lacks a good that no open source, no craft and no field of its own provinces gives and no open route brings to one of its towns. When a neighbour in reach has such a good, the sum of the motives rises by 7, times the habit of the world (`prizes`), the ruler's traits (`TRAIT_EFFECTS`, "covet": 1.6 for a greedy one, 1.4 for a worldly one, 0.7 for a content one and 0.6 for a generous one) and what the court dares: all of it against an equal or a weaker neighbour, less and less against a stronger one, and nothing against one three times as strong. Of several such goods one is drawn, the more wanted the likelier. The cause is `good-wanted` (its value the good's place in `GOODS`), the war keeps it as `good` (-1 in every other war), and the goal is the lands that have it, nearest first.
+
+Only a war that would be a conquest becomes one for goods: a claim, a throne, a revolt and a faith come first. Hordes, leagues and temple states start none, and none ends with an oath, since the attacker came for the land. Wine and horses grow in many lands, so a neighbour's are coveted where they suit at least half of a province, and a realm with a province that a quarter of suits has its own.
 
 Each side has a commander (the ruler when adult and brave or of a martial people, else a new `general` of the realm's people), and each battle names both, the winner's first; a general who survives 3 battles may seize the throne.
 

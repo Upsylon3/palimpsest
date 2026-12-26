@@ -15,6 +15,7 @@ import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
 import { PLAGUE } from "./plague";
+import { landGives } from "./prizes";
 import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
@@ -1168,6 +1169,15 @@ function checkDiplomacy(world: World, add: Add): void {
     if (w.goal.length > most) {
       add("goal-too-large", `war ${w.id} aims at ${w.goal.length} provinces`);
     }
+    // A war for goods is about something that the lands of its goal gave when it began, though a
+    // craft may have ended later in that year.
+    const isPrize =
+      w.good >= 0 &&
+      w.goal.every((p) =>
+        [w.started, w.started - 1].some((year) => landGives(world, w.good, p, year)),
+      );
+    if ((w.goalKind === "goods") !== isPrize)
+      add("prize-amiss", `war ${w.id} for ${w.goalKind} of ${GOODS[w.good] ?? "nothing"}`);
   }
   const first = h.snapshots[0]!;
   const overlord = Int32Array.from(first.realmOverlord);

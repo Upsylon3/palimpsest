@@ -41,8 +41,14 @@ it("the key lists the signs that the map draws at its zoom, each once and somewh
   const ids = (view: MapViewKind, level: number, style?: MapStyle): string[] =>
     key(view, level, style).map((s) => s.id);
   expect(ids("political", 0)).toEqual(expect.arrayContaining(["capital", "city", "realm-border"]));
-  const closeIn = ["village", "temple", "province-border"];
+  const closeIn = ["temple", "province-border"];
   for (const id of [...closeIn, "ruin"]) expect(ids("political", 0)).not.toContain(id);
+  // From afar a village shows only where a realm has its seat.
+  const villages = (level: number): number =>
+    key("political", level)
+      .find((s) => s.id === "village")
+      ?.places?.().marks.length ?? 0;
+  expect(villages(0)).toBeLessThan(villages(4) / 4);
   // A ruin gives way to every place that stands: only the closest zoom has room for one.
   expect(ids("political", 5)).toContain("ruin");
   expect(ids("political", 4)).toEqual(expect.arrayContaining([...closeIn, "vassal", "road"]));

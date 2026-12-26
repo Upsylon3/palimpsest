@@ -604,8 +604,8 @@ export function displayName(
 
 /**
  * A war by what it was fought for: "the war for Dweled" (the first province of its goal, a claim,
- * a conquest or a revolt), "the holy war for Dweled", "the war for the throne" (a claim by blood) or
- * "the war of independence". With no goal on record, its full name.
+ * a conquest or a revolt), "the war for the silver of Dweled", "the holy war for Dweled", "the war
+ * for the throne" (a claim by blood) or "the war of independence". With no goal on record, its full name.
  */
 export function warGoalName(world: World, war: War, year: number): string {
   if (war.goalKind === "succession") return "the war for the throne";
@@ -613,6 +613,7 @@ export function warGoalName(world: World, war: War, year: number): string {
   const first = war.goal[0];
   if (first === undefined) return displayName(world, { kind: "war", id: war.id }, year);
   const place = displayName(world, { kind: "province", id: first }, year);
+  if (war.good >= 0) return `the war for the ${GOODS[war.good]!} of ${place}`;
   return `the ${war.goalKind === "holy-war" ? "holy war" : "war"} for ${place}`;
 }
 

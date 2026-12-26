@@ -88,6 +88,20 @@ export function goodFacts(world: World, ref: EntityRef, s: YearState): Fact[] {
     if (makers.length > 0)
       facts.push({ label: "Mostly from", value: linkList(world, "province", makers, year) });
   }
+  const wars = h.wars.filter((w) => w.good === ref.id && w.started <= year);
+  if (wars.length > 0)
+    facts.push({
+      label: "Fought for in",
+      value: [
+        ...linkList(
+          world,
+          "war",
+          wars.slice(-LIST_MAX).map((w) => w.id),
+          year,
+        ),
+        ...(wars.length > LIST_MAX ? [` and ${wars.length - LIST_MAX} before`] : []),
+      ],
+    });
   const invention = INNOVATIONS.findIndex((x) => x.id === craft?.takes);
   if (invention >= 0 && h.innovations[invention]!.year >= 0) {
     const known = h.innovations[invention]!.year;

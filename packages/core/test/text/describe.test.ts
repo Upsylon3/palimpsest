@@ -7,7 +7,7 @@ import type { SentencePart } from "../../src/text/entity";
 import { displayName, glossLine, isYearPart, rulerName } from "../../src/text/entity";
 import type { EntityKind, EntityRef } from "../../src/text/entity";
 import { governmentBefore } from "../../src/text/entity";
-import { GOODS } from "../../src/history/goods";
+import { GOOD, GOODS } from "../../src/history/goods";
 import { INNOVATIONS } from "../../src/history/innovations";
 import { stateAt } from "../../src/history/state";
 import type {
@@ -231,6 +231,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "rule-wanted": true,
   "rule-refused": true,
   "faith-asks": true,
+  "good-wanted": true,
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
@@ -384,6 +385,7 @@ function fixture(base: World): {
       attackerAllies: [],
       defenderAllies: [],
       claimant: -1,
+      good: -1,
     },
   ];
 
@@ -1838,6 +1840,26 @@ describe("describeEvent", () => {
     expect(describePlain(world, byType.battle)).toContain(`the war for ${goal}`);
   });
 
+  it("says what a war for goods is fought for, and that the land was won with it", () => {
+    const { world, byType } = fixture(worlds[0]!);
+    const h = world.society.history;
+    const war = { ...h.wars[0]!, goalKind: "goods" as const, good: GOOD.silver };
+    const land = war.goal[0]!;
+    const place = displayName(world, { kind: "province", id: land }, 200);
+    const tell = (type: "war-declared" | "battle" | "province-conquered", spent: number) => {
+      const sources = [{ id: 0, good: "silver" as const, provinces: [land], found: 20, spent }];
+      const history = { ...h, wars: [war], sources };
+      const w = { ...world, society: { ...world.society, history } };
+      return Array.from({ length: IDS }, (_, id) => describePlain(w, { ...byType[type], id }));
+    };
+    for (const s of tell("war-declared", -1)) expect(s).toContain(`the silver of ${place}`);
+    for (const s of tell("battle", -1)) expect(s).toContain(`the war for the silver of ${place}`);
+    const won = (s: string): boolean => s.includes(`${place} and its silver`);
+    expect(tell("province-conquered", -1).some(won)).toBe(true);
+    // The mine gave out while they fought.
+    expect(tell("province-conquered", 203).some(won)).toBe(false);
+  });
+
   it("names a war's goal in at most three provinces, and a wider goal as borderlands", () => {
     const { world, byType } = fixture(worlds[0]!);
     const named = [...world.society.features.province]
@@ -1969,7 +1991,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "4af390553404c2fd773b9563f27a7b70f78432b09fd24371653adee02f070310",
+      "0f9dde34948f3e250e1dc775247f0ed6024d78c7da73324adf7c410430a2c808",
     );
   });
 
@@ -2059,6 +2081,7 @@ describe("describeCause", () => {
             "rule-wanted",
             "rule-refused",
             "faith-asks",
+            "good-wanted",
           ].includes(code) ||
           ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
           ["great-road", "stargazers"].includes(code) ||

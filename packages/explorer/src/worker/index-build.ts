@@ -137,7 +137,8 @@ function goodsIn(h: World["society"]["history"], e: HistoryEvent): number[] {
   const madeWith = (i: number): Good | undefined =>
     CRAFTS.find((c) => c.takes !== null && c.takes === INNOVATIONS[i]?.id)?.good;
   for (const x of e.effects) {
-    if (x.kind === "source") out.push(h.sources[x.source]?.good);
+    if (x.kind === "war-active") out.push(GOODS[h.wars[x.war]!.good]);
+    else if (x.kind === "source") out.push(h.sources[x.source]?.good);
     else if (x.kind === "craft") out.push(h.crafts[x.craft]?.good);
     else if (x.kind === "road") out.push(h.roads[x.road]?.good);
     else if (x.kind === "secret" || (x.kind === "innovation" && e.type === "innovation-appeared"))

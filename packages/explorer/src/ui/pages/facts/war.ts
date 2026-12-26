@@ -1,7 +1,8 @@
-import type { EntityRef, World } from "@palimpsest/core";
+import { GOODS, type EntityRef, type World } from "@palimpsest/core";
 import type { WorldIndex } from "../../../worker/index-build.js";
 import { subjectEvents } from "../subject-events.js";
 import type { Fact } from "./common.js";
+import { goodLinks } from "./good.js";
 import { link, linkList } from "./names.js";
 
 const OUTCOME_TEXT = {
@@ -34,6 +35,25 @@ export function warFacts(world: World, index: WorldIndex, ref: EntityRef, year: 
       label: "Years",
       value: [over ? `Year ${w.started} to Year ${w.ended}` : `Since Year ${w.started}`],
     },
+    ...(w.good < 0
+      ? []
+      : [
+          {
+            label: "Fought for",
+            value: [
+              ...goodLinks(world, [GOODS[w.good]!], year),
+              " of ",
+              ...linkList(world, "province", w.goal, year),
+              ...(!over
+                ? []
+                : [
+                    taken.includes(w.goal[0]!)
+                      ? ", which the attacker took"
+                      : ", which the attacker did not get",
+                  ]),
+            ],
+          },
+        ]),
     { label: "Battles", value: [`${battles}`] },
     { label: "Outcome", value: [over ? OUTCOME_TEXT[w.outcome] : "Ongoing"] },
     { label: "Provinces transferred", value: linkList(world, "province", taken, year) },

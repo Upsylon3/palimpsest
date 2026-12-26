@@ -34,7 +34,7 @@ export const OPPOSITE: Readonly<Record<Trait, Trait>> = {
 };
 
 /** The choices a character's traits weigh on. */
-export type Decision = "war" | "peace" | "build" | "convert" | "usurp" | "marry-abroad";
+export type Decision = "war" | "peace" | "build" | "convert" | "usurp" | "marry-abroad" | "covet";
 
 /**
  * How much each trait multiplies the chance of a decision; a missing entry is 1. Diligent and
@@ -42,15 +42,15 @@ export type Decision = "war" | "peace" | "build" | "convert" | "usurp" | "marry-
  */
 export const TRAIT_EFFECTS: Readonly<Record<Trait, Partial<Record<Decision, number>>>> = {
   ambitious: { war: 1.8, usurp: 3, build: 1.5 },
-  content: { war: 0.5, usurp: 0.3, peace: 1.5 },
+  content: { war: 0.5, usurp: 0.3, peace: 1.5, covet: 0.7 },
   brave: { war: 1.3 },
   cautious: { war: 0.7, peace: 1.5 },
   pious: { build: 1.3, convert: 2 },
-  worldly: { convert: 0.5 },
+  worldly: { convert: 0.5, covet: 1.4 },
   just: { war: 0.8 },
   harsh: { war: 1.2 },
-  generous: { build: 1.2 },
-  greedy: { build: 0.7 },
+  generous: { build: 1.2, covet: 0.6 },
+  greedy: { build: 0.7, covet: 1.6 },
   diligent: {},
   idle: {},
 };

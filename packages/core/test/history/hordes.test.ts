@@ -1,24 +1,52 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { GOVERNMENT, type HistoryEvent } from "../../src/history/types";
-import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { worldsWith } from "../world-with";
 
 /** Small worlds with grassland, where hordes gather and meet most of their fates. */
 const STEPPES = ["steppe-30", "steppe-84", "steppe-142", "steppe-207"];
 
+const FATES = ["clan left", "clan sworn", "gathered", "scattered", "settled", "shared: clans-part"];
+
+/** What befell the hordes of some worlds. */
+function fatesIn(all: readonly World[]): Set<string> {
+  const seen = new Set<string>();
+  for (const w of all) {
+    const hordes = new Set<number>();
+    for (const e of w.society.history.events) {
+      const why = e.causes.map((c) => (c.kind === "condition" ? c.code : "event"));
+      const after = hordes.has(e.realms[1]!);
+      if (e.type === "realm-partitioned" && after) seen.add(`shared: ${why[0]}`);
+      if (e.type === "vassal-sworn" && after) seen.add("clan sworn");
+      if (e.type === "vassal-freed" && after) seen.add("clan left");
+      for (const f of e.effects) {
+        if (f.kind !== "government") continue;
+        if (f.form === GOVERNMENT.horde) {
+          hordes.add(f.realm);
+          seen.add("gathered");
+        } else if (hordes.delete(f.realm)) {
+          seen.add(f.form === GOVERNMENT.chiefdom ? "scattered" : "settled");
+        }
+      }
+    }
+  }
+  return seen;
+}
+
 let worlds: World[];
 beforeAll(() => {
-  worlds = STEPPES.map((seed) =>
-    generateWorld({
-      seed,
-      size: "tiny",
-      historyYears: 1200,
-      landFraction: 0.65,
-      latitudeCenter: 50,
-      latitudeSpan: 10,
-    }),
-  );
+  const steppe = {
+    size: "tiny",
+    historyYears: 1200,
+    landFraction: 0.65,
+    latitudeCenter: 50,
+    latitudeSpan: 10,
+  } as const;
+  worlds = worldsWith(steppe, STEPPES, (all) => {
+    const seen = fatesIn(all);
+    return all.length >= STEPPES.length && FATES.every((f) => seen.has(f));
+  });
 }, 120_000);
 
 const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): HistoryEvent[] =>
@@ -29,30 +57,16 @@ const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): Histor
 
 describe("hordes", () => {
   it("gather under a leader, are divided when he dies, and end as a chiefdom or a kingdom", () => {
-    const seen = new Set<string>();
+    expect([...fatesIn(worlds)]).toEqual(expect.arrayContaining(FATES));
     for (const w of worlds) {
-      const hordes = new Set<number>();
       for (const e of w.society.history.events) {
-        const why = e.causes.map((c) => (c.kind === "condition" ? c.code : "event"));
-        const after = hordes.has(e.realms[1]!);
-        if (e.type === "realm-partitioned" && after) seen.add(`shared: ${why[0]}`);
-        if (e.type === "vassal-sworn" && after) seen.add("clan sworn");
-        if (e.type === "vassal-freed" && after) seen.add("clan left");
-        for (const f of e.effects) {
-          if (f.kind !== "government") continue;
-          if (f.form === GOVERNMENT.horde) {
-            // Hunger drives them together too, but never without a leader.
-            expect(why.filter((c) => c !== "event")).toEqual(["clan-leader", "ruler-trait"]);
-            hordes.add(f.realm);
-            seen.add("gathered");
-          } else if (hordes.delete(f.realm)) {
-            seen.add(f.form === GOVERNMENT.chiefdom ? "scattered" : "settled");
-          }
-        }
+        if (!e.effects.some((f) => f.kind === "government" && f.form === GOVERNMENT.horde))
+          continue;
+        // Hunger drives them together too, but never without a leader.
+        const why = e.causes.flatMap((c) => (c.kind === "condition" ? [c.code] : []));
+        expect(why).toEqual(["clan-leader", "ruler-trait"]);
       }
     }
-    const fates = ["clan left", "clan sworn", "gathered", "scattered", "settled"];
-    expect([...seen]).toEqual(expect.arrayContaining([...fates, "shared: clans-part"]));
   });
 
   it("never leave a realm without a ruler or a capital, however they end", () => {

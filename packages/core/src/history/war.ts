@@ -26,6 +26,7 @@ import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf, seatOf, type Fate } from "./family";
 import { peaceMarriage } from "./marriage";
 import type { AfterBattle } from "./places";
+import { prizeOf } from "./prizes";
 import { rememberedRaid } from "./raids";
 import {
   endRealm,
@@ -80,6 +81,11 @@ export const MOTIVES = {
   raided: 2,
   /** Against a league or a temple state that took cities from it (`grievanceYears`). */
   citiesLost: 2,
+  /**
+   * Against whoever has what the court lacks (`prizeOf`), times the habit of the world, the ruler's
+   * traits and what the court dares: all of it against an equal, nothing against thrice its strength.
+   */
+  prize: 7,
   /** The weights are summed and divided by this. */
   scale: 3,
 };
@@ -220,7 +226,7 @@ function distance2(ctx: SimContext, a: number, b: number): number {
 }
 
 /** `traitFactor` of `actor`'s traits for `decision`, 1 for nobody. */
-function factorOf(ctx: SimContext, actor: number, decision: "war" | "peace"): number {
+function factorOf(ctx: SimContext, actor: number, decision: "war" | "peace" | "covet"): number {
   const c = ctx.society.history.characters[actor];
   return c === undefined ? 1 : traitFactor(c.traits, decision);
 }
@@ -230,7 +236,7 @@ function traitCauses(
   ctx: SimContext,
   actor: number,
   realm: number,
-  decision: "war" | "peace",
+  decision: "war" | "peace" | "covet",
 ): Cause[] {
   const c = ctx.society.history.characters[actor];
   if (c === undefined) return [];
@@ -497,7 +503,9 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       if (state.realmOverlord[attacker] === defender) freeVassal(ctx, attacker, year, cause);
     } else if (outcome === "attacker") {
       const { swears } = lifeOf(ctx, society.history.realms[defender]!.people);
+      // Whoever came for silver is not content with an oath.
       const vassal =
+        war.goalKind !== "goods" &&
         (state.realmOverlord[defender] ?? -1) < 0 &&
         !isAbove(state, defender, attacker) &&
         (swears > 0 ||
@@ -849,6 +857,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     goalKind: WarGoalKind,
     claimant: number,
     causes: Cause[],
+    good = -1,
   ): WarWork => {
     const { state } = ctx;
     const history = ctx.society.history;
@@ -865,6 +874,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
       attackerAllies: [],
       defenderAllies: [],
       claimant,
+      good,
     };
     history.wars.push(war);
     state.warActive.push(1);
@@ -976,6 +986,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         levy[owner]! += levyOf(ctx, p);
       }
 
+      const prizes = ctx.rng("prizes");
       for (let attacker = 0; attacker < realmCount; attacker++) {
         if (state.realmAlive[attacker] !== 1 || warOf.has(attacker)) continue;
         const people = history.realms[attacker]!.people;
@@ -1084,17 +1095,39 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               ? MOTIVES.raided * (isHaven(ctx, target) ? HAVEN_RULES.hunted : 1)
               : 0) +
             (lost ? MOTIVES.citiesLost : 0);
-          if (sum === 0) continue;
-          const chance =
+          const covets =
+            isPeaceful(ctx, attacker) || isHorde(ctx, attacker)
+              ? 0
+              : MOTIVES.prize *
+                Math.min(1, Math.max(0, (3 * ratio - 1) / 2)) *
+                habitsOf(ctx).prizes *
+                factorOf(ctx, actor, "covet");
+          if (sum + covets === 0) continue;
+          const perMotive =
             (declareChance *
               (isHorde(ctx, attacker) ? HORDE_RULES.war : 1) *
               warsIn(world.settings.turbulence) *
               warsOf(culture.martial) *
               lifeOf(ctx, history.realms[target]!.people).attacked *
-              sum *
               temper) /
             MOTIVES.scale;
-          if (!rng.chance(chance)) continue;
+          const roll = rng.next();
+          if (roll >= perMotive * (sum + covets)) continue;
+
+          const hasRisen = revolt?.from.includes(attacker) === true;
+          const mine = state.realmRuler[attacker]!;
+          const theirs = state.realmRuler[target]!;
+          const isHeir =
+            mine >= 0 &&
+            theirs >= 0 &&
+            captivityOf(ctx, attacker) === undefined &&
+            isBloodRelative(kinOf(ctx, familyOf(ctx)), theirs, mine, CLAIM_STEPS);
+          // With no other cause than land, a court takes the land that has what it lacks.
+          const prize =
+            covets > 0 && claimed.length === 0 && !holy && !hasRisen && !isHeir
+              ? prizeOf(ctx, prizes, year, attacker, contact.provinces)
+              : undefined;
+          if (prize === undefined && roll >= perMotive * sum) continue;
 
           const causes: Cause[] = [];
           if (claimed.length > 0) {
@@ -1154,7 +1187,19 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           const most = mostGoals(ctx, attacker, target);
           let goal: number[];
           if (claimed.length > 0) goal = nearest(ctx, claimed, owned[attacker]!, most);
-          else {
+          else if (prize !== undefined) {
+            goal = nearest(ctx, prize.provinces, owned[attacker]!, most);
+            const { good } = prize;
+            causes.push({
+              kind: "condition",
+              code: "good-wanted",
+              province: goal[0]!,
+              realm: attacker,
+              people,
+              value: good,
+            });
+            causes.push(...traitCauses(ctx, actor, attacker, "covet"));
+          } else {
             const near = [...contact.provinces].sort((x, y) => x - y);
             goal = [];
             while (goal.length < most && near.length > 0) {
@@ -1163,7 +1208,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
             goal.sort((x, y) => x - y);
           }
 
-          let goalKind: WarGoalKind = claimed.length > 0 ? "claim" : "conquest";
+          let goalKind: WarGoalKind =
+            claimed.length > 0 ? "claim" : prize !== undefined ? "goods" : "conquest";
           let claimant = -1;
           if (holy) {
             goalKind = "holy-war";
@@ -1176,18 +1222,11 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: faith,
             });
           }
-          if (revolt?.from.includes(attacker) === true) {
+          if (hasRisen) {
             goalKind = "revolt";
             causes.push({ kind: "event", event: revolt.event });
           }
-          const mine = state.realmRuler[attacker]!;
-          const theirs = state.realmRuler[target]!;
-          if (
-            mine >= 0 &&
-            theirs >= 0 &&
-            captivityOf(ctx, attacker) === undefined &&
-            isBloodRelative(kinOf(ctx, familyOf(ctx)), theirs, mine, CLAIM_STEPS)
-          ) {
+          if (isHeir) {
             goalKind = "succession";
             claimant = mine;
             causes.push({
@@ -1199,7 +1238,17 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
               value: mine,
             });
           }
-          const w = declare(ctx, year, attacker, target, goal, goalKind, claimant, causes);
+          const w = declare(
+            ctx,
+            year,
+            attacker,
+            target,
+            goal,
+            goalKind,
+            claimant,
+            causes,
+            prize?.good,
+          );
           const sails = border ? undefined : leadingRuler(ctx, attacker, year);
           if (sails !== undefined && rngOfReigns(ctx).chance(FIELD.drowns)) {
             const fate = drown(ctx, attacker, year, w.declared);

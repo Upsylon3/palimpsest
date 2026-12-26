@@ -169,7 +169,10 @@ const ASK_GOODS: Partial<Record<Ask, Rule>> = {
 const NO_RULES: readonly Rule[] = [];
 
 /** Per faith that asks for something that bears on goods in `year`, what it does to them. */
-function rulesIn(religions: readonly Religion[], year: number): Map<number, readonly Rule[]> {
+export function rulesIn(
+  religions: readonly Religion[],
+  year: number,
+): Map<number, readonly Rule[]> {
   const out = new Map<number, readonly Rule[]>();
   for (const r of religions) {
     if (r.asks.length === 0 || (r.ended >= 0 && r.ended < year)) continue;

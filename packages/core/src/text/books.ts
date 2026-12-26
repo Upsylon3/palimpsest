@@ -36,6 +36,7 @@ function topicOf(world: World, book: Book): string {
       whose
         ? w.goalKind === war.goalKind && w.defender === war.defender
         : w.goal[0] === war.goal[0] &&
+          w.good === war.good &&
           (w.goalKind === "holy-war") === (war.goalKind === "holy-war");
     const before = world.society.history.wars.filter((w) => w.id < war.id && same(w)).length;
     const words = warGoalName(world, war, year);

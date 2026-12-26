@@ -58,8 +58,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Format 6, from 1.4.0 on, has settlements whose plans lie on the map's own shores and rivers.
   // Nothing changed in the world itself.
   (world) => world,
-  // Format 7, from 1.5.0 on, records how each reign ended and what each faith asks, and has
-  // treasures. Worlds made before say none of it.
+  // Format 7, from 1.5.0 on, records how each reign ended, what each faith asks and what good a war
+  // was fought for, and has treasures. Worlds made before say none of it.
   (world) => {
     const { society } = world as { society: { history: Record<string, unknown> } };
     const { history } = society;
@@ -67,6 +67,7 @@ export const MIGRATIONS: readonly Migration[] = [
       r["out"] = (r["end"] as number) >= 0 ? "unknown" : "";
     history["treasures"] = [];
     for (const r of history["religions"] as Record<string, unknown>[]) r["asks"] = [];
+    for (const w of history["wars"] as Record<string, unknown>[]) w["good"] = -1;
     return world;
   },
 ];

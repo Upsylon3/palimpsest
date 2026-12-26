@@ -2,6 +2,7 @@ import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/goods";
 import { ASK_WORDS } from "./asks";
 import { craftWords } from "./crafts";
+import { PLURAL_GOODS } from "./goods";
 import { QUARRELS } from "../history/feuds";
 import { HAVEN_RULES } from "../history/havens";
 import { TRAITS } from "../history/traits";
@@ -131,6 +132,15 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ` held to a faith in which ${ASK_WORDS[ASKS[c.value]!].rule}`,
   ],
+  // The province is the land that has it, the value the good's place in `GOODS`.
+  "good-wanted": (w, c) => {
+    const good = GOODS[c.value]!;
+    return [
+      w.link("realm", c.realm, "the realm"),
+      ` had no ${good} and wanted ${PLURAL_GOODS.has(good) ? "those" : "that"} of `,
+      w.link("province", c.province, "its neighbour"),
+    ];
+  },
   "rule-refused": (w, c) => [...believers(w, c), ` ${ASK_WORDS[ASKS[c.value]!].refused}`],
   "trade-route": (w, c) => [
     c.value === 0
