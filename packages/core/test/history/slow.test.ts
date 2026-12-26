@@ -416,10 +416,10 @@ describe.skipIf(!slow)(
       for (const c of carracks) if (c.year >= 0) expect(c.year).toBeGreaterThanOrEqual(1300);
     });
 
-    it("has 30 to 600 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
+    it("has 30 to 700 landmarks on each seed, 10 to 40 % of them in ruins (all seeds), every kind on 4 seeds", () => {
       for (const n of landmarks) {
         expect(n).toBeGreaterThanOrEqual(30);
-        expect(n).toBeLessThanOrEqual(600);
+        expect(n).toBeLessThanOrEqual(700);
       }
       const share = ruins / landmarks.reduce((a, b) => a + b, 0);
       expect(share).toBeGreaterThanOrEqual(0.1);

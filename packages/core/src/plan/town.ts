@@ -1529,12 +1529,12 @@ export class Town {
     return best;
   }
 
-  /** Room for something small on an open place of the town: in the middle, or to one side of it. */
+  /** Room for something small on an open place of the town, to one side of its middle if it can be. */
   private onSquare(size: number): { at: Point; dir: Point; polygon: Point[] } | null {
     const built = this.sites.filter((s) => s.kind !== "place");
     for (const { kind, at, dir, long, polygon: square } of this.sites) {
       if (kind !== "place") continue;
-      for (const k of [0, 0.3, -0.3]) {
+      for (const k of [0.3, -0.3, 0]) {
         const spot: Point = [at[0] + dir[0] * k * long, at[1] + dir[1] * k * long];
         const polygon = this.box(spot, dir, size, size);
         if (!polygon.every((p) => inside(square, p[0], p[1]))) continue;
@@ -1725,7 +1725,7 @@ export class Town {
         );
         break;
       case "observatory":
-        add(kind, 18, 18, this.spot(18, 18, R * 0.3, R * 1.1 + 60, used, high), act.landmark);
+        add(kind, 18, 18, this.spot(18, 18, R * 0.2, R * 0.95 + 40, used, high), act.landmark);
         break;
       case "statue": {
         add(
