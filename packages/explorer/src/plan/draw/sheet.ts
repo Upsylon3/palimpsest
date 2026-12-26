@@ -73,6 +73,23 @@ export class Sheet {
     );
   }
 
+  /** The same for the box round a line or an outline. */
+  seesAny(points: readonly Point[], margin: number): boolean {
+    let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y] of points) {
+      west = Math.min(west, x);
+      east = Math.max(east, x);
+      north = Math.min(north, y);
+      south = Math.max(south, y);
+    }
+    return (
+      east > this.left - margin &&
+      west < this.right + margin &&
+      south > this.top - margin &&
+      north < this.bottom + margin
+    );
+  }
+
   /**
    * How wide the ink round a building is, m: `width` CSS px, and finer from far off, or it would
    * hide the building.

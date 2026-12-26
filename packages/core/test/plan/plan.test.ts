@@ -198,6 +198,18 @@ describe("the plan of a settlement", () => {
     expect(worked).toBeGreaterThan(0);
   });
 
+  it("lays its fields beside one another, in rows and in rings", () => {
+    const laps = plans.map(({ fields }) => {
+      const lying = fields.filter(({ corners }, i) =>
+        fields.slice(i + 1).some((other) => overlap(corners, other.corners, 8)),
+      );
+      return lying.length / Math.max(1, fields.length);
+    });
+    // A few may, where the rows bend sharply.
+    for (const [i, lap] of laps.entries())
+      expect(lap, `fields of ${plans[i]!.settlement} on others`).toBeLessThan(0.05);
+  });
+
   it("puts no house in the water, and none on another", () => {
     for (const plan of plans) {
       const { cells, sea, shore } = plan.ground;

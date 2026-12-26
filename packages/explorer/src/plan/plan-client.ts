@@ -1,5 +1,4 @@
 import type { Details, Waters, World } from "@palimpsest/core";
-import { madePaper } from "../map/atlas/paper.js";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
@@ -62,7 +61,7 @@ export function startPlanWorker(
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   };
-  send({ type: "world", world, waters, id: worldId(recipeOf(world)), paper: madePaper() });
+  send({ type: "world", world, waters, id: worldId(recipeOf(world)) });
   void kept.then((entry) => {
     if (entry !== null) send({ type: "kept" });
   });

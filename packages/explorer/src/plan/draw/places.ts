@@ -4,8 +4,9 @@ import { SHADOW } from "./shadows.js";
 import { CITY, peopleIn, placesOf } from "./streets.js";
 import { drawCrowns, type Crown } from "./trees.js";
 
-/** From which scale on there is something to see on an open place, CSS px per metre. */
-const SEEN_FROM = 0.8;
+/** From which scale on there is something to see on an open place, and its ink, CSS px per metre. */
+const SEEN_FROM = 0.32;
+const INKED_FROM = 0.7;
 /** Metres from stall to stall along a row, and from row to row. */
 const STALL = 5.2;
 const ROW = 8.2;
@@ -133,10 +134,11 @@ function drawStalls(
       cloths[Math.floor(chanceAt(py0, px0) * cloths.length)]!.add(cloth);
       seams.add([at(-w, 0), at(w, 0)]);
     }
-  shadows.fill(c, ink(0.26));
+  // From far off a market is a crowd of coloured dots.
+  if (scale > INKED_FROM) shadows.fill(c, ink(0.26));
   cloths.forEach((batches, i) => {
     batches.fill(c, AWNINGS[i]!);
-    batches.stroke(c, ink(0.55), 0.55 * px);
+    if (scale > INKED_FROM) batches.stroke(c, ink(0.55), 0.55 * px);
   });
   if (scale > 1.8) seams.stroke(c, ink(0.3), 0.45 * px);
 }

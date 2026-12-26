@@ -96,27 +96,15 @@ export function paperPixels(): Uint8ClampedArray<ArrayBuffer> {
   return out;
 }
 
-export type Paper = Uint8ClampedArray<ArrayBuffer>;
-
-let made: Paper | null = null;
 let cached: CanvasPattern | null = null;
-
-/** The texture's pixels if they have been made here: whoever has them can hand them on. */
-export const madePaper = (): Paper | null => made;
-
-/** Takes the texture from a worker or from the page, so that it is not made twice. */
-export function givePaper(pixels: Paper): void {
-  made = pixels;
-}
 
 /** The seamless 512 px paper pattern, made once per session. */
 export function createPaperPattern(ctx: CanvasRenderingContext2D): CanvasPattern {
   if (cached) return cached;
-  made ??= paperPixels();
   const canvas = makeCanvas(PAPER_SIZE, PAPER_SIZE);
   const c = context2d(canvas);
   if (!c) throw new Error("A 2D canvas is not available");
-  c.putImageData(new ImageData(made, PAPER_SIZE, PAPER_SIZE), 0, 0);
+  c.putImageData(new ImageData(paperPixels(), PAPER_SIZE, PAPER_SIZE), 0, 0);
   const pattern = ctx.createPattern(canvas, "repeat");
   if (!pattern) throw new Error("The paper pattern could not be created");
   cached = pattern;

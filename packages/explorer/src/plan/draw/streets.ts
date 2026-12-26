@@ -101,11 +101,7 @@ function settsOn(c: CanvasRenderingContext2D): CanvasPattern {
 
 /** Those of the ways that may be in view. */
 const inViewOf = (sheet: Sheet, ways: readonly Way[]): Way[] =>
-  ways.filter(({ line }) => {
-    const [a, b] = [line[0]!, line.at(-1)!];
-    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    return sheet.sees(x, y, Math.hypot(a[0] - b[0], a[1] - b[1]) + 150);
-  });
+  ways.filter(({ line, width }) => sheet.seesAny(line, width + 8));
 
 /** Draws ways in a colour, each `wider` metres wider than it is. */
 function drawWays(

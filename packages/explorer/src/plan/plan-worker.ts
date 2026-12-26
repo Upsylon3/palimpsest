@@ -1,5 +1,4 @@
 import type { Details, Plan, Waters, World } from "@palimpsest/core";
-import { givePaper, type Paper } from "../map/atlas/paper.js";
 import { context2d, makeCanvas, type AnyCanvas } from "../map/canvas.js";
 import { openDetails, type DetailsStore } from "../saves/details.js";
 import { drawPlan, forgetLand } from "./draw/draw-plan.js";
@@ -7,12 +6,12 @@ import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
 
 /**
- * To the plan worker: the world with the map's shores and rivers, its id among the kept worlds and
- * the paper's texture if it is made by now (once, first), that it is kept by now, that no plan is
- * open any more, or a numbered question: a settlement to open, or a picture to draw of one.
+ * To the plan worker: the world with the map's shores and rivers and its id among the kept worlds
+ * (once, first), that it is kept by now, that no plan is open any more, or a numbered question: a
+ * settlement to open, or a picture to draw of one.
  */
 export type ToPlanWorker =
-  | { type: "world"; world: World; waters: Waters; id: string; paper: Paper | null }
+  | { type: "world"; world: World; waters: Waters; id: string }
   | { type: "kept" }
   | { type: "closed" }
   | { type: "open"; question: number; settlement: number }
@@ -57,10 +56,8 @@ export function createPlanHandler(
   const opened = new LastUsed(make);
 
   return async (message) => {
-    if (message.type === "world") {
-      ({ world, waters, id } = message);
-      if (message.paper) givePaper(message.paper);
-    } else if (message.type === "kept") sayKept();
+    if (message.type === "world") ({ world, waters, id } = message);
+    else if (message.type === "kept") sayKept();
     else if (message.type === "closed") forgetLand();
     else {
       const { question, settlement } = message;

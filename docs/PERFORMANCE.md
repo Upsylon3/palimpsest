@@ -193,7 +193,7 @@ A filled tile costs about 1 ms more than one with a band. The limits stay 16 and
 
 **The key to the signs.** Listing the signs takes 1 ms at the opening zoom and 2 to 4 ms close in, once per level and year while the key is open.
 
-**The years playing.** From year 1200, when the map is full, in a browser that draws with the graphics card (RTX 3060, 1440 x 900, the e2e build, 5 s each): a new year every 83 ms in the painted political view, 50 ms in the classic one, 67 for population, 84 for wealth and the land, 33 for trade, and every 67 ms over the plan of a town. On 390 x 844 at dpr 3 it is every 117 ms. Frames stay at 17 ms, the 95th in a hundred at 20 (27 with the page of the world open, whose 1,722 notable events are all marked). A browser without a graphics card shows about a third as many years. Joining the marks of a page takes under 1 ms, and 3 ms for the 6,000 notable events of a crowded world, once per page and width.
+**The years playing.** From year 1200, when the map is full, in a browser that draws with the graphics card (RTX 3060, 1440 x 900, the e2e build, 5 s each): a new year every 83 ms in the painted political view, 50 ms in the classic one, 67 for population, 84 for wealth and the land, 33 for trade, and every 33 ms over the plan of a town or a city. On 390 x 844 at dpr 3 it is every 117 ms. Frames stay at 17 ms, the 95th in a hundred at 20 (27 with the page of the world open, whose 1,722 notable events are all marked). A browser without a graphics card shows about a third as many years; over a plan a new one every 33 ms for a town, 67 for 13,000 people and 117 for 29,000. Joining the marks of a page takes under 1 ms, and 3 ms for the 6,000 notable events of a crowded world, once per page and width.
 
 Giving out the twelve tints takes 20 to 50 ms for a standard world, in the worker, as part of the 100 to 155 ms of the overlay scene. It looks at who touches whom and at who shares a legend every two years, and tries at most 400 swaps.
 
@@ -431,6 +431,17 @@ In the browser (Chromium, a production build, 1280 x 720, a page of its own for 
 On an open plan no frame of a drag took more than 23 ms, nor of a run through 1 400 years in 100 steps more than 24 ms, whatever the settlement: the worker draws, and the page moves the last picture meanwhile.
 
 A new standard world takes 4.4 s in Node (seed `perf-1`), of which the history is 3.3 s.
+
+**The towns drawn anew (1.4.0).** The same way, with 1.3.0 beside it on the same day: a standard world of the seed `palimpsest`, each settlement opened for the first time in a browser that has kept nothing, the middle of three runs, 1.3.0 / 1.4.0.
+
+| Settlement                          | People | Plan on its page | From the click to the whole plan | 95 % of the frames | Slowest frame of a drag |
+| ----------------------------------- | ------ | ---------------- | -------------------------------- | ------------------ | ----------------------- |
+| a village on an island, shown whole | 80     | 0.38 / 0.67 s    | 2.3 / 2.3 s                      | 35 / 41 ms         | 21 / 26 ms              |
+| a town                              | 8 600  | 0.82 / 1.01 s    | 2.4 / 2.4 s                      | 43 / 51 ms         | 20 / 20 ms              |
+| a city by the sea                   | 39 000 | 1.19 / 1.46 s    | 2.4 / 2.5 s                      | 34 / 49 ms         | 18 / 19 ms              |
+| a city that once had 70 000         | 27 100 | 2.10 / 2.38 s    | 2.5 / 2.5 s                      | 41 / 53 ms         | 21 / 20 ms              |
+
+So the first look at a town comes 0.2 to 0.3 s later than before, and the flight is as long. The paper's texture used to take half a second to make (in Node); with its noise read from tables it takes 0.03 s, for the same pixels, and the map has it sooner as well.
 
 ## Settings (0.6.0, measured again at 1.2.0)
 

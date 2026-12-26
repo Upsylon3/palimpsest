@@ -52,22 +52,22 @@ function within(corners: readonly Point[], x: number, y: number, dx: number, dy:
   return to - from > 6 ? { from, to } : null;
 }
 
-/** A field that is drawn: its outline, its middle, and how far its corners lie apart. */
+/** A field that is drawn: its outline, its middle, and how far its corners reach from there. */
 class Plot {
   readonly corners: Point[];
   readonly x: number;
   readonly y: number;
-  readonly across: number;
+  readonly reach: number;
 
   constructor(
     readonly field: Field,
     inset: number,
   ) {
-    const [a, b] = [field.corners[0]!, field.corners[2]!];
-    this.x = (a[0] + b[0]) / 2;
-    this.y = (a[1] + b[1]) / 2;
-    this.across = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const inward = inset / Math.max(20, this.across / 2);
+    const n = field.corners.length;
+    this.x = field.corners.reduce((sum, p) => sum + p[0] / n, 0);
+    this.y = field.corners.reduce((sum, p) => sum + p[1] / n, 0);
+    this.reach = Math.max(...field.corners.map(([x, y]) => Math.hypot(x - this.x, y - this.y)));
+    const inward = inset / Math.max(20, this.reach);
     this.corners = field.corners.map(([x, y]): Point => [
       mix(x, this.x, inward),
       mix(y, this.y, inward),
@@ -77,7 +77,7 @@ class Plot {
   /** Per row along the furrows, `gap` metres apart, where it begins and ends. */
   rows(gap: number, each: (from: Point, to: Point, row: number) => void): void {
     const [dx, dy] = this.field.furrow;
-    const wide = Math.ceil(this.across / 2 / gap);
+    const wide = Math.ceil(this.reach / gap);
     for (let row = -wide; row <= wide; row++) {
       const x = this.x - dy * row * gap;
       const y = this.y + dx * row * gap;
@@ -143,8 +143,8 @@ export function drawFields(sheet: Sheet, isWorked: readonly boolean[]): void {
   const sold: [Plot, CropKind][] = [];
   plan.fields.forEach((field, i) => {
     if (!isWorked[i]) return;
+    if (!sheet.seesAny(field.corners, 10)) return;
     const plot = new Plot(field, isHedged ? 0 : 1.4);
-    if (!sheet.sees(plot.x, plot.y, 0.6 * plot.across + 10)) return;
     const { corners } = plot;
     if (isHedged) addSides(hedges, corners);
     else edges.add(corners);
