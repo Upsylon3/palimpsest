@@ -100,6 +100,7 @@ const EVENT_TYPES: Record<EventType, true> = {
   "treaty-ended": true,
   "religion-founded": true,
   "religion-schism": true,
+  "council-held": true,
   "realm-converted": true,
   "province-converted": true,
   "epidemic-began": true,
@@ -227,6 +228,8 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "ruler-faith": true,
   zeal: true,
   "distance-from-holy-site": true,
+  "rule-wanted": true,
+  "rule-refused": true,
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
@@ -884,6 +887,22 @@ function fixture(base: World): {
     realms: [1],
     causes: [cond("distance-from-holy-site", { province: p2, realm: 1, people: 1, value: 1450 })],
     subjects: [faith, faith],
+  });
+  add(394, "religion-schism", {
+    province: p2,
+    realms: [1],
+    causes: [
+      cond("rule-refused", { province: p2, realm: 1, people: 1, value: 0 }),
+      cond("distance-from-holy-site", { province: p2, realm: 1, people: 1, value: 1450 }),
+    ],
+    subjects: [faith, faith],
+  });
+  add(395, "council-held", {
+    province: p1,
+    realms: [0],
+    settlements: [0],
+    causes: [cond("rule-wanted", { province: p1, realm: 0, people: 0, value: 3 })],
+    subjects: [faith],
   });
   add(396, "realm-converted", {
     province: p1,
@@ -1949,7 +1968,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "eff964bef3af00996f6c619ed4e435625aaf9d9845078b1e04bb3b6c9742d33a",
+      "efd06276a7361201b6ebbcac40c9d19e613306d99c6244c874bfa9215396e977",
     );
   });
 
@@ -2030,9 +2049,15 @@ describe("describeCause", () => {
       ] as const) {
         // The value of a school is its landmark, that of a book the book, and so on.
         const isId =
-          ["school", "learned-from-book", "market-moved", "by-way-of", "undersold"].includes(
-            code,
-          ) ||
+          [
+            "school",
+            "learned-from-book",
+            "market-moved",
+            "by-way-of",
+            "undersold",
+            "rule-wanted",
+            "rule-refused",
+          ].includes(code) ||
           ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
           ["great-road", "stargazers"].includes(code) ||
           code.startsWith("craftsmen");

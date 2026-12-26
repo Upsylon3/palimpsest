@@ -46,11 +46,20 @@ test("religion page lists its origin, holy sites and followers", () => {
   expect(textOf(fact(facts, "Origin"))).toMatch(/^The folk faith of /);
   expect(linksOf(fact(facts, "Origin"), "people")).toEqual([r.people]);
   expect(textOf(fact(facts, "Holds sacred"))).not.toBe("");
+  expect(textOf(fact(facts, "Asks for"))).toMatch(/dead/);
   expect(linksOf(fact(facts, "Holy sites"), "settlement")).toEqual(r.holySites.slice(0, 6));
   const provinces = [...s.provinceReligion].filter((x) => x === r.id).length;
   expect(textOf(fact(facts, "Provinces"))).toMatch(new RegExp(`^${provinces}, `));
   const realms = h.realms.filter((_, i) => s.realmAlive[i] === 1 && s.realmReligion[i] === r.id);
   expect(linksOf(fact(facts, "Realms"), "realm")).toEqual(realms.slice(0, 6).map((x) => x.id));
+});
+
+test("a world from before faiths asked anything says nothing of it", () => {
+  const h = world.society.history;
+  const religions = h.religions.map((r) => ({ ...r, asks: [] }));
+  const old = { ...world, society: { ...world.society, history: { ...h, religions } } };
+  const facts = keyFacts(old, index, { kind: "religion", id: 0 }, stateAt(h, present));
+  expect(facts.map((f) => f.label)).not.toContain("Asks for");
 });
 
 test("a fact that an event set knows which one", () => {

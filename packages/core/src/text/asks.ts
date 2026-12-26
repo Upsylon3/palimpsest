@@ -74,7 +74,7 @@ export const ASK_WORDS: Readonly<Record<Ask, AskWords>> = {
     refused: "would not give up the images of their gods and rulers",
   },
   reading: {
-    listed: "that everybody learns to read",
+    listed: "reading for everybody",
     over: "who should learn to read",
     rule: "everybody was to learn to read",
     free: "nobody had to learn to read any more",

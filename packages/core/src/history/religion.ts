@@ -77,8 +77,8 @@ export const RELIGION = {
   schismRealms: 3,
   schismSpanKm: 1200,
   /** The yearly chance that a faith holds a council in its holy city, once so many provinces hold it. */
-  councilChance: 0.003,
-  councilProvinces: 12,
+  councilChance: 0.005,
+  councilProvinces: 10,
   /** Not before a faith is this old, nor so soon after the last one. */
   councilAge: 50,
   councilGap: 80,
@@ -847,7 +847,7 @@ const quarrelOver = (
 /**
  * Now and then the heads of a great faith meet in its holy city and change one thing that it asks
  * (`council-held`), as the people around that city would have it. It has to be a faith with a
- * founder or a schism, 50 years old, held in 12 provinces, the holy city's among them.
+ * founder or a schism, 50 years old, held in 10 provinces, the holy city's among them.
  */
 function councils(ctx: SimContext, w: Work, year: number, councilChance: number): void {
   const { state, society } = ctx;

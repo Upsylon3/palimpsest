@@ -173,7 +173,7 @@ const MINDS: Readonly<Record<Ask, (l: Land) => number>> = {
 export function wish(asks: readonly Ask[], { ask, wanted }: Change, land: Land): number {
   if (!wanted) return MINDS[ask](land);
   const old = asks.find((a) => sameThing(a, ask));
-  return WANTS[ask](land) * (old === undefined ? 1 : 0.4 * MINDS[old](land));
+  return WANTS[ask](land) * (old === undefined ? 1 : MINDS[old](land));
 }
 
 const leanings = new WeakMap<SimState, number[]>();

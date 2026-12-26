@@ -350,13 +350,20 @@ A town makes so much for each of its people (`MADE`), which goes to market with 
 
 ## Religion
 
-Files: `history/religion.ts`.
+Files: `history/religion.ts`, `history/asks.ts` (what faiths ask).
 
-`History.religions` holds every faith (`Religion`: its origin `folk`, `prophet` or `schism`, the parent it came from, its prophet, founding and end years, 2 or 3 `ASPECTS`, whether it is proselytizing, and its holy sites). Each province and realm holds one (`provinceReligion`, `realmReligion`, changed by `province-religion` and `realm-religion` effects).
+`History.religions` holds every faith (`Religion`: its origin `folk`, `prophet` or `schism`, the parent it came from, its prophet, founding and end years, 2 or 3 `ASPECTS`, whether it is proselytizing, its holy sites, and what it asks of its people, each with its years). Each province and realm holds one (`provinceReligion`, `realmReligion`, changed by `province-religion` and `realm-religion` effects).
 
 **Folk faiths**: at year 0 `foundFolkFaith` gives each founding people one, its aspects the best 2 or 3 scores of its cradle and the cradle's land neighbours (`folkScores`: sea from the coastal share, river from the river cells, forest and open country from the biomes, mountain from the mean elevation, sky from herding and open country, harvest and earth from farming, sun from a hot, dry land, storm from a wet one, ancestors 0.3 for all), each times a draw in [0.75, 1.25]; a folk faith has no name of its own ("the old faith of the <people>"). Settlers keep the faith of the province they left, and a new realm takes its capital province's.
 
 `createReligionSystem()` runs every year after trade, drawing only from `history.religion` (prophets come from the characters stream).
+
+**What faiths ask** (`ASKS`, stream `history.asks`): no wine, no meat, incense at prayers, no images of gods or rulers, reading for everybody, a journey to the holy city, and one of three ways with the dead: fire, the birds or a mound (`sameThing`: these three are about one thing). Each world leans towards or away from each of them by a factor of a third to three, drawn once. `landOf` says what a land lives from (vines, incense, herds, woods, a school, statues, how far it lies from the holy city), and `WANTS` and `MINDS` how readily it takes up each ask and how much it minds it.
+
+- A folk faith has the way with the dead that suits its cradle (fire where there is wood, the birds in high and dry lands, mounds in open country), and in half of the peoples one more: no wine where no vines grow, incense where it does, or no images, above all among herders.
+- A prophet asks for two or three things. The first is one that the faith of the city does not ask, by the crisis: fire for the dead after a plague, no wine in a famine, no images after a conquest are the likeliest. Then comes what they keep of the old faith (each with chance 0.6), then what the land suggests.
+- People who live from their herds, and hill people, take up no faith that forbids meat (`refuses`), nor do the courts of their realms. Such a faith stops where they live.
+- Saved worlds from before 1.5.0 hold no asks. Nothing is made up for them.
 
 **Prophets**: from era 200 (`eraYear`, see Innovations), a city of 5,000 or more whose province had a hunger, an epidemic or a conquest in the last 10 years may give rise to a prophet (chance 0.0005 a year, doubled under a pious ruler), unless another religion was founded within 1,000 km in the last 150 years: a new adult character (role `prophet`) whose religion takes one aspect of the city's faith and one of the crisis (famine harvest, conquest law, plague mercy), seeks converts with chance 0.7, is named from its aspects and a divine word, and holds the city as its holy site (`religion-founded`, caused by the crisis).
 
@@ -364,7 +371,9 @@ Files: `history/religion.ts`.
 
 A realm takes the faith most of its provinces hold once its own has been held by fewer for 50 years (`faith-majority`), or a missionary faith its pious ruler takes up (one that some province of the realm holds, the most held first; chance `courtChance` 0.05 a year, never for a realm that already follows a missionary faith; causes the faith's founding and `ruler-faith`), or its ruler's pious spouse's (the faith of the spouse's birth province, chance 0.01 a year; `ruler-faith`): a notable `realm-converted`. The ruler's choice is how a prophet's faith outgrows its city.
 
-**Schisms**: a religion held in at least 3 realms whose provinces lie at least 1,200 km apart splits with chance 0.002 a year: the realm whose capital is farthest from its first holy site (else its people's cradle) takes its provinces of it, and its own faith if it held it, into a new religion with one aspect changed (`religion-schism`, `distance-from-holy-site`). A religion that no province and no living realm holds ends that year.
+**Councils**: a religion with a prophet or a schism behind it, 50 years old and held in 10 provinces or more, may hold a council in its holy city (`council-held`, chance 0.005 a year times the habit of the world, at most once in 80 years). It changes one thing that the faith asks, by what the lands of the realm around the city live from (`quarrelIn`).
+
+**Schisms**: a religion held in at least 3 realms whose provinces lie at least 1,200 km apart splits with chance 0.002 a year: the realm whose capital is farthest from its first holy site (else its people's cradle) takes its provinces of it, and its own faith if it held it, into a new religion with one aspect and one ask changed (`religion-schism`, `distance-from-holy-site`). What they quarrel over is chosen by what that realm lives from, and the cause names it: `rule-wanted` when the new religion asks for it and the old one did not, `rule-refused` when it is the other way round (the value is its place in `ASKS`). A religion keeps to two or three asks: with one it adds one, with two it adds one or changes the way with the dead, with three it drops one or changes that way. In the 30 years after a council a schism is 12 times as likely and needs no distance: the realm that minds the decision most leaves and keeps to what was asked before (cause: the council). A religion that no province and no living realm holds ends that year.
 
 **Elsewhere**: a pious ruler of a proselytizing faith adds 2 to the motives against a realm of another faith, and such a war is a `holy-war` (cause `zeal`, with the faith), named as one in every sentence; two ruling houses whose realms share a faith score 1 more as a match.
 
