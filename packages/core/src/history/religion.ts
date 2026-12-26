@@ -5,6 +5,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
+import { familyOf, spouseOf } from "./family";
 import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
 import { isTemple } from "./temples";
@@ -638,6 +639,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     if (m === undefined) held.set(r, (m = new Map()));
     m.set(f, (m.get(f) ?? 0) + 1);
   }
+  const fam = familyOf(ctx);
   for (let realm = 0; realm < state.realmAlive.length; realm++) {
     if (state.realmAlive[realm] !== 1 || isTemple(ctx, realm)) continue;
     const own = state.realmReligion[realm]!;
@@ -694,7 +696,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
 
     const ruler = h.characters[state.realmRuler[realm]!];
     if (ruler === undefined) continue;
-    const spouse = spouseNow(ctx, ruler.id, year);
+    const spouse = spouseOf(ctx, fam, ruler.id);
     if (spouse < 0) continue;
     const consort = h.characters[spouse]!;
     if (!consort.traits.includes("pious")) continue;
@@ -741,18 +743,6 @@ function faithAtCourt(
     most = n;
   }
   return best;
-}
-
-/** The living spouse of `id` in `year`, -1 for none. */
-function spouseNow(ctx: SimContext, id: number, year: number): number {
-  const h = ctx.society.history;
-  for (let i = h.marriages.length - 1; i >= 0; i--) {
-    const m = h.marriages[i]!;
-    if (m.year > year || (m.ended >= 0 && m.ended <= year)) continue;
-    if (m.husband === id) return m.wife;
-    if (m.wife === id) return m.husband;
-  }
-  return -1;
 }
 
 /**
