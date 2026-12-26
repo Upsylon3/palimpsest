@@ -89,7 +89,11 @@ The legend folds, and leaves the world free; it folds again once something is ch
 - Five sizes of text, one accent colour for what is selected, italics for names only.
 - The headings on Records, realms and trade routes, which lost their looks to a misplaced rule, are repaired.
 
-## 10. Considered and left out
+## 10. Roads
+
+Roads ran straight from place to place and broke off wherever that led over water: in one world looked at, half of the land routes had gaps. Now they look for their way. A road goes round a bay or a lake; where the bay is deep, it takes a ship, dotted as sea routes are, when that saves more than loading and unloading costs (60 km of road, the figure by which the core lets its merchants choose). It keeps a little off the shore and turns in curves, not corners. Only the drawing changes: which markets trade, through which provinces, and how much stays with the core.
+
+## 11. Considered and left out
 
 - **A dark mode.** The drawing code holds over a hundred colours, and a dark frame around light paper helps little at night.
 - **Taking the climate's colours out of classic too.** With every view painted, a classic map without its colours would be a worse copy of it.

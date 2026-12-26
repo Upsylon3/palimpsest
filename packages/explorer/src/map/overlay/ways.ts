@@ -20,6 +20,13 @@ export interface Stretch {
   line: readonly number[];
 }
 
+function lengthOf(line: readonly number[]): number {
+  let km = 0;
+  for (let i = 2; i < line.length; i += 2)
+    km += Math.hypot(line[i]! - line[i - 2]!, line[i + 1]! - line[i - 1]!);
+  return km;
+}
+
 /** Finds ways over the cells of a world, with one set of working arrays for them all. */
 export class Ways {
   private readonly g: World["geography"];
@@ -166,6 +173,11 @@ export class Ways {
     let way = this.roads.get(key);
     if (way === undefined) this.roads.set(key, (way = this.findRoad(from, to)));
     return way;
+  }
+
+  /** How long the way of a road is, km. */
+  roadKm(from: number, to: number): number {
+    return this.byRoad(from, to).reduce((sum, { line }) => sum + lengthOf(line), 0);
   }
 
   private findRoad(from: number, to: number): Stretch[] {

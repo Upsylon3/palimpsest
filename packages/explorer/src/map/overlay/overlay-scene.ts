@@ -50,7 +50,7 @@ export interface OverlayScene {
    * ever lists together, differ.
    */
   realmTint: Uint8Array;
-  /** Every trade route's line, cut to where it may be drawn. */
+  /** Every trade route's line, its stretches by road and by ship. */
   routes: RouteLayer;
   /** The faith and peoples tints and the density steps of the map views. */
   palettes: ViewPalettes;

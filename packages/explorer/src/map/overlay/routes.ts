@@ -8,6 +8,8 @@ export const ROUTE_LEVEL = 1;
 export const ROUTE_WIDTH_MIN = 0.75;
 export const ROUTE_WIDTH_MAX = 2.5;
 export const ROUTE_ALPHA = 0.7;
+/** A road does without the seat of a province that makes its way there and on this much longer. */
+const OUT_OF_THE_WAY = 1.5;
 /** The dots of a sea route, CSS px. */
 export const SEA_ROUTE_DASH: readonly number[] = [1, 3];
 
@@ -48,6 +50,21 @@ export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer 
     const way = a.off < 0 || b.off < 0 ? null : ways.bySea(a.off, b.off);
     return way && [{ isShip: true, line: [...a.port, ...way, ...b.port] }];
   };
+  /** The stops of a road but for those far out of its way, the farthest first. */
+  const onTheWay = (stops: readonly number[]): number[] => {
+    const left = [...stops];
+    for (let worst = -1; worst !== 0;) {
+      worst = 0;
+      let most = OUT_OF_THE_WAY;
+      for (let i = 1; i < left.length - 1; i++) {
+        const [a, stop, b] = [left[i - 1]!, left[i]!, left[i + 1]!];
+        const more = (ways.roadKm(a, stop) + ways.roadKm(stop, b)) / ways.roadKm(a, b);
+        if (more > most) [worst, most] = [i, more];
+      }
+      if (worst > 0) left.splice(worst, 1);
+    }
+    return left;
+  };
   const road = (stops: readonly number[]): Stretch[] => {
     const out: { isShip: boolean; line: number[] }[] = [];
     for (let i = 1; i < stops.length; i++) {
@@ -73,7 +90,8 @@ export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer 
       bounds: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]),
     };
     const b = line.bounds;
-    for (const stretch of (r.mode === "sea" ? voyage(from.cell, to.cell) : null) ?? road(stops)) {
+    for (const stretch of (r.mode === "sea" ? voyage(from.cell, to.cell) : null) ??
+      road(onTheWay(stops))) {
       const piece = Float32Array.from(ways.rounded(stretch));
       (stretch.isShip ? line.ships : line.roads).push(piece);
       for (let i = 0; i < piece.length; i += 2) {
