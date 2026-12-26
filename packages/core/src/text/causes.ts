@@ -310,6 +310,40 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ", had died",
   ],
+  // Of an accident: what the ruler was about, the value the ruler or, for a ford, the river.
+  hunting: (w, c) => [
+    w.person(c.value),
+    " was out hunting in ",
+    w.link("province", c.province, "the province"),
+  ],
+  riding: (w, c) => [w.person(c.value), " rode a horse that was hard to hold"],
+  ford: (w, c) => [w.river(c.value), " ran high and fast at the ford"],
+  "thin-ice": (w, c) => [
+    "the ice was thin that winter in ",
+    w.link("province", c.province, "the province"),
+  ],
+  "steep-paths": (w, c) => [
+    "the paths over the hills of ",
+    w.link("province", c.province, "the province"),
+    " are steep",
+  ],
+  feasting: (w, c) => [w.person(c.value), " kept a full table until late at night"],
+  "palace-stairs": () => ["the stairs of the palace were steep and dark"],
+  "court-enemies": (w, c) => [w.person(c.value), " had enemies at court"],
+  // The value is the ruler; the year of the event gives the age.
+  "old-age": (w, c) => {
+    const born = w.world.society.history.characters[c.value]?.born ?? w.year;
+    return [w.person(c.value), ` was ${counted(w.year - born, "year", "years")} old`];
+  },
+  mourning: (w, c) => {
+    const died = w.world.society.history.characters[c.value]?.died ?? w.year;
+    return [
+      w.person(c.value),
+      ` had died${since(w.year - died)}, and the ruler of `,
+      w.link("realm", c.realm, "the realm"),
+      " mourned",
+    ];
+  },
   "no-heir": (w, c) => [w.person(c.value), " left no heir the law could name"],
   law: (w, c) => [
     "the law of ",

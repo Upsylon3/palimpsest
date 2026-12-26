@@ -58,6 +58,14 @@ export const MIGRATIONS: readonly Migration[] = [
   // Format 6, from 1.4.0 on, has settlements whose plans lie on the map's own shores and rivers.
   // Nothing changed in the world itself.
   (world) => world,
+  // Format 7, from 1.5.0 on, records how each reign ended. Worlds made before did not.
+  (world) => {
+    const { society } = world as { society: { history: Record<string, unknown> } };
+    const { history } = society;
+    for (const r of history["reigns"] as Record<string, unknown>[])
+      r["out"] = (r["end"] as number) >= 0 ? "unknown" : "";
+    return world;
+  },
 ];
 
 /**

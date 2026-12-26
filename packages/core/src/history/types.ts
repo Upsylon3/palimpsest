@@ -89,7 +89,10 @@ export type EventType =
   | "head-chosen"
   | "temple-founded"
   | "book-written"
-  | "library-burned";
+  | "library-burned"
+  | "accident"
+  | "murder"
+  | "abdication";
 
 export type ConditionCode =
   | "fertile-land"
@@ -196,7 +199,17 @@ export type ConditionCode =
   | "undersold"
   | "woods-burned"
   | "secret-married"
-  | "good-gone";
+  | "good-gone"
+  | "hunting"
+  | "riding"
+  | "ford"
+  | "thin-ice"
+  | "steep-paths"
+  | "feasting"
+  | "palace-stairs"
+  | "court-enemies"
+  | "old-age"
+  | "mourning";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -694,6 +707,27 @@ export interface Epidemic {
   infected: number[];
 }
 
+/**
+ * How a reign ended. The ruler died: of age or illness, of a plague, by an accident, by murder. The
+ * ruler lived on: laid down the crown, lost it to a usurper, was over the years of an office, or
+ * made way for a head that cities or priests chose. Or the realm went with the reign: its crown was
+ * joined to another, or it fell. Worlds made before 1.5.0 did not record it.
+ */
+export const REIGN_ENDS = [
+  "unknown",
+  "died",
+  "plague",
+  "accident",
+  "murder",
+  "abdication",
+  "deposed",
+  "term",
+  "office",
+  "union",
+  "fall",
+] as const;
+export type ReignEnd = (typeof REIGN_ENDS)[number];
+
 /** One ruler's time on one realm's throne. */
 export interface Reign {
   id: number;
@@ -703,6 +737,8 @@ export interface Reign {
   /** Year it ended, -1 while it lasts. */
   end: number;
   how: "founding" | "inheritance" | "election" | "usurpation" | "partition" | "union";
+  /** How it ended, empty while it lasts. */
+  out: ReignEnd | "";
   /** The first regent of a ruler who came to the throne a minor, -1 for none. */
   regent: number;
   /** Year the regency ended (the ruler came of age, or the reign ended), -1 for none or while it lasts. */

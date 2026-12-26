@@ -1,3 +1,4 @@
+import { Biome } from "../biomes/biomes";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
@@ -32,8 +33,10 @@ import {
   spouseOf,
   widow,
   type Family,
+  type Fate,
 } from "./family";
 import { HORDE_RULES, leaderTrait } from "./hordes";
+import { riverOfCell } from "./landmarks";
 import {
   changeGovernment,
   endRealm,
@@ -55,7 +58,9 @@ import {
   type ConditionCode,
   type Effect,
   type Reign,
+  type ReignEnd,
   type Subject,
+  type Trait,
 } from "./types";
 import type { Character } from "./types";
 import { UNREST } from "./unrest";
@@ -261,13 +266,15 @@ function addCharacter(
  * Plague deaths, before the characters system runs this year: each member of the simulated circle
  * whose household lives in a province with `risk[province] > 0` dies this year with that chance,
  * drawn from `rng` in circle order. Their death moves to `year`, so the characters system buries
- * them (and settles any succession) later this year. Returns the ids struck.
+ * them (and settles any succession) later this year; `why` says of what, by the province. Returns
+ * the ids struck.
  */
 export function plagueDeaths(
   ctx: SimContext,
   year: number,
   risk: Float64Array,
   rng: Prng,
+  why: (province: number) => Cause,
 ): number[] {
   const fam = familyOf(ctx);
   const struck: number[] = [];
@@ -276,18 +283,39 @@ export function plagueDeaths(
     if (!(chance > 0) || !rng.chance(chance)) continue;
     const now = fam.deaths.get(year);
     if (now?.includes(id) === true) continue;
-    for (const [later, list] of fam.deaths) {
-      const i = later > year ? list.indexOf(id) : -1;
-      if (i < 0) continue;
-      list.splice(i, 1);
-      if (list.length === 0) fam.deaths.delete(later);
-      break;
-    }
+    diesSooner(fam, id, year);
     if (now === undefined) fam.deaths.set(year, [id]);
     else now.push(id);
+    fam.fates.set(id, { out: "plague", cause: why(home) });
     struck.push(id);
   }
   return struck;
+}
+
+/** Takes the death that `id` would have died after `year` out of those to come. */
+function diesSooner(fam: Family, id: number, year: number): void {
+  for (const [later, list] of fam.deaths) {
+    const i = later > year ? list.indexOf(id) : -1;
+    if (i < 0) continue;
+    list.splice(i, 1);
+    if (list.length === 0) fam.deaths.delete(later);
+    return;
+  }
+}
+
+/** `id` is dead from `year` on: their marriage ends, and their house when they were its last. */
+function bury(ctx: SimContext, fam: Family, id: number, year: number): void {
+  const c = ctx.society.history.characters[id]!;
+  c.died = year;
+  widow(ctx, fam, id, year);
+  if (c.dynasty >= 0 && leaveDynasty(fam, id, c.dynasty)) endDynasty(ctx, c.dynasty, id, year);
+}
+
+/** Somebody killed before their time: buried in `year`, and not once more when that time comes. */
+export function strikeDown(ctx: SimContext, id: number, year: number): void {
+  const fam = familyOf(ctx);
+  diesSooner(fam, id, year);
+  bury(ctx, fam, id, year);
 }
 
 /**
@@ -326,7 +354,7 @@ function eldest(
   let best = -1;
   for (const id of ids) {
     const c = chars[id]!;
-    if (!alive(c) || fam.rules.has(id)) continue;
+    if (!alive(c) || fam.rules.has(id) || fam.left.has(id)) continue;
     if (adult && ageAt(c, year) < ADULT_AGE) continue;
     if (best < 0 || c.born < chars[best]!.born) best = id;
   }
@@ -421,11 +449,17 @@ function newHead(ctx: SimContext, fam: Family, realm: number, year: number): num
  * A new head for `realm`, a league or a temple state, in `year` (`head-chosen`, subjects the new one
  * and the one before). A ruler of a house who has to make way lives on as an ex-ruler.
  */
-export function chooseHead(ctx: SimContext, realm: number, year: number, causes: Cause[]): void {
+export function chooseHead(
+  ctx: SimContext,
+  realm: number,
+  year: number,
+  causes: Cause[],
+  out: ReignEnd = "office",
+): void {
   const fam = familyOf(ctx);
   const chars = ctx.society.history.characters;
   const late = ctx.state.realmRuler[realm]!;
-  closeReign(ctx, fam, realm, year);
+  closeReign(ctx, fam, realm, year, out);
   if (alive(chars[late]!) && chars[late]!.dynasty >= 0) fam.exRulers.push(late);
   const head = newHead(ctx, fam, realm, year);
   fam.lateRuler[realm] = late;
@@ -450,9 +484,8 @@ function keepHead(ctx: SimContext, fam: Family, realm: number, year: number): vo
   const over = years >= 0 && year - reigns[fam.reignOf[realm]!]!.start >= years;
   const died = !alive(characters[head]!);
   if (!died && !over) return;
-  chooseHead(ctx, realm, year, [
-    realmCondition(ctx, realm, died ? "ruler-died" : "term-over", head),
-  ]);
+  const why = realmCondition(ctx, realm, died ? "ruler-died" : "term-over", head);
+  chooseHead(ctx, realm, year, [why], died ? "died" : "term");
 }
 
 /** The head of `realm`, whose rule became a ruler's by `event`, founds a house to follow. */
@@ -484,6 +517,7 @@ function openReign(
     start: year,
     end: -1,
     how,
+    out: "",
     regent,
     regencyEnd: -1,
     dynasty: chars[ruler]!.dynasty,
@@ -498,11 +532,18 @@ function openReign(
   if (regent >= 0) addRole(chars[regent]!, "regent");
 }
 
-/** Ends `realm`'s open reign (and its regency) in `year`. */
-function closeReign(ctx: SimContext, fam: Family, realm: number, year: number): void {
+/** Ends `realm`'s open reign (and its regency) in `year`, by `out`. */
+function closeReign(
+  ctx: SimContext,
+  fam: Family,
+  realm: number,
+  year: number,
+  out: ReignEnd,
+): void {
   const reign = ctx.society.history.reigns[fam.reignOf[realm] ?? -1];
   if (reign === undefined) return;
   reign.end = year;
+  reign.out = out;
   if (reign.regent >= 0 && reign.regencyEnd < 0) reign.regencyEnd = year;
   fam.rules.delete(reign.ruler);
   fam.reignOf[realm] = -1;
@@ -526,7 +567,8 @@ function chooseRegent(
     mother !== undefined &&
     alive(mother) &&
     ageAt(mother, year) >= ADULT_AGE &&
-    !fam.rules.has(mother.id)
+    !fam.rules.has(mother.id) &&
+    !fam.left.has(mother.id)
   ) {
     return mother.id;
   }
@@ -689,7 +731,7 @@ export function endReign(ctx: SimContext, realm: number, year: number): Effect[]
   const fam = familyOf(ctx);
   const ruler = ctx.state.realmRuler[realm] ?? -1;
   const c = ctx.society.history.characters[ruler];
-  closeReign(ctx, fam, realm, year);
+  closeReign(ctx, fam, realm, year, "fall");
   if (c !== undefined && alive(c) && c.dynasty >= 0) fam.exRulers.push(ruler);
   ctx.state.realmRuler[realm] = -1;
   ctx.state.realmRegent[realm] = -1;
@@ -718,16 +760,32 @@ function realmCondition(ctx: SimContext, realm: number, code: ConditionCode, val
 }
 
 /**
- * The ruler of `realm` died in `year`. The realm's law names the heir (cause `law`); when it
+ * How the ruler of `realm`, who died in `year`, came by it: what struck them down this year, an
+ * accident (a share of the early deaths of grown rulers, told by an event of its own), or nothing
+ * but age and illness.
+ */
+function fateOf(ctx: SimContext, fam: Family, realm: number, year: number): Fate {
+  const id = ctx.state.realmRuler[realm]!;
+  const struck = fam.fates.get(id);
+  if (struck !== undefined) return struck;
+  const ruler = ctx.society.history.characters[id]!;
+  const age = ageAt(ruler, year);
+  if (age >= ADULT_AGE && age < ACCIDENTS.before && rngOfReigns(ctx).chance(ACCIDENTS.share))
+    return accident(ctx, realm, year);
+  return { out: "died", cause: realmCondition(ctx, realm, "ruler-died", id) };
+}
+
+/**
+ * The ruler of `realm` died in `year`, or laid down the crown. The realm's law names the heir (cause `law`); when it
  * names nobody, the nearest relative succeeds, else a new ruler (cause `no-heir`). An heir of no
  * dynasty founds one. A minor gets a regent (cause `minor-ruler`).
  */
-function succeed(ctx: SimContext, fam: Family, realm: number, year: number): void {
+function succeed(ctx: SimContext, fam: Family, realm: number, year: number, fate: Fate): void {
   const chars = ctx.society.history.characters;
   const late = ctx.state.realmRuler[realm]!;
   const law = ctx.society.history.realms[realm]!.law;
-  const causes: Cause[] = [realmCondition(ctx, realm, "ruler-died", late)];
-  closeReign(ctx, fam, realm, year);
+  const causes: Cause[] = [fate.cause];
+  closeReign(ctx, fam, realm, year, fate.out);
 
   let heir = heirOf(ctx, realm, year);
   let how: Reign["how"] = law === "elective" ? "election" : "inheritance";
@@ -812,7 +870,7 @@ function unite(
   const effects: Effect[] = moved.map((province) => ({ kind: "owner", province, realm: keep }));
   let regent = -1;
   if (keep === realm) {
-    closeReign(ctx, fam, other, year);
+    closeReign(ctx, fam, other, year, "union");
     const age = ageAt(chars[heir]!, year);
     if (age < ADULT_AGE) {
       regent = chooseRegent(ctx, fam, realm, heir, late, year);
@@ -857,7 +915,7 @@ function youngerSons(
       const c = chars[k]!;
       return k !== heir && c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
     })
-    .filter((k) => !fam.rules.has(k))
+    .filter((k) => !fam.rules.has(k) && !fam.left.has(k))
     .sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
 }
 
@@ -896,7 +954,7 @@ function divideHorde(
         const c = chars[k]!;
         return c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
       })
-      .filter((k) => !taken.has(k) && !fam.rules.has(k))
+      .filter((k) => !taken.has(k) && !fam.rules.has(k) && !fam.left.has(k))
       .sort((a, b) => brother(b) - brother(a) || a - b);
     // As many as the horde has room for, the heir included.
     const room = Math.floor(ownedProvinces(ctx, realm).length / PARTITION_PROVINCES_PER_SON) - 1;
@@ -1056,7 +1114,7 @@ export const UNREST_CITED = 0.25;
  * Each candidate (`usurpers`, in id order) seizes `realm`'s throne with `usurpChance`; the first
  * who does ends the reign: the ruler is deposed (and lives on as an ex-ruler), the usurper takes
  * the throne with no regent, founding a cadet branch when of the ruling dynasty and a dynasty
- * when of none. The `usurpation` event cites the usurper's ambition and each factor that applied
+ * when of none. Some have the ruler killed (`KILLS`), and a `murder` event comes first. The `usurpation` event cites the usurper's ambition and each factor that applied
  * (a regency, an idle or harsh ruler, unrest of at least 0.25, a defeat in the last 10 years).
  */
 function tryUsurpation(
@@ -1087,23 +1145,26 @@ function tryUsurpation(
   const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
   const causes: Cause[] = [realmCondition(ctx, realm, "ambition", usurper)];
   if (f.regency) causes.push(realmCondition(ctx, realm, "minor-ruler", ageAt(ruler, year)));
-  if (bad !== undefined)
-    causes.push(realmCondition(ctx, realm, "ruler-trait", TRAITS.indexOf(bad)));
-  if (f.unrestShare >= UNREST_CITED) {
-    causes.push(realmCondition(ctx, realm, "unrest", Math.round(f.unrestShare * 100)));
-  }
-  if (defeat >= 0) {
-    const ended = ctx.society.history.wars[defeat]!.ended;
-    causes.push(realmCondition(ctx, realm, "defeat", year - ended));
-  }
+  causes.push(...troubles(ctx, realm, year, bad, f.unrestShare, defeat));
 
-  closeReign(ctx, fam, realm, year);
-  fam.exRulers.push(deposed);
-  fam.lateRuler[realm] = deposed;
   const own = chars[usurper]!.dynasty;
+  const kills = killsRuler(ctx, chars[usurper]!, oldRegent === usurper, own === reign.dynasty);
+  if (kills) {
+    const event = murder(ctx, realm, year, usurper, causes);
+    causes.splice(0, causes.length, { kind: "event", event });
+    diesSooner(fam, deposed, year);
+    ruler.died = year;
+    widow(ctx, fam, deposed, year);
+    if (ruler.dynasty >= 0) leaveDynasty(fam, deposed, ruler.dynasty);
+  } else fam.exRulers.push(deposed);
+  closeReign(ctx, fam, realm, year, kills ? "murder" : "deposed");
+  fam.lateRuler[realm] = deposed;
   let founded = -1;
   if (own < 0) founded = createDynasty(ctx, usurper, realm, year, -1);
   else if (own === reign.dynasty) founded = createDynasty(ctx, usurper, realm, year, own);
+  // Nobody is left of a house whose last ruler was killed, once a usurper of it has his own.
+  if (kills && fam.members.get(ruler.dynasty)?.size === 0)
+    endDynasty(ctx, ruler.dynasty, deposed, year);
   openReign(ctx, fam, realm, usurper, year, "usurpation", -1);
 
   const subjects: Subject[] = [
@@ -1124,6 +1185,255 @@ function tryUsurpation(
   });
   if (founded >= 0) announceDynasty(ctx, founded, realm, year, { kind: "event", event });
 }
+
+/** What the ends of reigns that are no natural death and no usurpation draw from. */
+const rngOfReigns = (ctx: SimContext): Prng => ctx.rng("reigns");
+
+/**
+ * The share of the natural deaths of grown rulers before an age that were an accident. The table of
+ * deaths counts "war, feud, the road" among them, so reigns are as long as without.
+ */
+export const ACCIDENTS = { before: 55, share: 0.16 } as const;
+
+/** How likely each accident is where it can happen, before the ruler's own ways. */
+const MISHAPS = {
+  hunting: 2,
+  riding: 1.5,
+  ford: 1.5,
+  "thin-ice": 2,
+  "steep-paths": 1.5,
+  feasting: 0.5,
+  "palace-stairs": 0.5,
+} satisfies Partial<Record<ConditionCode, number>>;
+/** Water freezes over at this mean temperature of the year, degrees C, and hills begin at this height, m. */
+const ICE_BELOW = 4;
+const HILLS_ABOVE = 700;
+/** A river that can drown a rider, m3/s. */
+const FORD = 60;
+
+/**
+ * The ruler of `realm` dies by an accident in `year`: an `accident` event at the capital, whose
+ * cause says what kind, by what the land there is like and how the ruler lived.
+ */
+function accident(ctx: SimContext, realm: number, year: number): Fate {
+  const { world, society } = ctx;
+  const g = world.geography;
+  const id = ctx.state.realmRuler[realm]!;
+  const ruler = society.history.characters[id]!;
+  const cell = seatOf(ctx, realm).cell;
+  const has = (...traits: Trait[]): boolean => traits.some((t) => ruler.traits.includes(t));
+  const biome = g.biome[cell]!;
+  const game = biome !== Biome.Desert && biome !== Biome.Ice;
+  const herders = society.peoples[ruler.people]?.culture.subsistence === "herding";
+  const river = riverOfCell(world)[cell]!;
+  const weights: [keyof typeof MISHAPS, number, number][] = [
+    ["hunting", game ? (has("brave") ? 2 : 1) : 0, id],
+    ["riding", herders ? 3 : has("brave", "ambitious") ? 1.5 : 1, id],
+    ["ford", river >= 0 && g.hydrology.discharge[cell]! >= FORD ? 1 : 0, river],
+    ["thin-ice", g.temperature[cell]! < ICE_BELOW ? 1 : 0, id],
+    ["steep-paths", g.elevation[cell]! > HILLS_ABOVE ? 1 : 0, id],
+    ["feasting", has("greedy", "idle", "generous") ? 4 : 1, id],
+    ["palace-stairs", ctx.state.settlementRole[seatOf(ctx, realm).id] === 0 ? 0 : 1, id],
+  ];
+  const total = weights.reduce((sum, [code, n]) => sum + n * MISHAPS[code], 0);
+  let left = rngOfReigns(ctx).next() * total;
+  const [code, , value] = weights.find(([c, n]) => (left -= n * MISHAPS[c]) < 0) ?? weights[1]!;
+  const event = ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "accident",
+    causes: [realmCondition(ctx, realm, code, value)],
+    effects: [],
+    subjects: [{ kind: "character", id }],
+    notable: isGreat(ctx, realm),
+  });
+  return { out: "accident", cause: { kind: "event", event } };
+}
+
+/** Whether the world hears of what happens to the ruler of `realm`: of a kingdom, an empire or a horde. */
+const isGreat = (ctx: SimContext, realm: number): boolean => {
+  const form = ctx.state.realmGovernment[realm];
+  return form === GOVERNMENT.kingdom || form === GOVERNMENT.empire || form === GOVERNMENT.horde;
+};
+
+/** The chance that whoever takes a throne has the ruler killed, and what their nature makes of it. */
+export const KILLS = { regent: 0.5, kin: 0.3, other: 0.2, harsh: 1.7, soft: 0.4 } as const;
+
+function killsRuler(ctx: SimContext, usurper: Character, regent: boolean, kin: boolean): boolean {
+  const { traits } = usurper;
+  const nature = traits.includes("harsh")
+    ? KILLS.harsh
+    : traits.includes("just") || traits.includes("pious")
+      ? KILLS.soft
+      : 1;
+  const chance = regent ? KILLS.regent : kin ? KILLS.kin : KILLS.other;
+  return rngOfReigns(ctx).chance(chance * nature);
+}
+
+/** The ruler of `realm` is murdered in `year` by `killer`, -1 for nobody ever found. */
+function murder(
+  ctx: SimContext,
+  realm: number,
+  year: number,
+  killer: number,
+  causes: Cause[],
+): number {
+  const victim = ctx.state.realmRuler[realm]!;
+  return ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "murder",
+    causes: [...causes],
+    effects: [],
+    subjects: [victim, ...(killer >= 0 ? [killer] : [])].map((id) => ({ kind: "character", id })),
+    actor: killer,
+    notable: isGreat(ctx, realm),
+  });
+}
+
+/** The yearly chance that a ruler is murdered and nobody learns by whom, and what raises it. */
+export const MURDER = { base: 0.0006, bad: 3, unrest: 2, defeat: 1 } as const;
+
+function secretMurder(
+  ctx: SimContext,
+  realm: number,
+  year: number,
+  shares: () => number[],
+): Fate | null {
+  const id = ctx.state.realmRuler[realm]!;
+  const ruler = ctx.society.history.characters[id]!;
+  const rng = rngOfReigns(ctx);
+  // Drawn before what it depends on is looked up: it nearly always fails.
+  const roll = rng.next() / MURDER.base;
+  if (roll >= 1 + MURDER.bad + MURDER.unrest + MURDER.defeat) return null;
+  const bad = ruler.traits.find((t) => t === "idle" || t === "harsh" || t === "greedy");
+  const unrest = shares()[realm] ?? 0;
+  const defeat = recentDefeat(ctx, realm, year);
+  const weight =
+    1 +
+    (bad !== undefined ? MURDER.bad : 0) +
+    MURDER.unrest * unrest +
+    (defeat >= 0 ? MURDER.defeat : 0);
+  if (roll >= weight) return null;
+  const causes = [
+    realmCondition(ctx, realm, "court-enemies", id),
+    ...troubles(ctx, realm, year, bad, unrest, defeat),
+  ];
+  const event = murder(ctx, realm, year, -1, causes);
+  strikeDown(ctx, id, year);
+  return { out: "murder", cause: { kind: "event", event } };
+}
+
+/** What a ruler is blamed for: a bad trait, restless provinces, a war lost not long ago. */
+function troubles(
+  ctx: SimContext,
+  realm: number,
+  year: number,
+  bad: Trait | undefined,
+  unrest: number,
+  defeat: number,
+): Cause[] {
+  const out: Cause[] = [];
+  if (bad !== undefined) out.push(realmCondition(ctx, realm, "ruler-trait", TRAITS.indexOf(bad)));
+  if (unrest >= UNREST_CITED)
+    out.push(realmCondition(ctx, realm, "unrest", Math.round(unrest * 100)));
+  if (defeat >= 0) {
+    const ended = ctx.society.history.wars[defeat]!.ended;
+    out.push(realmCondition(ctx, realm, "defeat", year - ended));
+  }
+  return out;
+}
+
+/** The yearly chance that a ruler of an age lays down the crown, and what raises or lowers it. */
+export const ABDICATION = {
+  from: 45,
+  base: 0.0028,
+  old: 60,
+  oldFactor: 2,
+  pious: 3,
+  tired: 2,
+  driven: 0.25,
+  mourning: 2,
+  /** Years within which the death of a wife, a husband or a grown child is mourned. */
+  mourningYears: 3,
+  defeat: 1.5,
+} as const;
+
+/**
+ * The ruler of `realm` may lay down the crown in `year`: one of 45 or more with a grown heir who
+ * rules nothing yet, sooner when pious, tired or in mourning (`abdication`, subjects the ruler and
+ * the monastery of the realm's faith they go to, if one stands in the realm). Never a horde's.
+ */
+function abdication(ctx: SimContext, fam: Family, realm: number, year: number): Fate | null {
+  const A = ABDICATION;
+  const h = ctx.society.history;
+  const id = ctx.state.realmRuler[realm]!;
+  const ruler = h.characters[id]!;
+  const age = ageAt(ruler, year);
+  if (age < A.from || ctx.state.realmGovernment[realm] === GOVERNMENT.horde) return null;
+  const rng = rngOfReigns(ctx);
+  const has = (...traits: Trait[]): Trait | undefined =>
+    traits.find((t) => ruler.traits.includes(t));
+  const pious = has("pious");
+  const tired = has("content", "idle");
+  // Drawn before what it depends on is looked up: it nearly always fails.
+  const roll = rng.next() / A.base;
+  const nature =
+    (age >= A.old ? A.oldFactor : 1) *
+    (pious !== undefined ? A.pious : 1) *
+    (tired !== undefined ? A.tired : 1) *
+    (has("ambitious", "greedy") !== undefined ? A.driven : 1);
+  if (roll >= nature * A.mourning * A.defeat) return null;
+  const kin = [fam.spouse[id]!, ...(fam.children[id] ?? [])];
+  const lost = kin.find((k) => {
+    const c = h.characters[k];
+    return c !== undefined && c.died >= year - A.mourningYears && ageAt(c, c.died) >= ADULT_AGE;
+  });
+  const defeat = recentDefeat(ctx, realm, year);
+  const events = (lost !== undefined ? A.mourning : 1) * (defeat >= 0 ? A.defeat : 1);
+  if (roll >= nature * events) return null;
+  fam.left.add(id);
+  const heir = heirOf(ctx, realm, year);
+  if (heir < 0 || fam.rules.has(heir) || ageAt(h.characters[heir]!, year) < ADULT_AGE) {
+    fam.left.delete(id);
+    return null;
+  }
+  const causes = [realmCondition(ctx, realm, "old-age", id)];
+  const trait = pious ?? tired;
+  if (trait !== undefined)
+    causes.push(realmCondition(ctx, realm, "ruler-trait", TRAITS.indexOf(trait)));
+  if (lost !== undefined) causes.push(realmCondition(ctx, realm, "mourning", lost));
+  if (defeat >= 0) causes.push(realmCondition(ctx, realm, "defeat", year - h.wars[defeat]!.ended));
+  const event = ctx.log.add({
+    ...realmEvent(ctx, realm, year),
+    type: "abdication",
+    causes,
+    effects: [],
+    subjects: [
+      { kind: "character", id },
+      ...monasteryIn(ctx, realm).map((m) => ({ kind: "landmark" as const, id: m })),
+    ],
+    actor: id,
+    notable: isGreat(ctx, realm),
+  });
+  return { out: "abdication", cause: { kind: "event", event } };
+}
+
+/** The monastery of its own faith that stands in `realm` nearest its capital; none when there is none. */
+function monasteryIn(ctx: SimContext, realm: number): number[] {
+  const { mesh } = ctx.world.geography;
+  const seat = seatOf(ctx, realm).cell;
+  const far = (cell: number): number =>
+    square(mesh.x[cell]! - mesh.x[seat]!) + square(mesh.y[cell]! - mesh.y[seat]!);
+  let best: { id: number; cell: number } | undefined;
+  for (const l of ctx.society.history.landmarks) {
+    if (l.kind !== "monastery" || l.religion !== ctx.state.realmReligion[realm]) continue;
+    if (ctx.state.provinceOwner[l.province] !== realm) continue;
+    if (ctx.state.landmarkState[l.id] !== LANDMARK_STANDS) continue;
+    if (best === undefined || far(l.cell) < far(best.cell)) best = l;
+  }
+  return best === undefined ? [] : [best.id];
+}
+const LANDMARK_STANDS = 2;
+const square = (d: number): number => d * d;
 
 /** Births in the circle for `year`; a child is of the father's dynasty, else the mother's. */
 function births(ctx: SimContext, fam: Family, year: number): void {
@@ -1161,10 +1471,10 @@ function births(ctx: SimContext, fam: Family, year: number): void {
  * The characters system, every year after the realms: the year's deaths (a dynasty whose last
  * member dies ends, `dynasty-extinct`); then, realm by realm, the succession of a ruler who died
  * (`succession`), the end or hand-over of a regency (`regency`), or a usurpation
- * (`usurpation`), and in a league or a temple state the choice of its next head (`head-chosen`), after
+ * (`usurpation`), or a ruler who lays down the crown (`abdication`) or is murdered (`murder`), and in a league or a temple state the choice of its next head (`head-chosen`), after
  * nine years or when the last one died; then the births of the simulated circle (the marriage system marries). Founding rulers come
  * with their realm (`crownFounder`). Draws from the "characters" stream, and the houses, the
- * elections and the usurpations from the "dynasties" one.
+ * elections and the usurpations from the "dynasties" one, and the other ends of reigns from "reigns".
  */
 export function createCharacterSystem(): HistorySystem {
   return {
@@ -1173,13 +1483,7 @@ export function createCharacterSystem(): HistorySystem {
     step(ctx, year) {
       const fam = familyOf(ctx);
       const chars = ctx.society.history.characters;
-      for (const id of fam.deaths.get(year) ?? []) {
-        const c = chars[id]!;
-        c.died = year;
-        widow(ctx, fam, id, year);
-        if (c.dynasty >= 0 && leaveDynasty(fam, id, c.dynasty))
-          endDynasty(ctx, c.dynasty, id, year);
-      }
+      for (const id of fam.deaths.get(year) ?? []) bury(ctx, fam, id, year);
       fam.deaths.delete(year);
 
       const state = ctx.state;
@@ -1190,12 +1494,17 @@ export function createCharacterSystem(): HistorySystem {
         const ruler = state.realmRuler[realm]!;
         if (ruler < 0) throw new Error(`characters: realm ${realm} has no ruler in year ${year}`);
         if (headChosen(state.realmGovernment[realm])) keepHead(ctx, fam, realm, year);
-        else if (!alive(chars[ruler]!)) succeed(ctx, fam, realm, year);
+        else if (!alive(chars[ruler]!))
+          succeed(ctx, fam, realm, year, fateOf(ctx, fam, realm, year));
         else {
           if (state.realmRegent[realm]! >= 0) keepRegency(ctx, fam, realm, year);
-          tryUsurpation(ctx, fam, realm, year, sharesNow);
+          const fate =
+            abdication(ctx, fam, realm, year) ?? secretMurder(ctx, realm, year, sharesNow);
+          if (fate !== null) succeed(ctx, fam, realm, year, fate);
+          else tryUsurpation(ctx, fam, realm, year, sharesNow);
         }
       }
+      fam.fates.clear();
       births(ctx, fam, year);
     },
   };

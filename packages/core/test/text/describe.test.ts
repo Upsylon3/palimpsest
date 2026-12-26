@@ -133,6 +133,9 @@ const EVENT_TYPES: Record<EventType, true> = {
   "temple-founded": true,
   "book-written": true,
   "library-burned": true,
+  accident: true,
+  murder: true,
+  abdication: true,
 };
 const CONDITION_CODES: Record<ConditionCode, true> = {
   "fertile-land": true,
@@ -174,6 +177,16 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "worked-out": true,
   "craft-land": true,
   "good-gone": true,
+  hunting: true,
+  riding: true,
+  ford: true,
+  "thin-ice": true,
+  "steep-paths": true,
+  feasting: true,
+  "palace-stairs": true,
+  "court-enemies": true,
+  "old-age": true,
+  mourning: true,
   "craftsmen-came": true,
   "craftsmen-called": true,
   "craftsmen-taken": true,
@@ -1232,6 +1245,30 @@ function fixture(base: World): {
     subjects: [{ kind: "book", id: 0 }],
   }).id;
 
+  const rules = { province: p1, realms: [1] };
+  add(533, "accident", {
+    ...rules,
+    causes: [cond("ford", { province: p1, realm: 1, value: 0 })],
+    subjects: [{ kind: "character", id: 3 }],
+  });
+  add(534, "murder", {
+    ...rules,
+    causes: [cond("ambition", { realm: 1, value: 1 })],
+    subjects: [
+      { kind: "character", id: 3 },
+      { kind: "character", id: 1 },
+    ],
+    actor: 1,
+  });
+  add(535, "abdication", {
+    ...rules,
+    causes: [cond("old-age", { realm: 1, value: 3 })],
+    subjects: [
+      { kind: "character", id: 3 },
+      { kind: "landmark", id: 0 },
+    ],
+  });
+
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
   const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
@@ -1241,6 +1278,7 @@ function fixture(base: World): {
     start,
     end,
     how: id === 2 ? "usurpation" : "election",
+    out: end < 0 ? "" : id === 1 ? "deposed" : "died",
     regent: -1,
     regencyEnd: -1,
     dynasty: -1,

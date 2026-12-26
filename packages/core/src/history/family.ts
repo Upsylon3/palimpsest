@@ -1,6 +1,12 @@
 import { armsKey } from "./heraldry";
 import type { SimContext, SimState } from "./simulate";
-import type { Character, CharacterRole } from "./types";
+import type { Cause, Character, CharacterRole, ReignEnd } from "./types";
+
+/** What killed somebody whose death was no natural one: how their reign ends, and why. */
+export interface Fate {
+  out: ReignEnd;
+  cause: Cause;
+}
 
 /**
  * What the characters system keeps between years beside the records: who is married, who are
@@ -35,6 +41,10 @@ export interface Family {
   armsTaken: Set<string>;
   /** Per realm, the generals who have led its side in 3 battles or more (usurpation candidates). */
   veterans: Map<number, Set<number>>;
+  /** What struck a character down this year, until they are buried and followed. */
+  fates: Map<number, Fate>;
+  /** Who laid down a crown: never chosen again, and out of the life of the house. */
+  left: Set<number>;
 }
 
 const families = new WeakMap<SimState, Family>();
@@ -57,6 +67,8 @@ export function familyOf(ctx: SimContext): Family {
     members: new Map(),
     armsTaken: new Set(),
     veterans: new Map(),
+    fates: new Map(),
+    left: new Set(),
   };
   const history = ctx.society.history;
   for (let i = 0; i < history.characters.length; i++) {
@@ -73,6 +85,7 @@ export function familyOf(ctx: SimContext): Family {
     }
   }
   for (const d of history.dynasties) fam.armsTaken.add(armsKey(d.arms));
+  for (const r of history.reigns) if (r.out === "abdication") fam.left.add(r.ruler);
   for (const c of history.characters) {
     for (const parent of [c.father, c.mother]) if (parent >= 0) fam.children[parent]!.push(c.id);
     if (c.died < 0 && c.dynasty >= 0) joinDynasty(fam, c.id, c.dynasty);
@@ -209,14 +222,14 @@ export function seatOf(
  * the consort, the children, the grandchildren and the siblings, every ex-ruler with the spouse,
  * and the founder of each cadet branch that lasts, while alive. The chosen head of a league or a
  * temple state, who has no house, is not among them. Each comes with the province the
- * household lives in. Everyone else keeps only life dates.
+ * household lives in. Everyone else keeps only life dates, and so does whoever laid down a crown.
  */
 export function circleOf(ctx: SimContext, fam: Family): { id: number; home: number }[] {
   const chars = ctx.society.history.characters;
   const out: { id: number; home: number }[] = [];
   const seen = new Set<number>();
   const add = (id: number, home: number): void => {
-    if (id < 0 || seen.has(id) || !alive(chars[id]!)) return;
+    if (id < 0 || seen.has(id) || fam.left.has(id) || !alive(chars[id]!)) return;
     seen.add(id);
     out.push({ id, home });
   };

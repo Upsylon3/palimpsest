@@ -51,6 +51,7 @@ describe("rulers' names", () => {
       start,
       end,
       how: "founding",
+      out: "",
       regent: -1,
       regencyEnd: -1,
       dynasty: -1,

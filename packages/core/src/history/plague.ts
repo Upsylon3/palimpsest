@@ -430,7 +430,8 @@ export function createPlagueSystem(opts: Partial<PlagueKnobs> = {}): HistorySyst
           risk[p] = PLAGUE.characters[e.kind];
         }
       }
-      plagueDeaths(ctx, year, risk, rng);
+      const why = (p: number): Cause => ({ kind: "event", event: w.began[w.epidemicOf[p]!]! });
+      plagueDeaths(ctx, year, risk, rng, why);
     },
   };
 }

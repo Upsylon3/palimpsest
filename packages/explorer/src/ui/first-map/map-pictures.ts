@@ -45,9 +45,10 @@ const canvasOf = (width: number, height: number): CanvasRenderingContext2D => {
 export function* drawFirstMap(): Generator<{ file: string; data: string }> {
   const world = generateWorld({ seed: FIRST_MAP.seed, size: "standard" });
   const name = worldName(world);
-  if (name !== FIRST_MAP.name || GENERATOR_VERSION !== FIRST_MAP.version)
+  const generator: string = GENERATOR_VERSION;
+  if (name !== FIRST_MAP.name || generator !== FIRST_MAP.version)
     throw new Error(
-      `first-map.ts must say: name "${name}", version "${GENERATOR_VERSION}", ` +
+      `first-map.ts must say: name "${name}", version "${generator}", ` +
         "and years and frames that still suit the world",
     );
   const atlas = buildAtlasScene(world);

@@ -182,7 +182,7 @@ function riverCell(world: SimContext["world"], province: number): number {
 /** Per cell, the river through it with the most water at its end (-1 for none), worked out once per world. */
 const riverCells = new WeakMap<object, Int32Array>();
 
-function riverOfCell(world: SimContext["world"]): Int32Array {
+export function riverOfCell(world: SimContext["world"]): Int32Array {
   const g = world.geography;
   const known = riverCells.get(g);
   if (known !== undefined) return known;

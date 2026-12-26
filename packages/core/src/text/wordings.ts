@@ -6,6 +6,7 @@ import { roadCourse } from "../history/roads";
 import {
   GOVERNMENT,
   SUCCESSION_LAWS,
+  type ConditionCode,
   type CultureTrait,
   type EventType,
   type HistoryEvent,
@@ -301,34 +302,34 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   // Subjects: the new ruler, the late ruler, then the regent if there is one.
   succession: [
     (w) =>
-      succeeding(w, {
+      succeeding(w, 0, {
         chosen: () =>
-          say`In ${w.place()}, ${w.ruler(1)} died with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
+          say`In ${w.place()}, ${w.ruler(1)} ${w.died(1)} with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
         elected: () =>
-          say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} was elected to rule ${w.realm(0)}`,
+          say`In ${w.place()}, ${w.ruler(1)} ${w.died(1)} and ${w.heir()} was elected to rule ${w.realm(0)}`,
         born: () =>
-          say`In ${w.place()}, ${w.ruler(1)} died and ${w.heir()} succeeded to ${w.realm(0)}`,
+          say`In ${w.place()}, ${w.ruler(1)} ${w.died(1)} and ${w.heir()} succeeded to ${w.realm(0)}`,
       }),
     (w) =>
-      succeeding(w, {
+      succeeding(w, 1, {
         chosen: () =>
-          say`When ${w.ruler(1)} died in ${w.place()} with no heir by law, ${w.realm(0)} passed to ${w.heir()}`,
+          say`When ${w.ruler(1)} ${w.died(1)} in ${w.place()} with no heir by law, ${w.realm(0)} passed to ${w.heir()}`,
         elected: () =>
           say`On the death of ${w.ruler(1)} in ${w.place()}, the notables of ${w.realm(0)} elected ${w.heir()}`,
         born: () =>
           say`On the death of ${w.ruler(1)} in ${w.place()}, ${w.heir()} came to rule ${w.realm(0)}`,
       }),
     (w) =>
-      succeeding(w, {
+      succeeding(w, 2, {
         chosen: () =>
-          say`${w.realm(0)} had no heir by law when ${w.ruler(1)} died in ${w.place()}, and ${w.heir()} was chosen`,
+          say`${w.realm(0)} had no heir by law when ${w.ruler(1)} ${w.died(1)} in ${w.place()}, and ${w.heir()} was chosen`,
         elected: () =>
           say`${w.realm(0)} elected ${w.heir()} in ${w.place()} when ${w.ruler(1)} died`,
         born: () =>
-          say`${w.ruler(1)} died in ${w.place()}, and ${w.realm(0)} passed to ${w.heir()}`,
+          say`${w.ruler(1)} ${w.died(1)} in ${w.place()}, and ${w.realm(0)} passed to ${w.heir()}`,
       }),
     (w) =>
-      succeeding(w, {
+      succeeding(w, 3, {
         chosen: () =>
           say`${w.ruler(0)} was chosen in ${w.place()} to follow ${w.late()}, who had no heir by law, as ruler of ${w.realm(0)}`,
         elected: () =>
@@ -339,30 +340,62 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) => {
       const n = w.reignYears(1);
       if (n < 2) return null;
-      return succeeding(w, {
+      return succeeding(w, 4, {
         chosen: () =>
-          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()} with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
+          say`After ${years(n)} as ruler, ${w.ruler(1)} ${w.died(1)} in ${w.place()} with no heir by law, and ${w.heir()} was chosen to rule ${w.realm(0)}`,
         elected: () =>
-          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()}, and ${w.realm(0)} elected ${w.heir()}`,
+          say`After ${years(n)} as ruler, ${w.ruler(1)} ${w.died(1)} in ${w.place()}, and ${w.realm(0)} elected ${w.heir()}`,
         born: () =>
-          say`After ${years(n)} as ruler, ${w.ruler(1)} died in ${w.place()}, and ${w.heir()} inherited ${w.realm(0)}`,
+          say`After ${years(n)} as ruler, ${w.ruler(1)} ${w.died(1)} in ${w.place()}, and ${w.heir()} inherited ${w.realm(0)}`,
       });
     },
     (w) => {
       const n = w.reignYears(1);
-      return n < 2
+      return n < 2 || laidDown(w)
         ? null
         : say`${w.realm(0)} had a new ruler at ${w.place()}, ${w.ruler(0)}, after ${years(n)} under ${w.late()}${w.regentClause()}`;
     },
   ],
+  // Subjects: the ruler.
+  accident: [(w) => accidentTold(w, 0), (w) => accidentTold(w, 1)],
+  // Subjects: the ruler, then the murderer when it is known.
+  murder: [
+    (w) =>
+      w.e.subjects.length > 1
+        ? say`In ${w.place()}, ${w.tied(1, 0)} had ${w.ruler(0)}, ruler of ${w.realm(0)}, murdered`
+        : say`${w.ruler(0)}, ruler of ${w.realm(0)}, was murdered in ${w.place()}, and nobody ever learned by whom`,
+    (w) =>
+      w.e.subjects.length > 1
+        ? say`${w.ruler(0)}, who ruled ${w.realm(0)}, died in ${w.place()} by the hand of ${w.tied(1, 0)}`
+        : say`In ${w.place()}, ${w.ruler(0)}, who ruled ${w.realm(0)}, was found stabbed one morning; the murderer was never named`,
+    (w) =>
+      w.e.subjects.length > 1
+        ? null
+        : say`Poison ended the rule of ${w.ruler(0)} over ${w.realm(0)}${forYears(w) === "" ? "" : " after"}${forYears(w).replace(" for", "")}, in ${w.place()}, and many were suspected`,
+  ],
+  // Subjects: the ruler, then the monastery if there was one to go to.
+  abdication: [
+    (w) =>
+      say`In ${w.place()}, ${w.ruler(0)} laid down the crown of ${w.realm(0)}${intoMonastery(w)}`,
+    (w) =>
+      w.reignYears(0) < 2
+        ? say`${w.ruler(0)} gave up the throne of ${w.realm(0)} in ${w.place()}${intoMonastery(w)}`
+        : say`After ${years(w.reignYears(0))} on the throne of ${w.realm(0)}, ${w.ruler(0)} gave it up in ${w.place()}${intoMonastery(w)}`,
+  ],
   // Subjects: the usurper, the deposed ruler, then the regent if there was one other than the usurper.
   usurpation: [
     (w) =>
-      say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
+      byMurder(w)
+        ? say`In ${w.place()}, ${w.ruler(0)} took the throne of the murdered ${w.ruler(1)} and ruled ${w.realm(0)}`
+        : say`In ${w.place()}, ${w.ruler(0)} seized the throne of ${w.realm(0)} from ${w.ruler(1)}`,
     (w) =>
-      say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
+      byMurder(w)
+        ? say`${w.ruler(0)} had ${w.self(0)} crowned in ${w.place()}, and ${w.realm(0)} obeyed the murderer of ${w.ruler(1)}`
+        : say`${w.ruler(0)} overthrew ${w.ruler(1)} in ${w.place()} and took ${w.realm(0)} for ${w.self(0)}`,
     (w) =>
-      say`${w.ruler(1)} lost the throne of ${w.realm(0)} to ${w.ruler(0)}, who seized it in ${w.place()}`,
+      byMurder(w)
+        ? null
+        : say`${w.ruler(1)} lost the throne of ${w.realm(0)} to ${w.ruler(0)}, who seized it in ${w.place()}`,
   ],
   // Subjects: the founder, then the dynasty.
   "dynasty-founded": [
@@ -965,7 +998,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   // Subjects: the heir, the late ruler, then a regent; realms: the crown that lasts, then the one joined to it.
   "realm-inherited": [
     (w) =>
-      say`On the death of ${w.subject(1)} in ${w.place()}, ${w.subject(0)} inherited the crown, and ${w.realm(1)} was joined to ${w.realm(0)}${w.regentClause()}`,
+      say`${onParting(w)} in ${w.place()}, ${w.subject(0)} inherited the crown, and ${w.realm(1)} was joined to ${w.realm(0)}${w.regentClause()}`,
     (w) =>
       say`In ${w.place()}, ${w.realm(1)} and ${w.realm(0)} came under one crown when ${w.subject(0)} succeeded ${w.subject(1)}${w.regentClause()}`,
   ],
@@ -1024,10 +1057,113 @@ function teacherOf(w: Writer): number {
 }
 
 /** A succession in the words for how the new ruler came to it, with the regent if there is one. */
-function succeeding(w: Writer, by: Record<"chosen" | "elected" | "born", () => Piece[]>): Piece[] {
+function succeeding(
+  w: Writer,
+  which: number,
+  by: Record<"chosen" | "elected" | "born", () => Piece[]>,
+): Piece[] {
+  if (laidDown(w)) return AFTER_ABDICATION[which % AFTER_ABDICATION.length]!(w);
   const told = noHeir(w.e) ? by.chosen() : electedByLaw(w.e) ? by.elected() : by.born();
   return [...told, w.regentClause()];
 }
+
+/** The event of a kind among the causes of an event. */
+const causedBy = (w: Writer, type: EventType): HistoryEvent | undefined => {
+  for (const c of w.e.causes) {
+    const e = c.kind === "event" ? w.world.society.history.events[c.event] : undefined;
+    if (e?.type === type) return e;
+  }
+  return undefined;
+};
+
+/** Whether the ruler before laid down the crown, and lives on. */
+const laidDown = (w: Writer): boolean => causedBy(w, "abdication") !== undefined;
+
+/** Successions after a ruler who laid down the crown. */
+const AFTER_ABDICATION: readonly ((w: Writer) => Piece[])[] = [
+  (w) =>
+    say`In ${w.place()}, ${w.heir()} took up the crown of ${w.realm(0)} that ${w.ruler(1)} had laid down`,
+  (w) => say`${w.ruler(1)} saw ${w.heir()} crowned in ${w.place()} as ruler of ${w.realm(0)}`,
+  (w) =>
+    say`${w.realm(0)} passed in ${w.place()} from a living ruler to the next: ${w.ruler(0)} followed ${w.late()}`,
+];
+
+/** "On the death of X", or "When X laid down the crown". */
+const onParting = (w: Writer): Piece[] =>
+  laidDown(w)
+    ? say`When ${w.subject(1)} laid down the crown`
+    : say`On the death of ${w.subject(1)}`;
+
+/** Whether a usurper had the ruler killed. */
+const byMurder = (w: Writer): boolean => causedBy(w, "murder") !== undefined;
+
+/** How an accident is told, by its cause: two ways each. Subject 0 is the ruler. */
+const ACCIDENTS: Partial<Record<ConditionCode, readonly [Wording, Wording]>> = {
+  hunting: [
+    (w) => say`${w.ruler(0)}, ruler of ${w.realm(0)}, was killed on a hunt in ${w.place()}`,
+    (w) =>
+      say`A hunt in ${w.place()} ended with the death of ${w.ruler(0)}, who ruled ${w.realm(0)}`,
+  ],
+  riding: [
+    (w) =>
+      say`In ${w.place()}, ${w.ruler(0)} fell from the saddle and died, ruler of ${w.realm(0)}${forYears(w)}`,
+    (w) => say`A horse threw ${w.ruler(0)}, ruler of ${w.realm(0)}, in ${w.place()}`,
+  ],
+  ford: [
+    (w) =>
+      say`${w.ruler(0)}, ruler of ${w.realm(0)}, drowned in ${riverOf(w)} at a ford in ${w.place()}`,
+    (w) =>
+      say`In ${w.place()}, ${riverOf(w)} tore ${w.ruler(0)} from the horse and drowned the ruler of ${w.realm(0)}`,
+  ],
+  "thin-ice": [
+    (w) => say`The ice broke under ${w.ruler(0)}, ruler of ${w.realm(0)}, in ${w.place()}`,
+    (w) =>
+      say`${w.ruler(0)}, who ruled ${w.realm(0)}, went through the ice in ${w.place()} and was lost`,
+  ],
+  "steep-paths": [
+    (w) =>
+      say`${w.ruler(0)}, ruler of ${w.realm(0)}, fell from a path in the hills of ${w.place()} and died`,
+    (w) =>
+      say`On the road through the hills of ${w.place()}, ${w.realm(0)} lost its ruler ${w.ruler(0)} to a fall`,
+  ],
+  feasting: [
+    (w) => say`${w.ruler(0)}, ruler of ${w.realm(0)}, choked at a feast in ${w.place()}`,
+    (w) =>
+      say`A feast in ${w.place()} was the last of ${w.ruler(0)}, who had ruled ${w.realm(0)}${forYears(w)}`,
+  ],
+  "palace-stairs": [
+    (w) =>
+      say`${w.ruler(0)}, ruler of ${w.realm(0)}, fell on the stairs of the palace in ${w.place()} and never woke`,
+    (w) =>
+      say`In ${w.place()}, ${w.ruler(0)} of ${w.realm(0)} was found at the foot of the palace stairs, dead of a fall`,
+  ],
+};
+
+const accidentTold = (w: Writer, which: 0 | 1): Piece[] | null => {
+  const cause = w.e.causes[0];
+  const told = cause?.kind === "condition" ? ACCIDENTS[cause.code] : undefined;
+  return (
+    told?.[which](w) ??
+    say`${w.ruler(0)}, ruler of ${w.realm(0)}, died by an accident in ${w.place()}`
+  );
+};
+
+const riverOf = (w: Writer): Piece => {
+  const cause = w.e.causes[0];
+  return w.river(cause?.kind === "condition" ? cause.value : -1);
+};
+
+/** " for N years", of the first subject's reign, or nothing for less than two. */
+const forYears = (w: Writer): string => {
+  const n = w.reignYears(0);
+  return n < 2 ? "" : ` for ${years(n)}`;
+};
+
+/** Where a ruler who laid down the crown went: " and went to M", when there was a monastery. */
+const intoMonastery = (w: Writer): Piece[] =>
+  w.e.subjects[1]?.kind === "landmark"
+    ? say` and went to live among the monks of ${w.landmark(1)}`
+    : say` and lived on far from the court`;
 
 /** Whether a succession found no heir and the realm took a new ruler. */
 const noHeir = (e: HistoryEvent): boolean =>
