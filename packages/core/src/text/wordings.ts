@@ -1726,7 +1726,10 @@ function landmarkAside(w: Writer): Piece[] {
     : [" in ", w.place()];
 }
 
-/** " at <town>" for a landmark in a settlement, " to <province>" for a canal, else nothing (the province is named already). */
+/**
+ * " at <town>" for a landmark in a settlement, " to <province>" for a canal, else nothing (the
+ * province is named already).
+ */
 function atTown(w: Writer): Piece[] {
   if (canalSite(w) !== null)
     return [" to ", w.link("province", w.e.provinces[1]!, "the next province")];

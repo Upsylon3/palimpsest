@@ -66,6 +66,18 @@ describe("the ways of merchants", () => {
     expect(wayThrough(g, lawsOf([0, 0, 0, 1, 0], [[0, 1]]))).toEqual([0, 1, 4]);
   });
 
+  it("go where a canal carries boats, whatever the land is like", () => {
+    const g = riverGraph();
+    const laws = lawsOf([0, 0, 0, 0, 0]);
+    // Boats go both ways on it, and it changes nothing where water flows already.
+    const dug = (a: number, b: number) => (x: number, y: number) =>
+      (x === a && y === b) || (x === b && y === a);
+    expect(wayThrough(g, { ...laws, hasCanal: dug(1, 4) })).toEqual([0, 2, 3, 4]);
+    expect(wayThrough(g, { ...laws, hasCanal: (a, b) => a + b < 6 })).toEqual([0, 1, 4]);
+    const [bare, joined] = [laws, { ...laws, hasCanal: dug(3, 2) }].map((l) => legCosts(g, l));
+    expect(joined).toEqual(bare);
+  });
+
   it("cross the sea only with peoples who sail", () => {
     const g = graphOf(2, [{ from: 0, to: 1, km: 300, mode: MODE.sea }], Float32Array.of(1, 1));
     expect(wayThrough(g, lawsOf([0, 1], [], false))).toEqual([1]);

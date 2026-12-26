@@ -9,7 +9,7 @@ import {
   type YearState,
 } from "@palimpsest/core";
 import { biomeName } from "../map/atlas/climate.js";
-import { landmarksFor, symbolsFor } from "../map/overlay/render-overlay.js";
+import { canalsIn, landmarksFor, symbolsFor } from "../map/overlay/render-overlay.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import { regionAt, type MapViewKind, type ViewColouring } from "../map/overlay/views.js";
 import { baseScale } from "../map/tiles.js";
@@ -134,10 +134,27 @@ export function settlementNear(
   return best;
 }
 
+/** A canal is found within so many CSS px of its line. */
+const CANAL_REACH_PX = 6;
+
+/** How far (`x`, `y`) lies from a line of x, y pairs. */
+function kmToLine(line: Float32Array, x: number, y: number): number {
+  let km = Infinity;
+  for (let i = 3; i < line.length; i += 2) {
+    const [ax, ay] = [line[i - 3]!, line[i - 2]!];
+    const [dx, dy] = [line[i - 1]! - ax, line[i]! - ay];
+    const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+    const at = Math.min(1, Math.max(0, along));
+    km = Math.min(km, Math.hypot(ax + at * dx - x, ay + at * dy - y));
+  }
+  return km;
+}
+
 /**
  * The landmark whose symbol is drawn at tile level `level` in `state` and lies within
  * `SETTLEMENT_REACH_PX` CSS px of (`x`, `y`) km at the camera scale `scale`, as `settlementNear`
- * finds settlements: the nearest, ties to the lower id, -1 for none.
+ * finds settlements: the nearest, ties to the lower id. Where no symbol is as near, the canal that
+ * `view` draws there. -1 for none.
  */
 export function landmarkNear(
   world: World,
@@ -148,6 +165,7 @@ export function landmarkNear(
   x: number,
   y: number,
   dpr = 1,
+  view: MapViewKind = "political",
 ): number {
   const dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
   const marks = landmarksFor(overlay, world, state, level, baseScale(dims) * 2 ** level, dpr);
@@ -160,6 +178,12 @@ export function landmarkNear(
       best = l.id;
       bestKm = d;
     }
+  }
+  if (best >= 0) return best;
+  bestKm = CANAL_REACH_PX / scale;
+  for (const { id, line } of canalsIn(overlay, state, view, level)) {
+    const km = Math.min(...line.roads.map((piece) => kmToLine(piece, x, y)));
+    if (km < bestKm) [best, bestKm] = [id, km];
   }
   return best;
 }

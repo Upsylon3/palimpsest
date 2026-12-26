@@ -4,8 +4,10 @@ import type { World } from "../world/types";
 import { countryGraph, MODE } from "./trade-graph";
 
 export const CANAL_RULES = {
+  /** A river carries boats from this flow on, m³/s: three times that of the smallest on the map. */
+  flow: 3 * RIVER_MIN_DISCHARGE,
   /** A canal is at most so many cells long, its ends included... */
-  cells: 14,
+  cells: 16,
   /** ...lies nowhere higher than this (m), and climbs at most so far above the higher of its ends. */
   high: 500,
   rise: 150,
@@ -17,9 +19,10 @@ type Land = Pick<World, "geography" | "provinces">;
 const found = new WeakMap<object, Map<number, number[] | null>>();
 
 /**
- * Where a canal between two neighbouring provinces would run: the cells from a water of `a` (a
- * river, the sea or a lake) to one of `b` by the shortest way over low land. Null where water joins
- * them already, where one has none, or where the land is too high or the way too long.
+ * Where a canal between two neighbouring provinces would run: the cells from a water of `a` that
+ * carries boats (a river, the sea or a lake) to one of `b` by the shortest way over low land.
+ * Null where water joins them already, where one has none, or where the land is too high or the
+ * way too long.
  */
 export function canalCourse(world: Land, a: number, b: number): number[] | null {
   let known = found.get(world.provinces);
@@ -42,7 +45,7 @@ function search(world: Land, a: number, b: number): number[] | null {
   }
   if (!isNeighbour) return null;
   const hasWater = (c: number): boolean =>
-    hydrology.discharge[c]! >= RIVER_MIN_DISCHARGE || touchesSea(world.geography, c);
+    hydrology.discharge[c]! >= CANAL_RULES.flow || touchesSea(world.geography, c);
   const isLow = (c: number): boolean => elevation[c]! <= CANAL_RULES.high;
   // Outwards from all waters of the first at once, to the first water of the other.
   let ring = [...provinces[a]!.cells].filter((c) => hasWater(c) && isLow(c));

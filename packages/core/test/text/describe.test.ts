@@ -2103,7 +2103,9 @@ describe("describeCause", () => {
             treasure: value,
             road: value,
           };
-          expect(link.ref.id, code).toBe(own[link.ref.kind]);
+          // A portage leads to another province, which is its value.
+          const isFar = code === "portage" && link.ref.id === value;
+          expect(link.ref.id, code).toBe(isFar ? value : own[link.ref.kind]);
           expect(link.text).toBe(displayName(world, link.ref, 205));
         }
       }

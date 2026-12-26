@@ -907,7 +907,10 @@ export interface Landmark {
   begun: number;
   built: number;
   ruined: number;
-  /** The cells a canal runs through, from a water of `province` to one of its neighbour; empty for any other kind. */
+  /**
+   * The cells a canal runs through, from a water of `province` to one of its neighbour; empty for
+   * any other kind.
+   */
   course: number[];
 }
 

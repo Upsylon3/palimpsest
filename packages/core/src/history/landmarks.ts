@@ -135,7 +135,10 @@ export const LANDMARK_RULES = {
   dikeYears: 50,
   dikeTown: 1000,
   waterCity: 18000,
-  /** A canal is dug from this era on, where open routes carry so many times what makes one (`routeMin`). */
+  /**
+   * A canal is dug from this era on, where open routes carry so many times what makes one
+   * (`routeMin`).
+   */
   canalEra: 250,
   canalTrade: 2,
   waterEra: 300,
@@ -663,9 +666,9 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
 /**
  * Whether realm `owner` would mend landmark `l`: a work of faith only for a realm of that faith,
- * a palace, a tomb or a statue only for the realm that built it, a hillfort only for a realm that does not
- * build castles, a bridge, an inn or a canal only while a trade route leads there (`routed`), anything else
- * (castles, walls, lighthouses, arenas) for whoever holds it.
+ * a palace, a tomb or a statue only for the realm that built it, a hillfort only for a realm that
+ * does not build castles, a bridge, an inn or a canal only while a trade route leads there
+ * (`routed`), anything else (castles, walls, lighthouses, arenas) for whoever holds it.
  */
 function cares(state: SimState, l: Landmark, owner: number, routed: () => Uint8Array): boolean {
   if (l.religion >= 0) return state.realmReligion[owner] === l.religion;

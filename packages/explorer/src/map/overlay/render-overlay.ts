@@ -1,4 +1,4 @@
-import type { World, YearState } from "@palimpsest/core";
+import { LANDMARK_STATE, type World, type YearState } from "@palimpsest/core";
 import { INK } from "../atlas/palette.js";
 import { FIRST_STYLE, type MapStyle } from "../style.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
@@ -17,12 +17,13 @@ import {
 import {
   PROVINCE_BORDER,
   realmBorder,
+  canalPens,
   roadCasing,
   routePen,
   takePen,
   vassalLines,
 } from "./pens.js";
-import { openRoutesIn, routeWidth } from "./routes.js";
+import { openRoutesIn, routeWidth, type RouteLine } from "./routes.js";
 import {
   chooseLandmarks,
   chooseSymbols,
@@ -225,6 +226,25 @@ function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
 /** Symbols per state, level and dpr: the same for every tile, so a tile never recomputes them. */
 const symbolCache = new WeakMap<YearState, Map<string, PlacedSymbol[]>>();
 const landmarkCache = new WeakMap<YearState, Map<string, PlacedLandmark[]>>();
+
+/** From which zoom level on canals are drawn, once the rivers that they join are. */
+const CANAL_LEVEL = 1;
+
+/** The canals a map of a year shows, whole or in need of repair: none on the bare land. */
+export function canalsIn(
+  scene: OverlayScene,
+  state: YearState,
+  view: ViewColouring["kind"],
+  level: number,
+): { id: number; line: RouteLine; isDamaged: boolean }[] {
+  if (view === "land" || level < CANAL_LEVEL) return [];
+  return [...scene.routes.canals].flatMap(([id, { line, level: from }]) => {
+    const now = state.landmarkState[id];
+    if (level < from) return [];
+    const isDamaged = now === LANDMARK_STATE.damaged;
+    return isDamaged || now === LANDMARK_STATE.standing ? [{ id, line, isDamaged }] : [];
+  });
+}
 
 /** The landmarks drawn at level `z` (`scale` device px per km) on a screen of `dpr`, as `symbolsFor`. */
 export function landmarksFor(
@@ -481,6 +501,30 @@ export function renderOverlayTile(
   ctx.lineDashOffset = 0;
   ctx.globalAlpha = 1;
 
+  const stroke = (pieces: readonly Float32Array[]): void => {
+    for (const piece of pieces) {
+      for (const run of runsOf(piece, f, margin)) {
+        const pts = runPixels(piece, run, f, 0.6);
+        if (pts.length < 4) continue;
+        ctx.beginPath();
+        addLine(ctx, pts);
+        ctx.lineDashOffset = run.arc;
+        ctx.stroke();
+        drew = true;
+      }
+    }
+  };
+
+  // The canals of the year, under the roads.
+  for (const { line, isDamaged } of canalsIn(scene, state, colouring.kind, key.z))
+    for (const pen of canalPens(isDamaged)) {
+      takePen(ctx, pen, dpr);
+      stroke(line.roads);
+    }
+  ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
+  ctx.globalAlpha = 1;
+
   // Trade routes open in the year, from the second level (the first in the trade view): ink lines
   // (in the trade view, their main good's ink) as wide as their trade, a sea route dotted.
   if (showsRoutes(colouring.kind, key.z)) {
@@ -502,19 +546,6 @@ export function renderOverlayTile(
       const widthOf = (id: number): number =>
         routeWidth(scene.routes, routes[id]!.volume, state.year) *
         (coloured(id) ? TRADE_ROUTE_WIDTH_SCALE : 1);
-      const stroke = (pieces: readonly Float32Array[]): void => {
-        for (const piece of pieces) {
-          for (const run of runsOf(piece, f, margin)) {
-            const pts = runPixels(piece, run, f, 0.6);
-            if (pts.length < 4) continue;
-            ctx.beginPath();
-            addLine(ctx, pts);
-            ctx.lineDashOffset = run.arc;
-            ctx.stroke();
-            drew = true;
-          }
-        }
-      };
       if (wash !== null) {
         for (const id of open) {
           takePen(ctx, roadCasing(widthOf(id)), dpr);

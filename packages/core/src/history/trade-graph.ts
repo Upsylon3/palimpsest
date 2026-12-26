@@ -371,11 +371,10 @@ export function lawsOf(ctx: Pick<Reckoning, "world" | "society" | "state">): Tra
 
 /**
  * The cost of leg `leg`: its km times 1.0 x the mean terrain factor of its two provinces over
- * land, 0.4 along a river or a canal, 0.5 by sea (only when the owner of either end sails, times the better
- * `shipFactor` of the sailing owners, and 60 for the harbours; an open-sea leg only within their
- * `openSeaKm`); +20 % when it
- * crosses a realm's border; impassable (Infinity) between two realms at war, or by sea with no
- * sailors.
+ * land, 0.4 along a river or a canal, 0.5 by sea (only when the owner of either end sails, times
+ * the better `shipFactor` of the sailing owners, and 60 for the harbours; an open-sea leg only
+ * within their `openSeaKm`); +20 % when it crosses a realm's border; impassable (Infinity) between
+ * two realms at war, or by sea with no sailors.
  */
 export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const a = g.from[leg]!;

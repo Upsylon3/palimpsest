@@ -288,10 +288,10 @@ export function MapScreen({
       if (at === undefined) return;
       const dpr = window.devicePixelRatio || 1;
       const level = tileLevel(at, dpr, size);
-      const { state } = map.now.current;
+      const { state, view } = map.now.current;
       const settlement = settlementNear(world, overlay, state, level, at, x, y, dpr);
       const landmark =
-        settlement >= 0 ? -1 : landmarkNear(world, overlay, state, level, at, x, y, dpr);
+        settlement >= 0 ? -1 : landmarkNear(world, overlay, state, level, at, x, y, dpr, view);
       const cell = mesh.cellAt(x, y);
       let ref: EntityRef | null = null;
       if (settlement >= 0) ref = { kind: "settlement", id: settlement };
@@ -593,13 +593,14 @@ export function MapScreen({
       if (at !== undefined) {
         const dpr = window.devicePixelRatio || 1;
         const level = tileLevel(at, dpr, size);
-        const { state } = map.now.current;
+        const { state, view } = map.now.current;
         next.settlement = settlementNear(world, overlay, state, level, at, p.x, p.y, dpr);
-        next.landmark = landmarkNear(world, overlay, state, level, at, p.x, p.y, dpr);
+        next.landmark = landmarkNear(world, overlay, state, level, at, p.x, p.y, dpr, view);
       }
-      // What stands on the shore may be drawn over the cell beside its own.
+      // What stands on the shore may be drawn over the cell beside its own; a canal is no one spot.
       const { settlements, landmarks } = world.society.history;
-      const under = settlements[next.settlement] ?? landmarks[next.landmark];
+      const work = landmarks[next.landmark];
+      const under = settlements[next.settlement] ?? (work?.course.length === 0 ? work : undefined);
       if (under !== undefined) next.cell = under.cell;
     }
     setHover((was) =>
