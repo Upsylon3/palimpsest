@@ -18,6 +18,19 @@ export interface River {
 export const widthAt = ({ line, width, head }: River, i: number): number =>
   mix(head, width, line.length < 2 ? 1 : i / (line.length - 1));
 
+/** How far from a place its water may be to be its own, metres. */
+const BY_PLACE = 450;
+
+/** How wide the widest river or stream is that flows by a place, metres; 0 where none does. */
+export function streamBy(rivers: readonly River[], [x, y]: Point): number {
+  let widest = 0;
+  for (const river of rivers)
+    river.line.forEach((p, i) => {
+      if (span(p[0] - x, p[1] - y) < BY_PLACE) widest = Math.max(widest, widthAt(river, i));
+    });
+  return widest;
+}
+
 /** A river's width in metres for its discharge in m³/s: this many times its square root. */
 const WIDTH = 4.2;
 /** Metres between the points of a river's line. */

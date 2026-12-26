@@ -5,6 +5,7 @@ import type { Family } from "../plan/families";
 import { middleOf, type Point } from "../plan/geometry";
 import { TRADES, tradeOf, type ChangeKind, type Legend } from "../plan/legends";
 import type { Plan } from "../plan/plan";
+import { streamBy } from "../plan/rivers";
 import type { Prng } from "../rng/prng";
 import { createStreams } from "../rng/streams";
 import type { World } from "../world/types";
@@ -518,7 +519,7 @@ class Tale extends Linker {
       case "water":
         return this.water();
       case "stream":
-        return plan.ground.rivers.length === 0 ? null : (this.riverHere() ?? "the brook");
+        return this.stream();
       case "foe": {
         const moved = legend.changes.find((c) => c.kind === "moved");
         if (moved === undefined)
@@ -788,7 +789,7 @@ class Tale extends Linker {
     }
     const quay = plan.quays.find((q) => q.from <= year && q.line.length > 0);
     if (quay !== undefined) spots.push({ said: "the quay", at: quay.line[0]! });
-    if (plan.ground.rivers.some((r) => r.width > 9)) spots.push({ said: "the bridge", at: null });
+    if (streamBy(plan.ground.rivers, plan.core) > 9) spots.push({ said: "the bridge", at: null });
     if (spots.length < 4) spots.push({ said: "the well", at: null });
     if (spots.length < 5 && plan.roads.filter((r) => r.from <= year).length > 2)
       spots.push({ said: "the crossroads", at: null });
@@ -821,7 +822,14 @@ class Tale extends Linker {
     if (this.kind === "flood" && cause?.kind === "condition" && cause.code === "high-water")
       return this.now.river(cause.value);
     if (this.bySea()) return "the sea";
-    return this.riverHere() ?? (this.plan.ground.rivers.length > 0 ? "the brook" : null);
+    return this.stream();
+  }
+
+  /** The river the place lies at by its name, or else the stream that flows by it; null without one. */
+  private stream(): Piece | null {
+    const { ground, core } = this.plan;
+    const wide = streamBy(ground.rivers, core);
+    return wide === 0 ? null : (this.riverHere() ?? (wide > 9 ? "the river" : "the brook"));
   }
 
   /** The quarter that lost the most houses; null when that was the oldest part. */

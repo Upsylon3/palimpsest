@@ -95,7 +95,15 @@ The legend folds, and leaves the world free; it folds again once something is ch
 
 Roads ran straight from place to place and broke off wherever that led over water: in one world looked at, half of the land routes had gaps. Now they look for their way. A road goes round a bay or a lake; where the bay is deep, it takes a ship, dotted as sea routes are, when that saves more than loading and unloading costs (60 km of road, the figure by which the core lets its merchants choose). It keeps a little off the shore and turns in curves, not corners. Only the drawing changes: which markets trade, through which provinces, and how much stays with the core.
 
-## 11. Considered and left out
+## 11. Towns where the map has them
+
+A plan made up its own shore: a straight coast on the side where the map has the sea, and a river through the middle. A small island lost its shape on the way from the map to its village and shrank from 5 km to a few hundred metres.
+
+- **A plan is a piece of the map.** Its shores and rivers are the map's own lines at their real size, with coves and bends that a map has no room for. An island is there whole. Zooming in ends where it was aimed at, and the coast on the map becomes the coast of the plan under the reader's eyes.
+- **Signs stand where the towns are.** A harbour town with a river stands at its mouth, a river town on its bank. Rivers that leave a lake begin at its shore.
+- **Towns opened before.** The promise is that nobody finds another town where they have been. It holds for every place inland. A place by the water that was opened before 1.4 is laid out once more: the old plan would lie across the new coast, and it is what was wrong. Its history is the same, its streets are new, and its families and tales may be other ones.
+
+## 12. Considered and left out
 
 - **A dark mode.** The drawing code holds over a hundred colours, and a dark frame around light paper helps little at night.
 - **Taking the climate's colours out of classic too.** With every view painted, a classic map without its colours would be a worse copy of it.

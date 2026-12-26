@@ -201,12 +201,12 @@ export function usePlan(around: Around): {
             style.transformOrigin = style.transform = style.opacity = "";
             continue;
           }
-          const { spot, x, y, zoom, along } = to;
+          const { spot, x, y, zoom, along, covered } = to;
           // The names go first: enlarged, they would lie across everything.
-          const fades = canvas.classList.contains("label-canvas") ? 7 : 1.3;
+          const gone = canvas.classList.contains("label-canvas") ? 7 * along : covered ** 3;
           style.transformOrigin = `${spot.x}px ${spot.y}px`;
           style.transform = `translate(${x - spot.x}px, ${y - spot.y}px) scale(${zoom})`;
-          style.opacity = String(clamp(1 - along * fades, 0, 1));
+          style.opacity = String(clamp(1 - gone, 0, 1));
         }
       },
       uncover: () => {

@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { World } from "../../src";
 import { generateWorld } from "../../src";
 import { GOODS } from "../../src/history/goods";
-import { meets, middleOf, overlap, type Point } from "../../src/plan/geometry";
+import { watersOf, type Waters } from "../../src/lines/waters";
+import { meets, middleOf, overlap, toStretch, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
 import { createPlan, farmedIn, streetsIn, type Plan } from "../../src/plan/plan";
 import { recordOf, type Act } from "../../src/plan/record";
@@ -11,11 +12,13 @@ import { plainText } from "../../src/text/parts";
 import { cropAt, placesOn, plotAt } from "../../src/text/plan";
 
 let world: World;
+let waters: Waters;
 /** A dozen settlements of all sizes, the largest that ever was among them. */
 let plans: Plan[];
 
 beforeAll(() => {
   world = generateWorld({ seed: "a", size: "tiny" });
+  waters = watersOf(world.geography);
   const byPeak = world.society.history.settlements
     .map(({ id }) => ({ id, most: Math.max(...recordOf(world, id).people) }))
     .sort((a, b) => b.most - a.most || a.id - b.id);
@@ -39,6 +42,12 @@ function corners(plan: Plan, lot: number): Point[] {
   return [at(-front / 2, 0), at(front / 2, 0), at(front / 2, depth), at(-front / 2, depth)];
 }
 
+/** How far out in the sea or a lake a point of a plan lies, metres, 300 at most; negative on land. */
+function seaAt({ half, ground }: Plan, at: Point): number {
+  const [i, j] = at.map((v) => Math.round(((v + half) / half / 2) * ground.cells)) as Point;
+  return ground.sea[j * (ground.cells + 1) + i]! / 4;
+}
+
 /** The years in which a settlement still builds again what it lost. */
 function mending(id: number): (year: number) => boolean {
   const losses = recordOf(world, id).acts.filter((a) => a.kind === "damage");
@@ -51,21 +60,66 @@ describe("the plan of a settlement", () => {
     expect(createPlan(world, plan.settlement)).toEqual(plan);
   });
 
-  it("has the coast and the rivers of its place, and roads that lead out of it", () => {
-    const { geography } = world;
-    let coasts = 0;
+  it("lies on the shores and the rivers of the map, and its roads lead out of it", () => {
+    const { rivers } = world.geography.hydrology;
+    const shores = [...waters.coastlines, ...waters.lakeShores].map((l) => l.points);
+    let [onShore, joining] = [0, 0];
     for (const plan of plans) {
-      const { cell } = world.society.history.settlements[plan.settlement]!;
-      const river = geography.hydrology.rivers.some((r) => r.cells.includes(cell));
-      if (river)
-        expect(plan.ground.rivers.length, `rivers of ${plan.settlement}`).toBeGreaterThan(0);
-      if (plan.ground.shore) coasts++;
-      for (const road of plan.roads) {
-        const [x, y] = road.line.at(-1)!;
-        expect(Math.max(Math.abs(x), Math.abs(y))).toBeGreaterThan(plan.half * 0.95);
+      const { settlement: id, half, ground } = plan;
+      const isOn = ([x, y]: Point, share: number): boolean =>
+        Math.max(Math.abs(x), Math.abs(y)) < share * half;
+      // The plan's shore follows the map's, but for the coves that the map has no room for.
+      for (const points of shores)
+        for (let i = 0; i < points.length; i += 2) {
+          const at: Point = [points[i]! * 1000 - plan.at[0], points[i + 1]! * 1000 - plan.at[1]];
+          if (!isOn(at, 0.95)) continue;
+          onShore++;
+          expect(Math.abs(seaAt(plan, at)), `the shore of ${id}`).toBeLessThan(280);
+        }
+      const { cell } = world.society.history.settlements[id]!;
+      if (rivers.some((r) => r.cells.includes(cell)))
+        expect(ground.rivers.length, `rivers of ${id}`).toBeGreaterThan(0);
+      // A river ends in the sea or in another one, or it leaves the plan.
+      for (const river of ground.rivers) {
+        const end = river.line.at(-1)!;
+        if (!isOn(end, 1) || seaAt(plan, end) > 0) continue;
+        joining++;
+        const others = ground.rivers.filter((r) => r !== river).map((r) => r.line);
+        const off = others.flatMap((l) => l.slice(1).map((b, i) => toStretch(...end, l[i]!, b)));
+        expect(Math.min(...off), `a river of ${id} that joins another`).toBeLessThan(1);
       }
+      for (const { line } of plan.roads) expect(isOn(line.at(-1)!, 0.95)).toBe(false);
     }
-    expect(coasts).toBeGreaterThan(0);
+    expect(Math.min(onShore, joining)).toBeGreaterThan(0);
+  });
+
+  it("shows a small island whole and at its true size", () => {
+    // The only one with a village in this world: 10 km by 12.
+    const plan = createPlan(world, 12, waters);
+    const { cells, sea } = plan.ground;
+    const row = cells + 1;
+    const edge = Array.from({ length: row }, (_, i) => [
+      i,
+      i * row,
+      i * row + cells,
+      cells * row + i,
+    ]);
+    expect(edge.flat().every((k) => sea[k]! > 0)).toBe(true);
+    const land = sea.filter((v) => v < 0).length * ((2 * plan.half) / cells / 1000) ** 2;
+    const areas = waters.coastlines
+      .filter(({ points }) =>
+        points.every((v, i) => Math.abs(v * 1000 - plan.at[i % 2]!) < plan.half),
+      )
+      .map(({ points: p }) => {
+        let twice = 0;
+        for (let i = 0; i < p.length; i += 2) {
+          const j = (i + 2) % p.length;
+          twice += p[i]! * p[j + 1]! - p[j]! * p[i + 1]!;
+        }
+        return Math.abs(twice) / 2;
+      });
+    expect(areas).toHaveLength(1);
+    expect(Math.abs(land / areas[0]! - 1)).toBeLessThan(0.05);
   });
 
   it("puts no house in the water, and none on another", () => {

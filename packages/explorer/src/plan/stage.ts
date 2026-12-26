@@ -48,6 +48,8 @@ export interface MapMoved {
   zoom: number;
   /** How far the flight is, from 0 at the map to 1 at the plan. */
   along: number;
+  /** How far the plan hides the map, from 0 to 1 where it reaches the last corner of the view. */
+  covered: number;
 }
 
 interface Shot {
@@ -266,8 +268,9 @@ export class PlanStage {
   // Flights
 
   /**
-   * Between a spot on the map and a camera of the plan. The map grows with the plan and fades, and
-   * the plan's edge is soft until it lies outside the view.
+   * Between a spot on the map and a camera of the plan. The map grows with the plan, whose shores
+   * and rivers go on in its own, and fades as the plan covers it. The plan's edge is soft until it
+   * lies outside the view.
    */
   private fly(spot: Spot, camera: Camera, outwards: boolean): Promise<void> {
     if (lessMotion()) return Promise.resolve();
@@ -282,11 +285,11 @@ export class PlanStage {
         const t = outwards ? 1 - eased : eased;
         this.camera = along(t);
         this.paint();
-        this.fade(t);
+        const covered = this.fade(t);
         const [x, y] = this.plan.core;
         const at = worldToScreen(this.camera, this.vp, x, y);
         const zoom = this.camera.scale / spot.scale;
-        this.on.moveMap({ spot, x: at.sx, y: at.sy, zoom, along: t });
+        this.on.moveMap({ spot, x: at.sx, y: at.sy, zoom, along: t, covered });
         if (done >= 1) resolve();
         else this.frame = requestAnimationFrame(step);
       };
@@ -296,9 +299,9 @@ export class PlanStage {
 
   /**
    * Leaves of the plan only a round patch, soft towards its edge. It stays inside the plan until
-   * that is as large as the view, or nearly in its place.
+   * that is as large as the view, or nearly in its place. Says how much of the view it covers.
    */
-  private fade(t: number): void {
+  private fade(t: number): number {
     const { c, camera, plan, vp } = this;
     const at = worldToScreen(camera, vp, 0, 0);
     const [x, y] = [at.sx * vp.dpr, at.sy * vp.dpr];
@@ -306,15 +309,17 @@ export class PlanStage {
     const toEdge = plan.half * camera.scale * vp.dpr;
     const toCorner = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
     // It outgrows the plan once the edges are out of view, and in any case at the end.
-    const ends = Math.max(0, t - 0.75) * 4;
+    const ends = Math.max(0, t - 0.8) * 5;
     const opens = Math.max(1, (1.6 * toEdge) / toCorner) ** 3 + 12 * ends ** 3;
-    const patch = c.createRadialGradient(x, y, 0.45 * toEdge * opens, x, y, toEdge * opens);
+    const solid = 0.55 * toEdge * opens;
+    const patch = c.createRadialGradient(x, y, solid, x, y, toEdge * opens);
     patch.addColorStop(0, `rgba(0, 0, 0, ${Math.min(1, t * 5)})`);
     patch.addColorStop(1, "rgba(0, 0, 0, 0)");
     c.globalCompositeOperation = "destination-in";
     c.fillStyle = patch;
     c.fillRect(0, 0, width, height);
     c.globalCompositeOperation = "source-over";
+    return Math.min(1, solid / toCorner);
   }
 
   // What the reader does
