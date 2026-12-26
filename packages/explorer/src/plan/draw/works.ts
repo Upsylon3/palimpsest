@@ -23,6 +23,8 @@ import { waterOf } from "./water.js";
 const RUIN = 200;
 const BASIN = "#a9bfbf";
 const SAND = "#ead9ab";
+const GRASS = "#cdd6a2";
+const TURF: Tones = ["#c3cf8f", "#a7b673"];
 
 /** Great buildings have better roofs than the houses round them where those are of straw or wood. */
 function tonesOf({ manners }: Plan): Tones {
@@ -66,6 +68,14 @@ function drawWork(sheet: Sheet, work: Work): void {
       return drawObservatory(m, a);
     case "graves":
       return drawGraves(sheet, m, a, b);
+    case "graveyard":
+      return drawGraveyard(sheet, m, a, b);
+    case "mounds":
+      return drawMounds(m, a, b);
+    case "pyres":
+      return drawPyres(m, a, b);
+    case "tower":
+      return drawTowerOfBirds(m, a);
     case "standing-stones":
       return drawStones(m, a);
     case "lighthouse":
@@ -282,8 +292,86 @@ function drawTomb(m: Mason, a: number, b: number): void {
 
 /** A burial ground: rows of stones in the grass within a low wall. */
 function drawGraves(sheet: Sheet, m: Mason, a: number, b: number): void {
+  m.flat(box(-a, a, -b, b), GRASS, 0);
+  drawRows(sheet, m, a, b);
+}
+
+/** The same behind a low wall with a gate, trees in its corners. */
+function drawGraveyard(sheet: Sheet, m: Mason, a: number, b: number): void {
+  m.block(box(-a, a, -b, b), STONE_SHADED, 1.2);
+  m.flat(box(-a + 0.9, a - 0.9, -b + 0.9, b - 0.9), GRASS, 0.3);
+  drawRows(sheet, m, a - 1, b - 1);
+  m.trees([
+    [-a + 3.4, -b + 3.4, 2.6],
+    [-a + 3.4, b - 3.4, 2.4],
+    [a - 3.4, -b + 3.4, 2.4],
+  ]);
+}
+
+/** Mounds of earth beside a path, the oldest and highest in the middle, a stone before each. */
+function drawMounds(m: Mason, a: number, b: number): void {
+  m.line(
+    [
+      [-a, b * 0.86],
+      [a, b * 0.86],
+    ],
+    COURT,
+    2,
+  );
+  const mounds: [number, number, number][] = [[0, -b * 0.15, Math.min(b * 0.42, 7.5)]];
+  const usual = Math.min(b * 0.3, 5.2);
+  for (let i = 1; i < 120 && mounds.length < 4 + (a * b) / 60; i++) {
+    const [x, y] = m.at(i * 7.3, i * 3.1);
+    const r = usual * (0.6 + 0.4 * chanceAt(y, x));
+    const u = (chanceAt(x, y) * 2 - 1) * (a - r);
+    const v = -b + r + chanceAt(x + 9, y - 4) * (b * 1.7 - 2 * r);
+    if (mounds.every(([p, q, o]) => (p - u) ** 2 + (q - v) ** 2 > (o + r + 0.7) ** 2))
+      mounds.push([u, v, r]);
+  }
+  for (const [u, v, r] of mounds) {
+    m.disc(u, v, r + 0.5, "#a9b87a", 0.4);
+    m.dome(u, v, r, TURF, r * 0.42);
+    m.block(box(u - 0.7, u + 0.7, v + r, v + r + 1), STONE, 1.6);
+  }
+}
+
+/** Bare ground black with ash, the wood stacked for two pyres and a roof for those who wait. */
+function drawPyres(m: Mason, a: number, b: number): void {
+  m.flat(box(-a, a, -b, b), "#cfc2a0", 0.3);
+  for (const [u, v, r] of [
+    [-a * 0.45, -b * 0.15, b * 0.42],
+    [a * 0.25, b * 0.2, b * 0.38],
+  ] as const) {
+    m.disc(u, v, r, "#9c8c74", 0);
+    m.disc(u, v, r * 0.62, SOOT, 0);
+    for (const at of [-1.3, 0, 1.3])
+      m.block(box(u - 2.4, u + 2.4, v + at - 0.4, v + at + 0.4), PLANKS_SHADED, 1.4);
+    for (const at of [-1.6, 0, 1.6])
+      m.block(box(u + at - 0.4, u + at + 0.4, v - 2.1, v + 2.1), PLANKS, 2.2);
+  }
+  m.roof([a * 0.58, a * 0.94, -b * 0.8, -b * 0.1], [PLANKS, PLANKS_SHADED], { height: 2.6 });
+}
+
+/** A round tower without a roof, high above the houses, where the birds come. */
+function drawTowerOfBirds(m: Mason, a: number): void {
+  m.line(
+    [
+      [a, 0],
+      [a * 1.9, a * 0.2],
+    ],
+    COURT,
+    1.8,
+  );
+  m.drum(0, 0, a * 0.82, STONE, 8);
+  m.disc(0, 0, a * 0.7, STONE_SHADED, 0.6);
+  m.disc(0, 0, a * 0.46, COURT, 0.4);
+  m.disc(0, 0, a * 0.17, SOOT, 0.4);
+  m.block(box(a * 0.74, a * 1.12, -1.3, 1.3), STONE, 4);
+}
+
+/** Two paths, and gravestones in rows between them. */
+function drawRows(sheet: Sheet, m: Mason, a: number, b: number): void {
   const { c, px } = sheet;
-  m.flat(box(-a, a, -b, b), "#cdd6a2", 0);
   m.line(
     [
       [-a, 0],

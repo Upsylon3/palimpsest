@@ -1,3 +1,4 @@
+import { asksAt } from "./asks";
 import { Biome } from "../biomes/biomes";
 import type { Way } from "../peoples/ways";
 import { Resource } from "../land/land";
@@ -14,7 +15,7 @@ import {
 } from "./goods";
 import type { SimContext } from "./simulate";
 import type { YearState } from "./state";
-import { warSides } from "./types";
+import { warSides, type Ask, type Religion } from "./types";
 
 export { FOODS, GOOD, GOODS, type Good } from "./goods";
 
@@ -152,6 +153,42 @@ export function provinceLand(world: Pick<World, "geography" | "land" | "province
   return out;
 }
 
+/** What a rule of a faith does to a good: how many times as much its followers want and make of it. */
+interface Rule {
+  good: number;
+  wants: number;
+  makes: number;
+}
+
+/** The rules that bear on goods: no wine is drunk or made, and incense burns at every prayer. */
+const ASK_GOODS: Partial<Record<Ask, Rule>> = {
+  "no-wine": { good: GOOD.wine, wants: 0, makes: 0 },
+  incense: { good: GOOD.incense, wants: 4, makes: 1 },
+};
+
+const NO_RULES: readonly Rule[] = [];
+
+/** Per faith that asks for something that bears on goods in `year`, what it does to them. */
+function rulesIn(religions: readonly Religion[], year: number): Map<number, readonly Rule[]> {
+  const out = new Map<number, readonly Rule[]>();
+  for (const r of religions) {
+    if (r.asks.length === 0 || (r.ended >= 0 && r.ended < year)) continue;
+    const rules = asksAt(r, year).flatMap((ask) => ASK_GOODS[ask] ?? NO_RULES);
+    if (rules.length > 0) out.set(r.id, rules);
+  }
+  return out;
+}
+
+/** How many times as much of a good the followers of a faith want or make: 1 unless it says otherwise. */
+function times(rules: readonly Rule[] | undefined, g: number, what: "wants" | "makes"): number {
+  if (rules !== undefined) for (const r of rules) if (r.good === g) return r[what];
+  return 1;
+}
+
+/** What a court of a faith wants of a good, per person of its realm. */
+export const courtWants = (year: Pick<EconomyYear, "rules">, faith: number, g: number): number =>
+  (GOOD_DEFS[GOODS[g]!].wants.court ?? 0) * times(year.rules.get(faith), g, "wants");
+
 /** What a year is reckoned from, whether its history still runs or is done. */
 export interface Reckoning {
   world: Pick<World, "settings" | "geography" | "land" | "provinces">;
@@ -160,6 +197,8 @@ export interface Reckoning {
     | "provincePopulation"
     | "provincePeople"
     | "provinceOwner"
+    | "provinceReligion"
+    | "realmReligion"
     | "settlementAlive"
     | "settlementRole"
     | "settlementPopulation"
@@ -186,6 +225,8 @@ export interface EconomyYear {
   made: ReadonlyMap<number, readonly (readonly [good: number, units: number])[]>;
   /** How many of `GOODS` the world knows of (`History.goods`). */
   goods: number;
+  /** Per faith that has rules about goods, those rules. */
+  rules: ReadonlyMap<number, readonly Rule[]>;
 }
 
 /** The year's towns, courts and wars, and the lands that give what is rare, from the state now. */
@@ -222,7 +263,8 @@ export function economyYear(ctx: Reckoning, year: number): EconomyYear {
     if (!made.has(province)) made.set(province, []);
     made.get(province)!.push([GOOD[c.good], units]);
   }
-  return { urban, court, atWar: realmsAtWar(ctx), rare, made, goods: h.goods };
+  const rules = rulesIn(h.religions, year);
+  return { urban, court, atWar: realmsAtWar(ctx), rare, made, goods: h.goods, rules };
 }
 
 /** The food each way of life brings in, per person: grain against the farmers', livestock and fish. */
@@ -241,12 +283,13 @@ export const FOOD_OF: Readonly<
  * life brings in (`FOOD_OF`; a farmer's grain is 1.3 x mean fertility, 1.6 x on the floodplain
  * share), 0.3 fish more with the Fish resource, and every other good at its rate in `SUPPLY` where
  * the land gives it; each per person living there, and timber for four to a km² of woods at most.
+ * People whose faith forbids wine make none.
  */
 export function provinceSupply(
   ctx: Reckoning,
   p: number,
   out: Float64Array,
-  year: Pick<EconomyYear, "rare" | "made" | "goods">,
+  year: Pick<EconomyYear, "rare" | "made" | "goods" | "rules">,
 ): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
@@ -267,7 +310,9 @@ export function provinceSupply(
   out[GOOD.furs] = pop * SUPPLY.furs[way === "forest" ? "forest" : "others"] * land.furs[p]!;
   if (year.goods <= GOOD.honey) return;
   const suited = suitedLands(ctx.world);
-  for (const g of GROWN) out[GOOD[g]] = pop * SUPPLY[g] * suited[g]![p]!;
+  const rules = year.rules.get(ctx.state.provinceReligion[p]!);
+  for (const g of GROWN)
+    out[GOOD[g]] = pop * SUPPLY[g] * suited[g]![p]! * times(rules, GOOD[g], "makes");
   out[GOOD.horses] =
     pop * SUPPLY.horses[way === "herding" ? "herding" : "others"] * suited.horses![p]!;
   const rare = year.rare[p]!;
@@ -282,7 +327,7 @@ export function provinceSupply(
 /**
  * What province `p` needs or wants this year, per `GOODS` index, into `out`. The need for food (1.0
  * per person) is on the grain index, since grain, livestock and fish all meet it; the rest is what
- * its people, its towns and the courts in it want (`GOOD_DEFS`).
+ * its people, its towns and the courts in it want (`GOOD_DEFS`), as their faiths allow (`ASK_GOODS`).
  */
 export function provinceNeed(
   ctx: Reckoning,
@@ -299,14 +344,13 @@ export function provinceNeed(
   const war = owner >= 0 && year.atWar[owner] === 1 ? pop : 0;
   const chill = urban * provinceLand(ctx.world).chill[p]!;
   out[GOOD.grain] = pop * NEED_FOOD;
+  const rules = year.rules.get(ctx.state.provinceReligion[p]!);
+  const faith = owner >= 0 ? ctx.state.realmReligion[owner]! : -1;
   for (let g = GOOD.salt; g < year.goods; g++) {
     const w = GOOD_DEFS[GOODS[g]!].wants;
-    out[g] =
-      pop * (w.person ?? 0) +
-      war * (w.war ?? 0) +
-      urban * (w.town ?? 0) +
-      chill * (w.cold ?? 0) +
-      court * (w.court ?? 0);
+    const people =
+      pop * (w.person ?? 0) + war * (w.war ?? 0) + urban * (w.town ?? 0) + chill * (w.cold ?? 0);
+    out[g] = people * times(rules, g, "wants") + court * courtWants(year, faith, g);
   }
 }
 

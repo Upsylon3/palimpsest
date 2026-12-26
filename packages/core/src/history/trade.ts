@@ -1,3 +1,4 @@
+import { journeysOf } from "./asks";
 import { WEALTH, realmsAtWar } from "./economy";
 import { FOODS, GOOD, GOODS, type Good } from "./goods";
 import { pirateOf } from "./havens";
@@ -351,7 +352,7 @@ export function createTradeSystem(): HistorySystem {
         scratch ??= pathScratch(g);
         const settings = ctx.world.settings;
         const min = routeMin(state.provincePopulation);
-        great = greatMarkets(ctx, great);
+        great = greatMarkets(ctx, great, year);
         const net = networkOf(
           ctx,
           g,
@@ -448,6 +449,12 @@ function logRoute(
   });
 }
 
+/**
+ * What pilgrims bring the realm of a holy city that their faith asks them to visit: this share of
+ * what the lands of the faith elsewhere pay their own realms. A temple state gets twice that.
+ */
+const JOURNEY_GIFTS = 0.02;
+
 /** Per run, each realm's income in the last year of wealth (`stepWealth`). */
 const incomes = new WeakMap<object, Float64Array>();
 
@@ -503,6 +510,17 @@ function stepWealth(ctx: SimContext, year: number, laws: TradeLaws): void {
         faithful += state.provincePopulation[p]!;
     });
     const gifts = TEMPLE_RULES.pilgrims * WEALTH.perPerson * faithful;
+    income[r]! += gifts;
+    net[r]! += gifts;
+  }
+  // And whoever holds a holy city that the faithful have to visit gets something from each of them.
+  for (const { city, provinces } of journeysOf(ctx, year)) {
+    const r = state.provinceOwner[h.settlements[city]!.province]!;
+    if (r < 0 || state.realmAlive[r] !== 1 || isTemple(ctx, r)) continue;
+    let faithful = 0;
+    for (const p of provinces)
+      if (state.provinceOwner[p] !== r) faithful += state.provincePopulation[p]!;
+    const gifts = JOURNEY_GIFTS * WEALTH.perPerson * faithful;
     income[r]! += gifts;
     net[r]! += gifts;
   }

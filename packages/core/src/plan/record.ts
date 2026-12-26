@@ -1,8 +1,21 @@
+import { RITES, askedOf } from "../history/asks";
 import { GOODS } from "../history/goods";
 import { INNOVATION } from "../history/innovations";
-import type { EventType, History, QuarterKind, WallKind } from "../history/types";
+import type { Ask, EventType, History, QuarterKind, WallKind } from "../history/types";
 import type { World } from "../world/types";
 import { span } from "./geometry";
+
+/** Where a town lays its dead to rest: graves in rows, a place for the pyres, a tower for the birds, mounds. */
+export type BurialGround = "graveyard" | "pyres" | "tower" | "mounds";
+
+const GROUNDS: Partial<Record<Ask | "none", BurialGround>> = {
+  burned: "pyres",
+  birds: "tower",
+  mounds: "mounds",
+};
+
+/** A faith held for fewer years than this leaves no burial ground. */
+const SETTLED = 20;
 
 /** Something that changed a settlement, in the year it did; `event` is what a click on it leads to, -1 for none. */
 export type Act = { year: number; event: number } & (
@@ -17,6 +30,7 @@ export type Act = { year: number; event: number } & (
   | { kind: "temple"; religion: number; size: number }
   | { kind: "mill"; wind: boolean }
   | { kind: "graves"; epidemic: number }
+  | { kind: "burial"; ground: BurialGround; religion: number }
   /** Masters who begin to work for the market, and what they make, by its place in `GOODS`. */
   | { kind: "craft"; good: number; until: number }
 );
@@ -118,6 +132,7 @@ export function recordOf(world: World, id: number): TownRecord {
   let size = 0;
   let owner = -1;
   let founding = -1;
+  let townSince = -1;
   /** Per realm, a bit for each invention it knows. */
   const known = new Map<number, number>();
   let mills = 0;
@@ -159,6 +174,7 @@ export function recordOf(world: World, id: number): TownRecord {
           if (f.settlement === id && f.alive) founding = e.id;
           break;
         case "settlement-role":
+          if (f.settlement === id && f.role >= 1 && townSince < 0) townSince = year;
           if (f.settlement !== id || f.role <= size) break;
           size = f.role;
           if (year > s.founded && faith >= 0)
@@ -236,6 +252,17 @@ export function recordOf(world: World, id: number): TownRecord {
     if (i < 0 || p.infected[i]! < s.founded || p.infected[i]! >= end) continue;
     acts.push({ year: p.infected[i]!, event: -1, kind: "graves", epidemic: p.id });
   }
+  // Once it is a town, it has a place for its dead outside the houses, as its faith asks. A new
+  // faith with other ways has one of its own, and the old one stays.
+  let ground: BurialGround | undefined;
+  if (townSince >= 0)
+    for (const { from, until, event, religion, asks } of askedOf(h, s.province, townSince, end)) {
+      const rite = asks.find((a) => RITES.includes(a));
+      const next = GROUNDS[rite ?? "none"] ?? "graveyard";
+      if (next === ground || until - from < SETTLED) continue;
+      ground = next;
+      acts.push({ year: from + 4, event, kind: "burial", ground, religion });
+    }
   const first = h.snapshots.find((n) => n.year >= s.founded) ?? h.snapshots.at(-1)!;
   const religion = first.provinceReligion[s.province] ?? -1;
   if (religion >= 0)

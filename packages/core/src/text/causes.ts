@@ -127,6 +127,10 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   ],
   // The value is the thing asked, in `ASKS`; no realm where nobody held the holy city.
   "rule-wanted": (w, c) => [...believers(w, c), ` ${ASK_WORDS[ASKS[c.value]!].wanted}`],
+  "faith-asks": (w, c) => [
+    w.link("realm", c.realm, "the realm"),
+    ` held to a faith in which ${ASK_WORDS[ASKS[c.value]!].rule}`,
+  ],
   "rule-refused": (w, c) => [...believers(w, c), ` ${ASK_WORDS[ASKS[c.value]!].refused}`],
   "trade-route": (w, c) => [
     c.value === 0

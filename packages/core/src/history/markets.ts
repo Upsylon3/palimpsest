@@ -1,4 +1,5 @@
 import type { WorldSize } from "../world/settings";
+import { journeysOf } from "./asks";
 import {
   FOODS,
   balance,
@@ -30,6 +31,9 @@ export const MARKET_RULES = {
   outgrown: 3.5,
   /** Merchants go where the court is: a capital counts for so many times its people. */
   capital: 1.5,
+  /** So does a holy city that the faithful of so many provinces have to go to once in their life. */
+  holyCity: 1.5,
+  believers: 10,
   /** The dearest way (`legCost`) by which a land still brings its goods to market. */
   country: 600,
   /** The dearest way between two neighbouring markets. */
@@ -77,7 +81,7 @@ export interface Network {
  * standard world, the largest first (a capital counts for half as many people again). One of last
  * time (`was`) stays while it is a town and none nearer than that has 3.5 times its people.
  */
-export function greatMarkets(ctx: Reckoning, was: readonly number[]): number[] {
+export function greatMarkets(ctx: Reckoning, was: readonly number[], year: number): number[] {
   const R = MARKET_RULES;
   const { state, world } = ctx;
   const { settlements } = ctx.society.history;
@@ -94,6 +98,8 @@ export function greatMarkets(ctx: Reckoning, was: readonly number[]): number[] {
     if (state.realmAlive[r] === 1 && state.realmCapital[r]! >= 0)
       size[state.realmCapital[r]!]! *= R.capital;
   }
+  for (const { city, provinces } of journeysOf(ctx, year))
+    if (provinces.length >= R.believers) size[city]! *= R.holyCity;
   const towns: number[] = [];
   for (let s = 0; s < settlements.length; s++) {
     if (state.settlementAlive[s] !== 1 || state.settlementRole[s]! < 1) continue;

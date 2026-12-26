@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { asksAt } from "../../src/history/asks";
 import { WEALTH } from "../../src/history/economy";
-import { GOODS, craftOpen } from "../../src/history/goods";
+import { GOOD, GOODS, craftOpen, suitedLands } from "../../src/history/goods";
 import { stateAt } from "../../src/history/state";
 import { TRADE_INTERVAL } from "../../src/history/trade";
 import { provinceWealth } from "../../src/history/wealth";
 import { readWorldFileHead } from "../../src/save/file";
 import { decodeWorld } from "../../src/save/record";
 import { generateWorld } from "../../src/world/generate";
+import type { World } from "../../src/world/types";
+import { worldsWith } from "../world-with";
 
 const median = (values: number[]): number => values.sort((a, b) => a - b)[values.length >> 1]!;
 const sum = (values: Iterable<number>): number => [...values].reduce((a, b) => a + b, 0);
@@ -50,6 +53,28 @@ describe("the wealth of a province", () => {
     });
     expect(sum(wealth.passing)).toBeCloseTo(sum(earned), 3);
   }, 30_000);
+
+  it("has no wine in it where the faith forbids it", () => {
+    const dryLands = (w: World): number[] => {
+      const h = w.society.history;
+      const { provinceReligion } = stateAt(h, 1500);
+      return [...provinceReligion.keys()].filter((p) => {
+        const faith = h.religions[provinceReligion[p]!];
+        const isDry = faith !== undefined && asksAt(faith, 1500).includes("no-wine");
+        return isDry && suitedLands(w).wine![p]! > 0.1;
+      });
+    };
+    const has = (all: readonly World[]) => dryLands(all.at(-1)!).length > 0;
+    const world = worldsWith({ size: "standard" }, ["amber"], has).at(-1)!;
+    const h = world.society.history;
+    const wine = (religions: typeof h.religions): number[] => {
+      const society = { ...world.society, history: { ...h, religions } };
+      const { goods } = provinceWealth({ ...world, society }, stateAt(h, 1500));
+      return dryLands(world).map((p) => goods[p * GOODS.length + GOOD.wine]!);
+    };
+    expect(Math.max(...wine(h.religions))).toBe(0);
+    expect(Math.max(...wine(h.religions.map((r) => ({ ...r, asks: [] }))))).toBeGreaterThan(0);
+  }, 60_000);
 
   it("is known in a world from before there were many goods", () => {
     const path = fileURLToPath(new URL("../fixtures/worlds/format-3.palimpsest", import.meta.url));

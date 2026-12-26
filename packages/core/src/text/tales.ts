@@ -383,7 +383,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "lets down a rope behind {there} and draws it up again",
     ),
     l(
-      "{?walls}{who}, {motive}, showed them where {stream} goes in under the wall",
+      "{?walls}{?wine}{who}, {motive}, showed them where {stream} goes in under the wall",
       "grating",
       "pours a cup of wine into {stream}",
     ),
@@ -747,7 +747,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "calls everybody cousin until noon",
     ),
     l(
-      "It was given the best chair and the worst wine. {who} apologised for both, and it left early",
+      "{?wine}It was given the best chair and the worst wine. {who} apologised for both, and it left early",
       "bad wine",
       "pours bad wine for a guest and apologises",
     ),
@@ -1312,7 +1312,7 @@ export const TURNS: Record<string, readonly Line[]> = {
       "pays a debt that nobody remembers",
     ),
     l(
-      "A drunk had walked through {town} at midnight and said goodbye to every house. {heed}",
+      "{?wine}A drunk had walked through {town} at midnight and said goodbye to every house. {heed}",
       "goodbye",
       "says goodbye to every house in one street",
     ),

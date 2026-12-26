@@ -1,6 +1,7 @@
 import { Biome } from "../biomes/biomes";
+import { askedOf } from "../history/asks";
 import { GOODS, type Good } from "../history/goods";
-import type { HistoryEvent } from "../history/types";
+import type { Ask, HistoryEvent } from "../history/types";
 import type { Family } from "../plan/families";
 import { middleOf, type Point } from "../plan/geometry";
 import { TRADES, tradeOf, type ChangeKind, type Legend } from "../plan/legends";
@@ -139,7 +140,7 @@ type Slot = (typeof SLOTS)[number];
 /** What a line can make a condition of, as `{?x}`; the last ones are kinds of landmarks. */
 export const CONDITIONS = [
   ...["walls", "stone", "market", "river", "sea", "cold", "timber", "dry", "crowded"],
-  ...["kept", "short", "any-hour", "house", "lost", "name", "by-land"],
+  ...["kept", "short", "any-hour", "house", "lost", "name", "by-land", "wine"],
   ...["after-flood", "after-fire", "after-sack", "after-conquest", "after-end", "after-earthquake"],
   ...["after-peace", "after-raid", "after-eruption"],
   ...["since-fire", "since-flood", "since-siege", "since-sack", "since-earthquake"],
@@ -463,6 +464,8 @@ class Tale extends Linker {
         return !/\b(day|noon|sunrise|morning|dusk|dark|night|nights|midnight|breakfast|dinner|supper|evening)\b/.test(
           this.turn?.rite ?? "",
         );
+      case "wine":
+        return !this.asked().includes("no-wine");
       case "short":
         return !/,| and /.test(this.turn?.rite ?? "");
       case "house":
@@ -476,6 +479,13 @@ class Tale extends Linker {
           );
         return this.landmarkKind() === what;
     }
+  }
+
+  /** What the faith of the land asks in that year. */
+  private asked(): readonly Ask[] {
+    const h = this.world.society.history;
+    const { province } = h.settlements[this.plan.settlement]!;
+    return askedOf(h, province, this.year, this.year + 1)[0]?.asks ?? [];
   }
 
   private landmarkKind(): string {
@@ -777,6 +787,10 @@ class Tale extends Linker {
         spots.push({ said: "the mill", at: w.at });
       else if (w.kind === "workshop") spots.push({ said: "the workshops", at: w.at });
       else if (w.kind === "temple") spots.push({ said: "the temple", at: w.at });
+      else if (w.kind === "graveyard") spots.push({ said: "the graveyard", at: w.at });
+      else if (w.kind === "pyres") spots.push({ said: "the burning ground", at: w.at });
+      else if (w.kind === "tower") spots.push({ said: "the tower of the birds", at: w.at });
+      else if (w.kind === "mounds") spots.push({ said: "the burial mounds", at: w.at });
       else if (w.of >= 0)
         spots.push({ said: landmarkName(this.world, w.of, "the old stones"), at: w.at });
     }

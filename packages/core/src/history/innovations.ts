@@ -2,12 +2,18 @@ import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
-import { LANDMARK_STATE } from "./landmarks";
 import { craftLand, craftOf, madeIn } from "./crafts";
 import { eventsThisYear, latestEvent } from "./log";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL } from "./trade";
-import { warSides, type Cause, type Effect, type EventType, type History } from "./types";
+import {
+  LANDMARK_STATE,
+  warSides,
+  type Cause,
+  type Effect,
+  type EventType,
+  type History,
+} from "./types";
 
 /** The innovations, in catalogue order: an innovation's index is its bit in `realmInnovations`. */
 export type InnovationId =

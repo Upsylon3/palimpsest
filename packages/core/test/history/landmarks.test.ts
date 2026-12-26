@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { asksAt } from "../../src/history/asks";
 import { landOf } from "../../src/history/innovations";
-import { LANDMARK_STATE, sackChance } from "../../src/history/landmarks";
+import { sackChance } from "../../src/history/landmarks";
 import { legsIn, roadCourse } from "../../src/history/roads";
 import { stateAt } from "../../src/history/state";
-import type { History } from "../../src/history/types";
+import { LANDMARK_STATE, type Ask, type History } from "../../src/history/types";
 import { characterName, landmarkName } from "../../src/text/entity";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -82,6 +83,12 @@ describe("landmarks on a standard world", () => {
   });
 });
 
+/** What the faith of a realm's court asked in a year. */
+function courtAsks(w: World, realm: number, year: number): Ask[] {
+  const { history } = w.society;
+  return asksAt(history.religions[stateAt(history, year).realmReligion[realm]!]!, year);
+}
+
 describe("the works that came later", () => {
   const present = [LANDMARK_STATE.building, LANDMARK_STATE.standing, LANDMARK_STATE.damaged];
   let worlds: World[];
@@ -126,18 +133,20 @@ describe("the works that came later", () => {
             l.province,
           );
         } else if (l.kind === "arena") expect(then.settlementRole[l.settlement]).toBe(2);
+        else if (l.kind === "tomb") expect(courtAsks(w, l.builder, l.begun)).not.toContain("birds");
         else if (l.kind === "statue") {
           expect(e.subjects[1]).toEqual({ kind: "character", id: l.builderCharacter });
           expect(landmarkName(w, l.id)).toBe(
             `the Statue of ${characterName(w, l.builderCharacter)}`,
           );
           expect(characters[l.builderCharacter]!.born).toBeLessThan(l.begun);
+          expect(courtAsks(w, l.builder, l.begun)).not.toContain("no-images");
         }
       }
     }
   });
 
-  it("pulls a statue down with the rule of whoever it shows, for good", () => {
+  it("pulls a statue down with the rule of whoever it shows or for a faith without images, for good", () => {
     for (const w of worlds) {
       const { landmarks, events } = w.society.history;
       for (const e of events) {
@@ -145,10 +154,12 @@ describe("the works that came later", () => {
         if (e.type !== "landmark-ruined" || cause?.kind !== "event") continue;
         const l = landmarks[e.subjects[0]!.id]!;
         const { type, year } = events[cause.event]!;
-        if (!["province-conquered", "revolt", "usurpation"].includes(type)) continue;
+        const isForFaith = ["realm-converted", "religion-schism", "council-held"].includes(type);
+        if (!isForFaith && !["province-conquered", "revolt", "usurpation"].includes(type)) continue;
         expect([l.kind, year]).toEqual(["statue", e.year]);
         expect(e.realms).toHaveLength(1);
-        if (type === "usurpation") expect(e.realms[0]).toBe(l.builder);
+        if (isForFaith) expect(courtAsks(w, e.realms[0]!, year)).toContain("no-images");
+        else if (type === "usurpation") expect(e.realms[0]).toBe(l.builder);
         else expect(e.realms[0]).not.toBe(l.builder);
         const last = stateAt(w.society.history, w.society.history.years);
         expect(present).not.toContain(last.landmarkState[l.id]);

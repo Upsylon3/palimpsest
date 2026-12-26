@@ -756,4 +756,16 @@ The same 40 worlds with asks, councils and quarrels:
 - 92 councils met, in 25 of the 40 worlds, at most 11 in one. A third of them ended in a schism.
 - The mixes stay where they were: 0.824 of the events, 0.826 of the notable ones. There are 5 % fewer wars than in 1.3.0.
 
+### What the asks change, measured
+
+The same 40 worlds, and 100 for the mixes, against the generator with asks that change nothing:
+
+- **Wine**: 29 of the 40 worlds have land for vines at the present, and in 19 of them a faith forbids wine in some of it: in 596 of 2 562 such provinces, and in five worlds in more than half of them. Wine leads 7 % of the routes, where it led 11 % in 1.3.0.
+- **Images**: 33 statues were pulled down for a faith, in 20 worlds. Fewer are raised: 477, where 772 were.
+- **Reading**: 126 of the 1 554 schools were founded for it, in 15 worlds, 41 of them in one. There are 14 % more books.
+- **Tombs**: 462, where 693 were, and none in one world, where nearly everybody leaves the dead to the birds.
+- **The dead**: of 27 724 towns, 13 652 burn them at the present, 5 424 raise mounds, 5 074 leave them to the birds and 3 574 bury them. In the middle world four towns in ten changed their way at least once.
+- **Holy cities**: in 22 worlds people have a journey to make at the present, to 33 cities. 11 of those are great markets.
+- **How alike**: two of 100 worlds share 0.829 of the mix of events (0.830 without), 0.825 of the notable ones (0.828) and 0.747 of the landmarks (0.761). Wars, realms and towns stay within 2 % of what they were, and the middle world has 44 million people at the present, where it had 46.
+
 The slow suite looks at few seeds. It now lets a standard world have up to 700 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

@@ -1006,6 +1006,14 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
       pulledFor(w) === "throne"
         ? say`In ${w.place()}, a crowd pulled down ${landmarkName(w)}${atTown(w)}, now that somebody else ruled ${w.realm(0)}`
         : null,
+    (w) =>
+      pulledFor(w) === "faith"
+        ? say`${w.realm(0)} wanted no images any more, and had ${landmarkName(w)}${landmarkSite(w)}, pulled down`
+        : null,
+    (w) =>
+      pulledFor(w) === "faith"
+        ? say`In ${w.place()}, the faithful broke ${landmarkName(w)}${atTown(w)} to pieces, for ${w.realm(0)} now allowed no images of gods or rulers`
+        : null,
   ],
   // Realms: who besieges, then who holds the place; settlements: the place; the effect: how it went.
   siege: [
@@ -1733,10 +1741,11 @@ function harmOf(w: Writer): Piece[] | null {
 }
 
 /** Why a statue was pulled down: for the town it stood in, or for the throne of whoever it showed. */
-function pulledFor(w: Writer): "town" | "throne" | null {
+function pulledFor(w: Writer): "town" | "throne" | "faith" | null {
   const cause = w.e.causes[0];
   if (w.e.realms.length === 0 || cause?.kind !== "event") return null;
   const { type } = w.world.society.history.events[cause.event]!;
+  if (w.e.causes[1]?.kind === "condition" && w.e.causes[1].code === "faith-asks") return "faith";
   return type === "usurpation" ? "throne" : "town";
 }
 

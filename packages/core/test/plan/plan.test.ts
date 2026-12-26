@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { World } from "../../src";
 import { generateWorld } from "../../src";
+import { asksAt } from "../../src/history/asks";
 import { GOODS } from "../../src/history/goods";
+import { stateAt } from "../../src/history/state";
 import { watersOf, type Waters } from "../../src/lines/waters";
+import { cropsOf } from "../../src/plan/crops";
 import { inside, meets, middleOf, overlap, toStretch, type Point } from "../../src/plan/geometry";
 import { housesFor } from "../../src/plan/life";
 import { createPlan, farmedIn, streetsIn, type Plan } from "../../src/plan/plan";
@@ -344,6 +347,37 @@ describe("the plan of a settlement", () => {
     if (squares.length > 0) expect(squares.some((p) => inside(p.polygon, ...statue.at))).toBe(true);
   });
 
+  it("lays its dead to rest as its faith asks, and grows no wine while that is forbidden", () => {
+    const grounds = { graveyard: undefined, pyres: "burned", tower: "birds", mounds: "mounds" };
+    const seen = new Set<string>();
+    let pulledUp = 0;
+    worldsWith({ size: "tiny" }, ["with-57", "with-55"], (all) => {
+      const w = all.at(-1)!;
+      const h = w.society.history;
+      const asked = (province: number, year: number) =>
+        asksAt(h.religions[stateAt(h, year).provinceReligion[province]!]!, year);
+      for (const { id, province } of h.settlements) {
+        const { acts, end } = recordOf(w, id);
+        for (const a of acts) {
+          if (a.kind !== "burial") continue;
+          const rite = asked(province, a.year).find((x) =>
+            ["burned", "birds", "mounds"].includes(x),
+          );
+          expect(rite, `${id} in ${a.year}`).toBe(grounds[a.ground]);
+          seen.add(a.ground);
+        }
+        for (const { kind, from, until } of cropsOf(w, id, end, "farming")) {
+          if (kind !== "vines") continue;
+          expect(asked(province, from)).not.toContain("no-wine");
+          if (until >= end) continue;
+          expect(asked(province, until)).toContain("no-wine");
+          pulledUp++;
+        }
+      }
+      return seen.size >= 3 && pulledUp > 0;
+    });
+  }, 60_000);
+
   it("grows what its land and its weavers sell, and shows where they work", () => {
     // Weavers who work to this day, where vines or olives grow.
     const weaversIn = (w: World) =>
@@ -361,11 +395,10 @@ describe("the plan of a settlement", () => {
     const weavers = weaversIn(trading)!;
     const details = createDetails(trading, weavers.settlement);
     const { plan } = details;
-    // Vines and olives are as old as the place, flax comes with the weavers.
+    // Olives are as old as the place, flax comes with the weavers.
     const since = Object.fromEntries(plan.crops.map((c) => [c.kind, c.from]));
     expect(since["flax"]).toBe(weavers.since);
-    for (const kind of ["vines", "olives"])
-      if (since[kind] !== undefined) expect(since[kind], kind).toBe(plan.founded);
+    if (since["olives"] !== undefined) expect(since["olives"]).toBe(plan.founded);
     const sold = plan.fieldCrop.filter((c) => c > 0).length / plan.fields.length;
     expect(sold).toBeGreaterThan(0.2);
     expect(sold).toBeLessThan(0.7);

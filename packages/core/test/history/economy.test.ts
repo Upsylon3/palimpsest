@@ -49,6 +49,8 @@ function fixture(subsistence: Way): SimContext {
       provincePopulation: new Float64Array(n).fill(1000),
       provincePeople: new Int32Array(n),
       provinceOwner: new Int32Array(n),
+      provinceReligion: new Int32Array(n),
+      realmReligion: new Int32Array(1),
     },
     society: { peoples: [{ culture: { subsistence } }] },
   } as unknown as SimContext;
@@ -62,6 +64,7 @@ const yearOf = (urban: number): EconomyYear => ({
   rare: new Int32Array(7),
   made: new Map(),
   goods: 8,
+  rules: new Map(),
 });
 
 const supplyOf = (ctx: SimContext, p: number): Float64Array => {
@@ -115,6 +118,21 @@ describe("economy", () => {
     expect(city[GOOD.grain]).toBeCloseTo(1000 * NEED_FOOD);
     expect(needOf(0, 500)[GOOD.furs]).toBeCloseTo(500 * GOOD_DEFS.furs.wants.cold!);
     expect(needOf(6, 500)[GOOD.furs]).toBe(0);
+  });
+
+  it("people and courts want what their faith allows", () => {
+    const wants = (faith: number): Float64Array => {
+      const rule = { good: GOOD.wine, wants: 0, makes: 0 };
+      const year = { ...yearOf(500), court: new Float64Array(7).fill(200), goods: GOODS.length };
+      const out = new Float64Array(GOODS.length);
+      provinceNeed(fixture("farming"), 6, out, { ...year, rules: new Map([[faith, [rule]]]) });
+      return out;
+    };
+    // Everybody in the fixture follows the first faith: a rule of another one changes nothing.
+    const [dry, usual] = [wants(0), wants(1)];
+    expect([dry[GOOD.wine], usual[GOOD.wine]! > 0]).toEqual([0, true]);
+    dry[GOOD.wine] = usual[GOOD.wine]!;
+    expect(dry).toEqual(usual);
   });
 
   it("people eat of each food in proportion to what they have", () => {
