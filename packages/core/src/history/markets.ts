@@ -16,6 +16,7 @@ import {
   explore,
   graphOf,
   legCosts,
+  legMode,
   pathScratch,
   type PathScratch,
   type TradeGraph,
@@ -160,7 +161,9 @@ export function networkOf(
       if (leg < 0) return true;
       const q = g.from[leg]!;
       marketOf[p] = marketOf[q]!;
-      by.forEach((km, mode) => (km[p] = km[q]! + (g.mode[leg] === mode ? g.km[leg]! : 0)));
+      by.forEach(
+        (km, mode) => (km[p] = km[q]! + (legMode(g, laws, leg) === mode ? g.km[leg]! : 0)),
+      );
       return true;
     },
   );
@@ -175,7 +178,7 @@ export function networkOf(
     let c = far[a]! + cost[leg]! + far[b]!;
     if (!(c <= R.between)) continue;
     const [byLand, byRiver, bySea] = by.map(
-      (km, mode) => km[a]! + km[b]! + (g.mode[leg] === mode ? g.km[leg]! : 0),
+      (km, mode) => km[a]! + km[b]! + (legMode(g, laws, leg) === mode ? g.km[leg]! : 0),
     ) as [number, number, number];
     const mode: RouteMode =
       bySea >= Math.max(byLand, byRiver, EPS) ? "sea" : byRiver >= byLand ? "river" : "land";

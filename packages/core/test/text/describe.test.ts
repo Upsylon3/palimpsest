@@ -233,6 +233,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "faith-asks": true,
   "good-wanted": true,
   "dry-wells": true,
+  portage: true,
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
@@ -1010,6 +1011,7 @@ function fixture(base: World): {
       begun: 422,
       built: 423,
       ruined: 426,
+      course: [],
     },
   ];
   const temple = {
@@ -2085,7 +2087,7 @@ describe("describeCause", () => {
             "good-wanted",
           ].includes(code) ||
           ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
-          ["great-road", "stargazers"].includes(code) ||
+          ["great-road", "stargazers", "portage"].includes(code) ||
           code.startsWith("craftsmen");
         const value = isId ? 0 : 3.5;
         const cause: Cause = { kind: "condition", code, province, realm, people, value };

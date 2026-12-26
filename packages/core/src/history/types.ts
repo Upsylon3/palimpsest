@@ -156,6 +156,7 @@ export type ConditionCode =
   | "faith-asks"
   | "good-wanted"
   | "dry-wells"
+  | "portage"
   | "faith-majority"
   | "trade-route"
   | "crowding"
@@ -882,7 +883,8 @@ export type LandmarkKind =
   | "observatory"
   | "inn"
   | "dike"
-  | "aqueduct";
+  | "aqueduct"
+  | "canal";
 
 /** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
 export type LandmarkStateCode = 1 | 2 | 3 | 4;
@@ -905,6 +907,8 @@ export interface Landmark {
   begun: number;
   built: number;
   ruined: number;
+  /** The cells a canal runs through, from a water of `province` to one of its neighbour; empty for any other kind. */
+  course: number[];
 }
 
 /** Where and when an innovation first appeared; `year` -1 while it never has. */

@@ -269,6 +269,13 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("province", c.province, "the province"),
     ` had a city of about ${roughly(c.value)} people, whose wells ran dry in summer`,
   ],
+  // The value is the province on the other side.
+  portage: (w, c) => [
+    "goods were carried over land from the waters of ",
+    w.link("province", c.province, "one province"),
+    " to those of ",
+    w.link("province", c.value, "the next"),
+  ],
   // The value is the road.
   "great-road": (w, c) => [
     w.link("road", c.value, "a great road"),

@@ -10,6 +10,7 @@ import { nameRemainingHeights } from "./features";
 import { habitsOf, type Habits } from "./habits";
 import { eraYear, knows, landOf } from "./innovations";
 import { eventsThisYear } from "./log";
+import { canalCourse } from "./canals";
 import { ASPECT_CONCEPT } from "./religion";
 import { legsIn, roadCourse, roadOpen } from "./roads";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
@@ -49,6 +50,7 @@ export const LANDMARK_KINDS: readonly LandmarkKind[] = [
   "inn",
   "dike",
   "aqueduct",
+  "canal",
 ];
 
 /** Per kind, its cost as a multiple of the builder's yearly income, and the years the work takes. */
@@ -71,6 +73,7 @@ export const LANDMARK_COST: Readonly<Record<LandmarkKind, { wealth: number; year
   arena: { wealth: 4, years: 8 },
   dike: { wealth: 1.5, years: 4 },
   aqueduct: { wealth: 5, years: 10 },
+  canal: { wealth: 6, years: 14 },
 };
 
 /**
@@ -86,6 +89,7 @@ const LATER: readonly (readonly [LandmarkKind, number, keyof Habits])[] = [
   // Whoever saw the sea in the streets does not wait long.
   ["dike", 1.5, "dikes"],
   ["aqueduct", 0.14, "aqueducts"],
+  ["canal", 1.2, "canals"],
 ];
 
 export const LANDMARK_RULES = {
@@ -131,6 +135,9 @@ export const LANDMARK_RULES = {
   dikeYears: 50,
   dikeTown: 1000,
   waterCity: 18000,
+  /** A canal is dug from this era on, where open routes carry so many times what makes one (`routeMin`). */
+  canalEra: 250,
+  canalTrade: 2,
   waterEra: 300,
   waterRise: 40,
   cut: 0.35,
@@ -209,6 +216,7 @@ export const LANDMARK_TITLE: Readonly<Record<LandmarkKind, string>> = {
   inn: "Inn",
   dike: "Dike",
   aqueduct: "Aqueduct",
+  canal: "Canal",
 };
 
 /** Per province, whether its land is rugged (hills or forest), worked out once per world. */
@@ -329,6 +337,8 @@ interface Project {
   subjects: Subject[];
   /** For a tomb or a statue, the ruler it honours. */
   ruler: number;
+  /** For a canal, the cells it runs through. */
+  course: number[];
 }
 
 const because = (code: ConditionCode, province: number, realm: number, value: number): Cause => ({
@@ -361,6 +371,7 @@ const project = (
   causes: [because(code, province, realm, value)],
   subjects: [],
   ruler: -1,
+  course: [],
 });
 
 const ABANDONED: ReadonlySet<EventType> = new Set(["settlement-abandoned"]);
@@ -417,6 +428,10 @@ function blowChance(e: HistoryEvent, effect: Effect, kind: LandmarkKind): number
 const isStorm = (e: HistoryEvent): boolean =>
   e.causes.some((c) => c.kind === "condition" && c.code === "storm");
 
+/** The province of a landmark, and for a canal also the one it leads to. */
+const endsOf = (ctx: SimContext, { province, course }: Landmark): number[] =>
+  course.length === 0 ? [province] : [province, ctx.world.provinces.provinceOf[course.at(-1)!]!];
+
 /** Sets landmark `id` to `to` and logs it. */
 function change(
   ctx: SimContext,
@@ -441,7 +456,7 @@ function change(
     peoples: [],
     settlements: l.settlement >= 0 ? [l.settlement] : [],
     wars: [],
-    provinces: [l.province],
+    provinces: endsOf(ctx, l),
     causes,
     effects: [{ kind: "landmark", landmark: id, state: to }],
     notable,
@@ -649,14 +664,15 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 /**
  * Whether realm `owner` would mend landmark `l`: a work of faith only for a realm of that faith,
  * a palace, a tomb or a statue only for the realm that built it, a hillfort only for a realm that does not
- * build castles, a bridge or an inn only while a trade route leads there (`routed`), anything else
+ * build castles, a bridge, an inn or a canal only while a trade route leads there (`routed`), anything else
  * (castles, walls, lighthouses, arenas) for whoever holds it.
  */
 function cares(state: SimState, l: Landmark, owner: number, routed: () => Uint8Array): boolean {
   if (l.religion >= 0) return state.realmReligion[owner] === l.religion;
   if (l.kind === "palace" || l.kind === "tomb" || l.kind === "statue") return owner === l.builder;
   if (l.kind === "hillfort") return !knows(state, owner, "stone-castle");
-  if (l.kind === "bridge" || l.kind === "inn") return routed()[l.province] === 1;
+  if (l.kind === "bridge" || l.kind === "inn" || l.kind === "canal")
+    return routed()[l.province] === 1;
   return true;
 }
 
@@ -1149,6 +1165,41 @@ function laterProject(
         ? undefined
         : inTown(city, "dry-wells", Math.round(state.settlementPopulation[city]!));
     }
+    // Where most goods are carried over low land from one water to another, boats could go.
+    case "canal": {
+      if (era < R.canalEra) return undefined;
+      const carried = new Map<number, number>();
+      const P = world.provinces.provinces.length;
+      const k = Math.floor(year / 10);
+      for (const { id, provinces, volume } of h.routes) {
+        if (state.routeActive[id] !== 1) continue;
+        for (let i = 1; i < provinces.length; i++) {
+          const ends = [provinces[i - 1]!, provinces[i]!].sort((a, b) => a - b) as [number, number];
+          if (ends.some((p) => state.provinceOwner[p] !== r)) continue;
+          const leg = ends[0] * P + ends[1];
+          carried.set(leg, (carried.get(leg) ?? 0) + (volume[k] ?? volume[k - 1] ?? 0));
+        }
+      }
+      const { provinceOf } = world.provinces;
+      const isDug = (a: number, b: number): boolean =>
+        h.landmarks.some(
+          ({ id, province, course }) =>
+            province === a &&
+            provinceOf[course.at(-1) ?? -1] === b &&
+            state.landmarkState[id] !== LANDMARK_STATE.ruined,
+        );
+      let best: Project | undefined;
+      let most = R.canalTrade * routeMin(state.provincePopulation);
+      for (const [leg, volume] of carried) {
+        const [a, b] = [Math.floor(leg / P), leg % P];
+        if (volume <= most || isDug(a, b)) continue;
+        const course = canalCourse(world, a, b);
+        if (course === null) continue;
+        most = volume;
+        best = { ...project(kind, a, -1, course[course.length >> 1]!, "portage", r, b), course };
+      }
+      return best;
+    }
     default:
       return undefined;
   }
@@ -1233,6 +1284,8 @@ function conceptsFor(ctx: SimContext, p: Project, rng: Prng): string[][] {
       return tuples("shore", QUALITIES, rng);
     case "aqueduct":
       return tuples("spring", QUALITIES, rng);
+    case "canal":
+      return tuples("river", COLOURS_AND_QUALITIES, rng);
     // It has the name of the ruler it shows.
     case "statue":
       return [];
@@ -1274,6 +1327,7 @@ function begin(
     begun: year,
     built: -1,
     ruined: -1,
+    course: p.course,
   };
   h.landmarks.push(landmark);
   state.landmarkState.push(LANDMARK_STATE.none);
@@ -1292,7 +1346,7 @@ function begin(
     peoples: [],
     settlements: p.settlement >= 0 ? [p.settlement] : [],
     wars: [],
-    provinces: [p.province],
+    provinces: endsOf(ctx, landmark),
     causes: p.causes,
     effects: [{ kind: "landmark", landmark: id, state: LANDMARK_STATE.building }],
     notable: false,
