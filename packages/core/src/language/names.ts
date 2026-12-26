@@ -23,7 +23,8 @@ export type NameKind =
   | "religion"
   | "landmark"
   | "range"
-  | "volcano";
+  | "volcano"
+  | "treasure";
 
 export interface NameRecord {
   id: number;
@@ -99,6 +100,7 @@ export const NAME_UNIQUENESS: Readonly<Record<NameKind, Uniqueness>> = {
   landmark: "local",
   range: "world",
   volcano: "world",
+  treasure: "world",
 };
 
 /** A place name may repeat only where every other place with the same text is this far, km. */
@@ -109,7 +111,7 @@ export const LOCAL_SKELETON_KM = 300;
 export const MAX_SHARED_PLACES = 3;
 
 /** Kinds whose names never have 4 syllables. */
-const SHORT_KINDS: ReadonlySet<NameKind> = new Set(["people", "language", "given"]);
+const SHORT_KINDS: ReadonlySet<NameKind> = new Set(["people", "language", "given", "treasure"]);
 
 /** The most syllables a name of `kind` may have. */
 export function maxSyllablesOf(kind: NameKind): number {

@@ -728,4 +728,13 @@ The same 40 worlds with the ends of reigns, the wars and the captivities of 1.5.
 - 69 rulers are taken in the middle world, one for every six or seven wars. Of 3 857, 41.6 % are ransomed, 31.0 % come home with the peace, 12.3 % die in prison, 6.2 % walk free when a realm falls, 5.7 % escape, 1.5 % lose their throne to another meanwhile and 1.3 % are given back for a province.
 - Without habits of their own, two worlds shared 0.955 of the mix of ends and 0.834 of the mix of events, more than in 1.3.0; with them 0.891 and 0.822, and 0.831 of the notable ones.
 
+### Treasures, measured
+
+The same 40 worlds with treasures:
+
+- 32 in the middle world, 7 to 71 over all; five or more in every world. 28 % are swords, 23 % crowns, 18 % robes and tapestries, 13 % vases and bowls, 9 % stones and 9 % staffs.
+- The middle treasure of a world had 3 owners (2 to 6), the most travelled one 18. A third of the moves is by a bride or a find, 15 % each by a gift to the gods and a sale, a sixth by war.
+- 8 were lost and found again in the middle world, at least one in each. 5 % are gone for good, and 7 % lie in the ground or with thieves at the present.
+- The mix of events two worlds share is 0.820, that of the notable ones 0.824.
+
 The slow suite looks at few seeds. It now lets a standard world have up to 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

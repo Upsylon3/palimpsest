@@ -89,6 +89,8 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [h.landmarks[id]!.province];
     case "book":
       return [h.settlements[h.books[id]!.settlement]!.province];
+    case "treasure":
+      return [h.settlements[h.treasures[id]!.settlement]!.province];
     case "road":
       return h.roads[id]!.courses[0]!.stops.map((s) => h.settlements[s]!.province);
     case "good":
@@ -97,7 +99,10 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {
       const realms = f.others.filter((o) => o.kind === "realm");
-      return [...new Set(realms.flatMap((o) => lands(o.id, Math.max(f.from, f.to - 1))))];
+      const at = (year: number) => [...new Set(realms.flatMap((o) => lands(o.id, year)))];
+      const last = at(Math.max(f.from, f.to - 1));
+      // They may all be gone by then, as the keepers of an old secret.
+      return last.length > 0 ? last : at(f.from);
     }
   }
 }

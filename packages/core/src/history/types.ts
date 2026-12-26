@@ -89,6 +89,13 @@ export type EventType =
   | "head-chosen"
   | "temple-founded"
   | "book-written"
+  | "treasure-made"
+  | "treasure-taken"
+  | "treasure-given"
+  | "treasure-sold"
+  | "treasure-stolen"
+  | "treasure-lost"
+  | "treasure-found"
   | "library-burned"
   | "accident"
   | "ruler-captured"
@@ -189,6 +196,9 @@ export type ConditionCode =
   | "rich-city"
   | "school"
   | "learned-from-book"
+  | "masters"
+  | "rich-source"
+  | "thieves"
   | "rare-land"
   | "worked-out"
   | "market-moved"
@@ -394,6 +404,7 @@ export type SubjectKind =
   | "innovation"
   | "volcano"
   | "book"
+  | "treasure"
   | "road";
 
 export interface Subject {
@@ -887,6 +898,8 @@ export interface History {
   landmarks: Landmark[];
   /** Every book ever written, in order. */
   books: Book[];
+  /** Every treasure ever made, in order. */
+  treasures: Treasure[];
   /** How many of `GOODS` this world knows of: a later version knows of more, at the end of the list. */
   goods: number;
   /** Where the rare goods were found, in order. */
@@ -964,6 +977,55 @@ export interface Book {
   copies: BookCopy[];
   /** The event that destroyed the last copy, -1 while there is one. */
   lost: number;
+}
+
+/** What a treasure is. A saved world points into this list, so it only grows, at its end. */
+export const TREASURE_KINDS = ["crown", "sword", "jewel", "staff", "robe", "vase"] as const;
+export type TreasureKind = (typeof TREASURE_KINDS)[number];
+
+/** How a treasure came to a place: the first way is the work of whoever made it. */
+export type TreasureWay =
+  | "made"
+  | "plunder"
+  | "raid"
+  | "spoils"
+  | "carried"
+  | "bride"
+  | "ransom"
+  | "temple"
+  | "rescued"
+  | "seized"
+  | "sale"
+  | "found";
+
+/** A time a treasure lay in one place. */
+export interface TreasureStay {
+  settlement: number;
+  how: TreasureWay;
+  /** The event that brought it there. */
+  event: number;
+  from: number;
+  /** The year it left, was lost or was stolen, -1 while it lies there. */
+  until: number;
+  /** The faith whose house of worship keeps it, -1 where the lord of the place has it. */
+  religion: number;
+}
+
+export interface Treasure {
+  id: number;
+  kind: TreasureKind;
+  nameId: number;
+  /** The good it is made of (an index of `GOODS`), -1 for a crown, a staff or a ruler's sword. */
+  good: number;
+  /** The year and the place it was made in, or found in for a stone. */
+  made: number;
+  settlement: number;
+  /** The ruler whose sword or the prophet whose staff it is. */
+  about: Subject | null;
+  /** Where it lay, in order; between two stays it was lost. Whose it was follows from the place. */
+  stays: TreasureStay[];
+  /** The event that destroyed it, -1 while it lies somewhere or may still be found. */
+  ended: number;
 }
 
 /** Name ids (indices into `Society.names`) per geographic feature, -1 for none. */

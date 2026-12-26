@@ -120,6 +120,9 @@ export function familyOf(ctx: SimContext): Family {
 
 export const alive = (c: Character): boolean => c.died < 0;
 
+/** Whether a regent can go on governing for somebody: alive, and with no throne of their own. */
+export const canGovern = (fam: Family, c: Character): boolean => alive(c) && !fam.rules.has(c.id);
+
 /** Whether two people are too close to marry: one is the other's child, or they share a parent. */
 export const closeKin = (a: Character, b: Character): boolean =>
   [a.father, a.mother].includes(b.id) ||

@@ -181,6 +181,7 @@ describe("keyFacts", () => {
       ...h.epidemics.map((e) => ({ kind: "epidemic", id: e.id }) as EntityRef),
       ...h.innovations.map((_, id) => ({ kind: "innovation", id }) as EntityRef),
       ...h.books.map((b) => ({ kind: "book", id: b.id }) as EntityRef),
+      ...h.treasures.map((t) => ({ kind: "treasure", id: t.id }) as EntityRef),
       ...h.routes.slice(0, 40).map((r) => ({ kind: "route", id: r.id }) as EntityRef),
       { kind: "landmass", id: 0 },
       { kind: "water", id: 0 },

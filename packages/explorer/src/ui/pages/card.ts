@@ -50,6 +50,7 @@ const CARD_FACTS: Partial<Record<EntityKind, readonly string[]>> = {
   epidemic: ["Kind"],
   route: ["Between"],
   water: ["Kind"],
+  treasure: ["Kind", "Lies in", "Belongs to", "Last seen"],
 };
 
 /**

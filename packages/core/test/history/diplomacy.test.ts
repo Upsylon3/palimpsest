@@ -20,6 +20,8 @@ import {
 import { foundPeoples } from "../../src/peoples/peoples";
 import { governmentAt } from "../../src/text/entity";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
+import type { World } from "../../src/world/types";
+import { worldWith } from "../world-with";
 import { contextFor } from "./helpers";
 
 /**
@@ -58,21 +60,22 @@ function replay(
     overlord: Map<number, number>,
     allied: (a: number, b: number) => boolean,
   ) => void,
+  history: History = h,
 ): void {
   const overlord = new Map<number, number>();
   const alliances = new Set<number>();
   const allied = (a: number, b: number): boolean =>
     [...alliances].some((id) => {
-      const [x, y] = h.treaties[id]!.parties;
+      const [x, y] = history.treaties[id]!.parties;
       return (x === a && y === b) || (x === b && y === a);
     });
-  for (const e of h.events) {
+  for (const e of history.events) {
     at(e, overlord, allied);
     for (const f of e.effects) {
       if (f.kind === "overlord") {
         if (f.overlord < 0) overlord.delete(f.realm);
         else overlord.set(f.realm, f.overlord);
-      } else if (f.kind === "treaty-active" && h.treaties[f.treaty]!.kind === "alliance") {
+      } else if (f.kind === "treaty-active" && history.treaties[f.treaty]!.kind === "alliance") {
         if (f.active) alliances.add(f.treaty);
         else alliances.delete(f.treaty);
       }
@@ -153,20 +156,24 @@ describe("diplomacy", () => {
   });
 
   it("a vassal never declares except for independence", () => {
+    // Few vassals try, so a world is looked for in which one did.
+    const free = (w: World) => w.society.history.wars.some((x) => x.goalKind === "independence");
+    const { history } = worldWith(free).society;
     let independence = 0;
-    replay((e, overlord) => {
-      if (e.type !== "war-declared") return;
-      const war = h.wars[e.wars[0]!]!;
-      const lord = overlord.get(war.attacker);
-      if (lord !== undefined) {
-        expect(war.goalKind).toBe("independence");
-        expect(war.defender).toBe(lord);
-      }
-      if (war.goalKind === "independence") {
-        expect(lord).toBe(war.defender);
-        independence++;
-      }
-    });
+    for (const past of [h, history])
+      replay((e, overlord) => {
+        if (e.type !== "war-declared") return;
+        const war = past.wars[e.wars[0]!]!;
+        const lord = overlord.get(war.attacker);
+        if (lord !== undefined) {
+          expect(war.goalKind).toBe("independence");
+          expect(war.defender).toBe(lord);
+        }
+        if (war.goalKind === "independence") {
+          expect(lord).toBe(war.defender);
+          independence++;
+        }
+      }, past);
     expect(independence).toBeGreaterThan(0);
   });
 

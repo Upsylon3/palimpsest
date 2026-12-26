@@ -13,12 +13,14 @@ import {
   type QuarterKind,
   type WallKind,
   type Reign,
+  type Treasure,
 } from "../history/types";
 import type { Way } from "../peoples/ways";
 import { capitalise } from "./capitalise";
 import { formPhrase, governmentAt } from "./entity";
 import { counted, inWords, joinList, nth, roughly, say, years } from "./parts";
 import { CRAFTSMEN } from "./places";
+import { treasureWord } from "./treasures";
 import type { Piece } from "./parts";
 import { pluralLandmark, type Writer } from "./writer";
 
@@ -720,6 +722,32 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`A new book came out of the school at ${w.settlement(0)} in ${w.place()}${w.realmsTail()}: ${bookOf(w)}, by ${w.subject(0)}`,
   ],
+  // Realm: whose court it goes to; settlements: where it was made, then the seat, if another.
+  // Subjects: the treasure, then the ruler or the prophet it was made for.
+  "treasure-made": [(w) => madeTold(w, 0), (w) => madeTold(w, 1)],
+  // Realms: who has it now, then who had it; settlements: where it was, then where it lies now.
+  // Subjects: the treasure, then the faith it was taken from.
+  "treasure-taken": [(w) => takenTold(w, 0), (w) => takenTold(w, 1)],
+  // Realms: who has it now, then who had it; settlements: where it lies now, then where it was.
+  // Subjects: the treasure, then who brought, freed or gave it, then the faith it went to.
+  "treasure-given": [(w) => givenTold(w, 0), (w) => givenTold(w, 1)],
+  // Realms: the buyer, then the seller; settlements: their seats.
+  "treasure-sold": [
+    (w) =>
+      say`${w.realm(1)} sold ${treasureOf(w)} from ${w.settlement(1)} to ${w.realm(0)}, and it went to ${w.settlement(0)}, in ${w.place()}`,
+    (w) =>
+      say`${w.realm(0)} bought ${treasureOf(w)} from ${w.realm(1)}: it was brought from ${w.settlement(1)} to ${w.settlement(0)}, in ${w.place()}`,
+  ],
+  "treasure-stolen": [
+    (w) =>
+      say`Thieves took ${treasureOf(w)} from ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}, and nobody knew where it had gone`,
+    (w) =>
+      say`One morning ${treasureOf(w)} was gone from ${w.settlement(0)}, in ${w.place()}${w.realmsTail()}, and the thieves were never caught`,
+  ],
+  // Subjects: the treasure, then the ruler it was buried with.
+  "treasure-lost": [(w) => lostTold(w, 0), (w) => lostTold(w, 1)],
+  // Settlements: where it was found, then the seat it was brought to, if another.
+  "treasure-found": [(w) => foundTold(w, 0), (w) => foundTold(w, 1)],
   // Subjects: the books whose last copy was lost, three at most.
   "library-burned": [
     (w) => say`${w.settlement(0)}, in ${w.place()}, lost ${booksLost(w)}${lastCopies(w)}`,
@@ -1052,11 +1080,13 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       nextRegent(w.e) < 0
         ? say`In ${w.place()}, ${w.subject(0)} came of age and ruled ${w.realm(0)} without a regent`
-        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the ${inPrison(w) ? "captive" : "young"} ${w.subject(0)} after ${w.subject(1)} died`,
+        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the ${inPrison(w) ? "captive" : "young"} ${w.subject(0)} after ${w.subject(1)} ${regentDied(w) ? "died" : "had come to a throne elsewhere"}`,
     (w) =>
       nextRegent(w.e) < 0
         ? say`The regency of ${w.subject(1)} over ${w.realm(0)} ended in ${w.place()} as ${w.subject(0)} came of age`
-        : say`On the death of the regent ${w.subject(1)} in ${w.place()}, ${w.subject(2)} took up the regency of ${w.realm(0)}`,
+        : regentDied(w)
+          ? say`On the death of the regent ${w.subject(1)} in ${w.place()}, ${w.subject(2)} took up the regency of ${w.realm(0)}`
+          : say`The regent ${w.subject(1)} now had another realm to rule; ${w.subject(2)} took up the regency of ${w.realm(0)} in ${w.place()}`,
   ],
   "realm-fell": [
     (w) =>
@@ -1066,6 +1096,12 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`${w.realm(0)} fell, and ${w.realmPeople(0)} no longer ruled from ${w.settlement(0)} in ${w.place()}`,
   ],
+};
+
+/** Whether the regency passed on because the regent died, and not for a throne elsewhere. */
+const regentDied = (w: Writer): boolean => {
+  const c = w.world.society.history.characters[w.e.subjects[1]!.id];
+  return c === undefined || (c.died >= 0 && c.died <= w.e.year);
 };
 
 /** Whether nobody was left of the people that another one broke away from. */
@@ -1338,6 +1374,186 @@ function landmarkName(w: Writer): string {
 /** A link to the first book among the event's subjects. */
 const bookOf = (w: Writer): Piece[] =>
   w.link("book", w.e.subjects.find((s) => s.kind === "book")?.id, "a book");
+
+const treasureIn = (w: Writer): Treasure | undefined =>
+  w.world.society.history.treasures[w.e.subjects.find((s) => s.kind === "treasure")?.id ?? -1];
+
+/** "the sword Oruva", its name a link. */
+function treasureOf(w: Writer): Piece[] {
+  const t = treasureIn(w);
+  return t === undefined
+    ? ["a treasure"]
+    : [`the ${treasureWord(t)} `, w.link("treasure", t.id, "a treasure")];
+}
+
+/** Which event a treasure's event goes back to. */
+const backTo = (w: Writer): HistoryEvent | undefined => {
+  const c = w.e.causes.find((x) => x.kind === "event");
+  return c?.kind === "event" ? w.world.society.history.events[c.event] : undefined;
+};
+
+/** ", and brought to <seat>" where a treasure went on from the place of its event. */
+const broughtOn = (w: Writer, lead: string): Piece[] =>
+  w.e.settlements.length > 1 ? [lead, w.settlement(1)] : [];
+
+const inPlace = (w: Writer): Piece[] => [w.settlement(0), ", in ", w.place()];
+
+function madeTold(w: Writer, which: 0 | 1): Piece[] {
+  const t = treasureIn(w);
+  const name = w.link("treasure", t?.id ?? -1, "a treasure");
+  const word = t === undefined ? "treasure" : treasureWord(t);
+  const court = w.e.realms.length > 0 ? ["the court of ", w.realm(0)] : ["whoever would have it"];
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  switch (t?.kind) {
+    case "crown":
+      return either(
+        say`Goldsmiths at ${inPlace(w)}, made a crown for the rulers of ${w.realm(0)}: ${name}`,
+        say`The crown ${name} was made at ${inPlace(w)}, for the rulers of ${w.realm(0)}`,
+      );
+    case "sword":
+      return t.about !== null
+        ? either(
+            say`After the war, a sword was forged at ${inPlace(w)}, for ${w.ruler(1)} of ${w.realm(0)}: ${name}`,
+            say`The sword that ${w.ruler(1)} had carried to victory for ${w.realm(0)} was hung up at ${inPlace(w)}, under a name of its own: ${name}`,
+          )
+        : either(
+            say`The smiths of ${inPlace(w)}, forged the sword ${name} for ${court}${broughtOn(w, " at ")}`,
+            say`No better sword was ever forged at ${inPlace(w)}, than ${name}, and ${court} had it${broughtOn(w, " at ")}`,
+          );
+    case "staff":
+      return either(
+        say`The staff of ${w.subject(1)}, ${name}, was kept at ${inPlace(w)}${w.realmsTail()}, where the faith had begun`,
+        say`At ${inPlace(w)}${w.realmsTail()}, the faithful kept the staff of ${w.subject(1)}: ${name}`,
+      );
+    case "jewel":
+      return either(
+        say`A ${word} greater than any before was found near ${inPlace(w)}; it was called ${name}, and went to ${court}${broughtOn(w, " at ")}`,
+        say`The land around ${inPlace(w)}, gave up the ${word} ${name}, and ${court} had it${broughtOn(w, " at ")}`,
+      );
+    default:
+      return either(
+        say`The masters of ${inPlace(w)}, made the ${word} ${name} for ${court}${broughtOn(w, " at ")}`,
+        say`Nothing finer ever left the workshops of ${inPlace(w)}, than the ${word} ${name}, made for ${court}${broughtOn(w, " at ")}`,
+      );
+  }
+}
+
+function takenTold(w: Writer, which: 0 | 1): Piece[] {
+  const it = treasureOf(w);
+  const cause = backTo(w)?.type;
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  const home = broughtOn(w, " to ");
+  const from = w.e.realms.length > 1 ? [" from ", w.realm(1)] : [];
+  if (cause === "settlement-sacked")
+    return either(
+      say`The army of ${w.realm(0)} sacked ${inPlace(w)}, and carried ${it} off${from}${home}`,
+      say`Among what ${w.realm(0)} took${from} in the sack of ${inPlace(w)}, was ${it}, which went${home}`,
+    );
+  if (cause === "raid")
+    return either(
+      say`Raiders of ${w.realm(0)} carried ${it} off${from}, out of ${inPlace(w)},${home}`,
+      say`${it} was in the bags of the raiders when they rode off from ${inPlace(w)}: ${w.realm(0)} had it${from}, and brought it${home}`,
+    );
+  if (cause === "province-conquered")
+    return either(
+      say`${w.realm(0)} had won ${inPlace(w)}${from}, and had ${it} brought from there${home}`,
+      say`${it} did not stay at ${inPlace(w)}, when ${w.realm(0)} won the town${from}: it was sent${home}`,
+    );
+  const faith = w.faith(w.e.subjects[1]?.id);
+  const lord = w.e.realms.length > 0 ? w.realm(0) : "the town";
+  return either(
+    say`When ${inPlace(w)}, turned away from ${faith}, ${lord} took ${it} out of its house of worship${home}`,
+    say`${it} had belonged to ${faith} at ${inPlace(w)}; now that others prayed there, ${lord} had it${home === undefined ? "" : home}`,
+  );
+}
+
+function givenTold(w: Writer, which: 0 | 1): Piece[] {
+  const it = treasureOf(w);
+  const cause = backTo(w)?.type;
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  const at = inPlace(w);
+  const old = w.e.settlements.length > 1 ? [" from ", w.settlement(1)] : [];
+  if (cause === "royal-marriage")
+    return either(
+      say`${w.subject(1)} of ${w.realm(1)} came to her wedding with ${it}: she brought it${old} to ${w.realm(0)}, at ${at}`,
+      say`Among what the bride ${w.subject(1)} of ${w.realm(1)} brought${old} to ${at}, was ${it}: from now on ${w.realm(0)} had it`,
+    );
+  if (cause === "ruler-freed")
+    return either(
+      say`Silver was not enough for ${w.subject(1)}: ${w.realm(1)} sent ${it}${old} to ${w.realm(0)}, at ${at}, as well`,
+      say`${it} was part of what ${w.realm(1)} paid for ${w.subject(1)}: it went${old} to ${w.realm(0)}, at ${at}`,
+    );
+  const faith = w.faith(w.e.subjects.find((s) => s.kind === "religion")?.id);
+  if (cause !== undefined)
+    return either(
+      say`The last faithful carried ${it}${old} to ${at}, where people still kept to ${faith}${w.realmsTail(" in ", " in ")}`,
+      say`${it} was saved for ${faith}: it was brought${old} to ${at}${w.realmsTail(" in ", " in ")}`,
+    );
+  return either(
+    say`${w.subject(1)} of ${w.realm(0)} gave ${it}${old} to the house of worship of ${faith} at ${at}`,
+    say`Out of piety, ${w.subject(1)}, ruler of ${w.realm(0)}, laid down ${it}${old} before the gods of ${faith} at ${at}`,
+  );
+}
+
+function lostTold(w: Writer, which: 0 | 1): Piece[] {
+  const it = treasureOf(w);
+  const t = treasureIn(w);
+  const cause = backTo(w)?.type;
+  const broken = t !== undefined && t.ended === w.e.id;
+  const at = [inPlace(w), w.realmsTail()];
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  if (cause === "succession")
+    return either(
+      say`${w.ruler(1)} was buried at ${at} with ${it}`,
+      say`They laid ${it} beside ${w.ruler(1)} in the grave at ${at}`,
+    );
+  if (cause === "settlement-abandoned")
+    return either(
+      say`${it} was left behind at ${at} when the last people went away`,
+      say`Nobody took ${it} along when ${at}, was given up`,
+    );
+  if (broken) {
+    const end = t.kind === "robe" ? "burned" : "broke";
+    if (cause === "settlement-sacked")
+      return either(
+        say`${it} ${end} in the sack of ${at}`,
+        say`Soldiers who did not know what it was destroyed ${it} at ${at}`,
+      );
+    return either(
+      say`${it} ${end} at ${at}, and nothing of it was left`,
+      say`That was the end of ${it}, too: it ${end} at ${at}`,
+    );
+  }
+  if (cause === "settlement-sacked")
+    return either(
+      say`With the enemy in the streets, ${it} was buried in haste at ${at}, and whoever knew the place did not live to tell`,
+      say`${it} was hidden from the enemy at ${at} so well that nobody found it again`,
+    );
+  return either(
+    say`${it} was lost under the ruins at ${at}`,
+    say`Nobody could find ${it} again in what was left of ${at}`,
+  );
+}
+
+function foundTold(w: Writer, which: 0 | 1): Piece[] {
+  const it = treasureOf(w);
+  const before = backTo(w);
+  const n = w.e.year - (before?.year ?? w.e.year);
+  const either = (a: Piece[], b: Piece[]): Piece[] => (which === 0 ? a : b);
+  const at = [inPlace(w), w.realmsTail()];
+  const on = broughtOn(w, "; it was brought to ");
+  if (before?.type === "treasure-stolen") {
+    const from = w.link("settlement", before.settlements[0], "another town");
+    return either(
+      say`${it}, stolen from ${from} ${years(n)} before, was seen on the market of ${at}${on}`,
+      say`A merchant at ${at}, tried to sell ${it}, which thieves had taken from ${from} ${years(n)} earlier${on}`,
+    );
+  }
+  return either(
+    say`A plough turned up ${it} at ${at}: it had been in the ground for ${years(n)}${on}`,
+    say`After ${years(n)} in the ground, ${it} was found by people digging a well at ${at}${on}`,
+  );
+}
 
 /** How many copies of books the event destroyed, and how many of them were the last. */
 function libraryLoss(w: Writer): { burned: number; lost: number } {

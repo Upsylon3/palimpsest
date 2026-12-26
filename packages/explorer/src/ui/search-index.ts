@@ -3,6 +3,7 @@ import {
   LANDMARK_STATE,
   GOODS,
   LANDMARK_TITLE,
+  TREASURE_KINDS,
   cargoAt,
   displayName,
   findRanges,
@@ -15,6 +16,7 @@ import {
   stateAt,
   type EntityKind,
   type EntityRef,
+  type TreasureKind,
   type World,
   type YearState,
 } from "@palimpsest/core";
@@ -64,7 +66,8 @@ export type SearchKind =
   | "road"
   | "good"
   | "innovation"
-  | "book";
+  | "book"
+  | TreasureKind;
 
 /** A reigning ruler's title as a kind: what "king" or "queen" lists. */
 type RulerWord =
@@ -241,6 +244,20 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   innovations: ["innovation"],
   book: ["book"],
   books: ["book"],
+  treasure: TREASURE_KINDS,
+  treasures: TREASURE_KINDS,
+  crown: ["crown"],
+  crowns: ["crown"],
+  sword: ["sword"],
+  swords: ["sword"],
+  jewel: ["jewel"],
+  jewels: ["jewel"],
+  staff: ["staff"],
+  staffs: ["staff"],
+  robe: ["robe"],
+  robes: ["robe"],
+  vase: ["vase"],
+  vases: ["vase"],
 };
 
 /** `KIND_WORDS` as a map, so a word such as "constructor" is not found on the object's prototype. */
@@ -307,6 +324,12 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   good: "good",
   innovation: "innovation",
   book: "book",
+  crown: "treasure",
+  sword: "treasure",
+  jewel: "treasure",
+  staff: "treasure",
+  robe: "treasure",
+  vase: "treasure",
 };
 
 /**
@@ -379,6 +402,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   epidemic: "others",
   innovation: "others",
   book: "others",
+  treasure: "others",
   good: "others",
 };
 
@@ -404,6 +428,7 @@ const REST_ORDER = [
   "good",
   "innovation",
   "book",
+  "treasure",
 ] as const satisfies readonly string[];
 
 /** Which of the groups a hit falls in: 0 realm, 1 settlement, 2 people, 3 and up the rest. */
@@ -424,7 +449,7 @@ function groupOf(kind: string): number {
 
 interface Candidate {
   ref: EntityRef;
-  /** 0 for a prefix match, 1 for a substring match, 2 for what a kind word lists. */
+  /** -1 for the very name, 0 for a prefix match, 1 for a substring match, 2 for what a kind word lists. */
   match: number;
   /** 0 for something that exists in the viewed year, 1 for what has ended by then, 2 for what is not founded yet. */
   phase: number;
@@ -496,6 +521,8 @@ function baseKindOf(world: World, index: WorldIndex, c: Candidate, state: YearSt
     }
     case "epidemic":
       return world.society.history.epidemics[ref.id]?.kind === "great" ? "plague" : "sickness";
+    case "treasure":
+      return world.society.history.treasures[ref.id]?.kind ?? "treasure";
     default:
       return ref.kind;
   }
@@ -532,6 +559,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     innovation: index.byInnovation,
     volcano: index.byVolcano,
     book: index.byBook,
+    treasure: index.byTreasure,
     road: index.byRoad,
     good: index.byGood,
   };
@@ -551,6 +579,7 @@ const BY_EVENTS: ReadonlySet<EntityRef["kind"]> = new Set([
   "innovation",
   "volcano",
   "book",
+  "treasure",
 ]);
 
 /** The kind of an entity in the year of `state`, with its years when it is not standing then. */
@@ -637,7 +666,7 @@ function nameCandidates(
     const phase = life.phase;
     candidates.push({
       ref,
-      match: at === 0 ? 0 : 1,
+      match: Math.sign(at),
       phase: phase === "unborn" ? 2 : phase === "ended" ? 1 : 0,
       group: groupOf(ref.kind),
       size:
@@ -679,7 +708,7 @@ function nameCandidates(
         }
       }
     }
-    push(ref, at, text, aka);
+    push(ref, names.folded[i] === q ? -1 : at, text, aka);
   }
   // Characters by given name (and regnal number), houses by their seat, innovations by phrase.
   const others = index.others;
@@ -959,6 +988,14 @@ function listKinds(
       if (have > 0) add(ref, have, displayName(world, ref, year));
     }
   }
+  if (wants("treasure")) {
+    // The treasures that lie somewhere in the year, by how much happened to them.
+    for (const t of h.treasures) {
+      const lies = t.stays.some((x) => x.from <= year && (x.until < 0 || x.until > year));
+      const ref: EntityRef = { kind: "treasure", id: t.id };
+      if (lies && want.has(t.kind)) add(ref, eventCount(index, ref), displayName(world, ref, year));
+    }
+  }
   if (wants("good")) {
     // What is on the roads of the year, by how many routes carry it.
     const routes = h.routes.filter((r) => state.routeActive[r.id] === 1);
@@ -981,8 +1018,9 @@ function listKinds(
 /**
  * The names that match `query` in the year `year`, best first, at most `limit`. Matching folds case
  * and diacritics and looks for the query anywhere in a name's own text (the name record, so
- * "Velmar" is found by "elm" though the realm is shown as "Kingdom of Velmar"); a name that starts
- * with the query ranks before one that only holds it. Within each of those classes what exists in
+ * "Velmar" is found by "elm" though the realm is shown as "Kingdom of Velmar"); the very name
+ * ranks first (but a person's, which many share), then one that starts with the query, then one
+ * that only holds it. Within each of those classes what exists in
  * the viewed year comes first, then what has ended by then (its page says so, and its kind says "until Year N"), then what is not
  * founded yet (ditto), and in each of these realms, settlements (the most populous first),
  * peoples and the rest, then by name and id. Text and kind are those of the viewed year, and a province or a feature is offered only once its
@@ -1014,7 +1052,7 @@ export function search(
     candidates = nameCandidates(index, world, q, year, stateNow);
   } else if (asKind.text === "") {
     // Only names that start with the word: with short names many hold "war" or "sea" inside.
-    const byName = nameCandidates(index, world, q, year, stateNow).filter((c) => c.match === 0);
+    const byName = nameCandidates(index, world, q, year, stateNow).filter((c) => c.match <= 0);
     const seen = new Set(byName.map((c) => refKey(c.ref)));
     const listed = listKinds(world, index, asKind.kinds, stateNow());
     candidates = [...byName, ...listed.filter((c) => !seen.has(refKey(c.ref)))];

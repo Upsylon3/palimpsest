@@ -2468,6 +2468,17 @@ button.timeline-year:focus-visible {
   color: var(--ink-later);
 }
 
+/* Everybody who had a treasure: its rulers on a line of their own, the lost years softer. */
+.owner-rulers {
+  display: block;
+  font-size: var(--text-note);
+  color: var(--ink-soft);
+}
+
+.reign-list li.gap {
+  color: var(--ink-soft);
+}
+
 .reign-more {
   margin: 0.2rem 0 0;
   font-size: var(--text);

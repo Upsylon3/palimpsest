@@ -86,6 +86,7 @@ const LIKE: Partial<Record<EntityKind, string>> = {
   innovation: "an idea",
   volcano: "a volcano",
   book: "a book",
+  treasure: "a treasure",
   road: "a road",
 };
 

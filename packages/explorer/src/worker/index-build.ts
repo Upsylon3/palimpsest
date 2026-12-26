@@ -49,6 +49,7 @@ export const INDEX_KINDS: readonly EntityKind[] = [
   "book",
   "road",
   "good",
+  "treasure",
 ];
 
 /**
@@ -94,6 +95,7 @@ export interface WorldIndex {
   byVolcano: Csr;
   /** Those of a book are its writing, the loss of its last copy and what others learned from it. */
   byBook: Csr;
+  byTreasure: Csr;
   byRoad: Csr;
   byGood: Csr;
   /** The ids of the notable events, ascending: the world's own page lists them. */
@@ -256,6 +258,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     volcano: s.features.volcano.length,
     book: h.books.length,
     road: h.roads.length,
+    treasure: h.treasures.length,
   });
   const byCharacter = subjects.character!;
   const byDynasty = subjects.dynasty!;
@@ -266,6 +269,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   const byInnovation = subjects.innovation!;
   const byVolcano = subjects.volcano!;
   const byBook = subjects.book!;
+  const byTreasure = subjects.treasure!;
   const byRoad = subjects.road!;
   const byGood = eventsBy(h.events, h.goods, (e) => goodsIn(h, e));
   const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
@@ -298,6 +302,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   h.dynasties.forEach((d) => claim(d.nameId, slotOf("dynasty"), d.id));
   h.religions.forEach((r) => claim(r.nameId, slotOf("religion"), r.id));
   h.landmarks.forEach((l) => claim(l.nameId, slotOf("landmark"), l.id));
+  h.treasures.forEach((t) => claim(t.nameId, slotOf("treasure"), t.id));
 
   const others = {
     folded: [] as string[],
@@ -351,6 +356,7 @@ export function buildWorldIndex(world: World): WorldIndex {
     byInnovation,
     byVolcano,
     byBook,
+    byTreasure,
     byRoad,
     byGood,
     notable,

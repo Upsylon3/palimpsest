@@ -245,6 +245,21 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("province", c.province, "the province"),
     ", and explained it",
   ],
+  // The value is the craft, the source or the treasure.
+  masters: (w, c) => [
+    "the masters of ",
+    w.link("settlement", w.world.society.history.crafts[c.value]?.settlement ?? -1, "the town"),
+    " had never made anything finer",
+  ],
+  "rich-source": (w, c) => {
+    const good = w.world.society.history.sources[c.value]?.good ?? "treasures";
+    return [w.link("province", c.province, "the land"), ` still gave ${good}`];
+  },
+  thieves: (w, c) => [
+    "thieves had learned how ",
+    w.link("treasure", c.value, "it"),
+    " was guarded",
+  ],
   "remote-piety": (w, c) => [
     "the faithful sought the hills and forests of ",
     w.link("province", c.province, "the province"),

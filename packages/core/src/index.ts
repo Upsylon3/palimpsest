@@ -39,6 +39,7 @@ export { GOODS, cargoAt, craftOpen, isRare, sourceOpen, type Good } from "./hist
 export { courseKm, legsIn, roadCourse, roadOpen } from "./history/roads.js";
 export { featureCounts, findRanges } from "./history/features.js";
 export { captivities, heldFrom, type Held } from "./history/held.js";
+export { lordsOf, ownersOf, type TreasureOwner } from "./history/owners.js";
 export { blazon } from "./history/heraldry.js";
 export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/heraldry.js";
 export { INNOVATIONS } from "./history/innovations.js";
@@ -50,7 +51,7 @@ export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
 export { TRADE_INTERVAL } from "./history/trade.js";
 export { provinceWealth, type ProvinceWealth } from "./history/wealth.js";
-export { GOVERNMENT, SUCCESSION_LAWS } from "./history/types.js";
+export { GOVERNMENT, SUCCESSION_LAWS, TREASURE_KINDS } from "./history/types.js";
 export type {
   DriverCode,
   Effect,
@@ -59,6 +60,10 @@ export type {
   HistoryEvent,
   Book,
   BookKind,
+  Treasure,
+  TreasureKind,
+  TreasureStay,
+  TreasureWay,
   Landmark,
   LandmarkKind,
   Marriage,
@@ -88,6 +93,7 @@ export {
 } from "./text/entity.js";
 export type { EntityKind, EntityRef, SentencePart } from "./text/entity.js";
 export { BOOK_WORDS, bookTitle } from "./text/books.js";
+export { treasureGloss, treasureName, treasureWord } from "./text/treasures.js";
 export { roadName } from "./text/roads.js";
 export { LAW_WORDS, subjectText } from "./text/parts.js";
 export { tellLegends } from "./text/legends.js";

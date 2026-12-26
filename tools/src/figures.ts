@@ -77,6 +77,17 @@ function prisonsOf(core: Partial<Core>, { history: h }: World["society"]): strin
   });
 }
 
+/** How many treasures there are, how many held the middle one, and how many were found again. */
+function treasuresOf(core: Partial<Core>, h: World["society"]["history"]): Counts {
+  const all = (h as Partial<typeof h>).treasures ?? [];
+  const owners = all.map((t) => core.ownersOf?.(h, t).length ?? 0);
+  return {
+    treasures: all.length,
+    "owners of the middle treasure": all.length > 0 ? middleOf(owners) : 0,
+    "treasures lost and found": all.filter((t) => t.stays.some((s) => s.how === "found")).length,
+  };
+}
+
 /** The ends that say nothing of a ruler's luck: the realm went with the reign, or a term was over. */
 const APART = new Set(["fall", "union", "office", "term"]);
 
@@ -105,6 +116,7 @@ function figuresOf(core: Core, world: World): Figures {
       "faiths now": stats.religionsNow,
       schisms: stats.schisms,
       landmarks: stats.landmarks,
+      ...treasuresOf(core, h),
       "people now, million":
         h.snapshots.at(-1)!.provincePopulation.reduce((sum, n) => sum + n, 0) / 1e6,
     },
