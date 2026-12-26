@@ -79,6 +79,17 @@ export function closing(
       const n = countAt(c.faithSizes[id]!, now);
       return sentence(`today ${provinces(n)} ${n === 1 ? "follows" : "follow"} `, it);
     }
+    case "treasure": {
+      const { stays, ended } = h.treasures[id]!;
+      const { settlement, until } = stays.at(-1)!;
+      const it = clear ? "it" : t.name("treasure", id);
+      if (ended >= 0)
+        return sentence("in ", t.year(until), " ", it, " was destroyed at ", t.place(settlement));
+      if (until >= 0) return sentence("nobody has seen ", it, " since ", t.year(until));
+      const owner = today.provinceOwner[h.settlements[settlement]!.province]!;
+      const where = owner < 0 ? "" : [" in ", t.realm(owner)];
+      return sentence("today ", it, " lies at ", t.place(settlement), where);
+    }
     default:
       return null;
   }

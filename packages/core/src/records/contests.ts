@@ -1,4 +1,6 @@
-import { marketGoods } from "../history/goods";
+import { GOODS, marketGoods } from "../history/goods";
+import { captivities } from "../history/held";
+import { ownersOf } from "../history/owners";
 import { courseKm, roadCourse, roadOpen } from "../history/roads";
 import { everyYear, stateAt, type YearState } from "../history/state";
 import { TRADE_INTERVAL } from "../history/trade";
@@ -31,7 +33,10 @@ export type RecordKey =
   | "road"
   | "market"
   | "landmark"
-  | "book";
+  | "book"
+  | "treasure"
+  | "captivity"
+  | "prize";
 
 /** A figure somebody reached, and the first year they did. */
 export interface Peak {
@@ -261,6 +266,7 @@ export function contestsOf(world: World): Contest[] {
     events.map((e) => ({ ruler: h.reigns[reign]!.ruler, year: h.events[e]!.year })),
   );
   const goods = marketGoods(h.routes);
+  const owners = h.treasures.map((t) => ownersOf(h, t).map((o): Span => [o.from, o.until]));
   const all: Contest[] = [
     { key: "town-people", kind: "settlement", ...yearly("towns") },
     { key: "realm-land", kind: "realm", ...yearly("land") },
@@ -394,6 +400,40 @@ export function contestsOf(world: World): Contest[] {
         peaksOf(b.copies.map(({ from }) => ({ year: from, value: copiesIn(b, from) }))),
       ),
       now: (s) => h.books.map((b) => copiesIn(b, s.year)),
+    },
+    {
+      key: "treasure",
+      kind: "treasure",
+      ...counted(
+        owners.map((list) => list.map(([from]) => from)),
+        (s) => (id) => owners[id]!.some((span) => underWay(span, s.year)),
+      ),
+    },
+    {
+      key: "captivity",
+      kind: "character",
+      ...longest(
+        shared(
+          n.people,
+          captivities(h),
+          (x) => x.ruler,
+          (x): Span => [x.from, x.to],
+        ),
+      ),
+    },
+    {
+      key: "prize",
+      kind: "good",
+      ...counted(
+        shared(
+          GOODS.length,
+          h.wars,
+          (w) => w.good,
+          (w) => w.started,
+        ),
+        () => () => true,
+      ),
+      now: null,
     },
   ];
   contests.set(world, all);

@@ -1,17 +1,23 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cargoAt } from "../../src/history/goods";
+import { captivities } from "../../src/history/held";
+import { ownersOf } from "../../src/history/owners";
 import { courseKm } from "../../src/history/roads";
 import { stateAt, type YearState } from "../../src/history/state";
 import { TRADE_INTERVAL } from "../../src/history/trade";
 import { LANDMARK_STATE, warSides } from "../../src/history/types";
+import { contestsOf } from "../../src/records/contests";
 import { landRecords, recordsAt, type RecordKey } from "../../src/records/records";
-import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { worldsWith } from "../world-with";
 
 let world: World;
 
 beforeAll(() => {
-  world = generateWorld({ seed: "records", size: "tiny", historyYears: 1500 });
+  // At least two of everything to rank.
+  world = worldsWith({ size: "tiny", historyYears: 1500 }, ["records-1", "f"], (worlds) =>
+    contestsOf(worlds.at(-1)!).every((c) => c.peaks.filter((p) => p.length > 0).length > 1),
+  ).at(-1)!;
 });
 
 /** What a record counts for each entity by the end of a year, and which of them are there then. */
@@ -177,6 +183,39 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
             if (c.from <= year && (c.until < 0 || c.until > year)) add(of, b.id);
           }),
         ),
+    ),
+    treasure: count(
+      (id) => {
+        const at = h.treasures[id]!.stays.filter((x) => x.from <= year).at(-1);
+        return at !== undefined && (at.until < 0 || at.until > year);
+      },
+      (of) =>
+        h.treasures.forEach((t) =>
+          ownersOf(h, t).forEach((o) => {
+            if (o.from <= year) add(of, t.id);
+          }),
+        ),
+    ),
+    captivity: {
+      ...count(
+        (id) =>
+          captivities(h).some((x) => x.ruler === id && x.from <= year && (x.to < 0 || x.to > year)),
+        (of) =>
+          captivities(h).forEach((x) => {
+            if (x.from <= year)
+              of.set(x.ruler, Math.max(of.get(x.ruler) ?? 0, length(x.from, x.to)));
+          }),
+      ),
+      now: new Map(
+        captivities(h)
+          .filter((x) => x.from <= year && (x.to < 0 || x.to > year))
+          .map((x) => [x.ruler, year - x.from] as const),
+      ),
+    },
+    prize: count(null, (of) =>
+      h.wars.forEach((w) => {
+        if (w.started <= year) add(of, w.good);
+      }),
     ),
   };
 }

@@ -58,6 +58,9 @@ const WORDINGS: Record<RecordKey, Wording> = {
   market: { label: "Most goods in one market", figure: count("kind", "kinds") },
   landmark: { label: "Longest-standing landmark", figure: years, lasted: true },
   book: { label: "Most copied book", figure: count("copy", "copies") },
+  treasure: { label: "Treasure with the most owners", figure: count("owner", "owners") },
+  captivity: { label: "Longest in a foreign prison", figure: years, lasted: true },
+  prize: { label: "Good most fought over", figure: count("war", "wars") },
 };
 
 const GROUPS: readonly { title: string; keys: readonly RecordKey[] }[] = [
@@ -75,11 +78,12 @@ const GROUPS: readonly { title: string; keys: readonly RecordKey[] }[] = [
   },
   {
     title: "Rulers and houses",
-    keys: ["reign", "conqueror", "children", "age", "house-rule", "house-thrones"],
+    keys: ["reign", "conqueror", "captivity", "children", "age", "house-rule", "house-thrones"],
   },
   { title: "Faiths and peoples", keys: ["faith", "people"] },
-  { title: "War and disease", keys: ["war", "taken", "plague"] },
-  { title: "Trade, landmarks and books", keys: ["route", "road", "market", "landmark", "book"] },
+  { title: "War and disease", keys: ["war", "taken", "prize", "plague"] },
+  { title: "Trade", keys: ["route", "road", "market"] },
+  { title: "Landmarks, books and treasures", keys: ["landmark", "book", "treasure"] },
 ];
 
 const inUnits =
