@@ -3,6 +3,7 @@ import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { LIFE } from "../peoples/ways";
 import { actorOf } from "./characters";
 import { GOOD, GOODS } from "./goods";
+import { habitsOf } from "./habits";
 import { knows } from "./innovations";
 import { eventsThisYear } from "./log";
 import { placesStruck, seaBeside } from "./places";
@@ -314,19 +315,22 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
     const { state } = ctx;
     const { settlements } = ctx.society.history;
     const W = R.walls;
+    const keen = habitsOf(ctx).walls;
     for (let s = 0; s < settlements.length; s++) {
       const people = state.settlementPopulation[s]!;
-      if (state.settlementAlive[s] !== 1 || people < W.people) continue;
+      // Where walls are the custom, smaller towns have them, and better ones.
+      const size = people * keen;
+      if (state.settlementAlive[s] !== 1 || size < W.people) continue;
       const { province } = settlements[s]!;
       const last = fright![province]!;
       const afraid = last >= 0 && year - ctx.log.events[last]!.year <= W.fear;
-      if (!afraid && people < W.city) continue;
+      if (!afraid && size < W.city) continue;
       const w = index.walls[s]!;
       const owner = state.provinceOwner[province]!;
       const wall: WallKind =
-        people >= W.bastion && knows(state, owner, "bastion")
+        size >= W.bastion && knows(state, owner, "bastion")
           ? "bastion"
-          : people >= W.stone || knows(state, owner, "stone-castle")
+          : size >= W.stone || knows(state, owner, "stone-castle")
             ? "stone"
             : "palisade";
       const better = w.kind === null || WALL_KINDS.indexOf(wall) > WALL_KINDS.indexOf(w.kind);
