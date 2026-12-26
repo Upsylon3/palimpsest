@@ -22,6 +22,7 @@
     "gen": "tsx tools/src/generate.ts",
     "baseline": "tsx tools/src/baseline.ts",
     "sameness": "tsx tools/src/sameness.ts",
+    "first-map": "node packages/explorer/scripts/first-map.mjs",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check"
   },
