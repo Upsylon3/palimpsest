@@ -298,7 +298,7 @@ export function MapView({
     let source: TileSource | null = null;
     let lastWant = "";
     let mediaQuery: MediaQueryList | null = null;
-    const paper = cssVar("--parchment", PAPER);
+    const paper = cssVar("--paper", PAPER);
     const ink = cssVar("--ink", "rgb(58, 44, 30)");
 
     const schedule = (): void => {

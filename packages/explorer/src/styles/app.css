@@ -1,12 +1,38 @@
-/* Parchment and ink, taken from docs/design/atlas-style-reference.html. No web fonts. */
+/* Paper and ink of an old atlas, after docs/design/atlas-style-reference.html. No web fonts. Every
+   rule below takes its colours and its sizes of text from here (test/styles.test.ts). */
 :root {
-  --parchment: #f3ecd8;
-  --land: rgb(239, 228, 198);
-  --sea: rgb(224, 212, 182);
+  /* Paper: a sheet to read, a panel that the map may shine through, a field to write in, and what
+     can be pressed, has been, or is under the pointer. */
+  --paper: rgb(243, 236, 216);
+  --over-map: rgba(243, 236, 216, 0.96);
+  --blank: rgb(250, 245, 230);
+  --raised: rgb(239, 228, 198);
+  --pressed: rgb(224, 212, 182);
+  --touched: rgba(107, 90, 68, 0.18);
   /* The sea of a painted map (`PAINTED_SEA`). */
   --painted-sea: rgb(203, 210, 203);
   --ink: rgb(58, 44, 30);
   --ink-soft: rgb(107, 90, 68);
+  /* What lies after the viewed year. A solid lighter ink, not opacity, which dropped the text under
+     3:1: on the paper it has a contrast of 4.67:1, above the 4.5:1 that text needs (WCAG AA). */
+  --ink-later: rgb(120, 102, 78);
+  --hairline: rgba(107, 90, 68, 0.45);
+  /* The line under a link: 3:1 on the paper. */
+  --link-line: rgba(107, 90, 68, 0.7);
+  /* Red ink, with which scribes marked what matters: what is chosen, the year, how far something
+     is, and what went wrong. Nothing else has it. */
+  --red: rgb(150, 50, 36);
+  /* A veil over what waits or is still to come, and the shadow of a sheet. */
+  --veil: rgba(58, 44, 30, 0.18);
+  --faded: rgba(243, 236, 216, 0.68);
+  --shadow: 0 1px 6px rgba(58, 44, 30, 0.25);
+  /* The five sizes of text: the name of the app, a title, a heading, what is read or pressed, and
+     a note beside it. Italics are for names alone. */
+  --text-name: 3.4rem;
+  --text-title: 1.4rem;
+  --text-head: 1.1rem;
+  --text: 0.9rem;
+  --text-note: 0.8125rem;
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
   color-scheme: light;
 }
@@ -17,15 +43,14 @@
 
 body {
   margin: 0;
-  background: var(--parchment);
+  background: var(--paper);
   color: var(--ink);
   font-family: var(--serif);
   line-height: 1.5;
 }
 
 h1 {
-  margin: 0 0 0.25rem;
-  font-size: 2.6rem;
+  margin: 0;
   font-weight: normal;
   font-style: italic;
   letter-spacing: 0.04em;
@@ -46,25 +71,50 @@ input {
 
 button {
   padding: 0.5rem 1.4rem;
-  background: var(--land);
+  background: var(--raised);
   border: 1px solid var(--ink);
   border-radius: 2px;
   cursor: pointer;
 }
 
 button:hover {
-  background: var(--sea);
+  background: var(--pressed);
+}
+
+/* What is chosen among several has a line of red ink under it, or before it in a list. */
+:is(
+    .year-choice,
+    .style-switch,
+    .view-list,
+    .search-filters,
+    .event-filters,
+    .map-legend .legend-switch
+  )
+  button[aria-checked="true"] {
+  color: var(--ink);
+  background: var(--pressed);
+  box-shadow: var(--chosen, inset 0 -3px 0 var(--red));
+}
+
+.view-list {
+  --chosen: inset 3px 0 0 var(--red);
+}
+
+.search-option[aria-selected="true"],
+.legend-row:has([aria-pressed="true"]),
+.mark-list button[aria-current] {
+  box-shadow: inset 3px 0 0 var(--red);
 }
 
 button.primary {
   padding: 0.75rem 2.75rem;
-  color: var(--parchment);
-  font-size: 1.4rem;
+  color: var(--paper);
+  font-size: var(--text-title);
   background: var(--ink);
 }
 
 button.primary:hover {
-  background: rgb(84, 65, 46);
+  background: var(--ink-soft);
 }
 
 button:focus-visible,
@@ -123,9 +173,9 @@ summary:focus-visible {
 .cartouche,
 .first-map-years,
 .worlds:has(ul) {
-  background: var(--parchment);
+  background: var(--paper);
   border: 1px solid var(--ink);
-  box-shadow: 0 1px 6px rgba(58, 44, 30, 0.25);
+  box-shadow: var(--shadow);
 }
 
 .cartouche {
@@ -136,7 +186,7 @@ summary:focus-visible {
 }
 
 .cartouche h1 {
-  font-size: 3.4rem;
+  font-size: var(--text-name);
   line-height: 1.15;
 }
 
@@ -168,7 +218,7 @@ summary:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 0.6rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
 }
 
 .first-map-years button {
@@ -181,10 +231,6 @@ summary:focus-visible {
 
 .year-choice button + button {
   border-left: none;
-}
-
-.year-choice button[aria-checked="true"] {
-  background: var(--sea);
 }
 
 @media (min-width: 56rem), (min-width: 40rem) and (orientation: landscape) {
@@ -250,6 +296,7 @@ summary:focus-visible {
 
 .setting.is-seeds input[type="range"] {
   opacity: 0.55;
+  accent-color: var(--ink-soft);
 }
 
 .setting button.reset {
@@ -257,7 +304,7 @@ summary:focus-visible {
   top: 0;
   right: 0;
   padding: 0;
-  font-size: 0.85rem;
+  font-size: var(--text);
   color: var(--ink-soft);
   text-decoration: underline;
   background: none;
@@ -271,8 +318,7 @@ summary:focus-visible {
 .drawer-note {
   min-height: 1.5rem;
   margin: 0.75rem 0 0;
-  font-size: 0.9rem;
-  font-style: italic;
+  font-size: var(--text);
 }
 
 .options label {
@@ -280,7 +326,7 @@ summary:focus-visible {
   flex-direction: column;
   gap: 0.25rem;
   text-align: left;
-  font-size: 0.9rem;
+  font-size: var(--text);
   color: var(--ink-soft);
 }
 
@@ -293,28 +339,32 @@ select,
 input[type="text"] {
   min-width: 13rem;
   padding: 0.4rem 0.5rem;
-  background: var(--land);
+  background: var(--raised);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
+}
+
+input[type="text"] {
+  background: var(--blank);
 }
 
 .options input[type="range"] {
   width: 100%;
   margin: 0.35rem 0 0;
   padding: 0;
-  accent-color: var(--ink);
+  accent-color: var(--red);
   cursor: pointer;
 }
 
 input[aria-invalid="true"] {
-  border-color: #7a2a1e;
+  border-color: var(--red);
 }
 
 .error {
   min-height: 1.5rem;
   margin: 1rem 0 0;
-  color: #7a2a1e;
-  font-size: 0.9rem;
+  color: var(--red);
+  font-size: var(--text);
 }
 
 .cartouche .error:empty {
@@ -328,13 +378,13 @@ input[aria-invalid="true"] {
 
 .worlds h2 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: var(--text-title);
   font-weight: normal;
 }
 
 .worlds-note {
   margin: 0.25rem 0 0;
-  font-size: 0.9rem;
+  font-size: var(--text);
   color: var(--ink-soft);
 }
 
@@ -358,7 +408,7 @@ input[aria-invalid="true"] {
 
 .worlds button {
   padding: 0.15rem 0.7rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
 }
 
 .worlds ul {
@@ -379,7 +429,7 @@ input[aria-invalid="true"] {
   display: block;
   width: 100%;
   aspect-ratio: 25 / 16;
-  background: var(--sea);
+  background: var(--pressed);
   border: 1px solid var(--ink-soft);
 }
 
@@ -390,7 +440,7 @@ img.world-picture {
 .world h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 1.15rem;
+  font-size: var(--text-head);
   font-weight: normal;
   line-height: 1.3;
 }
@@ -398,7 +448,7 @@ img.world-picture {
 .world-facts {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 0.85rem;
+  font-size: var(--text-note);
   line-height: 1.4;
   color: var(--ink-soft);
 }
@@ -428,7 +478,7 @@ img.world-picture {
   flex: 1 1 10rem;
   min-width: 0;
   padding: 0.1rem 0.4rem;
-  font-size: 0.95rem;
+  font-size: var(--text);
 }
 
 /* A kept world, or a file, being opened. */
@@ -477,7 +527,7 @@ img.world-picture {
 .generating {
   position: fixed;
   inset: 0;
-  background: var(--sea);
+  background: var(--pressed);
 }
 
 .show {
@@ -492,9 +542,9 @@ img.world-picture {
   bottom: max(1.1rem, env(safe-area-inset-bottom));
   width: min(35rem, calc(100vw - 2rem));
   padding: 0.75rem 1.1rem;
-  background: rgba(243, 236, 216, 0.93);
+  background: var(--over-map);
   border: 1px solid var(--ink);
-  box-shadow: 0 1px 6px rgba(58, 44, 30, 0.25);
+  box-shadow: var(--shadow);
   transform: translateX(-50%);
 }
 
@@ -507,28 +557,27 @@ img.world-picture {
 }
 
 .making-step {
-  font-size: 1.1rem;
-  font-style: italic;
+  font-size: var(--text-head);
   font-weight: bold;
 }
 
 .making-left {
   color: var(--ink-soft);
-  font-size: 0.875rem;
+  font-size: var(--text-note);
   font-variant-numeric: tabular-nums;
 }
 
 .making-bar {
   height: 6px;
   margin: 0.4rem 0 0.5rem;
-  background: rgba(255, 255, 255, 0.35);
+  background: var(--blank);
   border: 1px solid var(--ink);
 }
 
 .making-bar span {
   display: block;
   height: 100%;
-  background: rgb(176, 84, 66);
+  background: var(--red);
 }
 
 .making-foot {
@@ -546,7 +595,7 @@ img.world-picture {
   padding: 0;
   overflow: hidden;
   color: var(--ink-soft);
-  font-size: 0.875rem;
+  font-size: var(--text);
   line-height: 1.25rem;
   list-style: none;
 }
@@ -563,7 +612,7 @@ img.world-picture {
 
 .making button {
   padding: 0.2rem 0.9rem;
-  font-size: 0.875rem;
+  font-size: var(--text);
   background: none;
 }
 
@@ -603,7 +652,7 @@ img.world-picture {
 .map-screen {
   position: fixed;
   inset: 0;
-  background: var(--parchment);
+  background: var(--paper);
 }
 
 .map-canvas {
@@ -668,10 +717,21 @@ img.world-picture {
 .map-screen button.quiet {
   height: var(--control);
   padding: 0 0.9rem;
-  font-size: 0.9rem;
-  color: var(--ink-soft);
-  background: rgba(243, 236, 216, 0.85);
+  font-size: var(--text);
+  color: var(--ink);
+  background: var(--raised);
   border-color: var(--ink-soft);
+}
+
+.map-screen button.quiet:hover,
+.view-row button:hover,
+.view-list button:hover {
+  background: var(--pressed);
+}
+
+/* In a panel they need no line round them. */
+.map-screen :is(.timeline-buttons, .seed-row, .notice, .plan-card) button.quiet {
+  border-color: transparent;
 }
 
 /* The top-left group: New world and the search box side by side. The group lets the pointer through
@@ -708,9 +768,7 @@ img.world-picture {
   min-width: 0;
   height: var(--control);
   padding: 0 0.6rem;
-  font-size: 0.9rem;
-  color: var(--ink);
-  background: rgba(243, 236, 216, 0.9);
+  font-size: var(--text);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -727,11 +785,6 @@ img.world-picture {
   }
 }
 
-.search-input::placeholder {
-  color: var(--ink-soft);
-  font-style: italic;
-}
-
 .search-input:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
@@ -744,13 +797,13 @@ img.world-picture {
   left: 0;
   z-index: 6;
   box-sizing: border-box;
-  width: 20rem;
+  width: 22rem;
   max-width: calc(100vw - 1.5rem);
   margin: 0;
-  font-size: 0.88rem;
+  font-size: var(--text);
   line-height: 1.3;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.98);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -771,7 +824,7 @@ img.world-picture {
 .search-filters {
   gap: 0.15rem;
   padding: 0.3rem 0.35rem;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 .event-filters {
@@ -791,13 +844,12 @@ img.world-picture {
   .search-filters button,
   .event-filters button {
     padding: 0 0.6rem;
-    font-size: 0.875rem;
   }
 
   /* A browser enlarges the page for a field with smaller letters. */
   .map-search input.search-input,
   .timeline input.timeline-year-field {
-    font-size: 1rem;
+    font-size: var(--text-head);
   }
 }
 
@@ -806,24 +858,16 @@ img.world-picture {
   flex: none;
   min-height: var(--choice);
   padding: 0 0.4rem;
-  font-size: 0.8rem;
+  font-size: var(--text);
   color: var(--ink-soft);
   background: transparent;
-  border: 1px solid rgba(107, 90, 68, 0.45);
+  border: 1px solid var(--hairline);
   border-radius: 2px;
 }
 
 .search-filters button:hover,
 .event-filters button:hover {
-  background: var(--sea);
-}
-
-.search-filters button[aria-checked="true"],
-.event-filters button[aria-checked="true"] {
-  color: var(--ink);
-  background: var(--sea);
-  border-color: var(--ink);
-  font-style: italic;
+  background: var(--pressed);
 }
 
 .search-list {
@@ -835,7 +879,6 @@ img.world-picture {
 
 .search-empty {
   padding: 0.4rem 0.75rem;
-  font-style: italic;
   color: var(--ink-soft);
 }
 
@@ -850,7 +893,7 @@ img.world-picture {
 }
 
 .search-option[aria-selected="true"] {
-  background: rgba(107, 90, 68, 0.2);
+  background: var(--touched);
 }
 
 .search-text {
@@ -863,8 +906,7 @@ img.world-picture {
 .search-kind {
   flex: none;
   max-width: 45%;
-  font-size: 0.8rem;
-  font-style: italic;
+  font-size: var(--text-note);
   text-align: right;
   color: var(--ink-soft);
 }
@@ -878,10 +920,10 @@ img.world-picture {
 .seed-chip {
   position: absolute;
   padding: 0.4rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--text);
   line-height: 1.35;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.9);
+  background: var(--over-map);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
   pointer-events: none;
@@ -909,7 +951,7 @@ img.world-picture {
 .map-screen .zoom-controls button {
   width: var(--control);
   padding: 0;
-  font-size: 1.25rem;
+  font-size: var(--text-title);
   line-height: 1;
 }
 
@@ -967,24 +1009,16 @@ img.world-picture {
 .view-list button {
   height: var(--control);
   padding: 0 0.7rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
   text-align: left;
-  color: var(--ink-soft);
-  background: rgba(243, 236, 216, 0.85);
+  color: var(--ink);
+  background: var(--raised);
   border-color: var(--ink-soft);
 }
 
 .view-row button:hover,
 .view-list button:hover {
-  background: var(--sea);
-}
-
-.view-row button[aria-checked="true"],
-.view-list button[aria-checked="true"] {
-  color: var(--ink);
-  background: var(--sea);
-  border-color: var(--ink);
-  font-style: italic;
+  background: var(--pressed);
 }
 
 /* What the view's colours mean, under the view button: a list to point at and to choose from.
@@ -994,10 +1028,10 @@ img.world-picture {
   min-width: 11rem;
   max-width: 18rem;
   margin-top: 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--text);
   line-height: 1.3;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.94);
+  background: var(--over-map);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -1036,12 +1070,12 @@ img.world-picture {
 .legend-head button:hover,
 .map-legend .legend-more:hover {
   color: var(--ink);
-  background: rgba(107, 90, 68, 0.14);
+  background: var(--touched);
 }
 
 .map-legend .legend-more {
   width: 100%;
-  border-top: 1px solid rgba(107, 90, 68, 0.3);
+  border-top: 1px solid var(--hairline);
 }
 
 .legend-note,
@@ -1055,7 +1089,7 @@ img.world-picture {
   width: 0;
   min-width: 100%;
   padding-top: 0.2rem;
-  font-size: 0.92em;
+  font-size: var(--text-note);
   color: var(--ink-soft);
 }
 
@@ -1079,15 +1113,12 @@ img.world-picture {
 }
 
 .legend-switch button:hover {
-  background: rgba(107, 90, 68, 0.14);
+  background: var(--touched);
 }
 
 .map-legend .legend-switch button[aria-checked="true"] {
   position: relative;
   z-index: 1;
-  color: var(--ink);
-  background: var(--sea);
-  border-color: var(--ink);
 }
 
 /* The whole list of a view with many entries scrolls: with its heading, its last button and the
@@ -1121,7 +1152,7 @@ img.world-picture {
   flex: none;
   width: 16px;
   height: 16px;
-  border: 1px solid rgba(58, 44, 30, 0.6);
+  border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
 
@@ -1141,7 +1172,7 @@ img.world-picture {
 
 .legend-aside {
   flex: none;
-  font-size: 0.92em;
+  font-size: var(--text-note);
   color: var(--ink-soft);
 }
 
@@ -1150,7 +1181,7 @@ img.world-picture {
   flex: none;
   place-items: center;
   width: var(--row);
-  font-size: 1.15rem;
+  font-size: var(--text-head);
   line-height: 1;
   color: var(--ink-soft);
   text-decoration: none;
@@ -1158,34 +1189,33 @@ img.world-picture {
 
 .legend-page:hover {
   color: var(--ink);
-  background: rgba(107, 90, 68, 0.2);
+  background: var(--touched);
 }
 
 /* The goods of a kind, each with its page, in a column of their own. */
 .legend-row:has(.legend-goods) {
   display: grid;
-  grid-template-columns: 8.1rem 1fr;
+  grid-template-columns: 8.8rem 1fr;
 }
 
 .legend-goods {
   align-self: center;
   padding: 0.2rem 0.6rem 0.2rem 0;
-  font-size: 0.92em;
+  font-size: var(--text-note);
 }
 
 /* The land under the pointer comes under this entry; the pointer is on this one. */
 .legend-row.is-under {
-  background: rgba(107, 90, 68, 0.14);
+  background: var(--touched);
 }
 
 .legend-row:is(:hover, :focus-within) {
-  background: rgba(107, 90, 68, 0.2);
+  background: var(--touched);
 }
 
 /* One entry alone in colour on the map: it is marked, and the others are as pale as there. */
 .legend-row:has([aria-pressed="true"]) {
-  background: var(--sea);
-  box-shadow: inset 3px 0 0 var(--ink);
+  background: var(--pressed);
 }
 
 .has-only .legend-entry[aria-pressed="false"] {
@@ -1284,34 +1314,34 @@ img.world-picture {
   top: 0;
   left: 0;
   padding: 0 0.2rem;
-  font-size: 0.95rem;
+  font-size: var(--text);
   font-style: italic;
   line-height: 1.25;
   white-space: nowrap;
   color: var(--ink);
   text-shadow:
-    1px 1px 1px #f3ecd8,
-    -1px 1px 1px #f3ecd8,
-    1px -1px 1px #f3ecd8,
-    -1px -1px 1px #f3ecd8,
-    0 0 4px #f3ecd8,
-    0 0 5px #f3ecd8,
-    0 0 6px #f3ecd8;
+    1px 1px 1px var(--paper),
+    -1px 1px 1px var(--paper),
+    1px -1px 1px var(--paper),
+    -1px -1px 1px var(--paper),
+    0 0 4px var(--paper),
+    0 0 5px var(--paper),
+    0 0 6px var(--paper);
   background: none;
   border: none;
   pointer-events: none;
 }
 
 .plan-names .rank-0 {
-  font-size: 1.08rem;
+  font-size: var(--text-head);
 }
 
 .plan-names .rank-4 {
-  font-size: 0.85rem;
+  font-size: var(--text-note);
 }
 
 .plan-names .plan-name[aria-pressed="true"] {
-  background: rgba(243, 236, 216, 0.93);
+  background: var(--over-map);
   outline: 1px solid var(--ink-soft);
 }
 
@@ -1322,7 +1352,7 @@ img.world-picture {
   box-sizing: border-box;
   width: 22px;
   height: 22px;
-  border: 2px solid #8a3324;
+  border: 2px solid var(--red);
   border-radius: 50%;
 }
 
@@ -1335,10 +1365,10 @@ img.world-picture {
   width: 17rem;
   max-width: calc(100% - 1.5rem);
   padding: 0.4rem 0.75rem 0.5rem;
-  font-size: 0.85rem;
+  font-size: var(--text);
   line-height: 1.35;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.93);
+  background: var(--over-map);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
   pointer-events: auto;
@@ -1353,7 +1383,7 @@ img.world-picture {
   margin-top: 0.5rem;
   padding-top: 0.4rem;
   overflow-y: auto;
-  border-top: 1px dotted rgba(107, 90, 68, 0.6);
+  border-top: 1px dotted var(--hairline);
 }
 
 .plan-told .event-list {
@@ -1390,7 +1420,7 @@ img.world-picture {
   margin: 0.7rem 0 0;
   padding: 0;
   overflow: hidden;
-  background: var(--land);
+  background: var(--raised);
   border: 1px solid var(--ink-soft);
 }
 
@@ -1400,15 +1430,25 @@ img.world-picture {
   aspect-ratio: 16 / 9;
 }
 
-.plan-link span {
+.plan-open {
   position: absolute;
   left: 0.4rem;
   bottom: 0.4rem;
   padding: 0.05rem 0.6rem;
-  font-size: 0.85rem;
-  background: var(--parchment);
+  font-size: var(--text);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
+}
+
+/* What the box says until the plan is drawn in it. */
+.plan-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--text);
+  color: var(--ink-soft);
 }
 
 @media (max-width: 899.98px) {
@@ -1450,9 +1490,9 @@ img.world-picture {
   flex-direction: column;
   gap: 0.2rem;
   padding: calc(0.4rem + var(--marks)) var(--side) 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--text);
   line-height: 1.35;
-  background: rgba(243, 236, 216, 0.9);
+  background: var(--over-map);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
   pointer-events: auto;
@@ -1471,6 +1511,13 @@ img.world-picture {
   width: var(--play);
   height: var(--range);
   padding: 0;
+  color: var(--blank);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.map-screen .timeline .timeline-play:hover {
+  background: var(--ink-soft);
 }
 
 .timeline svg {
@@ -1496,7 +1543,7 @@ img.world-picture {
   background: repeating-linear-gradient(
     90deg,
     var(--ink) 0 var(--century),
-    rgb(250, 245, 230) var(--century) calc(2 * var(--century))
+    var(--blank) var(--century) calc(2 * var(--century))
   );
   border: 1px solid var(--ink);
 }
@@ -1505,7 +1552,7 @@ img.world-picture {
   content: "";
   position: absolute;
   inset: 0 0 0 var(--gone);
-  background: rgba(243, 236, 216, 0.68);
+  background: var(--faded);
 }
 
 .timeline-range input[type="range"] {
@@ -1529,8 +1576,8 @@ img.world-picture {
   height: 16px;
   margin-top: calc(var(--range) / 2 - 8px);
   appearance: none;
-  background: var(--ink);
-  border: 2px solid rgb(250, 245, 230);
+  background: var(--red);
+  border: 2px solid var(--blank);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--ink);
 }
@@ -1539,8 +1586,8 @@ img.world-picture {
   width: 16px;
   height: 16px;
   box-sizing: border-box;
-  background: var(--ink);
-  border: 2px solid rgb(250, 245, 230);
+  background: var(--red);
+  border: 2px solid var(--blank);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--ink);
 }
@@ -1548,7 +1595,7 @@ img.world-picture {
 .timeline-figures span {
   position: absolute;
   top: calc(var(--range) / 2 + 8px);
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   line-height: 14px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
@@ -1576,7 +1623,7 @@ img.world-picture {
   width: max(18px, var(--mark));
   height: 100%;
   padding: 0 0 2px;
-  color: rgb(250, 245, 230);
+  color: var(--blank);
   background: none;
   border: 0;
   transform: translateX(-50%);
@@ -1607,7 +1654,7 @@ img.world-picture {
 .timeline-mark span {
   position: relative;
   padding: 0 3px;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   line-height: 14px;
   font-variant-numeric: tabular-nums;
   background: var(--ink-soft);
@@ -1637,7 +1684,7 @@ img.world-picture {
   padding: 0.25rem 0;
   overflow-y: auto;
   list-style: none;
-  background: rgb(243, 236, 216);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -1655,12 +1702,11 @@ img.world-picture {
 }
 
 .mark-list button:is(:hover, :focus-visible) {
-  background: rgba(107, 90, 68, 0.2);
+  background: var(--touched);
 }
 
 .mark-list button[aria-current] {
-  background: var(--sea);
-  box-shadow: inset 3px 0 0 var(--ink);
+  background: var(--pressed);
 }
 
 .mark-list button span {
@@ -1751,7 +1797,7 @@ img.world-picture {
 .timeline-year {
   min-width: 6rem;
   height: var(--small-control);
-  font-size: 1rem;
+  font-size: var(--text-head);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1782,7 +1828,7 @@ button.timeline-year:focus-visible {
   min-width: 0;
   height: var(--small-control);
   padding: 0 0.3rem;
-  font-size: 1rem;
+  font-size: var(--text-head);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1794,7 +1840,7 @@ button.timeline-year:focus-visible {
   margin: 0;
   padding: 0 0.6rem;
   overflow: hidden;
-  font-size: 0.85rem;
+  font-size: var(--text-note);
   line-height: calc(var(--small-control) - 2px);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1810,18 +1856,29 @@ button.timeline-year:focus-visible {
   align-self: center;
   max-width: 100%;
   min-width: 0;
+  background: var(--over-map);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  pointer-events: auto;
 }
 
 .seed-row .seed-chip {
   min-width: 0;
+  background: none;
+  border: 0;
 }
 
 .map-screen .seed-row button.quiet {
   flex: none;
   height: var(--small-control);
-  margin-left: 0.35rem;
   padding: 0 0.6rem;
-  pointer-events: auto;
+  border-left-color: var(--hairline);
+  border-radius: 0;
+  background: none;
+}
+
+.map-screen .seed-row button.quiet:hover {
+  background: var(--touched);
 }
 
 /* Both as wide as the longest they say, so that nothing moves when it changes. */
@@ -1853,10 +1910,10 @@ button.timeline-year:focus-visible {
   align-items: center;
   gap: 0.6rem;
   padding: 0.4rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--text);
   line-height: 1.35;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.95);
+  background: var(--over-map);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
   pointer-events: auto;
@@ -1878,7 +1935,7 @@ button.timeline-year:focus-visible {
 .hover-panel {
   top: 0.75rem;
   right: 0.75rem;
-  width: 17rem;
+  width: 18rem;
   max-width: calc(100% - 1.5rem);
   padding-left: 1.1rem;
 }
@@ -1895,7 +1952,7 @@ button.timeline-year:focus-visible {
 
 .hover-title {
   margin: 0 0 0.2rem;
-  font-size: 1rem;
+  font-size: var(--text-head);
   font-style: italic;
 }
 
@@ -1905,7 +1962,7 @@ button.timeline-year:focus-visible {
 }
 
 .hover-title span {
-  font-size: 0.85rem;
+  font-size: var(--text-note);
   color: var(--ink-soft);
 }
 
@@ -1950,11 +2007,11 @@ button.timeline-year:focus-visible {
 .scale-bar {
   left: 0.75rem;
   bottom: 0.75rem;
+  font-size: var(--text-note);
 }
 
 .scale-label {
   display: block;
-  font-style: italic;
 }
 
 .scale-line {
@@ -1985,7 +2042,7 @@ button.timeline-year:focus-visible {
 }
 
 .compass .light {
-  fill: var(--parchment);
+  fill: var(--paper);
   stroke: var(--ink);
   stroke-width: 0.8;
 }
@@ -2008,10 +2065,10 @@ button.timeline-year:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  font-size: 0.9rem;
+  font-size: var(--text);
   line-height: 1.4;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.97);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
 }
 
@@ -2148,15 +2205,17 @@ button.timeline-year:focus-visible {
   min-width: var(--small-control);
   height: var(--small-control);
   padding: 0 0.7rem;
-  font-size: 0.9rem;
-  color: var(--ink-soft);
-  background: var(--land);
+  font-size: var(--text);
+  color: var(--ink);
+  background: var(--raised);
   border: 1px solid var(--ink-soft);
 }
 
 .page-button[aria-disabled="true"] {
-  opacity: 0.45;
   cursor: default;
+  color: var(--ink-soft);
+  background: none;
+  border-color: transparent;
 }
 
 .page-title:focus {
@@ -2172,7 +2231,7 @@ button.timeline-year:focus-visible {
   margin-left: auto;
   min-width: 2rem;
   padding: 0.1rem 0.5rem;
-  font-size: 1.1rem;
+  font-size: var(--text-head);
   line-height: 1.2;
 }
 
@@ -2186,11 +2245,21 @@ button.timeline-year:focus-visible {
 
 .page-title {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--text-title);
   font-weight: normal;
   font-style: italic;
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+/* The parts of a page: a line across it, and a heading. */
+.page-body h3 {
+  margin: 1.4rem 0 0.4rem;
+  padding-top: 0.45rem;
+  font-size: var(--text-head);
+  font-weight: normal;
+  line-height: 1.25;
+  border-top: 1px solid var(--ink-soft);
 }
 
 .page-subtitle {
@@ -2201,14 +2270,12 @@ button.timeline-year:focus-visible {
 .page-name-line {
   margin: 0.15rem 0 0.5rem;
   color: var(--ink-soft);
-  font-style: italic;
 }
 
 .page-status {
   margin: 0.6rem 0;
   padding: 0.35rem 0.6rem;
-  font-style: italic;
-  background: var(--land);
+  background: var(--raised);
   border-left: 3px solid var(--ink-soft);
 }
 
@@ -2238,7 +2305,7 @@ button.timeline-year:focus-visible {
   background: none;
   border: none;
   text-decoration: underline;
-  text-decoration-color: var(--ink-soft);
+  text-decoration-color: var(--link-line);
   text-underline-offset: 2px;
 }
 
@@ -2251,7 +2318,7 @@ button.timeline-year:focus-visible {
   grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 0.6rem;
   padding: 0.2rem 0;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 .page-facts dt {
@@ -2267,7 +2334,7 @@ button.timeline-year:focus-visible {
 .page-link {
   color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--ink-soft);
+  text-decoration-color: var(--link-line);
   text-underline-offset: 2px;
 }
 
@@ -2276,7 +2343,7 @@ button.timeline-year:focus-visible {
 }
 
 .page-link:hover {
-  background: var(--land);
+  background: var(--raised);
 }
 
 .page-link:focus-visible {
@@ -2286,16 +2353,6 @@ button.timeline-year:focus-visible {
 
 .page-hint {
   margin: 0.6rem 0 0;
-  color: var(--ink-soft);
-  font-style: italic;
-}
-
-.page-events h3 {
-  margin: 1.1rem 0 0.3rem;
-  font-size: 0.8rem;
-  font-weight: normal;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-soft);
 }
 
@@ -2307,18 +2364,16 @@ button.timeline-year:focus-visible {
 
 .event-list li {
   padding: 0.3rem 0;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 .event-year {
-  font-style: italic;
   white-space: nowrap;
 }
 
 /* The link to an event's own page, after its sentence: small, so the list still reads as prose. */
 .event-why {
-  font-size: 0.85em;
-  font-style: italic;
+  font-size: var(--text-note);
   white-space: nowrap;
 }
 
@@ -2326,12 +2381,12 @@ button.timeline-year:focus-visible {
 .year-link {
   color: inherit;
   text-decoration: underline dotted;
-  text-decoration-color: var(--ink-soft);
+  text-decoration-color: var(--link-line);
   text-underline-offset: 2px;
 }
 
 .year-link:hover {
-  background: var(--land);
+  background: var(--raised);
 }
 
 .year-link:focus-visible {
@@ -2339,20 +2394,14 @@ button.timeline-year:focus-visible {
   outline-offset: 1px;
 }
 
-/*
- * What lies after the viewed year is shown fainter, in a solid lighter ink and not through
- * opacity, which dropped the text under 3:1. rgb(120, 102, 78) on the parchment (#f3ecd8) has a
- * contrast ratio of 4.67:1, above the 4.5:1 that text needs (WCAG AA).
- */
 .event-list.later,
 .event-list.later * {
-  color: rgb(120, 102, 78);
+  color: var(--ink-later);
 }
 
 .quiet-link {
   padding: 0.1rem 0;
-  font-size: 0.85rem;
-  font-style: italic;
+  font-size: var(--text);
   color: var(--ink-soft);
   background: none;
   border: none;
@@ -2401,16 +2450,6 @@ button.timeline-year:focus-visible {
   margin-top: 0.15rem;
 }
 
-.page-reigns h3,
-.page-family h3 {
-  margin: 1.1rem 0 0.3rem;
-  font-size: 0.8rem;
-  font-weight: normal;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-
 .reign-list {
   margin: 0;
   padding: 0;
@@ -2419,21 +2458,19 @@ button.timeline-year:focus-visible {
 
 .reign-list li {
   padding: 0.25rem 0;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
-/* The same lighter ink as the events after the viewed year (contrast 4.67:1). */
 .reign-list li.later,
 .reign-list li.later *,
 .tree-row.later,
 .tree-row.later * {
-  color: rgb(120, 102, 78);
+  color: var(--ink-later);
 }
 
 .reign-more {
   margin: 0.2rem 0 0;
-  font-size: 0.85rem;
-  font-style: italic;
+  font-size: var(--text);
   color: var(--ink-soft);
 }
 
@@ -2464,7 +2501,7 @@ button.timeline-year:focus-visible {
 }
 
 .family-tree li:focus-visible > .tree-row {
-  background: var(--land);
+  background: var(--raised);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 
@@ -2489,13 +2526,11 @@ button.timeline-year:focus-visible {
 }
 
 .tree-row.focus .tree-name {
-  outline: 1.5px solid var(--ink);
-  outline-offset: 2px;
-  border-radius: 2px;
+  box-shadow: 0 2px 0 var(--red);
 }
 
 .tree-years {
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   color: var(--ink-soft);
   white-space: nowrap;
 }
@@ -2540,12 +2575,6 @@ button.timeline-year:focus-visible {
   }
 }
 
-.page-relations h3,
-.page-volume h3,
-.page-summary h3,
-.page-stories h3,
-.page-records h3,
-.page-rankings h3,
 .family-list {
   margin: 0;
   padding: 0;
@@ -2571,22 +2600,11 @@ button.timeline-year:focus-visible {
 .legend blockquote {
   margin: 0.2rem 0 0.4rem;
   padding: 0 0 0 0.8rem;
-  font-style: italic;
-  border-left: 3px solid var(--sea);
+  border-left: 3px solid var(--pressed);
 }
 
 .legend .legend-truth {
-  font-size: 0.9rem;
-}
-
-.page-part h3,
-.page-charts h3 {
-  margin: 1.1rem 0 0.3rem;
-  font-size: 0.8rem;
-  font-weight: normal;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  font-size: var(--text);
 }
 
 .relation-list {
@@ -2597,20 +2615,19 @@ button.timeline-year:focus-visible {
 
 .relation-list li {
   padding: 0.25rem 0;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 /* A route's trade by decade: a bar for each row and its value beside it. */
 .volume-list {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: var(--text);
 }
 
 .volume-list caption {
   caption-side: top;
   text-align: left;
-  font-style: italic;
   color: var(--ink-soft);
 }
 
@@ -2640,11 +2657,11 @@ button.timeline-year:focus-visible {
 
 .volume-list tr.later,
 .volume-list tr.later * {
-  color: rgb(120, 102, 78);
+  color: var(--ink-later);
 }
 
 .volume-list tr.later .volume-bar {
-  background: rgba(120, 102, 78, 0.55);
+  background: var(--hairline);
 }
 
 /* The one-line card under a name the pointer rests on (HoverCard.tsx). */
@@ -2656,10 +2673,10 @@ button.timeline-year:focus-visible {
   padding: 0.25rem 0.55rem;
   border: 1px solid var(--ink-soft);
   border-radius: 3px;
-  background: var(--parchment);
+  background: var(--paper);
   color: var(--ink);
-  font: 0.85rem/1.35 var(--serif);
-  box-shadow: 0 2px 6px rgb(58 44 30 / 18%);
+  font: var(--text)/1.35 var(--serif);
+  box-shadow: var(--shadow);
   pointer-events: none;
 }
 
@@ -2673,7 +2690,7 @@ button.timeline-year:focus-visible {
   width: 0.6em;
   height: 0.6em;
   margin-right: 0.25em;
-  border: 1px solid rgb(58 44 30 / 45%);
+  border: 1px solid var(--ink-soft);
   border-radius: 2px;
   vertical-align: 0.05em;
 }
@@ -2689,20 +2706,20 @@ button.timeline-year:focus-visible {
 }
 
 .record-table caption {
-  font-style: italic;
   text-align: left;
+  font-weight: 600;
 }
 
 .record-table th {
   padding: 0.35rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--text-note);
   font-weight: normal;
   color: var(--ink-soft);
 }
 
 .record-table thead th {
   padding: 0;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
 }
 
 .record-table button {
@@ -2728,7 +2745,7 @@ button.timeline-year:focus-visible {
 .record-table td {
   padding: 0 0.5rem 0.3rem 0;
   vertical-align: top;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 .record-table ol {
@@ -2738,7 +2755,7 @@ button.timeline-year:focus-visible {
 
 .record-figure {
   display: block;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -2746,7 +2763,7 @@ button.timeline-year:focus-visible {
 .rank-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2762,7 +2779,7 @@ button.timeline-year:focus-visible {
 .rank-table th,
 .rank-table td {
   padding: 0.15rem 0.2rem;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
   text-align: right;
   vertical-align: baseline;
 }
@@ -2803,6 +2820,7 @@ button.timeline-year:focus-visible {
 .rank-table th[aria-sort="descending"],
 .rank-table th[aria-sort="ascending"] {
   color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--red);
 }
 
 /* Ink line charts over the history, one under another, each with its label and readout. */
@@ -2814,7 +2832,7 @@ button.timeline-year:focus-visible {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.8rem;
+  font-size: var(--text-note);
 }
 
 .chart-label {
@@ -2850,13 +2868,13 @@ button.timeline-year:focus-visible {
 }
 
 .chart-now {
-  stroke: var(--ink-soft);
+  stroke: var(--red);
   stroke-width: 1;
   stroke-dasharray: 2 2;
 }
 
 .chart-dot {
-  fill: var(--ink);
+  fill: var(--red);
 }
 
 /* The tour's card (ui/tour/TourCard.tsx): on the left above the timeline, so a page opened from
@@ -2872,18 +2890,18 @@ button.timeline-year:focus-visible {
   width: min(22rem, calc(100% - 1.5rem));
   max-height: calc(100% - var(--above-bar) - 2 * var(--control) - 1.95rem);
   padding: 0.6rem 0.9rem 0.7rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
   line-height: 1.45;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.97);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
-  box-shadow: 0 2px 8px rgb(58 44 30 / 18%);
+  box-shadow: var(--shadow);
 }
 
 .tour-count {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   color: var(--ink-soft);
 }
 
@@ -2891,7 +2909,7 @@ button.timeline-year:focus-visible {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--text-title);
   font-weight: normal;
   font-style: italic;
   line-height: 1.2;
@@ -2918,8 +2936,7 @@ button.timeline-year:focus-visible {
 }
 
 .tour-body .tour-rarity {
-  font-size: 0.85rem;
-  font-style: italic;
+  font-size: var(--text-note);
   color: var(--ink-soft);
 }
 
@@ -2933,17 +2950,25 @@ button.timeline-year:focus-visible {
 .tour-buttons button {
   height: var(--small-control);
   padding: 0 0.7rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
   border-color: var(--ink-soft);
 }
 
 .tour-buttons button[aria-disabled="true"] {
-  opacity: 0.45;
   cursor: default;
+  color: var(--ink-soft);
+  background: none;
+  border-color: transparent;
 }
 
 .tour-buttons .tour-next {
   border-color: var(--ink);
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.tour-buttons .tour-next:hover {
+  background: var(--ink-soft);
 }
 
 .tour-buttons .tour-skip {
@@ -3030,17 +3055,17 @@ button.timeline-year:focus-visible {
   z-index: 20;
   display: grid;
   place-items: center;
-  background: rgba(58, 44, 30, 0.18);
+  background: var(--veil);
 }
 
 .shortcuts {
   box-sizing: border-box;
-  width: min(30rem, calc(100% - 2rem));
+  width: min(32rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
   overflow-y: auto;
   padding: 0.9rem 1.2rem;
   color: var(--ink);
-  background: rgba(243, 236, 216, 0.98);
+  background: var(--paper);
   border: 1px solid var(--ink-soft);
   border-radius: 2px;
 }
@@ -3052,22 +3077,21 @@ button.timeline-year:focus-visible {
 
 .shortcuts h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+  font-size: var(--text-title);
   font-weight: normal;
-  font-style: italic;
 }
 
 .shortcuts dl {
   margin: 0 0 0.8rem;
-  font-size: 0.9rem;
+  font-size: var(--text);
 }
 
 .shortcuts dl > div {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-columns: 10.5rem minmax(0, 1fr);
   gap: 0.6rem;
   padding: 0.2rem 0;
-  border-bottom: 1px dotted rgba(107, 90, 68, 0.45);
+  border-bottom: 1px dotted var(--hairline);
 }
 
 .shortcuts dd {
@@ -3076,5 +3100,9 @@ button.timeline-year:focus-visible {
 
 .shortcuts kbd {
   font: inherit;
-  font-style: italic;
+  padding: 0.05rem 0.35rem;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  white-space: nowrap;
 }

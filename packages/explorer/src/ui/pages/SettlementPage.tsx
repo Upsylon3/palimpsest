@@ -9,12 +9,14 @@ import { PageFrame, type PageProps } from "./PageFrame.js";
 
 /** How long a page is open before its plan is made, and a year shown before it is drawn, ms. */
 const RESTS = { page: 150, year: 100 };
+const NO_PLAN = "The plan could not be drawn";
 /** The families, legends and books that a page shows at first. */
 const SHOWN = { families: 5, legends: 3, books: 5 };
 
-/** The plan, families and legends of the settlement, once they are made. */
-function useDetails(plan: PlanControls | undefined, settlement: number): Details | null {
+/** The plan, families and legends of the settlement: null until they are made, or if they fail. */
+function useDetails(plan: PlanControls | undefined, settlement: number) {
   const [details, setDetails] = useState<Details | null>(null);
+  const [hasFailed, setFailed] = useState(false);
   useEffect(() => {
     if (plan === undefined) return;
     let isGone = false;
@@ -27,7 +29,10 @@ function useDetails(plan: PlanControls | undefined, settlement: number): Details
           (made) => {
             if (!isGone) setDetails(made);
           },
-          (error: unknown) => console.warn("Palimpsest: no plan", error),
+          (error: unknown) => {
+            console.warn("Palimpsest: no plan", error);
+            setFailed(true);
+          },
         );
     }, RESTS.page);
     return () => {
@@ -35,23 +40,26 @@ function useDetails(plan: PlanControls | undefined, settlement: number): Details
       clearTimeout(soon);
     };
   }, [plan, settlement]);
-  return details;
+  return { details, hasFailed };
 }
 
 /** The whole place in the viewed year, small: a click opens its plan. */
 function SmallPlan({
   settlement,
   details,
+  hasFailed,
   year,
   plan,
 }: {
   settlement: number;
   details: Details | null;
+  hasFailed: boolean;
   year: number;
   plan: PlanControls;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const isDrawn = useRef(false);
+  const [words, setWords] = useState<string | null>("Drawing the plan");
   useEffect(() => {
     if (details === null) return;
     let isPast = false;
@@ -75,8 +83,12 @@ function SmallPlan({
               }
               if ("close" in drawn) drawn.close();
               isDrawn.current = true;
+              setWords(null);
             },
-            (error: unknown) => console.warn("Palimpsest: no small plan", error),
+            (error: unknown) => {
+              console.warn("Palimpsest: no small plan", error);
+              if (!isDrawn.current) setWords(NO_PLAN);
+            },
           );
       },
       isDrawn.current ? RESTS.year : 0,
@@ -89,7 +101,12 @@ function SmallPlan({
   return (
     <button type="button" className="plan-link" onClick={() => plan.open(settlement)}>
       <canvas ref={canvas} aria-hidden="true" />
-      <span>See it up close</span>
+      {(words ?? hasFailed) && (
+        <span className="plan-wait" aria-hidden="true">
+          {hasFailed ? NO_PLAN : words}
+        </span>
+      )}
+      <span className="plan-open">See it up close</span>
     </button>
   );
 }
@@ -194,14 +211,14 @@ export function SettlementPage(props: PageProps) {
   const { world, entity, state, plan, planOf } = props;
   const { year } = state;
   const settlement = entity.id;
-  const details = useDetails(plan, settlement);
+  const { details, hasFailed } = useDetails(plan, settlement);
   return (
     <PageFrame
       {...props}
       eventsTitle="History"
       above={
         plan !== undefined &&
-        planOf !== settlement && <SmallPlan {...{ settlement, details, year, plan }} />
+        planOf !== settlement && <SmallPlan {...{ settlement, details, hasFailed, year, plan }} />
       }
     >
       {details !== null && (
