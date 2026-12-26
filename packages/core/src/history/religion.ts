@@ -1,3 +1,18 @@
+import {
+  asksAt,
+  changed,
+  customsOf,
+  landOf,
+  livesFromHerds,
+  quarrelIn,
+  refuses,
+  takenBack,
+  taughtBy,
+  wish,
+  type Change,
+  type Land,
+} from "./asks";
+import { habitsOf } from "./habits";
 import { HUNGER } from "./hunger";
 import { eraYear } from "./innovations";
 import { Biome } from "../biomes/biomes";
@@ -12,7 +27,9 @@ import { isTemple } from "./temples";
 import { traitFactor } from "./traits";
 import { TRADE_INTERVAL } from "./trade";
 import {
+  ASKS,
   ASPECTS,
+  type Ask,
   type Aspect,
   type Cause,
   type ConditionCode,
@@ -59,6 +76,15 @@ export const RELIGION = {
   schismChance: 0.002,
   schismRealms: 3,
   schismSpanKm: 1200,
+  /** The yearly chance that a faith holds a council in its holy city, once so many provinces hold it. */
+  councilChance: 0.003,
+  councilProvinces: 12,
+  /** Not before a faith is this old, nor so soon after the last one. */
+  councilAge: 50,
+  councilGap: 80,
+  /** So long people quarrel over what a council decided, and a schism is this many times as likely. */
+  disputeYears: 30,
+  disputed: 12,
 } as const;
 
 /** What a people's cradle is like, for its folk faith. */
@@ -196,6 +222,8 @@ export function foundFolkFaith(ctx: SimContext, people: number, province: number
   const p = ctx.society.peoples[people]!;
   const religions = ctx.society.history.religions;
   const id = religions.length;
+  const cradle = cradleOf(ctx, province, p.culture.subsistence);
+  const customs = customsOf(ctx, cradle, landOf(ctx, [province], cradle, 0, 0));
   religions.push({
     id,
     nameId: -1,
@@ -205,7 +233,8 @@ export function foundFolkFaith(ctx: SimContext, people: number, province: number
     founder: -1,
     founded: 0,
     ended: -1,
-    aspects: folkAspects(cradleOf(ctx, province, p.culture.subsistence), rngOfReligion(ctx)),
+    aspects: folkAspects(cradle, rngOfReligion(ctx)),
+    asks: customs.map((ask) => ({ ask, from: 0, until: -1 })),
     proselytizing: false,
     holySites: [],
   });
@@ -257,7 +286,18 @@ const REVEALED: readonly Aspect[] = ["light", "fire", "moon", "sun", "sky"];
 
 type Crisis = keyof typeof CRISIS_ASPECT;
 
+/** A council that a faith held, and whether somebody may still leave it over what was decided. */
+interface Council {
+  year: number;
+  event: number;
+  before: Ask[];
+  change: Change;
+  disputed: boolean;
+}
+
 interface Work {
+  /** The last council of each faith. */
+  councils: Map<number, Council>;
   /** Events read so far. */
   cursor: number;
   /** Per province, the year, kind and event of its last crisis (-1: none). */
@@ -282,6 +322,7 @@ function workOf(ctx: SimContext): Work {
       crisisKind: new Array<Crisis>(n).fill("famine"),
       crisisEvent: new Int32Array(n).fill(-1),
       founding: new Map(),
+      councils: new Map(),
       minoritySince: new Map(),
     };
     works.set(ctx.state, w);
@@ -404,6 +445,14 @@ function foundReligion(
     rng,
   );
   const prophet = makeProphet(ctx, people, p, year);
+  const cradle = cradleOf(ctx, p, society.peoples[people]!.culture.subsistence);
+  const asks = taughtBy(
+    ctx,
+    asksAt(h.religions[faith]!, year),
+    crisis,
+    landOf(ctx, [p], cradle, 0, year),
+    eraYear(year, ctx.world.settings.historyYears),
+  );
   const id = h.religions.length;
   h.religions.push({
     id,
@@ -415,6 +464,7 @@ function foundReligion(
     founded: year,
     ended: -1,
     aspects,
+    asks: asks.map((ask) => ({ ask, from: year, until: -1 })),
     proselytizing,
     holySites: [settlement],
   });
@@ -502,7 +552,8 @@ function logConversion(
 
 /**
  * Each settled province may take its owner's faith (`ruler-faith`), else a neighbouring
- * proselytizing faith (`mission`), by its share of the province's neighbours and trade.
+ * proselytizing faith (`mission`), by its share of the province's neighbours and trade. People who
+ * live from their herds take up no faith that forbids meat.
  */
 function convertProvinces(ctx: SimContext, year: number): void {
   const { state, world, society } = ctx;
@@ -516,10 +567,16 @@ function convertProvinces(ctx: SimContext, year: number): void {
     // A faith founded this year keeps its first province at least until the next.
     if (h.religions[own]!.founded === year) continue;
     const owner = state.provinceOwner[p]!;
+    const people = state.provincePeople[p]!;
     if (owner >= 0) {
       const theirs = state.realmReligion[owner]!;
       if (theirs === own && isTemple(ctx, owner)) continue;
-      if (theirs >= 0 && theirs !== own && !isEnded(ctx, theirs)) {
+      if (
+        theirs >= 0 &&
+        theirs !== own &&
+        !isEnded(ctx, theirs) &&
+        !refuses(ctx, people, h.religions[theirs]!, year)
+      ) {
         const actor = actorOf(state, owner);
         const traits = h.characters[actor]?.traits ?? [];
         const chance =
@@ -567,7 +624,7 @@ function convertProvinces(ctx: SimContext, year: number): void {
     }
     const faiths = [...new Set([...counts.keys(), ...traded.keys()])].sort((a, b) => a - b);
     for (const r of faiths) {
-      if (isEnded(ctx, r)) continue;
+      if (isEnded(ctx, r) || refuses(ctx, people, h.religions[r]!, year)) continue;
       const share = neighbours > 0 ? (counts.get(r) ?? 0) / neighbours : 0;
       const tradeShare = volume > 0 ? (traded.get(r) ?? 0) / volume : 0;
       const chance = RELIGION.convertToNeighbour * share + RELIGION.convertByTrade * tradeShare;
@@ -624,7 +681,8 @@ function logRealmConversion(
 /**
  * A realm takes the faith most of its provinces hold once its own has been held by fewer for 50
  * years (`faith-majority`), a missionary faith its pious ruler takes up (`ruler-faith` and the
- * founding of that faith), or the faith of its ruler's pious spouse (`ruler-faith`).
+ * founding of that faith), or the faith of its ruler's pious spouse (`ruler-faith`). A people that
+ * lives from its herds keeps its court from a faith that forbids meat.
  */
 function convertRealms(ctx: SimContext, w: Work, year: number): void {
   const { state, world, society } = ctx;
@@ -644,6 +702,8 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     if (state.realmAlive[realm] !== 1 || isTemple(ctx, realm)) continue;
     const own = state.realmReligion[realm]!;
     const counts = held.get(realm);
+    const no = (f: number): boolean =>
+      isEnded(ctx, f) || refuses(ctx, h.realms[realm]!.people, h.religions[f]!, year);
     let top = -1;
     let most = 0;
     let total = 0;
@@ -655,7 +715,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
       }
     }
     const mine = counts?.get(own) ?? 0;
-    if (top >= 0 && top !== own && most > mine && !isEnded(ctx, top)) {
+    if (top >= 0 && top !== own && most > mine && !no(top)) {
       const since = w.minoritySince.get(realm);
       if (since === undefined) w.minoritySince.set(realm, year);
       else if (year - since >= RELIGION.minorityYears) {
@@ -676,7 +736,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     } else w.minoritySince.delete(realm);
 
     const preached = faithAtCourt(ctx, realm, counts, year);
-    if (preached >= 0 && rng.chance(RELIGION.courtChance)) {
+    if (preached >= 0 && !no(preached) && rng.chance(RELIGION.courtChance)) {
       w.minoritySince.delete(realm);
       const seat = h.settlements[state.realmCapital[realm]!]!;
       const founding = w.founding.get(preached);
@@ -701,7 +761,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     const consort = h.characters[spouse]!;
     if (!consort.traits.includes("pious")) continue;
     const faith = state.provinceReligion[consort.birthProvince]!;
-    if (faith < 0 || faith === own || isEnded(ctx, faith)) continue;
+    if (faith < 0 || faith === own || no(faith)) continue;
     if (!rng.chance(RELIGION.spouseChance)) continue;
     w.minoritySince.delete(realm);
     const seat = h.settlements[state.realmCapital[realm]!]!;
@@ -745,24 +805,119 @@ function faithAtCourt(
   return best;
 }
 
+/** The provinces that hold each faith. */
+function provincesByFaith(ctx: SimContext): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  ctx.state.provinceReligion.forEach((f, p) => {
+    if (f < 0) return;
+    const list = out.get(f);
+    if (list === undefined) out.set(f, [p]);
+    else list.push(p);
+  });
+  return out;
+}
+
+/** What the lands of a faith in one realm live from, so far from its holy city. */
+function landIn(
+  ctx: SimContext,
+  realm: number,
+  held: readonly number[],
+  away: number,
+  year: number,
+): Land {
+  const { state, society } = ctx;
+  const { realms, settlements } = society.history;
+  const seat = settlements[state.realmCapital[realm]!]!.province;
+  const way = society.peoples[realms[realm]!.people]!.culture.subsistence;
+  const own = held.filter((p) => state.provinceOwner[p] === realm);
+  return landOf(ctx, own, cradleOf(ctx, seat, way), away, year);
+}
+
+/** The condition that a faith was changed for: what people wanted, or would not put up with. */
+const quarrelOver = (
+  { ask, wanted }: Change,
+  where: { province: number; realm: number; people: number },
+): Cause => ({
+  kind: "condition",
+  code: wanted ? "rule-wanted" : "rule-refused",
+  ...where,
+  value: ASKS.indexOf(ask),
+});
+
 /**
- * A religion held in at least 3 realms over at least 1,200 km may split: the realm farthest from
- * its first holy site takes its provinces of it, and its own faith if it held it, into a new
- * religion with one aspect changed (`distance-from-holy-site`).
+ * Now and then the heads of a great faith meet in its holy city and change one thing that it asks
+ * (`council-held`), as the people around that city would have it. It has to be a faith with a
+ * founder or a schism, 50 years old, held in 12 provinces, the holy city's among them.
  */
-function schisms(ctx: SimContext, year: number, schismChance: number): void {
+function councils(ctx: SimContext, w: Work, year: number, councilChance: number): void {
+  const { state, society } = ctx;
+  const h = society.history;
+  const rng = ctx.rng("asks");
+  let holders: Map<number, number[]> | undefined;
+  for (const r of h.religions) {
+    if (r.origin === "folk" || r.ended >= 0 || year - r.founded < RELIGION.councilAge) continue;
+    const city = h.settlements[r.holySites[0] ?? -1];
+    if (city === undefined || state.settlementAlive[city.id] !== 1) continue;
+    if (state.provinceReligion[city.province] !== r.id) continue;
+    if (year - (w.councils.get(r.id)?.year ?? -Infinity) < RELIGION.councilGap) continue;
+    holders ??= provincesByFaith(ctx);
+    const held = holders.get(r.id) ?? [];
+    if (held.length < RELIGION.councilProvinces || !rng.chance(councilChance)) continue;
+    const owner = state.provinceOwner[city.province]!;
+    const people = state.provincePeople[city.province]!;
+    const land = {
+      ...(owner >= 0
+        ? landIn(ctx, owner, held, 0, year)
+        : landOf(
+            ctx,
+            held,
+            cradleOf(ctx, city.province, society.peoples[people]!.culture.subsistence),
+            0,
+            year,
+          )),
+      // Nobody there may live from herds if the council is to forbid meat.
+      herds: held.some((p) => livesFromHerds(ctx, state.provincePeople[p]!)),
+    };
+    const before = asksAt(r, year);
+    const change = quarrelIn(ctx, before, land, eraYear(year, ctx.world.settings.historyYears));
+    const after = changed(before, change);
+    for (const t of r.asks) if (t.until < 0 && !after.includes(t.ask)) t.until = year;
+    for (const ask of after) if (!before.includes(ask)) r.asks.push({ ask, from: year, until: -1 });
+    const event = ctx.log.add({
+      year,
+      type: "council-held",
+      province: city.province,
+      cell: city.cell,
+      realms: owner >= 0 ? [owner] : [],
+      peoples: [],
+      settlements: [city.id],
+      wars: [],
+      provinces: [city.province],
+      causes: [quarrelOver(change, { province: city.province, realm: owner, people })],
+      effects: [],
+      notable: true,
+      subjects: [{ kind: "religion", id: r.id }],
+      actor: -1,
+    });
+    w.councils.set(r.id, { year, event, before, change, disputed: true });
+  }
+}
+
+/**
+ * A religion held in at least 3 realms may split over one of the things it asks. When a council
+ * has just changed that, the realm that minds it most leaves and keeps to the old way (cause: the
+ * council). Else the religion must span at least 1,200 km, and the realm farthest from its first
+ * holy site leaves (`distance-from-holy-site`) over what its land lives from (`rule-wanted`,
+ * `rule-refused`). It takes its provinces of the religion, and its own faith if it held it, into a
+ * new one with one aspect and one ask changed.
+ */
+function schisms(ctx: SimContext, w: Work, year: number, schismChance: number): void {
   const { state, world, society } = ctx;
   const h = society.history;
   const pm = world.provinces;
   const rng = rngOfReligion(ctx);
-  const provincesOf = new Map<number, number[]>();
-  for (let p = 0; p < pm.provinces.length; p++) {
-    const f = state.provinceReligion[p]!;
-    if (f < 0) continue;
-    const list = provincesOf.get(f);
-    if (list === undefined) provincesOf.set(f, [p]);
-    else list.push(p);
-  }
+  const provincesOf = provincesByFaith(ctx);
+  const era = eraYear(year, world.settings.historyYears);
   const count = h.religions.length;
   for (let id = 0; id < count; id++) {
     const r = h.religions[id]!;
@@ -771,7 +926,33 @@ function schisms(ctx: SimContext, year: number, schismChance: number): void {
     const realms = new Set<number>();
     for (const p of held) if (state.provinceOwner[p]! >= 0) realms.add(state.provinceOwner[p]!);
     if (realms.size < RELIGION.schismRealms) continue;
-    if (!rng.chance(schismChance)) continue;
+    const council = w.councils.get(id);
+    const disputed =
+      council?.disputed === true &&
+      year > council.year &&
+      year - council.year <= RELIGION.disputeYears;
+    if (!rng.chance(schismChance * (disputed ? RELIGION.disputed : 1))) continue;
+    const origin = originCell(ctx, r);
+    const ordered = [...realms].sort((a, b) => a - b);
+    const away = (realm: number): number =>
+      km(ctx, h.settlements[state.realmCapital[realm]!]!.cell, origin);
+    if (disputed) {
+      const back = takenBack(council.before, council.change);
+      const home = state.provinceOwner[h.settlements[r.holySites[0]!]!.province]!;
+      let best = -1;
+      let most = 0;
+      for (const realm of ordered) {
+        if (realm === home) continue;
+        const far = away(realm);
+        const land = landIn(ctx, realm, held, far, year);
+        const score = wish(asksAt(r, year), back, land) * (1 + far / 2000);
+        if (score > most) [best, most] = [realm, score];
+      }
+      if (best < 0) continue;
+      council.disputed = false;
+      split(ctx, year, id, best, held, rng, back, [{ kind: "event", event: council.event }]);
+      continue;
+    }
     let span = 0;
     for (let i = 0; i < held.length && span < RELIGION.schismSpanKm; i++) {
       for (let j = i + 1; j < held.length; j++) {
@@ -779,28 +960,40 @@ function schisms(ctx: SimContext, year: number, schismChance: number): void {
       }
     }
     if (span < RELIGION.schismSpanKm) continue;
-    const origin = originCell(ctx, r);
     let far = -1;
     let farKm = -1;
-    for (const realm of [...realms].sort((a, b) => a - b)) {
-      const d = km(ctx, h.settlements[state.realmCapital[realm]!]!.cell, origin);
+    for (const realm of ordered) {
+      const d = away(realm);
       if (d > farKm) {
         far = realm;
         farKm = d;
       }
     }
-    split(ctx, year, id, far, farKm, held, rng);
+    const seat = h.settlements[state.realmCapital[far]!]!;
+    const change = quarrelIn(ctx, asksAt(r, year), landIn(ctx, far, held, farKm, year), era);
+    split(ctx, year, id, far, held, rng, change, [
+      {
+        kind: "condition",
+        code: "distance-from-holy-site",
+        province: seat.province,
+        realm: far,
+        people: h.realms[far]!.people,
+        value: Math.round(farKm),
+      },
+    ]);
   }
 }
 
+/** A realm leaves a faith over one thing that it asks, for what `why` tells. */
 function split(
   ctx: SimContext,
   year: number,
   parent: number,
   realm: number,
-  farKm: number,
   held: readonly number[],
   rng: Prng,
+  change: Change,
+  why: readonly Cause[],
 ): void {
   const { state, society } = ctx;
   const h = society.history;
@@ -831,6 +1024,7 @@ function split(
     founded: year,
     ended: -1,
     aspects,
+    asks: changed(asksAt(from, year), change).map((ask) => ({ ask, from: year, until: -1 })),
     proselytizing: from.proselytizing,
     holySites: [seat.id],
   });
@@ -855,16 +1049,7 @@ function split(
     settlements: [],
     wars: [],
     provinces: taken,
-    causes: [
-      {
-        kind: "condition",
-        code: "distance-from-holy-site",
-        province: seat.province,
-        realm,
-        people,
-        value: Math.round(farKm),
-      },
-    ],
+    causes: [quarrelOver(change, { province: seat.province, realm, people }), ...why],
     effects,
     notable: true,
     subjects: [
@@ -891,14 +1076,15 @@ function endReligions(ctx: SimContext, year: number): void {
 /**
  * Religion, every year after trade: prophets in cities in crisis found religions, provinces take
  * their owner's faith or a neighbour's proselytizing one, realms follow their provinces or a
- * pious spouse, wide religions split, and a religion nobody holds ends. The options raise the
- * prophet and schism chances, for tests.
+ * pious spouse, great religions hold councils, wide ones split, and a religion nobody holds ends.
+ * The options raise the chances of prophets, schisms and councils, for tests.
  */
 export function createReligionSystem(
-  opts: { prophetChance?: number; schismChance?: number } = {},
+  opts: { prophetChance?: number; schismChance?: number; councilChance?: number } = {},
 ): HistorySystem {
   const prophetChance = opts.prophetChance ?? RELIGION.prophetChance;
   const schismChance = opts.schismChance ?? RELIGION.schismChance;
+  const councilChance = opts.councilChance ?? RELIGION.councilChance;
   return {
     name: "religion",
     every: 1,
@@ -908,7 +1094,8 @@ export function createReligionSystem(
       prophets(ctx, w, year, prophetChance);
       convertProvinces(ctx, year);
       convertRealms(ctx, w, year);
-      schisms(ctx, year, schismChance);
+      councils(ctx, w, year, councilChance * habitsOf(ctx).councils);
+      schisms(ctx, w, year, schismChance);
       endReligions(ctx, year);
     },
   };

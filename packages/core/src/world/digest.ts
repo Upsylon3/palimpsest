@@ -188,6 +188,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(r.id).update(r.nameId).update(r.people).update(r.origin).update(r.parent);
     h.update(r.founder).update(r.founded).update(r.ended).update(r.aspects.join(" "));
     h.update(r.proselytizing ? 1 : 0).update(ints(r.holySites));
+    for (const t of r.asks) h.update(t.ask).update(t.from).update(t.until);
   }
   h.update(hi.epidemics.length);
   for (const e of hi.epidemics) {
@@ -298,7 +299,8 @@ export function geographyDigest(world: World): string {
  *     - treaties: the count, then id, kind, year, ended, parties and provinces as Int32 arrays,
  *       war, tribute;
  *     - religions: the count, then id, nameId, people, origin, parent, founder, founded, ended,
- *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array;
+ *       the aspects joined by spaces, proselytizing (0 or 1), holySites as an Int32 array,
+ *       then ask, from and until of each thing it asks;
  *     - epidemics: the count, then id, kind, origin, began, ended, deaths, population, and realms,
  *       provinces and infected as Int32 arrays;
  *     - innovations: the count, then innovation, year, realm and province of each;

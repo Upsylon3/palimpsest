@@ -51,7 +51,9 @@ export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
 export { TRADE_INTERVAL } from "./history/trade.js";
 export { provinceWealth, type ProvinceWealth } from "./history/wealth.js";
-export { GOVERNMENT, SUCCESSION_LAWS, TREASURE_KINDS } from "./history/types.js";
+export { ASKS, GOVERNMENT, SUCCESSION_LAWS, TREASURE_KINDS } from "./history/types.js";
+export { asksAt, quarrelOf } from "./history/asks.js";
+export { ASK_WORDS } from "./text/asks.js";
 export type {
   DriverCode,
   Effect,

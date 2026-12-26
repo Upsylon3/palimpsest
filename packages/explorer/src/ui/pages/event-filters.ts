@@ -53,6 +53,7 @@ export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   "province-transferred": "rulers",
   "religion-founded": "faith",
   "religion-schism": "faith",
+  "council-held": "faith",
   "realm-converted": "faith",
   "province-converted": "faith",
   "epidemic-began": "plague",

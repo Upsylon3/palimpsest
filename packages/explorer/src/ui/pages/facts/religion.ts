@@ -1,4 +1,12 @@
-import type { EntityRef, SentencePart, World, YearState } from "@palimpsest/core";
+import {
+  ASK_WORDS,
+  asksAt,
+  quarrelOf,
+  type EntityRef,
+  type SentencePart,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { grouped } from "../../text.js";
 import { andList, provincesOf, sum, type Fact } from "./common.js";
 import { link, linkList } from "./names.js";
@@ -28,6 +36,8 @@ export function religionFacts(world: World, ref: EntityRef, s: YearState): Fact[
   const h = world.society.history;
   const r = h.religions[ref.id]!;
   const year = s.year;
+  const quarrel = quarrelOf(h.religions, ref.id);
+  const over = quarrel === null ? "" : `, over ${ASK_WORDS[quarrel.ask].over}`;
   const origin: SentencePart[] =
     r.origin === "folk"
       ? ["The folk faith of ", link(world, "people", r.people, year)]
@@ -37,10 +47,14 @@ export function religionFacts(world: World, ref: EntityRef, s: YearState): Fact[
             link(world, "character", r.founder, year),
             ` in Year ${r.founded}`,
           ]
-        : ["Split from ", link(world, "religion", r.parent, year), ` in Year ${r.founded}`];
+        : ["Split from ", link(world, "religion", r.parent, year), ` in Year ${r.founded}${over}`];
+  const asks = asksAt(r, year);
   const out: Fact[] = [
     { label: "Origin", value: origin },
     { label: "Holds sacred", value: [andList(r.aspects.map((a) => ASPECT_WORDS[a]))] },
+    ...(asks.length > 0
+      ? [{ label: "Asks for", value: [andList(asks.map((a) => ASK_WORDS[a].listed))] }]
+      : []),
     {
       label: "Converts",
       value: [r.proselytizing ? "Sought beyond its own realms" : "Not sought"],
