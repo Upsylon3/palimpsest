@@ -1,221 +1,32 @@
 import { GOODS, type Good, type Plan } from "@palimpsest/core";
-import { ink, type Point, type Sheet } from "./sheet.js";
-
-type Work = Plan["works"][number];
-
-const STONE = "#c9b48c";
-const ROOF = "#a98f68";
-const COURT = "#e7dab6";
-const LAWN = "#dfe0b4";
-const SILK = "#a8837a";
-const SOOT = "#6f5b41";
+import { box, Mason, type Tones, type Work } from "./mason.js";
+import {
+  AWNINGS,
+  BEDS,
+  CLOTH,
+  COPPER,
+  COURT,
+  GARDEN,
+  LAWN,
+  PLANKS,
+  PLANKS_SHADED,
+  ROOFS,
+  SOOT,
+  STONE,
+  STONE_SHADED,
+} from "./palette.js";
+import { Batches, chanceAt, ink, type Point, type Sheet } from "./sheet.js";
+import { drawTemple } from "./temples.js";
+import { waterOf } from "./water.js";
 
 /** How long the walls of a great building outlast the place, years. */
 const RUIN = 200;
+const BASIN = "#a9bfbf";
 
-/** Draws the parts of one building, each given in metres from its middle, along and across it. */
-class Mason {
-  constructor(
-    private readonly sheet: Sheet,
-    private readonly work: Work,
-  ) {}
-
-  at(along: number, across: number): Point {
-    const { at, dir } = this.work;
-    return [at[0] + dir[0] * along - dir[1] * across, at[1] + dir[1] * along + dir[0] * across];
-  }
-
-  shape(points: readonly (readonly [number, number])[], colour: string): void {
-    const { sheet } = this;
-    const corners = points.map(([a, b]) => this.at(a, b));
-    sheet.c.beginPath();
-    sheet.line(
-      corners.map(([x, y]): Point => [x + 2, y + 2.4]),
-      true,
-    );
-    sheet.fill(ink(0.3));
-    sheet.c.beginPath();
-    sheet.line(corners, true);
-    sheet.fill(colour);
-    sheet.stroke(ink(0.95), 1.1 * sheet.px);
-  }
-
-  box(from: number, to: number, left: number, right: number, colour: string): void {
-    this.shape(
-      [
-        [from, left],
-        [to, left],
-        [to, right],
-        [from, right],
-      ],
-      colour,
-    );
-  }
-
-  round(along: number, across: number, r: number, colour: string): void {
-    const ring = Array.from({ length: 20 }, (_, i): [number, number] => [
-      along + r * Math.cos(i * 0.3142),
-      across + r * Math.sin(i * 0.3142),
-    ]);
-    this.shape(ring, colour);
-  }
-}
-
-/** Every faith builds in a way of its own. */
-function temple(m: Mason, { of, kind, size }: Work, a: number, b: number): void {
-  const form = Math.abs(Math.imul(of + 3, 2654435761)) % 5;
-  if (kind === "shrine" || (size === 0 && form < 3)) m.box(-a, a, -b, b, STONE);
-  else if (form === 0) {
-    // A long nave with arms.
-    const nave = b * 0.55;
-    m.shape(
-      [
-        [-a, -nave],
-        [a * 0.2, -nave],
-        [a * 0.2, -b],
-        [a * 0.55, -b],
-        [a * 0.55, -nave],
-        [a, -b * 0.35],
-        [a, b * 0.35],
-        [a * 0.55, nave],
-        [a * 0.55, b],
-        [a * 0.2, b],
-        [a * 0.2, nave],
-        [-a, nave],
-      ],
-      STONE,
-    );
-  } else if (form === 1) {
-    m.box(-a, a * 0.7, -b * 0.8, b * 0.8, STONE);
-    m.round(-a, 0, b * 0.42, ROOF);
-  } else if (form === 2) {
-    m.round(0, 0, b * 1.15, STONE);
-    m.round(0, 0, b * 0.55, ROOF);
-  } else if (form === 3) {
-    // A court with a hall at its end.
-    m.box(-a, a, -b, b, COURT);
-    m.box(-a, -a + b * 0.7, -b, b, STONE);
-    m.box(a - b * 0.5, a, -b * 0.5, b * 0.5, ROOF);
-  } else {
-    // Steps up to a small house.
-    m.box(-b * 1.2, b * 1.2, -b * 1.2, b * 1.2, STONE);
-    m.box(-b * 0.8, b * 0.8, -b * 0.8, b * 0.8, "#d8c6a0");
-    m.box(-b * 0.4, b * 0.4, -b * 0.4, b * 0.4, ROOF);
-  }
-}
-
-/** A burial ground: grass with rows of small markers. */
-function graves(sheet: Sheet, m: Mason, a: number, b: number): void {
-  const { c, px } = sheet;
-  c.beginPath();
-  sheet.line([m.at(-a, -b), m.at(a, -b), m.at(a, b), m.at(-a, b)], true);
-  sheet.fill("#d7d9ae");
-  sheet.stroke(ink(0.6), 0.9 * px);
-  c.beginPath();
-  for (let u = -a + 4; u < a - 2; u += Math.max(5, 6 * px)) {
-    for (let v = -b + 4; v < b - 2; v += Math.max(6, 7 * px)) {
-      const [x, y] = m.at(u, v);
-      c.moveTo(x, y - 1.4);
-      c.lineTo(x, y + 1.6);
-      c.moveTo(x - 1, y - 0.4);
-      c.lineTo(x + 1, y - 0.4);
-    }
-  }
-  sheet.stroke(ink(0.5), 0.6 * px);
-}
-
-function drawWork(sheet: Sheet, work: Work): void {
-  const m = new Mason(sheet, work);
-  const a = work.long / 2;
-  const b = work.wide / 2;
-  switch (work.kind) {
-    case "temple":
-    case "shrine":
-      return temple(m, work, a, b);
-    case "castle":
-      m.box(-a, a, -b, b, COURT);
-      m.box(-a * 0.2, a * 0.45, -b * 0.3, b * 0.45, STONE);
-      for (const along of [-a, 0, a])
-        for (const across of [-b, b]) m.round(along, across, 4.6, ROOF);
-      return;
-    case "palace":
-      m.box(-a, a, -b, b, STONE);
-      m.box(-a * 0.62, a * 0.62, -b * 0.45, b * 0.6, LAWN);
-      return m.box(-a * 0.18, a * 0.18, -b * 1.15, -b * 0.5, ROOF);
-    case "monastery":
-      m.box(-a, a, -b, b, LAWN);
-      m.box(-a * 0.7, a * 0.7, -b * 0.8, -b * 0.35, STONE);
-      m.box(-a * 0.7, -a * 0.35, -b * 0.35, b * 0.6, ROOF);
-      m.box(a * 0.35, a * 0.7, -b * 0.35, b * 0.6, ROOF);
-      return m.box(-a * 0.7, a * 0.7, b * 0.6, b * 0.88, ROOF);
-    case "school":
-      // Four wings round a court, with a round reading room in the middle.
-      m.box(-a, a, -b, b, STONE);
-      m.box(-a * 0.62, a * 0.62, -b * 0.56, b * 0.56, COURT);
-      return m.round(0, 0, b * 0.3, ROOF);
-    case "tomb":
-      m.box(-a, a, -b, b, LAWN);
-      return m.box(-a * 0.45, a * 0.45, -b * 0.45, b * 0.45, STONE);
-    case "graves":
-      return graves(sheet, m, a, b);
-    case "standing-stones":
-      for (let i = 0; i < 11; i++)
-        m.round(Math.cos(i * 0.571) * a * 0.8, Math.sin(i * 0.571) * a * 0.8, 1.7, "#b5ae9c");
-      return;
-    case "lighthouse":
-      m.round(0, 0, 5.5, STONE);
-      return m.round(0, 0, 2.5, "#e8c56a");
-    case "windmill": {
-      m.round(0, 0, 4, STONE);
-      const [x, y] = work.at;
-      sheet.c.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const turn = 0.5 + (i * Math.PI) / 2;
-        sheet.line([work.at, [x + Math.cos(turn) * 10, y + Math.sin(turn) * 10]]);
-      }
-      return sheet.stroke(ink(0.9), Math.max(1.2, 1.1 * sheet.px));
-    }
-    case "watermill":
-      return m.box(-a, a, -b, b, STONE);
-    case "workshop":
-      return drawWorkshop(m, a, b, GOODS[work.of] ?? "arms");
-  }
-}
-
-/** The workshops that a town is known for, each by what it makes. */
-function drawWorkshop(m: Mason, a: number, b: number, good: Good): void {
-  switch (good) {
-    case "cloth":
-    case "silk":
-      // A long hall, its roof on arcades all round.
-      m.box(-a, a, -b, b, STONE);
-      return m.box(-0.93 * a, 0.93 * a, -0.55 * b, 0.55 * b, good === "silk" ? SILK : ROOF);
-    case "glass":
-      // One great furnace under a square roof.
-      m.box(-a, a, -b, b, ROOF);
-      m.round(0, 0, 0.72 * b, STONE);
-      return m.round(0, 0, 0.26 * b, SOOT);
-    case "porcelain":
-      // Three kilns like beehives.
-      for (const at of [-0.67, 0, 0.67]) {
-        m.round(at * a, 0, 0.86 * b, STONE);
-        m.round(at * a, 0, 0.24 * b, SOOT);
-      }
-      return;
-    case "sugar":
-      m.box(-a, 0.45 * a, -b, b, ROOF);
-      m.round(0.74 * a, -0.45 * b, 0.42 * b, STONE);
-      return m.round(0.74 * a, 0.5 * b, 0.42 * b, STONE);
-    case "paper":
-      // The mill, and the loft where the sheets dry.
-      m.box(-a, 0.1 * a, -b, b, STONE);
-      return m.box(0.1 * a, a, -0.7 * b, 0.7 * b, ROOF);
-    default:
-      // A smithy round its yard, with the hearth outside.
-      m.box(-a, a, -b, 0.05 * b, ROOF);
-      m.box(0.45 * a, a, 0.05 * b, b, ROOF);
-      return m.round(-0.35 * a, 0.55 * b, 0.3 * b, SOOT);
-  }
+/** Great buildings have better roofs than the houses round them where those are of straw or wood. */
+function tonesOf({ manners }: Plan): Tones {
+  const { roof } = manners[0]!;
+  return ROOFS[roof === "thatch" || roof === "shingle" ? "tile" : roof][0]!;
 }
 
 /** The buildings that are more than a house. */
@@ -225,5 +36,423 @@ export function drawWorks(sheet: Sheet): void {
     const inRuins = work.to === plan.end && year < plan.end + RUIN;
     if (work.from > year || (work.to <= year && !inRuins)) continue;
     if (sheet.sees(work.at[0], work.at[1], work.long)) drawWork(sheet, work);
+  }
+}
+
+function drawWork(sheet: Sheet, work: Work): void {
+  const m = new Mason(sheet, work);
+  const tones = tonesOf(sheet.plan);
+  const [a, b] = [work.long / 2, work.wide / 2];
+  switch (work.kind) {
+    case "temple":
+    case "shrine":
+      return drawTemple(m, work, tones);
+    case "castle":
+      return drawCastle(m, a, b, tones);
+    case "palace":
+      return drawPalace(m, a, b, tones);
+    case "monastery":
+      return drawMonastery(m, a, b, tones);
+    case "school":
+      return drawSchool(m, a, b, tones);
+    case "tomb":
+      return drawTomb(m, a, b);
+    case "graves":
+      return drawGraves(sheet, m, a, b);
+    case "standing-stones":
+      return drawStones(m, a);
+    case "lighthouse":
+      return drawLighthouse(m);
+    case "windmill":
+      return drawWindmill(m, tones);
+    case "watermill":
+      return drawWatermill(sheet, m, a, b, tones);
+    case "workshop":
+      return drawWorkshop(sheet, m, a, b, GOODS[work.of] ?? "arms", tones);
+  }
+}
+
+/** Walls round a yard, a tower at every corner, a gate, and a keep to hold out in. */
+function drawCastle(m: Mason, a: number, b: number, tones: Tones): void {
+  const thick = 3.2;
+  m.block(box(-a, a, -b, b), STONE, 7);
+  m.flat(box(-a + thick, a - thick, -b + thick, b - thick), COURT, 0.7);
+  m.crenels(box(-a + 0.7, a - 0.7, -b + 0.7, b - 0.7));
+  m.roof([-a * 0.72, a * 0.16, -b + thick, -b + thick + b * 0.42], tones, { hip: 2, height: 5 });
+  m.roof([a * 0.02, a * 0.7, b - thick - 7, b - thick], tones, { height: 4 });
+  const keep = Math.min(10, b * 0.32);
+  const at = -a * 0.32;
+  m.block(box(at - keep, at + keep, b * 0.12 - keep, b * 0.12 + keep), STONE, 15);
+  m.crenels(box(at - keep + 0.7, at + keep - 0.7, b * 0.12 - keep + 0.7, b * 0.12 + keep - 0.7));
+  m.cone(at, b * 0.12, keep * 1.05, tones, 0, 4);
+  for (const along of b > 30 ? [-a, 0, a] : [-a, a])
+    for (const across of [-b, b]) {
+      m.drum(along, across, 5.2, STONE, 11);
+      m.cone(along, across, 4.2, tones, 0, 10);
+    }
+  m.block(box(a - thick - 2, a + 1.6, -4.6, 4.6), STONE, 8);
+  m.line(
+    [
+      [a - thick - 2, 0],
+      [a + 1.6, 0],
+    ],
+    SOOT,
+    2.4,
+  );
+  for (const side of [-1, 1]) {
+    m.drum(a + 0.6, side * 5.6, 3.3, STONE, 10);
+    m.cone(a + 0.6, side * 5.6, 2.6, tones, 0, 10);
+  }
+}
+
+/** Wings round a garden with walks and a basin, a pavilion at every corner and a dome over the hall. */
+function drawPalace(m: Mason, a: number, b: number, tones: Tones): void {
+  const w = Math.min(12, b * 0.36);
+  m.flat(box(-a - 4, a + 4, -b - 4, b + 4), COURT, 0.4);
+  m.flat(box(-a + w, a - w, -b + w, b - w), LAWN, 0.4);
+  const [u, v] = [a - w - 3, b - w - 3];
+  for (const across of [-v, 0, v])
+    m.line(
+      [
+        [-u, across],
+        [u, across],
+      ],
+      COURT,
+      2.4,
+    );
+  for (const along of [-u, 0, u])
+    m.line(
+      [
+        [along, -v],
+        [along, v],
+      ],
+      COURT,
+      2.4,
+    );
+  m.disc(0, 0, Math.min(6, v * 0.45), COURT, 0.4);
+  m.disc(0, 0, Math.min(4, v * 0.3), BASIN);
+  const rows = Math.max(2, Math.round(u / 9));
+  m.trees(
+    Array.from({ length: rows }, (_, i) => ((i + 0.5) / rows) * u).flatMap((along) =>
+      [-1, 1].flatMap((end) => [-0.5, 0.5].map((side) => [end * along, side * v, 1.9] as const)),
+    ),
+  );
+  m.roof([-a, a, b - w, b], tones, { hip: w / 2, height: 6 });
+  m.roof([-a, -a + w, -b, b], tones, { across: true, hip: w / 2, height: 6 });
+  m.roof([a - w, a, -b, b], tones, { across: true, hip: w / 2, height: 6 });
+  m.roof([-a, a, -b, -b + w], tones, { hip: w / 2, height: 6 });
+  m.roof([-a * 0.24, a * 0.24, -b - 3, -b + w + 3], tones, { hip: 4, height: 7 });
+  m.dome(0, -b + w / 2, w * 0.52, COPPER, 6);
+  m.columns([-a * 0.2, -b - 4], [a * 0.2, -b - 4], 3, 0.6);
+  for (const along of [-1, 1])
+    for (const across of [-1, 1])
+      m.cone(along * (a - w / 2), across * (b - w / 2), w * 0.78, COPPER, 8, 4);
+}
+
+/** A church, a cloister round its lawn, and gardens within a wall. */
+function drawMonastery(m: Mason, a: number, b: number, tones: Tones): void {
+  m.block(box(-a, a, -b, b), STONE, 1.6);
+  m.flat(box(-a + 1, a - 1, -b + 1, b - 1), GARDEN, 0.5);
+  const [left, right, top, low] = [-a * 0.66, a * 0.3, -b * 0.42, b * 0.62];
+  m.flat(box(left, right, top, low), COURT, 0.4);
+  m.flat(box(left + 9, right - 9, top + 4, low - 9), LAWN, 0.5);
+  m.disc((left + right) / 2, (top + low - 5) / 2, 1.5, BASIN);
+  m.cone(left - 1, -b * 0.62, 4.6, tones, 5, 10);
+  m.roof([left - 1, right + 4, -b * 0.8, -b * 0.44], tones, { height: 7 });
+  m.block(box(right, right + 6, -b * 0.62 - 3, -b * 0.62 + 3), STONE, 12);
+  m.cone(right + 3, -b * 0.62, 3.4, COPPER, 0, 4);
+  m.roof([left, left + 7, top, low], tones, { across: true, height: 5 });
+  m.roof([right - 7, right, top, low], tones, { across: true, height: 5 });
+  m.roof([left, right, low - 7, low], tones, { hip: 3.5, height: 5 });
+  for (let k = 0; k < 4; k++) {
+    const at = -b * 0.24 + k * 4.2;
+    m.flat(box(a * 0.46, a * 0.88, at, at + 2.8), BEDS[k]!, 0.3);
+  }
+  m.trees([
+    [a * 0.52, b * 0.52, 2.4],
+    [a * 0.7, b * 0.4, 2.1],
+    [a * 0.84, b * 0.62, 2.5],
+    [a * 0.62, b * 0.78, 2.2],
+    [a * 0.82, -b * 0.62, 2.4],
+    [-a * 0.84, b * 0.5, 2.2],
+    [-a * 0.84, b * 0.1, 2.4],
+  ]);
+}
+
+/** Four wings round a court, with a reading room under a dome in the middle. */
+function drawSchool(m: Mason, a: number, b: number, tones: Tones): void {
+  const w = Math.min(8, b * 0.42);
+  m.flat(box(-a, a, -b, b), COURT, 0.5);
+  m.roof([-a, a, -b, -b + w], tones, { hip: w / 2, height: 5 });
+  m.roof([-a, a, b - w, b], tones, { hip: w / 2, height: 5 });
+  m.roof([-a, -a + w, -b, b], tones, { across: true, hip: w / 2, height: 5 });
+  m.roof([a - w, a, -b, b], tones, { across: true, hip: w / 2, height: 5 });
+  const r = b - w - 1.4;
+  for (const side of [-1, 1]) m.columns([-a + w + 1, side * r], [a - w - 1, side * r], 3, 0.4);
+  m.drum(0, 0, b * 0.36, STONE, 4);
+  m.dome(0, 0, b * 0.31, COPPER, 4);
+  m.block(box(a - w * 0.6, a + 2, -4, 4), STONE, 7);
+}
+
+/** A domed tomb on its plinth, between rows of trees. */
+function drawTomb(m: Mason, a: number, b: number): void {
+  m.flat(box(-a, a, -b, b), LAWN, 0.6);
+  m.line(
+    [
+      [0, 0],
+      [a, 0],
+    ],
+    COURT,
+    2.6,
+  );
+  m.line(
+    [
+      [-a * 0.8, 0],
+      [a * 0.2, 0],
+    ],
+    COURT,
+    1.6,
+  );
+  const r = b * 0.56;
+  m.slopes(
+    box(-r, r, -r, r),
+    box(-r * 0.84, r * 0.84, -r * 0.84, r * 0.84),
+    [STONE, STONE_SHADED],
+    2,
+  );
+  m.dome(0, 0, r * 0.66, [STONE, STONE_SHADED], 6);
+  m.trees(
+    [-0.8, -0.4, 0, 0.4, 0.8].flatMap((t) => [
+      [t * a, -b * 0.82, 1.3] as const,
+      [t * a, b * 0.82, 1.3] as const,
+    ]),
+  );
+}
+
+/** A burial ground: rows of stones in the grass within a low wall. */
+function drawGraves(sheet: Sheet, m: Mason, a: number, b: number): void {
+  const { c, px } = sheet;
+  m.flat(box(-a, a, -b, b), "#cdd6a2", 0);
+  m.line(
+    [
+      [-a, 0],
+      [a, 0],
+    ],
+    COURT,
+    2.4,
+  );
+  m.line(
+    [
+      [0, -b],
+      [0, b],
+    ],
+    COURT,
+    2.4,
+  );
+  const [stones, shadows] = [new Batches(), new Batches()];
+  const [apart, rows] = [Math.max(3.4, 5 * px), Math.max(4.6, 6 * px)];
+  const [w, d] = [Math.max(0.55, 0.8 * px), Math.max(0.3, 0.6 * px)];
+  for (let u = -a + 4; u < a - 2; u += rows)
+    for (let v = -b + 3.5; v < b - 2; v += apart) {
+      const [x, y] = m.at(u, v);
+      if (Math.abs(u) < 2.4 || Math.abs(v) < 2.4 || chanceAt(x, y) > 0.82) continue;
+      const stone = [
+        m.at(u - d, v - w),
+        m.at(u + d, v - w),
+        m.at(u + d, v + w),
+        m.at(u - d, v + w),
+      ];
+      stones.add(stone);
+      shadows.add(stone, 0.5, 0.65);
+    }
+  if (sheet.scale > 0.7) shadows.fill(c, ink(0.25));
+  stones.fill(c, sheet.scale > 0.7 ? "#e9e2cf" : ink(0.45));
+  if (sheet.scale > 1.2) stones.stroke(c, ink(0.55), 0.45 * px);
+  m.line(
+    [
+      [-a, -b],
+      [a, -b],
+      [a, b],
+      [-a, b],
+      [-a, -b],
+    ],
+    ink(0.6),
+    Math.max(1.4, 1.5 * px),
+  );
+  m.line(
+    [
+      [-a, -b],
+      [a, -b],
+      [a, b],
+      [-a, b],
+      [-a, -b],
+    ],
+    STONE,
+    Math.max(0.9, 0.7 * px),
+  );
+  m.trees([
+    [-a + 4, -b + 4, 2.8],
+    [a - 5, -b + 5, 3.1],
+    [a - 4, b - 5, 2.6],
+    [-a + 5, b - 4, 3],
+    [a * 0.4, -b + 4, 2.4],
+    [-a * 0.36, b - 4, 2.5],
+  ]);
+}
+
+/** A ring of rough stones on worn grass. */
+function drawStones(m: Mason, a: number): void {
+  m.disc(0, 0, a * 0.62, "#dfdcae", 0);
+  for (let i = 0; i < 11; i++) {
+    const turn = i * 0.571;
+    const [u, v] = [Math.cos(turn) * a * 0.8, Math.sin(turn) * a * 0.8];
+    const chance = chanceAt(...m.at(u, v));
+    const [wide, deep] = [1.9 + chance, 1 + 0.5 * chance];
+    const stone = [
+      [-wide, -deep * 0.7],
+      [wide * 0.8, -deep],
+      [wide, deep * 0.6],
+      [-wide * 0.7, deep],
+    ].map(([p, q]) => {
+      const [dx, dy] = [Math.cos(turn + 1.57), Math.sin(turn + 1.57)];
+      return [u + dx * p! - dy * q!, v + dy * p! + dx * q!] as const;
+    });
+    m.block(stone, "#c3bdab", 4 + 2 * chance);
+  }
+}
+
+/** A tall tower with a gallery round its fire. */
+function drawLighthouse(m: Mason): void {
+  const { c } = m;
+  m.block(box(-6.4, 6.4, -6.4, 6.4), STONE_SHADED, 2);
+  m.drum(0, 0, 4.8, STONE, 20);
+  m.disc(0, 0, 3.7, "#efe6cc");
+  const [x, y] = m.at(0, 0);
+  const glow = c.createRadialGradient(x, y, 0.4, x, y, 9);
+  glow.addColorStop(0, "rgba(255, 214, 110, 0.9)");
+  glow.addColorStop(1, "rgba(255, 214, 110, 0)");
+  c.beginPath();
+  c.arc(x, y, 9, 0, 2 * Math.PI);
+  c.fillStyle = glow;
+  c.fill();
+  m.disc(0, 0, 1.7, "#f2c65a");
+}
+
+/** A round mill on its mound, its sails full. */
+function drawWindmill(m: Mason, tones: Tones): void {
+  const { c, sheet } = m;
+  const [x, y] = m.at(0, 0);
+  m.disc(0, 0, 7.4, LAWN, 0.25);
+  m.drum(0, 0, 3.8, STONE, 9);
+  m.cone(0, 0, 3, tones, 0, 10);
+  const sails = (dx: number, dy: number, colour: string, edge: string): void => {
+    for (let k = 0; k < 4; k++) {
+      const turn = 0.5 + (k * Math.PI) / 2;
+      const on = (u: number, v: number): Point => [
+        x + dx + Math.cos(turn) * u - Math.sin(turn) * v,
+        y + dy + Math.sin(turn) * u + Math.cos(turn) * v,
+      ];
+      c.beginPath();
+      sheet.line([on(2, 0.1), on(10, 0.1), on(10, 2.3), on(2, 1.9)], true);
+      sheet.fill(colour);
+      sheet.stroke(edge, 0.6 * sheet.px);
+      c.beginPath();
+      sheet.line([on(0, 0), on(10.6, 0)]);
+      sheet.stroke(edge, Math.max(0.45, sheet.px));
+    }
+  };
+  sails(3.4, 4.2, ink(0.2), ink(0));
+  sails(0, 0, CLOTH, ink(0.75));
+  m.disc(0, 0, 0.8, PLANKS_SHADED);
+}
+
+/** The side of a building by the river on which the water is. */
+function waterside(sheet: Sheet, m: Mason, b: number): 1 | -1 {
+  const isWet = waterOf(sheet.plan);
+  return isWet(...m.at(0, b + 2.5), 0) ? 1 : -1;
+}
+
+/** A wheel in the stream beside a mill. */
+function drawWheel(m: Mason, along: number, side: 1 | -1, b: number): void {
+  const [from, to] = side > 0 ? [b + 0.3, b + 2.3] : [-b - 2.3, -b - 0.3];
+  m.block(box(along - 3.4, along + 3.4, from, to), PLANKS_SHADED, 2);
+  if (m.shows(0.9))
+    for (let k = -3; k <= 3; k++)
+      m.line(
+        [
+          [along + k, from],
+          [along + k, to],
+        ],
+        ink(0.55),
+        0.22,
+      );
+}
+
+function drawWatermill(sheet: Sheet, m: Mason, a: number, b: number, tones: Tones): void {
+  const side = waterside(sheet, m, b);
+  drawWheel(m, a * 0.1, side, b);
+  m.roof([-a * 0.55, a, -b * 0.8, b * 0.8], tones, { height: 5 });
+  m.roof([-a, -a * 0.5, -b * 0.55, b * 0.55], tones, { height: 3 });
+}
+
+/** The workshops that a town is known for, each by what it makes. */
+function drawWorkshop(
+  sheet: Sheet,
+  m: Mason,
+  a: number,
+  b: number,
+  good: Good,
+  tones: Tones,
+): void {
+  switch (good) {
+    case "cloth":
+    case "silk": {
+      // A long hall, and lengths of cloth on their frames to dry beside it.
+      m.flat(box(-a, a, -b, b), COURT, 0.4);
+      m.roof([-a, a, -b, b * 0.18], tones, { hip: 3, height: 6 });
+      const dyes = good === "silk" ? ["#b7776a", "#d9b86c", "#a98fa8"] : AWNINGS;
+      const n = Math.floor(a / 2.6);
+      for (let k = 0; k < n; k++) {
+        const at = -a + 2 + k * 5.2;
+        m.block(box(at, at + 3.6, b * 0.42, b * 0.86), dyes[k % dyes.length]!, 1.2);
+      }
+      return;
+    }
+    case "glass":
+      // One great furnace under a square roof, open at the top.
+      m.roof([-a, a, -b, b], tones, { hip: b * 0.8, height: 6 });
+      m.drum(0, 0, 0.42 * b, STONE, 4);
+      m.disc(0, 0, 0.26 * b, SOOT);
+      m.disc(0, 0, 0.12 * b, "#e0924e", 0);
+      return m.roof([a * 0.45, a, -b * 1.5, -b], tones, { height: 3 });
+    case "porcelain":
+      // Three kilns like beehives.
+      m.flat(box(-a, a, -b, b), COURT, 0.4);
+      for (const at of [-0.67, 0, 0.67]) {
+        m.dome(at * a, 0, 0.8 * b, ["#dcb48f", "#a97c58"], 6);
+        m.disc(at * a, 0, 0.2 * b, SOOT);
+      }
+      return;
+    case "sugar":
+      m.roof([-a, 0.42 * a, -b, b], tones, { height: 6 });
+      for (const at of [-0.5, 0.52]) {
+        m.drum(0.74 * a, at * b, 0.42 * b, STONE, 5);
+        m.disc(0.74 * a, at * b, 0.24 * b, SOOT);
+      }
+      return;
+    case "paper":
+      // The mill, and the loft where the sheets dry.
+      drawWheel(m, -a * 0.45, waterside(sheet, m, b), b);
+      m.roof([-a, 0.1 * a, -b, b], tones, { height: 6 });
+      m.roof([0.1 * a, a, -0.7 * b, 0.7 * b], [PLANKS, PLANKS_SHADED], { height: 4 });
+      return;
+    default:
+      // A smithy round its yard, with the hearth outside.
+      m.flat(box(-a, a, -b, b), COURT, 0.5);
+      m.roof([-a, a, -b, 0.05 * b], tones, { height: 5 });
+      m.roof([0.45 * a, a, 0.05 * b, b], tones, { across: true, height: 4 });
+      m.drum(-0.35 * a, 0.52 * b, 0.32 * b, STONE_SHADED, 2);
+      m.disc(-0.35 * a, 0.52 * b, 0.2 * b, SOOT);
+      return m.disc(-0.35 * a, 0.52 * b, 0.1 * b, "#e0924e", 0);
   }
 }

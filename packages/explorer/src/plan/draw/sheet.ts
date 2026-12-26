@@ -1,4 +1,5 @@
 import type { Plan } from "@palimpsest/core";
+import { createPaperPattern, PAPER_SIZE } from "../../map/atlas/paper.js";
 
 /** A point of a plan, m from its middle: x to the east, y to the south. */
 export type Point = readonly [number, number];
@@ -32,6 +33,8 @@ export class Sheet {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
+  /** Device pixels per metre. */
+  private readonly k: number;
 
   constructor(
     readonly c: CanvasRenderingContext2D,
@@ -45,8 +48,8 @@ export class Sheet {
     this.right = x + width / 2 / scale;
     this.top = y - height / 2 / scale;
     this.bottom = y + height / 2 / scale;
-    const k = dpr * scale;
-    c.setTransform(k, 0, 0, k, -this.left * k, -this.top * k);
+    this.k = dpr * scale;
+    c.setTransform(this.k, 0, 0, this.k, -this.left * this.k, -this.top * this.k);
     c.lineJoin = "round";
     c.lineCap = "round";
   }
@@ -63,8 +66,24 @@ export class Sheet {
 
   /** Adds a line through `points` to the current path. */
   line(points: readonly Point[], closed = false): void {
-    points.forEach(([x, y], i) => (i === 0 ? this.c.moveTo(x, y) : this.c.lineTo(x, y)));
-    if (closed) this.c.closePath();
+    trace(this.c, points, closed);
+  }
+
+  /**
+   * Lays the paper's blotches and grain over what is clipped, as strong as `amount`. They keep
+   * their place on the land and are as fine at every zoom.
+   */
+  mottle(amount: number): void {
+    const { c, k, left, top } = this;
+    const paper = createPaperPattern(c);
+    const at = (metres: number): number => -(metres * k) % PAPER_SIZE;
+    paper.setTransform(new DOMMatrix().translate(at(left), at(top)));
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = amount;
+    c.fillStyle = paper;
+    c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+    c.restore();
   }
 
   fill(colour: string): void {
@@ -80,11 +99,109 @@ export class Sheet {
   }
 }
 
+type Pen = Pick<Path2D, "moveTo" | "lineTo" | "quadraticCurveTo" | "closePath">;
+
+/** Adds a line through `points` to a path. */
+export function trace(pen: Pen, points: readonly Point[], closed = false): void {
+  points.forEach(([x, y], i) => (i === 0 ? pen.moveTo(x, y) : pen.lineTo(x, y)));
+  if (closed) pen.closePath();
+}
+
+/** Adds a curve to a path that runs along `points` without a corner. */
+export function curve(pen: Pen, points: readonly Point[], closed = false): void {
+  const n = points.length;
+  if (n < 3) return trace(pen, points, closed);
+  const between = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = closed ? between(points[n - 1]!, points[0]!) : points[0]!;
+  pen.moveTo(start[0], start[1]);
+  for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
+    const at = points[i]!;
+    const next = points[(i + 1) % n]!;
+    const to = !closed && i === n - 2 ? next : between(at, next);
+    pen.quadraticCurveTo(at[0], at[1], to[0], to[1]);
+  }
+  if (closed) pen.closePath();
+}
+
+/** A line beside another, `off` metres to its right as it runs. */
+export function shifted(line: readonly Point[], off: number): Point[] {
+  return line.map(([x, y], i) => {
+    const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [x - ((b[1] - a[1]) / long) * off, y + ((b[0] - a[0]) / long) * off];
+  });
+}
+
+/** How many outlines one path holds: many small paths are drawn far sooner than one with them all. */
+const BATCH = 60;
+
+/** Outlines that are drawn alike. */
+export class Batches {
+  readonly paths: Path2D[] = [];
+  private count = 0;
+
+  /** The path that the next outline belongs in. */
+  next(): Path2D {
+    if (this.count++ % BATCH === 0) this.paths.push(new Path2D());
+    return this.paths.at(-1)!;
+  }
+
+  add(points: readonly Point[], dx = 0, dy = 0): void {
+    const path = this.next();
+    points.forEach(([x, y], i) =>
+      i === 0 ? path.moveTo(x + dx, y + dy) : path.lineTo(x + dx, y + dy),
+    );
+    path.closePath();
+  }
+
+  addRound(x: number, y: number, r: number): void {
+    const path = this.next();
+    path.moveTo(x + r, y);
+    path.arc(x, y, r, 0, 2 * Math.PI);
+  }
+
+  fill(c: CanvasRenderingContext2D, colour: string): void {
+    c.fillStyle = colour;
+    for (const path of this.paths) c.fill(path);
+  }
+
+  stroke(c: CanvasRenderingContext2D, colour: string, width: number): void {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    for (const path of this.paths) c.stroke(path);
+  }
+}
+
+/** Batches by their colour, in the order in which the colours came. */
+export class ByColour {
+  private readonly all = new Map<string, Batches>();
+
+  of(colour: string): Batches {
+    let batches = this.all.get(colour);
+    if (batches === undefined) this.all.set(colour, (batches = new Batches()));
+    return batches;
+  }
+
+  fill(c: CanvasRenderingContext2D): void {
+    for (const [colour, batches] of this.all) batches.fill(c, colour);
+  }
+}
+
 /** A number from 0 to 1 that belongs to a place: the same whenever and wherever it is drawn. */
 export function chanceAt(x: number, y: number): number {
   let h = (Math.imul(Math.round(x * 7), 374761393) + Math.imul(Math.round(y * 7), 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** An even noise from 0 to 1 that changes over a length of 1. */
+export function noiseAt(x: number, y: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const [u, v] = [x - i, y - j];
+  const a = u * u * (3 - 2 * u);
+  const north = mix(chanceAt(i, j), chanceAt(i + 1, j), a);
+  const south = mix(chanceAt(i, j + 1), chanceAt(i + 1, j + 1), a);
+  return mix(north, south, v * v * (3 - 2 * v));
 }
 
 /** Cattle, sheep or horses from above: a thick short stroke each. */

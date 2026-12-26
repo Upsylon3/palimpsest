@@ -1,119 +1,131 @@
-import { streetsIn } from "@palimpsest/core";
-import { waterOf } from "./land.js";
-import { ink, type Point, type Sheet } from "./sheet.js";
+import { streetsIn, type Plan } from "@palimpsest/core";
+import { context2d, makeCanvas } from "../../map/canvas.js";
+import { EARTH, GREEN, PAVED, VERGE, WORN } from "./palette.js";
+import { ink, shifted, type Point, type Sheet } from "./sheet.js";
 
-const SURFACE = "#f6f0dd";
-const GRASS = "#d3d6a4";
-const PLANKS = "#e9dcb8";
-const PAVING = "#e2d3ac";
-
-/** From how many people on an open place without a market is trodden bare. */
+/** From how many people on streets are paved, and an open place without a market is trodden bare. */
+export const CITY = 6000;
 const TRODDEN = 2600;
 /** How long roads and open places can be made out once nobody lives there, years. */
 const ROADS_LAST = 40;
 const PLACES_LAST = 60;
 
-interface Way {
+/** A road or a street, as far as it is in use. */
+export interface Way {
   line: readonly Point[];
   width: number;
+  isRoad: boolean;
+  /** Whether carts keep to it, and leave their tracks. */
+  isTracked: boolean;
 }
+
+/** The people of the place in the year; of a dead one, its last. */
+export const peopleIn = ({ plan, year }: Sheet): number =>
+  plan.people[Math.max(0, Math.min(year, plan.end - 1) - plan.founded)] ?? 0;
 
 /** The roads and streets in use in the year, each street as far as its last house. */
-function waysOf({ plan, year }: Sheet): { roads: Way[]; streets: Way[] } {
+export function waysOf({ plan, year }: Sheet): Way[] {
   const roads = plan.roads
     .filter((r) => year >= r.from && year < r.until && year < plan.end + ROADS_LAST)
-    .map(({ line }) => ({ line, width: 5 }));
+    .map(({ line }): Way => ({ line, width: 5.5, isRoad: true, isTracked: true }));
   const used = streetsIn(plan, year);
   const streets = plan.streets
-    .map(({ line, width }, i) => ({ line: line.slice(0, used[i]), width }))
+    .map(({ kind, line, width }, i): Way => ({
+      line: line.slice(0, used[i]),
+      width,
+      isRoad: false,
+      isTracked: kind !== "lane" && kind !== "place",
+    }))
     .filter(({ line }) => line.length > 1);
-  return { roads, streets };
+  return [...roads, ...streets];
 }
 
-/** Roads, streets and open places: their edges first, so that they run into one another. */
-export function drawStreets(sheet: Sheet): void {
-  const { c, plan, px, year } = sheet;
-  const { roads, streets } = waysOf(sheet);
-  const draw = (ways: Way[], colour: string, wider: number): void => {
-    for (const { line, width } of ways) {
+type Place = Plan["places"][number];
+
+/** The open places of the year, and whether people have trodden each bare. */
+export function placesOf(sheet: Sheet): { place: Place; isBare: boolean }[] {
+  const { plan, year } = sheet;
+  if (year >= plan.end + PLACES_LAST) return [];
+  const isTrodden = peopleIn(sheet) > TRODDEN;
+  return plan.places
+    .filter((place) => place.from <= year)
+    .map((place) => ({ place, isBare: isTrodden || place.marketYear <= year }));
+}
+
+/** Setts from above, 6 by 6 metres of them, to lay over a street. */
+let setts: CanvasPattern | null = null;
+function settsOn(c: CanvasRenderingContext2D): CanvasPattern {
+  if (setts !== null) return setts;
+  const [side, rows] = [48, 6];
+  const canvas = makeCanvas(side, side);
+  const t = context2d(canvas)!;
+  const long = side / rows;
+  t.strokeStyle = ink(0.17);
+  t.lineWidth = 0.9;
+  t.beginPath();
+  for (let row = 0; row < rows; row++) {
+    t.moveTo(0, row * long + 0.5);
+    t.lineTo(side, row * long + 0.5);
+    for (let at = (row % 2) * 0.6 * long; at < side; at += 1.2 * long) {
+      t.moveTo(at, row * long);
+      t.lineTo(at, (row + 1) * long);
+    }
+  }
+  t.stroke();
+  setts = c.createPattern(canvas, "repeat")!;
+  setts.setTransform(new DOMMatrix().scale(6 / side));
+  return setts;
+}
+
+/**
+ * Roads, streets and open places: the ground worn bare beside them, then all their edges, then
+ * all of them, so that they run into one another.
+ */
+export function drawStreets(sheet: Sheet, ways: readonly Way[]): void {
+  const { c, px, scale } = sheet;
+  const places = placesOf(sheet);
+  const isCity = peopleIn(sheet) > CITY;
+  const surface = isCity ? PAVED : EARTH;
+  const wide = ({ width }: Way): number => Math.max(width, 1.2 * px);
+  const inView = ways.filter(({ line }) => {
+    const [a, b] = [line[0]!, line.at(-1)!];
+    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return sheet.sees(x, y, Math.hypot(a[0] - b[0], a[1] - b[1]) + 150);
+  });
+  const draw = (colour: string | CanvasPattern, wider: number, some = inView): void => {
+    c.strokeStyle = colour;
+    for (const way of some) {
       c.beginPath();
-      sheet.line(line);
-      sheet.stroke(colour, Math.max(width, 1.1 * px) + wider);
+      sheet.line(way.line);
+      c.lineWidth = wide(way) + wider;
+      c.stroke();
     }
   };
-  draw(roads, ink(0.62), 1.7 * px);
-  draw(streets, ink(0.3), 0.9 * px);
-  draw(roads, SURFACE, 0);
-  draw(streets, SURFACE, 0);
-  const people = plan.people[Math.max(0, Math.min(year, plan.end - 1) - plan.founded)] ?? 0;
-  for (const { polygon, from, marketYear } of plan.places) {
-    if (from > year || year >= plan.end + PLACES_LAST) continue;
+  const lay = (isBare: boolean, colour: string | null, edge: number): void => {
     c.beginPath();
-    sheet.line(polygon, true);
-    sheet.fill(marketYear <= year || people > TRODDEN ? SURFACE : GRASS);
-    sheet.stroke(ink(0.32), 0.6 * px);
+    for (const p of places) if (p.isBare === isBare) sheet.line(p.place.polygon, true);
+    if (colour !== null) sheet.fill(colour);
+    else sheet.stroke(VERGE, edge);
+  };
+  const streets = inView.filter((way) => !way.isRoad);
+  if (scale > 0.3) draw(WORN, isCity ? 6 : 4, streets);
+  lay(false, GREEN, 0);
+  lay(false, null, 0.8 * px);
+  lay(true, null, 1.7 * px);
+  draw(VERGE, 1.5 * px);
+  lay(true, surface, 0);
+  draw(surface, 0);
+  if (isCity && scale > 2.6) {
+    draw(settsOn(c), 0, streets);
+    c.beginPath();
+    for (const { place, isBare } of places) if (isBare) sheet.line(place.polygon, true);
+    c.fillStyle = settsOn(c);
+    c.fill();
+  } else if (scale > 1.3) {
+    // The tracks of wheels.
+    c.beginPath();
+    for (const { line, isTracked } of inView)
+      if (isTracked) for (const off of [-0.85, 0.85]) sheet.line(shifted(line, off));
+    sheet.stroke("rgba(140, 106, 62, 0.22)", 0.4);
   }
-  if (plan.ground.rivers.length > 0) drawBridges(sheet, [...roads, ...streets]);
-}
-
-/** A bridge wherever a way in use crosses a river. */
-function drawBridges(sheet: Sheet, ways: Way[]): void {
-  const { c, plan, px } = sheet;
-  // The sea has no bridges: its shore is left out.
-  const inRiver = waterOf({ ...plan, ground: { ...plan.ground, shore: false } });
-  const decks: Point[][] = [];
-  for (const { line } of ways) {
-    let deck: Point[] = [];
-    for (let i = 1; i < line.length; i++) {
-      const [ax, ay] = line[i - 1]!;
-      const [bx, by] = line[i]!;
-      if (!sheet.sees(ax, ay, 60) && !sheet.sees(bx, by, 60)) continue;
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
-      for (let k = 0; k < steps; k++) {
-        const x = ax + ((bx - ax) * k) / steps;
-        const y = ay + ((by - ay) * k) / steps;
-        if (inRiver(x, y, 1.5)) deck.push([x, y]);
-        else if (deck.length > 0) {
-          if (deck.length > 1) decks.push(deck);
-          deck = [];
-        }
-      }
-    }
-  }
-  c.lineCap = "butt";
-  for (const [width, colour] of [
-    [Math.max(8.5, 4 * px), ink(1)],
-    [Math.max(6, 2.2 * px), PLANKS],
-  ] as const) {
-    for (const deck of decks) {
-      c.beginPath();
-      sheet.line(deck);
-      sheet.stroke(colour, width);
-    }
-  }
-  c.lineCap = "round";
-}
-
-/** Where ships lie: the paved shore and the piers that leave it. */
-export function drawQuays(sheet: Sheet): void {
-  const { c, plan, px, year } = sheet;
-  if (year >= plan.end + PLACES_LAST) return;
-  c.lineCap = "square";
-  for (const { line, piers, from } of plan.quays) {
-    if (from > year) continue;
-    for (const [width, colour] of [
-      [Math.max(6.5, 3 * px), ink(0.95)],
-      [Math.max(4.6, 1.4 * px), PAVING],
-    ] as const) {
-      if (line.length > 1) {
-        c.beginPath();
-        sheet.line(line);
-        sheet.stroke(colour, width + 1.5);
-      }
-      c.beginPath();
-      for (const pier of piers) sheet.line(pier);
-      sheet.stroke(colour, width - 1.4);
-    }
-  }
-  c.lineCap = "round";
 }
