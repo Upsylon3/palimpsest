@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WORLDS, portraitAt, readLimits } from "../src/sameness";
-import { mixTheyShare, pastLimits, samenessOf, tightened } from "../src/sameness-measures";
+import { median, mixTheyShare, pastLimits, samenessOf, tightened } from "../src/sameness-measures";
 import { TURNS, likeness } from "../src/sameness-plans";
 
 describe("the sameness check", () => {
@@ -13,6 +13,12 @@ describe("the sameness check", () => {
     expect(mixTheyShare({ fire: 1, battle: 1 }, { fire: 300, flood: 100 })).toBe(0.5);
     expect(mixTheyShare({ fire: 2, battle: 6 }, { fire: 1, battle: 3 })).toBe(1);
     expect(mixTheyShare({ fire: 2 }, { flood: 5 })).toBe(0);
+  });
+
+  it("takes the middle between two middle values", () => {
+    expect(median([0.9, 0.5, 0.7])).toBe(0.7);
+    expect(median([0.75, 0.25, 0.5, 1])).toBe(0.625);
+    expect(median([])).toBe(0);
   });
 
   it("knows a plan again when it is turned and mirrored", () => {

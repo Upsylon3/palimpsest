@@ -821,3 +821,7 @@ The hope of a mix below 0.8 was not reached: the commonest events are those ever
 ### The slow suite's limits
 
 Two limits measured the luck of a seed. Among 60 other standard worlds the wars per realm and century spread as before (0.35 to 2.55 in 1.4.0, 0.29 to 2.44 now, the middle 1.13 and 1.16), and one of them had fewer than 0.3; a single law of succession was that of more than 70 % of the realms in two worlds of 1.4.0 and in three now, 73 % at most. The suite now asks for 0.25 wars and lets a law have 75 %.
+
+### The closest twin of a village
+
+The test on 24 tiny worlds found the usual village and its closest twin to be 0.705 alike, past the limit of 0.7. The villages had not changed. Those by the sea have a twin of about 0.75 and those inland one of about 0.55, with little in between, and of an even number of values the check took the upper of the two in the middle, not the middle between them. Taken so, the 24 come to 0.664, and six such groups, these and five others, to 0.641 on average, against 0.630 in 1.4.0, each group up to 0.04 to either side. The limit stays where it was.
