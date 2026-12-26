@@ -22,6 +22,7 @@ import {
   addRole,
   addToFamily,
   alive,
+  canGovern,
   circleOf,
   familyOf,
   isHeld,
@@ -1035,8 +1036,11 @@ function partition(
 /** The chance that a younger son's share of a kingdom is an appanage, held of his brother. */
 export const APPANAGE_CHANCE = 0.5;
 
-/** A regency of `realm` ends when the ruler comes of age, and passes on when the regent dies. */
-function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number): void {
+/**
+ * A regency of `realm` ends when the ruler comes of age, and passes on when the regent dies or
+ * gets a throne of their own.
+ */
+export function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number): void {
   const chars = ctx.society.history.characters;
   const ruler = ctx.state.realmRuler[realm]!;
   const regent = ctx.state.realmRegent[realm]!;
@@ -1046,7 +1050,7 @@ function keepRegency(ctx: SimContext, fam: Family, realm: number, year: number):
     next = -1;
     const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
     reign.regencyEnd = year;
-  } else if (!alive(chars[regent]!)) {
+  } else if (!canGovern(fam, chars[regent]!)) {
     next = chooseRegent(ctx, fam, realm, ruler, fam.lateRuler[realm] ?? -1, year);
     addRole(chars[next]!, "regent");
   } else {

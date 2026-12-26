@@ -2,9 +2,9 @@ import { dpow } from "../math/dmath";
 import type { SimContext, SimState } from "./simulate";
 
 /**
- * What befalls rulers more often in one world and less in another: in one they are murdered, in
- * another they fall in battle or end their days among monks. Each is a factor on its chance, drawn
- * once for a world.
+ * What happens more often in one world and less in another: in one rulers are murdered, in another
+ * they fall in battle or end their days among monks; in one treasures travel with brides, in
+ * another thieves have them. Each is a factor on its chance, drawn once for a world.
  */
 export interface Habits {
   accident: number;
@@ -12,6 +12,12 @@ export interface Habits {
   abdication: number;
   falls: number;
   taken: number;
+  /** Treasures: brought by brides, stolen, given to the gods, sold, and made by the masters of a town. */
+  brides: number;
+  thieves: number;
+  gifts: number;
+  sales: number;
+  masters: number;
 }
 
 /** A factor is at most so many times what is usual, and at least that part of it. */
@@ -32,6 +38,11 @@ export function habitsOf(ctx: SimContext): Habits {
       abdication: draw(),
       falls: draw(),
       taken: draw(),
+      brides: draw(),
+      thieves: draw(),
+      gifts: draw(),
+      sales: draw(),
+      masters: draw(),
     };
     habits.set(ctx.state, mine);
   }

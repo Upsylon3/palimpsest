@@ -1,8 +1,16 @@
-import { chooseRegent, isGreat, realmCondition, rngOfReigns, strikeDown } from "./characters";
+import {
+  chooseRegent,
+  isGreat,
+  keepRegency,
+  realmCondition,
+  rngOfReigns,
+  strikeDown,
+} from "./characters";
 import { heirUnder, kinOf } from "./dynasties";
 import {
   addRole,
   alive,
+  canGovern,
   familyOf,
   realmEvent,
   seatOf,
@@ -110,6 +118,11 @@ export function takeRuler(
   });
   fam.regencyEvent[realm] = event;
   fam.captives.set(realm, { ruler, captor, since: year, event });
+  // Who governed elsewhere for a child does so no more.
+  state.realmRegent.forEach((r, other) => {
+    if (r === ruler && other !== realm && !fam.captives.has(other))
+      keepRegency(ctx, fam, other, year);
+  });
 }
 
 /**
@@ -246,7 +259,7 @@ export function yearInPrison(ctx: SimContext, realm: number, year: number): Fate
     return null;
   }
   const regent = state.realmRegent[realm]!;
-  if (alive(characters[regent]!)) return null;
+  if (canGovern(fam, characters[regent]!)) return null;
   const next = governorFor(ctx, fam, realm, held.ruler, year);
   addRole(characters[next]!, "regent");
   state.realmRegent[realm] = next;

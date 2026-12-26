@@ -3,6 +3,7 @@ import {
   LANDMARK_STATE,
   GOODS,
   LANDMARK_TITLE,
+  TREASURE_KINDS,
   cargoAt,
   displayName,
   findRanges,
@@ -15,6 +16,7 @@ import {
   stateAt,
   type EntityKind,
   type EntityRef,
+  type TreasureKind,
   type World,
   type YearState,
 } from "@palimpsest/core";
@@ -64,7 +66,8 @@ export type SearchKind =
   | "road"
   | "good"
   | "innovation"
-  | "book";
+  | "book"
+  | TreasureKind;
 
 /** A reigning ruler's title as a kind: what "king" or "queen" lists. */
 type RulerWord =
@@ -241,6 +244,20 @@ export const KIND_WORDS: Readonly<Record<string, readonly SearchKind[]>> = {
   innovations: ["innovation"],
   book: ["book"],
   books: ["book"],
+  treasure: TREASURE_KINDS,
+  treasures: TREASURE_KINDS,
+  crown: ["crown"],
+  crowns: ["crown"],
+  sword: ["sword"],
+  swords: ["sword"],
+  jewel: ["jewel"],
+  jewels: ["jewel"],
+  staff: ["staff"],
+  staffs: ["staff"],
+  robe: ["robe"],
+  robes: ["robe"],
+  vase: ["vase"],
+  vases: ["vase"],
 };
 
 /** `KIND_WORDS` as a map, so a word such as "constructor" is not found on the object's prototype. */
@@ -307,6 +324,12 @@ const ENTITY_OF: Readonly<Record<SearchKind, EntityRef["kind"]>> = {
   good: "good",
   innovation: "innovation",
   book: "book",
+  crown: "treasure",
+  sword: "treasure",
+  jewel: "treasure",
+  staff: "treasure",
+  robe: "treasure",
+  vase: "treasure",
 };
 
 /**
@@ -379,6 +402,7 @@ export const SEARCH_FILTER_OF: Record<EntityKind, Exclude<SearchFilter, "all">> 
   epidemic: "others",
   innovation: "others",
   book: "others",
+  treasure: "others",
   good: "others",
 };
 
@@ -404,6 +428,7 @@ const REST_ORDER = [
   "good",
   "innovation",
   "book",
+  "treasure",
 ] as const satisfies readonly string[];
 
 /** Which of the groups a hit falls in: 0 realm, 1 settlement, 2 people, 3 and up the rest. */
@@ -496,6 +521,8 @@ function baseKindOf(world: World, index: WorldIndex, c: Candidate, state: YearSt
     }
     case "epidemic":
       return world.society.history.epidemics[ref.id]?.kind === "great" ? "plague" : "sickness";
+    case "treasure":
+      return world.society.history.treasures[ref.id]?.kind ?? "treasure";
     default:
       return ref.kind;
   }
@@ -532,6 +559,7 @@ function eventCount(index: WorldIndex, ref: EntityRef): number {
     innovation: index.byInnovation,
     volcano: index.byVolcano,
     book: index.byBook,
+    treasure: index.byTreasure,
     road: index.byRoad,
     good: index.byGood,
   };
@@ -551,6 +579,7 @@ const BY_EVENTS: ReadonlySet<EntityRef["kind"]> = new Set([
   "innovation",
   "volcano",
   "book",
+  "treasure",
 ]);
 
 /** The kind of an entity in the year of `state`, with its years when it is not standing then. */
@@ -957,6 +986,14 @@ function listKinds(
       const have = b.copies.filter((c) => c.from <= year && (c.until < 0 || c.until > year)).length;
       const ref: EntityRef = { kind: "book", id: b.id };
       if (have > 0) add(ref, have, displayName(world, ref, year));
+    }
+  }
+  if (wants("treasure")) {
+    // The treasures that lie somewhere in the year, by how much happened to them.
+    for (const t of h.treasures) {
+      const lies = t.stays.some((x) => x.from <= year && (x.until < 0 || x.until > year));
+      const ref: EntityRef = { kind: "treasure", id: t.id };
+      if (lies && want.has(t.kind)) add(ref, eventCount(index, ref), displayName(world, ref, year));
     }
   }
   if (wants("good")) {

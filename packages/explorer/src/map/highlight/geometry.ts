@@ -302,6 +302,11 @@ export function computeHighlight(
           ring(placeOf(world, scene, { kind: "settlement", id: c.settlement }, state));
       if (lit.rings.length === 0) ring(site);
       break;
+    case "treasure": {
+      // Where it lies in the year, or was last seen.
+      ring(site);
+      break;
+    }
     case "character":
     case "dynasty": {
       const held = realmsHeld(world, year, ref.id, ref.kind === "dynasty");

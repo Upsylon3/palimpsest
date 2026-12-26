@@ -1,8 +1,7 @@
 import { GOODS } from "../history/goods";
 import type { Treasure } from "../history/types";
 import type { World } from "../world/types";
-import { displayName, type SentencePart } from "./entity";
-import { rulerName } from "./rulers";
+import { displayName, rulerName, type SentencePart } from "./entity";
 
 /** What a treasure is, by its kind and what it is made of: "sword", "silk robe", "pearl". */
 export function treasureWord(t: Treasure): string {

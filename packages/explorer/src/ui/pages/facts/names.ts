@@ -60,6 +60,8 @@ export function nameIdOf(world: World, ref: EntityRef, year = -1): number {
       return s.history.religions[ref.id]?.nameId ?? -1;
     case "landmark":
       return s.history.landmarks[ref.id]?.nameId ?? -1;
+    case "treasure":
+      return s.history.treasures[ref.id]?.nameId ?? -1;
     default:
       return -1;
   }

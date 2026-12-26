@@ -118,6 +118,12 @@ export function placeOf(
       return at(h.landmarks[ref.id]?.cell ?? -1);
     case "book":
       return at(h.settlements[h.books[ref.id]?.settlement ?? -1]?.cell ?? -1);
+    case "treasure": {
+      // Where it lies in the year, or was last seen.
+      const t = h.treasures[ref.id];
+      const stay = t?.stays.filter((s) => s.from <= state.year).at(-1);
+      return at(h.settlements[stay?.settlement ?? t?.settlement ?? -1]?.cell ?? -1);
+    }
     case "good": {
       // The greatest town that makes it, or the land of a source of it.
       const good = GOODS[ref.id];

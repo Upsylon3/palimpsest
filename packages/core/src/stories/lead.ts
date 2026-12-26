@@ -568,7 +568,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     const h = t.c.history;
     const treasure = h.treasures[id]!;
     const gone = over(t, h.events[treasure.ended]?.year ?? -1);
-    const stay = treasure.stays.findLast((s) => s.from <= t.now)!;
+    const stay = treasure.stays.filter((s) => s.from <= t.now).at(-1)!;
     const place = t.place(stay.settlement, over(t, stay.until) ? stay.until : t.now);
     const made = treasure.stays[0]!;
     return [

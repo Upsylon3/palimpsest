@@ -1,6 +1,7 @@
 import { coinName } from "../language/names";
 import { GOOD, GOODS, type Good } from "./goods";
 import { km } from "./religion";
+import { habitsOf } from "./habits";
 import type { HistorySystem } from "./simulate";
 import { TRAITS } from "./traits";
 import {
@@ -22,23 +23,24 @@ export const TREASURE_RULES = {
   crown: { [GOVERNMENT.empire]: 0.5, [GOVERNMENT.kingdom]: 0.05 } as Partial<
     Record<number, number>
   >,
-  sword: 0.02,
+  sword: 0.012,
   /** ...and that the staff of a prophet is kept. */
-  staff: 0.6,
+  staff: 0.9,
   /** The chance of a great stone when a source is found, and each year after. */
-  jewel: { found: 0.3, yearly: 0.0008 },
+  jewel: { found: 0.7, yearly: 0.0015 },
   /** The yearly chance that a town makes the finest thing of its craft for its ruler. */
   masterpiece: 0.0005,
   /** A sack: the victors take a treasure home, or it is buried in haste, or it breaks. */
-  sack: { taken: 0.55, buried: 0.15, broken: 0.1 },
+  sack: { taken: 0.6, buried: 0.15, broken: 0.1 },
   /** Raiders who strike the place, and a new lord who has what he won brought to his seat. */
-  raided: 0.2,
-  spoils: 0.3,
+  raided: 0.3,
+  spoils: 0.45,
   /** What destroys a place buries its treasures, or ruins them, with so many times its share. */
   ruin: { least: 0.3, factor: 0.4 },
   /** When a place is given up, its lord takes its treasures along, or nobody does. */
   carried: 0.6,
-  bride: 0.12,
+  /** A bride brings one along, though never a crown. */
+  bride: 0.09,
   ransom: 0.3,
   /** Yearly, for a treasure at court: a pious ruler gives it to a house of worship, a greedy one sells it. */
   gift: 0.008,
@@ -129,6 +131,7 @@ export function createTreasuresSystem(): HistorySystem {
       const h = society.history;
       const rng = ctx.rng("treasures");
       const { events } = ctx.log;
+      const often = habitsOf(ctx);
 
       const provinceOf = (s: number): number => h.settlements[s]!.province;
       const ownerOf = (s: number): number => state.provinceOwner[provinceOf(s)]!;
@@ -384,8 +387,8 @@ export function createTreasuresSystem(): HistorySystem {
           case "royal-marriage": {
             const [groom, bride] = e.realms as [number, number];
             const to = seatOf(groom);
-            const t = lying(seatOf(bride), true)[0];
-            if (to < 0 || t === undefined || !rng.chance(R.bride)) return;
+            const t = lying(seatOf(bride), true).find((x) => x.kind !== "crown");
+            if (to < 0 || t === undefined || !rng.chance(R.bride * often.brides)) return;
             give(t, to, "bride", [because(e.id)], -1, [e.subjects[1]!]);
             return;
           }
@@ -408,7 +411,8 @@ export function createTreasuresSystem(): HistorySystem {
                   ? war.attacker
                   : -1;
             const t = lying(seatOf(loser), true)[0];
-            if (t !== undefined && rng.chance(R.beaten)) sell(t, loser, [because(e.id)]);
+            if (t !== undefined && rng.chance(R.beaten * often.sales))
+              sell(t, loser, [because(e.id)]);
             return;
           }
           case "succession": {
@@ -469,7 +473,7 @@ export function createTreasuresSystem(): HistorySystem {
             keepFaith(t, at, last.religion, realm);
             continue;
           }
-          if (rng.chance(R.theft)) {
+          if (rng.chance(R.theft * often.thieves)) {
             const event = tell("treasure-stolen", t, at, [condition("thieves", at, realm, t.id)], {
               realms: [realm],
             });
@@ -483,7 +487,7 @@ export function createTreasuresSystem(): HistorySystem {
           const trait = (what: Trait): Cause[] => [
             condition("ruler-trait", at, realm, TRAITS.indexOf(what)),
           ];
-          if (traits.includes("pious") && rng.chance(R.gift)) {
+          if (traits.includes("pious") && rng.chance(R.gift * often.gifts)) {
             const faith = state.realmReligion[realm]!;
             const holy = h.religions[faith]?.holySites.find(
               (s) => state.settlementAlive[s] === 1 && ownerOf(s) === realm,
@@ -493,12 +497,13 @@ export function createTreasuresSystem(): HistorySystem {
             const giver: Subject = { kind: "character", id: ruler };
             const to: Subject = { kind: "religion", id: faith };
             give(t, house, "temple", trait("pious"), faith, [giver, to], ruler);
-          } else if (traits.includes("greedy") && rng.chance(R.greed))
+          } else if (traits.includes("greedy") && rng.chance(R.greed * often.sales))
             sell(t, realm, trait("greedy"));
         }
         for (const c of h.crafts) {
           const kind = MADE_OF[c.good];
-          if (c.until >= 0 || kind === undefined || !rng.chance(R.masterpiece)) continue;
+          if (c.until >= 0 || kind === undefined) continue;
+          if (!rng.chance(R.masterpiece * often.masters)) continue;
           const seat = seatOf(ownerOf(c.settlement));
           if (seat < 0) continue;
           make(

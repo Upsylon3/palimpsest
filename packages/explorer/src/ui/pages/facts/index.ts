@@ -21,12 +21,14 @@ import { settlementFacts } from "./settlement.js";
 import { warFacts } from "./war.js";
 import { worldFacts } from "./world.js";
 import { bookFacts, bookLists } from "./book.js";
+import { treasureFacts, treasureLists } from "./treasure.js";
 
 export { STATUS_LABEL, yearsText, type Fact } from "./common.js";
 export { link, nameLine, titleOf } from "./names.js";
 export { existsAt, lifeOf, recordExists } from "./life.js";
 export { relationReasons, relationsOf, relationWord } from "./relations.js";
 export { endedHow, reignTitle } from "./character.js";
+export { ownerRows, type OwnerRow } from "./treasure.js";
 
 /**
  * The key facts of a page at the year of `state`, as sentences whose refs open pages. An entity
@@ -95,11 +97,13 @@ export function keyFacts(
         return roadFacts(world, ref, state.year);
       case "book":
         return bookFacts(world, ref, state.year);
+      case "treasure":
+        return treasureFacts(world, ref, state.year);
       default:
         return [];
     }
   })();
-  facts.push(...bookLists(world, ref, state.year));
+  facts.push(...bookLists(world, ref, state.year), ...treasureLists(world, ref, state.year));
   const told = facts.map((f) =>
     f.label === "Sample words" ? f : { ...f, value: withYears(capitaliseValue(f.value)) },
   );

@@ -239,7 +239,7 @@ const hadOwners: Fact = (p, e) => {
   const h = p.c.history;
   const t = h.treasures[e.subjects[0]!.id]!;
   const before = ownersOf(h, t).filter((x) => x.from < e.year);
-  if (before.length > 2) return `${inWords(before.length, true)} had owned it before`;
+  if (before.length > 2) return `It had had ${counted(before.length, "owner", "owners")} before`;
   const last = before.at(-1);
   const span = last === undefined ? 0 : e.year - last.from;
   return span < 60 ? null : `It had been there for ${years(span)}`;

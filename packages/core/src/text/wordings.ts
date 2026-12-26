@@ -1080,11 +1080,13 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       nextRegent(w.e) < 0
         ? say`In ${w.place()}, ${w.subject(0)} came of age and ruled ${w.realm(0)} without a regent`
-        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the ${inPrison(w) ? "captive" : "young"} ${w.subject(0)} after ${w.subject(1)} died`,
+        : say`In ${w.place()}, ${w.subject(2)} became regent of ${w.realm(0)} for the ${inPrison(w) ? "captive" : "young"} ${w.subject(0)} after ${w.subject(1)} ${regentDied(w) ? "died" : "had come to a throne elsewhere"}`,
     (w) =>
       nextRegent(w.e) < 0
         ? say`The regency of ${w.subject(1)} over ${w.realm(0)} ended in ${w.place()} as ${w.subject(0)} came of age`
-        : say`On the death of the regent ${w.subject(1)} in ${w.place()}, ${w.subject(2)} took up the regency of ${w.realm(0)}`,
+        : regentDied(w)
+          ? say`On the death of the regent ${w.subject(1)} in ${w.place()}, ${w.subject(2)} took up the regency of ${w.realm(0)}`
+          : say`The regent ${w.subject(1)} now had another realm to rule; ${w.subject(2)} took up the regency of ${w.realm(0)} in ${w.place()}`,
   ],
   "realm-fell": [
     (w) =>
@@ -1094,6 +1096,12 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`${w.realm(0)} fell, and ${w.realmPeople(0)} no longer ruled from ${w.settlement(0)} in ${w.place()}`,
   ],
+};
+
+/** Whether the regency passed on because the regent died, and not for a throne elsewhere. */
+const regentDied = (w: Writer): boolean => {
+  const c = w.world.society.history.characters[w.e.subjects[1]!.id];
+  return c === undefined || (c.died >= 0 && c.died <= w.e.year);
 };
 
 /** Whether nobody was left of the people that another one broke away from. */
@@ -1469,7 +1477,7 @@ function givenTold(w: Writer, which: 0 | 1): Piece[] {
   if (how === "bride")
     return either(
       say`${w.subject(1)} of ${w.realm(1)} came to her wedding with ${it}: she brought it${old} to ${w.realm(0)}, at ${at}`,
-      say`With his bride ${w.subject(1)}, ${w.realm(0)} gained ${it}, which came${old} in ${w.realm(1)} to ${at}`,
+      say`Among what the bride ${w.subject(1)} of ${w.realm(1)} brought${old} to ${at}, was ${it}: from now on ${w.realm(0)} had it`,
     );
   if (how === "ransom")
     return either(

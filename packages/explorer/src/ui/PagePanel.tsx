@@ -10,6 +10,7 @@ import { ProvincePage } from "./pages/ProvincePage.js";
 import { RealmPage } from "./pages/RealmPage.js";
 import { SettlementPage } from "./pages/SettlementPage.js";
 import { BookPage } from "./pages/BookPage.js";
+import { TreasurePage } from "./pages/TreasurePage.js";
 import { CharacterPage } from "./pages/CharacterPage.js";
 import { DynastyPage } from "./pages/DynastyPage.js";
 import { EpidemicPage } from "./pages/EpidemicPage.js";
@@ -69,6 +70,8 @@ function Page(props: PageProps) {
       return <GoodPage {...props} />;
     case "book":
       return <BookPage {...props} />;
+    case "treasure":
+      return <TreasurePage {...props} />;
     default:
       return <FeaturePage {...props} />;
   }
