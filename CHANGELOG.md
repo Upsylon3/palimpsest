@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+The map at a glance. Every view fills its land with colour, painted or classic, so the crowded and the rich provinces stand out at once, and a legend picks out whatever you point at. You can let the years go by, look at the bare land, and do all of it on a phone. Towns are drawn anew and lie on the map's own land, and roads no longer break off at the sea. The same seed makes the same world as in 1.3, so the line under the map goes on saying v1.3.0. Worlds you kept or saved open as they are; only the towns by the water that you had opened are laid out once more.
+
 ### Added
 
 - **Painted or classic, in every view.** A switch beside the view draws the map as painted land on blue-grey water or as the classic atlas; the key P does the same. A map opens painted, and the browser remembers which of the two you chose last. Links say which one the map was in, and older links to the painted view still open it.

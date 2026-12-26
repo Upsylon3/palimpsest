@@ -15,6 +15,20 @@ After this update, somebody who has never seen the app finds the densest and the
 - A page that stutters. The limits of `docs/PERFORMANCE.md` hold in both styles.
 - Another world for a seed, or a kept world that no longer opens.
 
+### Where version 1.4.0 stands
+
+How different two colours look is given in CIEDE2000, as drawn on the map: 1 can just be seen, 10 is seen at a glance.
+
+- **Colour.** On a painted map the whole land of every realm, faith, people and step wears its colour, where 28 to 42 % of it did at the opening zoom and 8 to 14 % close in. What stays plain has nothing to tell.
+- **Steps.** The two densest are 8.7 apart. They were 4.7 in the middle of their band and 2.4 at its inner edge. No two neighbours are nearer than 6.4, or 5.9 for eyes weak in red or green.
+- **Tints.** The two most alike of the twelve are 10.8 apart, and 6.2 for eyes weak in red or green. Among the eight of 1.3 it was 5.6 and 0.3.
+- **Names** have a contrast of at least 5.5 to 1 on every colour, where 4.5 was the goal.
+- **Legends** answer in all seven views, to the mouse, a finger and the keyboard. An entry lights up in 5 to 25 ms.
+- **Time.** The limits hold in both styles: the middle tile of a painted map takes up to 4 ms, where 16 are allowed. A town's page shows its plan 0.1 to 0.2 s later than in 1.3 ([PERFORMANCE.md](../PERFORMANCE.md)).
+- **The same worlds.** Seeds make what they made with 1.3.0, and a world kept in any format since 0.3.0 opens.
+
+Not known yet is whether somebody who has never seen the app finds the richest provinces within seconds. Only such people can tell.
+
 ## 2. Painted or classic
 
 Painted was a view of its own, and could show nothing but realms. It becomes a **style**, a switch beside the view, and every view has both:
