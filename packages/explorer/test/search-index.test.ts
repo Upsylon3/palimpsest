@@ -20,6 +20,7 @@ import {
   search,
   searchAnnouncement,
 } from "../src/ui/search-index.js";
+import { refKey } from "../src/ui/refs.js";
 import { INDEX_KINDS, buildWorldIndex, type WorldIndex } from "../src/worker/index-build.js";
 
 let world: World;
@@ -582,6 +583,13 @@ describe("search for the new kinds and the names places share", () => {
     )!;
     expect(hit.text.startsWith(now)).toBe(true);
     expect(hit.kindLabel).toMatch(new RegExp(`formerly ${former}$`));
+  });
+
+  it("lists a place once, however many of its names match", () => {
+    for (const letter of "aeiou") {
+      const hits = search(made, standard, letter, years, 2000);
+      expect(new Set(hits.map((x) => refKey(x.ref))).size).toBe(hits.length);
+    }
   });
 
   it('search "Aldric II" finds that ruler first', () => {

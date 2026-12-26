@@ -573,7 +573,10 @@ export function searchAnnouncement(found: number, limit: number = SEARCH_LIMIT):
   return `${plural(found, "name", "names")} found.`;
 }
 
-/** Orders candidates: names before a kind's list, prefix first, then what exists, then by group, size, name and id. */
+/**
+ * Orders candidates: names before a kind's list, prefix first, then what exists, then by group,
+ * size, name and id, and of one place's names the one it bears now.
+ */
 function byRank(a: Candidate, b: Candidate): number {
   return (
     a.match - b.match ||
@@ -581,7 +584,8 @@ function byRank(a: Candidate, b: Candidate): number {
     a.group - b.group ||
     b.size - a.size ||
     (a.text < b.text ? -1 : a.text > b.text ? 1 : 0) ||
-    a.ref.id - b.ref.id
+    a.ref.id - b.ref.id ||
+    a.aka.length - b.aka.length
   );
 }
 
@@ -1031,7 +1035,14 @@ export function search(
   if (filter !== "all")
     candidates = candidates.filter((c) => SEARCH_FILTER_OF[c.ref.kind] === filter);
   candidates.sort(byRank);
-  return candidates.slice(0, limit).map((c) => ({
+  // A place that is found by several of its names is one hit.
+  const hits = new Map<string, Candidate>();
+  for (const c of candidates) {
+    if (hits.size === limit) break;
+    const key = refKey(c.ref);
+    if (!hits.has(key)) hits.set(key, c);
+  }
+  return [...hits.values()].map((c) => ({
     ref: c.ref,
     // Only the hits shown are told apart from the places that share their name.
     text: capitalise(hitText(world, c.ref, c.shown?.() ?? c.text, year)),
