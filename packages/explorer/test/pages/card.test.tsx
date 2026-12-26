@@ -67,6 +67,7 @@ test("shows after 400 ms and hides on leave", () => {
     hover: vi.fn(),
     unhover: vi.fn(),
     goToYear: () => {},
+    show: () => {},
     chip: () => null,
   };
   const ref: EntityRef = { kind: "realm", id: 3 };

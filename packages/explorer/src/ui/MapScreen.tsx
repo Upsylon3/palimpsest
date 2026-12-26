@@ -355,7 +355,18 @@ export function MapScreen({
     shared: shared?.plan,
   });
   const planOf = planShown?.settlement;
-  const mapFlight = useMemo(() => (flight === null ? null : { ...flight, inset }), [flight, inset]);
+  const mapFlight = useMemo(() => {
+    if (flight === null) return null;
+    if (!("bounds" in flight)) return { ...flight, inset };
+    // What is shown whole keeps clear of the timeline, too.
+    const clear = (): Inset => {
+      const covered = inset();
+      const bar = screen.current?.querySelector(".bottom-bar")?.getBoundingClientRect();
+      const under = (screen.current?.getBoundingClientRect().bottom ?? 0) - (bar?.top ?? Infinity);
+      return { ...covered, bottom: Math.max(covered.bottom, under) };
+    };
+    return { ...flight, inset: clear };
+  }, [flight, inset]);
   const timeline = useRef<TimelineHandle>(null);
   // The years play as fast as they are drawn: on the map, or on the plan that covers it.
   const drawnYear = useRef(-1);
@@ -373,6 +384,8 @@ export function MapScreen({
       hover: map.hover,
       unhover: map.unhover,
       goToYear: map.jumpToYear,
+      show: (ref) =>
+        map.show(highlightOf(world, overlay, yearStates, ref, map.now.current.year).bounds),
       // The year and the colours are read as the chip is drawn: the reader itself stays the same
       // object across years.
       chip: (ref) => {
@@ -382,7 +395,7 @@ export function MapScreen({
       },
     }),
     // A new view or style makes a new reader, so every chip in text takes its colour.
-    [map, overlay, view, wealthBy, style],
+    [map, world, overlay, yearStates, view, wealthBy, style],
   );
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
