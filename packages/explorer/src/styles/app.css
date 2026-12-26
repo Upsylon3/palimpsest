@@ -2477,7 +2477,6 @@ button.timeline-year:focus-visible {
 
 .reign-list li.gap {
   color: var(--ink-soft);
-  font-style: italic;
 }
 
 .reign-more {
