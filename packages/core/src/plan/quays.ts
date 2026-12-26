@@ -13,7 +13,7 @@ export interface Quay {
 }
 
 /** A kind of water: how far in it a point lies, metres (negative on land), and the way there. */
-interface Water {
+export interface Water {
   depth(x: number, y: number): number;
   way(x: number, y: number): Point;
 }
@@ -39,6 +39,12 @@ const BARGES_FROM = 18;
 const PIERS_APART = 16;
 /** How far along the shore room for ships is looked for, metres: first close by, then farther off. */
 const ALONG = [0, 40, -40, 80, -80, 130, -130, 190, -190];
+
+/** The sea or the lake by a place, without its rivers. */
+export const seaBy = ({ offshore }: Ground): Water => ({
+  depth: offshore,
+  way: (x, y) => seaward(offshore, x, y),
+});
 
 /**
  * Where the ships of a place land: at a pier by the sea or the lake since it was founded, at a quay
@@ -84,7 +90,7 @@ export function quaysOf(
   };
   const { core } = ground;
   const nearest: Water = { depth: ground.water, way: ground.toWater };
-  const sea: Water = { depth: ground.offshore, way: (x, y) => seaward(ground.offshore, x, y) };
+  const sea = seaBy(ground);
   const farthest = Math.max(TO_LANDING, 4 * Math.sqrt(most));
   const isBySea = ground.shore && sea.depth(core[0], core[1]) > -farthest;
   if (isBySea) add(sea, core, 0, 1, { year: founded, event: -1 });
@@ -100,12 +106,17 @@ export function quaysOf(
   return out;
 }
 
-/** Onto the edge of a water, from a point near it; null when it leads nowhere. */
-function ashore({ depth, way }: Water, x: number, y: number): Point | null {
+/** Onto the line `inland` metres from the edge of a water, from a point near it; null when it leads nowhere. */
+export function ashore(
+  { depth, way }: Water,
+  x: number,
+  y: number,
+  inland: number = INLAND,
+): Point | null {
   for (let i = 0; i < 16; i++) {
     const [u, v] = way(x, y);
     if (span(u, v) < 0.3) return null;
-    const off = -INLAND - depth(x, y);
+    const off = -inland - depth(x, y);
     if (Math.abs(off) < 1.2) return [x, y];
     x += u * clamp(off, -90, 90);
     y += v * clamp(off, -90, 90);
@@ -124,6 +135,37 @@ function shoreFrom(water: Water, at: Point, off: number): Point | null {
   return p;
 }
 
+/** The line along the shore through a point of it, up to `reach` metres to each side. */
+export function alongShore(
+  ground: Ground,
+  water: Water,
+  start: Point,
+  reach: number,
+  inland: number = INLAND,
+): Point[] {
+  const sides = [1, -1].map((side) => {
+    const out: Point[] = [];
+    let [x, y] = start;
+    let way: Point | null = null;
+    for (let d = STRIDE; d <= reach; d += STRIDE) {
+      const [u, v] = water.way(x, y);
+      const next = ashore(water, x - v * side * STRIDE, y + u * side * STRIDE, inland);
+      // It ends where another water comes in, such as a river that runs out into the sea.
+      if (next === null || ground.water(next[0], next[1]) > 2 - inland) break;
+      const l = span(next[0] - x, next[1] - y);
+      const now: Point = [(next[0] - x) / (l || 1), (next[1] - y) / (l || 1)];
+      // A shore that turns back on itself ends it.
+      if (l < 3 || l > 3 * STRIDE || (way !== null && now[0] * way[0] + now[1] * way[1] < 0.5))
+        break;
+      way = now;
+      [x, y] = next;
+      out.push(next);
+    }
+    return out;
+  });
+  return [...sides[1]!.reverse(), start, ...sides[0]!];
+}
+
 /** The quay round a point of the shore, up to `reach` metres to each side; null when there is no room. */
 function quayAt(
   ground: Ground,
@@ -134,27 +176,7 @@ function quayAt(
   since: { year: number; event: number },
   rng: Prng,
 ): Quay | null {
-  const sides = [1, -1].map((side) => {
-    const out: Point[] = [];
-    let [x, y] = start;
-    let way: Point | null = null;
-    for (let d = STRIDE; d <= reach; d += STRIDE) {
-      const [u, v] = water.way(x, y);
-      const next = ashore(water, x - v * side * STRIDE, y + u * side * STRIDE);
-      // It ends where another water comes in, such as a river that runs out into the sea.
-      if (next === null || ground.water(next[0], next[1]) > 2 - INLAND) break;
-      const l = span(next[0] - x, next[1] - y);
-      const now: Point = [(next[0] - x) / (l || 1), (next[1] - y) / (l || 1)];
-      // A shore that turns back on itself ends the quay.
-      if (l < 3 || l > 3 * STRIDE || (way !== null && now[0] * way[0] + now[1] * way[1] < 0.5))
-        break;
-      way = now;
-      [x, y] = next;
-      out.push(next);
-    }
-    return out;
-  });
-  const line = [...sides[1]!.reverse(), start, ...sides[0]!];
+  const line = alongShore(ground, water, start, reach);
   const quay: Quay = {
     line: reach > 0 ? line : [],
     piers: [],

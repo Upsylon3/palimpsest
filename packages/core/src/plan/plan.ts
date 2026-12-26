@@ -16,7 +16,7 @@ import { quaysOf, type Quay } from "./quays";
 import { unit, type River } from "./rivers";
 import { layRoads } from "./roads";
 import { quarters, rounded } from "./rounded";
-import { STEP, Town, type SiteKind, type StreetKind } from "./town";
+import { STEP, Town, type Site, type SiteKind, type StreetKind } from "./town";
 
 /** How the houses of one quarter look. */
 export interface Manner {
@@ -47,7 +47,7 @@ export interface Work {
   event: number;
   /** The landmark, the religion (a temple) or the epidemic (a burial ground) it is of; what a workshop makes, by its place in `GOODS`; -1. */
   of: number;
-  /** For a temple 0 to 2: a village's, a town's, a city's. */
+  /** For a temple 0 to 2: a village's, a town's, a city's. For an aqueduct the metres its arches run, the way it faces. */
   size: number;
 }
 
@@ -337,11 +337,27 @@ export function createPlan(
     paved.some(x, y, 9, (p) => span(p[0] - x, p[1] - y) < 9),
   );
 
+  const quays = quaysOf(
+    ground,
+    s.founded,
+    record.people,
+    town.hearts.filter((h) => h.act?.quarter === "harbour"),
+    streams("quays"),
+  );
+  // Where ships come to lie at a quay, that takes the place of the dike.
+  const quayed = ({ at: [x, y], long }: Site): number =>
+    Math.min(
+      ...quays
+        .filter((q) => q.line.some((p) => span(p[0] - x, p[1] - y) < long))
+        .map((q) => q.from),
+    );
   const works: Work[] = [];
   for (const site of town.sites) {
     if (site.kind === "place") continue;
     const { kind, at, dir, wide, from, event, of } = site;
-    const base = { at, dir, to: site.until ?? record.end };
+    const to = Math.min(site.until ?? record.end, kind === "dike" ? quayed(site) : Infinity);
+    if (to <= from) continue;
+    const base = { at, dir, to };
     if (kind !== "temple" || of >= 0) {
       const across = 2 * (site.long - 2);
       works.push({
@@ -352,7 +368,7 @@ export function createPlan(
         from,
         event,
         of,
-        size: 2,
+        size: site.arches ?? 2,
       });
       continue;
     }
@@ -375,13 +391,6 @@ export function createPlan(
       });
     });
   }
-  const quays = quaysOf(
-    ground,
-    s.founded,
-    record.people,
-    town.hearts.filter((h) => h.act?.quarter === "harbour"),
-    streams("quays"),
-  );
   return rounded({
     settlement: id,
     founded: s.founded,

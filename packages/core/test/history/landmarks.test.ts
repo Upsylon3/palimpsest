@@ -108,7 +108,7 @@ describe("the works that came later", () => {
     worlds = worldsWith({ size: "standard" }, ["a", "b"], (all) =>
       [
         ...["province-conquered", "usurpation"].map(falls),
-        ...["arena", "observatory", "inn"].map(
+        ...["arena", "observatory", "inn", "dike", "aqueduct"].map(
           (kind) => (w: World) => w.society.history.landmarks.some((l) => l.kind === kind),
         ),
       ].every((has) => all.some(has)),
@@ -132,6 +132,13 @@ describe("the works that came later", () => {
           expect(legsIn(w.society.history, stops, l.begun).flatMap((r) => r.provinces)).toContain(
             l.province,
           );
+        } else if (l.kind === "dike") {
+          const flood = events[why.kind === "event" ? why.event : -1]!;
+          expect([flood.type, flood.settlements.includes(l.settlement)]).toEqual(["flood", true]);
+          expect(l.begun - flood.year).toBeLessThanOrEqual(50);
+        } else if (l.kind === "aqueduct") {
+          expect(why).toMatchObject({ kind: "condition", code: "dry-wells" });
+          expect(then.settlementRole[l.settlement]).toBe(2);
         } else if (l.kind === "arena") expect(then.settlementRole[l.settlement]).toBe(2);
         else if (l.kind === "tomb") expect(courtAsks(w, l.builder, l.begun)).not.toContain("birds");
         else if (l.kind === "statue") {

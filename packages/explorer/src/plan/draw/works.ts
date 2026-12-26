@@ -1,5 +1,5 @@
 import { GOODS, type Good, type Plan } from "@palimpsest/core";
-import { box, Mason, type Local, type Tones, type Work } from "./mason.js";
+import { box, Mason, stands, type Local, type Tones, type Work } from "./mason.js";
 import {
   AWNINGS,
   BEDS,
@@ -18,9 +18,8 @@ import {
 import { Batches, chanceAt, ink, type Point, type Sheet } from "./sheet.js";
 import { drawTemple } from "./temples.js";
 import { waterOf } from "./water.js";
+import { drawAqueduct } from "./waterworks.js";
 
-/** How long the walls of a great building outlast the place, years. */
-const RUIN = 200;
 const BASIN = "#a9bfbf";
 const SAND = "#ead9ab";
 const GRASS = "#cdd6a2";
@@ -34,11 +33,10 @@ function tonesOf({ manners }: Plan): Tones {
 
 /** The buildings that are more than a house. */
 export function drawWorks(sheet: Sheet): void {
-  const { plan, year } = sheet;
-  for (const work of plan.works) {
-    const inRuins = work.to === plan.end && year < plan.end + RUIN;
-    if (work.from > year || (work.to <= year && !inRuins)) continue;
-    if (sheet.sees(work.at[0], work.at[1], work.long)) drawWork(sheet, work);
+  for (const work of sheet.plan.works) {
+    if (!stands(sheet, work)) continue;
+    const reach = work.kind === "aqueduct" ? work.size : work.long;
+    if (sheet.sees(work.at[0], work.at[1], reach)) drawWork(sheet, work);
   }
 }
 
@@ -66,6 +64,11 @@ function drawWork(sheet: Sheet, work: Work): void {
       return drawArena(m, a, b);
     case "observatory":
       return drawObservatory(m, a);
+    case "aqueduct":
+      return drawAqueduct(m, work, tones);
+    case "dike":
+      // The streets go over it: it was drawn before them.
+      return;
     case "graves":
       return drawGraves(sheet, m, a, b);
     case "graveyard":

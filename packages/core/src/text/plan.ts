@@ -200,9 +200,19 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     const until = quay?.from ?? plan.end;
     add({ label, note, events: [event], at, near: 7, line, from, until, rank: 1 });
   }
-  for (const work of plan.works)
+  for (const work of plan.works) {
     if (isBurial(work)) burialPlaces(plan, work, w, since).forEach(add);
-    else add(workPlace(world, plan, families, work, w, since));
+    else if (work.kind !== "dike") add(workPlace(world, plan, families, work, w, since));
+    else {
+      // Its stretches are one thing to ask about, named at the one in the middle.
+      const all = plan.works.filter((x) => x.kind === "dike" && x.of === work.of);
+      if (all[0] !== work) continue;
+      const line = all.flatMap((x) => [along(x, -x.long / 2), along(x, x.long / 2)]);
+      const until = Math.max(...all.map((x) => x.to));
+      const { at } = all[all.length >> 1]!;
+      add({ ...workPlace(world, plan, families, work, w, since), at, near: 6, line, until });
+    }
+  }
 
   const { mesh } = world.geography;
   const here = settlements[plan.settlement]!;
@@ -295,6 +305,9 @@ const BURIALS: Readonly<Record<BurialGround, readonly [label: string, told: stri
     ],
   };
 
+/** The point so many metres from the middle of a work, the way it faces. */
+const along = ({ at, dir }: Work, by: number): Point => [at[0] + dir[0] * by, at[1] + dir[1] * by];
+
 const isBurial = (work: Work): work is Work & { kind: BurialGround } =>
   Object.hasOwn(BURIALS, work.kind);
 
@@ -330,7 +343,7 @@ function workPlace(
   work: Work,
   w: Linker,
   since: (year: number) => Piece[],
-): Omit<PlanPlace, "line" | "isGround"> {
+): Omit<PlanPlace, "line" | "isGround"> & { line?: Point[] } {
   const { kind, at, from, to: until, event, of, size } = work;
   const near = Math.max(8, (work.long + work.wide) / 4);
   const base = { ref: null, at, near, from, until, events: [event] };
@@ -352,7 +365,14 @@ function workPlace(
   }
   if (kind !== "temple" || world.society.history.events[event]?.type === "landmark-begun") {
     const ref = { kind: "landmark", id: of } as const;
-    return { ...base, ref, label: labelled(landmarkName(world, of)), note: [], rank: 0 };
+    const told = {
+      ...base,
+      ref,
+      label: labelled(landmarkName(world, of)),
+      note: [],
+      rank: 0 as const,
+    };
+    return kind === "aqueduct" ? { ...told, near: 6, line: [at, along(work, size)] } : told;
   }
   const faith = w.link("religion", of, "the old gods");
   const note = isRaised(plan, work)
