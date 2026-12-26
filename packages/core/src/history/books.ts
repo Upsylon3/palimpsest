@@ -319,6 +319,7 @@ export function createBooksSystem(): HistorySystem {
     const head = h.characters[ruler];
     const writer =
       head !== undefined &&
+      !isHeld(familyOf(ctx), ruler) &&
       year - head.born >= R.grown &&
       head.traits.some((t) => R.learned.includes(t));
     let local = scholars.get(settlement);

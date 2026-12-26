@@ -91,6 +91,8 @@ export type EventType =
   | "book-written"
   | "library-burned"
   | "accident"
+  | "ruler-captured"
+  | "ruler-freed"
   | "murder"
   | "abdication";
 
@@ -209,7 +211,12 @@ export type ConditionCode =
   | "palace-stairs"
   | "court-enemies"
   | "old-age"
-  | "mourning";
+  | "mourning"
+  | "storm-at-sea"
+  | "ransom"
+  | "ransom-land"
+  | "escape"
+  | "long-captivity";
 
 /**
  * Why an event happened: an earlier event (a smaller id), or a condition that held at the time.
@@ -708,8 +715,8 @@ export interface Epidemic {
 }
 
 /**
- * How a reign ended. The ruler died: of age or illness, of a plague, by an accident, by murder. The
- * ruler lived on: laid down the crown, lost it to a usurper, was over the years of an office, or
+ * How a reign ended. The ruler died: of age or illness, of a plague, by an accident, by murder, in
+ * battle, at sea on the way to a war, or a prisoner. The ruler lived on: laid down the crown, lost it to a usurper, was over the years of an office, or
  * made way for a head that cities or priests chose. Or the realm went with the reign: its crown was
  * joined to another, or it fell. Worlds made before 1.5.0 did not record it.
  */
@@ -725,6 +732,9 @@ export const REIGN_ENDS = [
   "office",
   "union",
   "fall",
+  "battle",
+  "sea",
+  "captivity",
 ] as const;
 export type ReignEnd = (typeof REIGN_ENDS)[number];
 

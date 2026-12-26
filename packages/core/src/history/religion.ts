@@ -695,7 +695,7 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
     }
 
     const ruler = h.characters[state.realmRuler[realm]!];
-    if (ruler === undefined) continue;
+    if (ruler === undefined || isHeld(fam, ruler.id)) continue;
     const spouse = spouseOf(ctx, fam, ruler.id);
     if (spouse < 0) continue;
     const consort = h.characters[spouse]!;

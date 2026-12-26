@@ -963,6 +963,8 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
   let y: Year | undefined;
   for (let r = 0; r < state.realmAlive.length; r++) {
     if (state.realmAlive[r] !== 1 || !(incomeOf(state, r) > 0)) continue;
+    // Nobody builds while the ruler, in whose name it would be, sits in a prison.
+    if (captivityOf(ctx, r) !== undefined) continue;
     // Whoever decides for the realm (a regent for a child) decides to build.
     const actor = actorOf(state, r);
     const traits = actor >= 0 ? h.characters[actor]!.traits : [];
