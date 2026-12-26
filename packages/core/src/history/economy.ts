@@ -208,6 +208,7 @@ export interface Reckoning {
     | "realmAlive"
     | "realmCapital"
     | "realmInnovations"
+    | "landmarkState"
     | "peopleCulture"
     | "warActive",
     ArrayLike<number>

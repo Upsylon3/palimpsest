@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { asksAt } from "../../src/history/asks";
+import { CANAL_RULES, canalCourse } from "../../src/history/canals";
 import { landOf } from "../../src/history/innovations";
 import { sackChance } from "../../src/history/landmarks";
 import { legsIn, roadCourse } from "../../src/history/roads";
 import { stateAt } from "../../src/history/state";
 import { LANDMARK_STATE, type Ask, type History } from "../../src/history/types";
+import { touchesSea } from "../../src/land/land";
 import { characterName, landmarkName } from "../../src/text/entity";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
@@ -108,7 +110,7 @@ describe("the works that came later", () => {
     worlds = worldsWith({ size: "standard" }, ["a", "b"], (all) =>
       [
         ...["province-conquered", "usurpation"].map(falls),
-        ...["arena", "observatory", "inn", "dike", "aqueduct"].map(
+        ...["arena", "observatory", "inn", "dike", "aqueduct", "canal"].map(
           (kind) => (w: World) => w.society.history.landmarks.some((l) => l.kind === kind),
         ),
       ].every((has) => all.some(has)),
@@ -139,6 +141,20 @@ describe("the works that came later", () => {
         } else if (l.kind === "aqueduct") {
           expect(why).toMatchObject({ kind: "condition", code: "dry-wells" });
           expect(then.settlementRole[l.settlement]).toBe(2);
+        } else if (l.kind === "canal") {
+          // From water to water, between two lands of its builder that no water joins.
+          const { provinceOf } = w.provinces;
+          const ends = [l.course[0]!, l.course.at(-1)!];
+          const [near, far] = ends.map((cell) => provinceOf[cell]!) as [number, number];
+          expect(near).toBe(l.province);
+          expect(why).toMatchObject({ kind: "condition", code: "portage", value: far });
+          expect([near, far].map((p) => then.provinceOwner[p])).toEqual([l.builder, l.builder]);
+          expect(canalCourse(w, near, far)).toEqual(l.course);
+          for (const cell of ends)
+            expect(
+              touchesSea(w.geography, cell) ||
+                w.geography.hydrology.discharge[cell]! >= CANAL_RULES.flow,
+            ).toBe(true);
         } else if (l.kind === "arena") expect(then.settlementRole[l.settlement]).toBe(2);
         else if (l.kind === "tomb") expect(courtAsks(w, l.builder, l.begun)).not.toContain("birds");
         else if (l.kind === "statue") {

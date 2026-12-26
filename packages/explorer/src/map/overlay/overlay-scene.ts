@@ -92,6 +92,10 @@ export function buildOverlayScene(
   const groundLevel: OverlayScene["groundLevel"] = {};
   for (const { kind, level } of atlas?.glyphs ?? [])
     groundLevel[kind] = Math.min(level, groundLevel[kind] ?? level);
+  const riverLevel =
+    atlas === undefined
+      ? new Uint8Array(world.geography.hydrology.rivers.length)
+      : riverFirstLevels(atlas.waters.rivers, { width: mesh.width, height: mesh.height });
   return {
     chains: set.chains,
     chainBounds: set.bounds,
@@ -99,14 +103,11 @@ export function buildOverlayScene(
     climates: buildClimateChains(world, shores),
     spotXY,
     settlementXY,
-    riverLevel:
-      atlas === undefined
-        ? new Uint8Array(world.geography.hydrology.rivers.length)
-        : riverFirstLevels(atlas.waters.rivers, { width: mesh.width, height: mesh.height }),
+    riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
     realmTint: tints.realms,
-    routes: buildRouteLayer(world, spotXY),
+    routes: buildRouteLayer(world, spotXY, riverLevel),
     palettes: {
       faith: tints.faiths,
       people: tints.peoples,

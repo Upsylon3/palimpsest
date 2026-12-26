@@ -364,6 +364,7 @@ export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol | nul
   inn: "mug",
   dike: null,
   aqueduct: null,
+  canal: null,
 };
 
 export interface PlacedLandmark {

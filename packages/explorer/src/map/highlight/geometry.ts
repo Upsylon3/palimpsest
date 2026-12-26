@@ -278,8 +278,13 @@ export function computeHighlight(
     case "province":
       outline([ref.id]);
       break;
+    case "landmark": {
+      const line = scene.routes.canals.get(ref.id)?.line;
+      if (line === undefined) ring(site);
+      else lit.ways.push({ line, ink: 1, dashed, arrow: null });
+      break;
+    }
     case "settlement":
-    case "landmark":
     case "epidemic":
     case "innovation":
       ring(site);

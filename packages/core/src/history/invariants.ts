@@ -116,6 +116,8 @@ const OVERFED_FACTOR = 1.05;
  * - `landmark-transition`: a landmark changing state other than building → standing ⇄ damaged →
  *   ruined, or whose years or final state disagree with its events.
  * - `landmark-before-builder`: a landmark begun outside its builder's life or reign.
+ * - `landmark-course`: a canal that does not run from cell to cell out of its province, or another
+ *   landmark that has a course.
  * - `place-event`: a siege or a sack that is not by one side of its war against the other, holding
  *   the place; a raid on the raiders' own land, or on a place outside the province it names; damage to none or more than all of a settlement's houses, or that left more people
  *   than there were; walls weaker than the last, or not of the same ring or the next; a market in
@@ -420,6 +422,17 @@ function checkLandmarks(world: World, add: Add): void {
         `landmark ${i}: state ${last.landmarkState[i]} at the present, but its events end at ${state[i]}`,
       );
     }
+    const { neighborStart, neighborList } = world.geography.mesh;
+    const isJoined = l.course.every((c, k) => {
+      const next = l.course[k + 1];
+      return (
+        next === undefined ||
+        neighborList.subarray(neighborStart[c]!, neighborStart[c + 1]!).includes(next)
+      );
+    });
+    const isCourse = isJoined && world.provinces.provinceOf[l.course[0] ?? -1] === l.province;
+    if (l.kind === "canal" ? !isCourse || l.course.length < 2 : l.course.length > 0)
+      add("landmark-course", `landmark ${i}: a ${l.kind} that runs through ${l.course.join()}`);
     const realm = h.realms[l.builder];
     if (
       realm === undefined ||

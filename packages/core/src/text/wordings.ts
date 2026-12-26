@@ -1697,8 +1697,18 @@ function landmarkOf(w: Writer) {
   return s?.kind === "landmark" ? w.world.society.history.landmarks[s.id] : undefined;
 }
 
+/** " between <province> and <province>" for a canal. */
+function canalSite(w: Writer): Piece[] | null {
+  const far = w.e.provinces[1];
+  return landmarkOf(w)?.kind === "canal" && far !== undefined
+    ? [" between ", w.place(), " and ", w.link("province", far, "the next province")]
+    : null;
+}
+
 /** " at <town>, in <province>" for a landmark in a settlement, " in <province>" for one in open country. */
 function landmarkSite(w: Writer): Piece[] {
+  const canal = canalSite(w);
+  if (canal !== null) return canal;
   return w.e.settlements.length > 0
     ? [" at ", w.settlement(0), ", in ", w.place()]
     : [" in ", w.place()];
@@ -1709,13 +1719,20 @@ function landmarkSite(w: Writer): Piece[] {
  * settlement, " in <province>" for one in open country.
  */
 function landmarkAside(w: Writer): Piece[] {
+  const canal = canalSite(w);
+  if (canal !== null) return canal;
   return w.e.settlements.length > 0
     ? [", at ", w.settlement(0), " in ", w.place(), ","]
     : [" in ", w.place()];
 }
 
-/** ", at <town>" for a landmark in a settlement, else nothing (the province is named already). */
+/**
+ * " at <town>" for a landmark in a settlement, " to <province>" for a canal, else nothing (the
+ * province is named already).
+ */
 function atTown(w: Writer): Piece[] {
+  if (canalSite(w) !== null)
+    return [" to ", w.link("province", w.e.provinces[1]!, "the next province")];
   return w.e.settlements.length > 0 ? [" at ", w.settlement(0)] : [];
 }
 

@@ -7,8 +7,16 @@ import { lookOf, type MapStyle } from "../style.js";
 import { baseScale } from "../tiles.js";
 import type { OverlayScene } from "./overlay-scene.js";
 import { BAND_ALPHA, PAINTED_LAND, PROVINCE_BORDER_LEVEL } from "./palette.js";
-import { PROVINCE_BORDER, realmBorder, routePen, takePen, vassalLines, type Pen } from "./pens.js";
-import { landmarksFor, symbolsFor } from "./render-overlay.js";
+import {
+  canalPens,
+  PROVINCE_BORDER,
+  realmBorder,
+  routePen,
+  takePen,
+  vassalLines,
+  type Pen,
+} from "./pens.js";
+import { canalsIn, landmarksFor, symbolsFor } from "./render-overlay.js";
 import {
   drawLandmark,
   drawSymbol,
@@ -231,6 +239,12 @@ export function signsOf(
         land: (groupLoops(scene.chains, isVassals).get(0) ?? []).map((loop) => loop.points),
       }));
     }
+    lines(
+      "canal",
+      "Canal",
+      canalPens(false),
+      canalsIn(scene, state, view.kind, level).flatMap((c) => c.line.roads),
+    );
     if (showsRoutes(view.kind, level)) {
       const open = scene.routes.lines.filter((_, r) => state.routeActive[r] === 1);
       const [roads, ships] = [open.flatMap((l) => l.roads), open.flatMap((l) => l.ships)];

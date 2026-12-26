@@ -28,6 +28,14 @@ export interface RouteLayer {
   maxVolume: number;
   /** Per treasure, the way to each place it lay in from the one before; null where it stayed. */
   treasures: (RouteLine | null)[][];
+  /** Per canal, by its landmark: its line, from water to water. */
+  canals: ReadonlyMap<number, CanalLine>;
+}
+
+export interface CanalLine {
+  line: RouteLine;
+  /** The first zoom level that shows both of the rivers it joins, 0 where it begins and ends by the sea. */
+  level: number;
 }
 
 /**
@@ -36,7 +44,11 @@ export interface RouteLayer {
  * ship over a deep one. A sea route goes by water from port to port, or from the nearest shore of
  * a market that is no port.
  */
-export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer {
+export function buildRouteLayer(
+  world: World,
+  spotXY: Float32Array,
+  riverLevel: Uint8Array,
+): RouteLayer {
   const h = world.society.history;
   const g = world.geography;
   const { provinces } = world.provinces;
@@ -116,7 +128,22 @@ export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer 
         : lineOf(road([h.settlements[from]!.cell, h.settlements[to]!.cell]));
     }),
   );
-  return { lines, maxVolume, treasures };
+  const canals = new Map<number, CanalLine>();
+  const levelAt = (cell: number): number =>
+    waterside(g, cell, isSea) >= 0
+      ? 0
+      : Math.min(
+          ...g.hydrology.rivers.flatMap(({ id, cells }) =>
+            cells.includes(cell) ? [riverLevel[id]!] : [],
+          ),
+        );
+  for (const { id, course } of h.landmarks) {
+    if (course.length === 0) continue;
+    const level = Math.max(levelAt(course[0]!), levelAt(course.at(-1)!));
+    const line = course.flatMap((cell) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]);
+    canals.set(id, { line: lineOf([{ isShip: false, line }]), level: isFinite(level) ? level : 0 });
+  }
+  return { lines, maxVolume, treasures, canals };
 }
 
 /** A route's width in a year, CSS px: by the square root of what it carries, against the busiest. */

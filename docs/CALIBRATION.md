@@ -787,4 +787,13 @@ The same 40 worlds with works for and against the water:
 - The largest city of the middle world has 129 000 people, as many as before (126 000): the aqueducts move people to a city and add none.
 - Two worlds share 0.725 of the mix of their landmarks, against 0.755 without the two, 0.828 of the mix of events and 0.833 of the notable ones. There are 24 070 wars, 3 % fewer than in 1.3.0.
 
+### Canals, measured
+
+The same 40 worlds with canals:
+
+- There are 117 of them in 31 worlds: 3 in the middle world, none in 9, and 13 in one. They need two waters that carry boats, low land between them and much trade, all in one realm.
+- They are 2 to 16 cells long, 7 in the middle. 106 stand at the present, and 143 of the open routes go by one.
+- Asking for less water let most of them end at brooks that the map does not show from afar, so a river has to carry 90 m³/s, three times the least on the map.
+- Two worlds share 0.829 of the mix of events and 0.833 of the notable ones, as before, and 0.731 of that of their landmarks. There are 24 019 wars, and 26.2 % of the reigns in the middle world have no natural end.
+
 The slow suite looks at few seeds. It now lets a standard world have up to 900 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

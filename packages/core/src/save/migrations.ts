@@ -59,7 +59,7 @@ export const MIGRATIONS: readonly Migration[] = [
   // Nothing changed in the world itself.
   (world) => world,
   // Format 7, from 1.5.0 on, records how each reign ended, what each faith asks and what good a war
-  // was fought for, and has treasures. Worlds made before say none of it.
+  // was fought for, and has treasures and canals. Worlds made before say none of it.
   (world) => {
     const { society } = world as { society: { history: Record<string, unknown> } };
     const { history } = society;
@@ -68,6 +68,7 @@ export const MIGRATIONS: readonly Migration[] = [
     history["treasures"] = [];
     for (const r of history["religions"] as Record<string, unknown>[]) r["asks"] = [];
     for (const w of history["wars"] as Record<string, unknown>[]) w["good"] = -1;
+    for (const l of history["landmarks"] as Record<string, unknown>[]) l["course"] = [];
     return world;
   },
 ];

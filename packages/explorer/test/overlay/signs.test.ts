@@ -2,9 +2,12 @@ import { stateAt, type World, type YearState } from "@palimpsest/core";
 import { beforeAll, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { canalsIn } from "../../src/map/overlay/render-overlay.js";
 import { signsOf } from "../../src/map/overlay/signs.js";
 import { MAP_VIEWS, viewColouring, type MapViewKind } from "../../src/map/overlay/views.js";
 import type { MapStyle } from "../../src/map/style.js";
+import { baseScale } from "../../src/map/tiles.js";
+import { landmarkNear } from "../../src/ui/map-info.js";
 import { worldWith } from "../world-with.js";
 
 let world: World;
@@ -16,6 +19,7 @@ beforeAll(() => {
     "standard",
     (s, w) =>
       s.realmOverlord.some((lord) => lord >= 0) &&
+      w.society.history.landmarks.some((l) => l.kind === "canal" && l.built >= 0) &&
       w.society.history.settlements.filter((x) => x.abandoned >= 0).length > 12,
   );
   scene = buildOverlayScene(world, buildAtlasScene(world));
@@ -24,6 +28,34 @@ beforeAll(() => {
 
 const key = (view: MapViewKind, level: number, style: MapStyle = "painted") =>
   signsOf(world, scene, present, viewColouring(view, world, scene, present), style, level, 1);
+
+it("a canal is a sign of the map from the zoom that shows the waters it joins, as long as it holds", () => {
+  const { landmarks, years } = world.society.history;
+  const canals = landmarks.filter((l) => l.kind === "canal");
+  expect([...scene.routes.canals.keys()]).toEqual(canals.map((l) => l.id));
+  for (const { id, built, ruined } of canals) {
+    const { line, level } = scene.routes.canals.get(id)!;
+    const shown = (year: number, view: MapViewKind, at: number): boolean =>
+      canalsIn(scene, stateAt(world.society.history, year), view, at).some((c) => c.line === line);
+    if (built < 0) continue;
+    expect([shown(built, "political", 5), shown(built, "land", 5)]).toEqual([true, false]);
+    expect(shown(built, "political", level - 1)).toBe(false);
+    expect(shown(built - 1, "political", 5)).toBe(false);
+    // The pointer finds it along its line.
+    const at = baseScale(world.geography.mesh) * 2 ** 5;
+    const then = stateAt(world.society.history, built);
+    const found = (view: MapViewKind): boolean =>
+      line.roads.some((piece) =>
+        piece.some(
+          (x, i) =>
+            i % 2 === 0 &&
+            landmarkNear(world, scene, then, 5, at, x, piece[i + 1]!, 1, view) === id,
+        ),
+      );
+    expect([found("political"), found("land")]).toEqual([true, false]);
+    if (ruined >= 0) expect(shown(Math.min(ruined, years), "political", 5)).toBe(false);
+  }
+});
 
 it("the key lists the signs that the map draws at its zoom, each once and somewhere", () => {
   for (const { kind } of MAP_VIEWS) {
@@ -54,7 +86,7 @@ it("the key lists the signs that the map draws at its zoom, each once and somewh
   expect(ids("political", 4)).toEqual(expect.arrayContaining([...closeIn, "vassal", "road"]));
   // The land view has no borders and no routes, and shows the signs of the ground when painted too.
   const land = ids("land", 4);
-  for (const id of ["realm-border", "province-border", "vassal", "road", "sea-route"])
+  for (const id of ["realm-border", "province-border", "vassal", "canal", "road", "sea-route"])
     expect(land).not.toContain(id);
   expect(land).toEqual(expect.arrayContaining(["village", "river", "mountain", "broadleaf"]));
   expect(ids("faith", 4)).not.toContain("mountain");

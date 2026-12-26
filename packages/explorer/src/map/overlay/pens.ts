@@ -18,6 +18,8 @@ import {
 } from "./palette.js";
 import { ROUTE_ALPHA, SHIP_DOT, SHIP_GAP } from "./routes.js";
 
+const CANAL_BLUE = "#3b7391";
+
 /** What a line is drawn with, on the map and in its key. Lengths are CSS px. */
 export interface Pen {
   colour: string;
@@ -63,6 +65,15 @@ export function realmBorder(isPolitical: boolean, isPainted: boolean): Pen[] {
   };
   return [casing, ink];
 }
+
+/** A canal: blue between two pale banks, in every style. One in need of repair has gaps. */
+export const canalPens = (isDamaged: boolean): Pen[] => {
+  const dash = isDamaged ? [5, 4] : [];
+  return [
+    { colour: PAPER, alpha: 0.85, width: 5, dash: [] },
+    { colour: CANAL_BLUE, alpha: 1, width: 2.7, dash },
+  ];
+};
 
 /** The paper under a road `width` wide on painted land. */
 export const roadCasing = (width: number): Pen => ({

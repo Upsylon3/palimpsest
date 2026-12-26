@@ -7,7 +7,7 @@ import { IndexedMinHeap } from "../util/min-heap";
 import type { World } from "../world/types";
 import type { Reckoning } from "./economy";
 import { openSeaKm, shipFactor } from "./innovations";
-import { warSides } from "./types";
+import { LANDMARK_STATE, warSides } from "./types";
 
 /** Path costs, per km (`legCost`). */
 export const PATH = {
@@ -323,10 +323,21 @@ export interface TradeLaws {
   shipFactor?(realm: number): number;
   /** How far the realm's ships cross the open sea (`openSeaKm`), 0 when not given. */
   openSeaKm?(realm: number): number;
+  /** Whether boats go by a canal from one province to its neighbour, never when not given. */
+  hasCanal?(a: number, b: number): boolean;
 }
 
-/** The laws of trade now: owners, the realms whose people has seafaring of 0.3 or more, the wars on. */
-export function lawsOf(ctx: Pick<Reckoning, "society" | "state">): TradeLaws {
+/** How a leg is travelled: as the land has it, or by the canal that was dug there (`MODE`). */
+export const legMode = (g: TradeGraph, laws: TradeLaws, leg: number): number =>
+  g.mode[leg] === MODE.land && laws.hasCanal?.(g.from[leg]!, g.to[leg]!) === true
+    ? MODE.river
+    : g.mode[leg]!;
+
+/**
+ * The laws of trade now: owners, the realms whose people has seafaring of 0.3 or more, the wars on,
+ * the canals that stand.
+ */
+export function lawsOf(ctx: Pick<Reckoning, "world" | "society" | "state">): TradeLaws {
   const { state } = ctx;
   const h = ctx.society.history;
   const R = state.realmAlive.length;
@@ -341,22 +352,29 @@ export function lawsOf(ctx: Pick<Reckoning, "society" | "state">): TradeLaws {
     sails[r] = cultureNow(ctx, h.realms[r]!.people).seafaring >= PATH.seafaring ? 1 : 0;
   }
   const known = state.realmInnovations;
+  const { provinceOf } = ctx.world.provinces;
+  const canals = new Set<number>();
+  for (const { id, course } of h.landmarks) {
+    if (course.length === 0 || state.landmarkState[id] !== LANDMARK_STATE.standing) continue;
+    const [a, b] = [provinceOf[course[0]!]!, provinceOf[course.at(-1)!]!];
+    canals.add(a * provinceOf.length + b).add(b * provinceOf.length + a);
+  }
   return {
     owner: state.provinceOwner,
     sails: (realm) => realm >= 0 && sails[realm] === 1,
     atWar: (a, b) => wars.has(a * R + b),
     shipFactor: (realm) => shipFactor(known[realm] ?? 0),
     openSeaKm: (realm) => openSeaKm(known[realm] ?? 0),
+    hasCanal: (a, b) => canals.has(a * provinceOf.length + b),
   };
 }
 
 /**
  * The cost of leg `leg`: its km times 1.0 x the mean terrain factor of its two provinces over
- * land, 0.4 along a river, 0.5 by sea (only when the owner of either end sails, times the better
- * `shipFactor` of the sailing owners, and 60 for the harbours; an open-sea leg only within their
- * `openSeaKm`); +20 % when it
- * crosses a realm's border; impassable (Infinity) between two realms at war, or by sea with no
- * sailors.
+ * land, 0.4 along a river or a canal, 0.5 by sea (only when the owner of either end sails, times
+ * the better `shipFactor` of the sailing owners, and 60 for the harbours; an open-sea leg only
+ * within their `openSeaKm`); +20 % when it crosses a realm's border; impassable (Infinity) between
+ * two realms at war, or by sea with no sailors.
  */
 export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const a = g.from[leg]!;
@@ -365,7 +383,7 @@ export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const ob = laws.owner[b]!;
   const border = oa !== ob;
   if (border && oa >= 0 && ob >= 0 && laws.atWar(oa, ob)) return Infinity;
-  const mode = g.mode[leg]!;
+  const mode = legMode(g, laws, leg);
   let perKm: number;
   if (mode === MODE.sea) {
     // The ships of a sailing owner of either end: the better of the two.

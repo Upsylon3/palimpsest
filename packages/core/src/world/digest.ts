@@ -207,7 +207,7 @@ function feedSociety(h: Hasher, so: Society): void {
   for (const l of hi.landmarks) {
     h.update(l.id).update(l.kind).update(l.nameId).update(l.province).update(l.cell);
     h.update(l.settlement).update(l.builder).update(l.builderCharacter).update(l.religion);
-    h.update(l.begun).update(l.built).update(l.ruined);
+    h.update(l.begun).update(l.built).update(l.ruined).update(l.course.join());
   }
   h.update(hi.books.length);
   for (const b of hi.books) {

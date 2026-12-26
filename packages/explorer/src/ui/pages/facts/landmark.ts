@@ -35,6 +35,7 @@ export function landmarkFacts(
 ): Fact[] {
   const h = world.society.history;
   const l = h.landmarks[ref.id]!;
+  const { provinceOf } = world.provinces;
   const year = s.year;
   const out: Fact[] = [
     { label: "Kind", value: [LANDMARK_TITLE[l.kind]] },
@@ -44,6 +45,9 @@ export function landmarkFacts(
         l.settlement >= 0
           ? link(world, "settlement", l.settlement, year)
           : link(world, "province", l.province, year),
+        ...(l.course.length > 0
+          ? [" to ", link(world, "province", provinceOf[l.course.at(-1)!]!, year)]
+          : []),
       ],
     },
     {
