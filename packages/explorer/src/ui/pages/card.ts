@@ -44,7 +44,7 @@ const CARD_FACTS: Partial<Record<EntityKind, readonly string[]>> = {
   province: ["Realm", "People"],
   settlement: ["Role", "Population", "Realm"],
   people: ["Language", "Provinces held"],
-  religion: ["Provinces"],
+  religion: ["Provinces", "Asks for"],
   dynasty: ["Realm"],
   landmark: ["Kind", "Where"],
   epidemic: ["Kind"],

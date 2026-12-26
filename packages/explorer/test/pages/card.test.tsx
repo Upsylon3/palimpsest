@@ -47,7 +47,9 @@ test("a faith's and a people's card count their provinces", () => {
   const people = state.provincePeople.find((p) => p >= 0)!;
   const faithCard = cardText(world, index, state, { kind: "religion", id: faith });
   const peopleCard = cardText(world, index, state, { kind: "people", id: people });
-  expect(faithCard.endsWith(` · ${count(state.provinceReligion, faith)}`), faithCard).toBe(true);
+  // And what the faith asks for.
+  expect(faithCard).toContain(` · ${count(state.provinceReligion, faith)} · `);
+  expect(faithCard).toMatch(/dead/);
   expect(peopleCard.endsWith(` · ${count(state.provincePeople, people)}`), peopleCard).toBe(true);
 });
 

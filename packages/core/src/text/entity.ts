@@ -120,6 +120,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "treaty-ended": "end of a tribute",
   "religion-founded": "founding of a religion",
   "religion-schism": "schism",
+  "council-held": "council",
   "realm-converted": "conversion of a realm",
   "province-converted": "conversion of a province",
   "epidemic-began": "outbreak of an epidemic",

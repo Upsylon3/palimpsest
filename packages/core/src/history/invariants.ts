@@ -1,3 +1,4 @@
+import { ASK_RULES, asksAt, differenceOf, quarrelOf, sameThing } from "./asks";
 import { CULTURE } from "./culture";
 import { GOODS } from "./goods";
 import { legsIn } from "./roads";
@@ -17,6 +18,7 @@ import { PLAGUE } from "./plague";
 import { applyEffects, stateAt, type YearState } from "./state";
 import {
   ADULT_AGE,
+  ASKS,
   GOVERNMENT,
   SUCCESSION_LAWS,
   WALL_KINDS,
@@ -301,6 +303,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     checkRulers(world, add);
     checkDiplomacy(world, add);
     checkReligions(world, add);
+    checkAsks(world, add);
   }
 
   checkWars(world, add);
@@ -1236,6 +1239,43 @@ function checkDiplomacy(world: World, add: Add): void {
  * in the year it ends (`religion-ended-held`, replaying the effects yearly from the first
  * snapshot), and every prophet is an adult alive when their religion is founded (`prophet-minor`).
  */
+/**
+ * What faiths ask: nothing twice, one way with the dead, two or three things for the faith of a
+ * prophet or a schism, and one thing that a schism or a council changed: the one its event names.
+ */
+function checkAsks(world: World, add: Add): void {
+  const { religions, events } = world.society.history;
+  for (const r of religions) {
+    for (const year of new Set(r.asks.flatMap((t) => [t.from, t.until]))) {
+      if (year < 0 || (r.ended >= 0 && year > r.ended)) continue;
+      const asks = asksAt(r, year);
+      const many = asks.length < ASK_RULES.least || asks.length > ASK_RULES.most;
+      if (
+        asks.some((a, i) => asks.some((b, j) => j < i && sameThing(a, b))) ||
+        (r.origin !== "folk" && many) ||
+        r.asks.some((t) => t.from < r.founded || (t.until >= 0 && t.until <= t.from))
+      )
+        add("asks-amiss", `religion ${r.id} asks for ${asks.join(", ")} in ${year}`);
+    }
+  }
+  for (const e of events) {
+    if (e.type !== "religion-schism" && e.type !== "council-held") continue;
+    const r = religions[e.subjects[0]?.id ?? -1];
+    if (r === undefined || r.asks.length === 0) continue;
+    const change =
+      e.type === "religion-schism"
+        ? quarrelOf(religions, r.id)
+        : differenceOf(asksAt(r, e.year - 1), asksAt(r, e.year));
+    const named = e.causes.some(
+      (c) =>
+        c.kind === "condition" &&
+        c.code === (change?.wanted === true ? "rule-wanted" : "rule-refused") &&
+        ASKS[c.value] === change?.ask,
+    );
+    if (!named) add("quarrel-unnamed", `event ${e.id} does not name what faith ${r.id} changed`);
+  }
+}
+
 function checkReligions(world: World, add: Add): void {
   const h = world.society.history;
   const chars = h.characters;

@@ -52,6 +52,7 @@ export type EventType =
   | "treaty-ended"
   | "religion-founded"
   | "religion-schism"
+  | "council-held"
   | "realm-converted"
   | "province-converted"
   | "epidemic-began"
@@ -150,6 +151,8 @@ export type ConditionCode =
   | "ruler-faith"
   | "zeal"
   | "distance-from-holy-site"
+  | "rule-wanted"
+  | "rule-refused"
   | "faith-majority"
   | "trade-route"
   | "crowding"
@@ -680,6 +683,24 @@ export const ASPECTS = [
 export type Aspect = (typeof ASPECTS)[number];
 
 /**
+ * What a faith may ask of its people: to drink no wine, eat no meat, burn incense at prayers, burn
+ * their dead, leave them to the birds or raise mounds over them, make no images of gods or rulers,
+ * learn to read, and go to the holy city once. New ones go at the end: events hold their numbers.
+ */
+export const ASKS = [
+  "no-wine",
+  "no-meat",
+  "incense",
+  "burned",
+  "birds",
+  "mounds",
+  "no-images",
+  "reading",
+  "journey",
+] as const;
+export type Ask = (typeof ASKS)[number];
+
+/**
  * A faith, from its founding until no province and no realm holds it (`ended`). A folk faith is
  * its people's (`people`, no name of its own: "the faith of the <people>"); a prophet's or a
  * schism's has a coined name and `people` -1.
@@ -699,6 +720,8 @@ export interface Religion {
   /** Year no province and no realm held it any more, -1 while it lasts. */
   ended: number;
   aspects: Aspect[];
+  /** What it asks of its people, from each year until another (-1 while it does). Empty where nobody recorded it. */
+  asks: { ask: Ask; from: number; until: number }[];
   /** Whether it seeks converts beyond its own realms. */
   proselytizing: boolean;
   /** The settlements it holds sacred: the first where it began, then those of its great temples. */

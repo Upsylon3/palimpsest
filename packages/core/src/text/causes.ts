@@ -1,10 +1,17 @@
 import { CONTACT, INNOVATIONS } from "../history/innovations";
 import { GOOD, GOODS } from "../history/goods";
+import { ASK_WORDS } from "./asks";
 import { craftWords } from "./crafts";
 import { QUARRELS } from "../history/feuds";
 import { HAVEN_RULES } from "../history/havens";
 import { TRAITS } from "../history/traits";
-import { SUCCESSION_LAWS, type Cause, type ConditionCode, type Craft } from "../history/types";
+import {
+  ASKS,
+  SUCCESSION_LAWS,
+  type Cause,
+  type ConditionCode,
+  type Craft,
+} from "../history/types";
 import { WAYS, waysOfLand } from "../peoples/ways";
 import type { World } from "../world/types";
 import type { SentencePart } from "./entity";
@@ -17,6 +24,9 @@ type Condition = Extract<Cause, { kind: "condition" }>;
 /** ", that year" or ", N years before". */
 const since = (years: number): string =>
   years <= 0 ? " that year" : ` ${counted(years, "year", "years")} before`;
+
+const believers = (w: Linker, c: Condition): Piece[] =>
+  c.realm < 0 ? ["many of the faithful"] : ["people in ", w.link("realm", c.realm, "the realm")];
 
 /** The craft that a cause is about: its value. */
 const craftAt = (w: Linker, c: Condition): Craft | undefined =>
@@ -115,6 +125,9 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
     w.link("realm", c.realm, "the realm"),
     ` lay ${group(c.value)} km from the faith's holy site`,
   ],
+  // The value is the thing asked, in `ASKS`; no realm where nobody held the holy city.
+  "rule-wanted": (w, c) => [...believers(w, c), ` ${ASK_WORDS[ASKS[c.value]!].wanted}`],
+  "rule-refused": (w, c) => [...believers(w, c), ` ${ASK_WORDS[ASKS[c.value]!].refused}`],
   "trade-route": (w, c) => [
     c.value === 0
       ? "hardly any of the known world's trade ran through "

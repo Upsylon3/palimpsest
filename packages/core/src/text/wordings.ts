@@ -1,3 +1,4 @@
+import { ASK_WORDS, quarrelOf } from "./asks";
 import { bandAt } from "../history/culture";
 import { GOOD, type Good } from "../history/goods";
 import { craftWords, type CraftWords } from "./crafts";
@@ -68,6 +69,31 @@ const OUTCOME: Record<string, string> = {
   defender: "a victory for the defender",
   "white-peace": "a white peace",
 };
+
+const inPlace = (w: Writer): Piece[] => [w.settlement(0), ", in ", w.place()];
+
+/** What the faith of an event first asked of its people, null in worlds that did not record it. */
+function taughtIn(w: Writer): string | null {
+  const faith = w.world.society.history.religions[w.e.subjects[0]?.id ?? -1];
+  const first = faith?.asks.find((t) => t.from === w.e.year);
+  return first === undefined ? null : ASK_WORDS[first.ask].rule;
+}
+
+/** Sentences that name what a new faith asks. */
+const taught = (...told: ((w: Writer, rule: string) => Piece[])[]): Wording[] =>
+  told.map((tell) => (w) => {
+    const rule = taughtIn(w);
+    return rule === null ? null : tell(w, rule);
+  });
+
+/** Sentences that name what people of a faith fell out over. */
+const quarrel = (
+  ...told: ((w: Writer, what: { over: string; ruling: string }) => Piece[])[]
+): Wording[] =>
+  told.map((tell) => (w) => {
+    const what = quarrelOf(w.e.causes);
+    return what === null ? null : tell(w, what);
+  });
 
 /**
  * The authored wordings of each kind of event: about six for the commonest kinds, two or three for
@@ -825,17 +851,56 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   // Subjects: the religion, then its prophet; peoples: the prophet's; settlements: the city where it began.
   "religion-founded": [
     (w) =>
-      say`${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} began to preach ${w.faith(w.e.subjects[0]?.id)} at ${w.settlement(0)} in ${w.place()}`,
+      taughtIn(w) !== null
+        ? null
+        : say`${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} began to preach ${w.faith(w.e.subjects[0]?.id)} at ${w.settlement(0)} in ${w.place()}`,
     (w) =>
-      say`At ${w.settlement(0)} in ${w.place()}, the prophet ${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} founded ${w.faith(w.e.subjects[0]?.id)}`,
+      taughtIn(w) !== null
+        ? null
+        : say`At ${w.settlement(0)} in ${w.place()}, the prophet ${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} founded ${w.faith(w.e.subjects[0]?.id)}`,
+    // What the prophet taught, where somebody wrote it down.
+    ...taught(
+      (w, rule) =>
+        say`${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} began to preach ${w.faith(w.e.subjects[0]?.id)} at ${w.settlement(0)} in ${w.place()}: ${rule}`,
+      (w, rule) =>
+        say`At ${w.settlement(0)} in ${w.place()}, the prophet ${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)} founded ${w.faith(w.e.subjects[0]?.id)}, in which ${rule}`,
+      (w, rule) =>
+        say`Crowds in ${w.settlement(0)} in ${w.place()} came to hear ${w.person(w.e.subjects[1]?.id, "a prophet")} of ${w.people(0)}, who taught that ${rule}, and so began ${w.faith(w.e.subjects[0]?.id)}`,
+    ),
   ],
   // Subjects: the new religion, then the one it broke from; realms: the realm that took it up.
   "religion-schism": [
     (w) =>
-      say`At ${w.place()}, ${w.faith(w.e.subjects[0]?.id)} broke away from ${w.faith(w.e.subjects[1]?.id)} and spread through ${w.realm(0)}`,
+      quarrelOf(w.e.causes) !== null
+        ? null
+        : say`At ${w.place()}, ${w.faith(w.e.subjects[0]?.id)} broke away from ${w.faith(w.e.subjects[1]?.id)} and spread through ${w.realm(0)}`,
     (w) =>
-      say`${w.realm(0)} split from ${w.faith(w.e.subjects[1]?.id)} at ${w.place()} to follow ${w.faith(w.e.subjects[0]?.id)}`,
+      quarrelOf(w.e.causes) !== null
+        ? null
+        : say`${w.realm(0)} split from ${w.faith(w.e.subjects[1]?.id)} at ${w.place()} to follow ${w.faith(w.e.subjects[0]?.id)}`,
+    // What the quarrel was about, where somebody wrote it down.
+    ...quarrel(
+      (w, { over }) =>
+        say`At ${w.place()}, ${w.faith(w.e.subjects[0]?.id)} broke away from ${w.faith(w.e.subjects[1]?.id)} over ${over}, and spread through ${w.realm(0)}`,
+      (w, { over, ruling }) =>
+        say`${w.realm(0)} left ${w.faith(w.e.subjects[1]?.id)} at ${w.place()} over ${over}: in ${w.faith(w.e.subjects[0]?.id)}, ${ruling}`,
+      (w, { over }) =>
+        say`The quarrel over ${over} split ${w.faith(w.e.subjects[1]?.id)}: at ${w.place()}, ${w.realm(0)} went over to ${w.faith(w.e.subjects[0]?.id)}`,
+      (w, { ruling }) =>
+        say`At ${w.place()}, ${w.realm(0)} broke with ${w.faith(w.e.subjects[1]?.id)} and founded ${w.faith(w.e.subjects[0]?.id)}, in which ${ruling}`,
+    ),
   ],
+  // Subjects: the religion; settlements: its holy city; realms: whose it is, if anybody's.
+  "council-held": quarrel(
+    (w, { ruling }) =>
+      say`A council of ${w.faith(w.e.subjects[0]?.id)} met at ${inPlace(w)}${w.realmsTail(" in ")}: from then on, ${ruling}`,
+    (w, { over, ruling }) =>
+      say`At ${inPlace(w)}${w.realmsTail(" in ")}, the elders of ${w.faith(w.e.subjects[0]?.id)} argued for months over ${over}, until it was settled that ${ruling}`,
+    (w, { ruling }) =>
+      say`Priests of ${w.faith(w.e.subjects[0]?.id)} from many lands came together at ${inPlace(w)}${w.realmsTail(" in ")}, and ruled that ${ruling}`,
+    (w, { over, ruling }) =>
+      say`The heads of ${w.faith(w.e.subjects[0]?.id)} met at ${inPlace(w)}${w.realmsTail(" in ")}, to put an end to the quarrel over ${over}: ${ruling}`,
+  ),
   // Subjects: the religion taken up.
   "realm-converted": [
     (w) => say`${w.realm(0)} took up ${w.faith(w.e.subjects[0]?.id)} at ${w.place()}`,
@@ -1423,8 +1488,6 @@ const backTo = (w: Writer): HistoryEvent | undefined => {
 /** ", and brought to <seat>" where a treasure went on from the place of its event. */
 const broughtOn = (w: Writer, lead: string): Piece[] =>
   w.e.settlements.length > 1 ? [lead, w.settlement(1)] : [];
-
-const inPlace = (w: Writer): Piece[] => [w.settlement(0), ", in ", w.place()];
 
 function madeTold(w: Writer, which: 0 | 1): Piece[] {
   const t = treasureIn(w);

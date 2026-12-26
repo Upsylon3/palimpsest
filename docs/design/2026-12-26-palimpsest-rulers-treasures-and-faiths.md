@@ -58,9 +58,9 @@ Statues (pulled down by a conqueror, or by a faith without images), arenas, obse
 
 ## 6. What faiths ask
 
-Every faith of a prophet or a schism asks two or three of these: no wine, no meat, incense, the dead burned, laid out for the birds or put under mounds, no images, that everybody learns to read, a journey to the holy city. Folk faiths ask nothing. A schism is a quarrel about exactly one of them; a council of a great faith may change one. What is asked changes what the court and the people want, how the graves lie, what is built and broken, and who comes to the holy city. A faith that forbids meat stops where people live from herds.
+Every faith of a prophet or a schism asks two or three of these: no wine, no meat, incense, the dead burned, laid out for the birds or put under mounds, no images, that everybody learns to read, a journey to the holy city. A folk faith has a way with the dead, and sometimes one custom more, that suit the cradle of its people: most schisms leave a folk faith, and there would be nothing to quarrel about if it asked nothing. A schism is a quarrel about exactly one of them; a council of a great faith may change one. What is asked changes what the court and the people want, how the graves lie, what is built and broken, and who comes to the holy city. A faith that forbids meat stops where people live from herds.
 
-One function says what a court wants, with a factor of exactly 1 for a faith that asks nothing.
+One function says what a court wants, with a factor of exactly 1 for a faith that asks nothing, as in worlds from before 1.5.0.
 
 ## 7. Wars for goods
 

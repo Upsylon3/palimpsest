@@ -23,6 +23,8 @@ export interface Habits {
   games: number;
   sky: number;
   inns: number;
+  /** Faiths: councils that change what one asks. */
+  councils: number;
 }
 
 /** A factor is at most so many times what is usual, and at least that part of it. */
@@ -52,6 +54,7 @@ export function habitsOf(ctx: SimContext): Habits {
       games: draw(),
       sky: draw(),
       inns: draw(),
+      councils: draw(),
     };
     habits.set(ctx.state, mine);
   }

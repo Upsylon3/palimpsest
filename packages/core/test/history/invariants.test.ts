@@ -581,9 +581,19 @@ describe("checkHistoryInvariants on a corrupted world", () => {
           founded: c.born + 5,
           ended: -1,
           aspects: ["law"],
+          asks: [],
           proselytizing: false,
           holySites: [],
         });
+      },
+    ],
+    [
+      "asks-amiss",
+      (w) => {
+        // A people that both burns its dead and raises mounds over them.
+        const { asks } = w.society.history.religions[0]!;
+        const rite = asks.some((t) => t.ask === "burned") ? "mounds" : "burned";
+        asks.push({ ask: rite, from: 3, until: -1 });
       },
     ],
     [

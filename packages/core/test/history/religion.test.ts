@@ -5,10 +5,11 @@ import {
   folkAspects,
   type Cradle,
 } from "../../src/history/religion";
+import { asksAt, changed } from "../../src/history/asks";
 import { HUNGER } from "../../src/history/hunger";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
-import type { History, HistoryEvent, Religion } from "../../src/history/types";
+import { ASKS, type History, type HistoryEvent, type Religion } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
@@ -46,7 +47,9 @@ beforeAll(() => {
     },
   };
   const systems = createHistorySystems().map((s) =>
-    s.name === "religion" ? createReligionSystem({ prophetChance: 0.05, schismChance: 0.05 }) : s,
+    s.name === "religion"
+      ? createReligionSystem({ prophetChance: 0.05, schismChance: 0.05, councilChance: 0.05 })
+      : s,
   );
   h = simulateHistory(ctx, [...systems, probe]);
   ctx.society.history = h;
@@ -163,6 +166,13 @@ describe("religion", () => {
       const child = h.religions[e.subjects[0]!.id]!;
       const parent = h.religions[e.subjects[1]!.id]!;
       const s = stateBefore(e);
+      expect(child.aspects.filter((a, i) => parent.aspects[i] !== a)).toHaveLength(1);
+      // Over what a council decided: another realm than the one that holds the holy city.
+      if (e.causes.some((c) => c.kind === "event")) {
+        const home = s.provinceOwner[h.settlements[parent.holySites[0]!]!.province];
+        expect(e.realms[0]).not.toBe(home);
+        continue;
+      }
       const held: number[] = [];
       s.provinceReligion.forEach((f, p) => f === parent.id && held.push(p));
       const realms = [...new Set(held.map((p) => s.provinceOwner[p]!).filter((r) => r >= 0))];
@@ -173,8 +183,42 @@ describe("religion", () => {
       expect([...e.provinces].sort((a, b) => a - b)).toEqual(
         held.filter((p) => s.provinceOwner[p] === far),
       );
-      expect(child.aspects.filter((a, i) => parent.aspects[i] !== a)).toHaveLength(1);
     }
+  });
+
+  it("a schism or a council changes one thing that a faith asks, and says which", () => {
+    let kept = 0;
+    for (const e of h.events) {
+      if (e.type !== "religion-schism" && e.type !== "council-held") continue;
+      const cause = e.causes[0]!;
+      if (cause.kind !== "condition") throw new Error(`event ${e.id} names no quarrel`);
+      const faith = h.religions[e.subjects[0]!.id]!;
+      const from = e.type === "council-held" ? faith : h.religions[faith.parent]!;
+      const before = asksAt(from, e.type === "council-held" ? e.year - 1 : e.year);
+      const change = { ask: ASKS[cause.value]!, wanted: cause.code === "rule-wanted" };
+      expect([...asksAt(faith, e.year)].sort()).toEqual([...changed(before, change)].sort());
+      expect([2, 3]).toContain(asksAt(faith, e.year).length);
+      // Whoever leaves over a council keeps to what was asked before it.
+      const council = e.causes.find((c) => c.kind === "event");
+      if (council === undefined) continue;
+      kept++;
+      const year = h.events[council.event]!.year;
+      expect([...asksAt(faith, e.year)].sort()).toEqual([...asksAt(from, year - 1)].sort());
+    }
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  it("herders take up no faith that forbids meat", () => {
+    let others = 0;
+    for (const e of h.events) {
+      if (e.type !== "province-converted") continue;
+      if (!asksAt(h.religions[e.subjects[0]!.id]!, e.year).includes("no-meat")) continue;
+      expect(["farming", "fishing", "forest"]).toContain(
+        ctx.society.peoples[e.peoples[0]!]!.culture.subsistence,
+      );
+      others++;
+    }
+    expect(others).toBeGreaterThan(0);
   });
 
   it("stateAt matches on provinceReligion at 20 random years", () => {

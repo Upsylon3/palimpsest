@@ -746,4 +746,14 @@ The same 40 worlds with the four later works:
 - Three statues in four are raised out of vanity, one after a war. More than half of them are pulled down: 21 % by whoever took the town, 16 % in a revolt and 18 % by whoever took the throne.
 - Two worlds share 0.752 of the mix of their landmarks, against 0.777 without the new kinds, 0.824 of the mix of events and 0.825 of the notable ones.
 
+### What faiths ask, measured
+
+The same 40 worlds with asks, councils and quarrels:
+
+- The middle world has 19 faiths ever (9 to 32) and 9 schisms (3 to 20). It had 16 and 6 in 1.3.0: a schism is 12 times as likely in the 30 years after a council.
+- Every faith of a prophet or a schism asks for two things (54 % of their years) or three. Each of the 333 schisms names the one thing it changed: wine 19 %, images 20 %, the journey 17 %, incense 15 %, the dead 13 %, reading 11 %, meat 6 %.
+- Of the folk faiths, 43 % burn their dead, 29 % raise mounds over them and 28 % leave them to the birds. Every other one has a second custom.
+- 92 councils met, in 25 of the 40 worlds, at most 11 in one. A third of them ended in a schism.
+- The mixes stay where they were: 0.824 of the events, 0.826 of the notable ones. There are 5 % fewer wars than in 1.3.0.
+
 The slow suite looks at few seeds. It now lets a standard world have up to 700 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.
