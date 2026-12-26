@@ -6,6 +6,8 @@ import {
   type Csr,
   type WorldIndex,
 } from "../src/worker/index-build.js";
+import { search } from "../src/ui/search-index.js";
+import { worldWith } from "./world-with.js";
 
 let world: World;
 let index: WorldIndex;
@@ -166,6 +168,20 @@ describe("buildWorldIndex names", () => {
       expect(INDEX_KINDS[k] === undefined, world.society.names[i]!.text).toBe(kind === "given");
     });
   });
+
+  it("finds every tomb and statue by the name of its ruler, though several bear it", () => {
+    const honours = (w: World) =>
+      w.society.history.landmarks.filter((l) => w.society.names[l.nameId]?.kind === "given");
+    const w = worldWith("standard", (_, x) => {
+      const all = honours(x).map((l) => l.nameId);
+      return new Set(all).size < all.length;
+    });
+    const found = buildWorldIndex(w);
+    for (const { id, nameId } of honours(w)) {
+      const hits = search(found, w, w.society.names[nameId]!.text, 1500, 999);
+      expect(hits.some(({ ref }) => ref.kind === "landmark" && ref.id === id)).toBe(true);
+    }
+  }, 60_000);
 
   it("index has events by character", () => {
     const h = world.society.history;

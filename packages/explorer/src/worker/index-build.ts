@@ -13,6 +13,7 @@ import {
   type EntityKind,
   type Good,
   type HistoryEvent,
+  type Landmark,
   type NameKind,
   type SubjectKind,
   type World,
@@ -115,7 +116,8 @@ export interface WorldIndex {
   };
   /**
    * What search finds entities by when they have no name record of their own: every character by
-   * its given name, with the regnal number of its first reign (0 for none); a house named after
+   * its given name, with the regnal number of its first reign (0 for none); a tomb or a statue by
+   * the given name of the ruler it honours; a house named after
    * its seat by the seat's name when it was founded; an innovation by its phrase without "the".
    * `kind` indexes `INDEX_KINDS`.
    */
@@ -302,7 +304,11 @@ export function buildWorldIndex(world: World): WorldIndex {
   s.features.volcano.forEach((n, v) => claim(n, slotOf("volcano"), v));
   h.dynasties.forEach((d) => claim(d.nameId, slotOf("dynasty"), d.id));
   h.religions.forEach((r) => claim(r.nameId, slotOf("religion"), r.id));
-  h.landmarks.forEach((l) => claim(l.nameId, slotOf("landmark"), l.id));
+  // A tomb or a statue has the name of its ruler, which others may bear too: see `others`.
+  const honours = (l: Landmark): boolean => s.names[l.nameId]?.kind === "given";
+  h.landmarks.forEach((l) => {
+    if (!honours(l)) claim(l.nameId, slotOf("landmark"), l.id);
+  });
   h.treasures.forEach((t) => claim(t.nameId, slotOf("treasure"), t.id));
 
   const others = {
@@ -327,6 +333,7 @@ export function buildWorldIndex(world: World): WorldIndex {
       first === undefined ? 0 : regnalNumber(s, first),
     );
   }
+  for (const l of h.landmarks) if (honours(l)) other(s.names[l.nameId]!.text, "landmark", l.id);
   for (const d of h.dynasties) {
     if (d.nameId >= 0) continue;
     other(s.names[settlementNameAt(h, d.seat, d.founded)]?.text, "dynasty", d.id);

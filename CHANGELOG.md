@@ -33,6 +33,7 @@ Rulers, treasures and faiths. Kings are murdered, fall in battle or sit in a for
 - The record holders of the first years no longer name a year below 0.
 - The page of a ruler who died on the throne says from when to when they ruled, no longer only since when.
 - The story of somebody who wrote many books shows the towns where they wrote them, not the whole map.
+- Search finds every tomb by the name of its ruler, not only the first of several that share it.
 - Legends tell of "an armourer" and "an oil-maker", no longer of "a armourer".
 
 ## [1.4.0] - 2026-12-26
