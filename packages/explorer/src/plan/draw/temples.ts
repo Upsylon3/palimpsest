@@ -183,8 +183,9 @@ function court({ m, a, b, size, tones }: Temple): void {
 
 /** A hill of steps with a stair up to a small house. */
 function steps({ m, a, b, size, tones }: Temple): void {
-  const many = 2 + size + (size > 1 ? 1 : 0);
   const reach = Math.min(a, b * (size > 1 ? 1.45 : 1.2));
+  let many = 2 + size + (size > 1 ? 1 : 0);
+  while (many > 2 && !m.shows((reach * 0.72) / many)) many--;
   const rise = (reach * 0.72) / many;
   for (let k = 0; k < many; k++) {
     const [r, top] = [reach - k * rise, reach - k * rise - rise * 0.42];

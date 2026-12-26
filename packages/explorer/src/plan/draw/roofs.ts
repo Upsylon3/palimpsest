@@ -38,6 +38,9 @@ export interface House {
 /** From which scales on chimneys and what roofs are laid with can be made out, CSS px per metre. */
 const CHIMNEYS_FROM = 1.6;
 const LAID_FROM = 2.3;
+/** Up to which scale the ink lies only round a row of houses, and from which one round each. */
+const ROWS_UNTIL = 0.3;
+const HOUSES_FROM = 0.7;
 
 /** Which of the four shades of its kind a roof has: the first are the usual ones. */
 const shadeOf = (n: number): number => (n < 0.36 ? 0 : n < 0.64 ? 1 : n < 0.86 ? 2 : 3);
@@ -246,15 +249,12 @@ export class Roofs {
     const { c, scale, px } = sheet;
     drawCrowns(sheet, this.trees);
     if (scale > 0.25) this.shadows.fill(c, ink(0.28));
+    const each = Math.min(1, Math.max(0, (scale - ROWS_UNTIL) / (HOUSES_FROM - ROWS_UNTIL)));
+    if (each < 1) this.edges.stroke(c, ink(0.85 * (1 - each)), 1.2 + 0.15 * px);
     this.sides.fill(c);
     if (scale > 0.8) this.courses.stroke(c, ink(0.17), 0.5 * px);
     this.ridges.stroke(c, "rgba(255, 246, 220, 0.5)", Math.max(0.4, 0.9 * px));
-    const strong = scale > 1 ? 0.8 : 0.3 + 0.5 * scale;
-    this.edges.stroke(
-      c,
-      ink(strong),
-      scale < 0.5 ? Math.min(0.8 * px, 0.45 * px + 0.2) : 0.75 * px,
-    );
+    if (each > 0) this.edges.stroke(c, ink(0.8 * each), sheet.fine(0.75));
     this.chimneys.fill(c, STONE_SHADED);
     this.chimneys.stroke(c, ink(0.75), 0.5 * px);
     this.smoke.fill(c, ink(0.7));

@@ -127,8 +127,11 @@ export interface MapViewProps {
   home?: (vp: Viewport) => Camera;
   /** The camera has arrived where `flyTo` asked. */
   onLanded?: () => void;
-  /** The reader moves the map: a press, the wheel, a zoom button or a key. It ends a flight. */
-  onTakenOver?: () => void;
+  /**
+   * The reader moves the map: a press, the wheel, a zoom button or a key. It ends a flight, if the
+   * map `wasFlying`.
+   */
+  onTakenOver?: (wasFlying: boolean) => void;
   /** A frame showed every tile in view in the state asked for (the year, the view). */
   onDrawn?: () => void;
   onCameraChange?: (c: Camera) => void;
@@ -599,8 +602,9 @@ export function MapView({
     };
     /** The reader moves the map: a flight ends where it is. */
     const takeOver = (): void => {
+      const wasFlying = flight !== 0;
       stopFlight();
-      props.current.onTakenOver?.();
+      props.current.onTakenOver?.(wasFlying);
     };
     const past = new PastTheEnd();
     const zoomBy = (at: Point, factor: number, by: "wheel" | "click"): void => {

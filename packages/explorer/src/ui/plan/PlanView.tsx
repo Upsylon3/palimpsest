@@ -110,6 +110,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
       isGone = true;
       plan.stage.current?.end();
       plan.stage.current = null;
+      plan.worker().closed();
       plan.covers(false);
     };
   }, [world, plan, settlement]);

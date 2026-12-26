@@ -1,30 +1,47 @@
-import { widthAt } from "@palimpsest/core";
+import { widthAt, type Plan } from "@palimpsest/core";
 import { PLANKS, PLANKS_SHADED, STONE, STONE_SHADED } from "./palette.js";
 import { ink, shifted, type Point, type Sheet } from "./sheet.js";
-import type { Way } from "./streets.js";
-import { onRiver, waterOf } from "./water.js";
+import { allWays, inUse, type OnWay, type Way } from "./streets.js";
+import { onRiver, riversOf } from "./water.js";
 
 /** Rivers from here on are crossed on stone arches, m; narrower ones on planks. */
 const STONE_FROM = 14;
 /** Metres between two piers. */
 const PIERS = 11;
 
-/** A bridge in use: its deck from bank to bank, and how wide the river under it is. */
+/** A bridge: its deck from bank to bank, and how wide the river under it is. */
 export interface Bridge {
   deck: Point[];
   wide: number;
   river: number;
 }
+type Crossing = Bridge & OnWay;
+
+const middleOf = ({ deck }: Bridge): Point => deck[deck.length >> 1]!;
+
+const found = new WeakMap<Plan, Crossing[]>();
 
 /** A bridge wherever a way in use crosses a river. */
-export function bridgesOf(sheet: Sheet, ways: readonly Way[]): Bridge[] {
-  const { plan } = sheet;
-  const { rivers } = plan.ground;
+export function bridgesOf({ plan }: Sheet, ways: readonly Way[]): Bridge[] {
+  let all = found.get(plan);
+  if (all === undefined) found.set(plan, (all = crossingsOf(plan)));
   const out: Bridge[] = [];
+  for (const bridge of inUse(all, ways)) {
+    // Two ways that share a crossing share the bridge.
+    const [x, y] = middleOf(bridge);
+    const isTaken = out.some((o) => Math.hypot(middleOf(o)[0] - x, middleOf(o)[1] - y) < 9);
+    if (!isTaken) out.push(bridge);
+  }
+  return out;
+}
+
+/** Where the roads and streets of a plan, each in its full length, cross its rivers. */
+function crossingsOf(plan: Plan): Crossing[] {
+  const { rivers } = plan.ground;
+  const out: Crossing[] = [];
   if (rivers.length === 0) return out;
-  // The sea has no bridges: its shore is left out.
-  const inRiver = waterOf({ ...plan, ground: { ...plan.ground, shore: false } });
-  const add = (deck: Point[], width: number): void => {
+  const inRiver = riversOf(plan);
+  const add = (deck: Point[], { id, width }: Way, last: number): void => {
     const [a, b] = [deck[0]!, deck.at(-1)!];
     const middle = deck[deck.length >> 1]!;
     const near = rivers
@@ -37,14 +54,11 @@ export function bridgesOf(sheet: Sheet, ways: readonly Way[]): Bridge[] {
     const under = widthAt(near.river, near.i);
     // Where a street runs along a brook for a while, that is covered, not bridged.
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 2.6 * under + 9) return;
-    // Two ways that share a crossing share the bridge.
-    const isTaken = out.some(({ deck: other }) => {
-      const o = other[other.length >> 1]!;
-      return Math.hypot(o[0] - middle[0], o[1] - middle[1]) < 9;
-    });
-    if (!isTaken) out.push({ deck, wide: Math.max(6, width + 1.4), river: under });
+    out.push({ way: id, last, deck, wide: Math.max(6, width + 1.4), river: under });
   };
-  for (const { line, width } of ways) {
+  // Roads were there before the streets, and theirs is the bridge that both share.
+  for (const way of allWays(plan).reverse()) {
+    const { line } = way;
     let deck: Point[] = [];
     let last: Point = line[0]!;
     for (let i = 1; i < line.length; i++) {
@@ -55,7 +69,7 @@ export function bridgesOf(sheet: Sheet, ways: readonly Way[]): Bridge[] {
         const at: Point = [ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps];
         if (inRiver(at[0], at[1], 0.6)) deck.push(...(deck.length === 0 ? [last, at] : [at]));
         else if (deck.length > 0) {
-          add([...deck, at], width);
+          add([...deck, at], way, i);
           deck = [];
         }
         last = at;

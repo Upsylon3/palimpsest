@@ -192,7 +192,12 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     const label = line === shore ? "Quay" : "Pier";
     const note = event >= 0 ? [] : parts(say`Ships have landed here ${since(from)}.`);
     const at = line[line.length >> 1]!;
-    add({ label, note, events: [event], at, near: 7, line, from, until: plan.end, rank: 1 });
+    // A pier is a part of the quay that is built round it later.
+    const quay = plan.quays.find(
+      (q) => line !== shore && q.line.some((p) => span(p[0] - line[0]![0], p[1] - line[0]![1]) < 9),
+    );
+    const until = quay?.from ?? plan.end;
+    add({ label, note, events: [event], at, near: 7, line, from, until, rank: 1 });
   }
   for (const work of plan.works) add(workPlace(world, plan, families, work, w, since));
 

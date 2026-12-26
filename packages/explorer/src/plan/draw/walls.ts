@@ -2,7 +2,7 @@ import type { Plan } from "@palimpsest/core";
 import { between, PLANKS, PLANKS_SHADED, ROOFS, STONE, STONE_SHADED, WORN } from "./palette.js";
 import { SHADOW, shadowOf } from "./shadows.js";
 import { distanceTo, ink, mix, shifted, type Point, type Sheet } from "./sheet.js";
-import type { Way } from "./streets.js";
+import { allWays, inUse, type OnWay, type Way } from "./streets.js";
 import { reader } from "./terrain.js";
 import { waterOf } from "./water.js";
 
@@ -35,6 +35,8 @@ function wallIn({ phases, until }: Wall, year: number): WallKind | null {
   return phases.filter((p) => p.year <= year).at(-1)!.wall;
 }
 
+const clamp = (t: number): number => Math.max(0, Math.min(1, t));
+
 /** A stretch of wall without a gap, and whether each of its ends stands in the water. */
 interface Curtain {
   line: Point[];
@@ -50,7 +52,7 @@ export function drawWalls(sheet: Sheet, ways: readonly Way[]): void {
     const kind = wallIn(wall, year);
     if (kind === null) continue;
     const gates = wall.gates.filter((g) => g.from <= year);
-    const gaps = gapsIn(wall.polygon, gates, ways);
+    const gaps = [...gapsIn(plan, wall, gates, ways), ...posterns(plan, wall, year)];
     const isOpen = (x: number, y: number): boolean =>
       gates.some(({ at }) => Math.hypot(at[0] - x, at[1] - y) < OPENING) ||
       gaps.some((at) => Math.hypot(at[0] - x, at[1] - y) < GAP);
@@ -67,16 +69,28 @@ export function drawWalls(sheet: Sheet, ways: readonly Way[]): void {
   }
 }
 
+type Passage = OnWay & { at: Point };
+const passages = new WeakMap<Wall, Passage[]>();
+
 /** Where streets in use go through a wall far from its gates. */
-function gapsIn(polygon: readonly Point[], gates: readonly Gate[], ways: readonly Way[]): Point[] {
-  const out: Point[] = [];
+function gapsIn(plan: Plan, wall: Wall, gates: readonly Gate[], ways: readonly Way[]): Point[] {
+  let all = passages.get(wall);
+  if (all === undefined) passages.set(wall, (all = passagesOf(plan, wall)));
+  return inUse(all, ways)
+    .map(({ at }) => at)
+    .filter((at) => gates.every((g) => Math.hypot(g.at[0] - at[0], g.at[1] - at[1]) >= 14));
+}
+
+/** Where the roads and streets of a plan, each in its full length, cross a wall. */
+function passagesOf(plan: Plan, { polygon }: Wall): Passage[] {
+  const out: Passage[] = [];
   const sides = polygon.map((a, i) => {
     const b = polygon[(i + 1) % polygon.length]!;
     return { a, b, dx: b[0] - a[0], dy: b[1] - a[1] };
   });
   const side = ({ a, dx, dy }: (typeof sides)[number], [x, y]: Point): number =>
     dx * (y - a[1]) - dy * (x - a[0]);
-  for (const { line } of ways)
+  for (const { id, line } of allWays(plan))
     for (let i = 1; i < line.length; i++) {
       const [p, q] = [line[i - 1]!, line[i]!];
       for (const wall of sides) {
@@ -84,11 +98,30 @@ function gapsIn(polygon: readonly Point[], gates: readonly Gate[], ways: readonl
         if (from > 0 === to > 0) continue;
         const t = from / (from - to);
         const at: Point = [mix(p[0], q[0], t), mix(p[1], q[1], t)];
-        const isOnIt = distanceTo(at[0], at[1], wall.a, wall.b) < 0.5;
-        const isGate = gates.some((g) => Math.hypot(g.at[0] - at[0], g.at[1] - at[1]) < 14);
-        if (isOnIt && !isGate) out.push(at);
+        if (distanceTo(at[0], at[1], wall.a, wall.b) < 0.5) out.push({ way: id, last: i, at });
       }
     }
+  return out;
+}
+
+/** Small gates in a wall towards the quays before it. */
+function posterns(plan: Plan, { polygon }: Wall, year: number): Point[] {
+  const out: Point[] = [];
+  for (const { from, line, piers } of plan.quays) {
+    if (from > year) continue;
+    const [x, y] = piers[0]?.[0] ?? line[line.length >> 1]!;
+    let least = 70;
+    let best: Point | null = null;
+    polygon.forEach((a, i) => {
+      const b = polygon[(i + 1) % polygon.length]!;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const t = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1);
+      const at: Point = [a[0] + dx * clamp(t), a[1] + dy * clamp(t)];
+      const far = Math.hypot(at[0] - x, at[1] - y);
+      if (far < least) [least, best] = [far, at];
+    });
+    if (best !== null) out.push(best);
+  }
   return out;
 }
 

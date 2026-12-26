@@ -63,19 +63,19 @@ export function boatsOf(sheet: Sheet, bridges: readonly Bridge[]): Boat[] {
   }
   if (piers.length > 0) {
     // Ships that wait for a berth, or are on their way.
-    const many = Math.min(7, 1 + Math.round(people / 3500));
+    let waiting = Math.min(9, 1 + Math.round(people / 3500));
     const [a, b] = piers[0]!;
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    for (let k = 0; k < 3 * many; k++) {
-      if (k % 3 !== 0 && out.length > 4 * many) break;
+    for (let k = 0; waiting > 0 && k < 24; k++) {
       const [p, q] = [chanceAt(a[0] + k, a[1]), chanceAt(a[1], a[0] + k)];
       const far = 55 + 230 * p;
       const [dx, dy] = turned([far, 0], angle + (q - 0.5) * 1.9);
       const at: Point = [b[0] + dx, b[1] + dy];
-      if (k >= 3 * many || !isAfloat(at[0], at[1], 26)) continue;
+      if (!isAfloat(at[0], at[1], 26)) continue;
       if (out.some((o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 40)) continue;
       const bow = turned([1, 0], 6.28 * chanceAt(at[0], at[1]));
       out.push({ at, bow, long: 9 + 13 * q * Math.min(1, people / 6000), isSailing: p > 0.35 });
+      waiting--;
     }
   }
   if (ground.shore) out.push(...drawnUp(plan, people, depth, waterOf(plan)));

@@ -7,6 +7,7 @@ import {
   drawBeasts,
   ink,
   mix,
+  trace,
   type Point,
   type Sheet,
 } from "./sheet.js";
@@ -15,7 +16,7 @@ import { waterOf } from "./water.js";
 type Field = Plan["fields"][number];
 
 /** Which fields are worked in the year: those within reach that the place has not grown over. */
-export function workedFields({ plan, year }: Sheet): boolean[] {
+export function workedFields(plan: Plan, year: number): boolean[] {
   const reach = farmedIn(plan, year);
   return plan.fields.map((f, i) => f.reach <= reach && plan.fieldUntil[i]! > year);
 }
@@ -56,7 +57,7 @@ class Plot {
   readonly corners: Point[];
   readonly x: number;
   readonly y: number;
-  private readonly across: number;
+  readonly across: number;
 
   constructor(
     readonly field: Field,
@@ -103,7 +104,8 @@ function drawRows(sheet: Sheet, plot: Plot, kind: CropKind): void {
       c.lineTo(to[0], to[1]);
     });
     const plants = look.as === "plants";
-    if (plants) c.setLineDash([Math.max(1.3, 1.5 * px), Math.max(1.2, 1.7 * px)]);
+    // Single plants cannot be told apart from far off.
+    if (plants && scale > 1.1) c.setLineDash([1.4, 1.5]);
     sheet.stroke(look.ink, Math.max(plants ? 1.5 : 2, (plants ? 1.5 : 1.1) * px));
     c.setLineDash([]);
     c.globalAlpha = 1;
@@ -135,15 +137,17 @@ export function drawFields(sheet: Sheet, isWorked: readonly boolean[]): void {
   const strips = new ByColour();
   const furrows = new Batches();
   const edges = new Batches();
+  const hedges = new Map<string, readonly [Point, Point]>();
   const stooks: Point[] = [];
   const beasts: Point[] = [];
   const sold: [Plot, CropKind][] = [];
   plan.fields.forEach((field, i) => {
-    const [x, y] = field.corners[0]!;
-    if (!isWorked[i] || !sheet.sees(x, y, 420)) return;
-    const plot = new Plot(field, isHedged ? 0.5 : 1.4);
+    if (!isWorked[i]) return;
+    const plot = new Plot(field, isHedged ? 0 : 1.4);
+    if (!sheet.sees(plot.x, plot.y, 0.6 * plot.across + 10)) return;
     const { corners } = plot;
-    edges.add(corners);
+    if (isHedged) addSides(hedges, corners);
+    else edges.add(corners);
     const crop = cropOn(sheet, i);
     if (crop !== null) {
       grounds.of(CROP_LOOKS[crop].ground).add(corners);
@@ -183,32 +187,39 @@ export function drawFields(sheet: Sheet, isWorked: readonly boolean[]): void {
   grounds.fill(c);
   strips.fill(c);
   furrows.stroke(c, ink(0.09), 0.6 * px);
-  drawEdges(sheet, edges, isHedged);
+  // The grass between open fields.
+  edges.stroke(c, "rgba(126, 128, 74, 0.4)", Math.max(0.9, 0.7 * px));
+  drawHedges(sheet, [...hedges.values()]);
   for (const [plot, crop] of sold) drawRows(sheet, plot, crop);
   drawStooks(sheet, stooks);
   drawBeasts(sheet, beasts);
 }
 
-/** Hedges of bushes, or the grass between open fields. */
-function drawEdges(sheet: Sheet, edges: Batches, isHedged: boolean): void {
-  const { c, px, scale } = sheet;
-  if (!isHedged) {
-    edges.stroke(c, "rgba(126, 128, 74, 0.4)", Math.max(0.9, 0.7 * px));
-    return;
-  }
-  if (scale < 0.8) return edges.stroke(c, HEDGE, Math.max(1.9, 0.9 * px));
-  // Dots of two sizes along the line are bushes, each lit from the north-west.
-  const bushes = (off: number, colour: string, wide: number, apart: number): void => {
+/** Adds the sides of a field to those that are there: two neighbours share one hedge. */
+function addSides(hedges: Map<string, readonly [Point, Point]>, corners: readonly Point[]): void {
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % corners.length]!;
+    const [from, to] = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? [a, b] : [b, a];
+    hedges.set(`${from[0]} ${from[1]} ${to[0]} ${to[1]}`, [from, to]);
+  });
+}
+
+/** Hedges: a line from far off, rows of bushes close up. */
+function drawHedges({ c, px, scale }: Sheet, hedges: readonly (readonly [Point, Point])[]): void {
+  const lines = new Batches();
+  for (const line of hedges) trace(lines.next(), line);
+  if (scale < 1.2) return lines.stroke(c, HEDGE, Math.max(1.9, 0.9 * px));
+  const stroke = (off: number, colour: string, wide: number, apart = 0): void => {
     c.save();
     c.translate(off, off * 1.2);
-    c.setLineDash([0.01, apart]);
-    edges.stroke(c, colour, wide);
+    // Dots along the line are bushes.
+    if (apart > 0) c.setLineDash([0.01, apart]);
+    lines.stroke(c, colour, wide);
     c.restore();
   };
-  bushes(0.9, "rgba(52, 56, 34, 0.26)", 3.2, 2.5);
-  bushes(0, "#93a266", 3.4, 2.9);
-  bushes(0, "#a3b172", 2.6, 4.3);
-  bushes(-0.35, "rgba(236, 238, 196, 0.5)", 1.2, 4.3);
+  stroke(1, "rgba(52, 56, 34, 0.24)", 2.4);
+  stroke(0, "#96a569", 3.4, 2.9);
+  stroke(-0.35, "rgba(226, 232, 178, 0.55)", 1.5, 4.3);
 }
 
 /** A few beasts at grass in a field. */

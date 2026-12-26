@@ -12,7 +12,7 @@ import { groundOf } from "./ground";
 import { habitsOf, type Habits, type Roof } from "./habits";
 import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
-import { quayAt, type Quay } from "./quays";
+import { quaysOf, type Quay } from "./quays";
 import { unit, type River } from "./rivers";
 import { layRoads } from "./roads";
 import { quarters, rounded } from "./rounded";
@@ -359,18 +359,13 @@ export function createPlan(
       });
     });
   }
-  const quays: Quay[] = [];
-  const ships = streams("quays");
-  if (ground.shore && ground.water(ground.core[0], ground.core[1]) > -420) {
-    const landing = quayAt(ground, ground.core, 0, 1, { year: s.founded, event: -1 }, ships);
-    if (landing !== null) quays.push(landing);
-  }
-  for (const h of town.hearts) {
-    if (h.act?.quarter !== "harbour") continue;
-    const long = clamp(h.reach * 0.9, 48, 260);
-    const quay = quayAt(ground, h.at, long, Math.round(2 + long / 45), h, ships);
-    if (quay !== null) quays.push(quay);
-  }
+  const quays = quaysOf(
+    ground,
+    s.founded,
+    record.people,
+    town.hearts.filter((h) => h.act?.quarter === "harbour"),
+    streams("quays"),
+  );
   return rounded({
     settlement: id,
     founded: s.founded,

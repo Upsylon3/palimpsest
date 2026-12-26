@@ -16,7 +16,6 @@ export function drawLand(sheet: Sheet): void {
   const { half } = plan;
   c.fillStyle = paperOf(plan);
   c.fillRect(left, top, right - left, bottom - top);
-  c.imageSmoothingQuality = "high";
   c.drawImage(terrainOf(plan).ground, -half, -half, 2 * half, 2 * half);
   drawSlopes(sheet);
   drawFarWoods(sheet);

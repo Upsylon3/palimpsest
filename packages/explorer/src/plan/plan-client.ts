@@ -2,6 +2,7 @@ import type { Details, Waters, World } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
+import { forgetLand } from "./draw/draw-plan.js";
 import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
 import { drawPicture, type FromPlanWorker, type ToPlanWorker } from "./plan-worker.js";
@@ -13,6 +14,8 @@ export type Drawn = ImageBitmap | AnyCanvas;
 export interface PlanWorker {
   open(settlement: number): Promise<Details>;
   draw(settlement: number, picture: Picture): Promise<Drawn>;
+  /** No plan is open any more: what was kept to draw it sooner can go. */
+  closed(): void;
   end(): void;
 }
 
@@ -69,6 +72,7 @@ export function startPlanWorker(
       drawsHere
         ? drawPicture((await opened.get(settlement)).plan, picture)
         : ask<ImageBitmap>({ type: "draw", settlement, picture }),
+    closed: () => (drawsHere ? forgetLand() : send({ type: "closed" })),
     end: () => worker.terminate(),
   };
 }

@@ -236,8 +236,8 @@ function plant(
 /** The plots and houses that stand in the year, and the outlines of those lately lost. */
 export function drawHouses(sheet: Sheet): void {
   const { c, plan, px, year, scale } = sheet;
-  const standing: [number, Lot][] = [];
-  const lost: Lot[] = [];
+  const standing = new Map<number, Lot>();
+  const lost = new Map<number, Lot>();
   for (let i = 0; i < plan.houseLot.length; i++) {
     const from = plan.houseFrom[i]!;
     const to = plan.houseTo[i]!;
@@ -248,8 +248,7 @@ export function drawHouses(sheet: Sheet): void {
     const id = plan.houseLot[i]!;
     const lot = lotOf(plan, id);
     if (!sheet.sees(lot.x, lot.y, 80)) continue;
-    if (stands) standing.push([id, lot]);
-    else lost.push(lot);
+    (stands ? standing : lost).set(id, lot);
   }
 
   const greens = peopleIn(sheet) > CITY ? 0.38 : 0.78;
@@ -276,12 +275,14 @@ export function drawHouses(sheet: Sheet): void {
   roofs.draw(sheet);
 
   c.beginPath();
-  for (const { at, front, depth } of lost) {
+  for (const [id, { at, front, depth }] of lost) {
+    // Not under a new house.
+    if (standing.has(id)) continue;
     const f = front * 0.35;
     const back = Math.min(depth * 0.6, 9);
     sheet.line([at(-f, 1), at(f, 1), at(f, back), at(-f, back)], true);
   }
   c.setLineDash([2 * px, 2 * px]);
-  sheet.stroke(ink(0.5), 0.7 * px);
+  sheet.stroke(ink(0.5), sheet.fine(0.7));
   c.setLineDash([]);
 }

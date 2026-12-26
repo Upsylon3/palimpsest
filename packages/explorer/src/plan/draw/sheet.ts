@@ -64,6 +64,14 @@ export class Sheet {
     );
   }
 
+  /**
+   * How wide the ink round a building is, m: `width` CSS px, and finer from far off, or it would
+   * hide the building.
+   */
+  fine(width: number): number {
+    return Math.min(width * this.px, 0.35 + 0.22 * this.px);
+  }
+
   /** Adds a line through `points` to the current path. */
   line(points: readonly Point[], closed = false): void {
     trace(this.c, points, closed);
@@ -76,7 +84,7 @@ export class Sheet {
   mottle(amount: number): void {
     const { c, k, left, top } = this;
     const paper = createPaperPattern(c);
-    const at = (metres: number): number => -(metres * k) % PAPER_SIZE;
+    const at = (metres: number): number => -Math.round(metres * k) % PAPER_SIZE;
     paper.setTransform(new DOMMatrix().translate(at(left), at(top)));
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);

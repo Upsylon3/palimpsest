@@ -154,7 +154,7 @@ export function drawWoods(sheet: Sheet, isWorked: readonly boolean[]): void {
     const [x, y] = [plan.trees[2 * i]!, plan.trees[2 * i + 1]!];
     if (!inWood[i] || !sheet.sees(x, y, step)) continue;
     if (scale < FLOOR_UNTIL && (!ground.shore || out(x, y) < -0.8 * step))
-      floor.addRound(x, y, 0.7 * step);
+      floor.addRound(x, y, 0.56 * step);
     if (rows < 2) continue;
     for (let v = 0; v < rows; v++)
       for (let u = 0; u < rows; u++) {
@@ -175,7 +175,7 @@ export function drawWoods(sheet: Sheet, isWorked: readonly boolean[]): void {
 /** The green under the crowns of a wood, which is lost as one comes closer. */
 const floorOf = ({ plan, scale }: Sheet): string => {
   const { crowns, ground } = landOf(plan);
-  return between(crowns[0], ground, Math.min(1, 0.4 + 0.6 * (scale / FLOOR_UNTIL) ** 2));
+  return between(crowns[0], ground, Math.min(1, 0.25 + 0.75 * (scale / FLOOR_UNTIL) ** 2));
 };
 
 /** The plan's own trees, over its fields and its shores. */
@@ -184,7 +184,7 @@ export function drawTrees(sheet: Sheet, isWorked: readonly boolean[]): void {
   const { step, inWood } = standOf(plan);
   // Where the trees between them are drawn too, those of a wood are as large as these.
   const apart = Math.max(SPACING, APART * px);
-  const between = step / Math.max(1, Math.round(step / apart));
+  const room = step / Math.max(1, Math.round(step / apart));
   // Of a row that would run together, only some are drawn, and larger.
   const thin = Math.max(1, (APART * px) / step);
   const crowns: Crown[] = [];
@@ -193,7 +193,7 @@ export function drawTrees(sheet: Sheet, isWorked: readonly boolean[]): void {
     if (!sheet.sees(x, y, 12) || chanceAt(y, x + 3) * thin * thin > 1) continue;
     const chance = chanceAt(x, y);
     // A tree on its own is a small one or an old one.
-    const r = inWood[i] ? closed(between, chance) : Math.max(1.5 * px, 2.8 + 3 * chance * chance);
+    const r = inWood[i] ? closed(room, chance) : Math.max(1.5 * px, 2.8 + 3 * chance * chance);
     crowns.push({ x, y, r: r * thin, chance: chanceAt(y, x) });
   }
   drawCrowns(sheet, crowns);
@@ -241,7 +241,7 @@ export function drawFarWoods(sheet: Sheet): void {
         0.75 * noiseAt(x / 260 + 40, y / 260 + 70) + 0.25 * noiseAt(x / 70 + 3, y / 70 + 9);
       if (grove > 0.24 + 0.5 * woods) continue;
       if (scale < FLOOR_UNTIL && (!ground.shore || out(x, y) < -0.9 * step))
-        floor.addRound(x, y, 0.75 * step);
+        floor.addRound(x, y, 0.6 * step);
       crowns.push({ x, y, r: closed(step, chance), chance: chanceAt(a, b + 9) });
     }
   floor.fill(c, floorOf(sheet));

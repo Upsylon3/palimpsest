@@ -16,30 +16,57 @@ const RIPPLES = [
   [27, 0.07],
 ] as const;
 
-/** Whether a point lies in the sea or in a river, or within `margin` metres of one. */
-export function waterOf({ ground, half }: Plan): (x: number, y: number, margin: number) => boolean {
+/** Whether a point lies in some water, or within `margin` metres of it, 24 at the most. */
+type IsWet = (x: number, y: number, margin: number) => boolean;
+
+/** The side of the squares by which the stretches of the rivers are found, m, and the widest margin. */
+const SQUARE = 60;
+const WIDEST = 24;
+const squareAt = (x: number, y: number): number =>
+  (Math.floor(y / SQUARE) + 2048) * 4096 + Math.floor(x / SQUARE) + 2048;
+
+function findRivers({ ground }: Plan): IsWet {
+  interface Stretch {
+    a: Point;
+    b: Point;
+    reach: number;
+  }
+  const squares = new Map<number, Stretch[]>();
+  for (const river of ground.rivers)
+    for (let i = 1; i < river.line.length; i++) {
+      const [a, b] = [river.line[i - 1]!, river.line[i]!];
+      const reach = widthAt(river, i) / 2;
+      const far = reach + WIDEST + SQUARE;
+      for (let y = Math.min(a[1], b[1]) - far; y < Math.max(a[1], b[1]) + far; y += SQUARE)
+        for (let x = Math.min(a[0], b[0]) - far; x < Math.max(a[0], b[0]) + far; x += SQUARE) {
+          const at = squareAt(x, y);
+          const there = squares.get(at);
+          if (there === undefined) squares.set(at, [{ a, b, reach }]);
+          else there.push({ a, b, reach });
+        }
+    }
+  return (x, y, margin) =>
+    squares
+      .get(squareAt(x, y))
+      ?.some(({ a, b, reach }) => distanceTo(x, y, a, b) < reach + margin) ?? false;
+}
+
+const rivers = new WeakMap<Plan, IsWet>();
+
+/** Whether a point lies in a river of the plan. */
+export function riversOf(plan: Plan): IsWet {
+  let isIn = rivers.get(plan);
+  if (isIn === undefined) rivers.set(plan, (isIn = findRivers(plan)));
+  return isIn;
+}
+
+/** Whether a point lies in a river or in the sea. */
+export function waterOf(plan: Plan): IsWet {
+  const { ground, half } = plan;
+  const inRiver = riversOf(plan);
+  if (!ground.shore) return inRiver;
   const sea = reader(ground.sea, ground.cells, half);
-  const rivers = ground.rivers.map((river) => {
-    const xs = river.line.map((p) => p[0]);
-    const ys = river.line.map((p) => p[1]);
-    const box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
-    return { river, box };
-  });
-  return (x, y, margin) => {
-    if (ground.shore && sea(x, y) > -margin) return true;
-    return rivers.some(({ river, box: [x0, x1, y0, y1] }) => {
-      const { line, width, head } = river;
-      const most = Math.max(width, head) / 2 + margin;
-      if (x < x0 - most || x > x1 + most || y < y0 - most || y > y1 + most) return false;
-      for (let i = 1; i < line.length; i++) {
-        const [a, b] = [line[i - 1]!, line[i]!];
-        const reach = widthAt(river, i) / 2 + margin;
-        if (x < Math.min(a[0], b[0]) - reach || x > Math.max(a[0], b[0]) + reach) continue;
-        if (distanceTo(x, y, a, b) < reach) return true;
-      }
-      return false;
-    });
-  };
+  return (x, y, margin) => sea(x, y) > -margin || inRiver(x, y, margin);
 }
 
 /** Per point of a river the way it flows. */
@@ -115,7 +142,6 @@ export function drawWater(sheet: Sheet): void {
   if (coast) {
     c.save();
     c.clip(coast, "evenodd");
-    c.imageSmoothingQuality = "high";
     const side = 2 * plan.half;
     c.drawImage(terrainOf(plan).water!, -plan.half, -plan.half, side, side);
     c.restore();

@@ -1,6 +1,6 @@
 import { PAVED, PLANKS, PLANKS_SHADED, STONE_SHADED } from "./palette.js";
 import { Batches, chanceAt, ink, shifted, type Point, type Sheet } from "./sheet.js";
-import { reader } from "./terrain.js";
+import { waterOf } from "./water.js";
 
 /** How long quays can be made out once nobody lives there, years. */
 const QUAYS_LAST = 60;
@@ -8,11 +8,11 @@ const QUAYS_LAST = 60;
 const QUAY = 9;
 const PIER = 3.4;
 
-/** Where ships lie: the paved shore with what is landed there, and the piers that leave it. */
+/** Where ships lie: the paved shore or bank with what is landed there, and the piers that leave it. */
 export function drawQuays(sheet: Sheet): void {
   const { c, plan, px, year, scale } = sheet;
   if (year >= plan.end + QUAYS_LAST) return;
-  const depth = reader(plan.ground.sea, plan.ground.cells, plan.half);
+  const isWet = waterOf(plan);
   const stroke = (line: readonly Point[], colour: string, width: number): void => {
     c.beginPath();
     sheet.line(line);
@@ -42,11 +42,8 @@ export function drawQuays(sheet: Sheet): void {
     if (line.length > 1) {
       const width = Math.max(QUAY, 3 * px);
       const middle = line[line.length >> 1]!;
-      const [right, left] = [1, -1].map((side) => {
-        const [x, y] = shifted(line, side * 6)[line.length >> 1]!;
-        return depth(x, y);
-      }) as [number, number];
-      const sea = right > left ? 1 : -1;
+      const [x, y] = shifted(line, 7)[line.length >> 1]!;
+      const sea = isWet(x, y, 0) ? 1 : -1;
       stroke(line, ink(0.75), width + 1.3 * px);
       stroke(line, PAVED, width);
       stroke(shifted(line, (sea * (width - 1)) / 2), STONE_SHADED, Math.max(1.1, px));

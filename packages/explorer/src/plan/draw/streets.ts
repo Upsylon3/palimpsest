@@ -12,6 +12,8 @@ const PLACES_LAST = 60;
 
 /** A road or a street, as far as it is in use. */
 export interface Way {
+  /** Its number among the streets of the plan, or after them among its roads. */
+  id: number;
   line: readonly Point[];
   width: number;
   isRoad: boolean;
@@ -21,23 +23,42 @@ export interface Way {
 
 /** The people of the place in the year; of a dead one, its last. */
 export const peopleIn = ({ plan, year }: Sheet): number =>
-  plan.people[Math.max(0, Math.min(year, plan.end - 1) - plan.founded)] ?? 0;
+  plan.people[Math.min(year, plan.end - 1) - plan.founded] ?? 0;
 
 /** The roads and streets in use in the year, each street as far as its last house. */
 export function waysOf({ plan, year }: Sheet): Way[] {
-  const roads = plan.roads
-    .filter((r) => year >= r.from && year < r.until && year < plan.end + ROADS_LAST)
-    .map(({ line }): Way => ({ line, width: 5.5, isRoad: true, isTracked: true }));
   const used = streetsIn(plan, year);
-  const streets = plan.streets
-    .map(({ kind, line, width }, i): Way => ({
-      line: line.slice(0, used[i]),
-      width,
-      isRoad: false,
-      isTracked: kind !== "lane" && kind !== "place",
-    }))
-    .filter(({ line }) => line.length > 1);
-  return [...roads, ...streets];
+  return allWays(plan).flatMap((way, i): Way[] => {
+    const road = plan.roads[i - plan.streets.length];
+    if (road !== undefined) {
+      const isOpen = year >= road.from && year < road.until && year < plan.end + ROADS_LAST;
+      return isOpen ? [way] : [];
+    }
+    return used[i]! > 1 ? [{ ...way, line: way.line.slice(0, used[i]) }] : [];
+  });
+}
+
+/** Every street of a plan in its full length, and then every road. */
+export const allWays = ({ streets, roads }: Plan): Way[] => [
+  ...streets.map(({ kind, line, width }, id): Way => {
+    const isTracked = kind !== "lane" && kind !== "place";
+    return { id, line, width, isRoad: false, isTracked };
+  }),
+  ...roads.map(({ line }, i): Way => {
+    return { id: streets.length + i, line, width: 5.5, isRoad: true, isTracked: true };
+  }),
+];
+
+/** Something that lies on a way: the last point of its line that must be in use for it to be there. */
+export interface OnWay {
+  way: number;
+  last: number;
+}
+
+/** Those that lie on ways in use, as far as these are. */
+export function inUse<T extends OnWay>(all: readonly T[], ways: readonly Way[]): T[] {
+  const used = new Map(ways.map(({ id, line }) => [id, line.length]));
+  return all.filter(({ way, last }) => last < (used.get(way) ?? 0));
 }
 
 type Place = Plan["places"][number];

@@ -61,7 +61,7 @@ export class Mason {
       true,
     );
     sheet.fill(colour);
-    if (edge > 0) sheet.stroke(ink(edge), 0.8 * this.px);
+    if (edge > 0) sheet.stroke(ink(edge), sheet.fine(0.8));
   }
 
   /** A flat shape that stands so many metres high. */
@@ -191,11 +191,11 @@ export class Mason {
 
   /** A flat round shape. */
   disc(along: number, across: number, r: number, colour: string, edge = 0.8): void {
-    const { c, px } = this;
+    const { c } = this;
     c.beginPath();
     c.arc(...this.at(along, across), r, 0, 2 * Math.PI);
     this.sheet.fill(colour);
-    if (edge > 0) this.sheet.stroke(ink(edge), 0.8 * px);
+    if (edge > 0) this.sheet.stroke(ink(edge), this.sheet.fine(0.8));
   }
 
   /** A drum of stone, so many metres high. */
