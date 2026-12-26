@@ -234,7 +234,10 @@ export function createPlan(
     habitsOf: habitsFor,
     landmarkKind: (l) => h.landmarks[l]!.kind,
   });
-  const temples = record.acts.filter((a) => a.kind === "temple");
+  // A town that grew and changed its faith in one year built once: the later of the two.
+  const temples = record.acts
+    .filter((a) => a.kind === "temple")
+    .filter((a, i, all) => all[i + 1]?.year !== a.year);
   if (temples.length > 0)
     town.worship(temples[0]!.year, temples[0]!.event, Math.max(...temples.map((t) => t.size)));
   for (const act of record.acts) {
