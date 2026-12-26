@@ -45,7 +45,9 @@ export function storyProblems(world: World): string[] {
   };
   const reads = (where: string, text: string): void => {
     const slip =
-      /\b(?:undefined|NaN|null)\b| {2}| [,.]|\.\.|-\d|\bone (?:provinces|wars|years)\b/.exec(text);
+      /\b(?:undefined|NaN|null)\b| {2}| [,.]|\.\.|-\d|\bone (?:provinces|wars|years)\b|\b[Aa] [aeio]/.exec(
+        text,
+      );
     check(slip === null && !TONE.test(text), `${where} reads "${text}"`);
   };
 

@@ -15,7 +15,7 @@ import {
   type EntityRef,
   type SentencePart,
 } from "../text/entity";
-import { group, nth, type Piece } from "../text/parts";
+import { group, nth, withArticle, type Piece } from "../text/parts";
 import { LIVES_AS } from "../text/ways";
 import type { World } from "../world/types";
 import { chronicleOf, countAt, idAt, peakOf } from "./chronicle";
@@ -150,9 +150,6 @@ const covering =
     named ? ` is ${withArticle(noun)} of ` : " covers ",
     `${group(km2)} km²`,
   ];
-
-/** "a sea", "an island". */
-const withArticle = (noun: string): string => `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`;
 
 const GOALS: Record<War["goalKind"], (t: Teller, w: War, lands: Piece) => Piece> = {
   claim: (_t, _w, lands) => [" over ", lands, ", which it claimed"],

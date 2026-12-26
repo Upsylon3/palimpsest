@@ -134,7 +134,7 @@ describe("what a plan can be asked about", () => {
         expect(label).toMatch(/^\p{Lu}/u);
         expect(note.length + events.length).toBeGreaterThan(0);
         expect(until).toBeGreaterThan(from);
-        expect(plainText(...note)).not.toMatch(/undefined|NaN| {2}/);
+        expect(plainText(...note)).not.toMatch(/undefined|NaN| {2}|\b[Aa] [aeio]/);
       }
       const { end } = details.plan;
       const names = all.filter((p) => /Gate$/.test(p.label) && p.until === end).map((p) => p.label);
