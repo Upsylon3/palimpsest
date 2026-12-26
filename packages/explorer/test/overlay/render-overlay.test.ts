@@ -289,21 +289,26 @@ describe("routes and vassals on the overlay", () => {
     const g = world.geography;
     const mesh = meshFromData(g.mesh);
     expect(scene.routes.lines).toHaveLength(h.routes.length);
-    // A land or river route keeps to the land; a sea route goes over water but for its ports.
-    scene.routes.lines.forEach((line, id) => {
-      expect(line.sea).toBe(h.routes[id]!.mode === "sea");
-      if (line.sea) return;
-      for (const piece of line.pieces) {
-        for (let i = 0; i < piece.length; i += 2) {
-          const cell = mesh.cellAt(piece[i]!, piece[i + 1]!);
-          expect(g.isLand[cell], `route ${id} over water`).toBe(1);
+    // Roads keep to the land and ships to the water, but for the ends, which lie on the shore.
+    scene.routes.lines.forEach(({ roads, ships }, id) => {
+      if (h.routes[id]!.mode === "sea") expect(roads).toHaveLength(0);
+      else expect(roads.length).toBeGreaterThan(0);
+      for (const [pieces, land] of [
+        [roads, 1],
+        [ships, 0],
+      ] as const) {
+        for (const piece of pieces) {
+          for (let i = 2; i < piece.length - 2; i += 2) {
+            const cell = mesh.cellAt(piece[i]!, piece[i + 1]!);
+            expect(g.isLand[cell], `route ${id} at ${piece[i]} ${piece[i + 1]}`).toBe(land);
+          }
         }
       }
     });
     const open = h.routes.map((_, id) => id).filter((id) => present.routeActive[id] === 1);
     expect(open.length).toBeGreaterThan(0);
     const all = openRoutesIn(scene.routes, present, 0, 0, g.mesh.width, g.mesh.height, 0);
-    expect(all).toEqual(open.filter((id) => scene.routes.lines[id]!.pieces.length > 0));
+    expect(all).toEqual(open);
 
     // None before a route opens, none below the second level, and fewer with fewer open.
     const before = stateAt(h, 0);

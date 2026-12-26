@@ -125,7 +125,8 @@ export function drawMarks(
     for (const r of lit.routes) {
       inkLine(
         () => {
-          for (const piece of scene.routes.lines[r]!.pieces) at.line(piece);
+          const { roads, ships } = scene.routes.lines[r]!;
+          for (const piece of [...roads, ...ships]) at.line(piece);
         },
         3.5,
         inks.ink,

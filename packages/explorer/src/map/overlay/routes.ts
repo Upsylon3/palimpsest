@@ -1,6 +1,6 @@
-import { TRADE_INTERVAL, meshFromData, type World, type YearState } from "@palimpsest/core";
+import { TRADE_INTERVAL, type World, type YearState } from "@palimpsest/core";
 import { waterside } from "./on-the-shore.js";
-import { SeaWays } from "./sea-ways.js";
+import { Ways, type Stretch } from "./ways.js";
 
 /** The first tile level that draws trade routes (the second level). */
 export const ROUTE_LEVEL = 1;
@@ -8,18 +8,19 @@ export const ROUTE_LEVEL = 1;
 export const ROUTE_WIDTH_MIN = 0.75;
 export const ROUTE_WIDTH_MAX = 2.5;
 export const ROUTE_ALPHA = 0.7;
-/** The dots of a sea route, CSS px. */
-export const SEA_ROUTE_DASH: readonly number[] = [1, 3];
+/** A road does without the seat of a province that makes its way there and on this much longer. */
+const OUT_OF_THE_WAY = 1.5;
+/** A way by ship is dotted: the dots and the free space between them, CSS px. */
+export const SHIP_DOT = 1;
+export const SHIP_GAP = 2.25;
 
-/**
- * A route as the map draws it: the stretches of its line, x, y km pairs, that lie where it may be
- * drawn (over land for a land or river route, over water for a sea route), and their bounds.
- */
+/** A route as the map draws it. */
 export interface RouteLine {
-  pieces: Float32Array[];
-  /** minX, minY, maxX, maxY, km; all Infinity for a route with no piece. */
+  /** Its stretches by road and those by ship, each as x, y km pairs. */
+  roads: Float32Array[];
+  ships: Float32Array[];
+  /** minX, minY, maxX, maxY, km. */
   bounds: Float32Array;
-  sea: boolean;
 }
 
 export interface RouteLayer {
@@ -28,102 +29,80 @@ export interface RouteLayer {
   maxVolume: number;
 }
 
-/** Two rounds of corner cutting, the ends kept: a path through province seats becomes a curve. */
-function smooth(points: number[]): number[] {
-  let pts = points;
-  for (let round = 0; round < 2; round++) {
-    if (pts.length < 6) return pts;
-    const out = [pts[0]!, pts[1]!];
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const [x0, y0, x1, y1] = [pts[i]!, pts[i + 1]!, pts[i + 2]!, pts[i + 3]!];
-      out.push(
-        0.75 * x0 + 0.25 * x1,
-        0.75 * y0 + 0.25 * y1,
-        0.25 * x0 + 0.75 * x1,
-        0.25 * y0 + 0.75 * y1,
-      );
-    }
-    out.push(pts[pts.length - 2]!, pts[pts.length - 1]!);
-    pts = out;
-  }
-  return pts;
-}
-
-/** The line resampled every `step` km or closer, its vertices kept. */
-function densify(pts: readonly number[], step: number): number[] {
-  const out = [pts[0]!, pts[1]!];
-  for (let i = 2; i < pts.length; i += 2) {
-    const [x0, y0, x1, y1] = [pts[i - 2]!, pts[i - 1]!, pts[i]!, pts[i + 1]!];
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
-    for (let k = 1; k <= n; k++) out.push(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n);
-  }
-  return out;
-}
-
 /**
- * Every route's line, once per world: from its first market through the seats of the provinces
- * it runs through to its last, smoothed, then cut to the stretches over land. A sea route goes
- * round by water from port to port, or from the nearest shore of a market that is no port.
+ * Every route's line, once per world. A land or river route is a road from its first market
+ * through the seats of the provinces between to its last, round the bays and the lakes, or by
+ * ship over a deep one. A sea route goes by water from port to port, or from the nearest shore of
+ * a market that is no port.
  */
 export function buildRouteLayer(world: World, spotXY: Float32Array): RouteLayer {
   const h = world.society.history;
   const g = world.geography;
-  const mesh = meshFromData(g.mesh);
-  const pm = world.provinces.provinces;
-  const step = Math.max(1, Math.sqrt((g.mesh.width * g.mesh.height) / g.mesh.x.length) / 2);
+  const { provinces } = world.provinces;
+  const ways = new Ways(world, spotXY);
+  const isSea = (cell: number): boolean => g.isLand[cell] !== 1;
+  /** The line of a sea route; null when no water joins its ends. */
+  const voyage = (from: number, to: number): Stretch[] | null => {
+    const [a, b] = [from, to].map((cell) => {
+      const beside = waterside(g, cell, isSea);
+      const port = beside < 0 ? [] : [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
+      return { port, off: beside < 0 ? ways.offShore(cell) : beside };
+    }) as [{ port: number[]; off: number }, { port: number[]; off: number }];
+    const way = a.off < 0 || b.off < 0 ? null : ways.bySea(a.off, b.off);
+    return way && [{ isShip: true, line: [...a.port, ...way, ...b.port] }];
+  };
+  /** The stops of a road but for those far out of its way, the farthest first. */
+  const onTheWay = (stops: readonly number[]): number[] => {
+    const left = [...stops];
+    for (let worst = -1; worst !== 0;) {
+      worst = 0;
+      let most = OUT_OF_THE_WAY;
+      for (let i = 1; i < left.length - 1; i++) {
+        const [a, stop, b] = [left[i - 1]!, left[i]!, left[i + 1]!];
+        const more = (ways.roadKm(a, stop) + ways.roadKm(stop, b)) / ways.roadKm(a, b);
+        if (more > most) [worst, most] = [i, more];
+      }
+      if (worst > 0) left.splice(worst, 1);
+    }
+    return left;
+  };
+  const road = (stops: readonly number[]): Stretch[] => {
+    const out: { isShip: boolean; line: number[] }[] = [];
+    for (let i = 1; i < stops.length; i++) {
+      for (const { isShip, line } of ways.byRoad(stops[i - 1]!, stops[i]!)) {
+        const last = out.at(-1);
+        if (last?.isShip === isShip) last.line.push(...line.slice(2));
+        else out.push({ isShip, line: [...line] });
+      }
+    }
+    return out;
+  };
+
   let maxVolume = 0;
-  const ways = new SeaWays(g, (x, y) => mesh.cellAt(x, y), step);
-  const isSea = (cell: number): boolean => ways.isSea(cell);
   const lines = h.routes.map((r): RouteLine => {
     for (const v of r.volume) maxVolume = Math.max(maxVolume, v);
     const from = h.settlements[r.from]!;
     const to = h.settlements[r.to]!;
-    const sea = r.mode === "sea";
-    const spotOf = (cell: number): number[] => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
-    const [start, end] = [spotOf(from.cell), spotOf(to.cell)];
-    let path = start;
-    let isWhole = false;
-    if (sea) {
-      const [a, b] = [from, to].map(({ cell }) => {
-        const beside = waterside(g, cell, isSea);
-        return { isPort: beside >= 0, off: beside >= 0 ? beside : ways.offShore(cell) };
-      }) as [{ isPort: boolean; off: number }, { isPort: boolean; off: number }];
-      const way = a.off < 0 || b.off < 0 ? null : ways.between(a.off, b.off);
-      if (way !== null) {
-        path = [...(a.isPort ? start : []), ...way, ...(b.isPort ? end : [])];
-        isWhole = true;
-      }
-    }
-    if (!isWhole) {
-      const seats = r.provinces.filter((p) => p !== from.province && p !== to.province);
-      path = [...start, ...seats.flatMap((p) => spotOf(pm[p]!.seat)), ...end];
-    }
-    // Round a cape only the corner itself is cut, or the line would run over the land behind it.
-    const pts = densify(smooth(isWhole ? densify(path, 2 * step) : path), step);
-    const n = pts.length / 2;
-    const keep = (i: number): boolean =>
-      isWhole || isSea(mesh.cellAt(pts[2 * i]!, pts[2 * i + 1]!)) === sea;
-    const pieces: Float32Array[] = [];
-    const bounds = new Float32Array([Infinity, Infinity, -Infinity, -Infinity]);
-    let run: number[] = [];
-    const close = () => {
-      if (run.length >= 4) {
-        pieces.push(Float32Array.from(run));
-        for (let i = 0; i < run.length; i += 2) {
-          bounds[0] = Math.min(bounds[0]!, run[i]!);
-          bounds[1] = Math.min(bounds[1]!, run[i + 1]!);
-          bounds[2] = Math.max(bounds[2]!, run[i]!);
-          bounds[3] = Math.max(bounds[3]!, run[i + 1]!);
-        }
-      }
-      run = [];
+    const between = r.provinces.filter((p) => p !== from.province && p !== to.province);
+    const stops = [from.cell, ...between.map((p) => provinces[p]!.seat), to.cell];
+    const line: RouteLine = {
+      roads: [],
+      ships: [],
+      bounds: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]),
     };
-    for (let i = 0; i < n; i++) {
-      if (keep(i)) run.push(pts[2 * i]!, pts[2 * i + 1]!);
-      else close();
+    const b = line.bounds;
+    for (const stretch of (r.mode === "sea" ? voyage(from.cell, to.cell) : null) ??
+      road(onTheWay(stops))) {
+      const piece = Float32Array.from(ways.rounded(stretch));
+      (stretch.isShip ? line.ships : line.roads).push(piece);
+      for (let i = 0; i < piece.length; i += 2) {
+        b[0] = Math.min(b[0]!, piece[i]!);
+        b[1] = Math.min(b[1]!, piece[i + 1]!);
+        b[2] = Math.max(b[2]!, piece[i]!);
+        b[3] = Math.max(b[3]!, piece[i + 1]!);
+      }
     }
-    close();
-    return { pieces, bounds, sea };
+    return line;
   });
   return { lines, maxVolume };
 }
@@ -147,7 +126,7 @@ export function openRoutesIn(
 ): number[] {
   const out: number[] = [];
   layer.lines.forEach((line, id) => {
-    if (state.routeActive[id] !== 1 || line.pieces.length === 0) return;
+    if (state.routeActive[id] !== 1) return;
     const b = line.bounds;
     if (b[2]! < left - margin || b[0]! > right + margin) return;
     if (b[3]! < top - margin || b[1]! > bottom + margin) return;
