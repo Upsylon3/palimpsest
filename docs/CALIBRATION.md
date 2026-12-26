@@ -797,3 +797,33 @@ The same 40 worlds with canals:
 - Two worlds share 0.829 of the mix of events and 0.833 of the notable ones, as before, and 0.731 of that of their landmarks. There are 24 019 wars, and 26.2 % of the reigns in the middle world have no natural end.
 
 The slow suite looks at few seeds. It now lets a standard world have up to 900 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.
+
+### Two more habits, and the finished 1.5.0
+
+How often a court begins a great work, and how small a town walls itself in, vary from world to world by up to 1.7 times (`works` and `walls` in `history/habits.ts`). These two are among the commonest events of any world, so they count for much in the mix. Over the 100 worlds of the sameness check two worlds then share 0.822 of the mix of events and 0.822 of the notable ones, where they shared 0.829 and 0.826 without, and 0.827 of the events in 1.3.0.
+
+The 40 worlds `sameness-0` to `sameness-39`, against the goals above:
+
+| Goal                                                   | 1.3.0  | 1.5.0                    |
+| ------------------------------------------------------ | ------ | ------------------------ |
+| Reigns with no natural end, middle world: 25 to 35 %   | -      | 26.7 % (17 to 40 %)      |
+| No kind over half of these                             | -      | deposed, under a quarter |
+| Treasures, middle world: 20 to 40                      | -      | 33 (10 to 68)            |
+| Holders of the middle treasure: 3 or more              | -      | 3                        |
+| One lost and found again in half of the worlds         | -      | in every world           |
+| Wars for goods: 3 to 10 % of all, in 30 worlds or more | -      | 4.1 %, in 39 worlds      |
+| All wars, within 10 %                                  | 24 858 | 24 681                   |
+| The mix of events two worlds share: not more           | 0.829  | 0.827                    |
+| That of the notable ones: less                         | 0.839  | 0.834                    |
+| Time to make a world: at most 1.10 times               | 1      | 1.04                     |
+| Memory at the most: at most 1.05 times                 | 1      | 0.99                     |
+
+The hope of a mix below 0.8 was not reached: the commonest events are those every world needs, marriages, successions, new buildings and lost provinces.
+
+### The slow suite's limits
+
+Two limits measured the luck of a seed. Among 60 other standard worlds the wars per realm and century spread as before (0.35 to 2.55 in 1.4.0, 0.29 to 2.44 now, the middle 1.13 and 1.16), and one of them had fewer than 0.3; a single law of succession was that of more than 70 % of the realms in two worlds of 1.4.0 and in three now, 73 % at most. The suite now asks for 0.25 wars and lets a law have 75 %.
+
+### The closest twin of a village
+
+The test on 24 tiny worlds found the usual village and its closest twin to be 0.705 alike, past the limit of 0.7. That was the luck of these 24 and a slip of the check, for villages have not become more alike. Those by the sea have a twin of about 0.75 and those inland one of about 0.55, with little in between, and of an even number of values the check took the upper of the two in the middle, not the middle between them. Taken so, the 24 come to 0.664, and six such groups, these and five others, to 0.641 on average, against 0.630 in 1.4.0, each group up to 0.04 to either side. The limit stays where it was.

@@ -31,12 +31,17 @@ export interface Habits {
   dikes: number;
   aqueducts: number;
   canals: number;
+  /** How much rulers build at all, and how small a town walls itself in: these differ less. */
+  works: number;
+  walls: number;
 }
 
 /** A factor is at most so many times what is usual, and at least that part of it. */
 const SPREAD = 3;
 /** The mean of a factor drawn so (`(s - 1/s) / (2 ln s)`), taken out again: the average world stays the same. */
 const MEAN = 1.2137;
+/** The same for a factor that differs by the square root of it at most. */
+const MILD_MEAN = 1.0513;
 
 const habits = new WeakMap<SimState, Habits>();
 
@@ -45,6 +50,7 @@ export function habitsOf(ctx: SimContext): Habits {
   if (mine === undefined) {
     const rng = ctx.rng("habits");
     const draw = (): number => dpow(SPREAD, 2 * rng.next() - 1) / MEAN;
+    const mild = (): number => dpow(SPREAD, rng.next() - 0.5) / MILD_MEAN;
     mine = {
       accident: draw(),
       murder: draw(),
@@ -65,6 +71,8 @@ export function habitsOf(ctx: SimContext): Habits {
       dikes: draw(),
       aqueducts: draw(),
       canals: draw(),
+      works: mild(),
+      walls: mild(),
     };
     habits.set(ctx.state, mine);
   }

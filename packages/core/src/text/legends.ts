@@ -25,6 +25,7 @@ import {
   years,
   yearSaid,
   type Piece,
+  withArticle,
 } from "./parts";
 import { quarterName } from "./places";
 import {
@@ -689,7 +690,7 @@ class Tale extends Linker {
       owner = `${name === "" ? family : name}'s`;
     } else if (name !== "") {
       who = this.rng.pick([
-        `a ${trade} called ${name}`,
+        `${withArticle(trade)} called ${name}`,
         `${name} the ${trade}`,
         `old ${name} the ${trade}`,
         `a young ${trade} called ${name}`,
@@ -701,17 +702,21 @@ class Tale extends Linker {
       const ways: Piece[] = [
         ...(female
           ? [
-              `a ${trade}'s widow`,
-              `a ${trade}'s daughter`,
+              `${withArticle(trade)}'s widow`,
+              `${withArticle(trade)}'s daughter`,
               `the ${trade}'s wife`,
-              `a ${trade}'s mother`,
+              `${withArticle(trade)}'s mother`,
             ]
-          : [`an old ${trade}`, `a ${trade}'s son`, `a left-handed ${trade}`]),
+          : [`an old ${trade}`, `${withArticle(trade)}'s son`, `a left-handed ${trade}`]),
         `the youngest of ${inWords(this.rng.pick(FEW))} ${trade}s`.replace("mans", "men"),
-        `a ${trade} new to the town`,
+        `${withArticle(trade)} new to the town`,
       ];
-      if (!more) ways.push(`a ${trade} who could not count`, `a ${trade} who talked too much`);
-      if (near !== null) ways.push(say`a ${trade} from ${near}`);
+      if (!more)
+        ways.push(
+          `${withArticle(trade)} who could not count`,
+          `${withArticle(trade)} who talked too much`,
+        );
+      if (near !== null) ways.push(say`${withArticle(trade)} from ${near}`);
       who = this.rng.pick(ways);
       owner = `the ${trade}'s`;
     }

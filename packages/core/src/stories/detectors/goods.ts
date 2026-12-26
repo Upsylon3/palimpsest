@@ -2,7 +2,7 @@
 import { GOOD_DEFS, GOODS, marketGoods, type Good } from "../../history/goods";
 import { INNOVATIONS } from "../../history/innovations";
 import { courseKm } from "../../history/roads";
-import type { ConditionCode, Craft, HistoryEvent } from "../../history/types";
+import type { ConditionCode, Craft, HistoryEvent, War } from "../../history/types";
 import type { EntityKind } from "../../text/entity";
 import { craftWords } from "../../text/crafts";
 import { PLURAL_GOODS } from "../../text/goods";
@@ -420,6 +420,50 @@ export const TRADE: readonly Detector[] = [
         f.others.map((o) => t.name("good", o.id)),
         "kind",
         "kinds",
+      ),
+    ],
+  }),
+  define({
+    id: "good.wars",
+    family: "prizes",
+    kind: "good",
+    like: "a prize",
+    perHistory: true,
+    least: 3,
+    find: (c) => {
+      const by = new Map<number, War[]>();
+      for (const w of c.history.wars)
+        if (w.good >= 0) by.set(w.good, [...(by.get(w.good) ?? []), w]);
+      return [...by]
+        .sort(([a], [b]) => a - b)
+        .map(([id, wars]) => ({
+          id,
+          value: wars.length,
+          from: wars[0]!.started,
+          to: wars.at(-1)!.started,
+          others: [
+            ...refs(
+              "war",
+              wars.map((w) => w.id),
+            ),
+            ...refs("realm", new Set(wars.flatMap((w) => [w.attacker, w.defender]))),
+          ],
+          facts: {},
+        }));
+    },
+    title: (_, f) => `${inWords(f.value)} wars over ${goodOf(f.subject.id)}`,
+    tell: (t, f, s) => [
+      `${inWords(f.value)} wars were fought over `,
+      ...[s.page && PLURAL_GOODS.has(goodOf(f.subject.id)) ? "them" : s.them, ": "],
+      t.list(
+        f.others.slice(0, f.value).map((o) => {
+          const w = t.c.history.wars[o.id]!;
+          const [who, whom] = [t.realm(w.attacker, w.started), t.realm(w.defender, w.started)];
+          return [who, " against ", whom, " in ", t.year(w.started)];
+        }),
+        "war",
+        "wars",
+        4,
       ),
     ],
   }),

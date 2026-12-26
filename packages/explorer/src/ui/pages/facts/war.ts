@@ -21,6 +21,7 @@ export function warFacts(world: World, index: WorldIndex, ref: EntityRef, year: 
   const taken = [
     ...new Set(events.filter((e) => e.type === "province-conquered").map((e) => e.province)),
   ];
+  const won = w.goal.filter((p) => taken.includes(p));
   const over = w.ended >= 0 && w.ended <= year;
   return [
     {
@@ -46,11 +47,11 @@ export function warFacts(world: World, index: WorldIndex, ref: EntityRef, year: 
               ...linkList(world, "province", w.goal, year),
               ...(!over
                 ? []
-                : [
-                    taken.includes(w.goal[0]!)
-                      ? ", which the attacker took"
-                      : ", which the attacker did not get",
-                  ]),
+                : won.length === 0
+                  ? [", which the attacker did not get"]
+                  : won.length === w.goal.length
+                    ? [", which the attacker took"]
+                    : [", of which the attacker took ", ...linkList(world, "province", won, year)]),
             ],
           },
         ]),

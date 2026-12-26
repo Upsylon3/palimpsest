@@ -66,6 +66,10 @@ const NTH = "first second third fourth fifth sixth seventh eighth ninth tenth".s
 /** A count: in words up to twenty, then in figures. */
 export const inWords = (n: number): string => WORDS[n] ?? group(n);
 
+/** "an arena", "a temple". */
+export const withArticle = (noun: string): string =>
+  `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`;
+
 /** "four realms", "one realm". */
 export const counted = (n: number, one: string, many: string): string =>
   `${inWords(n)} ${n === 1 ? one : many}`;

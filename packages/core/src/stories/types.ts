@@ -46,7 +46,14 @@ export type StoryFamily =
   | "secrets"
   | "crafts"
   | "riches"
-  | "markets";
+  | "markets"
+  | "captives"
+  | "ends"
+  | "treasures"
+  | "asks"
+  | "prizes"
+  | "statues"
+  | "water";
 
 /** The numbers a finding's sentences need, by name. */
 export type Facts = Readonly<Record<string, number>>;

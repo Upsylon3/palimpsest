@@ -24,7 +24,7 @@ const GOLDEN: Record<string, string> = {
   "1.2.0": "a9cad3ad00f8654741fb36b2ce3ff907",
   "1.3.0-dev": "777cde20e67a8db61fb0c73af31541fa",
   "1.3.0": "186ab47e46ecaa4c8db58722b94fb725",
-  "1.5.0-dev": "9bda421d5d615d7e1ccd63879e713b0d",
+  "1.5.0": "bb1d162151460c43163c83caf1582342",
 };
 
 /**
@@ -45,7 +45,7 @@ const GOLDEN_STANDARD: Record<string, string> = {
   "1.2.0": "fa836e2c890d5b8ec69e690da28df937",
   "1.3.0-dev": "b503cd8b8efc88cc4dada7a50ffcb77c",
   "1.3.0": "650405967d8fe4ef3c12cd0c2b547a53",
-  "1.5.0-dev": "f2a36b7bb0ea32e5cb3690c047f1ba3e",
+  "1.5.0": "72e5bab9f203f5fd7ddb9a194f22cf53",
 };
 
 describe("generateWorld", () => {

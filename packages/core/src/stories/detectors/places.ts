@@ -1,6 +1,6 @@
 import { HUNGER } from "../../history/hunger";
 import type { Piece } from "../../text/parts";
-import { group, roughly } from "../../text/parts";
+import { group, roughly, withArticle } from "../../text/parts";
 import { endOf, entryAt, idAt, type Chronicle, type Hold } from "../chronicle";
 import { counted, inWords, times, years, type Teller } from "../teller";
 import { define, refs, type Detector } from "./define";
@@ -125,7 +125,7 @@ function works(t: Teller, ids: readonly number[]): Piece[] {
     const word = kind.replace("-", " ");
     if (word.endsWith("s")) return word;
     const many = word.endsWith("y") ? `${word.slice(0, -1)}ies` : `${word}s`;
-    return n === 1 ? `a ${word}` : `${inWords(n)} ${many}`;
+    return n === 1 ? withArticle(word) : `${inWords(n)} ${many}`;
   });
 }
 

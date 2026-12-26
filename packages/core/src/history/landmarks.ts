@@ -93,7 +93,7 @@ const LATER: readonly (readonly [LandmarkKind, number, keyof Habits])[] = [
 ];
 
 export const LANDMARK_RULES = {
-  /** The yearly chance that a realm starts a project, times `traitFactor(ruler, "build")`... */
+  /** The yearly chance that a realm starts a project, times `traitFactor(ruler, "build")` and the habit... */
   start: 0.008,
   /** ...and times this for a temple state, which spends what the pilgrims bring. */
   priests: 3,
@@ -1374,7 +1374,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
     const actor = actorOf(state, r);
     const traits = actor >= 0 ? h.characters[actor]!.traits : [];
     const keen = state.realmGovernment[r] === GOVERNMENT.temple ? LANDMARK_RULES.priests : 1;
-    const start = LANDMARK_RULES.start * traitFactor(traits, "build");
+    const start = LANDMARK_RULES.start * traitFactor(traits, "build") * habitsOf(ctx).works;
     const isAffordable = (p: Project | undefined): p is Project =>
       p !== undefined && state.realmWealth[r]! >= costOf(ctx, p.kind, r);
     let p: Project | undefined;

@@ -1,6 +1,7 @@
 import {
   GOODS,
   cargoAt,
+  displayName,
   generateWorld,
   roadCourse,
   roadName,
@@ -85,5 +86,29 @@ describe("the page of a good", () => {
     expect(hits(roadName(world, road.id))[0]).toEqual({ kind: "road", id: road.id });
     expect(hits("roads").every((r) => r.kind === "road")).toBe(true);
     expect(hits("goods").every((r) => r.kind === "good")).toBe(true);
+  });
+});
+
+describe("the page of a war for a good", () => {
+  it("says which of the lands it was fought for the attacker took", () => {
+    const { history } = world.society;
+    const takenIn = (id: number): number[] =>
+      subjectEvents(index, { kind: "war", id })
+        .map((e) => history.events[e]!)
+        .filter((e) => e.type === "province-conquered")
+        .map((e) => e.province);
+    const war = history.wars.find((w) => w.good >= 0 && takenIn(w.id).includes(w.goal[0]!))!;
+    const won = war.goal[0]!;
+    const other = world.provinces.provinces.find((p) => !takenIn(war.id).includes(p.id))!.id;
+    const foughtFor = (goal: number[]): string => {
+      const wars = history.wars.map((w) => (w.id === war.id ? { ...war, goal } : w));
+      const told = { ...world, society: { ...world.society, history: { ...history, wars } } };
+      const facts = keyFacts(told, index, { kind: "war", id: war.id }, stateAt(history, 1500));
+      return textOf(facts.find((f) => f.label === "Fought for")!.value);
+    };
+    expect(foughtFor([won])).toMatch(/, which the attacker took$/);
+    expect(foughtFor([other])).toMatch(/, which the attacker did not get$/);
+    const name = displayName(world, { kind: "province", id: won }, 1500);
+    expect(foughtFor([other, won])).toMatch(new RegExp(`, of which the attacker took ${name}$`));
   });
 });

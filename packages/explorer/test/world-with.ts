@@ -2,14 +2,16 @@ import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/
 
 /**
  * The first of some worlds in whose present `has` holds. What a seed makes changes with every
- * generator, so a test that needs something only some worlds have looks for it.
+ * generator, so a test that needs something only some worlds have looks for it, beginning with
+ * number `first`, which had it when the test was written.
  */
 export function worldWith(
   size: "tiny" | "standard",
   has: (present: YearState, world: World) => boolean,
+  first = 0,
 ): World {
   for (let i = 0; i < 12; i++) {
-    const world = generateWorld({ seed: `with-${i}`, size, historyYears: 1500 });
+    const world = generateWorld({ seed: `with-${(first + i) % 12}`, size, historyYears: 1500 });
     if (has(stateAt(world.society.history, 1500), world)) return world;
   }
   throw new Error(`none of these ${size} worlds has it`);

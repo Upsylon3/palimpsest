@@ -4,10 +4,16 @@ import type { World } from "../src/world/types";
 
 /**
  * The first of some standard worlds in which `has` holds. What a seed makes changes with every
- * generator, so a test that needs something only some worlds have looks for it.
+ * generator, so a test that needs something only some worlds have looks for it, beginning with
+ * `likely`, the seeds that had it when the test was written.
  */
-export function worldWith(has: (world: World) => boolean, seeds = 8): World {
-  return worldsWith({ size: "standard" }, [], (worlds) => has(worlds.at(-1)!), seeds).at(-1)!;
+export function worldWith(
+  has: (world: World) => boolean,
+  likely: readonly string[] = [],
+  others = 8,
+): World {
+  const found = (worlds: readonly World[]) => has(worlds.at(-1)!);
+  return worldsWith({ size: "standard" }, likely, found, likely.length + others).at(-1)!;
 }
 
 /**

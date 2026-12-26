@@ -89,12 +89,20 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
       return [h.landmarks[id]!.province];
     case "book":
       return [h.settlements[h.books[id]!.settlement]!.province];
-    case "treasure":
-      return [h.settlements[h.treasures[id]!.settlement]!.province];
+    case "treasure": {
+      // Every place it lay in while the story lasts.
+      const stays = h.treasures[id]!.stays.filter(
+        (s) => s.from <= f.to && (s.until < 0 || s.until >= f.from),
+      );
+      return [...new Set(stays.map((s) => h.settlements[s.settlement]!.province))];
+    }
     case "road":
       return h.roads[id]!.courses[0]!.stops.map((s) => h.settlements[s]!.province);
-    case "good":
+    case "good": {
+      const wars = f.others.flatMap((o) => (o.kind === "war" ? [h.wars[o.id]!] : []));
+      if (wars.length > 0) return [...new Set(wars.flatMap((w) => w.goal))];
       return h.sources.filter((s) => s.good === GOODS[id]).flatMap((s) => s.provinces);
+    }
     case "volcano":
       return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {

@@ -76,3 +76,15 @@ A realm that lacks what its court wants, and that nobody brings it, may go to wa
 
 - Rulers travel nowhere in this world but to war, so nobody drowns on any other voyage.
 - No treasury is ever empty, so "a poor ruler sells it" is a beaten or a greedy one.
+
+## 10. Where version 1.5.0 stands
+
+Measured over the 40 standard worlds of [CALIBRATION.md](../CALIBRATION.md#two-more-habits-and-the-finished-150).
+
+- **Reigns.** In the middle world 27 % of the reigns that could go on did not end with a natural death: deposed, murdered, killed in an accident or in battle, laid down. It is 17 % in the calmest and 40 % in the wildest. The median reign is 15 years, 11.5 % begin as a child's and 7.4 % with a usurpation.
+- **Captives.** Every captivity has an end, and nobody rules, leads an army, marries or inherits from a prison. An invariant checks it in the 32 worlds of the sweep test.
+- **Treasures.** 33 in the middle world, 10 to 68 over all. The middle one had three owners; in another 40 worlds one went through 22 hands.
+- **Faiths.** Every schism is about one thing that is asked, and changes just that one.
+- **Wars for goods** are 4 % of the wars, in 39 of the 40 worlds.
+- **Sameness.** Two worlds share 0.822 of the mix of events over 100 worlds, less than in 1.3.0 (0.827). The hope of less than 0.8 was not reached.
+- **Old worlds.** One saved in any format since 0.3.0 opens, and tells nothing new about itself.
