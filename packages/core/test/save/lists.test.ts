@@ -6,12 +6,14 @@ import { INNOVATIONS } from "../../src/history/innovations";
 import { LANDMARK_KINDS } from "../../src/history/landmarks";
 import { TRAITS } from "../../src/history/traits";
 import {
+  ASKS,
   LANDMARK_STATE,
   BOOK_KINDS,
   CULTURE_TRAITS,
   GOVERNMENT,
   SUCCESSION_LAWS,
   WAR_GOAL_KINDS,
+  type Ask,
   type Aspect,
   type BookKind,
   type BookTopic,
@@ -24,11 +26,14 @@ import {
   type LandmarkKind,
   type QuarterKind,
   type Reign,
+  type ReignEnd,
   type Religion,
   type RouteMode,
   type SubjectKind,
   type SuccessionLaw,
   type Trait,
+  type TreasureKind,
+  type TreasureWay,
   type TreatyKind,
   type WallKind,
   type War,
@@ -44,7 +49,7 @@ import { EVENT_LABELS } from "../../src/text/entity";
 import { TOWN_WORDS } from "../../src/text/writer";
 
 /**
- * The words that worlds saved by the releases up to 1.4.0 hold, and the settlements opened in
+ * The words that worlds saved by the releases up to 1.5.0 hold, and the settlements opened in
  * them, which the code looks up again when it opens them. The type check fails at a word that has
  * been renamed or removed: a world that holds it needs a migration then (CONTRIBUTING.md,
  * "Changing what a world holds"). New words need no entry here until a release has saved worlds
@@ -70,7 +75,9 @@ const WORDS = {
     "earthquake", "quarter-founded", "market-granted", "walls-raised", "raid", "colony-founded",
     "colony-freed", "soldiers-hired", "feud", "drought", "great-winter", "eruption",
     "league-formed", "league-joined", "league-parted", "head-chosen", "temple-founded",
-    "book-written", "library-burned",
+    "book-written", "library-burned", "council-held", "treasure-made", "treasure-taken",
+    "treasure-given", "treasure-sold", "treasure-stolen", "treasure-lost", "treasure-found",
+    "accident", "ruler-captured", "ruler-freed", "murder", "abdication",
   ],
   causes: [
     "fertile-land", "population-pressure", "sea-crossing", "growth", "decline", "bad-harvest",
@@ -90,7 +97,11 @@ const WORDS = {
     "other-faith", "lives-by-plunder", "raids-over", "piracy", "raiders-nest", "rich-city",
     "school", "learned-from-book", "rare-land", "worked-out", "market-moved", "by-way-of",
     "craft-land", "craftsmen-came", "craftsmen-called", "craftsmen-taken", "craftsmen-fled",
-    "undersold", "woods-burned", "secret-married", "good-gone",
+    "undersold", "woods-burned", "secret-married", "good-gone", "rule-wanted", "rule-refused",
+    "faith-asks", "good-wanted", "dry-wells", "portage", "masters", "rich-source", "thieves",
+    "hunting", "riding", "ford", "thin-ice", "steep-paths", "feasting", "palace-stairs",
+    "court-enemies", "old-age", "mourning", "storm-at-sea", "ransom", "ransom-land", "escape",
+    "long-captivity", "crowds", "great-road", "stargazers",
   ],
   effects: [
     "owner", "people", "settlement-alive", "settlement-role", "realm-alive", "capital",
@@ -100,17 +111,18 @@ const WORDS = {
     "market", "walls", "loot", "hired", "feud", "hunger", "eruption", "books", "source",
     "craft", "secret", "road",
   ],
-  warGoals: ["claim", "conquest", "succession", "holy-war", "independence", "revolt"],
+  warGoals: ["claim", "conquest", "succession", "holy-war", "independence", "revolt", "goods"],
   warOutcomes: ["attacker", "defender", "white-peace", "ongoing"],
   treaties: ["peace", "alliance", "vassalage", "tribute", "marriage", "sale"],
   laws: ["agnatic-seniority", "agnatic-primogeniture", "male-preference", "partible", "elective"],
   landmarks: [
     "standing-stones", "shrine", "temple", "monastery", "hillfort", "castle", "palace", "walls",
-    "bridge", "lighthouse", "tomb", "school",
+    "bridge", "lighthouse", "tomb", "school", "statue", "arena", "observatory", "inn", "dike",
+    "aqueduct", "canal",
   ],
   subjects: [
     "character", "dynasty", "religion", "landmark", "route", "treaty", "epidemic", "innovation",
-    "volcano", "book", "road",
+    "volcano", "book", "road", "treasure",
   ],
   traits: [
     "ambitious", "content", "brave", "cautious", "pious", "worldly", "just", "harsh",
@@ -118,6 +130,19 @@ const WORDS = {
   ],
   roles: ["ruler", "consort", "kin", "regent", "general", "prophet", "scholar"],
   reigns: ["founding", "inheritance", "election", "usurpation", "partition", "union"],
+  ends: [
+    "unknown", "died", "plague", "accident", "murder", "abdication", "deposed", "term", "office",
+    "union", "fall", "battle", "sea", "captivity",
+  ],
+  asks: [
+    "no-wine", "no-meat", "incense", "burned", "birds", "mounds", "no-images", "reading",
+    "journey",
+  ],
+  treasures: ["crown", "sword", "jewel", "staff", "robe", "vase"],
+  ways: [
+    "made", "plunder", "raid", "spoils", "carried", "bride", "ransom", "temple", "rescued",
+    "seized", "sale", "found",
+  ],
   livelihoods: ["farming", "herding", "fishing", "hills", "forest"],
   routes: ["land", "river", "sea"],
   goods: [
@@ -135,7 +160,7 @@ const WORDS = {
   topics: ["war", "realm", "character", "religion", "epidemic", "innovation", "settlement"],
   names: [
     "people", "language", "settlement", "province", "realm", "landmass", "sea", "lake", "river",
-    "given", "dynasty", "religion", "landmark", "range", "volcano",
+    "given", "dynasty", "religion", "landmark", "range", "volcano", "treasure",
   ],
   tinctures: ["or", "argent", "gules", "azure", "vert", "sable", "purpure"],
   ordinaries: ["fess", "pale", "bend", "chevron", "cross", "saltire", "chief", "bordure"],
@@ -157,7 +182,8 @@ const WORDS = {
   streets: ["road", "street", "lane", "place", "ring"],
   sites: [
     "place", "temple", "castle", "palace", "monastery", "shrine", "tomb", "lighthouse",
-    "standing-stones", "school", "watermill", "windmill", "workshop", "graves",
+    "standing-stones", "school", "watermill", "windmill", "workshop", "graves", "statue",
+    "arena", "observatory", "dike", "aqueduct", "tower", "graveyard", "pyres", "mounds",
   ],
   roofs: ["thatch", "tile", "slate", "mud", "shingle"],
   deeds: ["founded", "came", "mill", "temple", "gate", "burned", "died-out", "left"],
@@ -187,6 +213,10 @@ const WORDS = {
   traits: Trait[];
   roles: CharacterRole[];
   reigns: Reign["how"][];
+  ends: ReignEnd[];
+  asks: Ask[];
+  treasures: TreasureKind[];
+  ways: TreasureWay[];
   livelihoods: Culture["subsistence"][];
   routes: RouteMode[];
   goods: Good[];
@@ -243,6 +273,7 @@ describe("worlds saved by the releases so far", () => {
     expect(placed(TRAITS)).toMatchObject(placed(WORDS.traits));
     expect(placed(BOOK_KINDS)).toMatchObject(placed(WORDS.books));
     expect(placed(WAR_GOAL_KINDS)).toMatchObject(placed(WORDS.warGoals));
+    expect(placed(ASKS)).toMatchObject(placed(WORDS.asks));
     expect(LANDMARK_STATE).toMatchObject({
       none: 0,
       building: 1,

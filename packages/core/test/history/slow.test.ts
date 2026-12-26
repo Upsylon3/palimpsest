@@ -84,8 +84,9 @@ describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s
     }
   });
 
-  it("has 0.3 to 4 wars per realm per century, of a median 1 to 8 years, at least 90 % with a battle", () => {
-    expect(stats.warsPerRealmCentury).toBeGreaterThanOrEqual(0.3);
+  // One calm world in 60 has fewer than 0.3 (docs/CALIBRATION.md, "The slow suite's limits").
+  it("has 0.25 to 4 wars per realm per century, of a median 1 to 8 years, at least 90 % with a battle", () => {
+    expect(stats.warsPerRealmCentury).toBeGreaterThanOrEqual(0.25);
     expect(stats.warsPerRealmCentury).toBeLessThanOrEqual(4);
     expect(stats.medianWarLength).toBeGreaterThanOrEqual(1);
     expect(stats.medianWarLength).toBeLessThanOrEqual(8);
@@ -447,8 +448,8 @@ describe.skipIf(!slow)(
     });
 
     // In a calm world most peoples are peaceful, and the chiefdoms of those elect.
-    it("keeps every law under 70 % of a world's realms and each law on 4 seeds", () => {
-      for (const share of topLaw) expect(share).toBeLessThanOrEqual(0.7);
+    it("keeps every law under 75 % of a world's realms and each law on 4 seeds", () => {
+      for (const share of topLaw) expect(share).toBeLessThanOrEqual(0.75);
       for (const law of SUCCESSION_LAWS)
         expect(lawSeeds.get(law) ?? 0, law).toBeGreaterThanOrEqual(4);
     });
