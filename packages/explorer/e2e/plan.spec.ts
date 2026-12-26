@@ -182,16 +182,21 @@ test.describe("on a phone", () => {
   });
 
   test("a tap on the name of a wall says when and why it was built", async ({ page }) => {
+    // A tall phone has room for the whole of a city and the names round it.
+    await page.setViewportSize({ width: 412, height: 915 });
     await generateTiny(page, "hello");
     const city = await firstOf(page, "City");
     await page.touchscreen.tap(city.x, city.y);
     await page.getByRole("button", { name: "See it up close" }).tap();
     await drawn(page);
-    // The whole of this city is too small on a phone for the name of its wall.
-    await page.getByRole("button", { name: "Zoom in" }).tap();
-    await drawn(page);
+    // The whole of a great city is too small on a phone for the name of its wall.
+    const wall = page.getByRole("button", { name: "Town wall" });
+    for (let i = 0; i < 3 && !(await wall.isVisible()); i++) {
+      await page.getByRole("button", { name: "Zoom in" }).tap();
+      await drawn(page);
+    }
     // The finger goes through the name to the plan, which knows what was meant.
-    const name = (await page.getByRole("button", { name: "Town wall" }).boundingBox())!;
+    const name = (await wall.boundingBox())!;
     await page.touchscreen.tap(name.x + name.width / 2, name.y + name.height / 2);
     await expect(card(page)).toContainText(/Town wall\s*Year \d+ .*wall of stone/);
     await card(page).getByRole("link", { name: "Why: the walls raised" }).tap();

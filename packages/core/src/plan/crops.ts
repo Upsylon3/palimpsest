@@ -1,3 +1,4 @@
+import { askedOf } from "../history/asks";
 import { GOOD, suitedLands, type Good } from "../history/goods";
 import type { World } from "../world/types";
 import type { Field } from "./country";
@@ -31,9 +32,10 @@ const RULES: Readonly<Record<CropKind, { share: number; slopes: number }>> = {
 const WORKS: Partial<Record<Habits["way"], number>> = { farming: 1, fishing: 0.8, hills: 0.8 };
 
 /**
- * What a place grows besides its food: vines and olives where the land suits them, tea and dyes
- * while its province is a source of them, and cane, mulberries and flax while a town of its
- * province boils sugar, weaves silk or weaves cloth. Nothing in a world made before such goods.
+ * What a place grows besides its food: vines and olives where the land suits them, though no vines
+ * while its faith forbids wine; tea and dyes while its province is a source of them; and cane,
+ * mulberries and flax while a town of its province boils sugar, weaves silk or weaves cloth.
+ * Nothing in a world made before such goods.
  */
 export function cropsOf(
   world: World,
@@ -50,14 +52,23 @@ export function cropsOf(
     const crop = { kind, from: Math.max(from, s.founded), until: until < 0 ? end : until };
     const share = RULES[kind].share * works * suits;
     if (share < 0.02 || crop.from >= Math.min(crop.until, end)) return;
-    // Another town that takes up the craft soon after keeps the same fields in use.
-    const last = out.find((c) => c.kind === kind && c.until >= crop.from - 30);
+    // Another town that takes up the craft soon after keeps the same fields in use. Vines that were
+    // pulled up have to grow anew.
+    const isKept = (c: Crop): boolean => c.kind === kind && c.until >= crop.from - 30;
+    const last = kind === "vines" ? undefined : out.find(isKept);
     if (last === undefined) out.push({ ...crop, share });
     else last.until = Math.max(last.until, crop.until);
   };
   const suited = suitedLands(world);
   const suits = (good: Good): number => suited[good]?.[s.province] ?? 0;
-  add("vines", s.founded, -1, suits("wine"));
+  // A faith that forbids wine has the vines pulled up.
+  let since = s.founded;
+  for (const { from, until, asks } of askedOf(h, s.province, s.founded, end)) {
+    if (!asks.includes("no-wine")) continue;
+    add("vines", since, from, suits("wine"));
+    since = until;
+  }
+  add("vines", since, -1, suits("wine"));
   add("olives", s.founded, -1, suits("oil"));
   for (const x of h.sources) {
     if (!x.provinces.includes(s.province)) continue;

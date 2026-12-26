@@ -21,7 +21,7 @@ import {
 import { straightOver } from "./crossings";
 import type { Ground } from "./ground";
 import type { Habits } from "./habits";
-import type { Act } from "./record";
+import type { Act, BurialGround } from "./record";
 import type { Road } from "./roads";
 
 /** Metres between two points of a street. */
@@ -121,7 +121,8 @@ export type SiteKind =
   | "watermill"
   | "windmill"
   | "workshop"
-  | "graves";
+  | "graves"
+  | BurialGround;
 
 /** How long and wide the workshops of a craft are, metres. */
 const WORKSHOP_SIZES: Partial<Record<Good, readonly [number, number]>> = {
@@ -1636,6 +1637,34 @@ export class Town {
         act.epidemic,
       );
       return;
+    }
+    if (act.kind === "burial") {
+      const n = Math.sqrt(used.length);
+      switch (act.ground) {
+        case "graveyard":
+        case "mounds": {
+          const isLow = act.ground === "graveyard";
+          const s = isLow ? clamp(9 + n * 0.8, 13, 44) : clamp(14 + n * 1.1, 20, 62);
+          const [near, far] = isLow ? [R * 0.75 + s, R * 1.2 + s + 40] : [R + s, R * 1.45 + s + 90];
+          const [long, wide] = [s * 1.35, s];
+          add(act.ground, long, wide, this.spot(long, wide, near, far, used, by), act.religion);
+          return;
+        }
+        // Down by the water, if there is any.
+        case "pyres":
+          add(
+            act.ground,
+            26,
+            17,
+            bank(26, 17) ?? this.spot(26, 17, R + 20, R * 1.4 + 80, used, by),
+            act.religion,
+          );
+          return;
+        // Up on a height, so far out that the town does not grow round it.
+        case "tower":
+          add(act.ground, 22, 22, this.spot(22, 22, R + 280, R + 760, used, high), act.religion);
+          return;
+      }
     }
     if (act.kind === "mill") {
       if (act.wind) {

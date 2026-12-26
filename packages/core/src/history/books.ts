@@ -1,12 +1,13 @@
+import { asksAt } from "./asks";
 import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
 import { familyOf, isHeld } from "./family";
 import { INNOVATIONS, canLearn, knows, learn, secretsNow } from "./innovations";
-import { LANDMARK_STATE } from "./landmarks";
 import type { HistorySystem, SimContext } from "./simulate";
 import { km } from "./religion";
 import {
+  LANDMARK_STATE,
   GOVERNMENT,
   type Book,
   type BookKind,
@@ -22,6 +23,8 @@ import {
 export const BOOK_RULES = {
   /** The yearly chance that a book is written at a school that stands. */
   writes: 0.02,
+  /** Where the faith asks everybody to read, so many times as often, and as often about it. */
+  readers: 1.5,
   /** The chance that the ruler wrote it, one of these. */
   ruler: 0.1,
   learned: ["diligent", "pious", "just"] as readonly Trait[],
@@ -61,6 +64,12 @@ export const BOOK_RULES = {
   /** The loss of so many copies at once is notable, as is that of a last copy. */
   notable: 5,
 } as const;
+
+/** How much more people write in a province whose faith asks everybody to read. */
+function reading(ctx: SimContext, province: number, year: number): number {
+  const faith = ctx.society.history.religions[ctx.state.provinceReligion[province]!];
+  return faith !== undefined && asksAt(faith, year).includes("reading") ? BOOK_RULES.readers : 1;
+}
 
 /** How many patterns the titles of each kind of book have (`bookTitle` in `text/books.ts`). */
 export const TITLE_FORMS: Readonly<Record<BookKind, number>> = {
@@ -208,7 +217,7 @@ export function createBooksSystem(): HistorySystem {
     const faith = state.provinceReligion[province]!;
     const priests = state.realmGovernment[realm] === GOVERNMENT.temple ? R.priests : 1;
     if (faith >= 0)
-      add("teaching", R.weights.teaching * priests, [
+      add("teaching", R.weights.teaching * priests * reading(ctx, province, year), [
         { about: { kind: "religion", id: faith }, share: 1 },
       ]);
 
@@ -415,7 +424,13 @@ export function createBooksSystem(): HistorySystem {
       const prints = (settlement: number): boolean =>
         knows(state, state.provinceOwner[h.settlements[settlement]!.province]!, "printing-press");
       for (const [settlement, { id }] of schools)
-        if (rng.chance(R.writes * (prints(settlement) ? R.printed.writes : 1)))
+        if (
+          rng.chance(
+            R.writes *
+              (prints(settlement) ? R.printed.writes : 1) *
+              reading(ctx, h.settlements[settlement]!.province, year),
+          )
+        )
           write(ctx, rng, year, settlement, id);
       for (const i of inventions)
         for (const [settlement, { id, realm }] of schools)

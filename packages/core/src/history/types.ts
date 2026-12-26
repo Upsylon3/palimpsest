@@ -153,6 +153,7 @@ export type ConditionCode =
   | "distance-from-holy-site"
   | "rule-wanted"
   | "rule-refused"
+  | "faith-asks"
   | "faith-majority"
   | "trade-route"
   | "crowding"
@@ -254,6 +255,9 @@ export type Cause =
 export type SettlementRole = 0 | 1 | 2;
 /** Chiefdom, kingdom, empire, city-state, horde, league, temple state, raiders' haven. */
 export type GovernmentForm = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+/** A landmark's states, as `landmarkState` holds them. */
+export const LANDMARK_STATE = { none: 0, building: 1, standing: 2, damaged: 3, ruined: 4 } as const;
+
 /** The government forms by name (the numbers of `GovernmentForm`). */
 export const GOVERNMENT = {
   chiefdom: 0,

@@ -48,7 +48,7 @@ export function provinceWealth(world: World, state: YearState): ProvinceWealth {
     .map((r) => ({ ...r, units: r.volume[Math.floor(year / TRADE_INTERVAL)]! }));
 
   const ends = [...new Set(routes.flatMap((r) => [r.from, r.to]))].sort((a, b) => a - b);
-  const markets = [...new Set([...ends, ...greatMarkets(ctx, ends)])];
+  const markets = [...new Set([...ends, ...greatMarkets(ctx, ends, year)])];
   const { marketOf, far } = goToMarket(ctx, markets);
 
   const goods = new Float64Array(P * G);

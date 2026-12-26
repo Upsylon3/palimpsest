@@ -1,10 +1,9 @@
 import { clamp01 } from "../math/clamp";
 import { dpow } from "../math/dmath";
 import { sourceOpen, suitedLands } from "./goods";
-import { LANDMARK_STATE } from "./landmarks";
 import type { Cradle } from "./religion";
 import type { SimContext, SimState } from "./simulate";
-import { ASKS, type Ask, type Religion } from "./types";
+import { ASKS, LANDMARK_STATE, type Ask, type History, type Religion } from "./types";
 
 /** The numbers behind what faiths ask of their people. */
 export const ASK_RULES = {
@@ -35,6 +34,96 @@ export const sameThing = (a: Ask, b: Ask): boolean =>
 /** What a faith asks in a year, in the order in which it took them up. */
 export const asksAt = (r: Pick<Religion, "asks">, year: number): Ask[] =>
   r.asks.filter((t) => t.from <= year && (t.until < 0 || t.until > year)).map((t) => t.ask);
+
+/** A faith of a province, from the year and the event that brought it (-1: it was there before). */
+interface Held {
+  year: number;
+  event: number;
+  religion: number;
+}
+
+const faithsHeld = new WeakMap<History, Held[][]>();
+
+/** Per province, the faiths it held one after another. */
+function faithsOf(h: History): Held[][] {
+  let out = faithsHeld.get(h);
+  if (out === undefined) {
+    const first = h.snapshots[0]!;
+    out = Array.from(first.provinceReligion, (religion) => [
+      { year: first.year, event: -1, religion },
+    ]);
+    for (const e of h.events)
+      for (const f of e.effects)
+        if (f.kind === "province-religion")
+          out[f.province]!.push({ year: e.year, event: e.id, religion: f.religion });
+    faithsHeld.set(h, out);
+  }
+  return out;
+}
+
+/** Some years in which the people of a land held a faith and it asked the same of them. */
+export interface Asked {
+  from: number;
+  until: number;
+  /** What made it so: a conversion, a schism. -1 for what was so before, and for a council. */
+  event: number;
+  religion: number;
+  asks: readonly Ask[];
+}
+
+/**
+ * What was asked of the people of a province from `from` until `end`, one stretch of years after
+ * another. Nothing in worlds that did not record what faiths ask.
+ */
+export function askedOf(h: History, province: number, from: number, end: number): Asked[] {
+  if (h.religions.every((r) => r.asks.length === 0)) return [];
+  const out: Asked[] = [];
+  const held = faithsOf(h)[province]!;
+  held.forEach(({ year, event, religion }, i) => {
+    const r = h.religions[religion];
+    if (r === undefined) return;
+    const last = Math.min(end, held[i + 1]?.year ?? end);
+    const turns = r.asks.flatMap((t) => [t.from, t.until]).filter((y) => y > year && y < last);
+    const years = [year, ...new Set(turns.sort((a, b) => a - b)), last];
+    for (let k = 0; k + 1 < years.length; k++) {
+      const [a, until] = [Math.max(from, years[k]!), years[k + 1]!];
+      if (a >= until) continue;
+      out.push({ from: a, until, event: k === 0 ? event : -1, religion, asks: asksAt(r, a) });
+    }
+  });
+  return out;
+}
+
+/** A holy city that its faith asks its people to visit once, and the provinces that hold the faith. */
+export interface Journey {
+  city: number;
+  provinces: number[];
+}
+
+/** The holy cities that people have to go to in `year`: they stand, and still hold the faith. */
+export function journeysOf(
+  ctx: {
+    society: SimContext["society"];
+    state: Record<"settlementAlive" | "provinceReligion", ArrayLike<number>>;
+  },
+  year: number,
+): Journey[] {
+  const { religions, settlements } = ctx.society.history;
+  const { settlementAlive, provinceReligion } = ctx.state;
+  const out: Journey[] = [];
+  for (const r of religions) {
+    if (r.asks.length === 0 || r.founded > year || (r.ended >= 0 && r.ended <= year)) continue;
+    const city = r.holySites[0];
+    if (city === undefined || !asksAt(r, year).includes("journey")) continue;
+    if (settlementAlive[city] !== 1) continue;
+    if (provinceReligion[settlements[city]!.province] !== r.id) continue;
+    const provinces: number[] = [];
+    for (let p = 0; p < provinceReligion.length; p++)
+      if (provinceReligion[p] === r.id) provinces.push(p);
+    out.push({ city, provinces });
+  }
+  return out;
+}
 
 /** What sets two faiths apart: one thing that the new one asks and the old did not, or gave up. */
 export interface Change {

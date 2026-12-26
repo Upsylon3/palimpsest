@@ -1,3 +1,4 @@
+import type { BurialGround } from "../plan/record";
 import { GOODS, type Good } from "../history/goods";
 import type { HistoryEvent, WallKind } from "../history/types";
 import type { Details } from "../plan/details";
@@ -199,7 +200,9 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     const until = quay?.from ?? plan.end;
     add({ label, note, events: [event], at, near: 7, line, from, until, rank: 1 });
   }
-  for (const work of plan.works) add(workPlace(world, plan, families, work, w, since));
+  for (const work of plan.works)
+    if (isBurial(work)) burialPlaces(plan, work, w, since).forEach(add);
+    else add(workPlace(world, plan, families, work, w, since));
 
   const { mesh } = world.geography;
   const here = settlements[plan.settlement]!;
@@ -274,6 +277,50 @@ const WORKSHOPS: Partial<Record<Good, string>> = {
   paper: "Paper mill",
   porcelain: "Kilns",
 };
+
+/** Where a town lays its dead to rest, what is done there, and what was before a faith with other ways. */
+const BURIALS: Readonly<Record<BurialGround, readonly [label: string, told: string, was: string]>> =
+  {
+    graveyard: ["Graveyard", "The dead have been buried here", "The dead were buried here"],
+    pyres: ["Burning ground", "The dead have been burned here", "The dead were burned here"],
+    tower: [
+      "Tower of the birds",
+      "The dead have been left to the birds here",
+      "The dead were left to the birds here",
+    ],
+    mounds: [
+      "Burial mounds",
+      "Mounds have been raised over the dead here",
+      "Mounds were raised over the dead here",
+    ],
+  };
+
+const isBurial = (work: Work): work is Work & { kind: BurialGround } =>
+  Object.hasOwn(BURIALS, work.kind);
+
+/** A burial ground while the town uses it, and once a faith with other ways has another. */
+function burialPlaces(
+  plan: Plan,
+  work: Work & { kind: BurialGround },
+  w: Linker,
+  since: (year: number) => Piece[],
+): Omit<PlanPlace, "line" | "isGround">[] {
+  const { at, from, to: until, event, of } = work;
+  const [label, told, was] = BURIALS[work.kind];
+  const near = Math.max(8, (work.long + work.wide) / 4);
+  const base = { ref: null, label, at, near, from, until, events: [event], rank: 2 as const };
+  const faith = w.link("religion", of, "the old gods");
+  const used = { ...base, note: parts(say`${told} ${since(from)}, as ${faith} would have it.`) };
+  const next = plan.works.find((x) => isBurial(x) && x.from > from);
+  if (next === undefined) return [used];
+  const note = parts(
+    say`${was} from ${yearSaid(from)} until ${yearSaid(next.from)}, when the town took to other ways.`,
+  );
+  return [
+    { ...used, until: next.from },
+    { ...base, from: next.from, note },
+  ];
+}
 
 /** A building that is not a house, or the graves of an epidemic. */
 function workPlace(

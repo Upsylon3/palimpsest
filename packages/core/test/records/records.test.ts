@@ -1,10 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cargoAt } from "../../src/history/goods";
-import { LANDMARK_STATE } from "../../src/history/landmarks";
 import { courseKm } from "../../src/history/roads";
 import { stateAt, type YearState } from "../../src/history/state";
 import { TRADE_INTERVAL } from "../../src/history/trade";
-import { warSides } from "../../src/history/types";
+import { LANDMARK_STATE, warSides } from "../../src/history/types";
 import { landRecords, recordsAt, type RecordKey } from "../../src/records/records";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";

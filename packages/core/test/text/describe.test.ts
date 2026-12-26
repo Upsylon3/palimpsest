@@ -230,6 +230,7 @@ const CONDITION_CODES: Record<ConditionCode, true> = {
   "distance-from-holy-site": true,
   "rule-wanted": true,
   "rule-refused": true,
+  "faith-asks": true,
   "faith-majority": true,
   "trade-route": true,
   crowding: true,
@@ -1968,7 +1969,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "efd06276a7361201b6ebbcac40c9d19e613306d99c6244c874bfa9215396e977",
+      "4af390553404c2fd773b9563f27a7b70f78432b09fd24371653adee02f070310",
     );
   });
 
@@ -2057,6 +2058,7 @@ describe("describeCause", () => {
             "undersold",
             "rule-wanted",
             "rule-refused",
+            "faith-asks",
           ].includes(code) ||
           ["secret-married", "craft-land", "good-gone", "thieves"].includes(code) ||
           ["great-road", "stargazers"].includes(code) ||

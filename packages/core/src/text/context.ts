@@ -1,5 +1,8 @@
+import { ASK_RULES, RITES, asksAt } from "../history/asks";
+import { suitedLands } from "../history/goods";
 import { ownersOf } from "../history/owners";
 import type {
+  Ask,
   EventType,
   HistoryEvent,
   Reign,
@@ -183,6 +186,67 @@ const formerFaith =
     const followed = `${who} had followed ${faithName(p.c.world, before.id, "another faith")}`;
     return told(p, e, `${followed} for ${years(n)}`, [`${followed} since `, yearSaid(before.year)]);
   };
+
+/** What a faith asked in the year of `e` that the one before it did not, and what only that one asked. */
+function newAsks(
+  p: Past,
+  e: HistoryEvent,
+  holds: readonly Hold[],
+): Record<"taken" | "left", Ask[]> | null {
+  const { at, before } = changeAt(holds, e);
+  const { religions } = p.c.history;
+  const [old, now] = [religions[before?.id ?? -1], religions[holds[at]?.id ?? -1]];
+  if (old === undefined || now === undefined) return null;
+  const [was, is] = [asksAt(old, e.year), asksAt(now, e.year)];
+  return { taken: is.filter((a) => !was.includes(a)), left: was.filter((a) => !is.includes(a)) };
+}
+
+/** What people did otherwise now that another faith asked it of them. */
+const NOW: Partial<Record<Ask, Piece[]>> = {
+  "no-meat": ["They were to eat no meat now", "Meat was forbidden to them now"],
+  burned: ["They were to burn their dead now", "Their dead were for the fire now"],
+  birds: ["They were to leave their dead to the birds now", "Their dead were for the birds now"],
+  mounds: ["They were to raise mounds over their dead now"],
+};
+/** And what they no longer had to do. */
+const NO_MORE: Partial<Record<Ask, Piece[]>> = {
+  "no-meat": ["They were free to eat meat now"],
+  burned: ["They no longer burned their dead"],
+  birds: ["They no longer left their dead to the birds"],
+  mounds: ["They raised no more mounds over their dead"],
+};
+
+/** What a new faith changed in a land: its vines, its burials, its food. */
+const otherWays: Fact = (p, e) => {
+  const asks = newAsks(p, e, p.c.faiths[e.province]!);
+  if (asks === null) return null;
+  const { taken, left } = asks;
+  const vines = suitedLands(p.c.world).wine?.[e.province] ?? 0;
+  const ways: Piece[] = [];
+  if (vines > ASK_RULES.vines) {
+    if (taken.includes("no-wine"))
+      ways.push("They pulled up their vines", "Their vines were pulled up");
+    if (left.includes("no-wine")) ways.push("They were free to grow wine now");
+  }
+  for (const a of taken) ways.push(...(NOW[a] ?? []));
+  const hasRite = taken.some((a) => RITES.includes(a));
+  for (const a of left) if (!(hasRite && RITES.includes(a))) ways.push(...(NO_MORE[a] ?? []));
+  return ways.length === 0 ? null : told(p, e, ...ways);
+};
+
+/** What a new faith changed at a court. */
+const otherCourt: Fact = (p, e) => {
+  const asks = newAsks(p, e, p.c.beliefs[e.realms[0]!]!);
+  if (asks === null) return null;
+  const { taken, left } = asks;
+  const ways: Piece[] = [];
+  if (taken.includes("no-wine"))
+    ways.push("Its court poured away its wine", "No more wine was served at its court");
+  if (left.includes("no-wine")) ways.push("Its court was free to drink wine now");
+  if (taken.includes("incense")) ways.push("Its court needed incense for every prayer now");
+  if (taken.includes("no-images")) ways.push("Nobody was to raise statues of its rulers now");
+  return ways.length === 0 ? null : told(p, e, ...ways);
+};
 
 /**
  * How long something had lasted, or since when: "It had been open for 210 years". Told from `least`
@@ -616,7 +680,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
       (span) => `It had raged for ${span}`,
     ),
   ],
-  "realm-converted": [formerFaith("It", (c, e) => c.beliefs[e.realms[0]!]!, 1)],
+  "realm-converted": [otherCourt, formerFaith("It", (c, e) => c.beliefs[e.realms[0]!]!, 1)],
   "province-converted": [
     (p, e) => {
       const { before } = changeAt(p.c.faiths[e.province]!, e);
@@ -626,6 +690,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
         ? `They had been the last to follow ${faithName(p.c.world, before.id, "another faith")}`
         : null;
     },
+    otherWays,
     formerFaith("They", (c, e) => c.faiths[e.province]!, 400),
   ],
   "innovation-adopted": [

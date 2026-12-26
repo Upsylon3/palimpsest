@@ -2,7 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { stateAt } from "../../src/history/state";
+import { provinceWealth } from "../../src/history/wealth";
 import { createDetails, type Details } from "../../src/plan/details";
+import { recordOf } from "../../src/plan/record";
 import { decodeDetails, encodeDetails } from "../../src/save/details";
 import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
 import { SAVE_FORMAT } from "../../src/save/migrations";
@@ -101,6 +104,12 @@ describe("worlds saved in every format so far", () => {
         for (const c of e.causes) expect(describeCause(world, c, e.year, e.id)).not.toEqual([]);
       }
       expect(findStories(world).findings.length).toBeGreaterThan(0);
+      const { total } = provinceWealth(world, stateAt(world.society.history, 400));
+      expect(total.every(Number.isFinite)).toBe(true);
+      // What was not recorded then is not made up now.
+      if (format < 7)
+        for (const { id } of world.society.history.settlements)
+          expect(recordOf(world, id).acts.some((a) => a.kind === "burial")).toBe(false);
     },
   );
 

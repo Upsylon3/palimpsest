@@ -3,6 +3,7 @@ import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
 import { isForest, touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
+import { asksAt } from "./asks";
 import { captivityOf } from "./captivity";
 import { actorOf } from "./characters";
 import { nameRemainingHeights } from "./features";
@@ -14,7 +15,7 @@ import { legsIn, roadCourse, roadOpen } from "./roads";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { incomeOf, routeMin } from "./trade";
 import { traitFactor } from "./traits";
-import { GOVERNMENT } from "./types";
+import { ASKS, GOVERNMENT, LANDMARK_STATE, type Ask } from "./types";
 import type {
   Cause,
   ConditionCode,
@@ -26,9 +27,6 @@ import type {
   LandmarkStateCode,
   Subject,
 } from "./types";
-
-/** A landmark's states, as `landmarkState` holds them. */
-export const LANDMARK_STATE = { none: 0, building: 1, standing: 2, damaged: 3, ruined: 4 } as const;
 
 /** Every kind of landmark, in a fixed order (stats, tests). */
 export const LANDMARK_KINDS: readonly LandmarkKind[] = [
@@ -97,6 +95,9 @@ export const LANDMARK_RULES = {
   bridgeTrade: 8,
   /** A city of at least so many people can pay the teachers of a realm, from this era on (`eraYear`). */
   schoolCity: 15000,
+  /** Where the faith asks everybody to read, so few will do, and a realm has up to two. */
+  schoolTown: 6000,
+  schoolsOfReaders: 2,
   schoolEra: 300,
   /** An arena goes up in a city of at least so many people. */
   arenaCity: 20000,
@@ -114,8 +115,15 @@ export const LANDMARK_RULES = {
   toppled: 0.6,
   /** An inn is left empty when merchants no longer go the great road that it stands on. */
   emptied: 0.6,
-  /** A tomb honours a ruler who reigned at least this many years... */
+  /** A faith without images has its courts pull down the statues of their rulers with this chance. */
+  broken: 0.8,
+  /**
+   * A tomb honours a ruler who reigned at least this many years, fewer where people raise mounds
+   * over their dead, more where they burn them. Where the birds have them there is none...
+   */
   tombReign: 30,
+  tombOfMounds: 20,
+  tombOfAshes: 40,
   /** ...and is begun within this many years of the death. */
   tombYears: 20,
   /** Standing stones are raised only before this era (`eraYear`). */
@@ -336,6 +344,18 @@ const PEACE: ReadonlySet<EventType> = new Set(["peace"]);
 const SILENT: ReadonlySet<EventType> = new Set(["road-fell"]);
 /** After these a statue may be pulled down: new lords in its province, or a new house on the throne. */
 const UPSETS: ReadonlySet<EventType> = new Set(["province-conquered", "revolt", "usurpation"]);
+/** And after these, when a court comes to a faith that forbids images. */
+const TURNS: ReadonlySet<EventType> = new Set([
+  "realm-converted",
+  "religion-schism",
+  "council-held",
+]);
+
+/** What the faith of a realm's court asks. */
+const courtAsks = (ctx: SimContext, realm: number, year: number): readonly Ask[] => {
+  const faith = ctx.society.history.religions[ctx.state.realmReligion[realm]!];
+  return faith === undefined ? [] : asksAt(faith, year);
+};
 const BATTLES: ReadonlySet<EventType> = new Set(["battle"]);
 const BLOWS: ReadonlySet<EventType> = new Set([
   "siege",
@@ -465,6 +485,24 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
             rng.chance(R.pulled);
       if (!isToppled) return;
       change(ctx, year, id, 4, "landmark-ruined", [{ kind: "event", event }], [owner], true);
+    });
+  }
+
+  // Nor does it stand where the court has come to a faith without images.
+  for (const event of eventsThisYear(ctx.log, year, TURNS)) {
+    const e = ctx.log.events[event]!;
+    h.landmarks.forEach((l, id) => {
+      if (l.kind !== "statue" || !present(state, id)) return;
+      const owner = state.provinceOwner[l.province]!;
+      if (owner < 0) return;
+      const isTheirs =
+        e.type === "council-held"
+          ? state.realmReligion[owner] === e.subjects[0]!.id
+          : owner === e.realms[0];
+      if (!isTheirs || !courtAsks(ctx, owner, year).includes("no-images")) return;
+      if (!rng.chance(R.broken)) return;
+      const rule = because("faith-asks", l.province, owner, ASKS.indexOf("no-images"));
+      change(ctx, year, id, 4, "landmark-ruined", [{ kind: "event", event }, rule], [owner], true);
     });
   }
 
@@ -904,26 +942,42 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
     out.push(project("lighthouse", site.province, port, site.cell, "port-traffic", r, 0));
   }
 
-  // A rich city: a school in the largest of a realm that has none.
+  // A rich city: a school in the largest of a realm that has none. Where the faith asks everybody
+  // to read, a town will do.
+  const asks = courtAsks(ctx, r, year);
+  const reads = asks.includes("reading");
+  const schools = towns.filter((s) => has(y.sites.inSettlement, s, "school")).length;
   if (
     eraYear(year, world.settings.historyYears) >= R.schoolEra &&
-    !towns.some((s) => has(y.sites.inSettlement, s, "school"))
+    schools < (reads ? R.schoolsOfReaders : 1)
   ) {
-    const city = towns.find((s) => state.settlementPopulation[s]! >= R.schoolCity);
+    const most = reads ? R.schoolTown : R.schoolCity;
+    const city = towns.find(
+      (s) => state.settlementPopulation[s]! >= most && !has(y.sites.inSettlement, s, "school"),
+    );
     if (city !== undefined) {
       const site = h.settlements[city]!;
       const people = Math.round(state.settlementPopulation[city]!);
-      out.push(project("school", site.province, city, site.cell, "rich-city", r, people));
+      const [code, value] =
+        schools === 0 && people >= R.schoolCity
+          ? (["rich-city", people] as const)
+          : (["faith-asks", ASKS.indexOf("reading")] as const);
+      out.push(project("school", site.province, city, site.cell, code, r, value));
     }
   }
 
   // A great reign: a tomb at the capital for a ruler of 30 years or more, ambitious or pious, who
   // died in the last 20 years.
-  if (capital >= 0 && state.settlementAlive[capital] === 1) {
+  const least = asks.includes("mounds")
+    ? R.tombOfMounds
+    : asks.includes("burned")
+      ? R.tombOfAshes
+      : R.tombReign;
+  if (capital >= 0 && state.settlementAlive[capital] === 1 && !asks.includes("birds")) {
     for (let i = h.reigns.length - 1; i >= 0; i--) {
       const reign = h.reigns[i]!;
       if (reign.end < 0 || year - reign.end > R.tombYears) continue;
-      if (reign.realm !== r || reign.end - reign.start < R.tombReign) continue;
+      if (reign.realm !== r || reign.end - reign.start < least) continue;
       const dead = h.characters[reign.ruler]!;
       if (dead.died !== reign.end || workOf(ctx).entombed.has(dead.id)) continue;
       if (!dead.traits.includes("ambitious") && !dead.traits.includes("pious")) continue;
@@ -968,6 +1022,7 @@ function laterProject(
     case "statue": {
       const ruler = state.realmRuler[r]!;
       const w = workOf(ctx);
+      if (courtAsks(ctx, r, year).includes("no-images")) return undefined;
       if (ruler < 0 || actorOf(state, r) !== ruler || w.shown.has(ruler)) return undefined;
       const won = w.won.get(r);
       const isVictor = won?.ruler === ruler && year - won.year <= R.statueWar;

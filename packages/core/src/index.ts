@@ -44,14 +44,20 @@ export { blazon } from "./history/heraldry.js";
 export type { Arms, Charge, Ordinary, Partition, Tincture } from "./history/heraldry.js";
 export { INNOVATIONS } from "./history/innovations.js";
 export { checkHistoryInvariants } from "./history/invariants.js";
-export { LANDMARK_STATE, LANDMARK_TITLE } from "./history/landmarks.js";
+export { LANDMARK_TITLE } from "./history/landmarks.js";
 export { PLACE_EVENTS, placesStruck } from "./history/places.js";
 export { applyEffects, stateAt } from "./history/state.js";
 export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
 export { TRADE_INTERVAL } from "./history/trade.js";
 export { provinceWealth, type ProvinceWealth } from "./history/wealth.js";
-export { ASKS, GOVERNMENT, SUCCESSION_LAWS, TREASURE_KINDS } from "./history/types.js";
+export {
+  ASKS,
+  GOVERNMENT,
+  LANDMARK_STATE,
+  SUCCESSION_LAWS,
+  TREASURE_KINDS,
+} from "./history/types.js";
 export { asksAt, quarrelOf } from "./history/asks.js";
 export { ASK_WORDS } from "./text/asks.js";
 export type {

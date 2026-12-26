@@ -3,9 +3,10 @@ import { Biome } from "../../src/biomes/biomes";
 import { GOODS, type Good } from "../../src/history/economy";
 import type { Charge, Difference, Ordinary, Partition, Tincture } from "../../src/history/heraldry";
 import { INNOVATIONS } from "../../src/history/innovations";
-import { LANDMARK_KINDS, LANDMARK_STATE } from "../../src/history/landmarks";
+import { LANDMARK_KINDS } from "../../src/history/landmarks";
 import { TRAITS } from "../../src/history/traits";
 import {
+  LANDMARK_STATE,
   BOOK_KINDS,
   CULTURE_TRAITS,
   GOVERNMENT,

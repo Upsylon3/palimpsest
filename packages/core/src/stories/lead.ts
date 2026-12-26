@@ -1,10 +1,9 @@
 import { treasureGloss } from "../text/treasures";
 import { captivities, heldFrom } from "../history/held";
 import { cargoAt, GOODS } from "../history/goods";
-import { LANDMARK_STATE } from "../history/landmarks";
 import { roadCourse } from "../history/roads";
 import type { YearState } from "../history/state";
-import type { Character, Reign, War } from "../history/types";
+import { LANDMARK_STATE, type Character, type Reign, type War } from "../history/types";
 import { BOOK_WORDS } from "../text/books";
 import { describeEvent } from "../text/describe";
 import { GOOD_LINES, PLURAL_GOODS } from "../text/goods";
