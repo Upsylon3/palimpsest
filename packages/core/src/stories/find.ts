@@ -98,6 +98,10 @@ function provincesOf(c: Chronicle, f: Finding): number[] {
     case "volcano":
       return [c.world.provinces.provinceOf[c.world.geography.volcanoes[id]!]!];
     default: {
+      // A scholar is told of for books, which were written somewhere.
+      const books = f.others.flatMap((o) => (o.kind === "book" ? [h.books[o.id]!] : []));
+      if (books.length > 0)
+        return [...new Set(books.map((b) => h.settlements[b.settlement]!.province))];
       const realms = f.others.filter((o) => o.kind === "realm");
       const at = (year: number) => [...new Set(realms.flatMap((o) => lands(o.id, year)))];
       const last = at(Math.max(f.from, f.to - 1));

@@ -27,6 +27,7 @@ All notable changes to Palimpsest are documented here. The format follows
 - While the tour of a new world is open, its card no longer lies over the edge of the legend in a low window.
 - The record holders of the first years no longer name a year below 0.
 - The page of a ruler who died on the throne says from when to when they ruled, no longer only since when.
+- The story of somebody who wrote many books shows the towns where they wrote them, not the whole map.
 
 ## [1.4.0] - 2026-12-26
 
