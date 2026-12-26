@@ -332,7 +332,7 @@ export const LANDMARK_THIN_PX = 14;
 /** A landmark in a settlement sits this far right of and below the settlement's symbol, CSS px. */
 export const LANDMARK_OFFSET_PX = 8;
 
-/** The atlas symbol a landmark is drawn with. */
+/** The atlas symbol a landmark is drawn with. The plan of its town shows a dike or an aqueduct. */
 export type LandmarkSymbol =
   | "stones"
   | "temple"
@@ -345,7 +345,7 @@ export type LandmarkSymbol =
   | "dome"
   | "mug";
 
-export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
+export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol | null>> = {
   "standing-stones": "stones",
   tomb: "stones",
   shrine: "temple",
@@ -362,6 +362,8 @@ export const LANDMARK_SYMBOL: Readonly<Record<LandmarkKind, LandmarkSymbol>> = {
   arena: "arena",
   observatory: "dome",
   inn: "mug",
+  dike: null,
+  aqueduct: null,
 };
 
 export interface PlacedLandmark {
@@ -396,11 +398,12 @@ export function chooseLandmarks(
   const candidates: PlacedLandmark[] = [];
   for (const l of landmarks) {
     const at = state.landmarkState[l.id] ?? LANDMARK_STATE.none;
-    if (at < LANDMARK_STATE.standing) continue;
+    const symbol = LANDMARK_SYMBOL[l.kind];
+    if (symbol === null || at < LANDMARK_STATE.standing) continue;
     const shift = l.settlement >= 0 || sites.has(l.cell) ? offset : 0;
     candidates.push({
       id: l.id,
-      symbol: LANDMARK_SYMBOL[l.kind],
+      symbol,
       ruined: at === LANDMARK_STATE.ruined,
       x: spotXY[2 * l.cell]! + shift,
       y: spotXY[2 * l.cell + 1]! + shift,

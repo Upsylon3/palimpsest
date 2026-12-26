@@ -967,12 +967,16 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
   "landmark-damaged": [
     (w) => {
       const by = harmOf(w);
+      const broke = brokeOf(w);
+      if (broke !== null) return say`${broke} ${landmarkName(w)}${landmarkSite(w)}`;
       return by !== null
         ? say`${landmarkName(w)}${landmarkAside(w)}${landmarkWas(w, "damaged")}${by}`
         : say`${landmarkName(w)}${landmarkAside(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`;
     },
     (w) => {
       const by = harmOf(w);
+      const broke = brokeOf(w);
+      if (broke !== null) return say`In ${w.place()}, ${broke} ${landmarkName(w)}${atTown(w)}`;
       if (by === null)
         return say`In ${w.place()}, ${landmarkName(w)}${atTown(w)}${landmarkVerb(w, " fell", " fell")} into disrepair`;
       return w.e.realms.length > 0
@@ -1747,6 +1751,18 @@ function harmOf(w: Writer): Piece[] | null {
     default:
       return w.e.realms.length > 0 ? [" when ", w.realm(0), " took the province"] : null;
   }
+}
+
+/** What broke a dike or cut an aqueduct, where the sea or an enemy did. */
+function brokeOf(w: Writer): Piece[] | null {
+  const { events, landmarks } = w.world.society.history;
+  const { causes, realms, subjects } = w.e;
+  const kind = landmarks[subjects[0]?.id ?? -1]?.kind;
+  const [cause] = causes;
+  const blow = cause?.kind === "event" ? events[cause.event]?.type : undefined;
+  if (kind === "dike" && blow === "flood") return ["the sea broke through"];
+  const isTaken = blow === "siege" || blow === "settlement-sacked";
+  return kind === "aqueduct" && isTaken && realms.length > 0 ? [w.realm(0), " cut"] : null;
 }
 
 /** Whether the land of the event still gives what its war was fought for. */

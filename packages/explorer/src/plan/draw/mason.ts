@@ -8,6 +8,12 @@ export type Work = Plan["works"][number];
 export type Tones = readonly [string, string];
 export type Local = readonly [number, number];
 
+/** How long the walls of a great building outlast the place, years. */
+const RUIN = 200;
+/** Whether a work stands in the year of a sheet, or its ruins do. */
+export const stands = ({ plan, year }: Sheet, { from, to }: Work): boolean =>
+  from <= year && (to > year || (to === plan.end && year < plan.end + RUIN));
+
 /** From which scale on one can see what a roof is laid with, CSS px per metre. */
 const LAID_FROM = 2.3;
 const CLEAR = "rgba(0, 0, 0, 0)";
@@ -31,6 +37,11 @@ export class Mason {
   /** Whether parts of so many metres are large enough to be seen. */
   shows(metres: number): boolean {
     return metres * this.sheet.scale > 2.2;
+  }
+
+  /** The way the building faces. */
+  get dir(): Point {
+    return this.work.dir;
   }
 
   at(along: number, across: number): Point {

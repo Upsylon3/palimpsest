@@ -13,6 +13,7 @@ import { eventsThisYear } from "./log";
 import { ASPECT_CONCEPT } from "./religion";
 import { legsIn, roadCourse, roadOpen } from "./roads";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { noteWork } from "./standing";
 import { incomeOf, routeMin } from "./trade";
 import { traitFactor } from "./traits";
 import { ASKS, GOVERNMENT, LANDMARK_STATE, type Ask } from "./types";
@@ -46,6 +47,8 @@ export const LANDMARK_KINDS: readonly LandmarkKind[] = [
   "arena",
   "observatory",
   "inn",
+  "dike",
+  "aqueduct",
 ];
 
 /** Per kind, its cost as a multiple of the builder's yearly income, and the years the work takes. */
@@ -66,6 +69,8 @@ export const LANDMARK_COST: Readonly<Record<LandmarkKind, { wealth: number; year
   statue: { wealth: 1, years: 3 },
   observatory: { wealth: 3, years: 5 },
   arena: { wealth: 4, years: 8 },
+  dike: { wealth: 1.5, years: 4 },
+  aqueduct: { wealth: 5, years: 10 },
 };
 
 /**
@@ -78,6 +83,9 @@ const LATER: readonly (readonly [LandmarkKind, number, keyof Habits])[] = [
   ["arena", 0.12, "games"],
   ["observatory", 0.18, "sky"],
   ["inn", 0.35, "inns"],
+  // Whoever saw the sea in the streets does not wait long.
+  ["dike", 1.5, "dikes"],
+  ["aqueduct", 0.14, "aqueducts"],
 ];
 
 export const LANDMARK_RULES = {
@@ -115,6 +123,17 @@ export const LANDMARK_RULES = {
   toppled: 0.6,
   /** An inn is left empty when merchants no longer go the great road that it stands on. */
   emptied: 0.6,
+  /**
+   * A dike goes up where the sea came into a town of so many people at least within living memory,
+   * and an aqueduct for a city of so many, from this era on (`eraYear`), from land so much higher (m)
+   * near by. Besiegers cut one with this chance.
+   */
+  dikeYears: 50,
+  dikeTown: 1000,
+  waterCity: 18000,
+  waterEra: 300,
+  waterRise: 40,
+  cut: 0.35,
   /** A faith without images has its courts pull down the statues of their rulers with this chance. */
   broken: 0.8,
   /**
@@ -188,6 +207,8 @@ export const LANDMARK_TITLE: Readonly<Record<LandmarkKind, string>> = {
   arena: "Arena",
   observatory: "Observatory",
   inn: "Inn",
+  dike: "Dike",
+  aqueduct: "Aqueduct",
 };
 
 /** Per province, whether its land is rugged (hills or forest), worked out once per world. */
@@ -263,6 +284,8 @@ interface Work {
   shown: Set<number>;
   /** Per realm, the last war it won: the peace, its year and who ruled then. */
   won: Map<number, { event: number; year: number; ruler: number }>;
+  /** Per settlement, the last flood that came in from the sea. */
+  drowned: Map<number, { event: number; year: number }>;
 }
 
 const works = new WeakMap<SimState, Work>();
@@ -278,6 +301,7 @@ function workOf(ctx: SimContext): Work {
       entombed: new Set(),
       shown: new Set(),
       won: new Map(),
+      drowned: new Map(),
     };
     works.set(ctx.state, w);
   }
@@ -370,18 +394,28 @@ const BLOWS: ReadonlySet<EventType> = new Set([
 /**
  * The chance that `e`, which struck settlement `s` this year (the one of its `effects`), damages a
  * standing landmark of `kind` there: a sack most things, a siege that broke through the walls, an
- * earthquake, an eruption or a raid as much as it destroyed of the place, a fire half as much. Water leaves them
- * standing.
+ * earthquake, an eruption or a raid as much as it destroyed of the place, a fire half as much. Water
+ * leaves them standing, but for the dike it broke through. Besiegers cut an aqueduct, even if the
+ * town holds.
  */
 function blowChance(e: HistoryEvent, effect: Effect, kind: LandmarkKind): number {
   if (effect.kind === "siege") {
+    if (kind === "aqueduct") return LANDMARK_RULES.cut;
     const fort = kind === "castle" || kind === "walls";
     return fort && !effect.held ? LANDMARK_RULES.breached : 0;
   }
-  if (effect.kind !== "damage" || e.type === "flood" || kind === "standing-stones") return 0;
+  if (effect.kind !== "damage" || kind === "standing-stones") return 0;
+  if (e.type === "flood") return kind === "dike" && isStorm(e) ? 1 : 0;
+  // A bank of earth falls to the sea or with the ground, not to men; arches do not burn.
+  if (kind === "dike" && e.type !== "earthquake" && e.type !== "eruption") return 0;
+  if (kind === "aqueduct" && e.type === "fire") return 0;
   if (e.type === "settlement-sacked") return sackChance(kind);
   return e.type === "fire" ? effect.share * LANDMARK_RULES.burnt : effect.share;
 }
+
+/** Whether a flood came in from the sea. */
+const isStorm = (e: HistoryEvent): boolean =>
+  e.causes.some((c) => c.kind === "condition" && c.code === "storm");
 
 /** Sets landmark `id` to `to` and logs it. */
 function change(
@@ -396,6 +430,7 @@ function change(
 ): number {
   const l = ctx.society.history.landmarks[id]!;
   ctx.state.landmarkState[id] = to;
+  if (l.settlement >= 0) noteWork(ctx.state, l.kind, l.settlement, to === LANDMARK_STATE.standing);
   if (to === LANDMARK_STATE.ruined) l.ruined = year;
   return ctx.log.add({
     year,
@@ -531,6 +566,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
       }
     }
     if (e.type !== "flood") continue;
+    if (isStorm(e)) for (const s of e.settlements) w.drowned.set(s, { event, year });
     for (const p of e.provinces) {
       for (const id of at.get(p) ?? []) {
         if (h.landmarks[id]!.kind === "bridge" && standing(id) && rng.chance(R.bridge))
@@ -1081,9 +1117,52 @@ function laterProject(
       }
       return best;
     }
+    // The biggest town that the sea came into, as long as people remember.
+    case "dike": {
+      const w = workOf(ctx);
+      let at = -1;
+      for (const [s, flood] of w.drowned) {
+        if (year - flood.year > R.dikeYears) w.drowned.delete(s);
+        else if (
+          state.settlementAlive[s] === 1 &&
+          state.provinceOwner[h.settlements[s]!.province] === r &&
+          state.settlementPopulation[s]! >=
+            Math.max(R.dikeTown, state.settlementPopulation[at] ?? 0) &&
+          !has(s)
+        )
+          at = s;
+      }
+      if (at < 0) return undefined;
+      const flood: Cause = { kind: "event", event: w.drowned.get(at)!.event };
+      return { ...inTown(at, "storm", 0), causes: [flood] };
+    }
+    // The wells of a great city run dry, and there are springs in the hills.
+    case "aqueduct": {
+      if (era < R.waterEra) return undefined;
+      const city = settlementsOf(ctx, y.owned[r]!).find(
+        (s) =>
+          state.settlementPopulation[s]! >= R.waterCity &&
+          !has(s) &&
+          hasSprings(world, h.settlements[s]!.cell),
+      );
+      return city === undefined
+        ? undefined
+        : inTown(city, "dry-wells", Math.round(state.settlementPopulation[city]!));
+    }
     default:
       return undefined;
   }
+}
+
+/** Whether water can run down to a cell: the land beside it lies higher and is no desert. */
+function hasSprings(world: SimContext["world"], cell: number): boolean {
+  const { mesh, elevation, isLand, precipitation } = world.geography;
+  for (let i = mesh.neighborStart[cell]!; i < mesh.neighborStart[cell + 1]!; i++) {
+    const c = mesh.neighborList[i]!;
+    const rises = elevation[c]! >= elevation[cell]! + LANDMARK_RULES.waterRise;
+    if (isLand[c] === 1 && rises && precipitation[c]! >= 250) return true;
+  }
+  return false;
 }
 
 const STONE: readonly string[] = ["stone"];
@@ -1150,6 +1229,10 @@ function conceptsFor(ctx: SimContext, p: Project, rng: Prng): string[][] {
       return tuples("field", BEASTS, rng);
     case "observatory":
       return tuples("tower", LIGHTS, rng);
+    case "dike":
+      return tuples("shore", QUALITIES, rng);
+    case "aqueduct":
+      return tuples("spring", QUALITIES, rng);
     // It has the name of the ruler it shows.
     case "statue":
       return [];

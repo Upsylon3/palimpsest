@@ -1,7 +1,14 @@
 import { RITES, askedOf } from "../history/asks";
 import { GOODS } from "../history/goods";
 import { INNOVATION } from "../history/innovations";
-import type { Ask, EventType, History, QuarterKind, WallKind } from "../history/types";
+import type {
+  Ask,
+  EventType,
+  History,
+  LandmarkKind,
+  QuarterKind,
+  WallKind,
+} from "../history/types";
 import type { World } from "../world/types";
 import { span } from "./geometry";
 
@@ -16,6 +23,8 @@ const GROUNDS: Partial<Record<Ask | "none", BurialGround>> = {
 
 /** A faith held for fewer years than this leaves no burial ground. */
 const SETTLED = 20;
+/** Landmarks of which nothing is left to see once they are ruined. */
+const PASSING: ReadonlySet<LandmarkKind> = new Set(["statue", "dike", "aqueduct"]);
 
 /** Something that changed a settlement, in the year it did; `event` is what a click on it leads to, -1 for none. */
 export type Act = { year: number; event: number } & (
@@ -233,10 +242,10 @@ export function recordOf(world: World, id: number): TownRecord {
     if (e.type === "landmark-begun") {
       const l = h.landmarks[e.subjects[0]!.id]!;
       if (l.settlement !== id) continue;
-      const until = l.kind === "statue" && l.ruined >= 0 ? l.ruined : end;
-      if (l.kind !== "walls")
+      const until = PASSING.has(l.kind) && l.ruined >= 0 ? l.ruined : end;
+      if (l.kind !== "walls" && until > year)
         acts.push({ year, event: e.id, kind: "landmark", landmark: l.id, until });
-      else if (l.built >= 0)
+      else if (l.kind === "walls" && l.built >= 0)
         acts.push({
           year: l.built,
           event: e.id,

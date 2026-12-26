@@ -23,6 +23,7 @@ import type { Ground } from "./ground";
 import type { Habits } from "./habits";
 import type { Act, BurialGround } from "./record";
 import type { Road } from "./roads";
+import { DIKE_WIDE, dikeOf, fromHills } from "./waterworks";
 
 /** Metres between two points of a street. */
 export const STEP = 8;
@@ -118,6 +119,8 @@ export type SiteKind =
   | "statue"
   | "arena"
   | "observatory"
+  | "dike"
+  | "aqueduct"
   | "watermill"
   | "windmill"
   | "workshop"
@@ -150,6 +153,8 @@ export interface Site {
   of: number;
   /** The first year it is no more, when that comes before the end of the place. */
   until?: number;
+  /** Metres of arches that bring the water in, for an aqueduct. */
+  arches?: number;
   /** For the place a market is held on: the event that granted it, and its year. */
   market: { year: number; event: number } | null;
 }
@@ -1592,6 +1597,7 @@ export class Town {
         of,
         market: null,
       };
+      if ("until" in act) site.until = act.until;
       this.sites.push(site);
       this.clear(site, act.year, act.event);
     };
@@ -1683,8 +1689,6 @@ export class Town {
         good === "paper" || good === "sugar" ? (bank(long, wide) ?? undefined) : undefined;
       const [near, far] = inside ? [20, R * 0.6 + 30] : [R * 0.6 + 20, R * 1.3 + 120];
       add("workshop", long, wide, spot ?? this.spot(long, wide, near, far, used, by), act.good);
-      const last = this.sites.at(-1);
-      if (last?.kind === "workshop" && last.event === act.event) last.until = act.until;
       return;
     }
     const kind = this.o.landmarkKind(act.landmark);
@@ -1756,7 +1760,7 @@ export class Town {
       case "observatory":
         add(kind, 18, 18, this.spot(18, 18, R * 0.2, R * 0.95 + 40, used, high), act.landmark);
         break;
-      case "statue": {
+      case "statue":
         add(
           kind,
           6,
@@ -1764,8 +1768,29 @@ export class Town {
           this.onSquare(6) ?? this.spot(6, 6, 4, R * 0.6 + 30, used, by),
           act.landmark,
         );
-        const last = this.sites.at(-1);
-        if (last?.kind === "statue" && last.event === act.event) last.until = act.until;
+        break;
+      case "dike": {
+        // Along the shore, but not over what stands there already.
+        const stretches = dikeOf(ground, clamp(R * 1.1 + 60, 140, 620)).map(([a, b]) => {
+          const long = span(b[0] - a[0], b[1] - a[1]) || 1;
+          const at: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const dir: Point = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+          return { long, at, dir, polygon: this.box(at, dir, long, DIKE_WIDE) };
+        });
+        for (const { long, ...spot } of stretches.filter((x) => !this.taken(x.polygon)))
+          add(kind, long, DIKE_WIDE, spot, act.landmark);
+        break;
+      }
+      case "aqueduct": {
+        const isFree = (at: Point): boolean => {
+          const foot = this.box(at, [1, 0], 14, 14);
+          return !this.wet(at[0], at[1], 8) && !this.walled(foot) && !this.taken(foot);
+        };
+        const way = fromHills(ground, used, isFree);
+        if (way === null) break;
+        const { at, dir, long } = way;
+        add(kind, 9, 9, { at, dir, polygon: this.box(at, dir, 9, 9) }, act.landmark);
+        this.sites.at(-1)!.arches = long;
         break;
       }
       case "tomb":

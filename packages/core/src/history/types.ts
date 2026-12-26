@@ -155,6 +155,7 @@ export type ConditionCode =
   | "rule-refused"
   | "faith-asks"
   | "good-wanted"
+  | "dry-wells"
   | "faith-majority"
   | "trade-route"
   | "crowding"
@@ -879,7 +880,9 @@ export type LandmarkKind =
   | "statue"
   | "arena"
   | "observatory"
-  | "inn";
+  | "inn"
+  | "dike"
+  | "aqueduct";
 
 /** A landmark's state as an effect sets it: 1 building, 2 standing, 3 damaged, 4 ruined. */
 export type LandmarkStateCode = 1 | 2 | 3 | 4;

@@ -5,6 +5,9 @@ export const SHADOW = ink(0.28);
 const EAST = 0.62;
 const SOUTH = 0.78;
 
+/** Where the shadow of a point so many metres high falls, from its foot. */
+export const castBy = (height: number): Point => [EAST * height, SOUTH * height];
+
 /** The outline of what a thing with a convex outline hides from the light, itself included. */
 export function shadowOf(points: readonly Point[], height: number): Point[] {
   const all = points.flatMap(([x, y]): Point[] => [

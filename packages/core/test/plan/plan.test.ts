@@ -347,6 +347,43 @@ describe("the plan of a settlement", () => {
     if (squares.length > 0) expect(squares.some((p) => inside(p.polygon, ...statue.at))).toBe(true);
   });
 
+  it("keeps the sea out with a dike along the shore, and brings water in over dry land", () => {
+    const kinds = ["dike", "aqueduct"] as const;
+    const worlds = worldsWith({ size: "tiny", historyYears: 1000 }, ["sameness-3"], (all) =>
+      kinds.every((k) => all.some((w) => w.society.history.landmarks.some((l) => l.kind === k))),
+    );
+    const seen = { dike: 0, aqueduct: 0 };
+    for (const w of worlds)
+      for (const { id, kind, settlement, begun } of w.society.history.landmarks) {
+        if ((kind !== "dike" && kind !== "aqueduct") || seen[kind] === 2) continue;
+        const plan = createPlan(w, settlement);
+        const works = plan.works.filter((x) => x.kind === kind && x.of === id);
+        if (works.length === 0) continue;
+        seen[kind]++;
+        const named = placesOn(w, { plan, families: [], legends: [] }).filter(
+          ({ ref }) => ref?.kind === "landmark" && ref.id === id,
+        );
+        expect(named.map(({ from, line }) => [from, line !== null])).toEqual([[begun, true]]);
+        for (const { at, dir, long, wide, size, to } of works) {
+          const on = (d: number, s = 0): Point => [
+            at[0] + dir[0] * d - dir[1] * s,
+            at[1] + dir[1] * d + dir[0] * s,
+          ];
+          if (kind === "aqueduct") {
+            for (let d = 0; d < size; d += 40) expect(seaAt(plan, on(d))).toBeLessThan(20);
+            expect(Math.max(...on(size).map(Math.abs))).toBeCloseTo(plan.half, 0);
+            continue;
+          }
+          expect(Math.abs(seaAt(plan, at))).toBeLessThan(40);
+          const [a, b] = [long / 2 - 1, wide / 2 - 1];
+          const box = [on(-a, -b), on(a, -b), on(a, b), on(-a, b)];
+          for (const i of standing(plan, to - 1))
+            expect(overlap(corners(plan, plan.houseLot[i]!), box, 0.5)).toBe(false);
+        }
+      }
+    expect(Math.min(seen.dike, seen.aqueduct)).toBeGreaterThan(0);
+  });
+
   it("lays its dead to rest as its faith asks, and grows no wine while that is forbidden", () => {
     const grounds = { graveyard: undefined, pyres: "burned", tower: "birds", mounds: "mounds" };
     const seen = new Set<string>();

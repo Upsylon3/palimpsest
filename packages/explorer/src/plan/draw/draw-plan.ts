@@ -12,6 +12,7 @@ import { drawStreets, drawWorn, waysOf } from "./streets.js";
 import { drawTrees, drawWoods } from "./trees.js";
 import { drawWalls } from "./walls.js";
 import { drawWater } from "./water.js";
+import { drawDikes } from "./waterworks.js";
 import { drawWorks } from "./works.js";
 
 /** Draws a part of a plan as it is in a year, from the bare land up. */
@@ -26,6 +27,7 @@ export function drawPlan(c: CanvasRenderingContext2D, plan: Plan, picture: Pictu
   drawHerds(sheet);
   drawTrees(sheet, workedFields(plan, year));
   const bridges = bridgesOf(sheet, ways);
+  drawDikes(sheet);
   drawQuays(sheet);
   drawStreets(sheet, ways);
   drawBridges(sheet, bridges);

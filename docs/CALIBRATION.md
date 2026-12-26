@@ -778,4 +778,13 @@ The same 40 worlds with wars for what a court lacks:
 - Two worlds share 0.828 of the mix of events and 0.833 of the notable ones.
 - With a weight of 2 for whoever has the good, however strong, they were 6.2 % of the wars, but small realms went against empires for a little glass, and only 31 % were won.
 
+### Dikes and aqueducts, measured
+
+The same 40 worlds with works for and against the water:
+
+- The sea floods a place in 55 storms of the middle world, 15 to 132 over all. It has 20 dikes (3 to 108) and 14 aqueducts (2 to 66), and there are some of both in all of the 40 worlds.
+- Of the 1 139 dikes 150 were broken by the sea, and of the 721 aqueducts 197 were cut in a siege or a sack. Nearly all were mended: 1 117 and 683 stand at the present.
+- The largest city of the middle world has 129 000 people, as many as before (126 000): the aqueducts move people to a city and add none.
+- Two worlds share 0.725 of the mix of their landmarks, against 0.755 without the two, 0.828 of the mix of events and 0.833 of the notable ones. There are 24 070 wars, 3 % fewer than in 1.3.0.
+
 The slow suite looks at few seeds. It now lets a standard world have up to 900 landmarks and 500 realms ever, since the 40 worlds of 1.3.0 had 103 to 452 realms, and asks of the wars of its eight seeds 0.1 to 10 % for a faith: they come in clusters, and eight worlds may have few.

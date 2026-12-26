@@ -6,6 +6,7 @@ import type { Prng } from "../rng/prng";
 import { voyagesOf } from "./raids";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { worksIn } from "./standing";
 import {
   GOVERNMENT,
   type ConditionCode,
@@ -45,6 +46,8 @@ export const PLACE_RULES = {
     coast: 1 / 4200,
     reach: 120,
     others: 0.5,
+    /** What is left of the chance where a dike stands against the sea. */
+    dike: 0.25,
     least: 0.25,
     most: 0.55,
     cost: 0.35,
@@ -364,18 +367,23 @@ export function createPlacesSystem(
     return { places: worst.map((p) => p.id), effects };
   };
 
+  /** How likely the sea is to come into a place, less so behind a dike. */
+  const coastOf = (ctx: SimContext, id: number): number =>
+    floods[id]!.coast * (worksIn(ctx.state, "dike", id) ? R.flood.dike : 1);
+
   const flood = (ctx: SimContext, rng: Prng, year: number, id: number, river: Int32Array): void => {
     const { state } = ctx;
     const { settlements } = ctx.society.history;
     const f = floods[id]!;
-    const byRiver = rng.next() * (f.river + f.coast) < f.river;
+    const byRiver = rng.next() * (f.river + coastOf(ctx, id)) < f.river;
     const water = byRiver ? river[settlements[id]!.cell]! : sea[id]!;
     const share = (): number => rng.range(R.flood.least, R.flood.most);
     const struck = [{ id, share: share() }];
     const same = (s: number): boolean =>
       byRiver ? river[settlements[s]!.cell]! === water : sea[s] === water;
     for (const other of around(ctx, id, R.flood.reach, same)) {
-      if (rng.chance(R.flood.others)) struck.push({ id: other.id, share: share() });
+      const dike = !byRiver && worksIn(state, "dike", other.id) ? R.flood.dike : 1;
+      if (rng.chance(R.flood.others * dike)) struck.push({ id: other.id, share: share() });
     }
     const notable = struck.some((p) => isGreat(state, p.id) && p.share >= 0.45);
     const { places, effects } = strikeAll(ctx, struck, R.flood.cost);
@@ -416,7 +424,7 @@ export function createPlacesSystem(
         const fires = R.fire.yearly[state.settlementRole[id]!]! * burns[id]!;
         const f = floods[id]!;
         if (u < fires) fire(ctx, rng, year, id);
-        else if (u < fires + f.river + f.coast) flood(ctx, rng, year, id, river);
+        else if (u < fires + f.river + coastOf(ctx, id)) flood(ctx, rng, year, id, river);
       }
       if (shaky.length > 0 && rng.chance(R.quake.yearly * shaky.length)) {
         earthquake(ctx, rng, year, rng.pick(shaky));
