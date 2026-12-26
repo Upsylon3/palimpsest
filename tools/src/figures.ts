@@ -35,7 +35,10 @@ function countOf(list: readonly string[]): Counts {
   return counts;
 }
 
-/** How each reign that is over ended, as far as the years, the next reign and the events tell. */
+/**
+ * How each reign that is over ended: as the world says, or, for one of a generator before 1.5.0, as
+ * far as the years, the next reign and the events tell.
+ */
 function endsOf({ history: h }: World["society"]): { out: string; housed: boolean }[] {
   const united = new Set<number>();
   for (const e of h.events) if (e.type === "realm-inherited") united.add(e.realms[1]!);
@@ -45,6 +48,11 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
     const after = next.get(r.realm);
     next.set(r.realm, r);
     if (r.end < 0) continue;
+    const said = (r as { out?: string }).out;
+    if (said !== undefined) {
+      ends.push({ out: said, housed: r.dynasty >= 0 });
+      continue;
+    }
     const out =
       after?.how === "usurpation"
         ? "deposed"

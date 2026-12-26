@@ -151,6 +151,12 @@ function printStats(world: World): void {
     `dynasties: ${history.dynasties} (${history.dynastiesExtinct} extinct); usurpations: ${(history.usurpationShare * 100).toFixed(1)} % of reigns; laws: ${laws}`,
   );
   console.log(
+    `reigns ended: ${Object.entries(history.reignEnds)
+      .sort((a, b) => b[1] - a[1])
+      .map(([out, n]) => `${out} ${n}`)
+      .join(", ")}`,
+  );
+  console.log(
     `marriages: ${history.marriages} (${history.royalMarriages} royal); unions of crowns: ${history.unions}; partitions: ${history.partitions}`,
   );
   const modes = history.routesByMode;

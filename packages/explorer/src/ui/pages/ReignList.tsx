@@ -1,7 +1,7 @@
 import type { Reign, SentencePart, World } from "@palimpsest/core";
 import { useState } from "react";
 import { Sentence } from "../Sentence.js";
-import { link, reignTitle, yearsText } from "./facts/index.js";
+import { endedHow, link, reignTitle, yearsText } from "./facts/index.js";
 
 /** The reigns a list shows at first: the latest begun by the viewed year, then a few to come. */
 const PAST_SHOWN = 8;
@@ -34,7 +34,8 @@ export function ReignList({ world, reigns, year, show }: Props) {
   const h = world.society.history;
   const row = (r: Reign): SentencePart[] => {
     const ruler = link(world, "character", r.ruler, Math.max(year, r.start));
-    if (show === "title") return [ruler, ", ", ...reignTitle(world, r, Math.max(year, r.start))];
+    if (show === "title")
+      return [ruler, ", ", ...reignTitle(world, r, Math.max(year, r.start)), endedHow(r, year)];
     const house = h.characters[r.ruler]?.dynasty ?? -1;
     return [
       ruler,
@@ -43,6 +44,7 @@ export function ReignList({ world, reigns, year, show }: Props) {
       " (",
       ...yearsText(r.start, r.end, year),
       ")",
+      endedHow(r, year),
     ];
   };
   return (

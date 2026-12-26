@@ -72,6 +72,9 @@ const OVERFED_FACTOR = 1.05;
  *   adult regent.
  * - `reign-overlap`: two reigns of one realm that overlap (one starts before the other ends), or
  *   more than one reign still open.
+ * - `reign-end`: a reign that is over without a word of how it ended, one still open that has one,
+ *   or one that ended with its ruler's death though the ruler lived on.
+ * - `crown-laid-down`: a ruler who laid down a crown and reigns again, or marries.
  * - `birth-mother-age`, `birth-after-mother-death`: a child born to a mother under 16 or over 45,
  *   or after she died.
  * - `succession-ineligible`: a succession whose heir the realm's law (its `law` cause) does not
@@ -869,6 +872,9 @@ function checkRulers(world: World, add: Add): void {
   }
 }
 
+/** The ends of a reign that are its ruler's death. */
+const DEADLY: ReadonlySet<Reign["out"]> = new Set(["died", "plague", "accident", "murder"]);
+
 /** The actors and rulers of the log, the reigns, and every character's birth. */
 function checkCharacters(world: World, add: Add): void {
   const h = world.society.history;
@@ -911,6 +917,29 @@ function checkCharacters(world: World, add: Add): void {
           `realm ${realm}: reign ${after.id} starts in ${after.start}, before reign ${before.id} ends (${before.end})`,
         );
       }
+    }
+  }
+
+  const laidDown = new Map<number, number>();
+  for (const r of h.reigns) {
+    if (r.end >= 0 === (r.out === ""))
+      add("reign-end", `reign ${r.id} ends in ${r.end}, and how is "${r.out}"`);
+    else if (DEADLY.has(r.out) && chars[r.ruler]!.died !== r.end)
+      add(
+        "reign-end",
+        `reign ${r.id} ended in ${r.end} (${r.out}), but its ruler ${r.ruler} died in ${chars[r.ruler]!.died}`,
+      );
+    if (r.out === "abdication") laidDown.set(r.ruler, r.end);
+  }
+  for (const r of h.reigns) {
+    const since = laidDown.get(r.ruler);
+    if (since !== undefined && r.end !== since && (r.end < 0 || r.end > since))
+      add("crown-laid-down", `${r.ruler} laid down a crown in ${since} and reigns in ${r.realm}`);
+  }
+  for (const m of h.marriages) {
+    for (const id of [m.husband, m.wife]) {
+      if (m.year > (laidDown.get(id) ?? Infinity))
+        add("crown-laid-down", `${id} laid down a crown and married in ${m.year}`);
     }
   }
 

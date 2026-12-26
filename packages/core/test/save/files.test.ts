@@ -6,10 +6,11 @@ import { createDetails, type Details } from "../../src/plan/details";
 import { decodeDetails, encodeDetails } from "../../src/save/details";
 import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
 import { SAVE_FORMAT } from "../../src/save/migrations";
-import { SaveError, decodeWorld } from "../../src/save/record";
+import { SaveError, decodeWorld, encodeWorld } from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
 import { describeCause, describePlain } from "../../src/text/describe";
 import { tellLegends } from "../../src/text/legends";
+import { GENERATOR_VERSION } from "../../src/version";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 
@@ -17,6 +18,12 @@ const HOW = "CONTRIBUTING.md, “Changing what a world holds”, says what to do
 
 /** A world saved when `format` was the newest, and what was made of the settlements opened in it. */
 function savedIn(format: number): { world: World; details: Details[] } {
+  // While a version is being made its format still grows: a file of it is kept once it is done.
+  if (format === SAVE_FORMAT && GENERATOR_VERSION.endsWith("-dev")) {
+    const world = generateWorld({ seed: "fen", size: "tiny", historyYears: 800 });
+    const opened = [13, 35].map((id) => decodeDetails(encodeDetails(createDetails(world, id))));
+    return { world: decodeWorld(encodeWorld(world)), details: opened };
+  }
   const name = `format-${format}.palimpsest`;
   const path = fileURLToPath(new URL(`../fixtures/worlds/${name}`, import.meta.url));
   if (!existsSync(path)) throw new Error(`test/fixtures/worlds has no ${name}: ${HOW}`);

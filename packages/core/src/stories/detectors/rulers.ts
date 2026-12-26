@@ -1,4 +1,5 @@
 import { ageAt, type Character, type HistoryEvent, type Reign } from "../../history/types";
+import { capitalise } from "../../text/capitalise";
 import type { EntityRef } from "../../text/entity";
 import { conquestsOf, countAt, endOf, idAt, type Chronicle } from "../chronicle";
 import { counted, inWords, provinces, times, years } from "../teller";
@@ -9,8 +10,12 @@ const person = (c: Chronicle, id: number): Character => c.history.characters[id]
 /** To outlive fewer children than this is no story. */
 const MANY = 4;
 
-/** The living at the end of a reign say how it ended: a ruler who died on the throne did not lose it. */
+/** The living at the end of a reign say what older worlds do not: who died on the throne did not lose it. */
 const diedOnThrone = (c: Chronicle, r: Reign): boolean => person(c, r.ruler).died === r.end;
+
+/** Whether a throne was taken from its ruler. */
+const deposed = (c: Chronicle, r: Reign): boolean =>
+  r.out === "unknown" ? !diedOnThrone(c, r) : r.out === "deposed";
 
 /** The children of each character, by either parent, in the order they were born. */
 const families = new WeakMap<Chronicle, Map<number, number[]>>();
@@ -36,6 +41,34 @@ function lastIndex<T>(list: readonly T[], end: number, test: (x: T) => boolean):
   let i = Math.min(end, list.length) - 1;
   while (i >= 0 && !test(list[i]!)) i--;
   return Math.max(i, -1);
+}
+
+/** How many of these reigns ended in each of the ways worth a word. */
+const endsOf = (c: Chronicle, reigns: readonly Reign[]) => ({
+  died: reigns.filter((r) => diedOnThrone(c, r)).length === reigns.length ? 1 : 0,
+  murdered: reigns.filter((r) => r.out === "murder").length,
+  deposed: reigns.filter((r) => deposed(c, r)).length,
+  gone: reigns.filter((r) => r.out === "abdication").length,
+});
+
+/** "Two of them were murdered and one was deposed", after the names of the rulers. */
+function endsTold(ends: ReturnType<typeof endsOf>): string {
+  const ways = [
+    [ends.murdered, "murdered"],
+    [ends.deposed, "deposed"],
+  ] as const;
+  const told = ways.flatMap(([n, how]) => (n === 0 ? [] : [`${n === 1 ? "was" : "were"} ${how}`]));
+  const counts = ways.flatMap(([n]) => (n === 0 ? [] : [n]));
+  if (ends.gone > 0) {
+    told.push("laid down the crown");
+    counts.push(ends.gone);
+  }
+  const all = told.map((x, i) => `${inWords(counts[i]!)}${i === 0 ? " of them" : ""} ${x}`);
+  if (all.length > 0) {
+    const last = all.pop()!;
+    return `. ${capitalise(all.length === 0 ? last : `${all.join(", ")} and ${last}`)}`;
+  }
+  return ends.died === 1 ? ". All but the last died within these years" : "";
 }
 
 /** Runs of reigns on one throne that `same` keeps together. */
@@ -130,7 +163,7 @@ export const RULERS: readonly Detector[] = [
               "character",
               run.map((r) => r.ruler),
             ),
-            facts: { deposed: run.slice(0, -1).filter((r) => !diedOnThrone(c, r)).length },
+            facts: endsOf(c, run.slice(0, -1)),
           },
         ];
       }),
@@ -149,9 +182,7 @@ export const RULERS: readonly Detector[] = [
         "rulers",
         7,
       ),
-      f.facts.deposed === 0
-        ? ". All but the last died within these years"
-        : `. ${counted(f.facts.deposed, "of them was", "of them were")} deposed`,
+      endsTold(f.facts),
     ],
   }),
   define({

@@ -63,6 +63,9 @@ export function isYearPart(p: SentencePart): p is YearPart {
 
 /** What each event type is called when another event or a cause points at it. */
 export const EVENT_LABELS: Record<EventType, string> = {
+  accident: "death by an accident",
+  murder: "murder",
+  abdication: "laying down of a crown",
   "people-founded": "founding of a people",
   "province-settled": "settling of a province",
   "settlement-founded": "founding of a settlement",

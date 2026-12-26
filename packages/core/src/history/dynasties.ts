@@ -65,6 +65,8 @@ export interface Kin {
   children(id: number): readonly number[];
   /** The living members of `dynasty`, ascending. */
   members(dynasty: number): readonly number[];
+  /** Who laid down a crown, and is never chosen again. */
+  readonly left?: ReadonlySet<number>;
 }
 
 /** The weights of an election score. */
@@ -199,6 +201,7 @@ export function heirUnder(
   const free = (id: number): boolean => {
     const c = chars[id]!;
     const child = c.father === late || c.mother === late;
+    if (kin.left?.has(id) === true) return false;
     return alive(c) && eligible(law, c, c.dynasty, dynasty, year, child);
   };
   switch (law) {
@@ -265,7 +268,9 @@ export function nearestRelative(kin: Kin, late: number): number {
         next.push(k);
       }
     }
-    const free = next.filter((id) => alive(chars[id]!) && !forebears.has(id));
+    const free = next.filter(
+      (id) => alive(chars[id]!) && !forebears.has(id) && kin.left?.has(id) !== true,
+    );
     const own = eldestOf(
       chars,
       free.filter((id) => dynasty >= 0 && chars[id]!.dynasty === dynasty),
@@ -451,6 +456,7 @@ export function kinOf(ctx: SimContext, fam: Family): Kin {
     children: (id) =>
       [...(fam.children[id] ?? [])].sort((a, b) => chars[a]!.born - chars[b]!.born || a - b),
     members: (d) => membersOf(fam, d),
+    left: fam.left,
   };
 }
 

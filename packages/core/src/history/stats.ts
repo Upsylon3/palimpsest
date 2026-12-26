@@ -4,6 +4,7 @@ import { cradleLandmassIds } from "../peoples/peoples";
 import type { World } from "../world/types";
 import {
   WAR_GOAL_KINDS,
+  type ReignEnd,
   type RouteMode,
   type Snapshot,
   type SuccessionLaw,
@@ -56,6 +57,8 @@ export interface HistoryStats {
   dynastiesExtinct: number;
   /** The share of reigns that began with a usurpation, 0 when there were none. */
   usurpationShare: number;
+  /** How many of the reigns that are over ended in each way. */
+  reignEnds: Partial<Record<ReignEnd, number>>;
   /** How many realms that ever stood had each law of succession last. */
   laws: Record<SuccessionLaw, number>;
   /** Marriages, of them royal ones (two ruling houses), crowns joined, and realms partitioned off. */
@@ -146,6 +149,7 @@ export function historyStats(world: World): HistoryStats {
       dynasties: 0,
       dynastiesExtinct: 0,
       usurpationShare: 0,
+      reignEnds: {},
       laws: noLaws(),
       marriages: 0,
       royalMarriages: 0,
@@ -254,6 +258,10 @@ export function historyStats(world: World): HistoryStats {
       history.reigns.length === 0
         ? 0
         : history.reigns.filter((r) => r.how === "usurpation").length / history.reigns.length,
+    reignEnds: history.reigns.reduce<Partial<Record<ReignEnd, number>>>((ends, r) => {
+      if (r.out !== "") ends[r.out] = (ends[r.out] ?? 0) + 1;
+      return ends;
+    }, {}),
     laws: history.realms.reduce((laws, r) => {
       laws[r.law]++;
       return laws;

@@ -2,12 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GOODS, sourceOpen } from "../../src/history/goods";
 import { bestWay, legsIn, ROAD_RULES, roadCourse } from "../../src/history/roads";
 import { stateAt } from "../../src/history/state";
-import { generateWorld } from "../../src/index";
 import { chronicleOf } from "../../src/stories/chronicle";
 import { DETECTORS } from "../../src/stories/detectors";
 import { describePlain } from "../../src/text/describe";
 import { roadName } from "../../src/text/roads";
 import type { World } from "../../src/world/types";
+import { worldWith } from "../world-with";
 
 describe("bestWay", () => {
   const leg = (route: number, a: number, b: number, km: number, weight = 1) => ({
@@ -28,10 +28,13 @@ describe("bestWay", () => {
   });
 });
 
+const soleOwners = (world: World) =>
+  DETECTORS.find((d) => d.id === "good.only")!.find(chronicleOf(world));
+
 describe("great roads", () => {
   let world: World;
   beforeAll(() => {
-    world = generateWorld({ seed: "sameness-3", size: "standard" });
+    world = worldWith((w) => w.society.history.roads.length > 3 && soleOwners(w).length > 0);
   }, 180_000);
 
   it("rise on open routes that carry their good, one of a good at a time", () => {
@@ -66,9 +69,7 @@ describe("great roads", () => {
 
   it("share the map with realms that had all of a good, as their stories say", () => {
     const h = world.society.history;
-    const only = DETECTORS.find((d) => d.id === "good.only")!.find(chronicleOf(world));
-    expect(only.length).toBeGreaterThan(0);
-    for (const { subject, others, from, to } of only) {
+    for (const { subject, others, from, to } of soleOwners(world)) {
       const good = GOODS[others[0]!.id]!;
       for (let year = from; year < to; year += 20) {
         const { provinceOwner } = stateAt(h, year);

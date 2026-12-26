@@ -95,6 +95,24 @@ export class Writer extends Linker {
     const tie = kinTie(chars, late, heir);
     return tie === null ? name : `${heir.sex === "male" ? "his" : "her"} ${tie} ${name}`;
   }
+  /** The event's `i`th subject with the tie to the `j`th when they are close kin: "his brother Nel". */
+  tied(i: number, j: number): string {
+    const chars = this.world.society.history.characters;
+    const who = chars[this.e.subjects[i]?.id ?? -1];
+    const of = chars[this.e.subjects[j]?.id ?? -1];
+    if (who === undefined || of === undefined) return this.subject(i);
+    const tie = kinTie(chars, who, of);
+    const name = this.subject(i);
+    return tie === null ? name : `${of.sex === "male" ? "his" : "her"} ${tie} ${name}`;
+  }
+  /** "died", or "died of the plague" where the reign of the `i`th subject says so. */
+  died(i: number): string {
+    const { year, realms, subjects } = this.e;
+    const plague = reignsOf(this.world.society.history, subjects[i]?.id ?? -1).some(
+      (r) => r.realm === realms[0] && r.end === year && r.out === "plague",
+    );
+    return plague ? "died of the plague" : "died";
+  }
   /** How many years the event's `i`th subject had ruled the event's realm, 0 when they had not. */
   reignYears(i: number): number {
     const { year, realms, subjects } = this.e;

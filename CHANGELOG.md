@@ -7,9 +7,14 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Reigns end in more ways than one.** Rulers still die of age and illness, but the plague takes some of them too, and others are thrown by a horse, drown at a ford, break through the ice or fall on the hunt. Some are murdered, by a brother who wants the throne or by somebody who was never found. And some, tired, pious or in mourning, lay down the crown, often for a monastery, and never rule or marry again. Each of these is an event with its causes, and the lists of rulers say how a reign ended.
+
 ### Fixed
 
 - While the tour of a new world is open, its card no longer lies over the edge of the legend in a low window.
+- The record holders of the first years no longer name a year below 0.
 
 ## [1.4.0] - 2026-12-26
 
