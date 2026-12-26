@@ -1,6 +1,7 @@
 import type { Prng } from "../rng/prng";
 import { MinHeap } from "../util/min-heap";
-import { clamp, span, type Point } from "./geometry";
+import { straightOver, type Crossing } from "./crossings";
+import { Buckets, clamp, mix, span, type Point } from "./geometry";
 import type { Ground } from "./ground";
 import type { RoadUse } from "./record";
 
@@ -33,6 +34,28 @@ const MOVES: readonly (readonly [number, number])[] = [
   [2, -1],
 ];
 
+/** Two roads less than `ONE` metres apart are one road; `PARTED` metres apart each goes its own way. */
+const ONE = 14;
+const PARTED = 36;
+
+/**
+ * A road that runs on the roads already there wherever it comes close to them. Each is smoothed on
+ * its own, so without this two that share a stretch would lie side by side, with a bridge each.
+ */
+function onto(line: Point[], laid: Buckets<Point>): Point[] {
+  return line.map(([x, y]) => {
+    let off = PARTED;
+    let near: Point = [x, y];
+    laid.each(x, y, PARTED, (p) => {
+      const far = span(p[0] - x, p[1] - y);
+      if (far < off) [off, near] = [far, p];
+    });
+    const t = clamp((off - ONE) / (PARTED - ONE), 0, 1);
+    const own = t * t * (3 - 2 * t);
+    return [mix(near[0], x, own), mix(near[1], y, own)];
+  });
+}
+
 /** Lays the roads out one after the other: each takes the easiest way, and a road already there is easy to follow. */
 export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rng: Prng): Road[] {
   const { half, core } = ground;
@@ -53,6 +76,8 @@ export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rn
       : Math.max(0.4, 1 + 0.5 * n2(x / 260, y / 260 + 50)) + (w > 0 ? 14 : w > -12 ? 2 : 0);
   }
   const worn = new Uint8Array(nodes);
+  const laid = new Buckets<Point>(PARTED, half);
+  const bridges: Crossing[] = [];
   const follow = 0.2 + 0.5 * rng.next();
   const start = Math.round((core[1] + half) / size) * row + Math.round((core[0] + half) / size);
   const out: Road[] = [];
@@ -134,6 +159,8 @@ export function layRoads(ground: Ground, uses: readonly Omit<Road, "line">[], rn
       next.push(line.at(-1)!);
       line = next;
     }
+    line = onto(straightOver(line, ground, bridges), laid);
+    for (const p of line) laid.add(p[0], p[1], p);
     out.push({ ...use, line });
   }
   return out;

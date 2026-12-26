@@ -57,6 +57,13 @@ export function landingCamera(plan: Plan, year: number, vp: Viewport, inset: Ins
   return heldIn({ centerX, centerY, scale: held }, plan.half, vp);
 }
 
+/** The camera of a small picture of a place: as when it is opened, but the sheet fills the picture. */
+export function pictureCamera(plan: Plan, year: number, vp: Viewport): Camera {
+  const camera = landingCamera(plan, year, vp, { left: 0, top: 0, right: 0, bottom: 0 });
+  const fills = Math.max(vp.widthCss, vp.heightCss) / (2 * plan.half);
+  return heldIn({ ...camera, scale: Math.max(camera.scale, fills) }, plan.half, vp);
+}
+
 /** Where a place lies on the screen, CSS px of the view, and how large it is there, px per metre. */
 export interface Spot {
   x: number;

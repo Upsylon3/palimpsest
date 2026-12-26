@@ -8,7 +8,8 @@ const SEA_EDGE_MARGIN = 0.1;
 /**
  * The places labels go that do not depend on the year, built once per world (in the worker, with
  * the overlay scene): plain typed arrays, so they travel in `done` like the rest. A sea or ocean
- * has one entry per label (an ocean one for each 1 500 km of width), sorted by body.
+ * has one entry per label (an ocean one for each 1 500 km of width), sorted by body, the one
+ * farthest from land first.
  */
 export interface LabelSites {
   landmass: Sites;
@@ -390,7 +391,7 @@ export function buildLabelSites(world: World): LabelSites {
   const seaChordX: number[] = [];
   const seaChordY: number[] = [];
   seaSites.forEach((list, id) => {
-    for (const site of list) {
+    for (const site of list.sort((a, b) => b.radius - a.radius)) {
       seaBody.push(id);
       seaCell.push(site.cell);
       seaRadius.push(site.radius);

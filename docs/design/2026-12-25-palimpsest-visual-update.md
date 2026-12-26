@@ -103,7 +103,21 @@ A plan made up its own shore: a straight coast on the side where the map has the
 - **Signs stand where the towns are.** A harbour town with a river stands at its mouth, a river town on its bank. Rivers that leave a lake begin at its shore.
 - **Towns opened before.** The promise is that nobody finds another town where they have been. It holds for every place inland. A place by the water that was opened before 1.4 is laid out once more: the old plan would lie across the new coast, and it is what was wrong. Its history is the same, its streets are new, and its families and tales may be other ones.
 
-## 12. Considered and left out
+## 12. Towns drawn as well as the map
+
+Beside the new map a town looked unfinished: one flat ground, water in the colour of the land, streets hardly darker than the grass, every roof the same brown, trees as plain circles, empty markets. The owner asked for nicer textures, for the faults of rivers and roads to go, and for better small drawings, none of them made by a picture generator. So all of it is drawn by code, from the shapes a plan has.
+
+- **The land** has light and shade, the colours of its climate, woods with crowns, and fields in strips between hedges.
+- **The water** is that of the map the reader comes from, with sand, water-lines and a deep middle. It is the one thing that differs between painted and classic, so that the coast does not change its colour on the way in.
+- **A harbour looks like one**: quays with goods on them, piers, ships that lie there or sail, boats on the sand.
+- **Houses** differ from people to people, as before, and now from roof to roof. Gardens lie behind them.
+- **Great buildings** can be told apart: every faith has temples of its own kind, a palace lies round a garden, walls have towers and gates.
+- **Squares** are paved in a city, with a fountain, and a market has its stalls.
+- **The closer, the more**: strokes, setts, chimneys and battlements come in where they can be made out, and nothing jumps.
+
+What was wrong in how a town is laid out: roads ran side by side in pairs, bridges slanted along their river, some harbours had nowhere to land, and fields lay on one another and under walls. New plans are free of that. A place inland that was opened before keeps its plan, faults and all, and is only drawn anew: nobody should find another town where they have been.
+
+## 13. Considered and left out
 
 - **A dark mode.** The drawing code holds over a hundred colours, and a dark frame around light paper helps little at night.
 - **Taking the climate's colours out of classic too.** With every view painted, a classic map without its colours would be a worse copy of it.

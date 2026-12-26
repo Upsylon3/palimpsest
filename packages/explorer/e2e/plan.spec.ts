@@ -116,18 +116,21 @@ test("the page of a city begins with its plan and tells its legends beside the t
   await expect(sheet.locator(".legend").first()).toContainText(told);
   // The small plan is drawn in the year of the timeline: at its beginning, without a house.
   const small = sheet.getByRole("button", { name: "See it up close" });
-  const inks = () =>
+  const houses = () =>
     small.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
       const { width, height } = canvas;
       const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
-      let dark = 0;
-      for (let i = 0; i < data.length; i += 4)
-        if (data[i]! + data[i + 1]! + data[i + 2]! < 380) dark++;
-      return dark / (width * height);
+      // Roofs are dark and brown, and nothing else round a town is.
+      let brown = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+        if (r > g + 15 && r + g + b < 460) brown++;
+      }
+      return brown / (width * height);
     });
-  await expect.poll(inks).toBeGreaterThan(0.05);
+  await expect.poll(houses).toBeGreaterThan(0.03);
   await page.getByRole("slider", { name: "Year" }).press("Home");
-  await expect.poll(inks).toBeLessThan(0.02);
+  await expect.poll(houses).toBeLessThan(0.002);
   await expect(sheet.locator(".legend")).toHaveCount(0);
   await small.click();
   await drawn(page, 0);

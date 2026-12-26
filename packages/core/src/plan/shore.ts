@@ -1,5 +1,5 @@
 import type { Waters } from "../lines/waters";
-import { span, toStretch, type Point } from "./geometry";
+import { span, type Point } from "./geometry";
 
 /** How far from a shore the way to it is still measured, metres. */
 const REACH = 900;
@@ -66,7 +66,8 @@ function softened(points: Float64Array, closed: boolean, at: Point, reach: numbe
 export function seaRound(waters: Waters, at: Point, half: number, cells: number): Float32Array {
   const step = (2 * half) / cells;
   const row = cells + 1;
-  const far = new Float32Array(row * row).fill(REACH);
+  /** Per corner the square of how far the nearest shore is. */
+  const near = new Float64Array(row * row).fill(REACH * REACH);
   /** Per corner whether it lies in the lines of the coasts (1) and of the lakes (2): what is in neither is sea. */
   const within = new Uint8Array(row * row);
   const corner = (i: number): number => -half + i * step;
@@ -104,13 +105,23 @@ export function seaRound(waters: Waters, at: Point, half: number, cells: number)
         const first = (v: number): number => Math.max(0, Math.ceil((v - REACH + half) / step));
         const last = (v: number): number => Math.min(cells, Math.floor((v + REACH + half) / step));
         const [i0, i1] = [first(Math.min(a[0], b[0])), last(Math.max(a[0], b[0]))];
-        for (let j = first(top); j <= last(bottom); j++)
+        const [u, v] = [b[0] - a[0], b[1] - a[1]];
+        const long = u * u + v * v;
+        for (let j = first(top), j1 = last(bottom); j <= j1; j++) {
+          const y = -half + j * step - a[1];
           for (let k = i0; k <= i1; k++) {
-            const d = toStretch(corner(k), corner(j), a, b);
-            if (d < far[j * row + k]!) far[j * row + k] = d;
+            // As `toStretch` has it, but for the root: this is done a million times.
+            const x = -half + k * step - a[0];
+            const along = long === 0 ? 0 : (x * u + y * v) / long;
+            const t = along < 0 ? 0 : along > 1 ? 1 : along;
+            const [p, q] = [x - t * u, y - t * v];
+            const d = p * p + q * q;
+            if (d < near[j * row + k]!) near[j * row + k] = d;
           }
+        }
       }
     }
+  const far = Float32Array.from(near, Math.sqrt);
   for (let j = 0; j < row; j++)
     for (let i = 0, bits = 0; i < row; i++) {
       bits ^= within[j * row + i]!;

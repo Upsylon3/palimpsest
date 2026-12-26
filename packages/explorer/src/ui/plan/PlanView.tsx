@@ -8,8 +8,10 @@ import {
 } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "../../map/camera.js";
+import { lessMotion } from "../../map/motion.js";
+import type { MapStyle } from "../../map/style.js";
 import { ZoomButtons } from "../../map/ZoomButtons.js";
-import type { Picture } from "../../plan/draw/sheet.js";
+import type { Part } from "../../plan/draw/sheet.js";
 import { isThere, pick } from "../../plan/pick.js";
 import { PlanStage } from "../../plan/stage.js";
 import { scaleBar } from "../map-info.js";
@@ -29,6 +31,8 @@ interface Props {
   /** Set once the reader goes back to the map. */
   leaves: boolean;
   plan: PlanControls;
+  /** The style of the map under it. */
+  style: MapStyle;
   onTypeYear: () => void;
   onPlay: () => void;
 }
@@ -50,7 +54,8 @@ const SLACK = 9;
  * A settlement up close, over the map: its houses, streets and fields in the year shown. The map
  * flies on into it and back out of it, and the timeline builds and burns it.
  */
-export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, onPlay }: Props) {
+export function PlanView(props: Props) {
+  const { world, state, settlement, leaves, plan, style, onTypeYear, onPlay } = props;
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<"opening" | "flying" | "open">("opening");
@@ -60,14 +65,19 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
   const [chosen, setChosen] = useState<PlanPlace | null>(null);
   const year = useRef(state.year);
   year.current = state.year;
+  const mapStyle = useRef(style);
+  mapStyle.current = style;
 
   useEffect(() => {
     let isGone = false;
     const show = async (): Promise<void> => {
       const worker = plan.worker();
+      // Without a flight the map comes along once the plan is there: before that it would only take
+      // the time for land that nobody gets to see.
+      const flies = !lessMotion();
       const [details, isNear] = await Promise.all([
         worker.open(settlement),
-        plan.approach(settlement),
+        flies ? plan.approach(settlement) : true,
       ]);
       if (isGone) return;
       if (!isNear) return plan.closed();
@@ -79,7 +89,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
         const slack = SLACK / plan.stage.current!.view().camera.scale;
         return pick(details.plan, places, { x, y, year: year.current, slack });
       };
-      const draw = (picture: Picture) => worker.draw(settlement, picture);
+      const draw = (part: Part) => worker.draw(settlement, { ...part, style: mapStyle.current });
       const stage = new PlanStage(canvas.current!, details.plan, year.current, draw, {
         onCamera: (camera, vp) => {
           setScale(camera.scale);
@@ -93,7 +103,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
       });
       plan.stage.current = stage;
       setPhase("flying");
-      await stage.enter(plan.spotOf(details.plan), plan.inset());
+      await stage.enter(flies ? plan.spotOf(details.plan) : null, plan.inset());
       if (isGone) return;
       // The keys go to the plan now, unless the reader is typing or at the timeline; whoever came
       // by the zoom button may go on with it.
@@ -101,6 +111,12 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
       if (at?.matches(".map-zoom button")) root.current?.querySelector("button")?.focus();
       else if (!(at instanceof HTMLInputElement)) canvas.current?.focus({ preventScroll: true });
       setPhase("open");
+      if (!flies) {
+        await plan.approach(settlement);
+        // In this frame it asks for its tiles, so that they are ready when the reader goes back.
+        await new Promise(requestAnimationFrame);
+        if (isGone) return;
+      }
       plan.covers(true);
     };
     show().catch((error: unknown) => {
@@ -110,6 +126,7 @@ export function PlanView({ world, state, settlement, leaves, plan, onTypeYear, o
       isGone = true;
       plan.stage.current?.end();
       plan.stage.current = null;
+      plan.worker().closed();
       plan.covers(false);
     };
   }, [world, plan, settlement]);

@@ -18,6 +18,7 @@ import {
   toStretch,
   type Point,
 } from "./geometry";
+import { straightOver } from "./crossings";
 import type { Ground } from "./ground";
 import type { Habits } from "./habits";
 import type { Act } from "./record";
@@ -1015,7 +1016,8 @@ export class Town {
       if (ground.inSea(p[0], p[1])) return;
       way.push(p);
     }
-    this.pave(way, "street", 1, 5.2, { from: to.street!.id, at: to.i }, start);
+    const over = straightOver(way, ground, []);
+    this.pave(over, "street", 1, 5.2, { from: to.street!.id, at: to.i }, start);
   }
 
   /** Keeps an open place free, with a street round it that is built on along its outer side. */

@@ -12,7 +12,7 @@ import { groundOf } from "./ground";
 import { habitsOf, type Habits, type Roof } from "./habits";
 import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
-import { quayAt, type Quay } from "./quays";
+import { quaysOf, type Quay } from "./quays";
 import { unit, type River } from "./rivers";
 import { layRoads } from "./roads";
 import { quarters, rounded } from "./rounded";
@@ -284,6 +284,17 @@ export function createPlan(
     const { at, long, from } = site;
     built.add(at[0], at[1], { x: at[0], y: at[1], r: long * 0.8, from });
   }
+  let grown = widest;
+  for (const { polygon, phases } of town.rings)
+    polygon.forEach((a, i) => {
+      const b = polygon[(i + 1) % polygon.length]!;
+      const n = Math.ceil(span(b[0] - a[0], b[1] - a[1]) / 15);
+      for (let k = 0; k < n; k++) {
+        const [x, y] = [mix(a[0], b[0], k / n), mix(a[1], b[1], k / n)];
+        built.add(x, y, { x, y, r: 9, from: phases[0]!.year });
+        grown = Math.max(grown, span(x - ground.core[0], y - ground.core[1]));
+      }
+    });
   const firstBuilt = (x: number, y: number, margin: number): number => {
     let year = NEVER;
     built.each(x, y, 90, (b) => {
@@ -291,21 +302,23 @@ export function createPlan(
     });
     return year;
   };
-  const fieldUntil = Uint16Array.from(fields, (f) => {
+  const fieldUntil = Uint16Array.from(fields, ({ corners }) => {
+    const [a, b, c, d] = corners as [Point, Point, Point, Point];
+    const { core } = ground;
     let year = NEVER;
-    let mx = 0;
-    let my = 0;
-    for (const [x, y] of f.corners) {
-      mx += x / 4;
-      my += y / 4;
-    }
-    for (const [x, y] of f.corners) {
-      for (const t of [0.25, 0.7]) {
-        const at = firstBuilt(mix(mx, x, t), mix(my, y, t), 4);
-        if (at < year) year = at;
+    if (corners.every(([x, y]) => span(x - core[0], y - core[1]) > grown + 250)) return year;
+    // Looked for all over the field, so that not even its corner lies under a house.
+    const long = Math.max(span(b[0] - a[0], b[1] - a[1]), span(c[0] - d[0], c[1] - d[1]));
+    const wide = Math.max(span(d[0] - a[0], d[1] - a[1]), span(c[0] - b[0], c[1] - b[1]));
+    const [n, m] = [Math.ceil(long / 22), Math.ceil(wide / 22)];
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < m; j++) {
+        const [u, v] = [(i + 0.5) / n, (j + 0.5) / m];
+        const x = mix(mix(a[0], b[0], u), mix(d[0], c[0], u), v);
+        const y = mix(mix(a[1], b[1], u), mix(d[1], c[1], u), v);
+        year = Math.min(year, firstBuilt(x, y, 4));
       }
-    }
-    return Math.min(year, firstBuilt(mx, my, 6));
+    return year;
   });
   const paved = new Buckets<Point>(24, half);
   for (const r of roads)
@@ -359,18 +372,13 @@ export function createPlan(
       });
     });
   }
-  const quays: Quay[] = [];
-  const ships = streams("quays");
-  if (ground.shore && ground.water(ground.core[0], ground.core[1]) > -420) {
-    const landing = quayAt(ground, ground.core, 0, 1, { year: s.founded, event: -1 }, ships);
-    if (landing !== null) quays.push(landing);
-  }
-  for (const h of town.hearts) {
-    if (h.act?.quarter !== "harbour") continue;
-    const long = clamp(h.reach * 0.9, 48, 260);
-    const quay = quayAt(ground, h.at, long, Math.round(2 + long / 45), h, ships);
-    if (quay !== null) quays.push(quay);
-  }
+  const quays = quaysOf(
+    ground,
+    s.founded,
+    record.people,
+    town.hearts.filter((h) => h.act?.quarter === "harbour"),
+    streams("quays"),
+  );
   return rounded({
     settlement: id,
     founded: s.founded,

@@ -1,6 +1,7 @@
 import { familyLine, tellLegends, yearPart, type Details, type World } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { landingCamera } from "../../plan/camera.js";
+import { FIRST_STYLE, type MapStyle } from "../../map/style.js";
+import { pictureCamera } from "../../plan/camera.js";
 import type { PlanControls } from "../plan/use-plan.js";
 import { Sentence } from "../Sentence.js";
 import { libraryOf } from "./facts/book.js";
@@ -20,20 +21,19 @@ function useDetails(plan: PlanControls | undefined, settlement: number) {
   useEffect(() => {
     if (plan === undefined) return;
     let isGone = false;
+    // It takes a moment to start and to get its copy of the world.
+    const worker = plan.worker();
     // A reader who only follows a link further does not wait for a city to be drawn up.
     const soon = setTimeout(() => {
-      plan
-        .worker()
-        .open(settlement)
-        .then(
-          (made) => {
-            if (!isGone) setDetails(made);
-          },
-          (error: unknown) => {
-            console.warn("Palimpsest: no plan", error);
-            setFailed(true);
-          },
-        );
+      worker.open(settlement).then(
+        (made) => {
+          if (!isGone) setDetails(made);
+        },
+        (error: unknown) => {
+          console.warn("Palimpsest: no plan", error);
+          setFailed(true);
+        },
+      );
     }, RESTS.page);
     return () => {
       isGone = true;
@@ -50,12 +50,14 @@ function SmallPlan({
   hasFailed,
   year,
   plan,
+  style,
 }: {
   settlement: number;
   details: Details | null;
   hasFailed: boolean;
   year: number;
   plan: PlanControls;
+  style: MapStyle;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const isDrawn = useRef(false);
@@ -69,11 +71,10 @@ function SmallPlan({
         const { width, height } = at.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
         const vp = { widthCss: width, heightCss: height, dpr };
-        const nothing = { left: 0, top: 0, right: 0, bottom: 0 };
-        const { centerX: x, centerY: y, scale } = landingCamera(details.plan, year, vp, nothing);
+        const { centerX: x, centerY: y, scale } = pictureCamera(details.plan, year, vp);
         plan
           .worker()
-          .draw(settlement, { year, x, y, scale, width, height, dpr })
+          .draw(settlement, { year, x, y, scale, width, height, dpr, style })
           .then(
             (drawn) => {
               if (!isPast) {
@@ -97,7 +98,7 @@ function SmallPlan({
       isPast = true;
       clearTimeout(soon);
     };
-  }, [settlement, details, year, plan]);
+  }, [settlement, details, year, plan, style]);
   return (
     <button type="button" className="plan-link" onClick={() => plan.open(settlement)}>
       <canvas ref={canvas} aria-hidden="true" />
@@ -208,7 +209,7 @@ function Library({ world, settlement, year }: { world: World; settlement: number
  * time, its families, its legends beside the truth, its library, and its history.
  */
 export function SettlementPage(props: PageProps) {
-  const { world, entity, state, plan, planOf } = props;
+  const { world, entity, state, plan, planOf, style = FIRST_STYLE } = props;
   const { year } = state;
   const settlement = entity.id;
   const { details, hasFailed } = useDetails(plan, settlement);
@@ -218,7 +219,9 @@ export function SettlementPage(props: PageProps) {
       eventsTitle="History"
       above={
         plan !== undefined &&
-        planOf !== settlement && <SmallPlan {...{ settlement, details, hasFailed, year, plan }} />
+        planOf !== settlement && (
+          <SmallPlan {...{ settlement, details, hasFailed, year, plan, style }} />
+        )
       }
     >
       {details !== null && (

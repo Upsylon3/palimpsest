@@ -2,6 +2,7 @@ import type { Details, Waters, World } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
+import { forgetLand } from "./draw/draw-plan.js";
 import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
 import { drawPicture, type FromPlanWorker, type ToPlanWorker } from "./plan-worker.js";
@@ -13,6 +14,8 @@ export type Drawn = ImageBitmap | AnyCanvas;
 export interface PlanWorker {
   open(settlement: number): Promise<Details>;
   draw(settlement: number, picture: Picture): Promise<Drawn>;
+  /** No plan is open any more: what was kept to draw it sooner can go. */
+  closed(): void;
   end(): void;
 }
 
@@ -25,9 +28,10 @@ interface Waiting {
 type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "question"> : never;
 
 /**
- * Starts the worker that plans come from. It holds a copy of the world, so it is started when the
- * first plan is asked for, and of the map's shores and rivers. `kept` tells it when the world is in the store, for its settlements to
- * join it. A browser that cannot draw in a worker draws on the page.
+ * Starts the worker that plans come from. It holds a copy of the world and of the map's shores and
+ * rivers, so it is started with the first page or plan of a settlement. `kept` tells it when the
+ * world is in the store, for its settlements to join it. A browser that cannot draw in a worker
+ * draws on the page.
  */
 export function startPlanWorker(
   world: World,
@@ -69,6 +73,7 @@ export function startPlanWorker(
       drawsHere
         ? drawPicture((await opened.get(settlement)).plan, picture)
         : ask<ImageBitmap>({ type: "draw", settlement, picture }),
+    closed: () => (drawsHere ? forgetLand() : send({ type: "closed" })),
     end: () => worker.terminate(),
   };
 }

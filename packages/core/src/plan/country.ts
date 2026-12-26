@@ -1,5 +1,5 @@
 import type { StreamFactory } from "../rng/streams";
-import { Buckets, span, type Point } from "./geometry";
+import { Buckets, middleOf, mix, span, type Point } from "./geometry";
 import { woodsOf, type Ground } from "./ground";
 import type { Habits } from "./habits";
 
@@ -22,6 +22,12 @@ export interface Tree {
 
 /** How much farther than others the farthest fields may lie that are worked at the same time. */
 const UNEVEN = 0.45;
+/** The steepest slope that is worked, on terraces. */
+const STEEPEST = 0.5;
+/** How many fields of the lattice are as long as two. */
+const DOUBLE = 0.24;
+/** The edges between rings of fields: how uneven at most, and over how many widths of a field. */
+const WAVES = { high: 0.42, long: 8 };
 
 /**
  * The fields around a place that are ever worked, by those who reach `farthest` metres: parcels on
@@ -37,54 +43,24 @@ export function fieldsOf(
   const rng = streams("fields");
   const [n1, n2, n3] = ground.noise;
   const { half, core } = ground;
+  const [cx, cy] = core;
   const long = habits.parcel * Math.sqrt(habits.lot);
   const wide = habits.parcel / Math.sqrt(habits.lot);
   const bend = 48 + 240 * habits.wind;
   const jitter = habits.jitter * 0.72;
-  // Terraces: on steep land the lattice follows the heights.
-  const terrace = ground.rough > 0.25 ? 5 * ground.rough : 0;
-  const node = (i: number, j: number): Point => {
-    const r1 = n1(i * 0.77 + 0.3, j * 0.77 + 0.6) * jitter;
-    const r2 = n2(i * 0.77 + 0.8, j * 0.77 + 0.1) * jitter;
-    if (habits.radial) {
-      // Rings of strips: j counts the rings outward, i goes round.
-      const r = 40 + (j + r2) * long;
-      const parts = Math.max(8, Math.round((6.283 * (40 + (j + 0.5) * long)) / wide));
-      const t = (((i + r1) / parts) * 4 + 8) % 4;
-      const q = Math.floor(t);
-      // A turn of a quarter, by half angles: exact enough and the same everywhere.
-      const u = t - q;
-      const k = 1 + u * u;
-      const c = (1 - u * u) / k;
-      const s = (2 * u) / k;
-      const [x, y] = [
-        [c, s],
-        [-s, c],
-        [-c, -s],
-        [s, -c],
-      ][q]!;
-      const w = 1 + 0.16 * n3(x! * 1.7, y! * 1.7 + 9);
-      return [core[0] + x! * r * w, core[1] + y! * r * w];
-    }
-    const u = i * long + r1 * long;
-    const v = j * wide + r2 * wide;
-    const a = u + bend * n3(u / 700, v / 700);
-    let b = v + bend * n3(u / 700 + 40, v / 700);
-    const at = (): Point => [core[0] + dir[0] * a - dir[1] * b, core[1] + dir[1] * a + dir[0] * b];
-    if (terrace > 0) b += terrace * (ground.height(...at()) - ground.height(...core));
-    return at();
-  };
+  // Terraces: on steep land the lattice follows the heights, but not so closely that it would fold
+  // where the slope is as steep as fields can be.
+  const terrace = ground.rough > 0.25 ? Math.min(5 * ground.rough, 0.9 / STEEPEST) : 0;
   const out: Field[] = [];
   const add = (corners: Point[], along: boolean): void => {
-    const x = (corners[0]![0] + corners[2]![0]) / 2;
-    const y = (corners[0]![1] + corners[2]![1]) / 2;
+    const [x, y] = middleOf(corners);
     const use = rng.next();
     const turn = rng.chance(0.75);
     if (Math.abs(x) > half * 1.1 || Math.abs(y) > half * 1.1) return;
-    const reach = span(x - core[0], y - core[1]) / (1 + UNEVEN * n2(x / 500, y / 500));
-    if (reach > farthest) return;
+    const reach = span(x - cx, y - cy) / (1 + UNEVEN * n2(x / 500, y / 500));
+    if (reach > farthest || !turnsRound(corners, along ? 1 : -1)) return;
     const [sx, sy] = ground.slope(x, y);
-    if (ground.inSea(x, y) || span(sx, sy) > (terrace > 0 ? 0.5 : 0.34)) return;
+    if (ground.inSea(x, y) || span(sx, sy) > (terrace > 0 ? STEEPEST : 0.34)) return;
     const [a, b, , d] = corners as [Point, Point, Point, Point];
     const side = turn === along ? [b[0] - a[0], b[1] - a[1]] : [d[0] - a[0], d[1] - a[1]];
     const l = span(side[0]!, side[1]!) || 1;
@@ -98,36 +74,103 @@ export function fieldsOf(
   // As far as the corners of the plan, or as far as anyone goes to work.
   const far = Math.min(half * 1.5, farthest * (1 + UNEVEN) + long);
   if (habits.radial) {
+    // Rings of strips. The edge between two rings is the same line for both, in waves so long that
+    // the straight ends of the strips keep to it, though each ring has strips of its own.
+    const uneven = Math.min(jitter, WAVES.high);
+    const edge = (j: number, [x, y]: Point): Point => {
+      const r = 40 + j * long;
+      const f = r / (WAVES.long * wide);
+      const w = 1 + 0.16 * n3(x * 1.7, y * 1.7 + 9);
+      const at = (r + n2(x * f + 5.3 * j, y * f) * uneven * long) * w;
+      return [cx + x * at, cy + y * at];
+    };
     const rings = Math.ceil(far / long);
     for (let j = 0; j < rings; j++) {
       const parts = Math.max(8, Math.round((6.283 * (40 + (j + 0.5) * long)) / wide));
-      for (let i = 0; i < parts; i++) {
-        const [a, b] = [node(i, j), node((i + 1) % parts, j)];
-        // The outer edge of a ring is cut as the ring itself is, not as the next one.
-        const outer = (p: Point): Point => {
-          const l = span(p[0] - core[0], p[1] - core[1]) || 1;
-          const k = (l + long * 0.96) / l;
-          return [core[0] + (p[0] - core[0]) * k, core[1] + (p[1] - core[1]) * k];
-        };
-        add([a, b, outer(b), outer(a)], false);
-      }
+      const ways = Array.from({ length: parts }, (_, i) =>
+        turned((i + n1(i * 0.77 + 0.3, j * 0.77 + 0.6) * uneven) / parts),
+      );
+      ways.forEach((a, i) => {
+        const b = ways[(i + 1) % parts]!;
+        const [inner, outer] = [
+          [edge(j, a), edge(j, b)] as const,
+          [edge(j + 1, b), edge(j + 1, a)],
+        ];
+        // A way is left open between two rings.
+        const short = (p: Point, q: Point): Point => [mix(p[0], q[0], 0.03), mix(p[1], q[1], 0.03)];
+        add([...inner, short(outer[0]!, inner[1]), short(outer[1]!, inner[0])], false);
+      });
     }
     return out;
   }
   const M = Math.ceil((far + bend) / wide);
   const K = Math.ceil((far + bend) / long);
-  const joined = new Set<number>();
-  for (let j = -M; j < M; j++) {
+  const keyOf = (i: number, j: number): number => (j + M) * 4096 + i + K;
+  const doubles = new Set<number>();
+  for (let j = -M; j < M; j++)
     for (let i = -K; i < K; i++) {
-      const key = (j + M) * 4096 + i + K;
-      if (joined.has(key)) continue;
-      const two = rng.chance(0.24);
-      if (two) joined.add(key + 1);
-      const e = two ? 2 : 1;
-      add([node(i, j), node(i + e, j), node(i + e, j + 1), node(i, j + 1)], true);
+      if (!rng.chance(DOUBLE)) continue;
+      doubles.add(keyOf(i, j));
+      i++;
     }
-  }
+  const node = (i: number, j: number): Point => {
+    const u = (i + n1(i * 0.77 + 0.3, j * 0.77 + 0.6) * jitter) * long;
+    const v = (j + n2(i * 0.77 + 0.8, j * 0.77 + 0.1) * jitter) * wide;
+    const a = u + bend * n3(u / 700, v / 700);
+    let b = v + bend * n3(u / 700 + 40, v / 700);
+    const at = (): Point => [cx + dir[0] * a - dir[1] * b, cy + dir[1] * a + dir[0] * b];
+    if (terrace > 0) b += terrace * (ground.height(...at()) - ground.height(...core));
+    return at();
+  };
+  /** Whether a node of the lattice lies within a side of a double field, and not at its corner. */
+  const isWithin = (i: number, j: number): boolean =>
+    doubles.has(keyOf(i - 1, j)) || doubles.has(keyOf(i - 1, j - 1));
+  const corners = new Map<number, Point>();
+  /** A corner of fields. It keeps to the straight side of a double field, as all beside that do. */
+  const cornerAt = (i: number, j: number): Point => {
+    const key = keyOf(i, j);
+    let at = corners.get(key);
+    if (at === undefined) {
+      let [from, to] = [i, i];
+      while (isWithin(from, j)) from--;
+      while (isWithin(to, j)) to++;
+      const [a, b] = [node(from, j), node(to, j)];
+      const t = to > from ? (i - from) / (to - from) : 0;
+      corners.set(key, (at = [mix(a[0], b[0], t), mix(a[1], b[1], t)]));
+    }
+    return at;
+  };
+  for (let j = -M; j < M; j++)
+    for (let i = -K; i < K; i++) {
+      if (doubles.has(keyOf(i - 1, j))) continue;
+      const to = i + (doubles.has(keyOf(i, j)) ? 2 : 1);
+      add([cornerAt(i, j), cornerAt(to, j), cornerAt(to, j + 1), cornerAt(i, j + 1)], true);
+    }
   return out;
+}
+
+/** Whether an outline turns the same way at every corner. Where the lattice folds, one does not. */
+const turnsRound = (corners: readonly Point[], way: 1 | -1): boolean =>
+  corners.every(([x, y], i) => {
+    const [ax, ay] = corners.at(i - 1)!;
+    const [bx, by] = corners[(i + 1) % corners.length]!;
+    return way * ((x - ax) * (by - y) - (y - ay) * (bx - x)) > 0;
+  });
+
+/** The direction at a share of a full turn, by quarters and half angles: the same everywhere. */
+function turned(share: number): Point {
+  const t = (share * 4 + 8) % 4;
+  const quarter = Math.floor(t);
+  const u = t - quarter;
+  const k = 1 + u * u;
+  const [c, s] = [(1 - u * u) / k, (2 * u) / k];
+  const all: Point[] = [
+    [c, s],
+    [-s, c],
+    [-c, -s],
+    [s, -c],
+  ];
+  return all[quarter]!;
 }
 
 function holds(corners: readonly Point[], x: number, y: number): boolean {

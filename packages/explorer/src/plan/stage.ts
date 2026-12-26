@@ -13,13 +13,19 @@ import { followGestures, PastTheEnd } from "../map/gestures.js";
 import { lessMotion } from "../map/motion.js";
 import { flightFrom, heldIn, landingCamera, planLimits, type Spot } from "./camera.js";
 import { paperOf } from "./draw/land.js";
-import type { Picture } from "./draw/sheet.js";
+import type { Part } from "./draw/sheet.js";
 import type { Drawn } from "./plan-client.js";
 
 /** How long it takes to fly from the map to a plan or back, ms. */
 const FLY_MS = 1000;
 /** How far a picture reaches beyond the view, CSS px, so that a drag does not uncover its edge. */
 const MARGIN = 80;
+/** How long the year must have stood still before what is not in view is drawn again, ms. */
+const RESTS_MS = 250;
+/** From how many times the scale of the whole plan the view needs a picture between the two. */
+const BETWEEN_FROM = 3;
+/** How far a picture must reach beyond the view, CSS px, to be shown in full during a flight. */
+const SPARE = 60;
 /** The factor of one press of a zoom button or of the + and - keys. */
 const ZOOM_STEP = 1.5;
 /** The neat line round the sheet. */
@@ -54,8 +60,12 @@ export interface MapMoved {
 
 interface Shot {
   drawn: Drawn;
-  picture: Picture;
+  picture: Part;
 }
+
+/** The pictures there are at a time, from the lowest up. */
+const KINDS = ["whole", "between", "near"] as const;
+type Kind = (typeof KINDS)[number];
 
 /** Frees the memory of a picture that is not shown any more. */
 function forget(shot: Shot | null): void {
@@ -63,17 +73,20 @@ function forget(shot: Shot | null): void {
 }
 
 /**
- * The canvas a plan is shown on. The pictures come from the plan worker, one at a time. Between
- * them the last one is moved and scaled along with the camera, over a coarse one of the whole
- * plan, so that there is always something to see.
+ * The canvas a plan is shown on. The pictures come from the plan worker, one at a time. Until the
+ * next one comes the last is moved and scaled along with the camera. It lies over a coarse one of
+ * the whole plan and, where that is much coarser, one halfway between them, so that there is always
+ * something to see.
  */
 export class PlanStage {
   private readonly c: CanvasRenderingContext2D;
   private vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
   private camera: Camera = { centerX: 0, centerY: 0, scale: 1 };
-  private whole: Shot | null = null;
-  private near: Shot | null = null;
+  private readonly shots: Record<Kind, Shot | null> = { whole: null, between: null, near: null };
   private isDrawing = false;
+  /** When the year last changed, and what waits for it to stand still. */
+  private changed = -Infinity;
+  private rest = 0;
   private isAt: "away" | "flying" | "open" = "away";
   private frame = 0;
   private hasEnded = false;
@@ -84,7 +97,7 @@ export class PlanStage {
     private readonly canvas: HTMLCanvasElement,
     readonly plan: Plan,
     private year: number,
-    private readonly draw: (picture: Picture) => Promise<Drawn>,
+    private readonly draw: (picture: Part) => Promise<Drawn>,
     private readonly on: StageEvents,
   ) {
     this.c = canvas.getContext("2d")!;
@@ -102,12 +115,20 @@ export class PlanStage {
 
   /** Flies in from a spot on the map, or is there at once without one. */
   async enter(from: Spot | null, inset: Inset): Promise<void> {
-    this.whole = await this.shoot(this.wholePicture());
-    if (this.hasEnded) return;
     const goal = landingCamera(this.plan, this.year, this.vp, inset);
-    const near = this.shoot(this.nearPicture(goal)).then((shot) => (this.near = shot));
-    if (from !== null) await this.fly(from, goal, false);
-    await near;
+    if (from === null) {
+      // Nothing is seen on the way: what is in view at the end comes first, the rest after it.
+      await this.take("near", this.nearPicture(goal));
+    } else {
+      await this.take("whole", this.wholePicture());
+      if (this.hasEnded) return;
+      const between = this.betweenPicture(goal);
+      const others = (between === null ? Promise.resolve() : this.take("between", between)).then(
+        () => this.take("near", this.nearPicture(goal)),
+      );
+      await this.fly(from, goal, false);
+      await others;
+    }
     if (this.hasEnded) return;
     this.isAt = "open";
     this.on.moveMap(null);
@@ -125,6 +146,7 @@ export class PlanStage {
   setYear(year: number): void {
     if (year === this.year) return;
     this.year = year;
+    this.changed = performance.now();
     this.pump();
   }
 
@@ -142,14 +164,15 @@ export class PlanStage {
   view(): { camera: Camera; year: number; isOpen: boolean; isSharp: boolean } {
     const { camera, year } = this;
     const isOpen = this.isAt === "open";
-    return { camera, year, isOpen, isSharp: isOpen && !this.isDrawing && this.isSharp() };
+    return { camera, year, isOpen, isSharp: isOpen && this.isSharp() };
   }
 
   end(): void {
     this.hasEnded = true;
     cancelAnimationFrame(this.frame);
+    window.clearTimeout(this.rest);
     for (const stop of this.stops) stop();
-    for (const shot of [this.whole, this.near]) forget(shot);
+    for (const kind of KINDS) forget(this.shots[kind]);
     this.on.moveMap(null);
   }
 
@@ -173,14 +196,22 @@ export class PlanStage {
   // Pictures
 
   /** The whole plan, as large as the view and coarse on a fine screen. */
-  private wholePicture(): Picture {
+  private wholePicture(): Part {
     const side = Math.max(this.vp.widthCss, this.vp.heightCss);
     const scale = side / (2 * this.plan.half);
     return { year: this.year, x: 0, y: 0, scale, width: side, height: side, dpr: 1 };
   }
 
+  /** More than the camera shows, and coarser; null where the whole plan is fine enough for that. */
+  private betweenPicture({ centerX: x, centerY: y, scale: near } = this.camera): Part | null {
+    const { widthCss: width, heightCss: height } = this.vp;
+    const whole = Math.max(width, height) / (2 * this.plan.half);
+    if (near < BETWEEN_FROM * whole) return null;
+    return { year: this.year, x, y, scale: Math.sqrt(near * whole), width, height, dpr: 1 };
+  }
+
   /** What the camera shows, with a margin, pixel for pixel. */
-  private nearPicture(camera = this.camera): Picture {
+  private nearPicture(camera = this.camera): Part {
     const { centerX: x, centerY: y, scale } = camera;
     const { dpr } = this.vp;
     const margin = Math.round(MARGIN * dpr);
@@ -191,30 +222,54 @@ export class PlanStage {
 
   private isSharp(): boolean {
     const wanted = this.nearPicture();
-    const has = this.near?.picture;
+    const has = this.shots.near?.picture;
     return (
       has !== undefined &&
-      (Object.keys(wanted) as (keyof Picture)[]).every((k) => wanted[k] === has[k])
+      (Object.keys(wanted) as (keyof Part)[]).every((k) => wanted[k] === has[k])
     );
   }
 
-  private async shoot(picture: Picture): Promise<Shot> {
-    return { drawn: await this.draw(picture), picture };
+  /** The most wanted picture that is not there: first what is in view, then what lies round it. */
+  private missing(): [Kind, Part] | null {
+    if (!this.isSharp()) return ["near", this.nearPicture()];
+    const { whole, between } = this.shots;
+    if (whole?.picture.year !== this.year) return ["whole", this.wholePicture()];
+    const wanted = this.betweenPicture();
+    if (wanted === null) return null;
+    const has = between?.picture;
+    // One of about that scale will do as long as it reaches beyond the view.
+    const isThere =
+      has?.year === this.year &&
+      Math.abs(Math.log2(has.scale / wanted.scale)) < 0.7 &&
+      this.spareOf(has) > 0;
+    return isThere ? null : ["between", wanted];
+  }
+
+  /** Has a picture drawn and puts it in the place of the last one of its kind. */
+  private async take(kind: Kind, picture: Part): Promise<void> {
+    const shot = { drawn: await this.draw(picture), picture };
+    if (this.hasEnded) return forget(shot);
+    forget(this.shots[kind]);
+    this.shots[kind] = shot;
   }
 
   /** Asks for the next picture that is wanted, unless one is on its way. */
   private pump(): void {
     if (this.isDrawing || this.hasEnded || this.isAt !== "open") return;
-    const isNear = !this.isSharp();
-    if (!isNear && this.whole?.picture.year === this.year) return;
+    const next = this.missing();
+    if (next === null) return;
+    // While the years go by, only what is in view keeps up with them.
+    const wait = this.changed + RESTS_MS - performance.now();
+    if (next[0] !== "near" && wait > 0) {
+      window.clearTimeout(this.rest);
+      this.rest = window.setTimeout(() => this.pump(), wait);
+      return;
+    }
     this.isDrawing = true;
-    this.shoot(isNear ? this.nearPicture() : this.wholePicture()).then(
-      (shot) => {
-        forget(isNear ? this.near : this.whole);
-        if (isNear) this.near = shot;
-        else this.whole = shot;
+    this.take(...next).then(
+      () => {
         this.isDrawing = false;
-        if (this.hasEnded) return forget(shot);
+        if (this.hasEnded) return;
         if (this.isAt === "open") this.paint();
         this.pump();
       },
@@ -223,6 +278,20 @@ export class PlanStage {
         this.on.onError(error);
       },
     );
+  }
+
+  /** Where a picture lies in the view now, CSS px. */
+  private placeOf({ x, y, scale, width, height }: Part): Record<"x" | "y" | "w" | "h", number> {
+    const by = this.camera.scale / scale;
+    const { sx, sy } = worldToScreen(this.camera, this.vp, x, y);
+    const [w, h] = [width * by, height * by];
+    return { x: sx - w / 2, y: sy - h / 2, w, h };
+  }
+
+  /** How far a picture reaches beyond the view on the side where that is least, CSS px. */
+  private spareOf(picture: Part): number {
+    const { x, y, w, h } = this.placeOf(picture);
+    return Math.min(-x, -y, x + w - this.vp.widthCss, y + h - this.vp.heightCss);
   }
 
   /** The pictures there are, where the camera has them now. */
@@ -239,18 +308,18 @@ export class PlanStage {
     c.clip();
     c.fillStyle = paperOf(plan);
     c.fill();
-    for (const shot of [this.whole, this.near]) {
+    for (const kind of KINDS) {
+      const shot = this.shots[kind];
       if (shot === null) continue;
-      const { x, y, scale, width, height } = shot.picture;
-      const by = camera.scale / scale;
-      const at = worldToScreen(camera, vp, x, y);
-      c.drawImage(
-        shot.drawn,
-        (at.sx - (width * by) / 2) * vp.dpr,
-        (at.sy - (height * by) / 2) * vp.dpr,
-        width * by * vp.dpr,
-        height * by * vp.dpr,
-      );
+      // In a flight a finer picture comes in once it fills the view, so that its edge is not seen.
+      if (kind !== "whole" && this.isAt === "flying")
+        c.globalAlpha = Math.min(1, Math.max(0, this.spareOf(shot.picture) / SPARE));
+      const { x, y, w, h } = this.placeOf(shot.picture);
+      const isSmall = camera.scale < 0.5 * shot.picture.scale;
+      c.imageSmoothingQuality = isSmall ? "medium" : "low";
+      if (c.globalAlpha > 0)
+        c.drawImage(shot.drawn, x * vp.dpr, y * vp.dpr, w * vp.dpr, h * vp.dpr);
+      c.globalAlpha = 1;
     }
     c.restore();
     // The neat line round the sheet, where its edges are in view.

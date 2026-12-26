@@ -46,6 +46,8 @@ export interface Ground {
   slope(x: number, y: number): Point;
   /** Metres into the nearest water; negative on dry land (rivers count from 160 m away). */
   water(x: number, y: number): number;
+  /** Metres into the sea or the lake alone; negative on land. */
+  offshore(x: number, y: number): number;
   /** Whether a point lies in the sea or a lake. */
   inSea(x: number, y: number): boolean;
   /** Whether nothing can be built or paved there without a bridge: the sea, or a river wider than 8 m. */
@@ -397,6 +399,7 @@ export function groundOf(
     height,
     slope,
     water,
+    offshore: seaAt,
     inSea,
     barred,
     toWater,

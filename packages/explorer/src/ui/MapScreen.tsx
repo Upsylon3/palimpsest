@@ -647,9 +647,10 @@ export function MapScreen({
             tour.landed();
             plan.mapRests();
           }}
-          onTakenOver={() => {
+          onTakenOver={(wasFlying) => {
             tour.takenOver();
-            plan.mapRests();
+            // A press before the map has set off does not keep it from getting there.
+            if (wasFlying) plan.mapRests();
           }}
           onDrawn={() => {
             setDrawn(true);
@@ -678,6 +679,7 @@ export function MapScreen({
             settlement={planShown.settlement}
             leaves={planShown.leaves}
             plan={plan}
+            style={style}
             onTypeYear={() => timeline.current?.typeYear()}
             onPlay={onPlay}
           />
@@ -882,6 +884,7 @@ export function MapScreen({
           onStory={tour.open}
           planOf={planOf ?? null}
           plan={plan}
+          style={style}
           state={state}
           history={pages}
           onBack={map.back}
