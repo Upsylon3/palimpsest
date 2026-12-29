@@ -1,6 +1,6 @@
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { span } from "../math/span";
-import type { Geography, World } from "../world/types";
+import type { FlatGeography, FlatWorld, Geography } from "../world/types";
 import type { Waters } from "./waters";
 
 /** How far from the drawn shore the map puts the sign of a place by the water, km. */
@@ -25,7 +25,7 @@ const isWater = ({ isLand, elevation, hydrology }: Geography, cell: number): boo
  * the one that lies most to the side its water is on; -1 when none of them is wet.
  */
 export function waterside(
-  { mesh, hydrology }: Geography,
+  { mesh, hydrology }: FlatGeography,
   cell: number,
   isWet: (cell: number) => boolean,
 ): number {
@@ -67,7 +67,11 @@ function nearestOn(points: Float64Array, x: number, y: number): readonly [number
  * its town at the mouth, one that leaves a lake where it does so; a river that passes has it on its
  * bank, and any other place by the water stands at the shore on the side where most of it is.
  */
-export function spotsOf(g: Geography, waters: Waters, cells: Iterable<number>): Map<number, Spot> {
+export function spotsOf(
+  g: FlatGeography,
+  waters: Waters,
+  cells: Iterable<number>,
+): Map<number, Spot> {
   const { mesh, hydrology } = g;
   const size = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
   const asked = new Set(cells);
@@ -137,7 +141,7 @@ export function spotsOf(g: Geography, waters: Waters, cells: Iterable<number>): 
  * Where the map draws what each cell holds, x and y in km: in the middle of the cell, or, for a
  * settlement by the drawn water, at its spot, a little inland of the shore.
  */
-export function placeSpots(world: World, waters: Waters | null): Float32Array {
+export function placeSpots(world: FlatWorld, waters: Waters | null): Float32Array {
   const g = world.geography;
   const { mesh } = g;
   const xy = Float32Array.from({ length: 2 * mesh.cellCount }, (_, i) =>

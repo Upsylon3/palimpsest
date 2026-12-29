@@ -3,7 +3,15 @@ import { CULTURE } from "./culture";
 import { GOODS } from "./goods";
 import { legsIn } from "./roads";
 import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
-import { LOCAL_REPEAT_KM, MAX_SHARED_PLACES, NAME_UNIQUENESS, foldName } from "../language/names";
+import {
+  LOCAL_REPEAT_KM,
+  MAX_SHARED_PLACES,
+  NAME_UNIQUENESS,
+  foldName,
+  isPlaced,
+  namesApart,
+  type NameRecord,
+} from "../language/names";
 import { PRISON } from "./captivity";
 import { captivities } from "./held";
 import { BIRTH } from "./characters";
@@ -272,8 +280,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
 
   // name-unique
   const byText = new Map<string, number[]>();
-  const local = (n: { kind: keyof typeof NAME_UNIQUENESS; x: number }): boolean =>
-    NAME_UNIQUENESS[n.kind] === "local" && n.x >= 0;
+  const local = (n: NameRecord): boolean => NAME_UNIQUENESS[n.kind] === "local" && isPlaced(n);
   society.names.forEach((n, i) => {
     if (n.id !== i) add("name-unique", `name at index ${i} has id ${n.id}`);
     if (NAME_UNIQUENESS[n.kind] === "none") return;
@@ -281,9 +288,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     const twins = byText.get(key) ?? [];
     for (const j of twins) {
       const o = society.names[j]!;
-      const dx = n.x - o.x;
-      const dy = n.y - o.y;
-      const apart = local(n) && local(o) && Math.sqrt(dx * dx + dy * dy) >= LOCAL_REPEAT_KM;
+      const apart = local(n) && local(o) && namesApart(n, o) >= LOCAL_REPEAT_KM;
       if (!apart) add("name-unique", `names ${j} and ${i} are both "${n.text}"`);
     }
     if (twins.length >= MAX_SHARED_PLACES) {

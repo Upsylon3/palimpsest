@@ -1,3 +1,4 @@
+import { apart2, placeOf } from "../geometry/place";
 import { conceptById, conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -244,7 +245,7 @@ export function nameFeaturesOnSettling(
 
   // Place names may repeat far apart: each is placed at the province where it was coined.
   const seat = world.provinces.provinces[province]!.seat;
-  const at = { x: world.geography.mesh.x[seat]!, y: world.geography.mesh.y[seat]! };
+  const at = placeOf(world.geography.mesh, seat);
   const coin = (kind: NameKind, concepts: string[][]): number =>
     coinName(book, language, kind, concepts, year, people, rng, at).id;
 
@@ -290,7 +291,7 @@ export function nameVolcano(ctx: SimContext, volcano: number, year: number, peop
   const cell = volcanoes[volcano]!;
   const language = society.languages[society.peoples[people]!.languageId]!;
   const concepts = tuples(rng.pick(["mountain", "peak"]), VOLCANO_MODIFIERS, rng);
-  const at = { x: mesh.x[cell]!, y: mesh.y[cell]! };
+  const at = placeOf(mesh, cell);
   names[volcano] = coinName(book, language, "volcano", concepts, year, people, rng, at).id;
 }
 
@@ -305,9 +306,7 @@ function nearestFounders(ctx: SimContext, cell: number): number {
   for (const p of society.peoples) {
     if (p.parent >= 0) continue;
     const seat = world.provinces.provinces[p.originProvince]!.seat;
-    const dx = m.x[seat]! - m.x[cell]!;
-    const dy = m.y[seat]! - m.y[cell]!;
-    const d = dx * dx + dy * dy;
+    const d = apart2(m, seat, cell);
     if (d < bestD) {
       best = p.id;
       bestD = d;
@@ -333,7 +332,7 @@ export function nameRemainingHeights(ctx: SimContext, year: number): void {
     if (people < 0) return;
     const language = society.languages[society.peoples[people]!.languageId]!;
     const concepts = tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng);
-    const at = { x: m.x[c]!, y: m.y[c]! };
+    const at = placeOf(m, c);
     names[r] = coinName(book, language, "range", concepts, year, people, rng, at).id;
   }
   const { volcanoes } = world.geography;

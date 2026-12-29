@@ -5,7 +5,7 @@ import { geographyDigest, worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
 import { resolveSettings } from "../../src/world/settings";
 import { checkGeographyInvariants } from "../../src/world/invariants";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 import { findStories } from "../../src/stories/find";
 import { nameStats } from "../history/name-stats";
 import { checkProvinces } from "../provinces/structure";
@@ -16,7 +16,7 @@ import { readSentences } from "../text/check";
 // long as checking it.
 
 /** Fails with the seed and every rule of the geography, the history and the provinces it breaks. */
-function checkWorld(world: World): void {
+function checkWorld(world: FlatWorld): void {
   const broken = [...checkGeographyInvariants(world), ...checkHistoryInvariants(world)];
   const seed = `seed ${world.settings.seed}`;
   expect(broken.map((v) => `${v.code}: ${v.message}`).join("\n"), seed).toBe("");
@@ -31,7 +31,7 @@ function spread(values: number[]): number {
 }
 
 describe("30 tiny worlds", () => {
-  let worlds: World[];
+  let worlds: FlatWorld[];
   beforeAll(() => {
     worlds = Array.from({ length: 30 }, (_, i) =>
       generateWorld({ seed: `inv-${i}`, size: "tiny" }),
@@ -57,16 +57,16 @@ describe("30 tiny worlds", () => {
     const land = worlds.map((w) => w.settings.landFraction);
     expect(Math.max(...land) - Math.min(...land)).toBeGreaterThanOrEqual(0.1);
     for (const [what, count] of [
-      ["realms", (w: World) => w.society.history.realms.length],
-      ["wars", (w: World) => w.society.history.wars.length],
-      ["peoples", (w: World) => w.society.peoples.length],
+      ["realms", (w: FlatWorld) => w.society.history.realms.length],
+      ["wars", (w: FlatWorld) => w.society.history.wars.length],
+      ["peoples", (w: FlatWorld) => w.society.peoples.length],
     ] as const) {
       expect(spread(worlds.map(count)), what).toBeGreaterThanOrEqual(0.2);
     }
   });
 
   it("share at most 2 % of their settlement names, and each people spreads its own", () => {
-    const worldsWith = new Map<string, Set<World>>();
+    const worldsWith = new Map<string, Set<FlatWorld>>();
     const names: string[] = [];
     let news = 0;
     let checked = 0;
@@ -94,7 +94,7 @@ describe("30 tiny worlds", () => {
 
 describe("the standard worlds det-0 and det-2", () => {
   // The size users get. Both have endorheic lakes and dry basins.
-  let worlds: World[];
+  let worlds: FlatWorld[];
   beforeAll(() => {
     worlds = ["det-0", "det-2"].map((seed) => generateWorld({ seed, size: "standard" }));
   }, 120_000);

@@ -1,4 +1,4 @@
-import { stateAt, type World } from "@palimpsest/core";
+import { stateAt, type FlatWorld } from "@palimpsest/core";
 import { createPaperPattern } from "../map/atlas/paper.js";
 import { renderTile } from "../map/atlas/render-tile.js";
 import type { AtlasScene } from "../map/atlas/scene.js";
@@ -17,7 +17,7 @@ const LEVEL = 1;
  * the map's own tiles; null where a worker cannot draw.
  */
 export async function drawPicture(
-  world: World,
+  world: FlatWorld,
   scene: AtlasScene,
   overlay: OverlayScene,
 ): Promise<string | null> {

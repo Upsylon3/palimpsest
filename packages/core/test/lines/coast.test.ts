@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MeshData } from "../../src/geometry/mesh";
+import type { FlatMeshData } from "../../src/geometry/mesh";
 import { extractCoastlines } from "../../src/lines/coast";
 import { generateWorld } from "../../src/world/generate";
 import { block, gridMesh, setOf, signedArea } from "./grid-mesh";
@@ -65,7 +65,7 @@ describe("extractCoastlines", () => {
 
 /** Is (x, y) on the segment from a land site to a neighbouring water site, with t in [lo, hi]? */
 function onSiteSegment(
-  mesh: MeshData,
+  mesh: FlatMeshData,
   isIn: Uint8Array,
   x: number,
   y: number,

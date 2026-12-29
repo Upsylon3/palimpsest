@@ -1,7 +1,7 @@
-import type { Mesh } from "../geometry/mesh";
+import { createMapNoise } from "../geometry/map-noise";
+import type { FlatMesh, Mesh } from "../geometry/mesh";
+import { meanCellKm2, wayTo } from "../geometry/place";
 import { dcos, dexp, dsin } from "../math/dmath";
-import { fbm } from "../noise/fbm";
-import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 
 /**
@@ -85,7 +85,7 @@ function turn(x: number, y: number, t: number): { x: number; y: number } {
  * would bring falls, everywhere alike: that is what tells a dry world from a wet one.
  */
 export function computePrecipitation(
-  mesh: Mesh,
+  mesh: FlatMesh,
   elevation: Float32Array,
   latitude: Float64Array,
   temperature: Float32Array,
@@ -97,9 +97,9 @@ export function computePrecipitation(
   const wx = new Float64Array(n);
   const wy = new Float64Array(n);
   const key = new Float64Array(n);
-  const fronts = createNoise2D(rng.fork("fronts"));
+  const fronts = createMapNoise(mesh, rng.fork("fronts"));
   for (let c = 0; c < n; c++) {
-    const shift = FRONT_WANDER * fbm(fronts, x[c]! / FRONT_SCALE, y[c]! / FRONT_SCALE, 3);
+    const shift = FRONT_WANDER * fronts.at(c, FRONT_SCALE, 3);
     const w = prevailingWind(latitude[c]! + shift);
     wx[c] = w.x;
     wy[c] = w.y;
@@ -128,10 +128,9 @@ export function computePrecipitation(
       for (let i = neighborStart[c]!; i < neighborStart[c + 1]!; i++) {
         const m = neighborList[i]!;
         if (sweep === 0 && done[m] === 0) continue;
-        const dx = x[c]! - x[m]!;
-        const dy = y[c]! - y[m]!;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const w = (dx * wx[c]! + dy * wy[c]!) / dist;
+        const { east, south } = wayTo(mesh, m, c);
+        const dist = Math.sqrt(east * east + south * south);
+        const w = (east * wx[c]! + south * wy[c]!) / dist;
         if (!(w > 0)) continue;
         weightSum += w;
         moistureSum += w * moisture[m]!;
@@ -163,10 +162,10 @@ export function computePrecipitation(
 
   smooth(mesh, rain);
 
-  const noise = createNoise2D(rng.fork("precip"));
+  const noise = createMapNoise(mesh, rng.fork("precip"));
   const out = new Float32Array(n);
   for (let c = 0; c < n; c++) {
-    const f = 1 + NOISE_AMPLITUDE * fbm(noise, x[c]! / NOISE_SCALE, y[c]! / NOISE_SCALE, 4);
+    const f = 1 + NOISE_AMPLITUDE * noise.at(c, NOISE_SCALE, 4);
     out[c] = Math.min(MAX_PRECIPITATION, Math.max(0, rain[c]! * f * share));
   }
   return out;
@@ -187,7 +186,7 @@ function rainOut(incoming: number, rate: number, len: number): number {
  */
 function smooth(mesh: Mesh, field: Float64Array): void {
   const n = mesh.cellCount;
-  const spacing = Math.sqrt((mesh.width * mesh.height) / n);
+  const spacing = Math.sqrt(meanCellKm2(mesh));
   const passes = Math.ceil((SMOOTHING_DISTANCE / spacing) * (SMOOTHING_DISTANCE / spacing));
   const { neighborStart, neighborList } = mesh;
   let src: Float64Array = field;

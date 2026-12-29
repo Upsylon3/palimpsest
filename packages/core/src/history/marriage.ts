@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import { marryNewcomer } from "./characters";
 import { heirUnder, kinOf } from "./dynasties";
 import {
@@ -103,9 +104,7 @@ function capitalKm(ctx: SimContext, a: number, b: number): number {
   const ca = seatOf(ctx, a).cell;
   const cb = seatOf(ctx, b).cell;
   if (ca < 0 || cb < 0) return 0;
-  const dx = mesh.x[ca]! - mesh.x[cb]!;
-  const dy = mesh.y[ca]! - mesh.y[cb]!;
-  return Math.sqrt(dx * dx + dy * dy);
+  return kmApart(mesh, ca, cb);
 }
 
 /**

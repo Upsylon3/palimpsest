@@ -2,6 +2,7 @@
  * What strikes whole countries, seldom: droughts in dry lands, great winters in cold ones, and the
  * eruptions of volcanoes.
  */
+import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
 import { nameVolcano } from "./features";
 import { strikePlace } from "./places";
@@ -88,12 +89,8 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
   let droughts: { until: number; dying: { province: number; people: number }[] }[] = [];
 
   const kmFrom = (ctx: SimContext, from: number): ((cell: number) => number) => {
-    const { x, y } = ctx.world.geography.mesh;
-    return (cell) => {
-      const dx = x[cell]! - x[from]!;
-      const dy = y[cell]! - y[from]!;
-      return Math.sqrt(dx * dx + dy * dy);
-    };
+    const { mesh } = ctx.world.geography;
+    return (cell) => kmApart(mesh, cell, from);
   };
   const seat = (ctx: SimContext, p: number): number => ctx.world.provinces.provinces[p]!.seat;
   /** Those of `provinces` whose seats lie within `reach` km of the seat of `centre`. */

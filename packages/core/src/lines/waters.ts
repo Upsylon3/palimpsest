@@ -1,4 +1,4 @@
-import type { Geography } from "../world/types";
+import type { FlatGeography } from "../world/types";
 import { extractCoastlines } from "./coast";
 import { detailLoops, roughen } from "./detail";
 import { ShoreIndex, endAtShore } from "./shore";
@@ -90,7 +90,7 @@ function reversed(line: Float64Array): Float64Array {
  * growing downstream; one begins on the shore of the lake it leaves, and ends on the coast, on a
  * lake's shore, or on the river it joins. The same world gives the same lines in every browser.
  */
-export function watersOf(g: Geography): Waters {
+export function watersOf(g: FlatGeography): Waters {
   const mesh = g.mesh;
   const hyd = g.hydrology;
   const n = mesh.cellCount;

@@ -1,4 +1,4 @@
-import { Biome, createStreams, type Polyline, type World } from "@palimpsest/core";
+import { Biome, createStreams, type FlatWorld, type Polyline } from "@palimpsest/core";
 import { baseScale, maxTileLevel, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { SegmentGrid } from "./seg-grid.js";
 import type { Glyph, GlyphKind } from "./scene.js";
@@ -133,7 +133,7 @@ function fillsIn(kind: GlyphKind): boolean {
  * shore, and for a mountain, of every river drawn from that level on.
  */
 export function placeGlyphs(
-  world: Pick<World, "geography" | "settings">,
+  world: Pick<FlatWorld, "geography" | "settings">,
   obstacles?: GlyphObstacles,
 ): Glyph[] {
   const g = world.geography;

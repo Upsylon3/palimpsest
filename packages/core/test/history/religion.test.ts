@@ -8,6 +8,7 @@ import {
 import { asksAt, changed } from "../../src/history/asks";
 import { HUNGER } from "../../src/history/hunger";
 import type { HistorySystem, SimContext } from "../../src/history/simulate";
+import { kmApart } from "../../src/geometry/place";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
 import {
   ASKS,
@@ -70,12 +71,7 @@ function stateBefore(e: HistoryEvent): YearState {
   return s;
 }
 
-function km(a: number, b: number): number {
-  const mesh = ctx.world.geography.mesh;
-  const dx = mesh.x[a]! - mesh.x[b]!;
-  const dy = mesh.y[a]! - mesh.y[b]!;
-  return Math.sqrt(dx * dx + dy * dy);
-}
+const km = (a: number, b: number): number => kmApart(ctx.world.geography.mesh, a, b);
 
 /** Where a religion began: its first holy site, else its people's cradle. */
 /** Where a faith comes from: its first holy site, or the cradle of its people until it has one. */

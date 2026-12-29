@@ -1,11 +1,11 @@
-import { generateWorld, type World } from "@palimpsest/core";
+import { generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, expect, test } from "vitest";
 import { highlightOf, outlineChains } from "../../src/map/highlight/geometry.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { createYearStates } from "../../src/state/year-state.js";
 import { worldWith } from "../world-with.js";
 
-let world: World;
+let world: FlatWorld;
 let scene: OverlayScene;
 let states: (year: number) => ReturnType<ReturnType<typeof createYearStates>>;
 let present: number;

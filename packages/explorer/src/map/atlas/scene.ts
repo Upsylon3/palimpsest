@@ -1,4 +1,4 @@
-import { watersOf, type Waters, type World } from "@palimpsest/core";
+import { watersOf, type FlatWorld, type Waters } from "@palimpsest/core";
 import { buildLevelViews, riverFirstLevels, type LevelView } from "./level-view.js";
 import { placeGlyphs } from "./glyphs.js";
 import { buildClimateGrid, type ClimateGrid } from "./climate.js";
@@ -35,7 +35,7 @@ export interface AtlasScene extends TileScene {
  * Everything the atlas draws, in km, built once per world (in the worker): the shores and rivers of
  * the core (`watersOf`), and the terrain glyphs, placed last, clear of both.
  */
-export function buildAtlasScene(world: Pick<World, "geography" | "settings">): AtlasScene {
+export function buildAtlasScene(world: Pick<FlatWorld, "geography" | "settings">): AtlasScene {
   const g = world.geography;
   const { mesh } = g;
   const waters = watersOf(g);

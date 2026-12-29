@@ -3,6 +3,7 @@
  * near that edge. Found once the land is done, from the plates and the heights alone.
  */
 import type { Mesh } from "../geometry/mesh";
+import { apart2 } from "../geometry/place";
 import { ISLAND_ARC, OCEAN_CONTINENT_LAND, classifyBoundaries } from "./boundary-stress";
 import type { PlateMap } from "./plates";
 
@@ -47,9 +48,7 @@ export function findVolcanoes(
     for (const c of front) {
       for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
         const nb = mesh.neighborList[k]!;
-        const dx = mesh.x[nb]! - mesh.x[c]!;
-        const dy = mesh.y[nb]! - mesh.y[c]!;
-        const far = km[c]! + Math.sqrt(dx * dx + dy * dy);
+        const far = km[c]! + mesh.distance(c, nb);
         if (far > VOLCANO_RULES.reach || far >= km[nb]!) continue;
         km[nb] = far;
         next.add(nb);
@@ -64,14 +63,7 @@ export function findVolcanoes(
   }
   near.sort((a, b) => elevation[b]! - elevation[a]! || a - b);
   const out: number[] = [];
-  const apart2 = VOLCANO_RULES.apart * VOLCANO_RULES.apart;
-  for (const c of near) {
-    const clear = out.every((v) => {
-      const dx = mesh.x[v]! - mesh.x[c]!;
-      const dy = mesh.y[v]! - mesh.y[c]!;
-      return dx * dx + dy * dy >= apart2;
-    });
-    if (clear) out.push(c);
-  }
+  const least = VOLCANO_RULES.apart * VOLCANO_RULES.apart;
+  for (const c of near) if (out.every((v) => apart2(mesh, v, c) >= least)) out.push(c);
   return Int32Array.from(out.sort((a, b) => a - b));
 }

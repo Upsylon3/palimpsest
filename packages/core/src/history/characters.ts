@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { apart2 } from "../geometry/place";
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
@@ -1476,8 +1477,7 @@ function abdication(ctx: SimContext, fam: Family, realm: number, year: number): 
 function monasteryIn(ctx: SimContext, realm: number): number[] {
   const { mesh } = ctx.world.geography;
   const seat = seatOf(ctx, realm).cell;
-  const far = (cell: number): number =>
-    square(mesh.x[cell]! - mesh.x[seat]!) + square(mesh.y[cell]! - mesh.y[seat]!);
+  const far = (cell: number): number => apart2(mesh, cell, seat);
   let best: { id: number; cell: number } | undefined;
   for (const l of ctx.society.history.landmarks) {
     if (l.kind !== "monastery" || l.religion !== ctx.state.realmReligion[realm]) continue;
@@ -1488,7 +1488,6 @@ function monasteryIn(ctx: SimContext, realm: number): number[] {
   return best === undefined ? [] : [best.id];
 }
 const LANDMARK_STANDS = 2;
-const square = (d: number): number => d * d;
 
 /** Births in the circle for `year`; a child is of the father's dynasty, else the mother's. */
 function births(ctx: SimContext, fam: Family, year: number): void {

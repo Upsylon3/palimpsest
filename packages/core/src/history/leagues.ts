@@ -1,3 +1,4 @@
+import { apart2 } from "../geometry/place";
 import { cultureNow } from "../peoples/culture";
 import { warSideOf } from "./diplomacy";
 import { setOwner } from "./owned";
@@ -148,15 +149,13 @@ export function createLeaguesSystem(): HistorySystem {
 
       /** The willing cities within reach of `from`, one a province, the nearest first. */
       const around = (from: number): Willing[] => {
-        const { x, y } = ctx.world.geography.mesh;
+        const { mesh } = ctx.world.geography;
         const home = settlements[from]!.cell;
         const found: { d: number; w: Willing }[] = [];
         for (let s = 0; s < settlements.length; s++) {
           if (state.settlementAlive[s] !== 1 || state.settlementRole[s] !== ROLE_CITY) continue;
           if (s === from) continue;
-          const { cell } = settlements[s]!;
-          const [dx, dy] = [x[cell]! - x[home]!, y[cell]! - y[home]!];
-          const d = dx * dx + dy * dy;
+          const d = apart2(mesh, settlements[s]!.cell, home);
           if (d > R.reach * R.reach) continue;
           const w = willing(s);
           if (w !== undefined) found.push({ d, w });

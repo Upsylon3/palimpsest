@@ -1,4 +1,4 @@
-import type { MeshData } from "../geometry/mesh";
+import type { FlatMeshData } from "../geometry/mesh";
 import type { Polyline } from "./waters";
 
 /** Voronoi vertices closer than this (km) are the same vertex. */
@@ -27,7 +27,7 @@ const T_MAX = 0.85;
  * or inner seas) clockwise, so a nonzero fill of all the loops paints exactly the set.
  */
 export function extractCoastlines(
-  mesh: MeshData,
+  mesh: FlatMeshData,
   inSet: Uint8Array,
   elevation?: Float32Array,
 ): Polyline[] {

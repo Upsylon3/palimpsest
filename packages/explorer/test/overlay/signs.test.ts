@@ -1,4 +1,4 @@
-import { stateAt, type World, type YearState } from "@palimpsest/core";
+import { stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
 import { beforeAll, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
@@ -10,7 +10,7 @@ import { baseScale } from "../../src/map/tiles.js";
 import { landmarkNear } from "../../src/ui/map-info.js";
 import { worldWith } from "../world-with.js";
 
-let world: World;
+let world: FlatWorld;
 let scene: OverlayScene;
 let present: YearState;
 

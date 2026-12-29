@@ -1,7 +1,7 @@
-import type { Mesh } from "../geometry/mesh";
+import { createMapNoise } from "../geometry/map-noise";
+import type { FlatMesh, Mesh } from "../geometry/mesh";
+import { cellAway, surfaceKm2 } from "../geometry/place";
 import { TAU, dcos, dlog, dsin } from "../math/dmath";
-import { fbm } from "../noise/fbm";
-import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import type { ResolvedSettings } from "../world/settings";
 import { knownWorld } from "./known-world";
@@ -53,6 +53,8 @@ const SHARE_WEIGHT = 0.5;
 const PLATE_WARP = 0.7;
 const PLATE_WARP_SCALE = 1.0;
 const PLATE_WARP_OCTAVES = 3;
+/** Where the second half of the warp is read. */
+const PLATE_WARP_ASIDE = { shift: [43.1, 17.7] } as const;
 
 /**
  * Bends the plate map by a smooth domain warp: each cell takes the plate of the cell at its warped
@@ -68,21 +70,15 @@ function warpPlates(
   rng: Prng,
 ): void {
   const n = mesh.cellCount;
-  const noise = createNoise2D(rng);
-  const size = Math.sqrt((mesh.width * mesh.height) / count);
+  const noise = createMapNoise(mesh, rng);
+  const size = Math.sqrt(surfaceKm2(mesh) / count);
   const amplitude = PLATE_WARP * size;
   const scale = PLATE_WARP_SCALE * size;
   const warped = new Uint16Array(n);
   for (let c = 0; c < n; c++) {
-    const x = mesh.x[c]!;
-    const y = mesh.y[c]!;
-    const wx = x + amplitude * fbm(noise, x / scale, y / scale, PLATE_WARP_OCTAVES);
-    const wy = y + amplitude * fbm(noise, x / scale + 43.1, y / scale + 17.7, PLATE_WARP_OCTAVES);
-    const src = mesh.cellAt(
-      Math.min(mesh.width, Math.max(0, wx)),
-      Math.min(mesh.height, Math.max(0, wy)),
-    );
-    warped[c] = plateOf[src >= 0 ? src : c]!;
+    const east = amplitude * noise.at(c, scale, PLATE_WARP_OCTAVES);
+    const south = amplitude * noise.at(c, scale, PLATE_WARP_OCTAVES, PLATE_WARP_ASIDE);
+    warped[c] = plateOf[cellAway(mesh, c, east, south)]!;
   }
   for (let p = 0; p < count; p++) warped[seeds[p]!] = p;
   // Connected pieces of each plate; only the largest (the first found on ties) is kept.
@@ -157,7 +153,7 @@ interface Layout {
  * the open-ocean frame. When no layout of k separate continents comes within
  * TOLERANCE of that, k - 1 are tried. `s.continentalShare` is not used.
  */
-export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateMap {
+export function assignPlates(mesh: FlatMesh, s: ResolvedSettings, rng: Prng): PlateMap {
   const n = mesh.cellCount;
   const count = Math.min(s.plateCount, n);
   const plateOf = new Uint16Array(n).fill(0xffff);

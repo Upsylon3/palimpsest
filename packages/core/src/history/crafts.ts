@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import { actorOf } from "./characters";
 import { provinceLand } from "./economy";
 import { GOOD, suitedLands, type Good } from "./goods";
@@ -109,13 +110,10 @@ export function createCraftsSystem(): HistorySystem {
       const { state } = ctx;
       const h = ctx.society.history;
       const { settlements, crafts } = h;
-      const { x, y } = ctx.world.geography.mesh;
+      const { mesh } = ctx.world.geography;
       const { events } = ctx.log;
-      const km = (a: number, b: number): number => {
-        const [p, q] = [settlements[a]!.cell, settlements[b]!.cell];
-        const [dx, dy] = [x[p]! - x[q]!, y[p]! - y[q]!];
-        return Math.sqrt(dx * dx + dy * dy);
-      };
+      const km = (a: number, b: number): number =>
+        kmApart(mesh, settlements[a]!.cell, settlements[b]!.cell);
       const people = (s: number): number => state.settlementPopulation[s]!;
       const isTown = (s: number): boolean =>
         state.settlementAlive[s] === 1 && state.settlementRole[s]! >= 1;

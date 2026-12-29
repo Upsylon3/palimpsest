@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { apart2 } from "../geometry/place";
 import { cultureNow } from "../peoples/culture";
 import { LIFE, type LifeOf } from "../peoples/ways";
 import { habitsOf } from "./habits";
@@ -220,14 +221,6 @@ const RATIO_CAP = 1000;
 /** The key of "`loser` lost to `winner`". */
 const defeatKey = (loser: number, winner: number): number => loser * 1_000_000 + winner;
 
-/** The squared distance between the sites of two cells. */
-function distance2(ctx: SimContext, a: number, b: number): number {
-  const m = ctx.world.geography.mesh;
-  const dx = m.x[a]! - m.x[b]!;
-  const dy = m.y[a]! - m.y[b]!;
-  return dx * dx + dy * dy;
-}
-
 /** `traitFactor` of `actor`'s traits for `decision`, 1 for nobody. */
 function factorOf(ctx: SimContext, actor: number, decision: "war" | "peace" | "covet"): number {
   const c = ctx.society.history.characters.get(actor);
@@ -295,7 +288,10 @@ function nearest(
   for (const p of list) {
     let best = Infinity;
     for (const q of own) {
-      best = Math.min(best, distance2(ctx, pm.provinces[p]!.seat, pm.provinces[q]!.seat));
+      best = Math.min(
+        best,
+        apart2(ctx.world.geography.mesh, pm.provinces[p]!.seat, pm.provinces[q]!.seat),
+      );
     }
     d.set(p, best);
   }
@@ -607,7 +603,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     let best = Infinity;
     for (let p = 0; p < state.provinceOwner.length; p++) {
       if (state.provinceOwner[p] !== enemy) continue;
-      const d = distance2(ctx, seat, pm.provinces[p]!.seat);
+      const d = apart2(ctx.world.geography.mesh, seat, pm.provinces[p]!.seat);
       if (d < best) {
         best = d;
         target = pm.provinces[p]!.seat;
@@ -618,7 +614,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     let cell = cells[0]!;
     let closest = Infinity;
     for (const c of cells) {
-      const d = distance2(ctx, c, target);
+      const d = apart2(ctx.world.geography.mesh, c, target);
       if (d < closest) {
         closest = d;
         cell = c;
@@ -847,7 +843,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     for (let r = 0; r < state.realmAlive.length; r++) {
       if (state.realmAlive[r] !== 1 || r === temple || warOf.has(r)) continue;
       if (state.realmReligion[r] !== state.realmReligion[temple]) continue;
-      if (distance2(ctx, seat, seatOf(ctx, r).cell) > R.reach * R.reach) continue;
+      if (apart2(ctx.world.geography.mesh, seat, seatOf(ctx, r).cell) > R.reach * R.reach) continue;
       if (ctx.rng("war").chance(R.chance)) near.push({ realm: r, strength: strengthOf(r, ctx) });
     }
     near.sort((a, b) => b.strength - a.strength || a.realm - b.realm);

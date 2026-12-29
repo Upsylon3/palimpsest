@@ -9,7 +9,7 @@ import type {
   QuarterKind,
   WallKind,
 } from "../history/types";
-import type { World } from "../world/types";
+import type { FlatWorld } from "../world/types";
 import { span } from "./geometry";
 
 /** Where a town lays its dead to rest: graves in rows, a place for the pyres, a tower for the birds, mounds. */
@@ -123,7 +123,7 @@ export function peopleOf(history: History, id: number, from: number, to: number)
   return out;
 }
 
-function roadsOf(world: World, id: number, end: number): RoadUse[] {
+function roadsOf(world: FlatWorld, id: number, end: number): RoadUse[] {
   const h = world.society.history;
   const { mesh, landmassOf } = world.geography;
   const s = h.settlements[id]!;
@@ -151,7 +151,7 @@ function roadsOf(world: World, id: number, end: number): RoadUse[] {
 }
 
 /** Gathers what a settlement's plan is drawn from. */
-export function recordOf(world: World, id: number): TownRecord {
+export function recordOf(world: FlatWorld, id: number): TownRecord {
   const h = world.society.history;
   const s = h.settlements[id]!;
   const end = s.abandoned < 0 ? h.years + 1 : s.abandoned;

@@ -3,6 +3,7 @@
  * convergence speed, smoothed along the boundary. Part of the elevation stage (elevation.ts).
  */
 import type { Mesh } from "../geometry/mesh";
+import { wayTo } from "../geometry/place";
 import type { PlateMap } from "./plates";
 
 // Boundary types, indexing the tables below.
@@ -42,10 +43,9 @@ export function classifyBoundaries(
       const nb = neighborList[k]!;
       if (plateOf[nb] === plateOf[c]) continue;
       const pb = plates.plates[plateOf[nb]!]!;
-      const dx = mesh.x[nb]! - mesh.x[c]!;
-      const dy = mesh.y[nb]! - mesh.y[c]!;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      const st = ((pa.driftX - pb.driftX) * dx + (pa.driftY - pb.driftY) * dy) / len;
+      const { east, south } = wayTo(mesh, c, nb);
+      const len = Math.sqrt(east * east + south * south);
+      const st = ((pa.driftX - pb.driftX) * east + (pa.driftY - pb.driftY) * south) / len;
       const a = Math.abs(st);
       if (a > bestAbs || (a === bestAbs && nb < pair[c]!)) {
         bestAbs = a;

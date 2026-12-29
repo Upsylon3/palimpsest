@@ -1,4 +1,4 @@
-import type { World, YearState } from "@palimpsest/core";
+import type { FlatWorld, YearState } from "@palimpsest/core";
 import { ownerOf, sphereOf } from "../../state/year-state.js";
 import { drawGlyphs } from "../atlas/draw-glyphs.js";
 import { RIVER_INK } from "../atlas/palette.js";
@@ -133,7 +133,7 @@ const NOWHERE: SignPlaces = { marks: [], lines: [], land: [] };
  * then the lines, then the signs of the ground. A sign that is nowhere on the map is left out.
  */
 export function signsOf(
-  world: World,
+  world: FlatWorld,
   scene: OverlayScene,
   state: YearState,
   view: ViewColouring,

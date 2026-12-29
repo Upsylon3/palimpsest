@@ -1,4 +1,10 @@
-import { generateWorld, meshFromData, stateAt, type World, type YearState } from "@palimpsest/core";
+import {
+  generateWorld,
+  meshFromData,
+  stateAt,
+  type FlatWorld,
+  type YearState,
+} from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import {
@@ -69,13 +75,13 @@ function recorder(): { ctx: CanvasRenderingContext2D; ops: Op[] } {
 const drawTile = (
   ctx: CanvasRenderingContext2D,
   scene: OverlayScene,
-  world: World,
+  world: FlatWorld,
   state: YearState,
   key: TileKey,
   dpr = 1,
 ): boolean => renderOverlayTile(ctx, scene, world, state, key, dpr, undefined, "classic");
 
-function allTiles(world: World, z: number): TileKey[] {
+function allTiles(world: FlatWorld, z: number): TileKey[] {
   const n = 2 ** z;
   const keys: TileKey[] = [];
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) keys.push({ z, tx, ty });
@@ -83,7 +89,7 @@ function allTiles(world: World, z: number): TileKey[] {
   return keys;
 }
 
-function sweep(world: World, scene: OverlayScene, state: YearState, z: number): Op[] {
+function sweep(world: FlatWorld, scene: OverlayScene, state: YearState, z: number): Op[] {
   const all: Op[] = [];
   for (const key of allTiles(world, z)) {
     const { ctx, ops } = recorder();
@@ -141,7 +147,7 @@ describe("tint strips", () => {
 });
 
 describe("renderOverlayTile", () => {
-  let world: World;
+  let world: FlatWorld;
   let scene: OverlayScene;
   let present: YearState;
   beforeAll(() => {
@@ -275,7 +281,7 @@ const isRouteStroke = (o: Op): boolean =>
   o.name === "stroke" && o.strokeStyle === INK && o.globalAlpha === ROUTE_ALPHA;
 
 describe("routes and vassals on the overlay", () => {
-  let world: World;
+  let world: FlatWorld;
   let scene: OverlayScene;
   let present: YearState;
   beforeAll(() => {
@@ -356,7 +362,7 @@ describe("routes and vassals on the overlay", () => {
 });
 
 describe("chooseSymbols", () => {
-  let world: World;
+  let world: FlatWorld;
   let scene: OverlayScene;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });

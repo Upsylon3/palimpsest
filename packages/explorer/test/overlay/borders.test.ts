@@ -1,8 +1,8 @@
-import { generateWorld, type World } from "@palimpsest/core";
+import { generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildBorderChains, type BorderSet } from "../../src/map/overlay/borders.js";
 
-let world: World;
+let world: FlatWorld;
 let set: BorderSet;
 beforeAll(() => {
   world = generateWorld({ seed: "palimpsest", size: "tiny" });
@@ -12,7 +12,7 @@ beforeAll(() => {
 const pairKey = (a: number, b: number): string => `${a}/${b}`;
 
 /** The adjacent province pairs (a < b) with a border of positive length, from the core's CSR. */
-function adjacentPairs(w: World): string[] {
+function adjacentPairs(w: FlatWorld): string[] {
   const p = w.provinces;
   const out: string[] = [];
   for (let a = 0; a < p.provinces.length; a++) {

@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type { World } from "../world/types";
 import { GOOD, GOODS, GOOD_DEFS, type Good } from "./goods";
 import { latestEvent } from "./log";
@@ -36,14 +37,11 @@ export const hasRoads = (good: Good): boolean =>
 
 /** The length of a route from seat to seat of its provinces, km. */
 export function routeKm(world: Pick<World, "geography" | "provinces">, r: Route): number {
-  const { x, y } = world.geography.mesh;
+  const { mesh } = world.geography;
   const { provinces } = world.provinces;
   let km = 0;
-  for (let i = 1; i < r.provinces.length; i++) {
-    const [a, b] = [provinces[r.provinces[i - 1]!]!.seat, provinces[r.provinces[i]!]!.seat];
-    const [dx, dy] = [x[a]! - x[b]!, y[a]! - y[b]!];
-    km += Math.sqrt(dx * dx + dy * dy);
-  }
+  for (let i = 1; i < r.provinces.length; i++)
+    km += kmApart(mesh, provinces[r.provinces[i - 1]!]!.seat, provinces[r.provinces[i]!]!.seat);
   return km;
 }
 
@@ -260,7 +258,7 @@ const pairOf = (a: number, b: number): string => (a < b ? `${a} ${b}` : `${b} ${
 /** The stops of a road from the end that lies nearer to where its good comes from. */
 function fromSource(ctx: SimContext, good: Good, stops: number[]): number[] {
   const { crafts, sources, settlements } = ctx.society.history;
-  const { x, y } = ctx.world.geography.mesh;
+  const { mesh } = ctx.world.geography;
   const { provinces } = ctx.world.provinces;
   const origins = [
     ...sources
@@ -272,12 +270,7 @@ function fromSource(ctx: SimContext, good: Good, stops: number[]): number[] {
   ];
   const away = (s: number): number => {
     const { cell } = settlements[s]!;
-    return Math.min(
-      ...origins.map((o) => {
-        const [dx, dy] = [x[o]! - x[cell]!, y[o]! - y[cell]!];
-        return Math.sqrt(dx * dx + dy * dy);
-      }),
-    );
+    return Math.min(...origins.map((o) => kmApart(mesh, o, cell)));
   };
   return away(stops.at(-1)!) < away(stops[0]!) ? [...stops].reverse() : stops;
 }

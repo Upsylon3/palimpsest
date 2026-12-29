@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { LIFE } from "../peoples/ways";
@@ -7,7 +8,7 @@ import { habitsOf } from "./habits";
 import { knows } from "./innovations";
 import { eventsThisYear } from "./log";
 import { placesStruck, seaBeside } from "./places";
-import { DRAW, livingSettlements, type SettlementIndex } from "./settlements";
+import { DRAW, livingSettlements, settlementsNear, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
 import {
   WALL_KINDS,
@@ -146,21 +147,19 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
     reach: number,
     struck: readonly number[],
   ): number => {
-    const { x, y } = ctx.world.geography.mesh;
+    const { mesh } = ctx.world.geography;
     const { settlements } = ctx.society.history;
     const { settlementAlive, settlementPopulation } = ctx.state;
     const at = settlements[from]!.cell;
     const ids: number[] = [];
     const weights: number[] = [];
-    for (const s of settlements) {
-      if (s.id === from || settlementAlive[s.id] !== 1 || struck.includes(s.id)) continue;
-      const people = settlementPopulation[s.id]!;
+    for (const id of settlementsNear(ctx, index, at)) {
+      if (id === from || settlementAlive[id] !== 1 || struck.includes(id)) continue;
+      const people = settlementPopulation[id]!;
       if (people < R.quarters[0]) continue;
-      const dx = x[s.cell]! - x[at]!;
-      const dy = y[s.cell]! - y[at]!;
-      const km = Math.sqrt(dx * dx + dy * dy);
+      const km = kmApart(mesh, settlements[id]!.cell, at);
       if (km >= reach) continue;
-      ids.push(s.id);
+      ids.push(id);
       weights.push((1 - km / reach) * Math.sqrt(people));
     }
     return ids.length === 0 ? -1 : ids[rng.weightedIndex(weights)]!;

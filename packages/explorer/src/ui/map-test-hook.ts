@@ -1,4 +1,4 @@
-import { displayName, stateAt, type World, type YearState } from "@palimpsest/core";
+import { displayName, stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
 import {
   fitCamera,
   worldToScreen,
@@ -56,7 +56,7 @@ export interface Drawing {
 
 /** The parts of the map screen the test hook reads and drives. */
 export interface MapParts {
-  world: World;
+  world: FlatWorld;
   overlay: OverlayScene;
   size: WorldSize;
   map: MapControls;

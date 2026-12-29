@@ -1,3 +1,4 @@
+import { placeOf } from "../geometry/place";
 import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { coinName } from "../language/names";
@@ -13,6 +14,7 @@ import { eventsThisYear } from "./log";
 import { canalCourse } from "./canals";
 import { ASPECT_CONCEPT } from "./religion";
 import { legsIn, roadCourse, roadOpen } from "./roads";
+import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { noteWork } from "./standing";
 import { incomeOf, routeMin } from "./trade";
@@ -788,9 +790,11 @@ interface Year {
   /** Per province, the volume of the open routes through it; and the ports among the busiest. */
   routeVolume: Float64Array;
   busyPorts: Set<number>;
+  /** The standing settlements of some provinces, by people, the most first (ties to the lower id). */
+  settlementsOf(provinces: readonly number[]): number[];
 }
 
-function yearOf(ctx: SimContext, year: number): Year {
+function yearOf(ctx: SimContext, index: SettlementIndex, year: number): Year {
   const { state } = ctx;
   const h = ctx.society.history;
   const threats = new Map<number, { wars: number; foe: number }>();
@@ -823,17 +827,11 @@ function yearOf(ctx: SimContext, year: number): Year {
     threats,
     routeVolume,
     busyPorts: new Set(ports.slice(0, top).map(([s]) => s)),
+    settlementsOf: (provinces) =>
+      provinces
+        .flatMap((p) => livingSettlements(ctx, index, p))
+        .sort((a, b) => state.settlementPopulation[b]! - state.settlementPopulation[a]! || a - b),
   };
-}
-
-/** The standing settlements of realm `r`'s provinces, by people, the most first (ties to the lower id). */
-function settlementsOf(ctx: SimContext, provinces: readonly number[]): number[] {
-  const { state } = ctx;
-  const mine = new Set(provinces);
-  return ctx.society.history.settlements
-    .filter((s) => state.settlementAlive[s.id] === 1 && mine.has(s.province))
-    .map((s) => s.id)
-    .sort((a, b) => state.settlementPopulation[b]! - state.settlementPopulation[a]! || a - b);
 }
 
 /** Every project realm `r` could begin this year, one per kind at most: the best site of each. */
@@ -846,7 +844,7 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
   if (provinces.length === 0) return out;
   const has = (where: Map<number, Set<LandmarkKind>>, id: number, ...kinds: LandmarkKind[]) =>
     kinds.some((k) => where.get(id)?.has(k) === true);
-  const towns = settlementsOf(ctx, provinces);
+  const towns = y.settlementsOf(provinces);
   const capital = state.realmCapital[r]!;
   const faith = state.realmReligion[r]!;
   const religion = faith >= 0 ? h.religions[faith] : undefined;
@@ -1088,7 +1086,7 @@ function laterProject(
         year - reign.start >= R.statueReign;
       if (!isVictor && !isVain) return undefined;
       const capital = state.realmCapital[r]!;
-      const at = [capital, ...settlementsOf(ctx, y.owned[r]!)].find(
+      const at = [capital, ...y.settlementsOf(y.owned[r]!)].find(
         (s) => s >= 0 && state.settlementPopulation[s]! >= R.statueTown && !has(s),
       );
       if (at === undefined) return undefined;
@@ -1098,9 +1096,9 @@ function laterProject(
     }
     // The crowd of a great city wants games.
     case "arena": {
-      const city = settlementsOf(ctx, y.owned[r]!).find(
-        (s) => state.settlementPopulation[s]! >= R.arenaCity && !has(s),
-      );
+      const city = y
+        .settlementsOf(y.owned[r]!)
+        .find((s) => state.settlementPopulation[s]! >= R.arenaCity && !has(s));
       return city === undefined
         ? undefined
         : inTown(city, "crowds", Math.round(state.settlementPopulation[city]!));
@@ -1158,12 +1156,14 @@ function laterProject(
     // The wells of a great city run dry, and there are springs in the hills.
     case "aqueduct": {
       if (era < R.waterEra) return undefined;
-      const city = settlementsOf(ctx, y.owned[r]!).find(
-        (s) =>
-          state.settlementPopulation[s]! >= R.waterCity &&
-          !has(s) &&
-          hasSprings(world, h.settlements[s]!.cell),
-      );
+      const city = y
+        .settlementsOf(y.owned[r]!)
+        .find(
+          (s) =>
+            state.settlementPopulation[s]! >= R.waterCity &&
+            !has(s) &&
+            hasSprings(world, h.settlements[s]!.cell),
+        );
       return city === undefined
         ? undefined
         : inTown(city, "dry-wells", Math.round(state.settlementPopulation[city]!));
@@ -1308,14 +1308,11 @@ function begin(
   const h = society.history;
   const people = h.realms[r]!.people;
   const language = society.languages[society.peoples[people]!.languageId]!;
-  const m = ctx.world.geography.mesh;
+  const at = placeOf(ctx.world.geography.mesh, p.cell);
   const nameId =
     p.kind === "statue"
       ? h.characters.get(p.ruler)!.nameId
-      : coinName(book, language, "landmark", conceptsFor(ctx, p, rng), year, people, rng, {
-          x: m.x[p.cell]!,
-          y: m.y[p.cell]!,
-        }).id;
+      : coinName(book, language, "landmark", conceptsFor(ctx, p, rng), year, people, rng, at).id;
   const id = h.landmarks.length;
   const landmark: Landmark = {
     id,
@@ -1362,7 +1359,7 @@ function begin(
  * Each realm that can afford it may begin one project a year, its kind drawn among those it has
  * reason for; when it begins none of them, perhaps one of the later kinds (`LATER`).
  */
-function build(ctx: SimContext, rng: Prng, year: number): void {
+function build(ctx: SimContext, index: SettlementIndex, rng: Prng, year: number): void {
   const { state } = ctx;
   const h = ctx.society.history;
   let y: Year | undefined;
@@ -1379,7 +1376,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
       p !== undefined && state.realmWealth[r]! >= costOf(ctx, p.kind, r);
     let p: Project | undefined;
     if (rng.chance(start * keen)) {
-      y ??= yearOf(ctx, year);
+      y ??= yearOf(ctx, index, year);
       const projects = projectsFor(ctx, r, year, y).filter(isAffordable);
       if (projects.length > 0) p = rng.pick(projects);
     } else {
@@ -1387,7 +1384,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
       for (const [kind, often, habit] of LATER) {
         roll -= often * habitsOf(ctx)[habit];
         if (roll >= 0) continue;
-        y ??= yearOf(ctx, year);
+        y ??= yearOf(ctx, index, year);
         p = laterProject(ctx, kind, r, year, y);
         break;
       }
@@ -1408,7 +1405,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
  * a hundred years of disrepair), then works finished and damaged ones mended, then new projects.
  * In the last year it names the ranges and volcanoes no people settled beside (`nameRemainingHeights`).
  */
-export function createLandmarkSystem(): HistorySystem {
+export function createLandmarkSystem(index: SettlementIndex): HistorySystem {
   return {
     name: "landmarks",
     every: 1,
@@ -1416,7 +1413,7 @@ export function createLandmarkSystem(): HistorySystem {
       const rng = ctx.rng("landmarks");
       decay(ctx, rng, year);
       mend(ctx, rng, year);
-      build(ctx, rng, year);
+      build(ctx, index, rng, year);
       workOf(ctx).ownerOf.set(ctx.state.provinceOwner);
       if (year === ctx.world.settings.historyYears) nameRemainingHeights(ctx, year);
     },

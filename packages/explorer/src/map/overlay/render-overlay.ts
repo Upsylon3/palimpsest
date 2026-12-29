@@ -1,4 +1,4 @@
-import { LANDMARK_STATE, type World, type YearState } from "@palimpsest/core";
+import { LANDMARK_STATE, type FlatWorld, type YearState } from "@palimpsest/core";
 import { INK } from "../atlas/palette.js";
 import { FIRST_STYLE, type MapStyle } from "../style.js";
 import { baseScale, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
@@ -249,7 +249,7 @@ export function canalsIn(
 /** The landmarks drawn at level `z` (`scale` device px per km) on a screen of `dpr`, as `symbolsFor`. */
 export function landmarksFor(
   scene: OverlayScene,
-  world: World,
+  world: FlatWorld,
   state: YearState,
   z: number,
   scale: number,
@@ -273,7 +273,7 @@ export function landmarksFor(
  */
 export function symbolsFor(
   scene: OverlayScene,
-  world: World,
+  world: FlatWorld,
   state: YearState,
   z: number,
   scale: number,
@@ -368,7 +368,7 @@ function strokeDotted(
 export function renderOverlayTile(
   ctx: CanvasRenderingContext2D,
   scene: OverlayScene,
-  world: World,
+  world: FlatWorld,
   state: YearState,
   key: TileKey,
   dpr = 1,

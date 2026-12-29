@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { accumulate, computeDrainage } from "../../src/hydrology/drainage";
 import { createStreams } from "../../src/rng/streams";
 import { assignPlates } from "../../src/terrain/plates";
@@ -11,7 +11,7 @@ import type { ResolvedSettings, WorldSize } from "../../src/world/settings";
 
 interface Built {
   s: ResolvedSettings;
-  mesh: Mesh;
+  mesh: FlatMesh;
   before: Float32Array;
   after: Float32Array;
 }

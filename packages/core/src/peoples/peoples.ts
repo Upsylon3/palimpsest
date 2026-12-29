@@ -1,3 +1,4 @@
+import { kmApart, placeOf } from "../geometry/place";
 import { conceptsOf } from "../language/concepts";
 import type { Concept } from "../language/concepts";
 import { generateLanguage } from "../language/lexicon";
@@ -105,7 +106,6 @@ export interface ProvinceGraph {
 export function provinceGraph(world: FoundingWorld): ProvinceGraph {
   const pm = world.provinces;
   const g = world.geography;
-  const m = g.mesh;
   const n = pm.provinces.length;
   const start = new Int32Array(n + 1);
   const to: number[] = [];
@@ -115,11 +115,8 @@ export function provinceGraph(world: FoundingWorld): ProvinceGraph {
     for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
       const q = pm.adjacency[i]!;
       const b = pm.provinces[q]!.seat;
-      const dx = m.x[a]! - m.x[b]!;
-      const dy = m.y[a]! - m.y[b]!;
-      const km = Math.sqrt(dx * dx + dy * dy);
       to.push(q);
-      cost.push(travelCost(g, a, b, km));
+      cost.push(travelCost(g, a, b, kmApart(g.mesh, a, b)));
     }
     for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
       to.push(pm.seaLinks[i]!);
@@ -331,7 +328,7 @@ export function foundPeoples(ctx: SimContext, rng: Prng): void {
       0,
       id,
       namingRng,
-      { x: world.geography.mesh.x[seat]!, y: world.geography.mesh.y[seat]! },
+      placeOf(world.geography.mesh, seat),
     ).id;
 
     const culture = cultureFor(province, world, rng);

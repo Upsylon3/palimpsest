@@ -5,8 +5,17 @@ export { generateWorld, knownWorldArea } from "./world/generate.js";
 export { checkGeographyInvariants } from "./world/invariants.js";
 export { chosenSettings, resolveSettings, SettingsError, SIZE_TABLE } from "./world/settings.js";
 export type { ChosenSettings, WorldSettingsInput, WorldSize } from "./world/settings.js";
-export { STAGES } from "./world/types.js";
-export type { Geography, ProgressEvent, StageId, World, WorldSoFar } from "./world/types.js";
+export { STAGES, asFlat } from "./world/types.js";
+export type {
+  Flat,
+  FlatGeography,
+  FlatWorld,
+  Geography,
+  ProgressEvent,
+  StageId,
+  World,
+  WorldSoFar,
+} from "./world/types.js";
 export { chaikin } from "./lines/smooth.js";
 export { placeSpots, waterside } from "./lines/spots.js";
 export { coastDetail, watersOf } from "./lines/waters.js";
@@ -25,7 +34,8 @@ export { SaveError, decodeWorld, encodeWorld, piecesOf, withLists } from "./save
 export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
-export type { MeshData } from "./geometry/mesh.js";
+export { away2, kmApart, middleOf } from "./geometry/place.js";
+export type { FlatMeshData, MeshData } from "./geometry/mesh.js";
 export { Biome } from "./biomes/biomes.js";
 export { Resource } from "./land/land.js";
 export { CONCEPTS } from "./language/concepts.js";

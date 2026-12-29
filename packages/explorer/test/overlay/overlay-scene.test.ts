@@ -1,4 +1,10 @@
-import { applyEffects, generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import {
+  applyEffects,
+  generateWorld,
+  stateAt,
+  type FlatWorld,
+  type YearState,
+} from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { legendOf } from "../../src/map/overlay/legend.js";
@@ -14,7 +20,7 @@ import { placeOf } from "../../src/ui/pages/place-of.js";
  * province borders at every snapshot, and after every event that changes an owner or an overlord.
  * Written separately from the scene's own incremental scan so the two can disagree.
  */
-function neighbourRealms(world: World): Set<string> {
+function neighbourRealms(world: FlatWorld): Set<string> {
   const h = world.society.history;
   const p = world.provinces;
   const found = new Set<string>();
@@ -41,7 +47,7 @@ function neighbourRealms(world: World): Set<string> {
   return found;
 }
 
-function expectDistinctTints(world: World, scene: OverlayScene): void {
+function expectDistinctTints(world: FlatWorld, scene: OverlayScene): void {
   const realms = world.society.history.realms.length;
   expect(scene.realmTint).toHaveLength(realms);
   for (const t of scene.realmTint) expect(t).toBeLessThan(TINTS.length);
@@ -67,7 +73,7 @@ function expectDistinctTints(world: World, scene: OverlayScene): void {
 }
 
 describe("buildOverlayScene on the tiny fixture", () => {
-  let world: World;
+  let world: FlatWorld;
   let scene: OverlayScene;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });

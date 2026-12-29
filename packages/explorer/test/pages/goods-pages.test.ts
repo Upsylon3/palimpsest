@@ -7,9 +7,9 @@ import {
   roadName,
   stateAt,
   type EntityRef,
+  type FlatWorld,
   type Good,
   type SentencePart,
-  type World,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { highlightOf } from "../../src/map/highlight/geometry.js";
@@ -20,7 +20,7 @@ import { subjectEvents } from "../../src/ui/pages/subject-events.js";
 import { search } from "../../src/ui/search-index.js";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
 
-let world: World;
+let world: FlatWorld;
 let index: WorldIndex;
 beforeAll(() => {
   world = generateWorld({ seed: "sameness-3", size: "standard" });

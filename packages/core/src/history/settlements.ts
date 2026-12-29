@@ -1,4 +1,6 @@
 import { Biome } from "../biomes/biomes";
+import { Nearby } from "../geometry/nearby";
+import { placeOf } from "../geometry/place";
 import { cultureNow } from "../peoples/culture";
 import { LIFE } from "../peoples/ways";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
@@ -24,6 +26,8 @@ export const PEOPLE_PER_SETTLEMENT: Record<WorldSize, number> = {
 };
 /** Population from which a settlement is a town, and a city. */
 export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };
+/** What befalls a place is felt no farther than this, km: the most that `settlementsNear` finds. */
+export const NEAR_KM = 150;
 /** The settlements system runs every this many years. */
 export const SETTLEMENT_INTERVAL = 5;
 /** A cell below this site quality is never settled. */
@@ -96,6 +100,8 @@ export interface SettlementIndex {
   ruined: Int32Array;
   /** Per province, its living settlements, ascending by id (oldest first). */
   living: number[][];
+  /** All settlements by where they lie, from the first use on. */
+  nearby: Nearby | undefined;
   /** Per people, how many of its settlement names use each head concept. */
   heads: Map<number, Map<string, number>>;
   /** The peoples that have had a city: the next one is not their first. */
@@ -121,6 +127,7 @@ export function createSettlementIndex(): SettlementIndex {
     occupant: new Int32Array(0),
     ruined: new Int32Array(0),
     living: [],
+    nearby: undefined,
     heads: new Map(),
     cities: new Set(),
     vigour: [],
@@ -131,8 +138,9 @@ export function createSettlementIndex(): SettlementIndex {
   };
 }
 
-/** Adds the entries of a new settlement of this `vigour`, which nothing has befallen yet. */
-function enter(index: SettlementIndex, vigour: number): void {
+/** Adds the entries of a new settlement on `cell`, of this `vigour`, which nothing has befallen yet. */
+function enter(index: SettlementIndex, cell: number, vigour: number): void {
+  index.nearby!.add(cell, index.vigour.length);
   index.vigour.push(vigour);
   index.struck.push(-1);
   index.due.push(1);
@@ -147,8 +155,9 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
   index.occupant = new Int32Array(cells).fill(-1);
   index.ruined = new Int32Array(cells).fill(-1);
   index.living = ctx.world.provinces.provinces.map(() => []);
+  index.nearby = new Nearby(ctx.world.geography.mesh, NEAR_KM);
   for (const s of ctx.society.history.settlements) {
-    enter(index, 1);
+    enter(index, s.cell, 1);
     if (ctx.state.settlementAlive[s.id] === 1) {
       index.occupant[s.cell] = s.id;
       index.living[s.province]!.push(s.id);
@@ -168,6 +177,13 @@ export const livingSettlements = (
   index: SettlementIndex,
   province: number,
 ): readonly number[] => ensureIndex(ctx, index).living[province]!;
+
+/** The settlements within `NEAR_KM` of `cell`, living or not, and some beyond, ascending by id. */
+export const settlementsNear = (
+  ctx: SimContext,
+  index: SettlementIndex,
+  cell: number,
+): readonly number[] => ensureIndex(ctx, index).nearby!.around(cell);
 
 /** True when a living settlement stands on `cell`. */
 function isOccupied(ctx: SimContext, index: SettlementIndex, cell: number): boolean {
@@ -362,7 +378,6 @@ export function foundSettlement(
   if (cell < 0) return -1;
 
   const language = society.languages[society.peoples[people]!.languageId]!;
-  const mesh = ctx.world.geography.mesh;
   const name = coinName(
     book,
     language,
@@ -371,7 +386,7 @@ export function foundSettlement(
     year,
     people,
     rng,
-    { x: mesh.x[cell]!, y: mesh.y[cell]! },
+    placeOf(ctx.world.geography.mesh, cell),
   );
   const id = society.history.settlements.length;
   society.history.settlements.push({
@@ -390,7 +405,7 @@ export function foundSettlement(
   state.settlementRole.push(0);
   index.occupant[cell] = id;
   index.living[province]!.push(id);
-  enter(index, VIGOUR.founded);
+  enter(index, cell, VIGOUR.founded);
   noteHead(index, people, name.concepts[name.concepts.length - 1]);
 
   ctx.log.add({
@@ -558,12 +573,8 @@ export function refreshPopulations(
   const people = state.provincePeople[province]!;
 
   let share = URBAN_SHARE.base;
-  for (const id of capitalsOf(state)) {
-    if (settlements[id]!.province === province) {
-      share += URBAN_SHARE.capital;
-      break;
-    }
-  }
+  const capitals = capitalsOf(state);
+  if (living.some((id) => capitals.has(id))) share += URBAN_SHARE.capital;
   const isWatered = living.map((id) => worksIn(state, "aqueduct", id));
   if (isWatered.includes(true)) share += URBAN_SHARE.water;
   const culture = people >= 0 ? cultureNow(ctx, people) : undefined;

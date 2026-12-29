@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import {
   asksAt,
   changed,
@@ -368,10 +369,7 @@ function readCrises(ctx: SimContext, w: Work, year: number): void {
 
 /** The distance between two cells, km. */
 export function km(ctx: SimContext, a: number, b: number): number {
-  const mesh = ctx.world.geography.mesh;
-  const dx = mesh.x[a]! - mesh.x[b]!;
-  const dy = mesh.y[a]! - mesh.y[b]!;
-  return Math.sqrt(dx * dx + dy * dy);
+  return kmApart(ctx.world.geography.mesh, a, b);
 }
 
 /** The cell a religion began at: its first holy site, else its people's cradle. */

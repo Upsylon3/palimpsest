@@ -1,4 +1,5 @@
 import type { Mesh } from "../geometry/mesh";
+import { onEdge } from "../geometry/place";
 import { accumulate, computeDrainage } from "../hydrology/drainage";
 import type { ResolvedSettings, WorldSize } from "../world/settings";
 
@@ -41,7 +42,7 @@ export function erode(mesh: Mesh, elevation: Float32Array, s: ResolvedSettings):
   for (let c = 0; c < n; c++) {
     const e = elevation[c]!;
     floor[c] = e >= 0 ? Math.min(e, LAND_FLOOR) : e;
-    isOutlet[c] = e < 0 || mesh.isMapEdge[c] === 1 ? 1 : 0;
+    isOutlet[c] = e < 0 || onEdge(mesh, c) ? 1 : 0;
   }
 
   let h = Float32Array.from(elevation);

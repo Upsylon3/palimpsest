@@ -1,7 +1,9 @@
 import {
   GOODS,
+  away2,
   craftOpen,
   findRanges,
+  middleOf,
   roadCourse,
   sourceOpen,
   type EntityRef,
@@ -25,24 +27,14 @@ export function placeOf(
       ? { x: scene.spotXY[2 * cell]!, y: scene.spotXY[2 * cell + 1]! }
       : null;
   /** The cell of a set that lies nearest the set's mean point. */
-  const middle = (cells: Iterable<number>): { x: number; y: number } | null => {
-    let n = 0;
-    let mx = 0;
-    let my = 0;
-    for (const c of cells) {
-      mx += mesh.x[c]!;
-      my += mesh.y[c]!;
-      n++;
-    }
-    if (n === 0) return null;
-    mx /= n;
-    my /= n;
+  const middle = (cells: ArrayLike<number>): { x: number; y: number } | null => {
+    const mean = middleOf(mesh, cells);
     let best = -1;
     let bestD = Infinity;
-    for (const c of cells) {
-      const d = (mesh.x[c]! - mx) ** 2 + (mesh.y[c]! - my) ** 2;
+    for (let i = 0; i < cells.length; i++) {
+      const d = away2(mesh, mean, cells[i]!);
       if (d < bestD) {
-        best = c;
+        best = cells[i]!;
         bestD = d;
       }
     }

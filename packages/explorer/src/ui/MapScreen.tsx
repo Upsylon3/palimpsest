@@ -2,8 +2,8 @@ import {
   describePlain,
   meshFromData,
   type EntityRef,
+  type FlatWorld,
   type Stories,
-  type World,
 } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPaperPattern } from "../map/atlas/paper.js";
@@ -108,7 +108,7 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
 }
 
 interface Props {
-  world: World;
+  world: FlatWorld;
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;
@@ -146,7 +146,7 @@ const WEALTH_BY: readonly { value: WealthMeasure; label: string }[] = [
 
 /** What a link to this world, and to what is shown of it, shares. */
 function viewOf(
-  world: World,
+  world: FlatWorld,
   { year, pages, view, wealthBy, style }: MapShown,
   plan: number | undefined,
 ): SharedView {

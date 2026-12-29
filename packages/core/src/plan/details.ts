@@ -1,6 +1,6 @@
 import type { Waters } from "../lines/waters";
 import { createStreams } from "../rng/streams";
-import type { World } from "../world/types";
+import type { FlatWorld } from "../world/types";
 import { familiesOf, type Family } from "./families";
 import { legendsOf, type Legend } from "./legends";
 import { createPlan, type Plan } from "./plan";
@@ -16,7 +16,7 @@ export interface Details {
  * The plan of a settlement, with the families that live on it and what the place tells. `waters`
  * are the shores and rivers of the map, from whoever has them.
  */
-export function createDetails(world: World, settlement: number, waters?: Waters): Details {
+export function createDetails(world: FlatWorld, settlement: number, waters?: Waters): Details {
   const plan = createPlan(world, settlement, waters);
   const streams = createStreams(`${world.settings.seed}/plan/${settlement}`);
   const families = familiesOf(world, plan, streams);

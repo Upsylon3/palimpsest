@@ -1,4 +1,4 @@
-import { Biome, generateWorld, type World } from "@palimpsest/core";
+import { Biome, generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   GLYPH_SPACING_PX,
@@ -14,7 +14,7 @@ import { gridMesh } from "./grid-mesh.js";
 function synthetic(
   land: Record<number, [elevation: number, biome: number]>,
   lakes: number[] = [],
-): World {
+): FlatWorld {
   const mesh = gridMesh(6, 3);
   const n = mesh.cellCount;
   const isLand = new Uint8Array(n);
@@ -33,10 +33,10 @@ function synthetic(
   return {
     settings: { seed: "synthetic" },
     geography: { mesh, isLand, elevation, biome, hydrology: { lakeOf }, volcanoes: [] },
-  } as unknown as World;
+  } as unknown as FlatWorld;
 }
 
-function cellOfPoint(mesh: World["geography"]["mesh"], x: number, y: number): number {
+function cellOfPoint(mesh: FlatWorld["geography"]["mesh"], x: number, y: number): number {
   let best = -1;
   let bestD = Infinity;
   for (let c = 0; c < mesh.cellCount; c++) {
@@ -155,7 +155,7 @@ describe("placeGlyphs: kinds", () => {
 });
 
 describe("terrain glyphs on a tiny world", () => {
-  let world: World;
+  let world: FlatWorld;
   let scene: AtlasScene;
   let dims: { width: number; height: number };
   beforeAll(() => {

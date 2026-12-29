@@ -1,4 +1,4 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { generateWorld, stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { wealthIn, type WealthMeasure } from "../src/state/province-figures.js";
 import { createYearStates } from "../src/state/year-state.js";
@@ -22,7 +22,7 @@ import {
 } from "../src/map/overlay/views.js";
 
 describe("createYearStates", () => {
-  let world: World;
+  let world: FlatWorld;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });
   });
@@ -70,7 +70,7 @@ describe("createYearStates", () => {
 });
 
 describe("the hover panel's history rows", () => {
-  let world: World;
+  let world: FlatWorld;
   let overlay: OverlayScene;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });

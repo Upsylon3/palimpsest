@@ -8,10 +8,10 @@ import { TRADE_INTERVAL } from "../../src/history/trade";
 import { LANDMARK_STATE, warSides } from "../../src/history/types";
 import { contestsOf } from "../../src/records/contests";
 import { landRecords, recordsAt, type RecordKey } from "../../src/records/records";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 import { worldsWith } from "../world-with";
 
-let world: World;
+let world: FlatWorld;
 
 beforeAll(() => {
   // At least two of everything to rank.

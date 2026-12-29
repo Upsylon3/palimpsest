@@ -5,8 +5,8 @@ import {
   stateAt,
   type EntityKind,
   type EntityRef,
+  type FlatWorld,
   type SentencePart,
-  type World,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildWorldIndex, type WorldIndex } from "../../src/worker/index-build.js";
@@ -22,7 +22,7 @@ import { buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { placeOf } from "../../src/ui/pages/place-of.js";
 import { splitEvents, subjectEvents } from "../../src/ui/pages/subject-events.js";
 
-let world: World;
+let world: FlatWorld;
 let index: WorldIndex;
 let present: number;
 

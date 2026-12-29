@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
 import { GOOD, GOODS, GOOD_DEFS, suitedLands, type Good } from "./goods";
 import { eraYear } from "./innovations";
@@ -42,11 +43,8 @@ export function lodesOf(world: SimContext["world"], rng: Prng): Lode[] {
   const { mesh } = world.geography;
   const { provinces } = world.provinces;
   const lands = suitedLands(world);
-  const km = (a: number, b: number): number => {
-    const dx = mesh.x[provinces[a]!.seat]! - mesh.x[provinces[b]!.seat]!;
-    const dy = mesh.y[provinces[a]!.seat]! - mesh.y[provinces[b]!.seat]!;
-    return Math.sqrt(dx * dx + dy * dy);
-  };
+  const km = (a: number, b: number): number =>
+    kmApart(mesh, provinces[a]!.seat, provinces[b]!.seat);
   const possible = GOODS.filter((g) => GOOD_DEFS[g].rare !== undefined).map((good) => ({
     good,
     suits: provinces.map((p) => p.id).filter((p) => (lands[good]?.[p] ?? 0) > 0),

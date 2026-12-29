@@ -1,7 +1,7 @@
-import type { Mesh } from "../geometry/mesh";
+import { createMapNoise } from "../geometry/map-noise";
+import type { FlatMesh, Mesh } from "../geometry/mesh";
+import { onEdge } from "../geometry/place";
 import { dpow } from "../math/dmath";
-import { fbm, ridged } from "../noise/fbm";
-import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import type { ResolvedSettings } from "../world/settings";
 import { blurRelief } from "./blur";
@@ -36,13 +36,13 @@ const EDGE_FORCE_M = -50;
 const FRAME_DROP = 0.35;
 const RIM = 0.03;
 /**
- * Coast noise on the crust border: amplitude and scale, km, with COAST_OCTAVES octaves of gain
- * COAST_GAIN (rougher than plain fbm, so coasts have capes and bays down to a few tens of km).
+ * Coast noise on the crust border: amplitude and scale, km, with COAST_OCTAVES octaves and
+ * COAST_ROUGHNESS (rougher than plain noise, so coasts have capes and bays down to a few tens of km).
  */
 const COAST_KM = 450;
 const COAST_SCALE_KM = 700;
 const COAST_OCTAVES = 5;
-const COAST_GAIN = 0.6;
+const COAST_ROUGHNESS = { gain: 0.6 };
 /**
  * Gulfs and inland seas: where a broad noise (scale GULF_SCALE_KM, GULF_OCTAVES octaves) rises from
  * GULF_FROM to GULF_TO, the crust border moves up to GULF_KM inward, never outward.
@@ -94,7 +94,7 @@ function smoothstep(e0: number, e1: number, v: number): number {
  * out towards the coast.
  */
 export function computeElevation(
-  mesh: Mesh,
+  mesh: FlatMesh,
   plates: PlateMap,
   s: ResolvedSettings,
   rng: Prng,
@@ -148,21 +148,14 @@ function crustBorder(
   hasBorder: boolean,
 ): { signed: Float64Array; wobble: Float64Array } {
   const n = mesh.cellCount;
-  const coast = createNoise2D(rng.fork("coast"));
-  const gulfs = createNoise2D(rng.fork("gulfs"));
+  const coast = createMapNoise(mesh, rng.fork("coast"));
+  const gulfs = createMapNoise(mesh, rng.fork("gulfs"));
   const signed = new Float64Array(n);
   const wobble = new Float64Array(n);
   for (let c = 0; c < n; c++) {
-    const x = mesh.x[c]!;
-    const y = mesh.y[c]!;
-    const gulf = smoothstep(
-      GULF_FROM,
-      GULF_TO,
-      fbm(gulfs, x / GULF_SCALE_KM, y / GULF_SCALE_KM, GULF_OCTAVES),
-    );
+    const gulf = smoothstep(GULF_FROM, GULF_TO, gulfs.at(c, GULF_SCALE_KM, GULF_OCTAVES));
     wobble[c] =
-      COAST_KM * fbm(coast, x / COAST_SCALE_KM, y / COAST_SCALE_KM, COAST_OCTAVES, 2, COAST_GAIN) -
-      GULF_KM * gulf;
+      COAST_KM * coast.at(c, COAST_SCALE_KM, COAST_OCTAVES, COAST_ROUGHNESS) - GULF_KM * gulf;
     if (hasBorder) {
       signed[c] = (owner[c]! >= 0 ? crust[c]! : -crust[c]!) + wobble[c]!;
     } else {
@@ -194,7 +187,7 @@ function crustBorder(
 
 /** Raw heights, before the sea level maps them to metres: crust base, relief, noise and the frame. */
 function rawHeights(
-  mesh: Mesh,
+  mesh: FlatMesh,
   rng: Prng,
   world: KnownWorld,
   signed: Float64Array,
@@ -204,39 +197,31 @@ function rawHeights(
 ): Float64Array {
   const n = mesh.cellCount;
   const { inside } = world;
-  const islands = createNoise2D(rng.fork("islands"));
-  const detail = createNoise2D(rng.fork("detail"));
-  const ridges = createNoise2D(rng.fork("ridges"));
-  const ridgeWarp = createNoise2D(rng.fork("ridgewarp"));
-  const edge = createNoise2D(rng.fork("edge"));
+  const islands = createMapNoise(mesh, rng.fork("islands"));
+  const detail = createMapNoise(mesh, rng.fork("detail"));
+  const ridges = createMapNoise(mesh, rng.fork("ridges"));
+  const ridgeWarp = createMapNoise(mesh, rng.fork("ridgewarp"));
+  const edge = createMapNoise(mesh, rng.fork("edge"));
   const rim = RIM * Math.min(mesh.width, mesh.height);
   const raw = new Float64Array(n);
   for (let c = 0; c < n; c++) {
-    const x = mesh.x[c]!;
-    const y = mesh.y[c]!;
     // The frame border is one more crust border, with the same coast noise and gulfs.
     const ds = Math.min(signed[c]!, inside[c]! + wobble[c]!);
     const base =
       OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(MARGIN_FROM, MARGIN_TO, ds);
     // Plate-boundary relief fades out before the frame, so ranges end in capes, not at the rim.
     const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
-    const isle = smoothstep(
-      ARC_ISLAND_FROM,
-      ARC_ISLAND_TO,
-      fbm(islands, x / ARC_ISLAND_KM, y / ARC_ISLAND_KM, 3),
-    );
+    const isle = smoothstep(ARC_ISLAND_FROM, ARC_ISLAND_TO, islands.at(c, ARC_ISLAND_KM, 3));
     let h = base + u + arc[c]! * isle * smoothstep(-50, 150, inside[c]!);
-    h += 0.25 * fbm(detail, x / 600, y / 600, 7);
+    h += 0.25 * detail.at(c, 600, 7);
     if (u > 0) {
-      const rx = x / 150 + 0.6 * fbm(ridgeWarp, x / 150, y / 150, 3);
-      const ry = y / 150 + 0.6 * fbm(ridgeWarp, x / 150 + 31.7, y / 150 + 47.3, 3);
-      h += 0.8 * u * smoothstep(-0.2, 0.2, base) * ridged(ridges, rx, ry, 5);
+      h += 0.8 * u * smoothstep(-0.2, 0.2, base) * ridges.ridges(c, 150, 5, ridgeWarp);
     }
     // Beyond the frame border the floor drops, so a low sea level cannot bring land towards the
     // edge; the open ocean deepens outward from a smoother copy of the border (no isolated deeps in
     // the shelf), only once past the border itself, and always within RIM of the edge.
     const beyond = smoothstep(0, rim, -inside[c]!);
-    const rimEdge = world.edge[c]! + 0.5 * rim * fbm(edge, x / 500, y / 500, 4);
+    const rimEdge = world.edge[c]! + 0.5 * rim * edge.at(c, 500, 4);
     h -= FRAME_DROP * beyond;
     h -=
       RIM_DEPTH *
@@ -265,8 +250,8 @@ function finalHeights(
 ): Float32Array {
   const n = mesh.cellCount;
   const { sea, lo, hi } = level;
-  const upland = createNoise2D(rng.fork("upland"));
-  const hills = createNoise2D(rng.fork("hills"));
+  const upland = createMapNoise(mesh, rng.fork("upland"));
+  const hills = createMapNoise(mesh, rng.fork("hills"));
   const landSpan = hi - sea;
   const seaSpan = sea - lo;
   const out = new Float32Array(n);
@@ -275,16 +260,14 @@ function finalHeights(
     let e: number;
     if (h >= sea) {
       const t = landSpan > 0 ? dpow((h - sea) / landSpan, 1.6) : 0;
-      const x = mesh.x[c]!;
-      const y = mesh.y[c]!;
-      const plateau = smoothstep(-0.1, 0.3, fbm(upland, x / UPLAND_KM, y / UPLAND_KM, 4));
-      const worn = 0.5 + 0.5 * fbm(hills, x / HILLS_KM, y / HILLS_KM, 2);
+      const plateau = smoothstep(-0.1, 0.3, upland.at(c, UPLAND_KM, 4));
+      const worn = 0.5 + 0.5 * hills.at(c, HILLS_KM, 2);
       const relief = UPLAND * plateau + HILLS * worn;
       e = s.maxPeak * (t + relief * smoothstep(0, INLAND_KM, inland[c]!) * (1 - t));
     } else {
       e = seaSpan > 0 ? -s.maxDepth * dpow((sea - h) / seaSpan, 0.7) : -s.maxDepth;
     }
-    if (mesh.isMapEdge[c] === 1) e = Math.min(e, EDGE_FORCE_M);
+    if (onEdge(mesh, c)) e = Math.min(e, EDGE_FORCE_M);
     out[c] = e;
   }
   return out;

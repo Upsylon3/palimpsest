@@ -5,8 +5,8 @@ import {
   meshFromData,
   stateAt,
   type EntityRef,
-  type MeshData,
-  type World,
+  type FlatMeshData,
+  type FlatWorld,
   type YearState,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -40,7 +40,7 @@ const overlaps = (a: Box, b: Box): boolean =>
 
 const SETTLEMENTS: readonly LabelKind[] = ["capital", "city", "town", "village"];
 
-let world: World;
+let world: FlatWorld;
 let scene: OverlayScene;
 let dims: { width: number; height: number };
 
@@ -259,7 +259,7 @@ describe("labels on a standard world", () => {
     // The same world with its land under water: every row of the ocean runs right across it.
     const g = world.geography;
     const none = new Int32Array(g.mesh.cellCount).fill(-1);
-    const drowned: World = {
+    const drowned: FlatWorld = {
       ...world,
       geography: {
         ...g,
@@ -813,7 +813,7 @@ describe("the map's edges", () => {
 
 describe("the widest of the rows round a site", () => {
   /** A mesh of cells 10 km wide in rows 10 km apart: row 0 holds 3 cells, row 1 holds 8, row 2 holds 5 in two runs. */
-  function rows(): { mesh: MeshData; cells: number[] } {
+  function rows(): { mesh: FlatMeshData; cells: number[] } {
     const x: number[] = [];
     const y: number[] = [];
     const add = (row: number, xs: number[]): void => {
@@ -826,7 +826,7 @@ describe("the widest of the rows round a site", () => {
     add(1, [60, 70, 80, 90, 100, 110, 120, 130]);
     add(2, [100, 110, 150, 160, 170]);
     return {
-      mesh: { x, y, area: x.map(() => 100) } as unknown as MeshData,
+      mesh: { x, y, area: x.map(() => 100) } as unknown as FlatMeshData,
       cells: x.map((_, i) => i),
     };
   }

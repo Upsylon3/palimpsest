@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { World } from "../../src";
+import type { FlatWorld } from "../../src";
 import { generateWorld } from "../../src";
 import { asksAt } from "../../src/history/asks";
 import { GOODS } from "../../src/history/goods";
@@ -15,7 +15,7 @@ import { plainText } from "../../src/text/parts";
 import { worldsWith } from "../world-with";
 import { cropAt, placesOn, plotAt } from "../../src/text/plan";
 
-let world: World;
+let world: FlatWorld;
 let waters: Waters;
 /** A dozen settlements of all sizes, the largest that ever was among them. */
 let plans: Plan[];
@@ -335,9 +335,9 @@ describe("the plan of a settlement", () => {
   });
 
   it("has a statue on a square until the year it is pulled down", () => {
-    const fallen = (w: World) =>
+    const fallen = (w: FlatWorld) =>
       w.society.history.landmarks.find((l) => l.kind === "statue" && l.ruined >= 0);
-    const has = (all: readonly World[]): boolean => fallen(all.at(-1)!) !== undefined;
+    const has = (all: readonly FlatWorld[]): boolean => fallen(all.at(-1)!) !== undefined;
     const w = worldsWith({ size: "tiny" }, ["a"], has).at(-1)!;
     const { id, settlement, begun, ruined } = fallen(w)!;
     const plan = createPlan(w, settlement);
@@ -418,7 +418,7 @@ describe("the plan of a settlement", () => {
 
   it("grows what its land and its weavers sell, and shows where they work", () => {
     // Weavers who work to this day, where vines or olives grow.
-    const weaversIn = (w: World) =>
+    const weaversIn = (w: FlatWorld) =>
       w.society.history.crafts.find((c) => {
         if (c.good !== "cloth" || c.until >= 0) return false;
         const { crops } = createPlan(w, c.settlement);

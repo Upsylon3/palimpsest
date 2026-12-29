@@ -3,8 +3,8 @@ import {
   decodeDetails,
   encodeDetails,
   type Details,
+  type FlatWorld,
   type Waters,
-  type World,
 } from "@palimpsest/core";
 import { pack, unpack } from "./pack.js";
 
@@ -33,7 +33,7 @@ async function keptDetails(
  * stores them, for after they are shown.
  */
 export async function openDetails(
-  world: World,
+  world: FlatWorld,
   waters: Waters,
   id: string,
   settlement: number,

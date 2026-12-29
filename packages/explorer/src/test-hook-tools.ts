@@ -2,7 +2,7 @@
  * The measuring and probing behind the test hook (`test-hook.ts`): none of it is part of any
  * screen, and it is reached only through the hook, which the production build drops.
  */
-import { displayName, type World, type YearState } from "@palimpsest/core";
+import { displayName, type FlatWorld, type YearState } from "@palimpsest/core";
 import { screenToWorld, worldToScreen, type Camera, type Viewport } from "./map/camera.js";
 import type { OverlayScene } from "./map/overlay/overlay-scene.js";
 import { TINTS, symbolsFor } from "./map/overlay/render-overlay.js";
@@ -101,7 +101,7 @@ export function pixelsAdded(draw: Draw, drawBare: Draw, size: Size, z: number): 
 export function drawnSettlementsOf(
   camera: Camera | null,
   size: Size,
-  world: World,
+  world: FlatWorld,
   overlay: OverlayScene,
   state: YearState,
 ): { name: string; role: string; x: number; y: number }[] {
@@ -186,7 +186,7 @@ export interface RealmShare {
 }
 
 /** Every living realm's share of the world's land cells (cells of its provinces over all land cells), biggest first. */
-export function realmLandShares(world: World, state: YearState): RealmShare[] {
+export function realmLandShares(world: FlatWorld, state: YearState): RealmShare[] {
   const g = world.geography;
   const cells = new Map<number, number>();
   let land = 0;
@@ -212,7 +212,7 @@ export function realmLandShares(world: World, state: YearState): RealmShare[] {
  * have its name drawn clear of it, so the checks of the first view leave it out.
  */
 export function realmUnderControls(
-  world: World,
+  world: FlatWorld,
   state: YearState,
   realm: number,
   camera: Camera,
@@ -233,7 +233,7 @@ export function realmUnderControls(
 }
 
 /** The landmass with the most land cells. */
-export function largestLandmass(world: World): number {
+export function largestLandmass(world: FlatWorld): number {
   const g = world.geography;
   const cells = new Map<number, number>();
   for (let c = 0; c < g.mesh.cellCount; c++) {

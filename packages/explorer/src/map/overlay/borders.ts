@@ -1,10 +1,10 @@
 import {
   chaikin,
   coastDetail,
-  type Geography,
-  type MeshData,
+  type FlatGeography,
+  type FlatMeshData,
+  type FlatWorld,
   type Polyline,
-  type World,
 } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 
@@ -61,8 +61,8 @@ interface Edges {
  * on the segment between the two sites where the atlas puts its own coast point, so a coast
  * chain follows the drawn coastline.
  */
-function boundaryEdges(g: Geography, regionOf: ArrayLike<number>): Edges {
-  const mesh: MeshData = g.mesh;
+function boundaryEdges(g: FlatGeography, regionOf: ArrayLike<number>): Edges {
+  const mesh: FlatMeshData = g.mesh;
   const ids = new Map<string, number>();
   const e: Edges = { from: [], to: [], a: [], b: [], px: [], py: [], vx: [], vy: [] };
   const idOf = (x: number, y: number): number => {
@@ -246,7 +246,7 @@ function alongShore(
  * atlas's own detail and one Chaikin pass, which is close.
  */
 function buildChains(
-  geography: Geography,
+  geography: FlatGeography,
   regionOf: ArrayLike<number>,
   shores: readonly Polyline[],
 ): Chains {
@@ -393,7 +393,7 @@ function buildChains(
 
 /** The boundaries of the provinces, with those of each. */
 export function buildBorderChains(
-  world: Pick<World, "geography" | "provinces">,
+  world: Pick<FlatWorld, "geography" | "provinces">,
   shores: readonly Polyline[] = [],
 ): BorderSet {
   const { chains, bounds } = buildChains(world.geography, world.provinces.provinceOf, shores);
@@ -415,7 +415,7 @@ export function buildBorderChains(
 
 /** The boundaries between the climates of the land: a region is a biome. */
 export function buildClimateChains(
-  { geography }: Pick<World, "geography">,
+  { geography }: Pick<FlatWorld, "geography">,
   shores: readonly Polyline[] = [],
 ): Chains {
   const { biome, isLand } = geography;

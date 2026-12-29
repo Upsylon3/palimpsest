@@ -1,9 +1,9 @@
-import { generateWorld, type World } from "@palimpsest/core";
+import { generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlasScene, type AtlasScene } from "../../src/map/atlas/scene.js";
 import { maxTileLevel } from "../../src/map/tiles.js";
 
-let world: World;
+let world: FlatWorld;
 let scene: AtlasScene;
 beforeAll(() => {
   world = generateWorld({ seed: "palimpsest", size: "tiny" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { createStreams } from "../../src/rng/streams";
 import { CRUST_LAND_SHARE, assignPlates } from "../../src/terrain/plates";
 import type { PlateMap } from "../../src/terrain/plates";
@@ -12,7 +12,7 @@ import { tinyMesh } from "../fixtures/synthetic";
 
 interface Built {
   s: ResolvedSettings;
-  mesh: Mesh;
+  mesh: FlatMesh;
   plates: PlateMap;
   elevation: Float32Array;
 }
@@ -54,7 +54,7 @@ interface Side {
   along: (c: number) => number;
 }
 
-function mapSides(mesh: Mesh): Side[] {
+function mapSides(mesh: FlatMesh): Side[] {
   return [
     { length: mesh.height, dist: (c) => mesh.x[c]!, along: (c) => mesh.y[c]! },
     { length: mesh.height, dist: (c) => mesh.width - mesh.x[c]!, along: (c) => mesh.y[c]! },
@@ -216,7 +216,7 @@ function landStepP99(b: Built): number {
 }
 
 /** Connected sets of cells where `inSet` holds, each listed from its lowest cell index. */
-function components(mesh: Mesh, inSet: (c: number) => boolean): number[][] {
+function components(mesh: FlatMesh, inSet: (c: number) => boolean): number[][] {
   const seen = new Uint8Array(mesh.cellCount);
   const out: number[][] = [];
   for (let start = 0; start < mesh.cellCount; start++) {

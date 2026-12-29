@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { generateWorld } from "../../src/world/generate";
 import { checkGeographyInvariants } from "../../src/world/invariants";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 import type { WorldSettingsInput } from "../../src/world/settings";
 
-function summary(world: World): string {
+function summary(world: FlatWorld): string {
   return checkGeographyInvariants(world)
     .map((v) => `${v.code}: ${v.message}`)
     .join("\n");
@@ -28,7 +28,7 @@ describe("checkGeographyInvariants", () => {
   }, 120_000);
 
   it("names what is wrong", () => {
-    const corruptions: [code: string, corrupt: (g: World["geography"]) => void][] = [
+    const corruptions: [code: string, corrupt: (g: FlatWorld["geography"]) => void][] = [
       [
         "river-broken",
         (g) => {

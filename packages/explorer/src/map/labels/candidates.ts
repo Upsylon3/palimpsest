@@ -5,7 +5,7 @@ import {
   roadCourse,
   roadOpen,
   type EntityRef,
-  type World,
+  type FlatWorld,
   type YearState,
 } from "@palimpsest/core";
 import { capitalise } from "../../ui/text.js";
@@ -210,7 +210,7 @@ const axisCache = new WeakMap<object, RangeAxis[]>();
  * the range cell nearest their mean, so it sits on the mountains even where the range bends. The
  * angle is turned to within (-PI/2, PI/2], so the name never reads upside down.
  */
-export function rangeAxes(world: Pick<World, "geography" | "settings">): RangeAxis[] {
+export function rangeAxes(world: Pick<FlatWorld, "geography" | "settings">): RangeAxis[] {
   const g = world.geography;
   const cached = axisCache.get(g);
   if (cached !== undefined) return cached;
@@ -328,7 +328,7 @@ export function realmWordings(full: string, bare: string | undefined): string[][
  * built, and neither realms nor provinces, whose borders it does not show.
  */
 export function labelCandidates(
-  world: World,
+  world: FlatWorld,
   overlay: OverlayScene,
   state: YearState,
   level: number,

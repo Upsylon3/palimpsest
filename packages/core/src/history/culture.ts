@@ -1,3 +1,4 @@
+import { placeOf } from "../geometry/place";
 import { coinName, foldName, withdrawName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
@@ -343,7 +344,7 @@ function rename(ctx: SimContext, w: Work, rng: Prng, year: number): void {
       year,
       people,
       rng,
-      { x: mesh.x[s.cell]!, y: mesh.y[s.cell]! },
+      placeOf(mesh, s.cell),
     );
     // A calque keeps every concept, and shares its text with no other name (place names may
     // repeat far apart, but a renaming would only add to that).

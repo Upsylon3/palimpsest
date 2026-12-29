@@ -1,14 +1,14 @@
 import { expect } from "vitest";
 import { meshFromData } from "../../src/geometry/flat-mesh";
 import { MAX_SEA_LINK_KM } from "../../src/provinces/provinces";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 
 function rowOf(start: Int32Array, list: Int32Array, p: number): number[] {
   return Array.from(list.subarray(start[p]!, start[p + 1]!));
 }
 
 /** Checks the structure every ProvinceMap must have, whatever the world. */
-export function checkProvinces(world: World): void {
+export function checkProvinces(world: FlatWorld): void {
   const g = world.geography;
   const mesh = meshFromData(g.mesh);
   const pm = world.provinces;

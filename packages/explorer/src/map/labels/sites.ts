@@ -1,4 +1,4 @@
-import type { MeshData, World, YearState } from "@palimpsest/core";
+import type { FlatMeshData, FlatWorld, YearState } from "@palimpsest/core";
 
 /** One ocean label for each this many km of width. */
 export const OCEAN_SPAN_KM = 1500;
@@ -80,7 +80,7 @@ interface Bfs {
  * Breadth-first distance, in cells, from the edge of each group: `group[c]` is the group of cell
  * `c` (-1 for none), and a cell with a neighbour in another group (or none) is on its edge.
  */
-function distanceFromEdge(mesh: MeshData, group: Int32Array, groups: number): Bfs {
+function distanceFromEdge(mesh: FlatMeshData, group: Int32Array, groups: number): Bfs {
   const n = mesh.cellCount;
   const hops = new Int32Array(n).fill(-1);
   const boundary: number[][] = Array.from({ length: groups }, () => []);
@@ -113,7 +113,7 @@ function distanceFromEdge(mesh: MeshData, group: Int32Array, groups: number): Bf
 }
 
 /** km from `cell` to the nearest of the group's edge cells, plus half a cell to reach the edge itself. */
-function radiusAt(mesh: MeshData, cell: number, edge: readonly number[]): number {
+function radiusAt(mesh: FlatMeshData, cell: number, edge: readonly number[]): number {
   let best = Infinity;
   const x = mesh.x[cell]!;
   const y = mesh.y[cell]!;
@@ -130,7 +130,7 @@ function radiusAt(mesh: MeshData, cell: number, edge: readonly number[]): number
  * nearest their centre, so a broad realm gets its middle and not the first of many equals.
  */
 function interiorSites(
-  mesh: MeshData,
+  mesh: FlatMeshData,
   group: Int32Array,
   groups: number,
   bfs: Bfs,
@@ -203,7 +203,7 @@ function interiorSites(
  * from the places chosen so far (and 4 cells), each with the widest run of the rows round it.
  */
 function spotSites(
-  mesh: MeshData,
+  mesh: FlatMeshData,
   group: Int32Array,
   groups: number,
   bfs: Bfs,
@@ -266,7 +266,7 @@ function spotSites(
 }
 
 /** The row (-ROWS..ROWS, in cell widths from `cell`'s height) a cell `c` lies in, or null when it is farther off. */
-function rowOf(mesh: MeshData, cell: number, c: number): number | null {
+function rowOf(mesh: FlatMeshData, cell: number, c: number): number | null {
   const w = Math.sqrt(mesh.area[cell]!);
   const k = Math.round((mesh.y[c]! - mesh.y[cell]!) / w);
   return Math.abs(k) <= ROWS ? k : null;
@@ -278,7 +278,7 @@ function rowOf(mesh: MeshData, cell: number, c: number): number | null {
  * from `cells` (every cell of the group near the site's height). The site's own row wins a tie,
  * then the nearer rows, so a group that is as wide in every row keeps its name at the site.
  */
-export function bestChord(mesh: MeshData, cells: readonly number[], cell: number): Chord {
+export function bestChord(mesh: FlatMeshData, cells: readonly number[], cell: number): Chord {
   const w = Math.sqrt(mesh.area[cell]!);
   const x0 = mesh.x[cell]!;
   const rows: number[][] = Array.from({ length: 2 * ROWS + 1 }, () => []);
@@ -309,7 +309,7 @@ export function bestChord(mesh: MeshData, cells: readonly number[], cell: number
   return best;
 }
 
-export function buildLabelSites(world: World): LabelSites {
+export function buildLabelSites(world: FlatWorld): LabelSites {
   const g = world.geography;
   const mesh = g.mesh;
   const n = mesh.cellCount;
@@ -422,7 +422,7 @@ export interface RealmSites {
 
 const realmSites = new WeakMap<YearState, RealmSites>();
 
-export function realmSitesOf(world: World, state: YearState): RealmSites {
+export function realmSitesOf(world: FlatWorld, state: YearState): RealmSites {
   const known = realmSites.get(state);
   if (known !== undefined) return known;
   const mesh = world.geography.mesh;
