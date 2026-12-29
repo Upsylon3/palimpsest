@@ -1,3 +1,6 @@
+import { EventList } from "../history/events";
+import type { Character } from "../history/types";
+import { PackedList, type PackedData } from "../list/packed-list";
 import type { World } from "../world/types";
 import { MIGRATIONS, SAVE_FORMAT, type Migration } from "./migrations";
 import { fromUtf8, toUtf8 } from "./utf8";
@@ -88,9 +91,20 @@ function readValue(record: Uint8Array, textLength: number): Record<string, unkno
   return restore(JSON.parse(text)) as Record<string, unknown>;
 }
 
+/**
+ * A world from another thread or out of a file, whose lists can be read again: only what they hold
+ * makes the journey, not their methods.
+ */
+export function withLists(world: World): World {
+  const { history } = world.society;
+  const events = new EventList(history.events as unknown as PackedData);
+  const characters = new PackedList<Character>(history.characters as unknown as PackedData);
+  return { ...world, society: { ...world.society, history: { ...history, events, characters } } };
+}
+
 /** The world of a record, brought up to today's format. Throws a `SaveError` when it gives none. */
 export const decodeWorld = (record: Uint8Array): World =>
-  decode(record, MIGRATIONS) as unknown as World;
+  withLists(decode(record, MIGRATIONS) as unknown as World);
 
 /** What `encode` wrote, brought up to today's format by those of the migrations it still needs. */
 export function decode(

@@ -1,5 +1,6 @@
 import { givenTuples } from "../history/characters";
 import { GOODS, type Good } from "../history/goods";
+import { lordsOf } from "../history/owners";
 import type { HistoryEvent } from "../history/types";
 import { coinName, createNameBook } from "../language/names";
 import type { StreamFactory } from "../rng/streams";
@@ -256,11 +257,9 @@ export function legendsOf(
   }
   const sources: Source[] = [];
   const mine = new Set(plan.quarters.map((q) => q.event));
-  for (const e of h.events) {
+  for (const e of h.events.of(...(Object.keys(TOLD) as HistoryEvent["type"][]))) {
     // It takes two generations before a story is a legend.
     if (e.year < plan.founded || e.year > now - 50) continue;
-    const told = TOLD[e.type];
-    if (told === undefined) continue;
     const here =
       e.settlements.includes(plan.settlement) ||
       e.effects.some((f) => f.kind === "damage" && f.settlement === plan.settlement);
@@ -272,7 +271,7 @@ export function legendsOf(
     } else if (e.type === "province-conquered" || e.type === "province-converted") {
       if (e.province !== province) continue;
     } else if (!here) continue;
-    let weight = told;
+    let weight = TOLD[e.type]!;
     for (const f of e.effects)
       if (f.kind === "damage" && f.settlement === plan.settlement) weight *= 0.4 + 3 * f.share;
     sources.push({ e, epidemic: -1, weight: weight * rng.range(0.35, 1.6) });
@@ -327,7 +326,10 @@ export function legendsOf(
     // An enemy to blame: whoever fought the realm of the place most often, but not in that year.
     let foe = -1;
     if (turns.includes("culprit")) {
-      const owner = ownerIn(e.year);
+      const owner =
+        lordsOf(h, province)
+          .filter((x) => x.from <= e.year)
+          .at(-1)?.realm ?? -1;
       const fights = new Map<number, number>();
       for (const w of h.wars) {
         const attackers = [w.attacker, ...w.attackerAllies];
@@ -363,16 +365,17 @@ export function legendsOf(
       if (famous >= 0) changes.push({ kind: "moved", of: famous, n: 0 });
     }
     if (rng.chance(old * 0.7)) {
-      const other = h.events.find(
-        (x) =>
-          x.id !== e.id &&
-          !within.has(x.id) &&
-          x.type !== e.type &&
-          (x.type === "fire" || x.type === "flood" || x.type === "siege") &&
-          x.settlements.includes(plan.settlement) &&
-          Math.abs(x.year - e.year) > 5 &&
-          Math.abs(x.year - e.year) < 140,
-      );
+      const other = h.events
+        .of("fire", "flood", "siege")
+        .find(
+          (x) =>
+            x.id !== e.id &&
+            !within.has(x.id) &&
+            x.type !== e.type &&
+            x.settlements.includes(plan.settlement) &&
+            Math.abs(x.year - e.year) > 5 &&
+            Math.abs(x.year - e.year) < 140,
+        );
       if (other !== undefined && ["fire", "flood", "siege", "settlement-sacked"].includes(e.type))
         changes.push({ kind: "joined", of: other.id, n: Math.abs(other.year - e.year) });
     }
@@ -431,15 +434,6 @@ export function legendsOf(
     if (living.length > 0 && rng.chance(0.25)) return { kind: "family", of: rng.pick(living).i };
     if (rng.chance(0.25)) return { kind: "trade", of: rng.pick(tradesIn(now)) };
     return { kind: "place", of: -1 };
-  }
-
-  function ownerIn(year: number): number {
-    let owner = -1;
-    for (const e of h.events) {
-      if (e.year > year) break;
-      for (const f of e.effects) if (f.kind === "owner" && f.province === province) owner = f.realm;
-    }
-    return owner;
   }
 
   /** The ruler of a realm people remember best among those near a year, by reign; -1 when it is the one who reigned. */

@@ -43,7 +43,7 @@ export const endedHow = (reign: Reign, year: number): string =>
 
 export function characterFacts(world: World, ref: EntityRef, life: Life, s: YearState): Fact[] {
   const h = world.society.history;
-  const c = h.characters[ref.id]!;
+  const c = h.characters.get(ref.id)!;
   const year = s.year;
   // The page of the dead shows their last year alive; what ended with them is over all the same.
   const told = life.phase === "ended" ? c.died : year;
@@ -166,7 +166,7 @@ export function characterFacts(world: World, ref: EntityRef, life: Life, s: Year
       ),
     });
   }
-  const children = childrenOf(h, ref.id).filter((k) => h.characters[k]!.born <= year);
+  const children = childrenOf(h, ref.id).filter((k) => h.characters.get(k)!.born <= year);
   if (children.length > 0) {
     out.push({ label: "Children", value: linkList(world, "character", children, year) });
   }

@@ -73,7 +73,7 @@ export const POWERS: readonly Detector[] = [
           to,
           events: [foundingEvent],
           facts: {
-            cities: c.history.events[foundingEvent]!.settlements.length,
+            cities: c.history.events.get(foundingEvent)!.settlements.length,
             heads: headsOf(c, rule).length,
             after: parted ? -3 : rule.after,
           },
@@ -131,7 +131,7 @@ export const POWERS: readonly Detector[] = [
       ` swore itself to a league ${times(f.value)}: to `,
       t.list(
         f.events.map((id) => {
-          const e = t.c.history.events[id]!;
+          const e = t.c.history.events.get(id)!;
           return [t.realm(e.realms[0]!, e.year), " in ", t.year(e.year)];
         }),
         "league",
@@ -160,7 +160,7 @@ export const POWERS: readonly Detector[] = [
       return [...lost]
         .sort(([a], [b]) => a - b)
         .map(([id, { cities, events }]) => {
-          const list = [...events].sort((a, b) => a - b).map((e) => c.history.events[e]!);
+          const list = [...events].sort((a, b) => a - b).map((e) => c.history.events.get(e)!);
           const leagues = new Set(list.map((e) => e.realms[0]!));
           return {
             id,

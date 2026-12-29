@@ -76,7 +76,7 @@ export interface FamilyTreeData {
  */
 function inHouse(h: History, child: number, house: number): boolean {
   if (house < 0) return true;
-  const c = h.characters[child]!;
+  const c = h.characters.get(child)!;
   if (c.dynasty === house) return true;
   const branch = h.dynasties[c.dynasty];
   return branch !== undefined && branch.parent === house && branch.founder === child;
@@ -84,9 +84,9 @@ function inHouse(h: History, child: number, house: number): boolean {
 
 /** The parent a tree goes up through: the father when known, else the mother, within `house`. */
 function parentInLine(h: History, id: number, house: number): number {
-  const c = h.characters[id]!;
+  const c = h.characters.get(id)!;
   for (const p of [c.father, c.mother]) {
-    if (p >= 0 && (house < 0 || h.characters[p]!.dynasty === house)) return p;
+    if (p >= 0 && (house < 0 || h.characters.get(p)!.dynasty === house)) return p;
   }
   return -1;
 }
@@ -111,7 +111,7 @@ export function familyTree(h: History, focus: number, house = -1, openAll = fals
     placed.add(id);
     const node: TreeNode = { id, children: [] };
     // A cadet branch's founder ends the house's tree.
-    const follows = house < 0 || h.characters[id]!.dynasty === house;
+    const follows = house < 0 || h.characters.get(id)!.dynasty === house;
     if (generation + 1 < TREE_GENERATIONS && follows) {
       for (const child of childrenOf(h, id)) {
         if (placed.has(child) || !inHouse(h, child, house)) continue;

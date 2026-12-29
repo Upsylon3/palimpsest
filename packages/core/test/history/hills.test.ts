@@ -53,7 +53,7 @@ describe("hills and cold woods", () => {
         expect(ratio).toBeLessThanOrEqual(HIRE_RULES.weaker[1]);
       }
       for (const raid of ofType(w, "raid")) {
-        const hiring = events[caused(raid)[0] ?? -1];
+        const hiring = events.get(caused(raid)[0] ?? -1);
         if (hiring?.type !== "soldiers-hired") continue;
         robbed++;
         expect(raid.realms).toEqual([hiring.realms[1], hiring.realms[0]]);
@@ -93,7 +93,9 @@ describe("hills and cold woods", () => {
       const lost = new Set(wronged.filter((w) => w.outcome === "attacker").map((w) => w.id));
       won += lost.size;
       sworn += ofType(world, "vassal-sworn").filter((e) =>
-        caused(e).some((id) => events[id]!.type === "peace" && lost.has(events[id]!.wars[0]!)),
+        caused(e).some(
+          (id) => events.get(id)!.type === "peace" && lost.has(events.get(id)!.wars[0]!),
+        ),
       ).length;
       expect(routes.some((r) => r.cargo.some((c) => c.goods.includes("furs")))).toBe(true);
     }

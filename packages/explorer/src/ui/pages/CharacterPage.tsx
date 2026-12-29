@@ -10,7 +10,7 @@ import { PageFrame, type PageProps } from "./PageFrame.js";
 export function CharacterPage(props: PageProps) {
   const { world, entity, state } = props;
   const h = world.society.history;
-  const c = h.characters[entity.id];
+  const c = h.characters.get(entity.id);
   // A tree of one, with no parents or children known, is not drawn.
   const family =
     c !== undefined &&

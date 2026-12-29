@@ -12,7 +12,7 @@ function writingOf(c: Chronicle, book: number): HistoryEvent {
     all = c.of("book-written").map((e) => e.id);
     written.set(c, all);
   }
-  return c.history.events[all[book]!]!;
+  return c.history.events.get(all[book]!)!;
 }
 
 /** The copies of a book that nobody has lost. */
@@ -133,7 +133,7 @@ export const LEARNING: readonly Detector[] = [
       ", which came to them along the roads and over the sea, that ",
       t.list(
         f.events.slice(1).map((id) => {
-          const e = t.c.history.events[id]!;
+          const e = t.c.history.events.get(id)!;
           return [t.realm(e.realms[0]!, e.year), " in ", t.year(e.year)];
         }),
         "realm",
@@ -204,7 +204,7 @@ export const LEARNING: readonly Detector[] = [
       }),
     title: (_, f) => `${counted(f.value, "book", "books")} that nobody can read any more`,
     tell: (t, f, s) => {
-      const how = HOW[t.c.history.events[f.facts.how]!.type];
+      const how = HOW[t.c.history.events.type(f.facts.how)];
       const more = f.value - f.others.length;
       return [
         s.at(f.to),
@@ -266,7 +266,7 @@ export const LEARNING: readonly Detector[] = [
       ". Where it stood, people were the first in the known world to make use of ",
       t.list(
         f.events.map((id) => {
-          const e = t.c.history.events[id]!;
+          const e = t.c.history.events.get(id)!;
           const x = e.effects.find((y) => y.kind === "innovation");
           return [
             x?.kind === "innovation" ? t.name("innovation", x.innovation) : "a craft",

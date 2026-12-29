@@ -128,7 +128,7 @@ export function createLeaguesSystem(): HistorySystem {
           return { city, province, owner, from: -1, why: undefined };
         }
         if (settlements[seat]?.province === province) return undefined;
-        const traits = society.history.characters[state.realmRuler[owner]!]?.traits ?? [];
+        const traits = society.history.characters.get(state.realmRuler[owner]!)?.traits ?? [];
         const trait = R.rulers.find((t) => traits.includes(t));
         const why =
           worn[owner]! >= R.weary.share

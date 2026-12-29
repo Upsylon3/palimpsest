@@ -66,10 +66,10 @@ describe("leagues of cities", () => {
       const h = w.society.history;
       for (const r of h.reigns) {
         if (r.dynasty >= 0 || governmentAt(h, r.realm, r.start) !== GOVERNMENT.league) continue;
-        expect(h.characters[r.ruler]!.dynasty).toBe(-1);
+        expect(h.characters.get(r.ruler)!.dynasty).toBe(-1);
         const years = (r.end < 0 ? h.years : r.end) - r.start;
         expect(years).toBeLessThanOrEqual(9);
-        if (years === 9 && h.characters[r.ruler]!.died !== r.end) terms++;
+        if (years === 9 && h.characters.get(r.ruler)!.died !== r.end) terms++;
       }
     }
     expect(terms).toBeGreaterThan(20);

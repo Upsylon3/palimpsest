@@ -24,7 +24,7 @@ describe("treasures", () => {
       const h = w.society.history;
       for (const t of h.treasures) {
         t.stays.forEach((s, i) => {
-          expect(h.events[s.event]!.year).toBe(s.from);
+          expect(h.events.get(s.event)!.year).toBe(s.from);
           expect(s.from).toBeGreaterThanOrEqual(t.stays[i - 1]?.until ?? t.made);
         });
         for (const o of ownersOf(h, t)) {

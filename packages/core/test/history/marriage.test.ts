@@ -14,7 +14,7 @@ beforeAll(() => {
 const reigning = (dynasty: number, year: number): boolean =>
   h.reigns.some(
     (r) =>
-      (r.dynasty === dynasty || h.characters[r.ruler]!.dynasty === dynasty) &&
+      (r.dynasty === dynasty || h.characters.get(r.ruler)!.dynasty === dynasty) &&
       r.start <= year &&
       (r.end < 0 || r.end >= year),
   );
@@ -24,7 +24,7 @@ describe("marriages", () => {
     expect(h.marriages.length).toBeGreaterThan(100);
     for (const m of h.marriages) {
       for (const id of [m.husband, m.wife]) {
-        expect(ageAt(h.characters[id]!, m.year), `marriage ${m.id}`).toBeGreaterThanOrEqual(
+        expect(ageAt(h.characters.get(id)!, m.year), `marriage ${m.id}`).toBeGreaterThanOrEqual(
           ADULT_AGE,
         );
       }

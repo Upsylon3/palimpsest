@@ -11,6 +11,7 @@ import {
 import type { Cause, GovernmentForm, HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { editable } from "../editable";
 import { readContext } from "./helpers";
 
 const SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"];
@@ -107,7 +108,7 @@ describe("realms on five tiny seeds", () => {
               "league-joined",
               "league-parted",
               "temple-founded",
-            ]).toContain(w.society.history.events[cause.event]!.type);
+            ]).toContain(w.society.history.events.get(cause.event)!.type);
           } else if (f.form === GOVERNMENT.horde) {
             expect(cause.code).toBe("clan-leader");
           } else {
@@ -130,7 +131,7 @@ describe("realms on five tiny seeds", () => {
       for (const e of eventsOf(w, "capital-moved")) {
         for (const c of e.causes) {
           if (c.kind !== "event") continue;
-          const cause = events[c.event]!;
+          const cause = events.get(c.event)!;
           // A horde that settles down takes its largest town for its seat.
           if (cause.type === "government-changed") continue;
           expect(["revolt", "province-conquered", "settlement-abandoned"]).toContain(cause.type);
@@ -151,7 +152,7 @@ describe("realms on five tiny seeds", () => {
 
   it("gives a realm founded over a fallen realm's capital a new id and name", () => {
     const w = generateWorld({ seed: "palimpsest-golden", size: "tiny", historyYears: 100 });
-    const ctx = readContext(w);
+    const ctx = readContext(editable(w));
     const last = w.society.history.snapshots.at(-1)!;
     const s = ctx.state;
     s.provincePeople.set(last.provincePeople);
@@ -209,7 +210,9 @@ describe("realms on five tiny seeds", () => {
         ]);
         const cause = e.causes[0]!;
         if (cause.kind === "event") {
-          expect(["revolt", "colony-freed", "league-parted"]).toContain(events[cause.event]!.type);
+          expect(["revolt", "colony-freed", "league-parted"]).toContain(
+            events.get(cause.event)!.type,
+          );
         } else expect(cause.code).toBe("growth");
         const name = w.society.names[realm.nameId]!;
         expect(name.kind).toBe("realm");
@@ -227,7 +230,7 @@ describe("realms on five tiny seeds", () => {
       }
       for (const e of eventsOf(w, "capital-moved")) {
         const settled = e.causes.some(
-          (c) => c.kind === "event" && events[c.event]!.type === "government-changed",
+          (c) => c.kind === "event" && events.get(c.event)!.type === "government-changed",
         );
         expect(settled || hasCondition(e.causes, "lost-capital")).toBe(true);
       }

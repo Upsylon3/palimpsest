@@ -188,7 +188,7 @@ export function createSplitsSystem(options: SplitsOptions = {}): HistorySystem {
     if (foundedBy.length !== n) foundedBy = new Int32Array(n).fill(-1);
     const events = ctx.log.events;
     for (; scanned < events.length; scanned++) {
-      const e = events[scanned]!;
+      const e = events.get(scanned)!;
       if ((e.type === "people-founded" || e.type === "province-settled") && e.province >= 0) {
         if (foundedBy[e.province]! < 0) foundedBy[e.province] = e.id;
       }

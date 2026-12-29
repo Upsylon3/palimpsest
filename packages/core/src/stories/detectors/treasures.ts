@@ -88,7 +88,7 @@ export const TREASURES: readonly Detector[] = [
       return c.history.treasures.flatMap((x) =>
         x.stays.flatMap((stay, i) => {
           const next = x.stays[i + 1];
-          const gone = lost.get(x.id)?.find((e) => c.history.events[e]!.year === stay.until);
+          const gone = lost.get(x.id)?.find((e) => c.history.events.year(e) === stay.until);
           if (next?.how !== "found" || gone === undefined) return [];
           return [
             {
@@ -106,9 +106,9 @@ export const TREASURES: readonly Detector[] = [
     },
     title: (_, f) => `a treasure nobody saw for ${years(f.value)}`,
     tell: (t, f, s) => {
-      const [gone, found] = f.events.map((id) => t.c.history.events[id]!);
+      const [gone, found] = f.events.map((id) => t.c.history.events.get(id)!);
       const why = gone!.causes[0]!;
-      const how = why.kind === "event" ? HOW[t.c.history.events[why.event]!.type] : undefined;
+      const how = why.kind === "event" ? HOW[t.c.history.events.type(why.event)] : undefined;
       const isStolen = gone!.type === "treasure-stolen";
       const isBack = found!.settlements[0] === f.others[0]!.id;
       return [
@@ -149,7 +149,7 @@ export const TREASURES: readonly Detector[] = [
       ...[named(t, f.subject.id, s), ` was taken by force ${times(f.value)}: `],
       t.list(
         f.events.map((id) => {
-          const e = t.c.history.events[id]!;
+          const e = t.c.history.events.get(id)!;
           return ["by ", t.realm(e.realms[0]!, e.year), " in ", t.year(e.year)];
         }),
         "time",

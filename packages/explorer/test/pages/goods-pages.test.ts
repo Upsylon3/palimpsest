@@ -59,7 +59,7 @@ describe("the page of a good", () => {
     expect(factsAt(good("silk"), h.years).get("Carried by")).toMatch(
       new RegExp(`^${carry} of ${open.length} routes`),
     );
-    const types = subjectEvents(index, good("silk")).map((id) => h.events[id]!.type);
+    const types = subjectEvents(index, good("silk")).map((id) => h.events.get(id)!.type);
     for (const type of ["innovation-appeared", "craft-begun", "road-rose"] as const)
       expect(types).toContain(type);
   });
@@ -94,7 +94,7 @@ describe("the page of a war for a good", () => {
     const { history } = world.society;
     const takenIn = (id: number): number[] =>
       subjectEvents(index, { kind: "war", id })
-        .map((e) => history.events[e]!)
+        .map((e) => history.events.get(e)!)
         .filter((e) => e.type === "province-conquered")
         .map((e) => e.province);
     const war = history.wars.find((w) => w.good >= 0 && takenIn(w.id).includes(w.goal[0]!))!;

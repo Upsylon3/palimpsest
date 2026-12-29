@@ -238,7 +238,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
           hunger = Math.max(hunger, hungerAt(ctx, p, year, R.hungry.years));
         }
         const actor = actorOf(state, raider);
-        const traits = characters[actor]?.traits ?? [];
+        const traits = characters.get(actor)?.traits ?? [];
         const haven = state.realmGovernment[raider] === GOVERNMENT.haven;
         const chance =
           R.yearly[wayOf(people)] *

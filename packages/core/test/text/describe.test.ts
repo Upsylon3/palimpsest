@@ -29,8 +29,10 @@ import type {
   TreasureWay,
   War,
 } from "../../src/history/types";
+import { ObjectList } from "../../src/list/list";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { LooseEvents } from "../editable";
 
 const BANNED = /gore|slaughter|butcher|rape|torture|mutilat|bloodbath/i;
 const SEEDS = ["palimpsest-golden", "history-5", "det-0"] as const;
@@ -1395,11 +1397,11 @@ function fixture(base: World): {
   for (const e of events) byType[e.type] ??= e;
   const history = {
     ...base.society.history,
-    events,
+    events: new LooseEvents(events),
     realms,
     settlements,
     wars,
-    characters,
+    characters: new ObjectList(characters),
     reigns,
     dynasties,
     routes,
@@ -1994,7 +1996,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "193514d2d39f5ce34fd8d4dde7706f57d8a25aa3db2148f7ada56f1b75edd164",
+      "3e02dcf37828fd0286c2e8b20f1ece02a21795377e6541f46a6dffcf36a2273f",
     );
   });
 

@@ -423,11 +423,11 @@ const CONDITIONS: Record<ConditionCode, (w: Linker, c: Condition) => Piece[]> = 
   ],
   // The value is the ruler; the year of the event gives the age.
   "old-age": (w, c) => {
-    const born = w.world.society.history.characters[c.value]?.born ?? w.year;
+    const born = w.world.society.history.characters.get(c.value)?.born ?? w.year;
     return [w.person(c.value), ` was ${counted(w.year - born, "year", "years")} old`];
   },
   mourning: (w, c) => {
-    const died = w.world.society.history.characters[c.value]?.died ?? w.year;
+    const died = w.world.society.history.characters.get(c.value)?.died ?? w.year;
     return [
       w.person(c.value),
       ` had died${since(w.year - died)}, and the ruler of `,
@@ -775,7 +775,7 @@ export function describeCause(
   if (cause.kind === "event") {
     const link = w.link("event", cause.event, "an earlier event");
     // A conquest is told with its conqueror, so a fall can be read back to who brought it.
-    const earlier = world.society.history.events[cause.event];
+    const earlier = world.society.history.events.get(cause.event);
     if (earlier?.type === "province-conquered" && earlier.realms[0] !== undefined) {
       return parts(link, ", by ", w.link("realm", earlier.realms[0], "a realm"));
     }
@@ -819,7 +819,7 @@ function rulerRole(w: Linker, realm: number, character: number): string {
       ),
   );
   if (!wed) return "the regent of ";
-  return h.characters[character]?.sex === "female"
+  return h.characters.get(character)?.sex === "female"
     ? "the wife of the ruler of "
     : "the husband of the ruler of ";
 }

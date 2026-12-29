@@ -13,7 +13,8 @@ import { HORDE_RULES } from "./hordes";
 import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
-import { SNAPSHOT_INTERVAL, type SimContext } from "./simulate";
+import type { Reckoning } from "./economy";
+import { SNAPSHOT_INTERVAL } from "./simulate";
 import { PLAGUE } from "./plague";
 import { landGives } from "./prizes";
 import { applyEffects, stateAt, type YearState } from "./state";
@@ -162,12 +163,13 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   }
 
   // event-order and the causes
-  events.forEach((e, i) => {
+  for (let i = 0; i < events.length; i++) {
+    const e = events.get(i)!;
     if (e.id !== i) add("event-order", `event at index ${i} has id ${e.id}`);
     if (!Number.isInteger(e.year) || e.year < 0 || e.year > h.years) {
       add("event-order", `event ${i} is in year ${e.year}, outside 0 to ${h.years}`);
     }
-    if (i > 0 && e.year < events[i - 1]!.year) {
+    if (i > 0 && e.year < events.year(i - 1)) {
       add("event-order", `event ${i} (year ${e.year}) comes before event ${i - 1}`);
     }
     if (e.causes.length === 0) add("cause-missing", `${e.type} event ${i} has no cause`);
@@ -184,7 +186,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
         add("cause-missing", `${e.type} event ${i}: condition ${c.code} names a missing entity`);
       }
     }
-  });
+  }
 
   // Who may take part, and when.
   const fell = new Map<number, number>();
@@ -333,7 +335,7 @@ function checkBooks(world: World, add: Add): void {
   const h = world.society.history;
   for (const b of h.books) {
     const wrong = (what: string): void => add("book-copies", `book ${b.id} ${what}`);
-    const by = h.characters[b.author];
+    const by = h.characters.get(b.author);
     if (by === undefined || by.born > b.year || (by.died >= 0 && by.died < b.year))
       wrong(`was written in ${b.year} by someone who was not alive`);
     const own = b.copies[0];
@@ -367,9 +369,9 @@ function checkTreasures(world: World, add: Add): void {
         wrong(`lies in a place that does not stand (${s.settlement})`);
       if (end < s.from || (next !== undefined && (s.until < 0 || next.from < s.until)))
         wrong(`is in two places in ${s.from}`);
-      if (h.events[s.event]?.year !== s.from) wrong(`moves in ${s.from} by event ${s.event}`);
+      if (h.events.get(s.event)?.year !== s.from) wrong(`moves in ${s.from} by event ${s.event}`);
     }
-    if (t.ended >= 0 && t.stays.at(-1)!.until !== h.events[t.ended]?.year)
+    if (t.ended >= 0 && t.stays.at(-1)!.until !== h.events.get(t.ended)?.year)
       wrong("is gone for good and lies somewhere");
   }
 }
@@ -646,7 +648,7 @@ type Add = (code: string, message: string) => void;
 /** The state checks of one snapshot: owners, capitals and populations. */
 function checkSnapshot(
   world: World,
-  ctx: Pick<SimContext, "world" | "society">,
+  ctx: Pick<Reckoning, "world" | "society">,
   s: Snapshot,
   add: Add,
 ): void {
@@ -769,11 +771,11 @@ function replay(world: World, add: Add): void {
   const built: Built = { walls: new Map(), market: new Map() };
   let next = 0;
   // Year 0 is already in the first snapshot: its events are checked against it, not re-applied.
-  while (next < events.length && events[next]!.year <= snapshots[0]!.year) note(events[next++]!);
+  while (next < events.length && events.year(next) <= snapshots[0]!.year) note(events.get(next++)!);
   for (let k = 1; k < snapshots.length; k++) {
     const snap = snapshots[k]!;
-    while (next < events.length && events[next]!.year <= snap.year) {
-      const e = events[next++]!;
+    while (next < events.length && events.year(next) <= snap.year) {
+      const e = events.get(next++)!;
       checkPlaces(world, e, state, built, add);
       applyEffects(state, e.effects);
       note(e);
@@ -894,14 +896,14 @@ function checkRulers(world: World, add: Add): void {
   const state = stateAt(h, 0);
   const events = h.events;
   let next = 0;
-  while (next < events.length && events[next]!.year <= h.snapshots[0]!.year) next++;
+  while (next < events.length && events.year(next) <= h.snapshots[0]!.year) next++;
   for (let year = 0; year <= h.years; year++) {
-    while (next < events.length && events[next]!.year <= year) {
-      applyEffects(state, events[next++]!.effects);
+    while (next < events.length && events.year(next) <= year) {
+      applyEffects(state, events.get(next++)!.effects);
     }
     for (let r = 0; r < state.realmAlive.length; r++) {
       if (state.realmAlive[r] !== 1) continue;
-      const ruler = chars[state.realmRuler[r]!];
+      const ruler = chars.get(state.realmRuler[r]!);
       if (ruler === undefined) {
         add("realm-without-ruler", `year ${year}: realm ${r} has no ruler`);
         continue;
@@ -910,7 +912,7 @@ function checkRulers(world: World, add: Add): void {
         add("ruler-dead", `year ${year}: the ruler ${ruler.id} of realm ${r} is not alive`);
       }
       if (ageAt(ruler, year) >= ADULT_AGE) continue;
-      const regent = chars[state.realmRegent[r]!];
+      const regent = chars.get(state.realmRegent[r]!);
       if (regent === undefined || !aliveAt(regent, year) || ageAt(regent, year) < ADULT_AGE) {
         add(
           "regent-needed",
@@ -957,7 +959,7 @@ function checkCaptives(world: World, add: Add): void {
     for (const year of deeds.filter(inside))
       add("captive-acts", `a marriage, birth, landmark or reign in ${year} of ${who}`);
     for (const r of x.regents) {
-      const c = chars[r.id]!;
+      const c = chars.get(r.id)!;
       const gone = c.died >= 0 && (r.to < 0 || c.died < r.to);
       if (gone || ageAt(c, r.from) < ADULT_AGE)
         add("captive-ungoverned", `${r.id} (born ${c.born}, died ${c.died}) governs for ${who}`);
@@ -971,7 +973,7 @@ function checkCharacters(world: World, add: Add): void {
   const chars = h.characters;
   for (const e of h.events) {
     if (e.actor >= 0) {
-      const actor = chars[e.actor];
+      const actor = chars.get(e.actor);
       if (actor === undefined || !aliveAt(actor, e.year)) {
         add("actor-dead", `event ${e.id} (year ${e.year}) was decided by ${e.actor}, not alive`);
       } else if (ageAt(actor, e.year) < ADULT_AGE) {
@@ -983,7 +985,7 @@ function checkCharacters(world: World, add: Add): void {
     }
     for (const effect of e.effects) {
       if (effect.kind !== "ruler" || effect.character < 0) continue;
-      const ruler = chars[effect.character];
+      const ruler = chars.get(effect.character);
       if (ruler === undefined || !aliveAt(ruler, e.year)) {
         add("ruler-dead", `event ${e.id} (year ${e.year}) seats ${effect.character}, not alive`);
       }
@@ -1014,10 +1016,10 @@ function checkCharacters(world: World, add: Add): void {
   for (const r of h.reigns) {
     if (r.end >= 0 === (r.out === ""))
       add("reign-end", `reign ${r.id} ends in ${r.end}, and how is "${r.out}"`);
-    else if (DEADLY.has(r.out) && chars[r.ruler]!.died !== r.end)
+    else if (DEADLY.has(r.out) && chars.get(r.ruler)!.died !== r.end)
       add(
         "reign-end",
-        `reign ${r.id} ended in ${r.end} (${r.out}), but its ruler ${r.ruler} died in ${chars[r.ruler]!.died}`,
+        `reign ${r.id} ended in ${r.end} (${r.out}), but its ruler ${r.ruler} died in ${chars.get(r.ruler)!.died}`,
       );
     if (r.out === "abdication") laidDown.set(r.ruler, r.end);
   }
@@ -1034,7 +1036,7 @@ function checkCharacters(world: World, add: Add): void {
   }
 
   for (const c of chars) {
-    const mother = chars[c.mother];
+    const mother = chars.get(c.mother);
     if (mother === undefined) continue;
     const age = ageAt(mother, c.born);
     if (age < BIRTH.minAge || age > BIRTH.maxAge) {
@@ -1066,22 +1068,23 @@ function checkDynasties(world: World, add: Add): void {
     const realm = e.realms[0] ?? -1;
     const heir = e.subjects[0]?.id ?? -1;
     const late = e.subjects[1]?.id ?? -1;
+    const heirNow = chars.get(heir);
     const next = reignAt.get(`${realm} ${heir} start ${e.year}`);
     const before = reignAt.get(`${realm} ${late} end ${e.year}`);
     // The late ruler's own house, not his reign's: a parent who founds a branch takes the whole
     // line along, a reigning child too. The heir's reign began only now, so it has the right one.
     if (
       law === undefined ||
-      chars[heir] === undefined ||
+      heirNow === undefined ||
       next === undefined ||
       before === undefined ||
       !eligible(
         law,
-        chars[heir],
+        heirNow,
         next.dynasty,
-        chars[late]!.dynasty,
+        chars.get(late)!.dynasty,
         e.year,
-        chars[heir].father === late || chars[heir].mother === late,
+        heirNow.father === late || heirNow.mother === late,
       )
     ) {
       add(
@@ -1238,10 +1241,10 @@ function checkDiplomacy(world: World, add: Add): void {
   };
   let next = 0;
   const events = h.events;
-  while (next < events.length && events[next]!.year <= first.year) next++;
+  while (next < events.length && events.year(next) <= first.year) next++;
   for (let year = first.year + 1; year <= h.years; year++) {
-    for (; next < events.length && events[next]!.year <= year; next++) {
-      for (const f of events[next]!.effects) {
+    for (; next < events.length && events.year(next) <= year; next++) {
+      for (const f of events.get(next)!.effects) {
         if (f.kind === "overlord") overlord[f.realm] = f.overlord;
         else if (f.kind === "realm-alive") alive[f.realm] = f.alive ? 1 : 0;
         else if (f.kind === "war-active") {
@@ -1304,7 +1307,7 @@ function checkReligions(world: World, add: Add): void {
   const chars = h.characters;
   for (const r of h.religions) {
     if (r.origin !== "prophet") continue;
-    const c = chars[r.founder];
+    const c = chars.get(r.founder);
     if (c === undefined || !aliveAt(c, r.founded) || ageAt(c, r.founded) < ADULT_AGE) {
       add(
         "prophet-minor",
@@ -1340,10 +1343,10 @@ function checkReligions(world: World, add: Add): void {
   };
   let next = 0;
   const events = h.events;
-  while (next < events.length && events[next]!.year <= first.year) next++;
+  while (next < events.length && events.year(next) <= first.year) next++;
   for (let year = first.year + 1; year <= h.years; year++) {
-    for (; next < events.length && events[next]!.year <= year; next++) {
-      for (const f of events[next]!.effects) {
+    for (; next < events.length && events.year(next) <= year; next++) {
+      for (const f of events.get(next)!.effects) {
         if (f.kind === "province-religion") {
           if (province[f.province]! >= 0) holders[province[f.province]!]!--;
           province[f.province] = f.religion;
@@ -1382,7 +1385,7 @@ function checkMarriages(world: World, add: Add): void {
   const byPartner = new Map<number, typeof h.marriages>();
   for (const m of h.marriages) {
     for (const id of [m.husband, m.wife]) {
-      const c = chars[id];
+      const c = chars.get(id);
       if (c === undefined || !aliveAt(c, m.year)) {
         add("marriage-of-dead", `marriage ${m.id} (year ${m.year}): ${id} is not alive`);
       } else if (ageAt(c, m.year) < ADULT_AGE) {
@@ -1392,7 +1395,7 @@ function checkMarriages(world: World, add: Add): void {
       if (list === undefined) byPartner.set(id, [m]);
       else list.push(m);
     }
-    const [husband, wife] = [chars[m.husband], chars[m.wife]];
+    const [husband, wife] = [chars.get(m.husband), chars.get(m.wife)];
     if (husband !== undefined && wife !== undefined && closeKin(husband, wife)) {
       add("marriage-kin", `marriage ${m.id} (year ${m.year}): ${husband.id} and ${wife.id}`);
     }

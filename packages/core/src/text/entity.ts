@@ -2,7 +2,15 @@ import { INNOVATIONS } from "../history/innovations";
 import { LANDMARK_TITLE } from "../history/landmarks";
 import { stateAt } from "../history/state";
 import { foldName, type NameRecord } from "../language/names";
-import type { EventType, GovernmentForm, History, Reign, Society, War } from "../history/types";
+import {
+  REALM_FOUNDINGS,
+  type EventType,
+  type GovernmentForm,
+  type History,
+  type Reign,
+  type Society,
+  type War,
+} from "../history/types";
 import type { World } from "../world/types";
 import { bookTitle } from "./books";
 import { treasureName } from "./treasures";
@@ -190,7 +198,7 @@ function timelines(history: History): Map<number, Timeline> {
   let all = governments.get(history);
   if (all === undefined) {
     all = new Map();
-    for (const e of history.events) {
+    for (const e of history.events.of("government-changed", ...REALM_FOUNDINGS)) {
       for (const effect of e.effects) {
         if (effect.kind !== "government") continue;
         const line = all.get(effect.realm);
@@ -413,7 +421,7 @@ export function reignsOf(history: History, character: number): readonly Reign[] 
 /** A ruler's given name with the regnal number of `reign`: "Aldric II", or "Aldric" alone. */
 function numberedName(society: Pick<Society, "names" | "history">, reign: Reign): string {
   const h = society.history;
-  const given = society.names[h.characters[reign.ruler]?.nameId ?? -1]?.text ?? "?";
+  const given = society.names[h.characters.get(reign.ruler)?.nameId ?? -1]?.text ?? "?";
   const n = regnalNumber(society, reign);
   return n > 0 ? `${given} ${roman(n)}` : given;
 }
@@ -428,7 +436,7 @@ export function rulerName(world: World, character: number, realm: number, year: 
   let reign: Reign | undefined;
   for (const r of reignsOf(h, character)) if (r.realm === realm && r.start <= year) reign = r;
   if (reign !== undefined) return numberedName(world.society, reign);
-  return textOf(world, h.characters[character]?.nameId ?? -1, "a ruler");
+  return textOf(world, h.characters.get(character)?.nameId ?? -1, "a ruler");
 }
 
 /**
@@ -438,7 +446,7 @@ export function rulerName(world: World, character: number, realm: number, year: 
  */
 export function characterName(world: World, id: number, fallback = "a character"): string {
   const h = world.society.history;
-  const c = id < 0 ? undefined : h.characters[id];
+  const c = id < 0 ? undefined : h.characters.get(id);
   if (c === undefined) return fallback;
   const first = reignsOf(h, id)[0];
   if (first !== undefined) {
@@ -469,7 +477,7 @@ const RULER_TITLES: readonly (readonly [string, string])[] = [
  */
 export function throneTitle(history: History, reign: Reign, year: number): string {
   const [male, female] = RULER_TITLES[governmentAt(history, reign.realm, year)] ?? RULER_TITLES[0]!;
-  return history.characters[reign.ruler]?.sex === "female" ? female : male;
+  return history.characters.get(reign.ruler)?.sex === "female" ? female : male;
 }
 
 function realmName(world: World, id: number, year: number, beforeEvent?: number): string {
@@ -562,7 +570,7 @@ export function displayName(
     case "war":
       return warName(world, ref.id, year);
     case "event": {
-      const e = s.history.events[ref.id];
+      const e = s.history.events.get(ref.id);
       return e === undefined ? "an earlier event" : `the ${EVENT_LABELS[e.type]} in Year ${e.year}`;
     }
     case "landmass":

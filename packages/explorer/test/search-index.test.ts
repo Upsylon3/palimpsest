@@ -599,12 +599,12 @@ describe("search for the new kinds and the names places share", () => {
       (r) => regnalNumber(standard.society, r) === 2 && reignsOf(h, r.ruler)[0] === r,
     );
     const nameOf = (r: (typeof seconds)[number]) =>
-      foldName(standard.society.names[h.characters[r.ruler]!.nameId]!.text);
+      foldName(standard.society.names[h.characters.get(r.ruler)!.nameId]!.text);
     const second = seconds.find(
       (r) => seconds.filter((o) => nameOf(o) === nameOf(r)).length === 1,
     )!;
     expect(second).toBeDefined();
-    const given = standard.society.names[h.characters[second.ruler]!.nameId]!.text;
+    const given = standard.society.names[h.characters.get(second.ruler)!.nameId]!.text;
     const hits = search(made, standard, `${given} II`, years);
     expect(hits[0]!.ref).toEqual({ kind: "character", id: second.ruler });
     expect(hits[0]!.text.startsWith(`${given} II`)).toBe(true);

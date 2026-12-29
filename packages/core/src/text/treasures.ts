@@ -31,13 +31,13 @@ export function treasureGloss(world: World, t: Treasure): SentencePart[] {
   const { events } = world.society.history;
   if (t.about !== null) {
     const { id } = t.about;
-    const realm = events[t.stays[0]!.event]?.realms[0] ?? -1;
+    const realm = events.get(t.stays[0]!.event)?.realms[0] ?? -1;
     const text = t.kind === "sword" ? rulerName(world, id, realm, t.made) : undefined;
     const ref = { kind: "character" as const, id };
     return [`the ${word} of `, { ref, text: text ?? displayName(world, ref, t.made) }];
   }
   if (t.kind === "crown") {
-    const ref = { kind: "realm" as const, id: events[t.stays[0]!.event]?.realms[0] ?? -1 };
+    const ref = { kind: "realm" as const, id: events.get(t.stays[0]!.event)?.realms[0] ?? -1 };
     return ["the crown of the ", { ref, text: displayName(world, ref, t.made) }];
   }
   const ref = { kind: "settlement" as const, id: t.settlement };

@@ -1,4 +1,4 @@
-import type { HistoryEvent } from "../../src/history/types";
+import type { History, HistoryEvent } from "../../src/history/types";
 import { describeEvent } from "../../src/text/describe";
 import { isYearPart } from "../../src/text/entity";
 import { inWords, nth, plainText, years } from "../../src/text/parts";
@@ -11,10 +11,15 @@ class Recount {
   private readonly past: HistoryEvent[] = [];
   private readonly owner = new Map<number, number>();
   private readonly size = new Map<number, { role: number; since: number }>();
+  /** The wars in which a province changed hands, before the event or after it. */
+  private readonly costly: ReadonlySet<number>;
+
+  constructor(private readonly history: History) {
+    this.costly = new Set(history.events.of("province-conquered").map((e) => e.wars[0]!));
+  }
 
   /** What sentences may add to `e`: what each way to say it claims, and what the log has. */
-  claims(world: World, e: HistoryEvent): [claim: RegExp, truth: string | boolean][] {
-    const { history } = world.society;
+  claims(e: HistoryEvent): [claim: RegExp, truth: string | boolean][] {
     const pair = (x: HistoryEvent): string => [...x.realms].sort((a, b) => a - b).join();
     const alike = (same: (x: HistoryEvent) => boolean): number =>
       this.past.filter((x) => x.type === e.type && x.year > e.year - 100 && same(x)).length;
@@ -23,10 +28,8 @@ class Recount {
     const against = alike((x) => x.realms[0] === e.realms[0]);
     const size = this.size.get(e.settlements[0]!);
     const was = SIZES[size?.role ?? 0]!;
-    const since = size?.since ?? history.settlements[e.settlements[0]!]?.founded ?? 0;
+    const since = size?.since ?? this.history.settlements[e.settlements[0]!]?.founded ?? 0;
     const lands = [...this.owner.values()].filter((r) => r === e.realms[1]).length;
-    const taken = (x: HistoryEvent): boolean =>
-      x.type === "province-conquered" && x.wars[0] === e.wars[0];
     return [
       [/the (\S+) battle there in a century/, nth(here + 1)],
       [/the (\S+) time in a century that armies met/, nth(here + 1)],
@@ -41,7 +44,7 @@ class Recount {
       [/It had been a (?:village|town|city) for (?:only )?(.+)\.$/, years(e.year - since)],
       [/It had been a (?:village|town|city) since (?:Year )?(\d+)\.$/, String(since)],
       [/It was the loser's last province/, lands === 1],
-      [/No province changed hands|Neither side took a province/, !history.events.some(taken)],
+      [/No province changed hands|Neither side took a province/, !this.costly.has(e.wars[0]!)],
     ];
   }
 
@@ -59,7 +62,7 @@ class Recount {
 export function readSentences(world: World): { problems: string[]; added: Set<string> } {
   const problems: string[] = [];
   const added = new Set<string>();
-  const log = new Recount();
+  const log = new Recount(world.society.history);
   for (const e of world.society.history.events) {
     const parts = describeEvent(world, e);
     const text = plainText(parts);
@@ -77,7 +80,7 @@ export function readSentences(world: World): { problems: string[]; added: Set<st
           .slice(0, 4)
           .join(" "),
       );
-      for (const [claim, truth] of log.claims(world, e)) {
+      for (const [claim, truth] of log.claims(e)) {
         const said = claim.exec(text.slice(alone.length));
         if (said !== null && truth !== true && said[1]?.toLowerCase() !== truth)
           problems.push(`${truth}: ${text}`);

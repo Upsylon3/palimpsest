@@ -404,14 +404,14 @@ export const FAITHS: readonly Detector[] = [
     },
     title: (_, f) => `a faith that changed its mind ${times(f.value)}`,
     tell: (t, f, s) => {
-      const said = f.events.map((id) => ruling(t.c.history.events[id]!));
+      const said = f.events.map((id) => ruling(t.c.history.events.get(id)!));
       const told = f.events.flatMap((id, i) => {
         // The first two and the last of many.
         const isLast = i > 0 && i === f.value - 1;
         if (i > 1 && !isLast) return [];
         const again =
           said.indexOf(said[i]!) < i && !/ (?:again|any more)$/.test(said[i]!) ? " again" : "";
-        const { year } = t.c.history.events[id]!;
+        const { year } = t.c.history.events.get(id)!;
         return [
           i === 0 ? ". " : isLast ? "; and " : "; ",
           i > 2 ? "at last, from " : "from ",

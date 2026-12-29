@@ -48,7 +48,7 @@ describe("books", () => {
     const lost = h.books.find((x) => x.lost >= 0)!;
     const [status] = factsAt({ kind: "book", id: lost.id }, h.years);
     expect(status!.label).toBe(STATUS_LABEL);
-    expect(textOf(status!.value)).toBe(`Lost since Year ${h.events[lost.lost]!.year}`);
+    expect(textOf(status!.value)).toBe(`Lost since Year ${h.events.get(lost.lost)!.year}`);
     // Also those whose title holds the word for a kind, as "On the Stone Castle" does.
     for (const { id } of h.books) {
       const hits = search(index, world, bookTitle(world, id).replace(/^The /, ""), h.years, 50);

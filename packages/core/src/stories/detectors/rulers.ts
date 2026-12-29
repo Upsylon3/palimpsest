@@ -5,7 +5,7 @@ import { conquestsOf, countAt, endOf, idAt, type Chronicle } from "../chronicle"
 import { counted, inWords, provinces, times, years } from "../teller";
 import { define, refs, type Detector } from "./define";
 
-const person = (c: Chronicle, id: number): Character => c.history.characters[id]!;
+const person = (c: Chronicle, id: number): Character => c.history.characters.get(id)!;
 
 /** To outlive fewer children than this is no story. */
 const MANY = 4;
@@ -105,7 +105,7 @@ export const RULERS: readonly Detector[] = [
     find: (c) =>
       c.usurpations.flatMap((events, id) => {
         if (events.length === 0) return [];
-        const list = events.map((e) => c.history.events[e]!);
+        const list = events.map((e) => c.history.events.get(e)!);
         const reigns = c.reigns[id]!;
         const taken = list.map((e) => {
           return reigns.findIndex((r) => r.ruler === e.actor && r.start === e.year);
@@ -232,7 +232,7 @@ export const RULERS: readonly Detector[] = [
     find: (c) =>
       c.usurpations.flatMap((events, realm) =>
         events.flatMap((id) => {
-          const e = c.history.events[id]!;
+          const e = c.history.events.get(id)!;
           const who = person(c, e.actor);
           if (!who.roles.includes("general")) return [];
           const reigns = c.reigns[realm]!;
@@ -457,11 +457,11 @@ export const RULERS: readonly Detector[] = [
         const r = c.history.reigns[id]!;
         const from = new Map<number, number>();
         for (const e of events) {
-          const loser = c.history.events[e]!.realms[1]!;
+          const loser = c.history.events.get(e)!.realms[1]!;
           from.set(loser, (from.get(loser) ?? 0) + 1);
         }
         const foes = [...from].sort((a, b) => b[1] - a[1]).map(([realm]) => realm);
-        const lands = new Set(events.map((e) => c.history.events[e]!.province));
+        const lands = new Set(events.map((e) => c.history.events.get(e)!.province));
         const later = r.end < 0 ? c.years + 1 : r.end + AFTER;
         const fell = c.history.realms[r.realm]!.ended;
         return {

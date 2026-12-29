@@ -24,7 +24,7 @@ function eventsOfRoad(c: Chronicle, road: number): HistoryEvent[] {
       for (const x of e.effects) if (x.kind === "road") all[x.road]!.push(e.id);
     roadEvents.set(c, all);
   }
-  return all[road]!.map((id) => c.history.events[id]!);
+  return all[road]!.map((id) => c.history.events.get(id)!);
 }
 
 /** Who held the land of a settlement in a year, -1 for nobody. */
@@ -58,7 +58,7 @@ const LEAK_CODES = Object.keys(LEAKS) as ConditionCode[];
 function firstLeak(c: Chronicle, innovation: number, until: number) {
   for (const { year, id: realm, event } of c.learned[innovation]!) {
     if (year > until) return undefined;
-    for (const x of c.history.events[event]!.causes) {
+    for (const x of c.history.events.get(event)!.causes) {
       if (x.kind !== "condition" || !LEAK_CODES.includes(x.code)) continue;
       const way = LEAK_CODES.indexOf(x.code);
       const { kind } = LEAKS[x.code]!;

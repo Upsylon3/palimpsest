@@ -56,7 +56,7 @@ const ROLE_CITY = 2;
 
 /** The first of the traits that clans follow in the ruler of `realm`, if one of age rules it. */
 export function leaderTrait(ctx: SimContext, realm: number, year: number): Trait | undefined {
-  const ruler = ctx.society.history.characters[ctx.state.realmRuler[realm] ?? -1];
+  const ruler = ctx.society.history.characters.get(ctx.state.realmRuler[realm] ?? -1);
   if (ruler === undefined || !alive(ruler) || ageAt(ruler, year) < ADULT_AGE) return undefined;
   if (isHeld(familyOf(ctx), ruler.id)) return undefined;
   return HORDE_RULES.leaders.find((t) => ruler.traits.includes(t));

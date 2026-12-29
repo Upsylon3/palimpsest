@@ -219,8 +219,7 @@ export function historyStats(world: World): HistoryStats {
 
   const fought = new Set<number>();
   let battles = 0;
-  for (const e of history.events) {
-    if (e.type !== "battle") continue;
+  for (const e of history.events.of("battle")) {
     battles++;
     for (const w of e.wars) fought.add(w);
   }
@@ -267,9 +266,9 @@ export function historyStats(world: World): HistoryStats {
       return laws;
     }, noLaws()),
     marriages: history.marriages.length,
-    royalMarriages: history.events.filter((e) => e.type === "royal-marriage").length,
-    unions: history.events.filter((e) => e.type === "realm-inherited").length,
-    partitions: history.events.filter((e) => e.type === "realm-partitioned").length,
+    royalMarriages: history.events.of("royal-marriage").length,
+    unions: history.events.of("realm-inherited").length,
+    partitions: history.events.of("realm-partitioned").length,
     routes: history.routes.length,
     routesOpen: history.routes.filter((r) => r.closed < 0).length,
     routesByMode: history.routes
@@ -290,18 +289,16 @@ export function historyStats(world: World): HistoryStats {
     religionsNow: history.religions.filter((r) => r.ended < 0).length,
     prophetic: history.religions.filter((r) => r.origin === "prophet").length,
     schisms: history.religions.filter((r) => r.origin === "schism").length,
-    provinceConversions: history.events.filter((e) => e.type === "province-converted").length,
-    realmConversions: history.events.filter((e) => e.type === "realm-converted").length,
+    provinceConversions: history.events.of("province-converted").length,
+    realmConversions: history.events.of("realm-converted").length,
     greatEpidemics: history.epidemics.filter((e) => e.kind === "great").length,
     lesserEpidemics: history.epidemics.filter((e) => e.kind === "lesser").length,
     plagueDeaths: history.epidemics.reduce((n, e) => n + (e.kind === "great" ? e.deaths : 0), 0),
-    cultureShifts: history.events.filter((e) => e.type === "culture-shifted").length,
-    assimilations: history.events.filter((e) => e.type === "province-assimilated").length,
-    peoplesAssimilated: history.events.filter(
-      (e) =>
-        e.type === "province-assimilated" &&
-        e.effects.some((f) => f.kind === "people-alive" && !f.alive),
-    ).length,
+    cultureShifts: history.events.of("culture-shifted").length,
+    assimilations: history.events.of("province-assimilated").length,
+    peoplesAssimilated: history.events
+      .of("province-assimilated")
+      .filter((e) => e.effects.some((f) => f.kind === "people-alive" && !f.alive)).length,
     renamedSettlements: history.settlements.filter((s) => s.names.length > 1).length,
     innovations: history.innovations
       .filter((r) => r.year >= 0)

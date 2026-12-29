@@ -277,7 +277,7 @@ export function hoverRows(
       const value = nameOf({ kind: "realm", id: owner });
       told.push({ of: "political", label: "Ruled by", value });
       const ruler = state.realmRuler[owner] ?? -1;
-      const person = ruler >= 0 ? world.society.history.characters[ruler] : undefined;
+      const person = ruler >= 0 ? world.society.history.characters.get(ruler) : undefined;
       if (person !== undefined) {
         const name = nameOf({ kind: "character", id: ruler });
         const house = person.dynasty >= 0 ? houseName(world, person.dynasty, "") : "";

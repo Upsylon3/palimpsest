@@ -36,7 +36,8 @@ export interface PackedData {
   fractions: Float64Array;
 }
 
-type Source = Omit<PackedData, "fractions"> & { fractions: ArrayLike<number> };
+/** What records are read from: a finished list, or one that is being written. */
+export type Source = Omit<PackedData, "fractions"> & { fractions: ArrayLike<number> };
 type Fields = Record<string, unknown>;
 
 /** The kinds of list, by the kind of what they hold, and back. */

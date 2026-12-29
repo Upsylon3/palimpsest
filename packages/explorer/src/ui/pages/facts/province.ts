@@ -133,8 +133,8 @@ export function provinceFacts(
   }
   const events = world.society.history.events;
   const changes = subjectEvents(index, ref)
-    .map((id) => events[id]!)
-    .filter((e) => e.year <= year);
+    .filter((id) => events.year(id) <= year)
+    .map((id) => events.get(id)!);
   const converted = changes.flatMap((e) =>
     e.type !== "province-converted"
       ? []

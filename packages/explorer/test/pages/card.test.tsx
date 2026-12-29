@@ -28,10 +28,10 @@ test("a ruler's card", () => {
   const ruler = h.realms
     .filter((r) => state.realmAlive[r.id] === 1)
     .map((r) => state.realmRuler[r.id] ?? -1)
-    .find((c) => c >= 0 && h.characters[c]!.dynasty >= 0);
+    .find((c) => c >= 0 && h.characters.get(c)!.dynasty >= 0);
   expect(ruler, "a living realm's ruler with a house").toBeDefined();
   const text = cardText(world, index, state, { kind: "character", id: ruler! });
-  const house = houseName(world, h.characters[ruler!]!.dynasty);
+  const house = houseName(world, h.characters.get(ruler!)!.dynasty);
   expect(text).toMatch(/^.+ · .+ of .+ since Year \d+ · .+$/);
   expect(text.toLowerCase().endsWith(` · ${house.toLowerCase()}`)).toBe(true);
 });

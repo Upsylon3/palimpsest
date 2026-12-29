@@ -29,7 +29,7 @@ function places(c: Chronicle): Place[] {
 /** The events of `ids` that happened while the place stood. */
 const during = (c: Chronicle, ids: readonly number[], { from, to }: Place): number[] =>
   ids.filter((id) => {
-    const { year } = c.history.events[id]!;
+    const { year } = c.history.events.get(id)!;
     return year >= from && year <= to;
   });
 
@@ -40,7 +40,7 @@ function had(list: readonly Hold[], { from, to }: Place): Hold[] {
   return first === undefined ? rest : [first, ...rest];
 }
 
-const yearOf = (c: Chronicle, event: number): number => c.history.events[event]!.year;
+const yearOf = (c: Chronicle, event: number): number => c.history.events.year(event);
 
 /** The years in which great plagues reached province `p`, with each plague. */
 const plagueYears = (c: Chronicle, p: number): { id: number; year: number }[] =>
@@ -138,7 +138,7 @@ export const PLACES: readonly Detector[] = [
     least: 4,
     find: (c) =>
       countOf("captures")(c).map((x) => {
-        const takers = x.events.map((e) => c.history.events[e]!.realms[0]!);
+        const takers = x.events.map((e) => c.history.events.get(e)!.realms[0]!);
         const { id, n } = commonest(takers);
         const facts = { takers: new Set(takers).size, most: n };
         return { ...x, others: refs("realm", [id]), facts };
@@ -246,7 +246,7 @@ export const PLACES: readonly Detector[] = [
         const holds = had(c.owners[place.p]!, place);
         let best = { years: 0, lost: holds[0]!, won: holds[0]! };
         holds.forEach((won, j) => {
-          if (c.history.events[won.event]!.type !== "province-conquered") return;
+          if (c.history.events.type(won.event) !== "province-conquered") return;
           for (let i = j - 2; i >= 0; i--) {
             if (holds[i]!.id !== won.id) continue;
             const lost = holds[i + 1]!;
@@ -290,7 +290,7 @@ export const PLACES: readonly Detector[] = [
     find: (c) =>
       places(c).flatMap((place) => {
         const holds = had(c.owners[place.p]!, place).filter(
-          (h) => c.history.events[h.event]!.type === "province-transferred",
+          (h) => c.history.events.type(h.event) === "province-transferred",
         );
         if (holds.length === 0) return [];
         return [
@@ -314,7 +314,7 @@ export const PLACES: readonly Detector[] = [
       ` was given away ${times(f.value)} as a dowry: `,
       t.list(
         f.events.map((e) => {
-          const { year, realms } = t.c.history.events[e]!;
+          const { year, realms } = t.c.history.events.get(e)!;
           return ["in ", t.year(year), " to ", t.realm(realms[0]!, year)];
         }),
         "time",
@@ -332,7 +332,7 @@ export const PLACES: readonly Detector[] = [
       places(c).flatMap((place) => {
         // A people that splits leaves its daughter where it lived: nobody else moved in.
         const holds = had(c.peoples[place.p]!, place).filter(
-          (h, i) => h.id >= 0 && (i === 0 || c.history.events[h.event]!.type !== "people-split"),
+          (h, i) => h.id >= 0 && (i === 0 || c.history.events.type(h.event) !== "people-split"),
         );
         const n = new Set(holds.map((h) => h.id)).size;
         if (n < 2) return [];
@@ -554,7 +554,7 @@ export const PLACES: readonly Detector[] = [
     find: (c) =>
       c.of("settlement-abandoned").flatMap((e) => {
         const famine = e.causes.find(
-          (x) => x.kind === "event" && HUNGER.has(c.history.events[x.event]!.type),
+          (x) => x.kind === "event" && HUNGER.has(c.history.events.type(x.event)),
         );
         if (famine?.kind !== "event") return [];
         const id = e.settlements[0]!;
@@ -570,7 +570,7 @@ export const PLACES: readonly Detector[] = [
       t.year(f.facts.year),
       `, about ${roughly(f.value)} people lived in `,
       s.them,
-      `. The ${t.c.history.events[f.events[0]!]!.type.replace("-", " ")} of `,
+      `. The ${t.c.history.events.type(f.events[0]!).replace("-", " ")} of `,
       t.year(f.from),
       " was its end: by ",
       t.year(f.to),
@@ -627,12 +627,11 @@ export const PLACES: readonly Detector[] = [
         const { people, year } = c.heights[id]!;
         const cause = e.causes[0];
         // What fire buried has a rule of its own.
-        if (cause?.kind === "event" && c.history.events[cause.event]!.type === "eruption")
-          return [];
+        if (cause?.kind === "event" && c.history.events.type(cause.event) === "eruption") return [];
         const taken = e.causes.find(
-          (x) => x.kind === "event" && c.history.events[x.event]!.type === "province-conquered",
+          (x) => x.kind === "event" && c.history.events.type(x.event) === "province-conquered",
         );
-        const by = taken?.kind === "event" ? c.history.events[taken.event]!.realms[0]! : -1;
+        const by = taken?.kind === "event" ? c.history.events.get(taken.event)!.realms[0]! : -1;
         const events = taken?.kind === "event" ? [taken.event, e.id] : [e.id];
         return [
           {
@@ -815,9 +814,9 @@ export const PLACES: readonly Detector[] = [
           let lost: Hold | undefined;
           for (const h of c.owners[s.province]!) {
             if (h.year < Math.max(r.founded, s.founded)) continue;
-            const war = c.history.events[h.event]!.type === "province-conquered";
+            const war = c.history.events.type(h.event) === "province-conquered";
             const ours = h.id >= 0 && idAt(c.beliefs[h.id]!, h.year) === r.id;
-            const from = c.history.events[h.event]!.realms[1] ?? -1;
+            const from = c.history.events.get(h.event)!.realms[1] ?? -1;
             if (war && !ours && from >= 0 && idAt(c.beliefs[from]!, h.year) === r.id) lost ??= h;
             else if (ours && lost !== undefined) {
               if (war) {

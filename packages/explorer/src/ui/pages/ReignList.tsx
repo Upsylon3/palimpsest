@@ -36,7 +36,7 @@ export function ReignList({ world, reigns, year, show }: Props) {
     const ruler = link(world, "character", r.ruler, Math.max(year, r.start));
     if (show === "title")
       return [ruler, ", ", ...reignTitle(world, r, Math.max(year, r.start)), endedHow(r, year)];
-    const house = h.characters[r.ruler]?.dynasty ?? -1;
+    const house = h.characters.get(r.ruler)?.dynasty ?? -1;
     return [
       ruler,
       ...(house >= 0 ? [" of ", link(world, "dynasty", house, Math.max(year, r.start))] : []),

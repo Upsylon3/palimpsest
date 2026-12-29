@@ -60,7 +60,7 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
           ? united.has(r.realm)
             ? "union"
             : "fall"
-          : h.characters[r.ruler]!.died === r.end
+          : h.characters.get(r.ruler)!.died === r.end
             ? "died"
             : "office";
     ends.push({ out, housed: r.dynasty >= 0 });
@@ -71,9 +71,9 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
 /** How each ruler taken in war came out of it; none in a generator before 1.5.0. */
 function prisonsOf(core: Partial<Core>, { history: h }: World["society"]): string[] {
   return (core.captivities?.(h) ?? []).map((x) => {
-    const how = h.events[x.freed]?.causes[0];
+    const how = h.events.get(x.freed)?.causes[0];
     if (how === undefined) return x.to < 0 ? "still held" : "died";
-    return how.kind === "event" ? h.events[how.event]!.type : how.code;
+    return how.kind === "event" ? h.events.get(how.event)!.type : how.code;
   });
 }
 

@@ -338,7 +338,7 @@ function workOf(ctx: SimContext): Work {
 function readCrises(ctx: SimContext, w: Work, year: number): void {
   const events = ctx.log.events;
   for (; w.cursor < events.length; w.cursor++) {
-    const e = events[w.cursor]!;
+    const e = events.get(w.cursor)!;
     if (e.type === "religion-founded" || e.type === "religion-schism") {
       w.founding.set(e.subjects[0]!.id, e.id);
       continue;
@@ -400,7 +400,7 @@ function prophets(ctx: SimContext, w: Work, year: number, prophetChance: number)
     const faith = state.provinceReligion[p]!;
     if (faith < 0) continue;
     const realm = state.provinceOwner[p]!;
-    const ruler = realm >= 0 ? h.characters[actorOf(state, realm)] : undefined;
+    const ruler = realm >= 0 ? h.characters.get(actorOf(state, realm)) : undefined;
     const pious = ruler?.traits.includes("pious") === true ? 1 : 0;
     if (!rng.chance(prophetChance * (1 + pious))) continue;
     const near = h.religions.some(
@@ -578,7 +578,7 @@ function convertProvinces(ctx: SimContext, year: number): void {
         !refuses(ctx, people, h.religions[theirs]!, year)
       ) {
         const actor = actorOf(state, owner);
-        const traits = h.characters[actor]?.traits ?? [];
+        const traits = h.characters.get(actor)?.traits ?? [];
         const chance =
           RELIGION.convertToOwner *
           (h.religions[theirs]!.proselytizing ? 2 : 1) *
@@ -754,11 +754,11 @@ function convertRealms(ctx: SimContext, w: Work, year: number): void {
       continue;
     }
 
-    const ruler = h.characters[state.realmRuler[realm]!];
+    const ruler = h.characters.get(state.realmRuler[realm]!);
     if (ruler === undefined || isHeld(fam, ruler.id)) continue;
     const spouse = spouseOf(ctx, fam, ruler.id);
     if (spouse < 0) continue;
-    const consort = h.characters[spouse]!;
+    const consort = h.characters.get(spouse)!;
     if (!consort.traits.includes("pious")) continue;
     const faith = state.provinceReligion[consort.birthProvince]!;
     if (faith < 0 || faith === own || no(faith)) continue;
@@ -793,7 +793,7 @@ function faithAtCourt(
   const { religions, characters } = society.history;
   if (counts === undefined) return -1;
   if (religions[state.realmReligion[realm]!]?.proselytizing === true) return -1;
-  if (characters[actorOf(state, realm)]?.traits.includes("pious") !== true) return -1;
+  if (characters.get(actorOf(state, realm))?.traits.includes("pious") !== true) return -1;
   let best = -1;
   let most = 0;
   for (const [f, n] of [...counts].sort((a, b) => a[0] - b[0])) {

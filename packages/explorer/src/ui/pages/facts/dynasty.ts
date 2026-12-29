@@ -12,7 +12,7 @@ export function dynastyFacts(world: World, ref: EntityRef, s: YearState): Fact[]
     .map((_, r) => r)
     .filter((r) => {
       const ruler = s.realmAlive[r] === 1 ? (s.realmRuler[r] ?? -1) : -1;
-      return ruler >= 0 && h.characters[ruler]?.dynasty === ref.id;
+      return ruler >= 0 && h.characters.get(ruler)?.dynasty === ref.id;
     });
   const branches = h.dynasties.filter((b) => b.parent === ref.id && b.founded <= year);
   const out: Fact[] = [

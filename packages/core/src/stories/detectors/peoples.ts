@@ -152,10 +152,10 @@ export const PEOPLES: readonly Detector[] = [
       [...firstRealms(c)].map(([id, realm]) => {
         const p = c.world.society.peoples[id]!;
         const { founded, foundingEvent } = c.history.realms[realm]!;
-        const from = c.history.events[foundingEvent]!.causes.find(
-          (x) => x.kind === "event" && isUprising(c.history.events[x.event]),
-        );
-        const lord = from?.kind === "event" ? c.history.events[from.event]!.realms[0]! : -1;
+        const from = c.history.events
+          .get(foundingEvent)!
+          .causes.find((x) => x.kind === "event" && isUprising(c.history.events.get(x.event)));
+        const lord = from?.kind === "event" ? c.history.events.get(from.event)!.realms[0]! : -1;
         return {
           id,
           value: founded - p.founded,

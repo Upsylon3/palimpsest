@@ -1,4 +1,11 @@
-import { PLACE_EVENTS, foldName, generateWorld, placesStruck, type World } from "@palimpsest/core";
+import {
+  PLACE_EVENTS,
+  foldName,
+  generateWorld,
+  placesStruck,
+  type HistoryEvent,
+  type World,
+} from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   INDEX_KINDS,
@@ -21,16 +28,14 @@ const row = (csr: Csr, id: number): number[] =>
   Array.from(csr.items.subarray(csr.start[id]!, csr.start[id + 1]!));
 
 /** Event ids that involve entity `id`, by brute force over the log. */
-const expected = (
-  pick: (e: World["society"]["history"]["events"][number]) => number[],
-  id: number,
-) => world.society.history.events.filter((e) => pick(e).includes(id)).map((e) => e.id);
+const expected = (pick: (e: HistoryEvent) => number[], id: number) =>
+  world.society.history.events.filter((e) => pick(e).includes(id)).map((e) => e.id);
 
 describe("buildWorldIndex events", () => {
   it("has one row per entity and lists each event under every subject it involves", () => {
     const h = world.society.history;
     expect(h.events.length).toBeGreaterThan(0);
-    const cases: [string, Csr, number, (e: (typeof h.events)[number]) => number[]][] = [
+    const cases: [string, Csr, number, (e: HistoryEvent) => number[]][] = [
       ["realm", index.byRealm, h.realms.length, (e) => e.realms],
       [
         "settlement",
@@ -201,7 +206,7 @@ describe("buildWorldIndex names", () => {
       (id, i) => id === ruler && INDEX_KINDS[index.others.kind[i]!] === "character",
     );
     expect(index.others.folded[at]).toBe(
-      foldName(world.society.names[h.characters[ruler]!.nameId]!.text),
+      foldName(world.society.names[h.characters.get(ruler)!.nameId]!.text),
     );
   });
 

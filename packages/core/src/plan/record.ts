@@ -74,11 +74,12 @@ const ROAD_REACH = 120;
 export function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
   const { snapshots, events } = history;
   const losses: { year: number; before: number; after: number }[] = [];
-  for (const e of events) {
-    if (e.year < from || e.year > to) continue;
-    for (const f of e.effects) {
+  for (let i = 0; i < events.length; i++) {
+    const year = events.year(i);
+    if (year < from || year > to) continue;
+    for (const f of events.get(i)!.effects) {
       if (f.kind === "damage" && f.settlement === id)
-        losses.push({ year: e.year, before: f.before, after: f.after });
+        losses.push({ year, before: f.before, after: f.after });
     }
   }
   const out = new Float32Array(to - from + 1);

@@ -62,7 +62,7 @@ export function colonyOn(ctx: SimContext, realm: number, province: number, year:
   if (all.size === 0) return -1;
   const land = landOf(ctx, province);
   const founded = all.get(keyOf(realm, land)) ?? -1;
-  if (founded < 0 || year - ctx.log.events[founded]!.year > COLONY_RULES.lasts) return -1;
+  if (founded < 0 || year - ctx.log.events.year(founded) > COLONY_RULES.lasts) return -1;
   const home = homeOf(ctx, realm);
   return home >= 0 && landOf(ctx, home) === land ? -1 : founded;
 }
@@ -111,7 +111,7 @@ export function createColoniesSystem(index: SettlementIndex): HistorySystem {
       const { settlements, realms } = society.history;
       const { events } = ctx.log;
       for (; scanned < events.length; scanned++) {
-        const e = events[scanned]!;
+        const e = events.get(scanned)!;
         if (e.type !== "innovation-appeared" && e.type !== "innovation-adopted") continue;
         for (const f of e.effects)
           if (f.kind === "innovation") learned.set(f.realm * 100 + f.innovation, e.id);

@@ -164,8 +164,7 @@ function battlesOf(world: World, war: number): number[] {
   let byWar = battleCache.get(world);
   if (byWar === undefined) {
     byWar = new Map();
-    for (const e of world.society.history.events) {
-      if (e.type !== "battle") continue;
+    for (const e of world.society.history.events.of("battle")) {
       for (const w of e.wars) {
         const list = byWar.get(w);
         if (list === undefined) byWar.set(w, [e.id]);
@@ -375,7 +374,7 @@ export function computeHighlight(
       break;
     }
     case "event": {
-      const e = h.events[ref.id];
+      const e = h.events.get(ref.id);
       if (e === undefined) break;
       // An event later than the viewed year has not happened yet.
       const later = e.year > viewed;

@@ -71,8 +71,8 @@ function governorFor(ctx: SimContext, fam: Family, realm: number, ruler: number,
   const { characters, realms } = ctx.society.history;
   const fit = (id: number): boolean =>
     id >= 0 &&
-    alive(characters[id]!) &&
-    ageAt(characters[id]!, year) >= ADULT_AGE &&
+    alive(characters.get(id)!) &&
+    ageAt(characters.get(id)!, year) >= ADULT_AGE &&
     !fam.rules.has(id) &&
     !fam.left.has(id);
   const heir = heirUnder(realms[realm]!.law, ruler, kinOf(ctx, fam), year, () => 0.5);
@@ -103,8 +103,8 @@ export function takeRuler(
   // Whoever governed for the ruler as a child does so no more.
   if (reign.regent >= 0 && reign.regencyEnd < 0) reign.regencyEnd = year;
   state.realmRegent[realm] = regent;
-  addRole(characters[regent]!, "regent");
-  const { province, cell } = ctx.log.events[battle]!;
+  addRole(characters.get(regent)!, "regent");
+  const { province, cell } = ctx.log.events.get(battle)!;
   const event = ctx.log.add({
     ...realmEvent(ctx, realm, year),
     type: "ruler-captured",
@@ -227,7 +227,7 @@ export function yearInPrison(ctx: SimContext, realm: number, year: number): Fate
   const fam = familyOf(ctx);
   const { characters } = society.history;
   const held = fam.captives.get(realm)!;
-  const ruler = characters[held.ruler]!;
+  const ruler = characters.get(held.ruler)!;
   if (alive(ruler) && chance(ctx, PRISON.dies)) strikeDown(ctx, ruler.id, year);
   if (!alive(ruler)) {
     fam.captives.delete(realm);
@@ -260,9 +260,9 @@ export function yearInPrison(ctx: SimContext, realm: number, year: number): Fate
     return null;
   }
   const regent = state.realmRegent[realm]!;
-  if (canGovern(fam, characters[regent]!)) return null;
+  if (canGovern(fam, characters.get(regent)!)) return null;
   const next = governorFor(ctx, fam, realm, held.ruler, year);
-  addRole(characters[next]!, "regent");
+  addRole(characters.get(next)!, "regent");
   state.realmRegent[realm] = next;
   ctx.log.add({
     ...realmEvent(ctx, realm, year),

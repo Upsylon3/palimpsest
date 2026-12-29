@@ -282,16 +282,15 @@ class Tale extends Linker {
     this.town = this.now.link("settlement", plan.settlement, "the place");
     const { events, settlements } = world.society.history;
     const recent = new Set<string>();
-    for (const e of events) {
+    for (const e of events.of(...(Object.keys(SINCE) as HistoryEvent["type"][]))) {
       if (e.year >= year) break;
-      const since = SINCE[e.type];
-      if (since === undefined || e.year < year - 25) continue;
+      if (e.year < year - 25) continue;
       const here =
         e.settlements.includes(plan.settlement) ||
         (e.type === "province-conquered" &&
           e.province === settlements[plan.settlement]!.province &&
           e.year > plan.founded);
-      if (here) recent.add(since);
+      if (here) recent.add(SINCE[e.type]!);
     }
     if (plan.works.some((w) => w.kind === "graves" && w.from < year && w.from > year - 25))
       recent.add("since-sickness");
@@ -476,7 +475,7 @@ class Tale extends Linker {
         if (what.startsWith("after-"))
           return (
             cause?.kind === "event" &&
-            AFTER[this.world.society.history.events[cause.event]!.type] === what
+            AFTER[this.world.society.history.events.type(cause.event)] === what
           );
         return this.landmarkKind() === what;
     }
@@ -563,9 +562,9 @@ class Tale extends Linker {
       case "lord":
         return this.person(event?.actor, "the lord of the land");
       case "lord-he":
-        return h.characters[event?.actor ?? -1]?.sex === "female" ? "she" : "he";
+        return h.characters.get(event?.actor ?? -1)?.sex === "female" ? "she" : "he";
       case "lord-him":
-        return h.characters[event?.actor ?? -1]?.sex === "female" ? "her" : "him";
+        return h.characters.get(event?.actor ?? -1)?.sex === "female" ? "her" : "him";
       case "other":
         return event?.settlements[1] === undefined
           ? null
@@ -1087,8 +1086,8 @@ function recordOf(t: Tale, second: HistoryEvent | null): Piece[] {
 /** The sack that ended a siege, if it ended in one. */
 function sackAfter(world: World, plan: Plan, siege: HistoryEvent): HistoryEvent | null {
   const { events } = world.society.history;
-  for (let i = siege.id + 1; i < events.length && events[i]!.year <= siege.year + 1; i++) {
-    const e = events[i]!;
+  for (let i = siege.id + 1; i < events.length && events.year(i) <= siege.year + 1; i++) {
+    const e = events.get(i)!;
     if (e.type === "settlement-sacked" && e.settlements[0] === plan.settlement) return e;
   }
   return null;
@@ -1145,11 +1144,11 @@ export function tellLegends(
   const { events } = world.society.history;
   const memory: Memory = { lines: new Set(), turns: new Map(), spots: new Set() };
   return legends.map((legend) => {
-    const e = legend.event >= 0 ? events[legend.event]! : null;
+    const e = legend.event >= 0 ? events.get(legend.event)! : null;
     const grave = plan.works.find((w) => w.kind === "graves" && w.of === legend.epidemic);
     const year = e?.year ?? grave?.from ?? plan.founded;
     const t = new Tale(world, plan, families, legend, e, kindOf(plan, e), year, memory);
-    const second = events[legend.changes.find((c) => c.kind === "joined")?.of ?? -1] ?? null;
+    const second = events.get(legend.changes.find((c) => c.kind === "joined")?.of ?? -1) ?? null;
     // The turn first: who and what it needs is then no longer free for the opening.
     const turn = t.turnOf(legend.changes[0]!.kind);
     const after = t.s.lines.length;

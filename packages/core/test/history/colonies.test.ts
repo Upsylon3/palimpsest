@@ -31,7 +31,9 @@ describe("colonies", () => {
         expect(port[town!.province]).toBeGreaterThanOrEqual(0);
         expect(clear(harbour!.province, town!.province)).toBe(true);
         const settling = e.causes[0]!;
-        expect(settling.kind === "event" && events[settling.event]!.type).toBe("province-settled");
+        expect(settling.kind === "event" && events.get(settling.event)!.type).toBe(
+          "province-settled",
+        );
         expect(e.effects).toEqual([
           { kind: "owner", province: town!.province, realm: e.realms[0] },
         ]);
@@ -47,16 +49,16 @@ describe("colonies", () => {
       for (const e of ofType(w, "colony-freed")) {
         freed++;
         const first = e.causes[0]!;
-        const founding = first.kind === "event" ? events[first.event]! : undefined;
+        const founding = first.kind === "event" ? events.get(first.event)! : undefined;
         expect(founding?.type).toBe("colony-founded");
         expect(founding?.realms).toEqual(e.realms);
         // Its first town may be gone by then, but a mother that is named is the one that sent it.
         if (e.settlements.length > 1) expect(e.settlements[1]).toBe(founding!.settlements[1]);
         const born = realms.filter((r) =>
-          events[r.foundingEvent]!.causes.some((c) => c.kind === "event" && c.event === e.id),
+          events.get(r.foundingEvent)!.causes.some((c) => c.kind === "event" && c.event === e.id),
         );
         expect(born).toHaveLength(1);
-        expect(events[born[0]!.foundingEvent]!.provinces).toEqual(e.provinces);
+        expect(events.get(born[0]!.foundingEvent)!.provinces).toEqual(e.provinces);
       }
     }
     expect(freed).toBeGreaterThan(1);

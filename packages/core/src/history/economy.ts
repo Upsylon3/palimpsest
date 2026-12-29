@@ -13,9 +13,8 @@ import {
   sourceOpen,
   suitedLands,
 } from "./goods";
-import type { SimContext } from "./simulate";
 import type { YearState } from "./state";
-import { warSides, type Ask, type Religion } from "./types";
+import { warSides, type Ask, type Religion, type Society } from "./types";
 
 export { FOODS, GOOD, GOODS, type Good } from "./goods";
 
@@ -195,7 +194,7 @@ export const courtWants = (year: Pick<EconomyYear, "rules">, faith: number, g: n
 /** What a year is reckoned from, whether its history still runs or is done. */
 export interface Reckoning {
   world: Pick<World, "settings" | "geography" | "land" | "provinces">;
-  society: SimContext["society"];
+  society: Society;
   state: Record<
     | "provincePopulation"
     | "provincePeople"

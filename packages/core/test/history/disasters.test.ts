@@ -21,7 +21,7 @@ const km = (w: World, a: number, b: number): number => {
   return Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
 };
 const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): boolean =>
-  e.causes.some((c) => c.kind === "event" && w.society.history.events[c.event]!.type === type);
+  e.causes.some((c) => c.kind === "event" && w.society.history.events.get(c.event)!.type === type);
 
 describe("disasters", () => {
   it("puts volcanoes near the edges of plates, and their eruptions do less harm farther off", () => {

@@ -8,6 +8,7 @@ import type {
   RouteMode,
   War,
 } from "../history/types";
+import type { List } from "../list/list";
 import type { World } from "../world/types";
 import { reignsOf, rulerName, warGoalName, yearPart } from "./entity";
 import type { SentencePart } from "./entity";
@@ -79,8 +80,8 @@ export class Writer extends Linker {
    */
   heir(): string {
     const chars = this.world.society.history.characters;
-    const heir = chars[this.e.subjects[0]?.id ?? -1];
-    const late = chars[this.e.subjects[1]?.id ?? -1];
+    const heir = chars.get(this.e.subjects[0]?.id ?? -1);
+    const late = chars.get(this.e.subjects[1]?.id ?? -1);
     const name = this.ruler(0);
     if (heir === undefined || late === undefined) return name;
     const tie = kinTie(chars, heir, late);
@@ -89,8 +90,8 @@ export class Writer extends Linker {
   /** The late ruler of a succession with the tie to the new one: "his father Shirau III". */
   late(): string {
     const chars = this.world.society.history.characters;
-    const heir = chars[this.e.subjects[0]?.id ?? -1];
-    const late = chars[this.e.subjects[1]?.id ?? -1];
+    const heir = chars.get(this.e.subjects[0]?.id ?? -1);
+    const late = chars.get(this.e.subjects[1]?.id ?? -1);
     const name = this.ruler(1);
     if (heir === undefined || late === undefined) return name;
     const tie = kinTie(chars, late, heir);
@@ -99,8 +100,8 @@ export class Writer extends Linker {
   /** The event's `i`th subject with the tie to the `j`th when they are close kin: "his brother Nel". */
   tied(i: number, j: number): string {
     const chars = this.world.society.history.characters;
-    const who = chars[this.e.subjects[i]?.id ?? -1];
-    const of = chars[this.e.subjects[j]?.id ?? -1];
+    const who = chars.get(this.e.subjects[i]?.id ?? -1);
+    const of = chars.get(this.e.subjects[j]?.id ?? -1);
     if (who === undefined || of === undefined) return this.subject(i);
     const wed = this.world.society.history.marriages.some(
       (m) =>
@@ -139,7 +140,7 @@ export class Writer extends Linker {
   }
   /** The house of the event's `i`th subject, a character, by name; null when they have none. */
   houseOf(i: number): string | null {
-    const c = this.world.society.history.characters[this.e.subjects[i]?.id ?? -1];
+    const c = this.world.society.history.characters.get(this.e.subjects[i]?.id ?? -1);
     return c === undefined || c.dynasty < 0 ? null : this.house(c.dynasty);
   }
   /** The dynasty that is the event's `i`th subject, by name (`Linker.house`). */
@@ -149,7 +150,7 @@ export class Writer extends Linker {
   }
   /** "himself" or "herself" for the event's `i`th subject. */
   self(i: number): string {
-    const c = this.world.society.history.characters[this.e.subjects[i]?.id ?? -1];
+    const c = this.world.society.history.characters.get(this.e.subjects[i]?.id ?? -1);
     return c?.sex === "female" ? "herself" : "himself";
   }
   /** How the law the event's `law` effect sets reads: "agnatic seniority". */
@@ -360,11 +361,7 @@ const GOAL_NAMES = 3;
  * What `heir` is to `late` when they are close kin, by `heir`'s sex: son, brother, father,
  * grandson, nephew or cousin (and the female words); null otherwise.
  */
-export function kinTie(
-  chars: readonly Character[],
-  heir: Character,
-  late: Character,
-): string | null {
+export function kinTie(chars: List<Character>, heir: Character, late: Character): string | null {
   const male = heir.sex === "male";
   const word = (m: string, f: string): string => (male ? m : f);
   const parentsOf = (c: Character | undefined): number[] =>
@@ -377,11 +374,11 @@ export function kinTie(
   if (parentsOf(heir).includes(late.id)) return word("son", "daughter");
   if (parentsOf(late).includes(heir.id)) return word("father", "mother");
   if (siblings(heir, late)) return word("brother", "sister");
-  const heirParents = parentsOf(heir).map((p) => chars[p]);
+  const heirParents = parentsOf(heir).map((p) => chars.get(p));
   if (heirParents.some((p) => parentsOf(p).includes(late.id)))
     return word("grandson", "granddaughter");
   if (heirParents.some((p) => siblings(p, late))) return word("nephew", "niece");
-  const lateParents = parentsOf(late).map((p) => chars[p]);
+  const lateParents = parentsOf(late).map((p) => chars.get(p));
   if (lateParents.some((p) => siblings(p, heir))) return word("uncle", "aunt");
   if (heirParents.some((p) => lateParents.some((q) => siblings(p, q)))) return "cousin";
   return null;

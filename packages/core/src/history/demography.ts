@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import { cultureNow } from "../peoples/culture";
+import type { Reckoning } from "./economy";
 import { hungerAt } from "./hunger";
 import { INNOVATION, capacityFactor } from "./innovations";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
@@ -60,7 +61,7 @@ export const seaReachKm = (seafaring: number): number =>
   seafaring < MIN_SEAFARING ? 0 : SEA_REACH_KM * (1 + 2 * seafaring);
 
 /** What the capacity of a province depends on in the run. */
-type Fields = Pick<SimContext, "world" | "society"> & {
+type Fields = Pick<Reckoning, "world" | "society"> & {
   state?: {
     provinceOwner: ArrayLike<number>;
     provincePopulation: ArrayLike<number>;

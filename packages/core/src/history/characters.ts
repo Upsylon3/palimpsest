@@ -189,12 +189,12 @@ function kinNames(ctx: SimContext, sex: Sex, father: number, mother: number): nu
   const chars = ctx.society.history.characters;
   const out: number[] = [];
   const add = (id: number): void => {
-    const c = chars[id];
+    const c = chars.get(id);
     if (c !== undefined && c.sex === sex) out.push(c.nameId);
   };
   for (const parent of [father, mother]) {
     add(parent);
-    const c = chars[parent];
+    const c = chars.get(parent);
     if (c !== undefined) {
       add(c.father);
       add(c.mother);
@@ -236,7 +236,7 @@ function addCharacter(
   const rng = rngOf(ctx);
   const chars = ctx.society.history.characters;
   const parents = [fields.father, fields.mother]
-    .map((id) => chars[id]?.traits)
+    .map((id) => chars.get(id)?.traits)
     .filter((t) => t !== undefined);
   const c: Character = {
     id: chars.length,
@@ -310,7 +310,7 @@ function diesSooner(fam: Family, id: number, year: number): void {
 
 /** `id` is dead from `year` on: their marriage ends, and their house when they were its last. */
 function bury(ctx: SimContext, fam: Family, id: number, year: number): void {
-  const c = ctx.society.history.characters[id]!;
+  const c = ctx.society.history.characters.get(id)!;
   c.died = year;
   widow(ctx, fam, id, year);
   if (c.dynasty >= 0 && leaveDynasty(fam, id, c.dynasty)) endDynasty(ctx, c.dynasty, id, year);
@@ -330,7 +330,7 @@ export function strikeDown(ctx: SimContext, id: number, year: number): void {
 export function marryNewcomer(ctx: SimContext, id: number, home: number, year: number): number {
   const fam = familyOf(ctx);
   const rng = rngOf(ctx);
-  const c = ctx.society.history.characters[id]!;
+  const c = ctx.society.history.characters.get(id)!;
   const age = ageAt(c, year);
   const spouseAge = Math.max(ADULT_AGE, age + rng.int(-NEW_SPOUSE_AGE_GAP, NEW_SPOUSE_AGE_GAP));
   const spouse = addCharacter(ctx, fam, year, {
@@ -358,10 +358,10 @@ function eldest(
   const chars = ctx.society.history.characters;
   let best = -1;
   for (const id of ids) {
-    const c = chars[id]!;
+    const c = chars.get(id)!;
     if (!alive(c) || fam.rules.has(id) || fam.left.has(id)) continue;
     if (adult && ageAt(c, year) < ADULT_AGE) continue;
-    if (best < 0 || c.born < chars[best]!.born) best = id;
+    if (best < 0 || c.born < chars.get(best)!.born) best = id;
   }
   return best;
 }
@@ -465,7 +465,7 @@ export function chooseHead(
   const chars = ctx.society.history.characters;
   const late = ctx.state.realmRuler[realm]!;
   closeReign(ctx, fam, realm, year, out);
-  if (alive(chars[late]!) && chars[late]!.dynasty >= 0) fam.exRulers.push(late);
+  if (alive(chars.get(late)!) && chars.get(late)!.dynasty >= 0) fam.exRulers.push(late);
   const head = newHead(ctx, fam, realm, year);
   fam.lateRuler[realm] = late;
   openReign(ctx, fam, realm, head, year, "election", -1);
@@ -488,7 +488,7 @@ function keepHead(ctx: SimContext, fam: Family, realm: number, year: number): vo
   const head = ctx.state.realmRuler[realm]!;
   const { years } = headRules(ctx, realm);
   const over = years >= 0 && year - reigns[fam.reignOf[realm]!]!.start >= years;
-  const died = !alive(characters[head]!);
+  const died = !alive(characters.get(head)!);
   if (!died && !over) return;
   const why = realmCondition(ctx, realm, died ? "ruler-died" : "term-over", head);
   chooseHead(ctx, realm, year, [why], died ? "died" : "term");
@@ -498,7 +498,7 @@ function keepHead(ctx: SimContext, fam: Family, realm: number, year: number): vo
 export function headFoundsHouse(ctx: SimContext, realm: number, year: number, event: number): void {
   const { characters, reigns } = ctx.society.history;
   const ruler = ctx.state.realmRuler[realm]!;
-  if (characters[ruler]!.dynasty >= 0) return;
+  if (characters.get(ruler)!.dynasty >= 0) return;
   const dynasty = createDynasty(ctx, ruler, realm, year, -1);
   reigns[familyOf(ctx).reignOf[realm]!]!.dynasty = dynasty;
   announceDynasty(ctx, dynasty, realm, year, { kind: "event", event });
@@ -526,16 +526,16 @@ function openReign(
     out: "",
     regent,
     regencyEnd: -1,
-    dynasty: chars[ruler]!.dynasty,
+    dynasty: chars.get(ruler)!.dynasty,
   });
   fam.reignOf[realm] = reigns.length - 1;
   fam.rules.set(ruler, realm);
   ctx.state.realmRuler[realm] = ruler;
   ctx.state.realmRegent[realm] = regent;
-  addRole(chars[ruler]!, "ruler");
+  addRole(chars.get(ruler)!, "ruler");
   const consort = spouseOf(ctx, fam, ruler);
-  if (consort >= 0) addRole(chars[consort]!, "consort");
-  if (regent >= 0) addRole(chars[regent]!, "regent");
+  if (consort >= 0) addRole(chars.get(consort)!, "consort");
+  if (regent >= 0) addRole(chars.get(regent)!, "regent");
 }
 
 /** Ends `realm`'s open reign (and its regency) in `year`, by `out`. */
@@ -568,7 +568,7 @@ export function chooseRegent(
   year: number,
 ): number {
   const chars = ctx.society.history.characters;
-  const mother = chars[chars[ruler]!.mother];
+  const mother = chars.get(chars.get(ruler)!.mother);
   if (
     mother !== undefined &&
     alive(mother) &&
@@ -619,7 +619,7 @@ export function crownFounder(
   const chosen = headChosen(ctx.state.realmGovernment[realm]);
   const ruler = given >= 0 ? given : (chosen ? newHead : newRuler)(ctx, fam, realm, year);
   if (!chosen)
-    createDynasty(ctx, ruler, realm, year, ctx.society.history.characters[ruler]!.dynasty);
+    createDynasty(ctx, ruler, realm, year, ctx.society.history.characters.get(ruler)!.dynasty);
   fam.lateRuler[realm] = -1;
   const how = given >= 0 ? "partition" : chosen ? "election" : "founding";
   openReign(ctx, fam, realm, ruler, year, how, -1);
@@ -724,7 +724,7 @@ export function addVeteran(ctx: SimContext, realm: number, id: number): void {
 export function houseOfFounder(ctx: SimContext, realm: number, year: number): void {
   const ruler = ctx.state.realmRuler[realm]!;
   const r = ctx.society.history.realms[realm]!;
-  const dynasty = ctx.society.history.characters[ruler]!.dynasty;
+  const dynasty = ctx.society.history.characters.get(ruler)!.dynasty;
   if (dynasty < 0) return;
   announceDynasty(ctx, dynasty, realm, year, { kind: "event", event: r.foundingEvent });
 }
@@ -736,7 +736,7 @@ export function houseOfFounder(ctx: SimContext, realm: number, year: number): vo
 export function endReign(ctx: SimContext, realm: number, year: number): Effect[] {
   const fam = familyOf(ctx);
   const ruler = ctx.state.realmRuler[realm] ?? -1;
-  const c = ctx.society.history.characters[ruler];
+  const c = ctx.society.history.characters.get(ruler);
   closeReign(ctx, fam, realm, year, "fall");
   if (c !== undefined && alive(c) && c.dynasty >= 0) fam.exRulers.push(ruler);
   ctx.state.realmRuler[realm] = -1;
@@ -779,7 +779,7 @@ function fateOf(ctx: SimContext, fam: Family, realm: number, year: number): Fate
   const id = ctx.state.realmRuler[realm]!;
   const struck = fam.fates.get(id);
   if (struck !== undefined) return struck;
-  const ruler = ctx.society.history.characters[id]!;
+  const ruler = ctx.society.history.characters.get(id)!;
   const age = ageAt(ruler, year);
   const share = ACCIDENTS.share * habitsOf(ctx).accident;
   if (age >= ADULT_AGE && age < ACCIDENTS.before && rngOfReigns(ctx).chance(share))
@@ -816,9 +816,9 @@ function succeed(ctx: SimContext, fam: Family, realm: number, year: number, fate
     unite(ctx, fam, realm, other, heir, late, causes, year);
     return;
   }
-  const founded = chars[heir]!.dynasty < 0 ? createDynasty(ctx, heir, realm, year, -1) : -1;
+  const founded = chars.get(heir)!.dynasty < 0 ? createDynasty(ctx, heir, realm, year, -1) : -1;
   let regent = -1;
-  const age = ageAt(chars[heir]!, year);
+  const age = ageAt(chars.get(heir)!, year);
   if (age < ADULT_AGE) {
     regent = chooseRegent(ctx, fam, realm, heir, late, year);
     causes.push(realmCondition(ctx, realm, "minor-ruler", age));
@@ -844,7 +844,7 @@ function succeed(ctx: SimContext, fam: Family, realm: number, year: number, fate
   if (founded >= 0) announceDynasty(ctx, founded, realm, year, { kind: "event", event });
   if (ctx.state.realmGovernment[realm] === GOVERNMENT.horde) {
     divideHorde(ctx, fam, realm, heir, late, year, event);
-  } else if (law === "partible" && chars[heir]!.father === late) {
+  } else if (law === "partible" && chars.get(heir)!.father === late) {
     const sons = youngerSons(ctx, fam, heir, late, year);
     partition(ctx, realm, sons, year, event, APPANAGE_CHANCE, () =>
       realmCondition(ctx, realm, "partible-law", sons.length + 1),
@@ -883,7 +883,7 @@ function unite(
   let regent = -1;
   if (keep === realm) {
     closeReign(ctx, fam, other, year, "union");
-    const age = ageAt(chars[heir]!, year);
+    const age = ageAt(chars.get(heir)!, year);
     if (age < ADULT_AGE) {
       regent = chooseRegent(ctx, fam, realm, heir, late, year);
       causes.push(realmCondition(ctx, realm, "minor-ruler", age));
@@ -924,11 +924,11 @@ function youngerSons(
   const chars = ctx.society.history.characters;
   return (fam.children[late] ?? [])
     .filter((k) => {
-      const c = chars[k]!;
+      const c = chars.get(k)!;
       return k !== heir && c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
     })
     .filter((k) => !fam.rules.has(k) && !fam.left.has(k))
-    .sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
+    .sort((a, b) => chars.get(a)!.born - chars.get(b)!.born || a - b);
 }
 
 /**
@@ -958,12 +958,12 @@ function divideHorde(
   const strong = leaderTrait(ctx, realm, year) !== undefined;
   const holds = rng.chance(strong ? R.holds.strong : R.holds.weak);
   if (!holds) {
-    const { father, dynasty } = chars[late]!;
-    const brother = (k: number): number => Number(father >= 0 && chars[k]!.father === father);
+    const { father, dynasty } = chars.get(late)!;
+    const brother = (k: number): number => Number(father >= 0 && chars.get(k)!.father === father);
     const taken = new Set([heir, state.realmRegent[realm]!, ...takers]);
     const kin = [...(fam.members.get(dynasty) ?? [])]
       .filter((k) => {
-        const c = chars[k]!;
+        const c = chars.get(k)!;
         return c.sex === "male" && alive(c) && ageAt(c, year) >= ADULT_AGE;
       })
       .filter((k) => !taken.has(k) && !fam.rules.has(k) && !fam.left.has(k))
@@ -1047,13 +1047,13 @@ export function keepRegency(ctx: SimContext, fam: Family, realm: number, year: n
   const regent = ctx.state.realmRegent[realm]!;
   const began = fam.regencyEvent[realm]!;
   let next: number;
-  if (ageAt(chars[ruler]!, year) >= ADULT_AGE) {
+  if (ageAt(chars.get(ruler)!, year) >= ADULT_AGE) {
     next = -1;
     const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
     reign.regencyEnd = year;
-  } else if (!canGovern(fam, chars[regent]!)) {
+  } else if (!canGovern(fam, chars.get(regent)!)) {
     next = chooseRegent(ctx, fam, realm, ruler, fam.lateRuler[realm] ?? -1, year);
-    addRole(chars[next]!, "regent");
+    addRole(chars.get(next)!, "regent");
   } else {
     return;
   }
@@ -1078,20 +1078,20 @@ export function keepRegency(ctx: SimContext, fam: Family, realm: number, year: n
  */
 function usurpers(ctx: SimContext, fam: Family, realm: number, year: number): number[] {
   const chars = ctx.society.history.characters;
-  const ruler = chars[ctx.state.realmRuler[realm]!]!;
+  const ruler = chars.get(ctx.state.realmRuler[realm]!)!;
   const regent = ctx.state.realmRegent[realm]!;
   const out = new Set<number>();
   if (regent >= 0) out.add(regent);
   for (const g of fam.veterans.get(realm) ?? []) out.add(g);
   const d = ruler.dynasty;
   for (const id of d >= 0 ? (fam.members.get(d) ?? []) : []) {
-    const c = chars[id]!;
+    const c = chars.get(id)!;
     if (id === ruler.id || c.father === ruler.id || c.mother === ruler.id) continue;
-    if (c.sex !== "male" || (c.father >= 0 && chars[c.father]!.dynasty !== d)) continue;
+    if (c.sex !== "male" || (c.father >= 0 && chars.get(c.father)!.dynasty !== d)) continue;
     out.add(id);
   }
   return [...out]
-    .filter((id) => !fam.rules.has(id) && canUsurp(chars[id]!, year))
+    .filter((id) => !fam.rules.has(id) && canUsurp(chars.get(id)!, year))
     .sort((a, b) => a - b);
 }
 
@@ -1153,7 +1153,7 @@ function tryUsurpation(
   const chars = ctx.society.history.characters;
   const deposed = ctx.state.realmRuler[realm]!;
   const oldRegent = ctx.state.realmRegent[realm]!;
-  const ruler = chars[deposed]!;
+  const ruler = chars.get(deposed)!;
   const bad = ruler.traits.find((t) => t === "idle" || t === "harsh");
   const defeat = recentDefeat(ctx, realm, year);
   const f: UsurpFactors = {
@@ -1163,7 +1163,7 @@ function tryUsurpation(
     defeat: defeat >= 0,
   };
   const rng = rngOfDynasties(ctx);
-  const usurper = candidates.find((id) => rng.chance(usurpChance(chars[id]!, f)));
+  const usurper = candidates.find((id) => rng.chance(usurpChance(chars.get(id)!, f)));
   if (usurper === undefined) return;
 
   const reign = ctx.society.history.reigns[fam.reignOf[realm]!]!;
@@ -1173,11 +1173,11 @@ function tryUsurpation(
   else if (f.regency) causes.push(realmCondition(ctx, realm, "minor-ruler", ageAt(ruler, year)));
   causes.push(...troubles(ctx, realm, year, bad, f.unrestShare, defeat));
 
-  const own = chars[usurper]!.dynasty;
+  const own = chars.get(usurper)!.dynasty;
   // Nobody's murderer reaches a ruler who sits in another realm's prison.
   const kills =
     held === undefined &&
-    killsRuler(ctx, chars[usurper]!, oldRegent === usurper, own === reign.dynasty);
+    killsRuler(ctx, chars.get(usurper)!, oldRegent === usurper, own === reign.dynasty);
   if (kills) {
     const event = murder(ctx, realm, year, usurper, causes);
     causes.splice(0, causes.length, { kind: "event", event });
@@ -1259,7 +1259,7 @@ function accident(ctx: SimContext, realm: number, year: number): Fate {
   const { world, society } = ctx;
   const g = world.geography;
   const id = ctx.state.realmRuler[realm]!;
-  const ruler = society.history.characters[id]!;
+  const ruler = society.history.characters.get(id)!;
   const cell = seatOf(ctx, realm).cell;
   const has = (...traits: Trait[]): boolean => traits.some((t) => ruler.traits.includes(t));
   const biome = g.biome[cell]!;
@@ -1354,7 +1354,7 @@ function secretMurder(
   shares: () => number[],
 ): Fate | null {
   const id = ctx.state.realmRuler[realm]!;
-  const ruler = ctx.society.history.characters[id]!;
+  const ruler = ctx.society.history.characters.get(id)!;
   const rng = rngOfReigns(ctx);
   // Drawn before what it depends on is looked up: it nearly always fails.
   const roll = rng.next() / (MURDER.base * habitsOf(ctx).murder);
@@ -1421,7 +1421,7 @@ function abdication(ctx: SimContext, fam: Family, realm: number, year: number): 
   const A = ABDICATION;
   const h = ctx.society.history;
   const id = ctx.state.realmRuler[realm]!;
-  const ruler = h.characters[id]!;
+  const ruler = h.characters.get(id)!;
   const age = ageAt(ruler, year);
   if (age < A.from || ctx.state.realmGovernment[realm] === GOVERNMENT.horde) return null;
   const rng = rngOfReigns(ctx);
@@ -1439,7 +1439,7 @@ function abdication(ctx: SimContext, fam: Family, realm: number, year: number): 
   if (roll >= nature * A.mourning * A.defeat) return null;
   const kin = [fam.spouse[id]!, ...(fam.children[id] ?? [])];
   const lost = kin.find((k) => {
-    const c = h.characters[k];
+    const c = h.characters.get(k);
     return c !== undefined && c.died >= year - A.mourningYears && ageAt(c, c.died) >= ADULT_AGE;
   });
   const defeat = recentDefeat(ctx, realm, year);
@@ -1447,7 +1447,7 @@ function abdication(ctx: SimContext, fam: Family, realm: number, year: number): 
   if (roll >= nature * events) return null;
   fam.left.add(id);
   const heir = heirOf(ctx, realm, year);
-  if (heir < 0 || fam.rules.has(heir) || ageAt(h.characters[heir]!, year) < ADULT_AGE) {
+  if (heir < 0 || fam.rules.has(heir) || ageAt(h.characters.get(heir)!, year) < ADULT_AGE) {
     fam.left.delete(id);
     return null;
   }
@@ -1499,23 +1499,23 @@ function births(ctx: SimContext, fam: Family, year: number): void {
   for (const { id, home } of circle) {
     const spouse = spouseOf(ctx, fam, id);
     if (spouse < 0) continue;
-    const wife = chars[id]!.sex === "female" ? id : spouse;
+    const wife = chars.get(id)!.sex === "female" ? id : spouse;
     const husband = wife === id ? spouse : id;
     if (mothers.has(wife) || isHeld(fam, wife) || isHeld(fam, husband)) continue;
     mothers.add(wife);
-    const age = ageAt(chars[wife]!, year);
+    const age = ageAt(chars.get(wife)!, year);
     if (age < BIRTH.minAge || age > BIRTH.maxAge) continue;
-    const together = fam.children[wife]!.filter((k) => chars[k]!.father === husband).length;
+    const together = fam.children[wife]!.filter((k) => chars.get(k)!.father === husband).length;
     if (together >= BIRTH.maxChildren) continue;
     if (!rng.chance(age <= BIRTH.youngUntil ? BIRTH.youngChance : BIRTH.olderChance)) continue;
-    const fathers = chars[husband]!.dynasty;
+    const fathers = chars.get(husband)!.dynasty;
     addCharacter(ctx, fam, year, {
       sex: rng.chance(BIRTH.sonChance) ? "male" : "female",
       born: year,
       father: husband,
       mother: wife,
-      dynasty: fathers >= 0 ? fathers : chars[wife]!.dynasty,
-      people: chars[husband]!.people,
+      dynasty: fathers >= 0 ? fathers : chars.get(wife)!.dynasty,
+      people: chars.get(husband)!.people,
       birthProvince: home,
       roles: ["kin"],
     });
@@ -1554,7 +1554,7 @@ export function createCharacterSystem(): HistorySystem {
           const fate = yearInPrison(ctx, realm, year);
           if (fate !== null) succeed(ctx, fam, realm, year, fate);
           else tryUsurpation(ctx, fam, realm, year, sharesNow);
-        } else if (!alive(chars[ruler]!))
+        } else if (!alive(chars.get(ruler)!))
           succeed(ctx, fam, realm, year, fateOf(ctx, fam, realm, year));
         else {
           if (state.realmRegent[realm]! >= 0) keepRegency(ctx, fam, realm, year);

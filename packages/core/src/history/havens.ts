@@ -95,7 +95,7 @@ export function createHavensSystem(): HistorySystem {
           if (!settled || !harbour || sizes[r]! > R.provinces || last.year !== year) continue;
           const raids = voyagesOf(ctx, r).filter((x) => year - x.year < R.within);
           if (raids.length < R.raids) continue;
-          const burned = ctx.log.events[burnedHaven(ctx, r)];
+          const burned = ctx.log.events.get(burnedHaven(ctx, r));
           if (burned !== undefined && year - burned.year < R.rest) continue;
           const beside = state.realmCapital.some(
             (s, o) =>
@@ -115,7 +115,7 @@ export function createHavensSystem(): HistorySystem {
         }
 
         const burned = burnedHaven(ctx, r);
-        if (burned >= 0 && ctx.log.events[burned]!.year >= since.get(r)!) {
+        if (burned >= 0 && ctx.log.events.year(burned) >= since.get(r)!) {
           settleForm(ctx, r, year, [{ kind: "event", event: burned }]);
           continue;
         }

@@ -50,7 +50,7 @@ function sentenceOf(world: World, id: number): SentencePart[] {
   if (known === undefined) sentences.set(world, (known = new Map()));
   let sentence = known.get(id);
   if (sentence === undefined) {
-    sentence = describeEvent(world, world.society.history.events[id]!);
+    sentence = describeEvent(world, world.society.history.events.get(id)!);
     known.set(id, sentence);
   }
   return sentence;
@@ -59,7 +59,7 @@ function sentenceOf(world: World, id: number): SentencePart[] {
 /** The small link to the event behind a fact or an event: what a reader follows to learn why. */
 function Why({ world, event, title }: { world: World; event: number; title: string }) {
   const reader = useReader();
-  const e = world.society.history.events[event]!;
+  const e = world.society.history.events.get(event)!;
   return (
     <a
       className="page-link event-why"
@@ -108,7 +108,7 @@ export function EventRows({
   return (
     <ol className={later ? "event-list later" : "event-list"}>
       {ids.map((id) => {
-        const e = world.society.history.events[id]!;
+        const e = world.society.history.events.get(id)!;
         return (
           <li key={id}>
             <span className="event-year">
@@ -167,7 +167,7 @@ export function PageFrame({
   // The filters this page's events fall under; a filter none of them is under reads as "all".
   const events = world.society.history.events;
   const under = useMemo(
-    () => new Set(all.map((id) => EVENT_FILTER_OF[events[id]!.type])),
+    () => new Set(all.map((id) => EVENT_FILTER_OF[events.type(id)])),
     [all, events],
   );
   const [chosen, setChosen] = useState<EventFilter>("all");
@@ -176,7 +176,7 @@ export function PageFrame({
     () =>
       splitEvents(
         world,
-        filter === "all" ? all : all.filter((id) => keeps(filter, events[id]!.type)),
+        filter === "all" ? all : all.filter((id) => keeps(filter, events.type(id))),
         year,
       ),
     [world, all, events, filter, year],

@@ -61,37 +61,43 @@ function roleOf(e: HistoryEvent): SettlementRole {
   return 0;
 }
 
-/** A finished history, with its events filed by what they are about. */
+/** A finished history, with the ids of its events filed by what they are about. */
 class Past {
   readonly c: Chronicle;
-  private readonly files = new Map<string, HistoryEvent[]>();
+  private readonly files = new Map<string, number[]>();
 
   constructor(world: World) {
     this.c = chronicleOf(world);
     for (const e of this.c.history.events) {
       for (const key of keysOf(this.c, e)) {
         const list = this.files.get(key);
-        if (list === undefined) this.files.set(key, [e]);
-        else list.push(e);
+        if (list === undefined) this.files.set(key, [e.id]);
+        else list.push(e.id);
       }
     }
   }
 
   /** The events filed under `key`, in order. */
-  filed(key: string): readonly HistoryEvent[] {
+  filed(key: string): readonly number[] {
     return this.files.get(key) ?? [];
   }
 
   /** Those filed under `key` before `e`. */
-  before(e: HistoryEvent, key: string): readonly HistoryEvent[] {
+  before(e: HistoryEvent, key: string): readonly number[] {
     const list = this.filed(key);
-    const at = list.findIndex((x) => x.id >= e.id);
+    const at = list.findIndex((id) => id >= e.id);
     return at < 0 ? list : list.slice(0, at);
+  }
+
+  /** The last of those. */
+  last(e: HistoryEvent, key: string): HistoryEvent | undefined {
+    return this.c.history.events.get(this.before(e, key).at(-1) ?? -1);
   }
 
   /** How many events filed under `key` a century counts by `e`, itself included. */
   inCentury(e: HistoryEvent, key: string): number {
-    return this.before(e, key).filter((x) => x.year > e.year - CENTURY).length + 1;
+    const { events } = this.c.history;
+    return this.before(e, key).filter((id) => events.year(id) > e.year - CENTURY).length + 1;
   }
 }
 
@@ -272,7 +278,7 @@ const lasted =
 const sizeLasted =
   (least: number, brief: number): Fact =>
   (p, e) => {
-    const last = p.before(e, `role ${e.settlements[0]!}`).at(-1);
+    const last = p.last(e, `role ${e.settlements[0]!}`);
     const was = `It had been a ${TOWN_WORDS[last === undefined ? 0 : roleOf(last)]!}`;
     return lasted(
       () => last?.year ?? p.c.history.settlements[e.settlements[0]!]!.founded,
@@ -331,6 +337,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     (p, e) => {
       const lost = p
         .before(e, `role ${e.settlements[0]!}`)
+        .map((id) => p.c.history.events.get(id)!)
         .filter((x) => x.type === "settlement-declined" && roleOf(x) === roleOf(e) - 1)
         .at(-1);
       if (lost === undefined) return null;
@@ -444,7 +451,8 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     (p, e) => {
       const war = p.before(e, `battle of ${e.wars[0]!}`);
       let n = 0;
-      while (n < war.length && war[war.length - 1 - n]!.realms[0] === e.realms[1]) n++;
+      const wonBy = (id: number): number => p.c.history.events.get(id)!.realms[0]!;
+      while (n < war.length && wonBy(war[war.length - 1 - n]!) === e.realms[1]) n++;
       return n < 2 ? null : `The other side had won the ${counted(n, "battle", "battles")} before`;
     },
     inCentury(
@@ -511,7 +519,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   ],
   succession: [
     (p, e) => {
-      const heir = p.c.history.characters[e.subjects[0]!.id]!;
+      const heir = p.c.history.characters.get(e.subjects[0]!.id)!;
       const age = e.year - heir.born;
       if (age < 1) return "The new ruler was not yet a year old";
       return age >= 10 && age < 65
@@ -565,7 +573,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   "law-changed": [
     (p, e) => {
       let law: SuccessionLaw | null = null;
-      for (const x of p.before(e, `law ${e.realms[0]!}`).at(-1)?.effects ?? [])
+      for (const x of p.last(e, `law ${e.realms[0]!}`)?.effects ?? [])
         if (x.kind === "law") law = x.law;
       return law === null ? null : `Until then its rulers had been chosen by ${LAW_WORDS[law]}`;
     },
@@ -578,7 +586,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
     },
     (p, e) => {
       const [a, b] = [e.settlements[0]!, e.settlements[1]!];
-      const last = p.before(e, `route ${pair(a, b)}`).at(-1);
+      const last = p.last(e, `route ${pair(a, b)}`);
       const closed = last && p.c.history.routes[last.subjects[0]!.id]!.closed;
       // Another way between the two may still be open, and close later.
       if (closed === undefined || closed < 0 || closed > e.year) return null;
@@ -603,7 +611,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   "royal-marriage": [
     (p, e) => {
       const chars = p.c.history.characters;
-      const tie = kinTie(chars, chars[e.subjects[0]!.id]!, chars[e.subjects[1]!.id]!);
+      const tie = kinTie(chars, chars.get(e.subjects[0]!.id)!, chars.get(e.subjects[1]!.id)!);
       if (tie === null) return null;
       return tie === "cousin" ? "They were cousins" : `The groom was the bride's ${tie}`;
     },
@@ -738,7 +746,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   earthquake: [again("earthquake there")],
   eruption: [
     (p, e) => {
-      const last = p.before(e, `eruption of ${e.subjects[0]!.id}`).at(-1);
+      const last = p.last(e, `eruption of ${e.subjects[0]!.id}`);
       return last === undefined
         ? told(
             p,
@@ -773,7 +781,7 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   "landmark-ruined": [stoodFor],
   "landmark-rebuilt": [
     (p, e) => {
-      const hurt = p.before(e, `damaged ${e.subjects[0]!.id}`).at(-1);
+      const hurt = p.last(e, `damaged ${e.subjects[0]!.id}`);
       return hurt === undefined
         ? null
         : [`${landmarkIt(p, e)} had been damaged in `, yearSaid(hurt.year)];
@@ -816,7 +824,8 @@ const pasts = new WeakMap<World, Past>();
  */
 export function factAbout(world: World, e: HistoryEvent, said: string): Piece | null {
   const facts = FACTS[e.type];
-  if (facts === undefined || world.society.history.events[e.id] !== e) return null;
+  const known = world.society.history.events.get(e.id);
+  if (facts === undefined || known?.type !== e.type || known.year !== e.year) return null;
   let past = pasts.get(world);
   if (past === undefined) pasts.set(world, (past = new Past(world)));
   for (const fact of facts) {

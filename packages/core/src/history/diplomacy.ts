@@ -253,12 +253,12 @@ export function relationOf(
   // A person's house in `year`: a line moved into a cadet branch belonged to the senior house
   // before the branch was founded.
   const houseAt = (id: number): number => {
-    let d = chars[id]?.dynasty ?? -1;
+    let d = chars.get(id)?.dynasty ?? -1;
     while (d >= 0 && history.dynasties[d]!.founded > year) d = history.dynasties[d]!.parent;
     return d;
   };
-  const ra = chars[state.realmRuler[a] ?? -1];
-  const rb = chars[state.realmRuler[b] ?? -1];
+  const ra = chars.get(state.realmRuler[a] ?? -1);
+  const rb = chars.get(state.realmRuler[b] ?? -1);
   const da = ra === undefined ? -1 : houseAt(ra.id);
   const db = rb === undefined ? -1 : houseAt(rb.id);
   let marriages = 0;
@@ -371,8 +371,8 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
   const marriages = new Map<number, number>();
   for (const id of run.livingMarriages) {
     const m = h.marriages[id]!;
-    const dh = chars[m.husband]!.dynasty;
-    const dw = chars[m.wife]!.dynasty;
+    const dh = chars.get(m.husband)!.dynasty;
+    const dw = chars.get(m.wife)!.dynasty;
     if (dh < 0 || dw < 0 || dh === dw) continue;
     const key = pairKey(dh, dw);
     marriages.set(key, (marriages.get(key) ?? 0) + 1);
@@ -422,7 +422,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
   }
 
   const tie = RELATION.tradeRoutes * routeMin(state.provincePopulation);
-  const ruler = (r: number) => chars[state.realmRuler[r] ?? -1];
+  const ruler = (r: number) => chars.get(state.realmRuler[r] ?? -1);
   const factsOf = (a: number, b: number): PairFacts => {
     const ra = ruler(a);
     const rb = ruler(b);
@@ -668,7 +668,7 @@ export function createDiplomacySystem(opts: { saleChance?: number } = {}): Histo
         if (score < ALLIANCE.end) cause = about(ctx, "alliance", b, tenths(score));
         else {
           for (let i = 0; i < 2 && cause === undefined; i++) {
-            const late = h.characters[before[i]!];
+            const late = h.characters.get(before[i]!);
             if (late === undefined || late.id === now[i] || late.died < 0) continue;
             if (!rng.chance(ALLIANCE.endOnDeath)) continue;
             const realm = t.parties[i]!;

@@ -57,7 +57,7 @@ function yearOf(ctx: SimContext, fam: Family, year: number): Year {
   const ruled = new Map<number, number>();
   for (let realm = 0; realm < state.realmAlive.length; realm++) {
     if (state.realmAlive[realm] !== 1) continue;
-    const d = chars[state.realmRuler[realm]!]?.dynasty ?? -1;
+    const d = chars.get(state.realmRuler[realm]!)?.dynasty ?? -1;
     if (d >= 0 && !ruled.has(d)) ruled.set(d, realm);
   }
   let pairs: Set<number> | undefined;
@@ -115,8 +115,8 @@ function capitalKm(ctx: SimContext, a: number, b: number): number {
  */
 function matchScore(ctx: SimContext, y: Year, a: number, b: number): number {
   const chars = ctx.society.history.characters;
-  const ra = y.ruled.get(chars[a]!.dynasty);
-  const rb = y.ruled.get(chars[b]!.dynasty);
+  const ra = y.ruled.get(chars.get(a)!.dynasty);
+  const rb = y.ruled.get(chars.get(b)!.dynasty);
   if (ra === undefined || rb === undefined || ra === rb) return 0;
   const fa = ctx.state.realmReligion[ra] ?? -1;
   const faith = fa >= 0 && fa === ctx.state.realmReligion[rb] ? MARKET.sameFaith : 0;
@@ -146,8 +146,8 @@ function royalMarriage(
   peace?: { event: number; war: number },
 ): void {
   const chars = ctx.society.history.characters;
-  const rh = y.ruled.get(chars[husband]!.dynasty)!;
-  const rw = y.ruled.get(chars[wife]!.dynasty)!;
+  const rh = y.ruled.get(chars.get(husband)!.dynasty)!;
+  const rw = y.ruled.get(chars.get(wife)!.dynasty)!;
   const seat = seatOf(ctx, rh);
   const neighbours = y.borders(rh, rw);
   const notable =
@@ -179,13 +179,13 @@ function royalMarriage(
     subjects: [
       { kind: "character", id: husband },
       { kind: "character", id: wife },
-      { kind: "dynasty", id: chars[husband]!.dynasty },
-      { kind: "dynasty", id: chars[wife]!.dynasty },
+      { kind: "dynasty", id: chars.get(husband)!.dynasty },
+      { kind: "dynasty", id: chars.get(wife)!.dynasty },
       { kind: "treaty", id: treaty.id },
     ],
   });
 
-  const w = chars[wife]!;
+  const w = chars.get(wife)!;
   const giver = fam.rules.get(w.father) ?? fam.rules.get(w.mother);
   if (giver === undefined || giver === rh || !neighbours) return;
   const rng = ctx.rng("marriage");
@@ -238,7 +238,7 @@ function royalMarriage(
 
 /** Alive, unmarried and in nobody's prison; who has laid down a crown marries no more. */
 const free = (ctx: SimContext, fam: Family, id: number): boolean =>
-  alive(ctx.society.history.characters[id]!) &&
+  alive(ctx.society.history.characters.get(id)!) &&
   spouseOf(ctx, fam, id) < 0 &&
   !fam.left.has(id) &&
   !isHeld(fam, id);
@@ -263,20 +263,22 @@ export function createMarriageSystem(): HistorySystem {
       const chars = ctx.society.history.characters;
       const circle = circleOf(ctx, fam);
       const single = (id: number): boolean => {
-        const c = chars[id]!;
+        const c = chars.get(id)!;
         return free(ctx, fam, id) && ageAt(c, year) >= ADULT_AGE;
       };
-      const pool = circle.map((m) => m.id).filter((id) => chars[id]!.dynasty >= 0 && single(id));
+      const pool = circle
+        .map((m) => m.id)
+        .filter((id) => chars.get(id)!.dynasty >= 0 && single(id));
       const wed = new Set<number>();
       let y: Year | undefined;
       for (const { id, home } of circle) {
-        if (wed.has(id) || !single(id) || ageAt(chars[id]!, year) >= MARKET.maxAge) continue;
+        if (wed.has(id) || !single(id) || ageAt(chars.get(id)!, year) >= MARKET.maxAge) continue;
         const chance = widowed(ctx, fam, id) ? MARKET.widowedChance : MARKET.chance;
         if (!rng.chance(chance)) continue;
-        const c = chars[id]!;
+        const c = chars.get(id)!;
         const age = ageAt(c, year);
         const options = pool.filter((o) => {
-          const x = chars[o]!;
+          const x = chars.get(o)!;
           return (
             !wed.has(o) &&
             x.sex !== c.sex &&
@@ -310,10 +312,10 @@ export function createMarriageSystem(): HistorySystem {
           [id, best],
           [best, id],
         ] as const) {
-          if (fam.rules.has(a)) addRole(chars[b]!, "consort");
+          if (fam.rules.has(a)) addRole(chars.get(b)!, "consort");
         }
         const [husband, wife] = c.sex === "male" ? [id, best] : [best, id];
-        if (y.ruled.has(chars[husband]!.dynasty) && y.ruled.has(chars[wife]!.dynasty)) {
+        if (y.ruled.has(chars.get(husband)!.dynasty) && y.ruled.has(chars.get(wife)!.dynasty)) {
           royalMarriage(ctx, fam, y, husband, wife, year, marriage);
         }
       }
@@ -342,13 +344,13 @@ export function peaceMarriage(
 ): void {
   const chars = ctx.society.history.characters;
   const fam = familyOf(ctx);
-  const da = chars[ctx.state.realmRuler[a]!]?.dynasty ?? -1;
-  const db = chars[ctx.state.realmRuler[b]!]?.dynasty ?? -1;
+  const da = chars.get(ctx.state.realmRuler[a]!)?.dynasty ?? -1;
+  const db = chars.get(ctx.state.realmRuler[b]!)?.dynasty ?? -1;
   if (da < 0 || db < 0 || da === db) return;
   const unmarried = (d: number): number[] =>
     [...(fam.members.get(d) ?? [])]
       .filter((id) => {
-        const c = chars[id]!;
+        const c = chars.get(id)!;
         const age = ageAt(c, year);
         return free(ctx, fam, id) && age >= ADULT_AGE && age < MARKET.maxAge;
       })
@@ -360,8 +362,9 @@ export function peaceMarriage(
   let gap = Infinity;
   for (const x of ours) {
     for (const z of theirs) {
-      if (chars[x]!.sex === chars[z]!.sex || closeKin(chars[x]!, chars[z]!)) continue;
-      const d = Math.abs(chars[x]!.born - chars[z]!.born);
+      if (chars.get(x)!.sex === chars.get(z)!.sex || closeKin(chars.get(x)!, chars.get(z)!))
+        continue;
+      const d = Math.abs(chars.get(x)!.born - chars.get(z)!.born);
       if (d <= MARKET.ageGap && d < gap) {
         gap = d;
         pair = [x, z];
@@ -375,8 +378,8 @@ export function peaceMarriage(
     [x, z],
     [z, x],
   ] as const) {
-    if (fam.rules.has(p)) addRole(chars[q]!, "consort");
+    if (fam.rules.has(p)) addRole(chars.get(q)!, "consort");
   }
-  const [husband, wife] = chars[x]!.sex === "male" ? [x, z] : [z, x];
+  const [husband, wife] = chars.get(x)!.sex === "male" ? [x, z] : [z, x];
   royalMarriage(ctx, fam, yearOf(ctx, fam, year), husband, wife, year, marriage, { event, war });
 }

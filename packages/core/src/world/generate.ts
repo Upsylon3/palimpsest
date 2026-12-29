@@ -44,7 +44,7 @@ import {
   simulateHistory,
   type HistorySystem,
 } from "../history/simulate";
-import type { HistoryEvent } from "../history/types";
+import type { HistoryEvent, Society } from "../history/types";
 import { createNameBook } from "../language/names";
 import type { NameBook } from "../language/names";
 import { foundPeoples } from "../peoples/peoples";
@@ -222,10 +222,12 @@ export function generateWorld(
   report("provinces");
 
   const book: NameBook = createNameBook();
-  const society = createSociety({ settings: s, geography, provinces }, book);
+  const inMaking = createSociety({ settings: s, geography, provinces }, book);
+  /** The same object; it gets its finished history at the end. */
+  const society: Society = inMaking;
   const ctx = createSimContext({
     world: { settings: s, geography, land, provinces },
-    society,
+    society: inMaking,
     book,
     log: new EventLog(),
     state: createSimState(provinces.provinces.length),
@@ -245,7 +247,8 @@ export function generateWorld(
   const ticker = (): string[] => {
     const fresh: HistoryEvent[] = [];
     for (let i = log.length - 1; i >= reported && fresh.length < tickerLimit; i--) {
-      if (log[i]!.notable) fresh.push(log[i]!);
+      const e = log.get(i)!;
+      if (e.notable) fresh.push(e);
     }
     reported = log.length;
     if (fresh.length === 0) return [];

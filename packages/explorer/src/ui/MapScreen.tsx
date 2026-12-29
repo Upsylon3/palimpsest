@@ -442,12 +442,12 @@ export function MapScreen({
     const of = planOf === undefined ? null : { kind: "settlement" as const, id: planOf };
     const ref = subject ?? of;
     return (ref === null ? [] : subjectEvents(index, ref))
-      .map((event) => ({ year: events[event]!.year, event }))
+      .map((event) => ({ year: events.year(event), event }))
       .sort((a, b) => a.year - b.year || a.event - b.event);
     // The key stands for the subject, which a new history may hold as a new object.
   }, [world, index, subjectKey, planOf]);
   const tellEvent = useCallback(
-    (id: number) => describePlain(world, world.society.history.events[id]!),
+    (id: number) => describePlain(world, world.society.history.events.get(id)!),
     [world],
   );
   // The open page's subject is followed through the years, or else the tour's story stands out.

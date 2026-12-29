@@ -31,7 +31,7 @@ function badRuns(reigns: readonly Reign[]): Reign[][] {
 
 /** The years a ruler still reigned after coming home from a prison, 0 for one who did not. */
 function reignAfter(c: Chronicle, x: Held): number {
-  if (x.freed < 0 || c.history.events[x.freed]!.effects.length === 0) return 0;
+  if (x.freed < 0 || c.history.events.get(x.freed)!.effects.length === 0) return 0;
   const reign = c.reigns[x.realm]!.find(
     (r) => r.ruler === x.ruler && r.start <= x.to && (r.end < 0 || r.end >= x.to),
   );
@@ -42,13 +42,13 @@ function reignAfter(c: Chronicle, x: Held): number {
 function wayOut(t: Teller, x: Held, who: Pronouns): Piece {
   if (x.to < 0) return ` and holds ${who.them} still`;
   if (x.freed < 0) return `, until ${who.it} died there`;
-  const why = t.c.history.events[x.freed]!.causes[0]!;
+  const why = t.c.history.events.get(x.freed)!.causes[0]!;
   if (why.kind === "condition") {
     if (why.code === "ransom") return `, until ${who.its} people paid for ${who.them} in silver`;
     if (why.code === "escape") return `, until ${who.it} got away one night`;
     return `. Nobody could ever pay for ${who.them}, and in the end they let ${who.them} go`;
   }
-  const { type, realms } = t.c.history.events[why.event]!;
+  const { type, realms } = t.c.history.events.get(why.event)!;
   if (type === "province-transferred") return `, until ${who.its} realm gave land for ${who.them}`;
   if (type === "peace") return `, until a peace set ${who.them} free`;
   if (type !== "realm-fell") return `, until somebody else had taken ${who.its} throne`;
@@ -124,7 +124,7 @@ export const FATES: readonly Detector[] = [
         ...[`${inWords(f.value)} foreign rulers were led off to `, s.of("prisons"), ": "],
         t.list(
           f.events.map((id, i) => {
-            const { year, realms } = events[id]!;
+            const { year, realms } = events.get(id)!;
             const who = t.person(f.others[i]!.id);
             return [who, " of ", t.realm(realms[0]!, year), " in ", t.year(year)];
           }),
@@ -209,7 +209,7 @@ export const FATES: readonly Detector[] = [
       t.list(
         f.others
           .slice(0, f.value)
-          .map((o) => [t.person(o.id), " in ", t.year(t.c.history.characters[o.id]!.died)]),
+          .map((o) => [t.person(o.id), " in ", t.year(t.c.history.characters.get(o.id)!.died)]),
         "ruler",
         "rulers",
       ),
@@ -224,7 +224,7 @@ export const FATES: readonly Detector[] = [
     find: (c) =>
       c.of("abdication").flatMap((e) => {
         const [who, house] = e.subjects;
-        const { died } = c.history.characters[who!.id]!;
+        const { died } = c.history.characters.get(who!.id)!;
         const to = endOf(c, died);
         return [
           {
@@ -237,7 +237,10 @@ export const FATES: readonly Detector[] = [
               ...refs("realm", [e.realms[0]!]),
               ...refs("landmark", house === undefined ? [] : [house.id]),
             ],
-            facts: { age: ageAt(c.history.characters[who!.id]!, e.year), alive: died < 0 ? 1 : 0 },
+            facts: {
+              age: ageAt(c.history.characters.get(who!.id)!, e.year),
+              alive: died < 0 ? 1 : 0,
+            },
           },
         ];
       }),

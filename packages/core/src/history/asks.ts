@@ -3,7 +3,7 @@ import { dpow } from "../math/dmath";
 import { sourceOpen, suitedLands } from "./goods";
 import type { Cradle } from "./religion";
 import type { SimContext, SimState } from "./simulate";
-import { ASKS, LANDMARK_STATE, type Ask, type History, type Religion } from "./types";
+import { ASKS, LANDMARK_STATE, type Ask, type History, type Religion, type Society } from "./types";
 
 /** The numbers behind what faiths ask of their people. */
 export const ASK_RULES = {
@@ -103,7 +103,7 @@ export interface Journey {
 /** The holy cities that people have to go to in `year`: they stand, and still hold the faith. */
 export function journeysOf(
   ctx: {
-    society: SimContext["society"];
+    society: Society;
     state: Record<"settlementAlive" | "provinceReligion", ArrayLike<number>>;
   },
   year: number,

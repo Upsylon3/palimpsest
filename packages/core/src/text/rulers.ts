@@ -69,7 +69,7 @@ function numbersOf(society: Pick<Society, "history" | "names">): Int32Array {
     // Each ruler's number in the realm: one more than the earlier rulers of that name.
     // Two peoples can have a given name of the same letters: the letters are what count.
     const given = (r: Reign): string =>
-      foldName(society.names[history.characters[r.ruler]?.nameId ?? -1]?.text ?? "");
+      foldName(society.names[history.characters.get(r.ruler)?.nameId ?? -1]?.text ?? "");
     const rulers = new Map<number, number>();
     const seen = new Map<string, number>();
     for (const r of reigns) {
@@ -125,8 +125,7 @@ function conquestsOf(history: History): { took: Map<number, number>; lost: Map<n
   const add = (map: Map<number, number>, ruler: number): void => {
     if (ruler >= 0) map.set(ruler, (map.get(ruler) ?? 0) + 1);
   };
-  for (const e of history.events) {
-    if (e.type !== "province-conquered") continue;
+  for (const e of history.events.of("province-conquered")) {
     for (const effect of e.effects) {
       if (effect.kind !== "owner") continue;
       add(took, rulerOf(effect.realm, e.year));
@@ -185,7 +184,7 @@ function worksOf(history: History): { reigns: Map<number, Reign[]>; built: Map<n
 }
 
 function epithetOf(history: History, character: number): string | null {
-  const c = history.characters[character];
+  const c = history.characters.get(character);
   if (c === undefined) return null;
   const works = worksOf(history);
   const reigns = works.reigns.get(character) ?? [];

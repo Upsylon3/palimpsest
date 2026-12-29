@@ -51,7 +51,7 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
   const length = (from: number, to: number): number => (to >= 0 && to < year ? to : year) - from;
   const alive = (id: number): boolean => s.realmAlive[id] === 1;
   const living = (id: number): boolean => {
-    const { died } = h.characters[id]!;
+    const { died } = h.characters.get(id)!;
     return died < 0 || died > year;
   };
   const thrones = h.reigns.filter(
@@ -111,14 +111,13 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
       (id) => rulers.has(id),
       (of) => memory.conquests.forEach((n, id) => add(of, id, n)),
     ),
-    children: count(living, (of) =>
-      h.characters.forEach((c) => {
+    children: count(living, (of) => {
+      for (const c of h.characters)
         if (c.born <= year) for (const parent of [c.father, c.mother]) add(of, parent);
-      }),
-    ),
-    age: count(living, (of) =>
-      h.characters.forEach((c) => c.born <= year && add(of, c.id, length(c.born, c.died))),
-    ),
+    }),
+    age: count(living, (of) => {
+      for (const c of h.characters) if (c.born <= year) add(of, c.id, length(c.born, c.died));
+    }),
     "house-rule": count(
       (id) => houses.has(id),
       (of) => memory.ruled.forEach((n, id) => add(of, id, n)),
@@ -133,11 +132,9 @@ function countIn(s: YearState, memory: Memory): Record<RecordKey, Count> {
       (id) => s.warActive[id] === 1,
       (of) => h.wars.forEach((w) => w.started <= year && add(of, w.id, warSides(w).flat().length)),
     ),
-    taken: count(null, (of) =>
-      h.events.forEach((e) => {
-        if (e.type === "province-conquered" && e.year <= year) add(of, e.province);
-      }),
-    ),
+    taken: count(null, (of) => {
+      for (const e of h.events.of("province-conquered")) if (e.year <= year) add(of, e.province);
+    }),
     plague: count(null, (of) =>
       h.epidemics.forEach((e) => e.ended >= 0 && e.ended <= year && add(of, e.id, e.deaths)),
     ),

@@ -24,11 +24,10 @@ function struck(
 ): [settlement: number, events: HistoryEvent[]][] {
   const out = new Map<number, HistoryEvent[]>();
   const { events, landmarks } = c.history;
-  for (const e of events) {
-    if (e.type !== type) continue;
+  for (const e of c.of(type)) {
     const l = landmarks[e.subjects.find((s) => s.kind === "landmark")!.id]!;
     const [why] = e.causes;
-    if (l.kind !== kind || why?.kind !== "event" || !isCause(events[why.event]!)) continue;
+    if (l.kind !== kind || why?.kind !== "event" || !isCause(events.get(why.event)!)) continue;
     out.set(l.settlement, [...(out.get(l.settlement) ?? []), e]);
   }
   return [...out].sort(([a], [b]) => a - b);
@@ -65,7 +64,7 @@ export const WORKS: readonly Detector[] = [
           "that of ",
           t.person(o.id),
           " in ",
-          t.year(t.c.history.events[f.events[i]!]!.year),
+          t.year(t.c.history.events.year(f.events[i]!)),
         ]),
         "statue",
         "statues",
@@ -93,7 +92,7 @@ export const WORKS: readonly Detector[] = [
       " began to build a dike",
       ` against the sea. The sea broke through it ${times(f.value)}: in `,
       t.list(
-        f.events.map((e) => t.year(t.c.history.events[e]!.year)),
+        f.events.map((e) => t.year(t.c.history.events.year(e))),
         "year",
         "years",
         6,

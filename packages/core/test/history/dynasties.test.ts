@@ -9,6 +9,7 @@ import {
 } from "../../src/history/dynasties";
 import { GOVERNMENT } from "../../src/history/realms";
 import type { Character, Culture, History, SuccessionLaw, Trait } from "../../src/history/types";
+import { ObjectList } from "../../src/list/list";
 import { generateWorld } from "../../src/world/generate";
 
 /** A family by hand: each entry is [sex, born, father, mother, traits], all of dynasty 0. */
@@ -28,7 +29,7 @@ function family(rows: [Character["sex"], number, number, number, Trait[]?][]): K
     roles: ["kin"],
   }));
   return {
-    chars,
+    chars: new ObjectList(chars),
     children: (id) =>
       chars
         .filter((c) => c.father === id || c.mother === id)
@@ -108,9 +109,9 @@ describe("heirs", () => {
       ["male", 62, 0, -1], // 3: the second son
       ["male", 80, 2, -1], // 4: the eldest son's son
     ]);
-    (kin.chars[2] as Character).died = 95;
+    (kin.chars.get(2) as Character).died = 95;
     expect(heirUnder("agnatic-primogeniture", 0, kin, year, noDraw)).toBe(4);
-    (kin.chars[4] as Character).died = 99;
+    (kin.chars.get(4) as Character).died = 99;
     expect(heirUnder("agnatic-primogeniture", 0, kin, year, noDraw)).toBe(3);
   });
 
@@ -133,7 +134,7 @@ describe("heirs", () => {
       ["male", 90, 3, -1, ["diligent", "just"]], // 10: a minor, not eligible
     ]);
     expect(heirUnder("elective", 0, kin, year, noDraw)).toBe(2);
-    expect(eligible("elective", kin.chars[4]!, 0, 0, year)).toBe(false);
+    expect(eligible("elective", kin.chars.get(4)!, 0, 0, year)).toBe(false);
   });
 });
 
@@ -196,7 +197,7 @@ describe("dynasties of a simulated world", () => {
       const codes = e.causes.flatMap((c) => (c.kind === "condition" ? [c] : []));
       if (codes.some((c) => c.code === "no-heir")) continue;
       const law = codes.find((c) => c.code === "law")!;
-      const heir = h.characters[e.subjects[0]!.id]!;
+      const heir = h.characters.get(e.subjects[0]!.id)!;
       const late = h.reigns.find(
         (r) => r.realm === e.realms[0] && r.end === e.year && r.ruler === e.subjects[1]!.id,
       )!;

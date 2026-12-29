@@ -152,7 +152,7 @@ export function createUnrestSystem(): HistorySystem {
         if (rest.length === 0 && people === society.history.realms[realm]!.people) continue;
 
         if (colony >= 0) {
-          const mother = ctx.log.events[colony]!.settlements.at(-1)!;
+          const mother = ctx.log.events.get(colony)!.settlements.at(-1)!;
           const ruled =
             state.settlementAlive[mother] === 1 &&
             state.provinceOwner[settlements[mother]!.province] === realm;

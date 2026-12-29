@@ -179,7 +179,8 @@ export class Linker {
 
   /** A character's given name as plain text, or `fallback`. */
   person(id: number | undefined, fallback = "a ruler"): string {
-    const c = id === undefined || id < 0 ? undefined : this.world.society.history.characters[id];
+    const c =
+      id === undefined || id < 0 ? undefined : this.world.society.history.characters.get(id);
     return (c === undefined ? undefined : this.world.society.names[c.nameId]?.text) ?? fallback;
   }
 

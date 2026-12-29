@@ -200,9 +200,9 @@ export const TIMES: readonly Detector[] = [
       return [...rebuilt].map(([id, events]) => ({
         id,
         value: events.length,
-        from: c.history.events[events[0]!]!.year,
-        to: c.history.events[events.at(-1)!]!.year,
-        known: Math.max(c.history.events[events.at(-1)!]!.year, c.history.landmarks[id]!.ruined),
+        from: c.history.events.year(events[0]!),
+        to: c.history.events.year(events.at(-1)!),
+        known: Math.max(c.history.events.year(events.at(-1)!), c.history.landmarks[id]!.ruined),
         events,
         facts: { ruined: c.history.landmarks[id]!.ruined },
       }));
@@ -213,7 +213,7 @@ export const TIMES: readonly Detector[] = [
       t.isPlural(f.subject) ? " were" : " was",
       ` damaged and rebuilt ${times(f.value)}: in `,
       t.list(
-        f.events.map((e) => t.year(t.c.history.events[e]!.year)),
+        f.events.map((e) => t.year(t.c.history.events.year(e))),
         "year",
         "years",
         6,
@@ -326,7 +326,7 @@ export const TIMES: readonly Detector[] = [
         f.others.map((o, i) => [
           t.name("innovation", o.id),
           " in ",
-          t.year(t.c.history.events[f.events[i]!]!.year),
+          t.year(t.c.history.events.year(f.events[i]!)),
         ]),
         "invention",
         "inventions",

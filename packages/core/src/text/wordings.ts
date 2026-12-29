@@ -49,7 +49,9 @@ const ofRaiders = (w: Writer): boolean =>
 /** Whether the first cause of an event is a raid. */
 const afterRaid = (w: Writer): boolean => {
   const cause = w.e.causes[0];
-  return cause?.kind === "event" && w.world.society.history.events[cause.event]?.type === "raid";
+  return (
+    cause?.kind === "event" && w.world.society.history.events.get(cause.event)?.type === "raid"
+  );
 };
 
 /** Whether an event's first realm is a temple state, whose head serves for life. */
@@ -1214,7 +1216,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
 
 /** Whether the regency passed on because the regent died, and not for a throne elsewhere. */
 const regentDied = (w: Writer): boolean => {
-  const c = w.world.society.history.characters[w.e.subjects[1]!.id];
+  const c = w.world.society.history.characters.get(w.e.subjects[1]!.id);
   return c === undefined || (c.died >= 0 && c.died <= w.e.year);
 };
 
@@ -1256,7 +1258,7 @@ function succeeding(
 /** The event of a kind among the causes of an event. */
 const causedBy = (w: Writer, type: EventType): HistoryEvent | undefined => {
   for (const c of w.e.causes) {
-    const e = c.kind === "event" ? w.world.society.history.events[c.event] : undefined;
+    const e = c.kind === "event" ? w.world.society.history.events.get(c.event) : undefined;
     if (e?.type === type) return e;
   }
   return undefined;
@@ -1325,7 +1327,7 @@ function freedTold(w: Writer, which: 0 | 1): Piece[] {
       say`${after} in the hands of ${from}, ${w.ruler(0)} was sent back to ${w.place()} for nothing, and ruled ${home} again`,
     );
   }
-  const type = w.world.society.history.events[how.event]?.type;
+  const type = w.world.society.history.events.get(how.event)?.type;
   if (type === "province-transferred")
     return either(
       say`${from} had its province and let ${w.ruler(0)} go: ${after}, ${home} had its ruler back in ${w.place()}`,
@@ -1503,7 +1505,7 @@ function treasureOf(w: Writer): Piece[] {
 /** Which event a treasure's event goes back to. */
 const backTo = (w: Writer): HistoryEvent | undefined => {
   const c = w.e.causes.find((x) => x.kind === "event");
-  return c?.kind === "event" ? w.world.society.history.events[c.event] : undefined;
+  return c?.kind === "event" ? w.world.society.history.events.get(c.event) : undefined;
 };
 
 /** ", and brought to <seat>" where a treasure went on from the place of its event. */
@@ -1751,7 +1753,7 @@ function landmarkWas(w: Writer, done: string): string {
 function harmOf(w: Writer): Piece[] | null {
   const cause = w.e.causes[0];
   const blow =
-    cause?.kind === "event" ? w.world.society.history.events[cause.event]?.type : undefined;
+    cause?.kind === "event" ? w.world.society.history.events.get(cause.event)?.type : undefined;
   switch (blow) {
     case "settlement-sacked":
       return [" when ", w.realm(0), " sacked the place"];
@@ -1776,7 +1778,7 @@ function brokeOf(w: Writer): Piece[] | null {
   const { causes, realms, subjects } = w.e;
   const kind = landmarks[subjects[0]?.id ?? -1]?.kind;
   const [cause] = causes;
-  const blow = cause?.kind === "event" ? events[cause.event]?.type : undefined;
+  const blow = cause?.kind === "event" ? events.get(cause.event)?.type : undefined;
   if (kind === "dike" && blow === "flood") return ["the sea broke through"];
   const isTaken = blow === "siege" || blow === "settlement-sacked";
   return kind === "aqueduct" && isTaken && realms.length > 0 ? [w.realm(0), " cut"] : null;
@@ -1793,7 +1795,7 @@ function hasPrize(w: Writer): boolean {
 function pulledFor(w: Writer): "town" | "throne" | "faith" | null {
   const cause = w.e.causes[0];
   if (w.e.realms.length === 0 || cause?.kind !== "event") return null;
-  const { type } = w.world.society.history.events[cause.event]!;
+  const { type } = w.world.society.history.events.get(cause.event)!;
   if (w.e.causes[1]?.kind === "condition" && w.e.causes[1].code === "faith-asks") return "faith";
   return type === "usurpation" ? "throne" : "town";
 }

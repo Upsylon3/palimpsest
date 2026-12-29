@@ -160,7 +160,7 @@ export const DISASTERS: readonly Detector[] = [
     find: (c) =>
       c.of("settlement-abandoned").flatMap((e) => {
         const cause = e.causes[0];
-        const fire = cause?.kind === "event" ? c.history.events[cause.event]! : undefined;
+        const fire = cause?.kind === "event" ? c.history.events.get(cause.event)! : undefined;
         if (fire?.type !== "eruption") return [];
         const id = e.settlements[0]!;
         const { founded } = c.history.settlements[id]!;

@@ -15,7 +15,7 @@ const OUTCOME_TEXT = {
 export function warFacts(world: World, index: WorldIndex, ref: EntityRef, year: number): Fact[] {
   const w = world.society.history.wars[ref.id]!;
   const events = subjectEvents(index, ref)
-    .map((id) => world.society.history.events[id]!)
+    .map((id) => world.society.history.events.get(id)!)
     .filter((e) => e.year <= year);
   const battles = events.filter((e) => e.type === "battle").length;
   const taken = [

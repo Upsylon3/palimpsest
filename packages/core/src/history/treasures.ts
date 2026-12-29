@@ -286,7 +286,7 @@ export function createTreasuresSystem(): HistorySystem {
       const from = seen;
       seen = events.length;
       for (let i = from; i < seen; i++) {
-        const e = events[i]!;
+        const e = events.get(i)!;
         for (const f of e.effects)
           if (f.kind === "province-religion") converted.set(f.province, e.id);
         begin(e);
@@ -483,7 +483,7 @@ export function createTreasuresSystem(): HistorySystem {
           }
           const ruler = realm < 0 || seatOf(realm) !== at ? -1 : state.realmRuler[realm]!;
           if (ruler < 0 || state.realmRegent[realm]! >= 0) continue;
-          const { traits } = h.characters[ruler]!;
+          const { traits } = h.characters.get(ruler)!;
           const trait = (what: Trait): Cause[] => [
             condition("ruler-trait", at, realm, TRAITS.indexOf(what)),
           ];

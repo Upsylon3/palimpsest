@@ -53,7 +53,9 @@ export abstract class Listed<T> implements List<T> {
 
 /** A list in the making: its records are objects and may still change. */
 export class ObjectList<T> extends Listed<T> {
-  private readonly records: T[] = [];
+  constructor(private readonly records: T[] = []) {
+    super();
+  }
 
   get length(): number {
     return this.records.length;
@@ -65,15 +67,5 @@ export class ObjectList<T> extends Listed<T> {
 
   push(record: T): void {
     this.records.push(record);
-  }
-
-  /** Hands over all records and forgets each on the way, so that none stands beside its copy. */
-  *drain(): Generator<T, void> {
-    for (let i = 0; i < this.records.length; i++) {
-      const record = this.records[i]!;
-      (this.records as unknown[])[i] = undefined;
-      yield record;
-    }
-    this.records.length = 0;
   }
 }

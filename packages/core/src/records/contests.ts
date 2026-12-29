@@ -77,7 +77,7 @@ const copiesIn = (b: Book, year: number): number =>
 /** What `items` hold for each of `n` competitors, those of nobody left out. */
 function shared<T, U>(
   n: number,
-  items: readonly T[],
+  items: Iterable<T>,
   of: (item: T) => number | readonly number[],
   what: (item: T) => U,
 ): U[][] {
@@ -254,7 +254,7 @@ export function contestsOf(world: World): Contest[] {
   const houses = shared(n.houses, h.reigns, (r) => r.dynasty, spanOf);
   const alive = (s: YearState) => (realm: number) => s.realmAlive[realm] === 1;
   const living = (s: YearState) => (id: number) => {
-    const { born, died } = h.characters[id]!;
+    const { born, died } = h.characters.get(id)!;
     return underWay([born, died], s.year);
   };
   const ruling = (s: YearState) => {
@@ -263,7 +263,7 @@ export function contestsOf(world: World): Contest[] {
   };
   const standing = (l: { built: number }) => l.built >= 0;
   const conquests = [...conquestsOf(c)].flatMap(([reign, events]) =>
-    events.map((e) => ({ ruler: h.reigns[reign]!.ruler, year: h.events[e]!.year })),
+    events.map((e) => ({ ruler: h.reigns[reign]!.ruler, year: h.events.year(e) })),
   );
   const goods = marketGoods(h.routes);
   const owners = h.treasures.map((t) => ownersOf(h, t).map((o): Span => [o.from, o.until]));
@@ -344,7 +344,7 @@ export function contestsOf(world: World): Contest[] {
       key: "taken",
       kind: "province",
       ...counted(
-        c.captures.map((list) => list.map((e) => h.events[e]!.year)),
+        c.captures.map((list) => list.map((e) => h.events.year(e))),
         () => () => true,
       ),
       now: null,

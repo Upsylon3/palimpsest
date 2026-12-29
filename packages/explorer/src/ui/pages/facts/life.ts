@@ -20,7 +20,7 @@ export function recordExists(world: World, ref: EntityRef): boolean {
     case "war":
       return h.wars[ref.id] !== undefined;
     case "event":
-      return h.events[ref.id] !== undefined;
+      return h.events.get(ref.id) !== undefined;
     case "province":
       return world.provinces.provinces[ref.id] !== undefined;
     case "landmass":
@@ -36,7 +36,7 @@ export function recordExists(world: World, ref: EntityRef): boolean {
     case "volcano":
       return g.volcanoes[ref.id] !== undefined;
     case "character":
-      return h.characters[ref.id] !== undefined;
+      return h.characters.get(ref.id) !== undefined;
     case "dynasty":
       return h.dynasties[ref.id] !== undefined;
     case "religion":
@@ -99,7 +99,7 @@ function spanOf(world: World, ref: EntityRef): [number, number] | null {
       return w === undefined ? null : [w.started, w.ended];
     }
     case "character": {
-      const c = h.characters[ref.id];
+      const c = h.characters.get(ref.id);
       return c === undefined ? null : [c.born, c.died];
     }
     case "dynasty": {
@@ -132,11 +132,11 @@ function spanOf(world: World, ref: EntityRef): [number, number] | null {
     }
     case "book": {
       const b = h.books[ref.id];
-      return b === undefined ? null : [b.year, h.events[b.lost]?.year ?? -1];
+      return b === undefined ? null : [b.year, h.events.get(b.lost)?.year ?? -1];
     }
     case "treasure": {
       const t = h.treasures[ref.id];
-      return t === undefined ? null : [t.made, h.events[t.ended]?.year ?? -1];
+      return t === undefined ? null : [t.made, h.events.get(t.ended)?.year ?? -1];
     }
     default:
       return null;
@@ -164,7 +164,7 @@ const LIVED: ReadonlySet<EntityKind> = new Set([
 
 /** Whether an entity has been founded, born or begun by `year`: only those can be linked to in a fact. */
 export function existsAt(world: World, ref: EntityRef, year: number): boolean {
-  if (ref.kind === "event") return world.society.history.events[ref.id] !== undefined;
+  if (ref.kind === "event") return world.society.history.events.get(ref.id) !== undefined;
   const span = spanOf(world, ref);
   if (span !== null) return span[0] <= year;
   // A feature, a province or the world always exists; a kind with a life span but no span (no

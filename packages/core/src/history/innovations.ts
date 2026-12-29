@@ -9,6 +9,7 @@ import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL } from "./trade";
 import {
   LANDMARK_STATE,
+  REALM_FOUNDINGS,
   warSides,
   type Cause,
   type Effect,
@@ -699,10 +700,7 @@ export function learn(
 const LEARNING: ReadonlySet<EventType> = new Set([
   "innovation-appeared",
   "innovation-adopted",
-  "realm-founded",
-  "realm-partitioned",
-  "league-formed",
-  "temple-founded",
+  ...REALM_FOUNDINGS,
 ]);
 
 /** The latest event that brought innovation `i` to `realm`, or to any realm. */
@@ -878,7 +876,7 @@ function brides(ctx: SimContext, rng: Prng, year: number): void {
   const secrets = secretsNow(ctx.society.history);
   if (secrets === 0) return;
   for (const id of eventsThisYear(ctx.log, year, WEDDINGS)) {
-    const { realms, subjects } = ctx.log.events[id]!;
+    const { realms, subjects } = ctx.log.events.get(id)!;
     const [home, hers] = realms as [number, number];
     const told = secrets & state.realmInnovations[hers]! & ~state.realmInnovations[home]!;
     const seat = state.realmAlive[home] === 1 ? state.realmCapital[home]! : -1;

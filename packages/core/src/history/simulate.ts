@@ -1,12 +1,22 @@
 import type { NameBook } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
+import { ObjectList } from "../list/list";
+import { PackedList, pack } from "../list/packed-list";
 import type { World } from "../world/types";
+import { GrowingEvents } from "./events";
 import { findRanges } from "./features";
 import { GOODS } from "./goods";
 import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
-import { CULTURE_TRAITS, type History, type People, type Snapshot, type Society } from "./types";
+import {
+  CULTURE_TRAITS,
+  type Character,
+  type History,
+  type People,
+  type Snapshot,
+  type Society,
+} from "./types";
 
 /** A snapshot is taken every this many years from year 0, and once more at the last year. */
 export const SNAPSHOT_INTERVAL = 50;
@@ -59,10 +69,14 @@ export interface SimState {
   landmarkState: number[];
 }
 
+/** A history while it is made: its characters may still change, and its log is `SimContext.log`. */
+export type HistoryInMaking = Omit<History, "characters"> & { characters: ObjectList<Character> };
+export type SocietyInMaking = Omit<Society, "history"> & { history: HistoryInMaking };
+
 export interface SimContext {
   world: Pick<World, "settings" | "geography" | "land" | "provinces">;
   /** Being filled: languages, peoples, names, features and the history's entity lists. */
-  society: Society;
+  society: SocietyInMaking;
   /** The name book; its records become `society.names`. */
   book: NameBook;
   log: EventLog;
@@ -297,12 +311,12 @@ export function simulateHistory(
 
   return {
     years,
-    events: ctx.log.events,
+    events: ctx.log.events.finish(),
     snapshots: raw.map((s) => padSnapshot(s, counts, h, ctx.society.peoples)),
     settlements: h.settlements,
     realms: h.realms,
     wars: h.wars,
-    characters: h.characters,
+    characters: new PackedList(pack(h.characters)),
     reigns: h.reigns,
     dynasties: h.dynasties,
     marriages: h.marriages,
@@ -328,7 +342,7 @@ export function simulateHistory(
 export function createSociety(
   world: Pick<World, "settings" | "geography" | "provinces">,
   book: NameBook,
-): Society {
+): SocietyInMaking {
   const g = world.geography;
   const unnamed = (n: number): Int32Array => new Int32Array(n).fill(-1);
   return {
@@ -346,12 +360,12 @@ export function createSociety(
     },
     history: {
       years: world.settings.historyYears,
-      events: [],
+      events: new GrowingEvents(),
       snapshots: [],
       settlements: [],
       realms: [],
       wars: [],
-      characters: [],
+      characters: new ObjectList(),
       reigns: [],
       dynasties: [],
       marriages: [],
