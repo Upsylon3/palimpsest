@@ -1,4 +1,12 @@
-import { withLists, worldDigest, type World } from "@palimpsest/core";
+import {
+  encodeWorld,
+  generateWorld,
+  joinWorldFile,
+  withLists,
+  worldDigest,
+  type World,
+} from "@palimpsest/core";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import type { KeptWorld } from "../src/saves/kept-world.js";
 import type { FromWorker, WorldSource } from "../src/worker/protocol.js";
@@ -147,6 +155,18 @@ describe("worker message handler", () => {
     store.clear();
     const gone = (await run(source, store)).map((p) => p.message);
     expect(gone).toEqual([expect.objectContaining({ type: "error", problem: "gone" })]);
+  });
+
+  it("keeps a world from a file as it stands there, under the name in the file", async () => {
+    const store = memoryStore();
+    const world = generateWorld({ seed: "file", size: "tiny", historyYears: 100 });
+    // Larger than what the worker would make of it.
+    const packed = gzipSync(encodeWorld(world), { level: 1 });
+    const file = new Blob([joinWorldFile("Elsewhere", packed)]);
+    const kept = (await run({ from: "file", file }, store)).at(-1)!.message;
+    if (kept.type !== "kept") throw new Error("unreachable");
+    expect(kept.world.name).toBe("Elsewhere");
+    expect((await store.readRecord(kept.world.id))?.byteLength).toBe(packed.length);
   });
 
   it("shows a world that it cannot pack, and does not keep it", async () => {

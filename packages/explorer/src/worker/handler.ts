@@ -63,13 +63,20 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         );
         made = prepare(world, early);
         entry = keptWorldOf(world);
-      } else {
-        const file = await read(source, store);
+        taken = await take(made, () => pack(piecesOf(world)));
+      } else if (source.from === "file") {
+        const file = await readWorldFile(source.file);
         made = await open(file.packed);
         entry = keptWorldOf(made.world, file.name);
-        details = file.details ?? [];
+        details = file.details;
+        // It is packed already.
+        taken = await take(made, () => file.packed.arrayBuffer());
+      } else {
+        const packed = await store.readRecord(source.id);
+        if (packed === null) throw new OpenError("gone", "The world is no longer kept");
+        made = await open(packed);
+        entry = keptWorldOf(made.world);
       }
-      if (source.from !== "kept") taken = await take(made);
       post({ type: "done", runId, ...made }, transferablesOf(made));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -107,11 +114,14 @@ interface Taken {
 }
 
 /** Null when it fails: the world is shown all the same. */
-async function take({ world, scene, overlay }: MadeWorld): Promise<Taken | null> {
+async function take(
+  { world, scene, overlay }: MadeWorld,
+  packed: () => Promise<ArrayBuffer>,
+): Promise<Taken | null> {
   // A world without its picture is better than no world.
   const picture = await drawPicture(world, scene, overlay).catch(() => null);
   try {
-    return { packed: await pack(piecesOf(world)), picture };
+    return { packed: await packed(), picture };
   } catch (error) {
     console.error(error);
     return null;
@@ -146,17 +156,6 @@ function generate(
     if (show && show.length > 0) onProgress(event, show);
     else onProgress(event);
   });
-}
-
-/** The packed record of a world that was made before, and what else a file says of it. */
-async function read(
-  source: Exclude<WorldSource, { from: "seed" }>,
-  store: WorldStore,
-): Promise<Partial<Omit<WorldFile, "packed">> & { packed: BlobPart }> {
-  if (source.from === "file") return readWorldFile(source.file);
-  const packed = await store.readRecord(source.id);
-  if (packed === null) throw new OpenError("gone", "The world is no longer kept");
-  return { packed };
 }
 
 async function open(packed: BlobPart): Promise<MadeWorld> {
