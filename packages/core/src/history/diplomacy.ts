@@ -1,6 +1,7 @@
 import type { WorldSize } from "../world/settings";
 import type { World } from "../world/types";
 import { WEALTH, wealthFactor } from "./economy";
+import { setOwner } from "./owned";
 import { levyOf } from "./realms";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL, routeMin } from "./trade";
@@ -803,7 +804,7 @@ export function createDiplomacySystem(opts: { saleChance?: number } = {}): Histo
         const price = SALE.incomeYears * WEALTH.perPerson * state.provincePopulation[province]!;
         state.realmWealth[buyer] = state.realmWealth[buyer]! - price;
         state.realmWealth[s] = state.realmWealth[s]! + price;
-        state.provinceOwner[province] = buyer;
+        setOwner(state, province, buyer);
         state.provinceUnrest[province] = 0;
         const t = recordTreaty(ctx, "sale", year, [s, buyer], { provinces: [province] });
         ctx.log.add({

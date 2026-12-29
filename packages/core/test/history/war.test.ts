@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Biome } from "../../src/biomes/biomes";
 import { createDemographySystem, createExpansionSystem } from "../../src/history/demography";
+import { setCapital, setOwner, setRealmAlive } from "../../src/history/owned";
 import { createRealmsSystem, endRealm, ownedProvinces } from "../../src/history/realms";
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
 import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
@@ -290,7 +291,7 @@ describe("a realm that dies mid-war", () => {
         if (war === undefined) return;
         const gone = war.defender;
         const taken = ownedProvinces(ctx, gone);
-        for (const p of taken) ctx.state.provinceOwner[p] = -1;
+        for (const p of taken) setOwner(ctx.state, p, -1);
         const event = ctx.log.add({
           year,
           type: "revolt",
@@ -315,7 +316,7 @@ describe("a realm that dies mid-war", () => {
           notable: true,
         });
         // `skipFall` kills the realm without its realm-fell event, which the war system must refuse.
-        if (skipFall) ctx.state.realmAlive[gone] = 0;
+        if (skipFall) setRealmAlive(ctx.state, gone, false);
         else endRealm(ctx, gone, year, event);
         killed.war = war.id;
         killed.year = year;
@@ -400,10 +401,10 @@ describe("young realms", () => {
         foundingEvent: -1,
         law: "elective",
       });
-      s.realmAlive.push(1);
-      s.realmCapital.push(-1);
+      setRealmAlive(s, id, true);
+      setCapital(s, id, -1);
       s.realmGovernment.push(0);
-      s.provinceOwner[id] = id;
+      setOwner(s, id, id);
       s.provincePeople[id] = 0;
       s.provincePopulation[id] = 30_000;
     }

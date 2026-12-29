@@ -19,6 +19,7 @@ import {
   type Family,
   type Fate,
 } from "./family";
+import { setOwner } from "./owned";
 import { ownedProvinces } from "./realms";
 import type { SimContext } from "./simulate";
 import { incomeOf } from "./trade";
@@ -200,7 +201,7 @@ function ransomLands(ctx: SimContext, realm: number, to: number): number[] {
 /** `realm` gives `province` for its ruler (`province-transferred`, cause `ransom-land`). */
 function cede(ctx: SimContext, realm: number, held: Captivity, province: number, year: number) {
   const { state, world } = ctx;
-  state.provinceOwner[province] = held.captor;
+  setOwner(state, province, held.captor);
   state.provinceUnrest[province] = 0;
   return ctx.log.add({
     ...realmEvent(ctx, realm, year),

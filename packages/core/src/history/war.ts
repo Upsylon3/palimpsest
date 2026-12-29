@@ -25,6 +25,7 @@ import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf, seatOf, type Fate } from "./family";
 import { peaceMarriage } from "./marriage";
+import { setOwner } from "./owned";
 import type { AfterBattle } from "./places";
 import { prizeOf } from "./prizes";
 import { rememberedRaid } from "./raids";
@@ -557,7 +558,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     let last = -1;
     let capitalEvent = -1;
     for (const p of list) {
-      state.provinceOwner[p] = attacker;
+      setOwner(state, p, attacker);
       state.provinceUnrest[p] = 0;
       const causes: Cause[] = [{ kind: "event", event: peace }];
       for (const b of w.battles.get(p) ?? []) causes.push({ kind: "event", event: b });

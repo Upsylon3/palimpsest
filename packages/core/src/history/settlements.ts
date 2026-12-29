@@ -8,7 +8,8 @@ import { isForest } from "../land/land";
 import type { Prng } from "../rng/prng";
 import type { WorldSize } from "../world/settings";
 import { HUNGER } from "./hunger";
-import type { HistorySystem, SimContext, SimState } from "./simulate";
+import { capitalsOf } from "./owned";
+import type { HistorySystem, SimContext } from "./simulate";
 import { worksIn } from "./standing";
 import type { Cause, SettlementRole, WallKind } from "./types";
 
@@ -432,15 +433,6 @@ function recentCalamity(ctx: SimContext, province: number, year: number): number
   return -1;
 }
 
-/** The settlements that are the capital of a living realm. */
-function capitalSet(state: SimState): Set<number> {
-  const out = new Set<number>();
-  state.realmCapital.forEach((s, realm) => {
-    if (state.realmAlive[realm] === 1 && s >= 0) out.add(s);
-  });
-  return out;
-}
-
 /**
  * Abandons the smallest settlement of `province` that is neither its seat (the oldest living
  * one) nor a realm capital: one `settlement-abandoned` event, caused by what struck it within 20
@@ -456,7 +448,7 @@ export function abandonSettlement(
   ensureIndex(ctx, index);
   const { state, society } = ctx;
   const living = index.living[province]!;
-  const capitals = capitalSet(state);
+  const capitals = capitalsOf(state);
   let victim = -1;
   for (let i = 1; i < living.length; i++) {
     const id = living[i]!;
@@ -497,7 +489,7 @@ export function buryPlace(
 ): void {
   ensureIndex(ctx, index);
   const { province } = ctx.society.history.settlements[id]!;
-  if (index.living[province]![0] === id || capitalSet(ctx.state).has(id)) return;
+  if (index.living[province]![0] === id || capitalsOf(ctx.state).has(id)) return;
   giveUp(ctx, index, id, year, { kind: "event", event });
 }
 
@@ -566,7 +558,7 @@ export function refreshPopulations(
   const people = state.provincePeople[province]!;
 
   let share = URBAN_SHARE.base;
-  for (const id of capitalSet(state)) {
+  for (const id of capitalsOf(state)) {
     if (settlements[id]!.province === province) {
       share += URBAN_SHARE.capital;
       break;
@@ -602,7 +594,7 @@ export function refreshPopulations(
     // Of the cities only the first of a people and a realm's capital are worth telling.
     const firstCity = grew && role === 2 && !index.cities.has(s.people);
     if (grew && role === 2) index.cities.add(s.people);
-    const capital = grew && role === 2 && capitalSet(state).has(id);
+    const capital = grew && role === 2 && capitalsOf(state).has(id);
     const blow = grew ? -1 : recentBlow(ctx, index, id, year);
     ctx.log.add({
       year,
@@ -661,7 +653,7 @@ export function createSettlementsSystem(index: SettlementIndex): HistorySystem {
     step(ctx, year) {
       const rng = ctx.rng("settlements");
       const { state, society } = ctx;
-      const seats = capitalSet(state);
+      const seats = capitalsOf(state);
       for (let province = 0; province < state.provincePeople.length; province++) {
         const people = state.provincePeople[province]!;
         if (people < 0) continue;

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { setOwner } from "../../src/history/owned";
 import {
   GOVERNMENT,
   endRealm,
@@ -170,7 +171,7 @@ describe("realms on five tiny seeds", () => {
     };
     const first = foundRealm(ctx, 200, [cap.province], cap.id, people, [cause]);
     endRealm(ctx, first, 250, -1);
-    s.provinceOwner[cap.province] = -1;
+    setOwner(s, cap.province, -1);
     const second = foundRealm(ctx, 300, [cap.province], cap.id, people, [cause]);
     const realms = ctx.society.history.realms;
     expect(second).not.toBe(first);

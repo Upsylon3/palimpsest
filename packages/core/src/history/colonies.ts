@@ -2,6 +2,7 @@ import { cultureNow } from "../peoples/culture";
 import { MIN_COLONISTS, effectiveCapacity, settleProvince } from "./demography";
 import { touchesSea } from "../land/land";
 import { INNOVATION, openSeaKm } from "./innovations";
+import { setOwner } from "./owned";
 import type { SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
 import { seaPorts } from "./trade-graph";
@@ -185,7 +186,7 @@ export function createColoniesSystem(index: SettlementIndex): HistorySystem {
         );
         // No room for a town there: the settlers are on their own.
         if (settlement < 0) continue;
-        state.provinceOwner[to] = realm;
+        setOwner(state, to, realm);
         state.provinceUnrest[to] = 0;
 
         const causes: Cause[] = [{ kind: "event", event }];

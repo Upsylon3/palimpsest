@@ -14,20 +14,35 @@ export const pairKey = (a: number, b: number): number =>
 /** The kinds that stay in force until ended; the others are made at once. */
 const LASTING: ReadonlySet<TreatyKind> = new Set(["alliance", "vassalage", "tribute"]);
 
-/** The ids of the treaties in force, one set per run (keyed by the run's state). */
-const books = new WeakMap<SimState, Set<number>>();
+/** The ids of the treaties in force: all of them, and those of each party. */
+interface Book {
+  all: Set<number>;
+  of: Map<number, Set<number>>;
+}
+
+/** One book per run (keyed by the run's state). */
+const books = new WeakMap<SimState, Book>();
+
+function enter({ all, of }: Book, t: Treaty): void {
+  all.add(t.id);
+  for (const realm of t.parties) {
+    const own = of.get(realm);
+    if (own === undefined) of.set(realm, new Set([t.id]));
+    else own.add(t.id);
+  }
+}
 
 /** The treaties in force, from the records and `treatyActive` the first time it is asked for. */
-function inForce(ctx: SimContext): Set<number> {
-  let set = books.get(ctx.state);
-  if (set === undefined) {
-    set = new Set();
+function inForce(ctx: SimContext): Book {
+  let book = books.get(ctx.state);
+  if (book === undefined) {
+    book = { all: new Set(), of: new Map() };
     for (const t of ctx.society.history.treaties) {
-      if (ctx.state.treatyActive[t.id] === 1) set.add(t.id);
+      if (ctx.state.treatyActive[t.id] === 1) enter(book, t);
     }
-    books.set(ctx.state, set);
+    books.set(ctx.state, book);
   }
-  return set;
+  return book;
 }
 
 /**
@@ -56,7 +71,7 @@ export function recordTreaty(
   };
   treaties.push(t);
   ctx.state.treatyActive.push(lasting ? 1 : 0);
-  if (lasting) inForce(ctx).add(t.id);
+  if (lasting) enter(inForce(ctx), t);
   return t;
 }
 
@@ -69,9 +84,12 @@ export const startEffect = (t: Treaty): Effect => ({
 
 /** Ends treaty `id` in `year` and returns the effect for the event that ends it. */
 export function closeTreaty(ctx: SimContext, id: number, year: number): Effect {
-  ctx.society.history.treaties[id]!.ended = year;
+  const t = ctx.society.history.treaties[id]!;
+  t.ended = year;
   ctx.state.treatyActive[id] = 0;
-  inForce(ctx).delete(id);
+  const { all, of } = inForce(ctx);
+  all.delete(id);
+  for (const realm of t.parties) of.get(realm)?.delete(id);
   return { kind: "treaty-active", treaty: id, active: false };
 }
 
@@ -79,11 +97,10 @@ export function closeTreaty(ctx: SimContext, id: number, year: number): Effect {
 export function treatiesInForce(ctx: SimContext, kind?: TreatyKind, realm = -1): Treaty[] {
   const treaties = ctx.society.history.treaties;
   const out: Treaty[] = [];
-  for (const id of inForce(ctx)) {
+  const { all, of } = inForce(ctx);
+  for (const id of realm >= 0 ? (of.get(realm) ?? []) : all) {
     const t = treaties[id]!;
-    if (kind !== undefined && t.kind !== kind) continue;
-    if (realm >= 0 && t.parties[0] !== realm && t.parties[1] !== realm) continue;
-    out.push(t);
+    if (kind === undefined || t.kind === kind) out.push(t);
   }
   return out.sort((a, b) => a.id - b.id);
 }
