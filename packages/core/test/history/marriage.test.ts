@@ -8,7 +8,7 @@ import { generateWorld } from "../../src/world/generate";
 let h: History;
 beforeAll(() => {
   h = generateWorld({ seed: "palimpsest", size: "standard" }).society.history;
-}, 60_000);
+});
 
 /** Whether someone of the dynasty ruled in `year`; a ruler may have founded it during the reign. */
 const reigning = (dynasty: number, year: number): boolean =>

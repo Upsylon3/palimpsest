@@ -16,7 +16,7 @@ describe("wars for goods", () => {
       ["a", "with-0"],
       (all) => all.reduce((n, w) => n + forGoods(w).length, 0) >= 10,
     );
-  }, 120_000);
+  });
 
   it("are over what the land has and the attacker has not", () => {
     for (const world of worlds) {

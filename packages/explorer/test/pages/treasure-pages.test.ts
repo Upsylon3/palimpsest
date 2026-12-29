@@ -28,7 +28,7 @@ beforeAll(() => {
   world = worldWith("tiny", (_, w) => travelled(w) !== undefined);
   index = buildWorldIndex(world);
   t = travelled(world)!;
-}, 120_000);
+});
 
 const factsAt = (ref: EntityRef, year: number): Fact[] =>
   keyFacts(world, index, ref, stateAt(world.society.history, year));

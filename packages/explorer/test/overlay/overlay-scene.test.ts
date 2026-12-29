@@ -140,6 +140,6 @@ describe("buildOverlayScene on standard worlds", () => {
       const scene = buildOverlayScene(world);
       expect(neighbourRealms(world).size).toBeGreaterThan(5);
       expectDistinctTints(world, scene);
-    }, 120_000);
+    });
   }
 });

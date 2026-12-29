@@ -31,5 +31,5 @@ describe("the details of a settlement", () => {
     // What cannot be read is made again, rather than the place never opening any more.
     kept.set(3, new ArrayBuffer(12));
     expect((await open(3)).details).toEqual(first.details);
-  }, 60_000);
+  });
 });

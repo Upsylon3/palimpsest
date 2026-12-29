@@ -25,7 +25,7 @@ describe.each(["tiny inv-0", "standard palimpsest"])("founding peoples on %s", (
   beforeAll(() => {
     const [size, seed] = name.split(" ") as ["tiny" | "standard", string];
     world = generateWorld({ seed, size, ...(size === "tiny" && { foundingPeoples: 16 }) });
-  }, 60_000);
+  });
 
   it("gives every cradle landmass a cradle (at a candidate first), all distinct", () => {
     const sites = cradleSites(world);
@@ -174,7 +174,7 @@ describe("on standard palimpsest", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });
-  }, 60_000);
+  });
 
   it("never coins a people's name that leaves none for its language", () => {
     // The first name this seed gives a people is "Yayau", which no ending of a language's name fits.

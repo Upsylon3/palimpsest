@@ -24,7 +24,7 @@ beforeAll(() => {
       rain: 1,
     }),
   );
-}, 60_000);
+});
 
 const ofType = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
   w.society.history.events.filter((e) => e.type === type);

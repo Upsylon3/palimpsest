@@ -59,7 +59,7 @@ beforeAll(() => {
       : s,
   );
   h = runHistory(ctx, [...systems, probe]);
-}, 300_000);
+});
 
 /** The state just before event `e`: the end of the year before, then that year's earlier events. */
 function stateBefore(e: HistoryEvent): YearState {

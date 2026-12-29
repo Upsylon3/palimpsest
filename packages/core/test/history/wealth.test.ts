@@ -48,7 +48,7 @@ describe("the wealth of a province", () => {
       return WEALTH.perVolume * r.volume[k]! * new Set(realms.filter((o) => o >= 0)).size;
     });
     expect(sum(wealth.passing)).toBeCloseTo(sum(earned), 3);
-  }, 30_000);
+  });
 
   it("has no wine in it where the faith forbids it", () => {
     const dryLands = (w: World): number[] => {
@@ -70,5 +70,5 @@ describe("the wealth of a province", () => {
     };
     expect(Math.max(...wine(h.religions))).toBe(0);
     expect(Math.max(...wine(h.religions.map((r) => ({ ...r, asks: [] }))))).toBeGreaterThan(0);
-  }, 60_000);
+  });
 });

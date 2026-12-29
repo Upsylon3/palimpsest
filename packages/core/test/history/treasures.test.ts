@@ -14,7 +14,7 @@ beforeAll(() => {
     );
     return ["made", "taken", "given", "found"].every((t) => types.has(`treasure-${t}`));
   });
-}, 180_000);
+});
 
 describe("treasures", () => {
   it("lie in one place at a time and belong to whoever holds it", () => {

@@ -78,7 +78,7 @@ for (const seed of ["look-9", "look-13"]) {
         const owner = state.provinceOwner[world.provinces.provinceOf[mesh.cellAt(x, y)] ?? -1];
         return owner === undefined || owner < 0 ? null : owner === realm;
       };
-    }, 120_000);
+    });
 
     for (const win of WINDOWS) {
       it(`draws the realms with ${win.share * 100} % of the land, and the biggest landmass, at ${win.name}`, () => {

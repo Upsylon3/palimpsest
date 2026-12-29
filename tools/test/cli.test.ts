@@ -32,7 +32,7 @@ describe("gen CLI", () => {
     expect(a.stdout.trim()).toMatch(/^[0-9a-f]{32}$/);
     expect(b.stdout).toBe(a.stdout);
     expect(a.stdout.trim()).toBe(worldDigest(generateWorld({ seed: "cli-1", size: "tiny" })));
-  }, 60_000);
+  });
 
   it("simulates the years --history-years asks for and rejects a bad number", () => {
     const r = run(["--seed", "cli-1", "--size", "tiny", "--history-years", "120", "--digest"]);
@@ -42,7 +42,7 @@ describe("gen CLI", () => {
     );
     expect(run(["--seed", "cli-1", "--history-years", "many"]).status).toBe(2);
     expect(run(["--seed", "cli-1", "--history-years", "50"]).status).toBe(2);
-  }, 60_000);
+  });
 
   it("saves the world as a file that gives it back, named after its largest land", () => {
     const folder = mkdtempSync(join(tmpdir(), "palimpsest-"));
@@ -63,7 +63,7 @@ describe("gen CLI", () => {
     } finally {
       rmSync(folder, { recursive: true });
     }
-  }, 60_000);
+  });
 
   it("prints stats, stories and timings", () => {
     // A small world has stories to tell once its history is long enough.
@@ -93,7 +93,7 @@ describe("gen CLI", () => {
     );
     expect(r.stdout).toMatch(/^settled: \d+ of \d+ provinces on the continents \([\d.]+%\)$/m);
     expect(r.stdout).toContain("hydrology");
-  }, 60_000);
+  });
 
   it("prints the first notable events of the history in plain text with --chronicle", () => {
     const r = run(["--seed", "cli-1", "--size", "tiny", "--chronicle", "6"]);
@@ -108,7 +108,7 @@ describe("gen CLI", () => {
     const bare = run(["--seed", "cli-1", "--size", "tiny", "--chronicle"]);
     expect(bare.status).toBe(0);
     expect(bare.stdout.split("\n").filter((l) => /^Year \d+: /.test(l)).length).toBeGreaterThan(6);
-  }, 60_000);
+  });
 
   it("prints every event with --events", () => {
     const world = generateWorld({ seed: "cli-1", size: "tiny" });
@@ -116,23 +116,23 @@ describe("gen CLI", () => {
     expect(r.status).toBe(0);
     const lines = r.stdout.split("\n").filter((l) => /^Year \d+: /.test(l));
     expect(lines).toHaveLength(world.society.history.events.length);
-  }, 60_000);
+  });
 
   it("checks the history invariants as well", () => {
     const r = run(["--seed", "cli-1", "--size", "tiny"]);
     expect(r.status).toBe(0);
     expect(r.stderr).toBe("");
-  }, 60_000);
+  });
 
   it("prints the usage for --help even beside a bad --chronicle", () => {
     const r = run(["--help", "--chronicle=many"]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("Usage:");
-  }, 60_000);
+  });
 
   it("rejects a missing seed", () => {
     const r = run(["--size", "tiny"]);
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("--seed");
-  }, 60_000);
+  });
 });

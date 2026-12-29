@@ -36,9 +36,9 @@ describe("great roads", () => {
   beforeAll(() => {
     world = worldWith(
       (w) => w.society.history.roads.length > 3 && soleOwners(w).length > 0,
-      ["with-8"],
+      ["with-13"],
     );
-  }, 180_000);
+  });
 
   it("rise on open routes that carry their good, one of a good at a time", () => {
     const h = world.society.history;

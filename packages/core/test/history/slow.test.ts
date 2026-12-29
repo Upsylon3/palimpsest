@@ -42,7 +42,7 @@ describe.skipIf(!slow).each(["palimpsest", "a"])("history targets on standard %s
         `${stats.peoplesAlive} peoples alive, ${stats.peoplesTotal} in all; ` +
         `${stats.wars} wars (${stats.warsPerRealmCentury.toFixed(2)} per realm per century), ${stats.battles} battles, median length ${stats.medianWarLength}, ${Math.round(100 * stats.warsWithBattle)} % fought`,
     );
-  }, 300_000);
+  });
 
   it("has 500 to 2,500 settlements at the present, the largest of 30,000 to 400,000 people", () => {
     expect(stats.settlements).toBeGreaterThanOrEqual(500);
@@ -129,7 +129,7 @@ describe.skipIf(!slow)("names of the land on standard palimpsest", () => {
       }
     }
     console.log(lines.join(", "));
-  }, 300_000);
+  });
 
   /** The provinces a people ever settled, by the log. */
   const settled = (): Set<number> => {
@@ -180,7 +180,7 @@ describe.skipIf(!slow).each(SEEDS)("standard %s", (seed) => {
   let world: World;
   beforeAll(() => {
     world = worldOf(seed);
-  }, 300_000);
+  });
 
   it("keeps every rule of its history", () => {
     expect(checkHistoryInvariants(world).map((v) => `${v.code}: ${v.message}`)).toEqual([]);

@@ -36,7 +36,7 @@ beforeAll(() => {
       const legends = legendsOf(world, plan, families, streams);
       return { plan, families, legends, told: tellLegends(world, plan, families, legends) };
     });
-}, 120_000);
+});
 
 describe("the families of a settlement", () => {
   it("did what they are known for while they lived there, at events of the place", () => {

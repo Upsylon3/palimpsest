@@ -17,7 +17,7 @@ const SEEDS = ["palimpsest-golden", "inv-0", "history-5"] as const;
 let worlds: World[];
 beforeAll(() => {
   worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
-}, 120_000);
+});
 
 /** Provinces a people ever settled, by the log: the cradles and every settling. */
 function settledProvinces(world: World): Set<number> {

@@ -34,7 +34,7 @@ let bases: World[];
 beforeAll(() => {
   // Wet worlds, where every people can live as it always has: who has to change splits off sooner.
   bases = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 100, rain: 1 }));
-}, 120_000);
+});
 
 /** A tiny world's history run by hand, with the splits system's distance lowered to `splitKm`. */
 function run(base: World, years: number, splitKm: number | undefined): SimContext {
@@ -58,7 +58,7 @@ describe("splits on tiny worlds with a short distance", () => {
   let runs: SimContext[];
   beforeAll(() => {
     runs = bases.map((b) => run(b, YEARS, LOW_KM));
-  }, 240_000);
+  });
 
   it("grows the number of peoples", () => {
     let grew = 0;
@@ -189,7 +189,7 @@ describe("splits on tiny worlds with a short distance", () => {
     const upTo = first!.id;
     const earlier = (ctx: SimContext) => [...ctx.society.history.events].slice(0, upTo);
     expect(earlier(withSplits)).toEqual(earlier(without));
-  }, 60_000);
+  });
 });
 
 /** Six provinces, every one next to every other by land; province 5 also linked to 0 and 1 by sea. */

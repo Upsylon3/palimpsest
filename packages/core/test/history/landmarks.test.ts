@@ -18,7 +18,7 @@ let h: History;
 beforeAll(() => {
   world = generateWorld({ seed: "a", size: "standard" });
   h = world.society.history;
-}, 120_000);
+});
 
 describe("landmarks on a standard world", () => {
   it("landmark state moves building → standing → damaged → (rebuilt) standing | ruined, and ruined is final", () => {
@@ -107,7 +107,7 @@ describe("the works that came later", () => {
         );
       });
     };
-    worlds = worldsWith({ size: "standard" }, ["a", "b"], (all) =>
+    worlds = worldsWith({ size: "standard" }, ["with-8"], (all) =>
       [
         ...["province-conquered", "usurpation"].map(falls),
         ...["arena", "observatory", "inn", "dike", "aqueduct", "canal"].map(
@@ -115,7 +115,7 @@ describe("the works that came later", () => {
         ),
       ].every((has) => all.some(has)),
     );
-  }, 120_000);
+  });
 
   it("begins each where it has a reason to be", () => {
     for (const w of worlds) {

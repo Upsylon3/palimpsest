@@ -27,7 +27,7 @@ describe("checkHistoryInvariants", () => {
         expect(world.society.history.snapshots.at(-1)!.year).toBe(years);
       }
     }
-  }, 120_000);
+  });
 
   it("passes with one founding people, wild and calm, on crowded islets and near a pole", () => {
     const settings: Partial<WorldSettingsInput>[] = [

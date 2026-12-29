@@ -161,7 +161,7 @@ describe("computeProvinces on tiny 'palimpsest-golden'", () => {
   let world: FlatWorld;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest-golden", size: "tiny" });
-  }, 60_000);
+  });
 
   it("has the structure of a province map", () => checkProvinces(world));
 
@@ -187,9 +187,9 @@ describe("computeProvinces on standard 'palimpsest'", () => {
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });
     pm = world.provinces;
-  }, 120_000);
+  });
 
-  it("has the structure of a province map", () => checkProvinces(world), 60_000);
+  it("has the structure of a province map", () => checkProvinces(world));
 
   it("has a median area of 0.5 to 1.6 times the target", () => {
     const areas = pm.provinces.map((p) => p.areaKm2).sort((a, b) => a - b);
