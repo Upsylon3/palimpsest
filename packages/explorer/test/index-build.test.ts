@@ -181,13 +181,13 @@ describe("buildWorldIndex names", () => {
       const all = honours(x).map((l) => l.nameId);
       return new Set(all).size < all.length;
     };
-    const w = worldWith("standard", (_, x) => twice(x), 9);
+    const w = worldWith("standard", (_, x) => twice(x), 11);
     const found = buildWorldIndex(w);
     for (const { id, nameId } of honours(w)) {
       const hits = search(found, w, w.society.names[nameId]!.text, 1500, 999);
       expect(hits.some(({ ref }) => ref.kind === "landmark" && ref.id === id)).toBe(true);
     }
-  }, 60_000);
+  });
 
   it("index has events by character", () => {
     const h = world.society.history;
