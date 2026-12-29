@@ -7,11 +7,12 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29
+
 ### Changed
 
-- **Large worlds need much less memory.** Everything that ever happened, and everybody who lived, is kept as plain numbers now, in the browser as in a file. The largest world, 3,000 years on a deep map, takes 0.9 GB at the most instead of 1.5, and opens again in 4.5 seconds instead of 6.3. Every world stays as it was, to the last event.
+- **Large worlds need much less memory.** Everything that ever happened, and everybody who lived, is kept as plain numbers now, in the browser as in a file. The largest world, 3,000 years on a deep map, takes 0.9 GB at the most while it is made, instead of 1.6, and opens again in 4.5 seconds instead of 5.6. Every world stays as it was, to the last event.
 - **Worlds that an earlier version kept have to be made again.** They are written in a form that Palimpsest no longer reads. Open one from the list and press "Make a world from its seed": a world of 1.5.0 comes out the very same, under its name, and the towns you opened in it are as you left them. A world of an older version becomes another one, as its link always did. Files that an earlier version wrote no longer open.
-- **The history of large worlds is made a little sooner.** It no longer goes through all provinces, treaties and old wars to find those of one realm.
 
 ## [1.5.0] - 2026-12-26
 

@@ -1,6 +1,6 @@
 # A whole planet
 
-_Status: approved by the owner, 2026-12-29. Nothing is built yet._
+_Status: approved by the owner, 2026-12-29. Its first step, 1.6, is built; the planet itself is not._
 
 The first version thinned the planet out to stay within 1.5 GB of memory. The owner then set the direction: the best first, whatever the wait and the hardware, and a lighter version for phones and slower computers afterwards. Today's worlds may change where that helps.
 
