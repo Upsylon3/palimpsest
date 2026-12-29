@@ -123,6 +123,11 @@ describe("a world file", () => {
     expect(decodeDetails(file.subarray(from, to))).toEqual(createDetails(world, 7));
   });
 
+  it("reads the first line of a file of 0.4, which says only the name", () => {
+    const old = new TextEncoder().encode('palimpsest {"name":"Old"}\nworld');
+    expect(readWorldFileHead(old)).toEqual({ name: "Old", world: { from: 26 }, details: [] });
+  });
+
   it("knows a file that is not a world", () => {
     const read = (bytes: Uint8Array) => () => readWorldFileHead(bytes);
     const foreign = new SaveError("foreign");

@@ -128,7 +128,7 @@ Each character has 2 traits from different opposite pairs (`TRAITS`, `OPPOSITE`)
 
 When a ruler dies `heirUnder` applies the law to the living members of the late ruler's dynasty who rule no other realm: agnatic seniority takes the eldest adult man of the male line; agnatic primogeniture (and partible, which also divides the realm, see below) the eldest son's line depth first, then the lines of the father's other sons; male-preference the same with daughters after their brothers; election the best `electionScore` (0.03 a year of age to 55, +0.5 diligent, +0.5 just, +0.3 brave, -0.5 idle, + a draw times 0.5) among the adults.
 
-**Ends of reigns**: `Reign.out` says how each reign ended (`REIGN_ENDS`; empty while it lasts, `unknown` in worlds of before 1.5). Every year of death is drawn at birth, and one step a year in the characters system decides what else can end a reign:
+**Ends of reigns**: `Reign.out` says how each reign ended (`REIGN_ENDS`; empty while it lasts). Every year of death is drawn at birth, and one step a year in the characters system decides what else can end a reign:
 
 - `plague`: a ruler in a province with a great epidemic dies of it with the chance of the province's people (`plagueDeaths`), and the `succession` cites the epidemic.
 - `accident`: of the rulers under 55 whose year has come, 16 in 100 die by one (`ACCIDENTS`): thrown by a horse (a people that rides), on a hunt (forest), at a ford (a river in the province), on thin ice, on a steep road, at a feast or on the palace stairs. The place chooses which, and the event's cause names it.
@@ -299,7 +299,7 @@ The trade system runs every year after the wars and draws nothing at random; the
 - **Food.** A province makes per person, times its population, what its people live on (`FOOD_OF`): grain for farmers, 1.3 x its mean fertility and 1.6 x on its floodplain share; livestock 1.2 for herders; fish 0.9 and some grain for seafarers; livestock 0.7 and some grain in the hills; fish 0.6 and livestock 0.5 in the forest; and 0.3 more fish with the Fish resource for anyone. It needs 1.0 a person. People eat of each food as much as they have of it, and only 0.4 of what is left over or lacking is bought and sold (`FOOD_SOLD`).
 - **Land.** What grows or grazes (`suitedLands`) counts for the share of a province's cells that suit it, from a quarter on; for what is found rather than grown one cell is enough.
 - **Wants** (`Wants`): so much for each person, each person of a realm at war, each town dweller, and, at a capital, for each person the realm rules (the court). A faith that forbids wine or asks for incense changes both (see Religion).
-- `History.goods` says how many of `GOODS` a world knows. Worlds made before 1.3.0 know the first eight, and their pages reckon with those.
+- `History.goods` says how many of `GOODS` a world knows, which is all of them.
 
 **Sources** (`History.sources`, `SOURCE_RULES`, every year before trade). What few lands give lies in one to three parts of the world, each up to nine provinces within 300 km of its middle and 900 km from the next, drawn once from the land that suits it (`lodesOf`). A world has each such good that its land allows with chance 0.62, and three of them at least. Nobody knows of them at first: from its era year on (`rare.from` to `rare.to`, each further part 80 to 500 years later), people who live there find it with chance 0.03 a year (`source-found`, cause `rare-land`), and from then on its provinces give the good. Ivory, amber, pearls, gems and silver run out, half to 1.8 times their usual years later (`source-spent`, cause `worked-out`). Both are notable, and carry the effect `source`.
 
@@ -367,7 +367,6 @@ Files: `history/religion.ts`, `history/asks.ts` (what faiths ask).
 - A folk faith has the way with the dead that suits its cradle (fire where there is wood, the birds in high and dry lands, mounds in open country), and in half of the peoples one more: no wine where no vines grow, incense where it does, or no images, above all among herders.
 - A prophet asks for two or three things. The first is one that the faith of the city does not ask, by the crisis: fire for the dead after a plague, no wine in a famine, no images after a conquest are the likeliest. Then comes what they keep of the old faith (each with chance 0.6), then what the land suggests.
 - People who live from their herds, and hill people, take up no faith that forbids meat (`refuses`), nor do the courts of their realms. Such a faith stops where they live.
-- Saved worlds from before 1.5.0 hold no asks. Nothing is made up for them.
 
 **What the asks change.** Every factor below is exactly 1 for a faith that asks nothing.
 

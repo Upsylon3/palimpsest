@@ -48,11 +48,11 @@ On CI the tests run in Playwright's own image (`mcr.microsoft.com/playwright`), 
 - `plan.spec.ts` (`plan-chromium`; `plan-webkit` runs the one tagged `@engines`, where the page draws the plans itself, with three times the time, as the CI runner has no graphics card) turns the wheel over a city of a tiny world until its plan opens, takes its houses away and back with the timeline, opens it again from its link, and turns the wheel back until the map is where it was. At the size of a phone a tap on a town wall says when it was built and leads to why. The page of a city shows what it is short of, a family and a legend beside the truth, its small plan is empty in the first year, and a click opens the plan. A town opens from its page in 1 s (measured without the flight).
 - `saves.spec.ts` (the project `saves-chromium`; `saves-firefox` runs those tagged `@engines`, where the browser itself packs, stores or downloads) covers the kept worlds on tiny ones:
 
-  - the link to a world made by generator 0.3.0, stored beforehand from the file the guard uses, opens that world and not a new one, also after a reload;
+  - a kept world whose record is in an older format says so when its link is opened, and its seed makes the same world again, which a reload then brings back;
   - a saved world comes back after a reload with the same realms, still saved, and the list of generation steps never shows;
   - without room (Chromium's tools can take it away) Save says so and the map goes on;
   - the start page lists the worlds: a new name saves one, Delete asks once more and hands the focus on, and a world deleted in one tab is saved again from the map of another;
-  - the 0.3.0 file opens as the world it is, also after a reload, and its download opens in a fresh browser under the name it was given;
+  - the file that the guard keeps opens as the world it is, also after a reload, and its download opens in a fresh browser under the name it was given;
   - a file that is not a world is refused in a sentence.
 
 - `store.spec.ts` (`store-chromium`, `store-firefox`, `store-webkit`) drives the store alone, on the harness page (`window.harnessStore`), with random bytes for worlds: the saved ones and the last five of the others are kept, and without room the unsaved ones make way. Firefox gets its limit from its project's settings; WebKit has none, and skips that one.

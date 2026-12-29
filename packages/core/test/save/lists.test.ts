@@ -49,11 +49,10 @@ import { EVENT_LABELS } from "../../src/text/entity";
 import { TOWN_WORDS } from "../../src/text/writer";
 
 /**
- * The words that worlds saved by the releases up to 1.5.0 hold, and the settlements opened in
- * them, which the code looks up again when it opens them. The type check fails at a word that has
- * been renamed or removed: a world that holds it needs a migration then (CONTRIBUTING.md,
- * "Changing what a world holds"). New words need no entry here until a release has saved worlds
- * with them.
+ * The words that saved worlds hold, and the settlements opened in them, which the code looks up
+ * again when it opens them. The type check fails at a word that has been renamed or removed: worlds
+ * need a new format then (CONTRIBUTING.md, "Changing what a world holds"). New words need no entry
+ * here until a release has saved worlds with them.
  */
 // prettier-ignore
 const WORDS = {
