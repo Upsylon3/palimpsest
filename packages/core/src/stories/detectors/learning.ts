@@ -5,14 +5,14 @@ import { counted, inWords } from "../teller";
 import { define, refs, type Detector } from "./define";
 
 /** The event in which each book was written, by book. */
-const written = new WeakMap<Chronicle, HistoryEvent[]>();
+const written = new WeakMap<Chronicle, number[]>();
 function writingOf(c: Chronicle, book: number): HistoryEvent {
   let all = written.get(c);
   if (all === undefined) {
-    all = c.history.events.filter((e) => e.type === "book-written");
+    all = c.of("book-written").map((e) => e.id);
     written.set(c, all);
   }
-  return all[book]!;
+  return c.history.events[all[book]!]!;
 }
 
 /** The copies of a book that nobody has lost. */
@@ -107,7 +107,7 @@ export const LEARNING: readonly Detector[] = [
     least: 2,
     find: (c) => {
       const pupils = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events)
+      for (const e of c.of("innovation-adopted"))
         for (const x of e.causes)
           if (x.kind === "condition" && x.code === "learned-from-book")
             pupils.set(x.value, [...(pupils.get(x.value) ?? []), e]);
@@ -183,10 +183,10 @@ export const LEARNING: readonly Detector[] = [
     kind: "settlement",
     least: 2,
     find: (c) =>
-      c.history.events.flatMap((e) => {
+      c.of("library-burned").flatMap((e) => {
         const [f] = e.effects;
         const [why] = e.causes;
-        if (e.type !== "library-burned" || f?.kind !== "books" || why?.kind !== "event") return [];
+        if (f?.kind !== "books" || why?.kind !== "event") return [];
         const here = c.history.books.flatMap((b) =>
           b.copies.filter((x) => x.settlement === f.settlement && x.from <= e.year),
         );
@@ -232,12 +232,10 @@ export const LEARNING: readonly Detector[] = [
     like: "a school",
     find: (c) => {
       const crafts = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "innovation-appeared") continue;
+      for (const e of c.of("innovation-appeared"))
         for (const x of e.causes)
           if (x.kind === "condition" && x.code === "school")
             crafts.set(x.value, [...(crafts.get(x.value) ?? []), e]);
-      }
       return [...crafts]
         .sort(([a], [b]) => a - b)
         .map(([id, list]) => ({

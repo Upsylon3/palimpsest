@@ -139,7 +139,7 @@ function realmClosing(
     const size = provinces(countAt(c.sizes[id]!, c.years));
     return sentence("today ", it, ` has ${size}`, lord ? ` and ${sworn}` : "");
   }
-  const fall = h.events.find((e) => e.type === "realm-fell" && e.realms[0] === id);
+  const fall = c.of("realm-fell").find((e) => e.realms[0] === id);
   const cause = fall?.causes.find((x) => x.kind === "event");
   const by = cause?.kind === "event" ? h.events[cause.event] : undefined;
   const heir = (): Piece => t.realm(by!.realms[0]!, ended);

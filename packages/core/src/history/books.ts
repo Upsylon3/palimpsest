@@ -3,7 +3,8 @@ import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
 import { familyOf, isHeld } from "./family";
-import { INNOVATIONS, canLearn, knows, learn, secretsNow } from "./innovations";
+import { INNOVATIONS, canLearn, knows, latestLearning, learn, secretsNow } from "./innovations";
+import { latestEvent } from "./log";
 import type { HistorySystem, SimContext } from "./simulate";
 import { km } from "./religion";
 import {
@@ -14,6 +15,7 @@ import {
   type BookTopic,
   type Cause,
   type Effect,
+  type EventType,
   type HistoryEvent,
   type Subject,
   type Trait,
@@ -496,6 +498,14 @@ export function createBooksSystem(): HistorySystem {
   };
 }
 
+/** The events that a book can go back to, by what it is about. */
+const ORIGINS = {
+  war: new Set<EventType>(["peace"]),
+  character: new Set<EventType>(["succession", "head-chosen"]),
+  epidemic: new Set<EventType>(["epidemic-ended"]),
+  settlement: new Set<EventType>(["route-opened", "religion-founded"]),
+};
+
 /** The event that a book goes back to: its war's peace, its ruler's death, the way opened there. */
 function originOf(
   ctx: SimContext,
@@ -505,38 +515,30 @@ function originOf(
 ): Cause[] {
   if (about === null || about.kind === "religion" || about.kind === "realm") return [];
   const { kind, id } = about;
-  const died = kind === "character" ? ctx.society.history.characters[id]!.died : -1;
-  const told = (e: HistoryEvent): boolean => {
+  const names = (e: HistoryEvent): boolean =>
+    e.subjects.some((s) => s.kind === kind && s.id === id);
+  const origin = (): HistoryEvent | undefined => {
     switch (kind) {
       case "war":
-        return e.type === "peace" && e.wars.includes(id);
-      case "character":
-        return (
-          e.year === died &&
-          (e.type === "succession" || e.type === "head-chosen") &&
-          e.subjects.some((s) => s.kind === kind && s.id === id)
-        );
+        return latestEvent(ctx.log, ORIGINS.war, (e) => e.wars.includes(id));
+      case "character": {
+        const { died } = ctx.society.history.characters[id]!;
+        return latestEvent(ctx.log, ORIGINS.character, (e) => e.year === died && names(e));
+      }
       case "epidemic":
-        return (
-          e.type === "epidemic-ended" && e.subjects.some((s) => s.kind === kind && s.id === id)
-        );
+        return latestEvent(ctx.log, ORIGINS.epidemic, names);
       case "innovation":
-        return e.effects.some(
-          (f) => f.kind === "innovation" && f.realm === realm && f.innovation === id,
-        );
+        return latestLearning(ctx, id, realm);
       case "settlement":
-        return (
-          (e.type === "route-opened" &&
-            e.settlements.includes(by) &&
-            e.settlements.includes(settlement)) ||
-          (by < 0 && e.type === "religion-founded" && e.settlements.includes(id))
+        return latestEvent(ctx.log, ORIGINS.settlement, (e) =>
+          e.type === "route-opened"
+            ? e.settlements.includes(by) && e.settlements.includes(settlement)
+            : by < 0 && e.settlements.includes(id),
         );
     }
   };
-  const { events } = ctx.log;
-  for (let i = events.length - 1; i >= 0; i--)
-    if (told(events[i]!)) return [{ kind: "event", event: i }];
-  return [];
+  const event = origin()?.id;
+  return event === undefined ? [] : [{ kind: "event", event }];
 }
 
 /** The share of a place that an effect destroyed, 0 for any other effect. */

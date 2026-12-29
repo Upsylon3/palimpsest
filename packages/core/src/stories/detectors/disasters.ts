@@ -36,15 +36,14 @@ const MOVES = [
 /** Per event, how many of each of `MOVES` name it as a cause. */
 function movedBy(c: Chronicle): Map<number, number[]> {
   const out = new Map<number, number[]>();
-  for (const e of c.history.events) {
-    const type = e.type === "government-changed" ? "horde" : e.type;
-    const i = MOVES.findIndex(([move]) => move === type);
-    if (i < 0) continue;
-    for (const x of e.causes) {
-      if (x.kind !== "event") continue;
-      const list = out.get(x.event) ?? MOVES.map(() => 0);
-      list[i]!++;
-      out.set(x.event, list);
+  for (const [i, [move]] of MOVES.entries()) {
+    for (const e of c.of(move === "horde" ? "government-changed" : move)) {
+      for (const x of e.causes) {
+        if (x.kind !== "event") continue;
+        const list = out.get(x.event) ?? MOVES.map(() => 0);
+        list[i]!++;
+        out.set(x.event, list);
+      }
     }
   }
   return out;
@@ -55,8 +54,7 @@ const toll =
   (type: "drought" | "great-winter") =>
   (c: Chronicle): Found<Record<string, number>>[] => {
     const moved = movedBy(c);
-    return c.history.events.flatMap((e) => {
-      if (e.type !== type) return [];
+    return c.of(type).flatMap((e) => {
       const hunger = e.effects.find((x) => x.kind === "hunger");
       if (hunger?.kind !== "hunger") return [];
       const id = idAt(c.peoples[e.province]!, e.year);
@@ -103,19 +101,16 @@ export const DISASTERS: readonly Detector[] = [
     kind: "volcano",
     least: 1000,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "eruption") return [];
+      c.of("eruption").flatMap((e) => {
         const id = e.subjects.find((x) => x.kind === "volcano")!.id;
         const fell = damageOf(e)
           .filter((d) => d.share >= DESTROYED)
           .map((d) => ({ id: d.settlement, people: peopleBefore(c, d.settlement, e.year) }))
           .sort((a, b) => b.people - a.people || a.id - b.id);
         if (fell.length === 0) return [];
-        const gone = c.history.events.filter(
-          (x) =>
-            x.type === "settlement-abandoned" &&
-            x.causes.some((y) => y.kind === "event" && y.event === e.id),
-        ).length;
+        const gone = c
+          .of("settlement-abandoned")
+          .filter((x) => x.causes.some((y) => y.kind === "event" && y.event === e.id)).length;
         return [
           {
             id,
@@ -163,8 +158,7 @@ export const DISASTERS: readonly Detector[] = [
     least: 300,
     ends: true,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "settlement-abandoned") return [];
+      c.of("settlement-abandoned").flatMap((e) => {
         const cause = e.causes[0];
         const fire = cause?.kind === "event" ? c.history.events[cause.event]! : undefined;
         if (fire?.type !== "eruption") return [];
@@ -203,8 +197,7 @@ export const DISASTERS: readonly Detector[] = [
     least: 2,
     find: (c) => {
       const hits = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "eruption") continue;
+      for (const e of c.of("eruption")) {
         for (const d of damageOf(e))
           if (d.share >= 0.25) hits.set(d.settlement, [...(hits.get(d.settlement) ?? []), e]);
       }

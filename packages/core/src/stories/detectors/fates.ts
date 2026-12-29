@@ -222,8 +222,7 @@ export const FATES: readonly Detector[] = [
     least: 15,
     ends: true,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "abdication") return [];
+      c.of("abdication").flatMap((e) => {
         const [who, house] = e.subjects;
         const { died } = c.history.characters[who!.id]!;
         const to = endOf(c, died);

@@ -32,8 +32,7 @@ const headsOf = (c: Chronicle, { realm, from, to }: Rule) =>
 /** The first time a city swore itself to each league: the events, by city. */
 function oathsOf(c: Chronicle): Map<number, HistoryEvent[]> {
   const out = new Map<number, HistoryEvent[]>();
-  for (const e of c.history.events) {
-    if (e.type !== "league-formed" && e.type !== "league-joined") continue;
+  for (const e of c.of("league-formed", "league-joined")) {
     for (const s of e.settlements) {
       const list = out.get(s);
       if (list === undefined) out.set(s, [e]);
@@ -45,9 +44,7 @@ function oathsOf(c: Chronicle): Map<number, HistoryEvent[]> {
 
 /** The event in which `realm` changed its government in `year`. */
 const changeAt = (c: Chronicle, realm: number, year: number): number =>
-  c.history.events.findIndex(
-    (e) => e.year === year && e.type === "government-changed" && e.realms[0] === realm,
-  );
+  c.of("government-changed").find((e) => e.year === year && e.realms[0] === realm)?.id ?? -1;
 
 /** The raiders' haven whose harbour an event burned, -1 for any other. */
 function nestOf(e: HistoryEvent): number {
@@ -68,9 +65,7 @@ export const POWERS: readonly Detector[] = [
       rulesOf(c, GOVERNMENT.league).map((rule) => {
         const { realm, from, to } = rule;
         const { foundingEvent } = c.history.realms[realm]!;
-        const parted = c.history.events.some(
-          (e) => e.type === "league-parted" && e.year === to && e.realms[0] === realm,
-        );
+        const parted = c.of("league-parted").some((e) => e.year === to && e.realms[0] === realm);
         return {
           id: realm,
           value: to - from,
@@ -150,7 +145,7 @@ export const POWERS: readonly Detector[] = [
     kind: "realm",
     least: 5,
     find: (c) => {
-      const lost = new Map<number, { cities: number[]; events: Set<HistoryEvent> }>();
+      const lost = new Map<number, { cities: number[]; events: Set<number> }>();
       for (const [city, list] of oathsOf(c)) {
         const { province } = c.history.settlements[city]!;
         for (const e of list) {
@@ -159,13 +154,13 @@ export const POWERS: readonly Detector[] = [
           const found = lost.get(from) ?? { cities: [], events: new Set() };
           lost.set(from, found);
           found.cities.push(city);
-          found.events.add(e);
+          found.events.add(e.id);
         }
       }
       return [...lost]
         .sort(([a], [b]) => a - b)
         .map(([id, { cities, events }]) => {
-          const list = [...events].sort((a, b) => a.id - b.id);
+          const list = [...events].sort((a, b) => a - b).map((e) => c.history.events[e]!);
           const leagues = new Set(list.map((e) => e.realms[0]!));
           return {
             id,
@@ -213,13 +208,9 @@ export const POWERS: readonly Detector[] = [
             value: to - from,
             from,
             to,
-            events: c.history.events
-              .filter(
-                (e) =>
-                  e.year === from &&
-                  e.realms[0] === realm &&
-                  (e.type === "temple-founded" || e.type === "government-changed"),
-              )
+            events: c
+              .of("temple-founded", "government-changed")
+              .filter((e) => e.year === from && e.realms[0] === realm)
               .slice(0, 1)
               .map((e) => e.id),
             others: [...refs("religion", [faith]), ...refs("character", [heads[longest]!.ruler])],
@@ -292,18 +283,19 @@ export const POWERS: readonly Detector[] = [
     ends: true,
     least: 8,
     like: "a raiders' haven",
-    find: (c) =>
-      rulesOf(c, GOVERNMENT.haven).flatMap(({ realm, from, to, after }) => {
-        const events = c.history.events.slice(changeAt(c, realm, from));
-        const raids = events.filter(
-          (e) => e.type === "raid" && e.realms[0] === realm && e.year <= to,
-        );
+    find: (c) => {
+      const allRaids = c.of("raid");
+      const sacks = c.of("settlement-sacked");
+      return rulesOf(c, GOVERNMENT.haven).flatMap(({ realm, from, to, after }) => {
+        const start = changeAt(c, realm, from);
+        const during = (e: HistoryEvent): boolean => e.id >= start && e.year <= to;
+        const raids = allRaids.filter((e) => e.realms[0] === realm && during(e));
         if (raids.length === 0) return [];
         const raided = new Map<number, number>();
         for (const { realms } of raids)
           if (realms.length > 1) raided.set(realms[1]!, (raided.get(realms[1]!) ?? 0) + 1);
         const [most] = [...raided].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-        const burned = events.find((e) => nestOf(e) === realm && e.year <= to);
+        const burned = sacks.find((e) => nestOf(e) === realm && during(e));
         const by = burned?.realms[0] ?? -1;
         return [
           {
@@ -327,7 +319,8 @@ export const POWERS: readonly Detector[] = [
             },
           },
         ];
-      }),
+      });
+    },
     title: (_, f) => `${years(f.to - f.from)} of plunder`,
     tell: (t, f, s) => {
       const { most, often, by, after, at } = f.facts;
@@ -363,8 +356,7 @@ export const POWERS: readonly Detector[] = [
     least: 3,
     find: (c) => {
       const closed = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "route-closed") continue;
+      for (const e of c.of("route-closed")) {
         const cause = e.causes.find((x) => x.kind === "condition" && x.code === "piracy");
         if (cause?.kind !== "condition") continue;
         const list = closed.get(cause.realm);

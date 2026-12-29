@@ -18,7 +18,7 @@ import {
   type TradeLaws,
 } from "./trade-graph";
 import { treatiesInForce } from "./treaties";
-import { warSides, type Cause, type Route } from "./types";
+import { warSides, type Cause, type EventType, type Route } from "./types";
 
 /** Trade is worked out every this many years; `Route.volume` has one entry per interval. */
 export const TRADE_INTERVAL = 10;
@@ -230,13 +230,19 @@ function marketCondition(
   };
 }
 
-/** The latest event of one of `types` naming settlement `s`, -1 for none. */
-const latestAbout = (ctx: SimContext, types: readonly string[], s: number): number =>
-  latestEvent(ctx.log, (e) => types.includes(e.type) && e.settlements.includes(s))?.id ?? -1;
+const MARKET_LOST: ReadonlySet<EventType> = new Set([
+  "settlement-abandoned",
+  "settlement-declined",
+]);
+const WAR_DECLARED: ReadonlySet<EventType> = new Set(["war-declared"]);
+
+/** The latest event in which the market of settlement `s` was lost, -1 for none. */
+const lossOf = (ctx: SimContext, s: number): number =>
+  latestEvent(ctx.log, MARKET_LOST, (e) => e.settlements.includes(s))?.id ?? -1;
 
 /** The `war-declared` event of war `war`, -1 for none. */
 export const declarationOf = (ctx: SimContext, war: number): number =>
-  latestEvent(ctx.log, (e) => e.type === "war-declared" && e.wars[0] === war)?.id ?? -1;
+  latestEvent(ctx.log, WAR_DECLARED, (e) => e.wars[0] === war)?.id ?? -1;
 
 /** Where the way of a route first crosses the border of two realms at war, -1 for nowhere. */
 const frontAcross = (r: Route, { owner, atWar }: TradeLaws): number =>
@@ -304,7 +310,7 @@ export function createTradeSystem(): HistorySystem {
           (s) => state.settlementAlive[s] !== 1 || state.settlementRole[s]! < 1,
         );
         if (gone !== undefined) {
-          const event = latestAbout(ctx, ["settlement-abandoned", "settlement-declined"], gone);
+          const event = lossOf(ctx, gone);
           close(ctx, id, key, year, [
             event >= 0 ? { kind: "event", event } : marketCondition(ctx, "trade-fell", gone, 0),
           ]);

@@ -286,14 +286,11 @@ function fromSource(ctx: SimContext, good: Good, stops: number[]): number[] {
 function whyOf(ctx: SimContext, road: Road, stops: readonly number[], type: EventType): Cause {
   const pairs = new Set(stops.slice(1).map((s, i) => pairOf(stops[i]!, s)));
   const { routes, settlements } = ctx.society.history;
-  const event = latestEvent(
-    ctx.log,
-    (e) =>
-      e.type === type &&
-      e.subjects.some((s) => {
-        const r = s.kind === "route" ? routes[s.id] : undefined;
-        return r !== undefined && pairs.has(pairOf(r.from, r.to));
-      }),
+  const event = latestEvent(ctx.log, new Set([type]), (e) =>
+    e.subjects.some((s) => {
+      const r = s.kind === "route" ? routes[s.id] : undefined;
+      return r !== undefined && pairs.has(pairOf(r.from, r.to));
+    }),
   );
   if (event !== undefined) return { kind: "event", event: event.id };
   // Every route is still open, but merchants no longer take the good along.

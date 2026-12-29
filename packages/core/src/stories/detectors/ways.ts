@@ -32,8 +32,7 @@ function listsOf(
   keysOf: (e: HistoryEvent) => Iterable<number>,
 ): [number, HistoryEvent[]][] {
   const out = new Map<number, HistoryEvent[]>();
-  for (const e of c.history.events) {
-    if (e.type !== type) continue;
+  for (const e of c.of(type)) {
     for (const key of keysOf(e)) {
       const list = out.get(key);
       if (list === undefined) out.set(key, [e]);
@@ -69,8 +68,8 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
     least: 0.02,
     like: "a horde",
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        const leader = e.type === "government-changed" ? conditionOf(e, "clan-leader") : undefined;
+      c.of("government-changed").flatMap((e) => {
+        const leader = conditionOf(e, "clan-leader");
         if (leader === undefined) return [];
         const realm = e.realms[0]!;
         const next = c.forms[realm]!.find((f) => f.year > e.year);
@@ -119,8 +118,7 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
     like: "a horde",
     find: (c) => {
       const parts = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "realm-partitioned" && e.type !== "vassal-freed") continue;
+      for (const e of c.of("realm-partitioned", "vassal-freed")) {
         const died = causeOf(c, e, "succession");
         if (died === undefined) continue;
         const list = parts.get(died.id);
@@ -268,8 +266,7 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
     kind: "settlement",
     least: 1.5,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "colony-founded") return [];
+      c.of("colony-founded").flatMap((e) => {
         const [id, mother] = e.settlements as [number, number];
         let best = { value: 0, year: e.year, people: 0, home: 0 };
         for (const s of c.history.snapshots) {
@@ -316,24 +313,18 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
     perHistory: true,
     least: 2,
     find: (c) => {
-      const freed = new Set<number>();
-      for (const e of c.history.events) {
-        const founding = e.type === "colony-freed" ? causeOf(c, e, "colony-founded") : undefined;
-        if (founding !== undefined) freed.add(founding.id);
+      /** The year in which a daughter town became free, by the event of its founding. */
+      const freed = new Map<number, number>();
+      for (const e of c.of("colony-freed")) {
+        const founding = causeOf(c, e, "colony-founded");
+        if (founding !== undefined) freed.set(founding.id, e.year);
       }
       return listsOf(c, "colony-founded", (e) => [e.settlements[1]!]).map(([id, list]) => ({
         id,
         value: list.length,
         from: list[0]!.year,
         to: list.at(-1)!.year,
-        known: Math.max(
-          list.at(-1)!.year,
-          ...c.history.events
-            .filter(
-              (e) => e.type === "colony-freed" && list.includes(causeOf(c, e, "colony-founded")!),
-            )
-            .map((e) => e.year),
-        ),
+        known: Math.max(list.at(-1)!.year, ...list.map((e) => freed.get(e.id) ?? 0)),
         events: ids(list),
         others: refs(
           "settlement",
@@ -366,8 +357,8 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
     least: 3,
     find: (c) => {
       const unpaid = new Map<number, number>();
-      for (const e of c.history.events) {
-        if (e.type !== "raid" || causeOf(c, e, "soldiers-hired") === undefined) continue;
+      for (const e of c.of("raid")) {
+        if (causeOf(c, e, "soldiers-hired") === undefined) continue;
         unpaid.set(e.realms[0]!, (unpaid.get(e.realms[0]!) ?? 0) + 1);
       }
       return listsOf(c, "soldiers-hired", (e) => [e.realms[1]!]).map(([id, list]) => {
