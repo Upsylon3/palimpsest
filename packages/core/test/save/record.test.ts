@@ -3,6 +3,7 @@ import {
   SAVE_FORMAT,
   SaveError,
   decodeWorld,
+  encode,
   encodeWorld,
   piecesOf,
   type SaveProblem,
@@ -19,12 +20,16 @@ describe("a world's record", () => {
     expect(worldDigest(back)).toBe(worldDigest(world));
   });
 
-  it("comes in pieces of at most 1 MB, so that it need not stand beside the world as a whole", () => {
+  it("comes 1 MB at a time, in the same place, so that packing a world takes no more", () => {
     // Longer than two pieces: one ends in the middle of it.
     const large = { ...world, long: Float64Array.from({ length: 300_000 }, (_, i) => i / 7) };
-    const pieces = [...piecesOf(large)];
+    const places = new Set<ArrayBuffer>();
+    const pieces = Array.from(piecesOf(large), (piece) => {
+      places.add(piece.buffer);
+      return piece.slice();
+    });
     expect(pieces.length).toBeGreaterThan(2);
-    expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(2 ** 20);
+    expect([...places].map((place) => place.byteLength)).toEqual([2 ** 20]);
     expect(decodeWorld(Buffer.concat(pieces))).toStrictEqual(large);
   });
 
@@ -44,6 +49,7 @@ describe("a world's record", () => {
     const altered = record.slice();
     altered[8] = 0;
     expect(problemOf(altered)).toBe("damaged");
+    expect(problemOf(encode({}, SAVE_FORMAT))).toBe("damaged");
     const of = (format: number): Uint8Array => {
       const other = record.slice();
       new DataView(other.buffer).setUint32(0, format, true);

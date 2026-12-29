@@ -50,7 +50,8 @@ const PIECE = 1 << 20;
 
 /**
  * The bytes of a world, 1 MB at a time: a record beside the world it is made of would take as much
- * memory again. The world has to stay where it is until the last piece is there.
+ * memory again. Each piece lies where the last one lay, so it has to be used before the next is
+ * asked for, and the world has to stay where it is until the last.
  */
 export const piecesOf = (world: World): Generator<Uint8Array<ArrayBuffer>> =>
   piecesIn(world, SAVE_FORMAT);
@@ -64,7 +65,7 @@ export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> => encode(wor
  * little-endian, as the arrays are on every machine a browser runs on.
  */
 export function encode(value: object, format: number): Uint8Array<ArrayBuffer> {
-  const pieces = [...piecesIn(value, format)];
+  const pieces = Array.from(piecesIn(value, format), (piece) => piece.slice());
   const record = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
   pieces.forEach((piece, i) => record.set(piece, i * PIECE));
   return record;
@@ -83,7 +84,7 @@ function* piecesIn(value: object, format: number): Generator<Uint8Array<ArrayBuf
   head.setUint32(0, format, true);
   head.setUint32(4, text.length, true);
 
-  let piece = new Uint8Array(PIECE);
+  const piece = new Uint8Array(PIECE);
   let used = 0;
   for (const { buffer, byteOffset, byteLength } of [head, text, ...arrays]) {
     for (let at = 0; at < byteLength;) {
@@ -93,7 +94,6 @@ function* piecesIn(value: object, format: number): Generator<Uint8Array<ArrayBuf
       used += n;
       if (used < PIECE) continue;
       yield piece;
-      piece = new Uint8Array(PIECE);
       used = 0;
     }
   }
@@ -135,8 +135,14 @@ export function withLists(world: World): World {
 }
 
 /** The world of a record. Throws a `SaveError` when it gives none. */
-export const decodeWorld = (record: Uint8Array): World =>
-  withLists(decode(record, SAVE_FORMAT) as unknown as World);
+export function decodeWorld(record: Uint8Array): World {
+  const world = decode(record, SAVE_FORMAT) as unknown as World;
+  try {
+    return withLists(world);
+  } catch (error) {
+    throw new SaveError("damaged", error);
+  }
+}
 
 /** What `encode` wrote. It must be of the format that the code knows today. */
 export function decode(record: Uint8Array, known: number): Record<string, unknown> {

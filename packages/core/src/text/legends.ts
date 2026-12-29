@@ -282,15 +282,18 @@ class Tale extends Linker {
     this.town = this.now.link("settlement", plan.settlement, "the place");
     const { events, settlements } = world.society.history;
     const recent = new Set<string>();
-    for (const e of events.of(...(Object.keys(SINCE) as HistoryEvent["type"][]))) {
-      if (e.year >= year) break;
-      if (e.year < year - 25) continue;
+    for (let i = 0; i < events.length; i++) {
+      if (events.year(i) < year - 25) continue;
+      if (events.year(i) >= year) break;
+      const since = SINCE[events.type(i)];
+      if (since === undefined) continue;
+      const e = events.get(i)!;
       const here =
         e.settlements.includes(plan.settlement) ||
         (e.type === "province-conquered" &&
           e.province === settlements[plan.settlement]!.province &&
           e.year > plan.founded);
-      if (here) recent.add(SINCE[e.type]!);
+      if (here) recent.add(since);
     }
     if (plan.works.some((w) => w.kind === "graves" && w.from < year && w.from > year - 25))
       recent.add("since-sickness");

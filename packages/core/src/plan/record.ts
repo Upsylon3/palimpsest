@@ -70,18 +70,36 @@ export interface TownRecord {
 /** A settlement farther than this has no road of its own to it, km. */
 const ROAD_REACH = 120;
 
-/** The people of a settlement in every year from `from` to `to`: straight lines between snapshots, broken where it lost some. */
-export function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
-  const { snapshots, events } = history;
-  const losses: { year: number; before: number; after: number }[] = [];
-  for (let i = 0; i < events.length; i++) {
-    const year = events.year(i);
-    if (year < from || year > to) continue;
-    for (const f of events.get(i)!.effects) {
-      if (f.kind === "damage" && f.settlement === id)
-        losses.push({ year, before: f.before, after: f.after });
+/** The people of a settlement before and after something took some of them. */
+interface Loss {
+  year: number;
+  before: number;
+  after: number;
+}
+
+const losses = new WeakMap<History, Map<number, Loss[]>>();
+
+/** What each settlement lost, in order. The log is long, so it is read for all of them at once. */
+function lossesOf(history: History): ReadonlyMap<number, readonly Loss[]> {
+  let all = losses.get(history);
+  if (all !== undefined) return all;
+  losses.set(history, (all = new Map()));
+  for (const { year, effects } of history.events) {
+    for (const f of effects) {
+      if (f.kind !== "damage") continue;
+      const loss = { year, before: f.before, after: f.after };
+      const list = all.get(f.settlement);
+      if (list === undefined) all.set(f.settlement, [loss]);
+      else list.push(loss);
     }
   }
+  return all;
+}
+
+/** The people of a settlement in every year from `from` to `to`: straight lines between snapshots, broken where it lost some. */
+export function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
+  const { snapshots } = history;
+  const lost = (lossesOf(history).get(id) ?? []).filter((l) => l.year >= from && l.year <= to);
   const out = new Float32Array(to - from + 1);
   const draw = (y0: number, p0: number, y1: number, p1: number): void => {
     for (let y = Math.max(y0, from); y <= Math.min(y1, to); y++)
@@ -92,7 +110,7 @@ export function peopleOf(history: History, id: number, from: number, to: number)
     let people = snapshots[i]!.settlementPopulation[id] ?? 0;
     const next = snapshots[i + 1]!;
     if (next.year < from || year > to) continue;
-    for (const l of losses) {
+    for (const l of lost) {
       if (l.year <= snapshots[i]!.year || l.year > next.year) continue;
       draw(year, people, l.year, l.before);
       year = l.year;

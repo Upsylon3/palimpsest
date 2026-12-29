@@ -1,10 +1,14 @@
 import type { History, Marriage, Reign } from "@palimpsest/core";
 
-/** The family links of a history, read once: children, marriages and regencies by character. */
+/**
+ * The family links of a history, read once: children, marriages and regencies by character, and the
+ * members of each house.
+ */
 interface Family {
   children: Map<number, number[]>;
   marriages: Map<number, Marriage[]>;
   regencies: Map<number, Reign[]>;
+  houses: Map<number, number[]>;
 }
 
 const families = new WeakMap<History, Family>();
@@ -18,12 +22,13 @@ function push<T>(map: Map<number, T[]>, key: number, value: T): void {
 function familyOf(h: History): Family {
   let family = families.get(h);
   if (family !== undefined) return family;
-  family = { children: new Map(), marriages: new Map(), regencies: new Map() };
-  // Characters are numbered in order of entry, not of birth: the children are sorted by birth.
+  family = { children: new Map(), marriages: new Map(), regencies: new Map(), houses: new Map() };
+  // Characters are numbered in order of entry, not of birth.
   const byBirth = [...h.characters].sort((a, b) => a.born - b.born || a.id - b.id);
   for (const c of byBirth) {
     if (c.father >= 0) push(family.children, c.father, c.id);
     if (c.mother >= 0 && c.mother !== c.father) push(family.children, c.mother, c.id);
+    if (c.dynasty >= 0) push(family.houses, c.dynasty, c.id);
   }
   for (const m of h.marriages) {
     push(family.marriages, m.husband, m);
@@ -37,6 +42,11 @@ function familyOf(h: History): Family {
 /** A character's children, eldest first. */
 export function childrenOf(h: History, id: number): readonly number[] {
   return familyOf(h).children.get(id) ?? [];
+}
+
+/** Everybody of a house, eldest first. */
+export function membersOf(h: History, house: number): readonly number[] {
+  return familyOf(h).houses.get(house) ?? [];
 }
 
 /** A character's marriages, in the order they were made. */

@@ -4,7 +4,10 @@ import type { EventType, HistoryEvent } from "./types";
 
 /** The log as its readers see it. Its events are never changed. */
 export interface Events extends List<HistoryEvent> {
-  /** The year and the type of an event are read without the rest of it, which is a lot quicker. */
+  /**
+   * The year and the type of an event are read without the rest of it, which is a lot quicker. The id
+   * must be one of the log: unlike `get`, they do not say so when it is not.
+   */
   year(id: number): number;
   type(id: number): EventType;
   /** The events of these types, in the order of the log. */
