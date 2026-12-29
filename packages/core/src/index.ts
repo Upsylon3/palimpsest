@@ -35,7 +35,7 @@ export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
 export { away2, kmApart, middleOf } from "./geometry/place.js";
-export type { FlatMeshData, MeshData } from "./geometry/mesh.js";
+export type { FlatMesh, FlatMeshData, MeshData } from "./geometry/mesh.js";
 export { Biome } from "./biomes/biomes.js";
 export { Resource } from "./land/land.js";
 export { CONCEPTS } from "./language/concepts.js";

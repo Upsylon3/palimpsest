@@ -7,9 +7,9 @@
  * bits. A world generated from a seed must be bit-identical in every browser,
  * so `packages/core` never calls them (ESLint enforces it) and uses these
  * functions instead. They are built only from `+ - * / %`, `Math.floor`,
- * `Math.round`, `Math.trunc`, `Math.abs`, `Object.is` and typed-array bit
- * access, which every engine evaluates identically (IEEE 754 basic
- * operations are correctly rounded).
+ * `Math.round`, `Math.trunc`, `Math.abs`, `Math.sqrt`, `Object.is` and
+ * typed-array bit access, which every engine evaluates identically (IEEE 754
+ * basic operations are correctly rounded).
  *
  * Accuracy contract:
  * - `dexp`, `dlog`: about 1e-15 relative over the whole double range.
@@ -19,6 +19,7 @@
  *   exponent: keep |e| below about 1e4 (dpow(1.0001, 1e6) is off by 2e-11).
  * - `dsin`, `dcos`: about 1e-15 absolute for |x| <= 1e6. Larger inputs lose
  *   accuracy and are never used by the generator.
+ * - `dasin`, `datan2`: about 1e-15 absolute, for finite numbers.
  *
  * Special values follow `Math.*` (NaN propagation, signed zeros, infinities).
  */
@@ -66,6 +67,10 @@ const SIN_COEF: number[] = [];
 for (let i = 0; i <= 11; i++) SIN_COEF.push((i % 2 === 0 ? 1 : -1) * FACT_INV[2 * i + 1]!);
 const COS_COEF: number[] = [];
 for (let i = 0; i <= 11; i++) COS_COEF.push((i % 2 === 0 ? 1 : -1) * FACT_INV[2 * i]!);
+
+// atan t = t * sum ATAN_COEF[i] * (t^2)^i
+const ATAN_COEF: number[] = [];
+for (let i = 0; i <= 7; i++) ATAN_COEF.push((i % 2 === 0 ? 1 : -1) / (2 * i + 1));
 
 /** e^x. */
 export function dexp(x: number): number {
@@ -165,6 +170,31 @@ export function dcos(x: number): number {
     default:
       return sinPoly(r);
   }
+}
+
+/** Arctangent of t in [0, 1]. */
+function atanUnit(t: number): number {
+  // Three times the tangent of half the angle: below 0.099, where eight terms are enough.
+  for (let i = 0; i < 3; i++) t /= 1 + Math.sqrt(1 + t * t);
+  const t2 = t * t;
+  let p = ATAN_COEF[7]!;
+  for (let i = 6; i >= 0; i--) p = p * t2 + ATAN_COEF[i]!;
+  return 8 * t * p;
+}
+
+/** The angle from the x axis to the point (x, y), above -pi and up to pi; 0 for (0, 0). */
+export function datan2(y: number, x: number): number {
+  const along = Math.abs(x);
+  const up = Math.abs(y);
+  if (along === 0 && up === 0) return 0;
+  let angle = up <= along ? atanUnit(up / along) : PI / 2 - atanUnit(along / up);
+  if (x < 0) angle = PI - angle;
+  return y < 0 ? -angle : angle;
+}
+
+/** Arcsine of x in [-1, 1]. */
+export function dasin(x: number): number {
+  return datan2(x, Math.sqrt((1 - x) * (1 + x)));
 }
 
 /** base^exponent. Integer exponents use repeated squaring, others exp(e * ln b). */

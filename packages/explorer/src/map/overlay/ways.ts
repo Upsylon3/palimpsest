@@ -1,4 +1,4 @@
-import { meshFromData, type FlatWorld } from "@palimpsest/core";
+import { meshFromData, type FlatMesh, type FlatWorld } from "@palimpsest/core";
 
 /**
  * What a road costs: to cross a cell on foot or on a ship, and to load and unload the ship, in km
@@ -30,7 +30,7 @@ function lengthOf(line: readonly number[]): number {
 /** Finds ways over the cells of a world, with one set of working arrays for them all. */
 export class Ways {
   private readonly g: FlatWorld["geography"];
-  private readonly mesh: ReturnType<typeof meshFromData>;
+  private readonly mesh: FlatMesh;
   /** The size of a cell, km. */
   private readonly size: number;
   /** Per cell, 1 for a sea or a lake, which no province has, and 1 beside the shore of either. */

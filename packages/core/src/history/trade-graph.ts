@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { meshFromData } from "../geometry/flat-mesh";
 import { away2, kmApart, kmBetween, meanCellKm2, middleOf, walkBetween } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, touchesSea } from "../land/land";
@@ -200,7 +201,7 @@ export function seaPorts(world: Pick<World, "geography" | "provinces">): SeaPort
   if (known !== undefined) return known;
   const pm = world.provinces;
   const g = world.geography;
-  const { mesh } = g;
+  const mesh = meshFromData(g.mesh);
   const n = pm.provinces.length;
   const step = Math.sqrt(meanCellKm2(mesh));
   const port = new Int32Array(n).fill(-1);

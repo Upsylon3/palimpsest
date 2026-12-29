@@ -1,8 +1,9 @@
 /** Noise over a map, read by its cells, so that a flat map and a round one ask for it alike. */
-import { fbm, ridged } from "../noise/fbm";
+import { fbm, fbm3, ridged, ridged3 } from "../noise/fbm";
 import { createNoise2D } from "../noise/gradient-noise";
+import { createNoise3D } from "../noise/noise3";
 import type { Prng } from "../rng/prng";
-import type { MeshData } from "./mesh";
+import type { FlatMeshData, MeshData, RoundMeshData } from "./mesh";
 
 export interface NoiseOptions {
   /** Reads the noise elsewhere, in waves: two fields from one noise. */
@@ -19,14 +20,16 @@ export interface MapNoise {
 }
 
 const NOWHERE_ELSE = [0, 0] as const;
-/** How far ridges bend, in waves, and where the second half of the bend is read. */
+/** How far ridges bend, in waves, and where the other parts of the bend are read. */
 const BEND = 0.6;
 const BEND_OCTAVES = 3;
 const BEND_ASIDE: NoiseOptions = { shift: [31.7, 47.3] };
+const BEND_AGAIN: NoiseOptions = { shift: [71.9, 13.1] };
 
-export function createMapNoise(mesh: MeshData, rng: Prng): MapNoise {
-  if (mesh.kind !== "flat") throw new Error("a round map has no noise yet");
-  const { x, y } = mesh;
+export const createMapNoise = (mesh: MeshData, rng: Prng): MapNoise =>
+  mesh.kind === "flat" ? flatNoise(mesh, rng) : roundNoise(mesh, rng);
+
+function flatNoise({ x, y }: FlatMeshData, rng: Prng): MapNoise {
   const noise = createNoise2D(rng);
   return {
     at(cell, km, octaves, o) {
@@ -39,6 +42,27 @@ export function createMapNoise(mesh: MeshData, rng: Prng): MapNoise {
       const rx = x[cell]! / km + BEND * warp.at(cell, km, BEND_OCTAVES);
       const ry = y[cell]! / km + BEND * warp.at(cell, km, BEND_OCTAVES, BEND_ASIDE);
       return ridged(noise, rx, ry, octaves);
+    },
+  };
+}
+
+/** Noise that fills space, read where the ground of the planet passes through it: no seam, no pole. */
+function roundNoise({ spaceX, spaceY, spaceZ }: RoundMeshData, rng: Prng): MapNoise {
+  const noise = createNoise3D(rng);
+  return {
+    at(cell, km, octaves, o) {
+      const x = spaceX[cell]! / km;
+      const y = spaceY[cell]! / km;
+      const z = spaceZ[cell]! / km;
+      if (o === undefined) return fbm3(noise, x, y, z, octaves);
+      const [u, v] = o.shift ?? NOWHERE_ELSE;
+      return fbm3(noise, x + u, y + v, z, octaves, o.lacunarity, o.gain);
+    },
+    ridges(cell, km, octaves, warp) {
+      const x = spaceX[cell]! / km + BEND * warp.at(cell, km, BEND_OCTAVES);
+      const y = spaceY[cell]! / km + BEND * warp.at(cell, km, BEND_OCTAVES, BEND_ASIDE);
+      const z = spaceZ[cell]! / km + BEND * warp.at(cell, km, BEND_OCTAVES, BEND_AGAIN);
+      return ridged3(noise, x, y, z, octaves);
     },
   };
 }
