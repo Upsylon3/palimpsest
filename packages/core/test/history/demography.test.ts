@@ -181,7 +181,7 @@ describe("expansion", () => {
             f.type === "settlement-founded" &&
             f.causes.some((c) => c.kind === "event" && c.event === e.id),
         );
-        // A province without a site of quality 0.3 has no seat to found.
+        // A province whose every cell lies on or next to a settlement has no seat to found.
         if (seat !== undefined) expect(seat.year).toBe(e.year);
       }
       // A province is settled once.

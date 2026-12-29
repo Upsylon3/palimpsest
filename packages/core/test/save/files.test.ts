@@ -8,7 +8,13 @@ import { PackedList } from "../../src/list/packed-list";
 import { createDetails, type Details } from "../../src/plan/details";
 import { decodeDetails, encodeDetails } from "../../src/save/details";
 import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
-import { SAVE_FORMAT, SaveError, decodeWorld, encodeWorld } from "../../src/save/record";
+import {
+  OLDEST_FORMAT,
+  SAVE_FORMAT,
+  SaveError,
+  decodeWorld,
+  encodeWorld,
+} from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
 import { describeCause, describePlain } from "../../src/text/describe";
 import { tellLegends } from "../../src/text/legends";
@@ -18,15 +24,21 @@ import type { World } from "../../src/world/types";
 
 const HOW = "CONTRIBUTING.md, “Changing what a world holds”, says what to do";
 
-/** The world kept in today's format, and what was made of the settlements opened in it. */
-function keptWorld(): { world: World; details: Details[] } {
+/** The formats that still open, up to today's. */
+const FORMATS = Array.from(
+  { length: SAVE_FORMAT - OLDEST_FORMAT + 1 },
+  (_, i) => OLDEST_FORMAT + i,
+);
+
+/** The world kept in a format, and what was made of the settlements opened in it. */
+function keptWorld(format: number): { world: World; details: Details[] } {
   // While a version is being made its format still grows: a file of it is kept once it is done.
-  if (GENERATOR_VERSION.endsWith("-dev")) {
+  if (format === SAVE_FORMAT && GENERATOR_VERSION.endsWith("-dev")) {
     const world = generateWorld({ seed: "fen", size: "tiny", historyYears: 800 });
     const opened = [13, 35].map((id) => decodeDetails(encodeDetails(createDetails(world, id))));
     return { world: decodeWorld(encodeWorld(world)), details: opened };
   }
-  const name = `format-${SAVE_FORMAT}.palimpsest`;
+  const name = `format-${format}.palimpsest`;
   const path = fileURLToPath(new URL(`../fixtures/worlds/${name}`, import.meta.url));
   if (!existsSync(path)) throw new Error(`test/fixtures/worlds has no ${name}: ${HOW}`);
   const file = readFileSync(path);
@@ -88,13 +100,13 @@ describe("a world file", () => {
     .flatMap((w) => [10, 13, 20, 35].map((id) => createDetails(w, id)));
   const detailsToday = shapeOf("details", settlements);
 
-  it("of today's format has everything the code expects, and its history can be told", () => {
-    const { world, details } = keptWorld();
+  it.each(FORMATS)("of format %i has all that the code expects, and can be told", (format) => {
+    const { world, details } = keptWorld(format);
     const wrong = [
       ...changes(shapeOf("world", [world]), today),
       ...changes(shapeOf("details", details), detailsToday),
     ];
-    expect(wrong, `The code no longer fits a world of format ${SAVE_FORMAT}: ${HOW}`).toEqual([]);
+    expect(wrong, `The code no longer fits a world of format ${format}: ${HOW}`).toEqual([]);
     for (const { plan, families, legends } of details) {
       expect(tellLegends(world, plan, families, legends).length).toBeGreaterThan(0);
     }

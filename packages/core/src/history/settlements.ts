@@ -30,8 +30,11 @@ export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };
 export const NEAR_KM = 150;
 /** The settlements system runs every this many years. */
 export const SETTLEMENT_INTERVAL = 5;
-/** A cell below this site quality is never settled. */
-export const MIN_SITE_QUALITY = 0.3;
+/**
+ * A cell below this site quality is settled only by the first who come to a province. Good ground
+ * has 0.3 and more and is taken first: poor ground is for provinces that have no other left.
+ */
+export const POOR_SITE_QUALITY = 0.08;
 /** A cell stays a ruin, and cannot be settled again, for this many years. */
 export const RUIN_YEARS = 100;
 /** A province is thinned out when its population is below this share of what its settlements need. */
@@ -209,7 +212,7 @@ function nearLiving(ctx: SimContext, index: SettlementIndex, cell: number): bool
 }
 
 /**
- * The best free site of a province, -1 for none. An ordinary site has a quality of at least 0.3,
+ * The best free site of a province, -1 for none. An ordinary site has a quality of at least 0.08,
  * no living settlement on or next to it and no ruin under 100 years old. A seat (the province's
  * first settlement) takes such a site if there is one, else the best free cell of any quality,
  * else the best cell without a living settlement on it.
@@ -237,7 +240,7 @@ function bestFreeSite(
     return ruined < 0 || year - ruined >= RUIN_YEARS;
   };
   const free = (cell: number): boolean => noRuin(cell) && !nearLiving(ctx, index, cell);
-  let best = pick(MIN_SITE_QUALITY, free);
+  let best = pick(POOR_SITE_QUALITY, free);
   if (best >= 0 || !seat) return best;
   best = pick(0, free);
   if (best >= 0) return best;

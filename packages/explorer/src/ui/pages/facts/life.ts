@@ -1,4 +1,10 @@
-import type { EntityKind, EntityRef, World, YearState } from "@palimpsest/core";
+import {
+  GOODS,
+  type EntityKind,
+  type EntityRef,
+  type World,
+  type YearState,
+} from "@palimpsest/core";
 import { createYearStates, type YearStates } from "../../../state/year-state.js";
 import { STATUS_LABEL, type Fact } from "./common.js";
 
@@ -48,7 +54,7 @@ export function recordExists(world: World, ref: EntityRef): boolean {
     case "road":
       return h.roads[ref.id] !== undefined;
     case "good":
-      return ref.id < h.goods;
+      return ref.id < GOODS.length;
     case "epidemic":
       return h.epidemics[ref.id] !== undefined;
     case "innovation":

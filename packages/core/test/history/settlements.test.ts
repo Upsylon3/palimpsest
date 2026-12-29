@@ -88,7 +88,7 @@ describe("founding", () => {
 });
 
 describe("seats and spacing", () => {
-  it("gives every settled province a seat, and every later site quality 0.3 and no living neighbour", () => {
+  it("gives every settled province a seat, and every later site quality 0.08 and no living neighbour", () => {
     for (const world of worlds) {
       const h = world.society.history;
       const last = h.snapshots.at(-1)!;
@@ -105,7 +105,7 @@ describe("seats and spacing", () => {
           const s = h.settlements[e.settlements[0]!]!;
           const count = [...living.values()].filter((p) => p === s.province).length;
           if (count > 0) {
-            expect(world.land.siteQuality[s.cell]!).toBeGreaterThanOrEqual(0.3);
+            expect(world.land.siteQuality[s.cell]!).toBeGreaterThanOrEqual(0.08);
             expect(firstOf.has(s.province)).toBe(true);
           }
           firstOf.add(s.province);
@@ -214,6 +214,25 @@ describe("abandoning and refounding (constructed)", () => {
       expect(s.founded - last.abandoned).toBeGreaterThanOrEqual(100);
       expect(s.nameId).not.toBe(last.nameId);
     }
+  });
+
+  it("settles poorer ground once the good sites are taken, but never bare rock", () => {
+    const { ctx } = sixProvinces(worlds[0]!, 0);
+    const { mesh } = ctx.world.geography;
+    // In province 0 one good site, two poor ones and one of bare rock, none next to another.
+    const siteQuality = new Float32Array(mesh.cellCount);
+    const sites: number[] = [];
+    for (const c of ctx.world.provinces.provinces[0]!.cells) {
+      const beside = mesh.neighborList.subarray(mesh.neighborStart[c]!, mesh.neighborStart[c + 1]!);
+      if (sites.some((s) => beside.includes(s))) continue;
+      siteQuality[c] = [0.6, 0.12, 0.09, 0.05][sites.length] ?? 0;
+      sites.push(c);
+    }
+    ctx.world.land = { ...ctx.world.land, siteQuality };
+    // So many people want six settlements.
+    ctx.state.provincePopulation[0] = 100_000;
+    const history = simulateHistory(ctx, [createSettlementsSystem(createSettlementIndex())]);
+    expect(history.settlements.map((s) => sites.indexOf(s.cell))).toEqual([0, 1, 2]);
   });
 
   it("names a famine of the last 20 years as the cause", () => {

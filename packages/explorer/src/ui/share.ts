@@ -1,4 +1,5 @@
 import {
+  GOODS,
   SettingsError,
   resolveSettings,
   type EntityKind,
@@ -164,7 +165,7 @@ export function pageExists(world: World, ref: EntityRef): boolean {
     book: s.history.books.length,
     treasure: s.history.treasures.length,
     road: s.history.roads.length,
-    good: s.history.goods,
+    good: GOODS.length,
   };
   return ref.id < count[ref.kind];
 }

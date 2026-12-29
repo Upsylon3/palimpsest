@@ -47,9 +47,7 @@ export function prizeOf(
   const { world, state } = ctx;
   const h = ctx.society.history;
   const rules = rulesIn(h.religions, year);
-  const wants = GOODS.map((_, g) =>
-    g < h.goods ? courtWants({ rules }, state.realmReligion[realm]!, g) : 0,
-  );
+  const wants = GOODS.map((_, g) => courtWants({ rules }, state.realmReligion[realm]!, g));
   const theirs = new Set(lands);
   const has = new Set<number>();
   const found = new Map<number, Set<number>>();

@@ -8,7 +8,10 @@ import { fromUtf8, toUtf8 } from "./utf8";
  * Counts the changes to what a world holds, and is written first in every save. It has nothing to
  * do with `GENERATOR_VERSION`: a new generator that fills the same fields leaves it as it is.
  */
-export const SAVE_FORMAT = 8;
+export const SAVE_FORMAT = 9;
+
+/** The oldest format that still opens. Worlds of format 8 (1.6) hold one count more, which nobody reads. */
+export const OLDEST_FORMAT = 8;
 
 /**
  * Why saved bytes give no world: they never were one, they are damaged, or a newer or an older
@@ -136,7 +139,7 @@ export function withLists<W extends World>(world: W): W {
 
 /** The world of a record. Throws a `SaveError` when it gives none. */
 export function decodeWorld(record: Uint8Array): World {
-  const world = decode(record, SAVE_FORMAT) as unknown as World;
+  const world = decode(record, SAVE_FORMAT, OLDEST_FORMAT) as unknown as World;
   try {
     return withLists(world);
   } catch (error) {
@@ -144,12 +147,13 @@ export function decodeWorld(record: Uint8Array): World {
   }
 }
 
-/** What `encode` wrote. It must be of the format that the code knows today. */
-export function decode(record: Uint8Array, known: number): Record<string, unknown> {
+/** What `encode` wrote. It must be of a format from `oldest` to the one that the code knows today. */
+export function decode(record: Uint8Array, known: number, oldest = known): Record<string, unknown> {
   const head = new DataView(record.buffer, record.byteOffset, record.byteLength);
   const format = record.length < HEAD ? 0 : head.getUint32(0, true);
   if (format < 1) throw new SaveError("damaged");
-  if (format !== known) throw new SaveError(format > known ? "newer" : "older");
+  if (format > known) throw new SaveError("newer");
+  if (format < oldest) throw new SaveError("older");
   try {
     return readValue(record, head.getUint32(4, true));
   } catch (error) {

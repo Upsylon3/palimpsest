@@ -44,17 +44,15 @@ Then run `npm run baseline`. It generates 500 worlds in about ten minutes and co
 
 Readers keep their worlds, so a world outlives the code that made it, and a newer Palimpsest must never misread one. Whoever changes what `World` holds (a new field, another type, a renamed kind of event or cause) therefore gives its records a new format, once for each release:
 
-1. Raise `SAVE_FORMAT` in `packages/core/src/save/record.ts` by one. Worlds in the format before no longer open then: the app says so, and offers to make them from their seed.
-2. In `packages/core/test/fixtures/worlds`, put a world in the new format in the place of the old one, with two of its settlements opened: `npm run gen -- --seed fen --size tiny --history-years 800 --open 13,35 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`. The browser tests open it as well: `packages/explorer/e2e/saves.spec.ts` has its name.
-3. Run `npx vitest run --project core packages/core/test/save`. It opens the kept world, and fails while that lacks a field that new worlds have, or has an event that cannot be put into words. It is also what tells you that a change needs a new format.
+1. Raise `SAVE_FORMAT` in `packages/core/src/save/record.ts` by one. Worlds of the formats from `OLDEST_FORMAT` on go on opening: `decodeWorld` gives them what they lack. Raise that number only when it cannot; the app then says that a world is too old, and offers to make it from its seed.
+2. In `packages/core/test/fixtures/worlds`, put a world in the new format beside those of the formats that still open, with two of its settlements opened: `npm run gen -- --seed fen --size tiny --history-years 800 --open 13,35 --save packages/core/test/fixtures/worlds/format-<n>.palimpsest`. The browser tests open it as well: `packages/explorer/e2e/saves.spec.ts` has its name.
+3. Run `npx vitest run --project core packages/core/test/save`. It opens the kept worlds, and fails while one of them lacks a field that new worlds have, or has an event that cannot be put into words. It is also what tells you that a change needs a new format.
 
 What is made of a settlement when a reader first opens it (`Details`: its plan, families and legends) is kept as well, and not made again: nobody should find another town where they have been. It has a format of its own, `DETAILS_FORMAT` in `packages/core/src/save/details.ts`. A change to its fields raises both, so that step 2 keeps a file with the new details too. A change to how a plan is drawn from its history raises neither, and shows in the settlements opened from then on.
 
 The same goes for the words a world holds (the kinds of events, causes, effects, landmarks and so on) and for the lists its numbers point into (the laws of succession, the innovations, the biomes): a word renamed or removed, or an entry moved, needs a new format, and a new entry goes at the end of its list. `packages/core/test/save/lists.test.ts` holds them as the worlds of today's format do. `npm run typecheck` fails there at a word that is gone, and the test at a number that has changed its meaning.
 
 The format has nothing to do with `GENERATOR_VERSION`: a new generator that fills the same fields leaves it as it is. How it works is in [docs/architecture/saved-worlds.md](docs/architecture/saved-worlds.md).
-
-Up to 1.5.0 every change brought the older worlds along, one step for each format. That stopped while what a world holds changes from the ground up. It has to come back once there are worlds out there that somebody would miss.
 
 ## Units
 

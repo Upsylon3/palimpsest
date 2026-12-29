@@ -21,7 +21,7 @@ import { generateWorld } from "../../src/world/generate";
 /**
  * Seven one-cell provinces of 1 000 people and 100 km², each cell with one resource (the last with
  * none), fertility 0.5, of a people with this way of life. The first province is cold woods where
- * the mean year is freezing, the others are warm grassland.
+ * the mean year is freezing, the others are warm grassland. All of it lies low, dry and inland.
  */
 function fixture(subsistence: Way): SimContext {
   const resources = [
@@ -36,7 +36,18 @@ function fixture(subsistence: Way): SimContext {
   const n = resources.length;
   const world = {
     geography: {
-      mesh: { kind: "flat", width: 100, height: n, cellCount: n },
+      mesh: {
+        kind: "flat",
+        width: 100,
+        height: n,
+        cellCount: n,
+        neighborStart: new Uint32Array(n + 1),
+        neighborList: new Uint32Array(0),
+      },
+      isLand: new Uint8Array(n).fill(1),
+      elevation: new Float32Array(n).fill(100),
+      precipitation: new Float32Array(n).fill(500),
+      hydrology: { discharge: new Float32Array(n) },
       biome: Uint8Array.from(resources, (_, c) => (c === 0 ? Biome.Taiga : Biome.Savanna)),
       temperature: Float32Array.from(resources, (_, c) => (c === 0 ? 0 : 24)),
     },
@@ -56,14 +67,13 @@ function fixture(subsistence: Way): SimContext {
   } as unknown as SimContext;
 }
 
-/** A year in a world that knows the first eight goods, with so many town dwellers in each province. */
+/** A year without rare goods and crafts, with so many town dwellers in each province. */
 const yearOf = (urban: number): EconomyYear => ({
   urban: new Float64Array(7).fill(urban),
   court: new Float64Array(7),
   atWar: new Uint8Array(1),
   rare: new Int32Array(7),
   made: new Map(),
-  goods: 8,
   rules: new Map(),
 });
 
@@ -123,7 +133,7 @@ describe("economy", () => {
   it("people and courts want what their faith allows", () => {
     const wants = (faith: number): Float64Array => {
       const rule = { good: GOOD.wine, wants: 0, makes: 0 };
-      const year = { ...yearOf(500), court: new Float64Array(7).fill(200), goods: GOODS.length };
+      const year = { ...yearOf(500), court: new Float64Array(7).fill(200) };
       const out = new Float64Array(GOODS.length);
       provinceNeed(fixture("farming"), 6, out, { ...year, rules: new Map([[faith, [rule]]]) });
       return out;

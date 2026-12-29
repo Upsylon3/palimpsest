@@ -227,8 +227,6 @@ export interface EconomyYear {
   rare: Int32Array;
   /** What the towns of a province make, per good and units, for the provinces with such a town. */
   made: ReadonlyMap<number, readonly (readonly [good: number, units: number])[]>;
-  /** How many of `GOODS` the world knows of (`History.goods`). */
-  goods: number;
   /** Per faith that has rules about goods, those rules. */
   rules: ReadonlyMap<number, readonly Rule[]>;
 }
@@ -262,7 +260,7 @@ function sourcesOfSupply(
   ctx: Reckoning,
   year: number,
   only?: number,
-): Pick<EconomyYear, "rare" | "made" | "goods" | "rules"> {
+): Pick<EconomyYear, "rare" | "made" | "rules"> {
   const h = ctx.society.history;
   const rare = new Int32Array(ctx.state.provincePopulation.length);
   for (const s of h.sources) {
@@ -277,7 +275,7 @@ function sourcesOfSupply(
     if (!made.has(province)) made.set(province, []);
     made.get(province)!.push([GOOD[c.good], units]);
   }
-  return { rare, made, goods: h.goods, rules: rulesIn(h.religions, year) };
+  return { rare, made, rules: rulesIn(h.religions, year) };
 }
 
 /** What one province makes this year (`provinceSupply`), without reckoning all the others. */
@@ -307,7 +305,7 @@ export function provinceSupply(
   ctx: Reckoning,
   p: number,
   out: Float64Array,
-  year: Pick<EconomyYear, "rare" | "made" | "goods" | "rules">,
+  year: Pick<EconomyYear, "rare" | "made" | "rules">,
 ): void {
   out.fill(0);
   const pop = ctx.state.provincePopulation[p]!;
@@ -326,7 +324,6 @@ export function provinceSupply(
   out[GOOD.timber] = SUPPLY.timber * Math.min(pop, SUPPLY.woodland * land.woods[p]!);
   out[GOOD.stone] = pop * SUPPLY.stone * land.stone[p]!;
   out[GOOD.furs] = pop * SUPPLY.furs[way === "forest" ? "forest" : "others"] * land.furs[p]!;
-  if (year.goods <= GOOD.honey) return;
   const suited = suitedLands(ctx.world);
   const rules = year.rules.get(ctx.state.provinceReligion[p]!);
   for (const g of GROWN)
@@ -364,7 +361,7 @@ export function provinceNeed(
   out[GOOD.grain] = pop * NEED_FOOD;
   const rules = year.rules.get(ctx.state.provinceReligion[p]!);
   const faith = owner >= 0 ? ctx.state.realmReligion[owner]! : -1;
-  for (let g = GOOD.salt; g < year.goods; g++) {
+  for (let g = GOOD.salt; g < GOODS.length; g++) {
     const w = GOOD_DEFS[GOODS[g]!].wants;
     const people =
       pop * (w.person ?? 0) + war * (w.war ?? 0) + urban * (w.town ?? 0) + chill * (w.cold ?? 0);

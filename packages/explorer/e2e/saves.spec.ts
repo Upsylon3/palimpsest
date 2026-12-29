@@ -38,7 +38,7 @@ const isStored = async (id: string): Promise<boolean> => {
 /** A name with what a careless file name, file or page would trip over. */
 const NAME = `Île d'"Or" <b>`;
 
-/** Makes the record of a kept world one of the format before today's. */
+/** Makes the record of a kept world one of the first format, which no longer opens. */
 const makeOlder = async (id: string): Promise<void> => {
   const opening = indexedDB.open("palimpsest-worlds");
   await new Promise((done) => (opening.onsuccess = done));
@@ -48,8 +48,7 @@ const makeOlder = async (id: string): Promise<void> => {
   const reading = records().get(id);
   await new Promise((done) => (reading.onsuccess = done));
   const record = await through(reading.result, new DecompressionStream("gzip"));
-  const format = new DataView(record);
-  format.setUint32(0, format.getUint32(0, true) - 1, true);
+  new DataView(record).setUint32(0, 1, true);
   const packed = await through(record, new CompressionStream("gzip"));
   const writing = records().put(packed, id);
   await new Promise((done) => (writing.onsuccess = done));
