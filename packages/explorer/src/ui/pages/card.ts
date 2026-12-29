@@ -68,7 +68,7 @@ export function cardText(
   const h = world.society.history;
   const year = state.year;
   if (ref.kind === "event") {
-    const e = h.events[ref.id];
+    const e = h.events.get(ref.id);
     return e === undefined ? "" : `Year ${e.year} · ${EVENT_LABELS[e.type]}`;
   }
   const parts = [titleOf(world, ref, year)];

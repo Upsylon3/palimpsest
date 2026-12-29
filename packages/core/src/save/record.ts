@@ -1,9 +1,20 @@
+import { EventList } from "../history/events";
+import type { Character } from "../history/types";
+import { PackedList, type PackedData } from "../list/packed-list";
 import type { World } from "../world/types";
-import { MIGRATIONS, SAVE_FORMAT, type Migration } from "./migrations";
 import { fromUtf8, toUtf8 } from "./utf8";
 
-/** Why saved bytes give no world: they never were one, they are damaged, or a newer version wrote them. */
-export type SaveProblem = "foreign" | "damaged" | "newer";
+/**
+ * Counts the changes to what a world holds, and is written first in every save. It has nothing to
+ * do with `GENERATOR_VERSION`: a new generator that fills the same fields leaves it as it is.
+ */
+export const SAVE_FORMAT = 8;
+
+/**
+ * Why saved bytes give no world: they never were one, they are damaged, or a newer or an older
+ * version wrote them.
+ */
+export type SaveProblem = "foreign" | "damaged" | "newer" | "older";
 
 export class SaveError extends Error {
   constructor(
@@ -35,6 +46,16 @@ interface Marker {
 /** Bytes before the text: the format and the text's length, each a 32-bit whole number. */
 const HEAD = 8;
 
+const PIECE = 1 << 20;
+
+/**
+ * The bytes of a world, 1 MB at a time: a record beside the world it is made of would take as much
+ * memory again. Each piece lies where the last one lay, so it has to be used before the next is
+ * asked for, and the world has to stay where it is until the last.
+ */
+export const piecesOf = (world: World): Generator<Uint8Array<ArrayBuffer>> =>
+  piecesIn(world, SAVE_FORMAT);
+
 /** The whole world as bytes. */
 export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> => encode(world, SAVE_FORMAT);
 
@@ -44,6 +65,14 @@ export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> => encode(wor
  * little-endian, as the arrays are on every machine a browser runs on.
  */
 export function encode(value: object, format: number): Uint8Array<ArrayBuffer> {
+  const pieces = Array.from(piecesIn(value, format), (piece) => piece.slice());
+  const record = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  pieces.forEach((piece, i) => record.set(piece, i * PIECE));
+  return record;
+}
+
+/** Those bytes in pieces of 1 MB, of which only the last is shorter. */
+function* piecesIn(value: object, format: number): Generator<Uint8Array<ArrayBuffer>> {
   const arrays: ArrayBufferView[] = [];
   const json = JSON.stringify(value, (_key, value: unknown) => {
     if (!ArrayBuffer.isView(value)) return value;
@@ -51,21 +80,27 @@ export function encode(value: object, format: number): Uint8Array<ArrayBuffer> {
     return { $: value.constructor.name, n: (value as Uint8Array).length };
   });
   const text = toUtf8(json);
-  const size = arrays.reduce((sum, a) => sum + a.byteLength, HEAD + text.length);
-  const record = new Uint8Array(size);
-  const head = new DataView(record.buffer);
+  const head = new DataView(new ArrayBuffer(HEAD));
   head.setUint32(0, format, true);
   head.setUint32(4, text.length, true);
-  record.set(text, HEAD);
-  let at = HEAD + text.length;
-  for (const a of arrays) {
-    record.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at);
-    at += a.byteLength;
+
+  const piece = new Uint8Array(PIECE);
+  let used = 0;
+  for (const { buffer, byteOffset, byteLength } of [head, text, ...arrays]) {
+    for (let at = 0; at < byteLength;) {
+      const n = Math.min(byteLength - at, PIECE - used);
+      piece.set(new Uint8Array(buffer, byteOffset + at, n), used);
+      at += n;
+      used += n;
+      if (used < PIECE) continue;
+      yield piece;
+      used = 0;
+    }
   }
-  return record;
+  yield piece.subarray(0, used);
 }
 
-/** The value as it was written, before any migration. Throws when the bytes do not hold together. */
+/** The value as it was written. Throws when the bytes do not hold together. */
 function readValue(record: Uint8Array, textLength: number): Record<string, unknown> {
   let at = HEAD + textLength;
   const text = fromUtf8(record.subarray(HEAD, at));
@@ -88,25 +123,36 @@ function readValue(record: Uint8Array, textLength: number): Record<string, unkno
   return restore(JSON.parse(text)) as Record<string, unknown>;
 }
 
-/** The world of a record, brought up to today's format. Throws a `SaveError` when it gives none. */
-export const decodeWorld = (record: Uint8Array): World =>
-  decode(record, MIGRATIONS) as unknown as World;
+/**
+ * A world from another thread or out of a file, whose lists can be read again: only what they hold
+ * makes the journey, not their methods.
+ */
+export function withLists(world: World): World {
+  const { history } = world.society;
+  const events = new EventList(history.events as unknown as PackedData);
+  const characters = new PackedList<Character>(history.characters as unknown as PackedData);
+  return { ...world, society: { ...world.society, history: { ...history, events, characters } } };
+}
 
-/** What `encode` wrote, brought up to today's format by those of the migrations it still needs. */
-export function decode(
-  record: Uint8Array,
-  migrations: readonly Migration[],
-): Record<string, unknown> {
-  const head = new DataView(record.buffer, record.byteOffset, record.byteLength);
-  const format = record.length < HEAD ? 0 : head.getUint32(0, true);
-  if (format < 1) throw new SaveError("damaged");
-  if (format > migrations.length + 1) throw new SaveError("newer");
-  let value: Record<string, unknown>;
+/** The world of a record. Throws a `SaveError` when it gives none. */
+export function decodeWorld(record: Uint8Array): World {
+  const world = decode(record, SAVE_FORMAT) as unknown as World;
   try {
-    value = readValue(record, head.getUint32(4, true));
+    return withLists(world);
   } catch (error) {
     throw new SaveError("damaged", error);
   }
-  for (const migrate of migrations.slice(format - 1)) value = migrate(value);
-  return value;
+}
+
+/** What `encode` wrote. It must be of the format that the code knows today. */
+export function decode(record: Uint8Array, known: number): Record<string, unknown> {
+  const head = new DataView(record.buffer, record.byteOffset, record.byteLength);
+  const format = record.length < HEAD ? 0 : head.getUint32(0, true);
+  if (format < 1) throw new SaveError("damaged");
+  if (format !== known) throw new SaveError(format > known ? "newer" : "older");
+  try {
+    return readValue(record, head.getUint32(4, true));
+  } catch (error) {
+    throw new SaveError("damaged", error);
+  }
 }

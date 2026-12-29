@@ -111,7 +111,7 @@ export function createFeudsSystem(index: SettlementIndex): HistorySystem {
         if (people < 0 || !clans[people]) continue;
         const hunger = hungerAt(ctx, p, year, R.hungry.years);
         const owner = state.provinceOwner[p]!;
-        const ruler = owner < 0 ? undefined : characters[state.realmRuler[owner] ?? -1];
+        const ruler = owner < 0 ? undefined : characters.get(state.realmRuler[owner] ?? -1);
         const child = ruler !== undefined && ageAt(ruler, year) < ADULT_AGE;
         const chance = R.yearly * (hunger >= 0 ? R.hungry.times : 1) * (child ? R.child : 1);
         if (!rng.chance(chance)) continue;

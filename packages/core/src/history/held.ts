@@ -23,7 +23,7 @@ export function captivities(h: History): readonly Held[] {
   let out = all.get(h);
   if (out !== undefined) return out;
   const byEvent = new Map<number, Held>();
-  for (const e of h.events) {
+  for (const e of h.events.of("ruler-captured", "ruler-freed", "regency")) {
     if (e.type === "ruler-captured") {
       const [ruler, regent] = e.subjects.map((s) => s.id);
       const [realm, captor] = e.realms;
@@ -40,7 +40,6 @@ export function captivities(h: History): readonly Held[] {
       });
       continue;
     }
-    if (e.type !== "ruler-freed" && e.type !== "regency") continue;
     for (const c of e.causes) {
       const held = c.kind === "event" ? byEvent.get(c.event) : undefined;
       if (held === undefined) continue;

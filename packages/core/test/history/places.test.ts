@@ -12,7 +12,7 @@ beforeAll(() => {
 
 const causeOf = (e: HistoryEvent): HistoryEvent | undefined => {
   const cause = e.causes[0]!;
-  return cause.kind === "event" ? h.events[cause.event] : undefined;
+  return cause.kind === "event" ? h.events.get(cause.event) : undefined;
 };
 
 describe("what befalls single settlements", () => {

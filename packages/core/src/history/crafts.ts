@@ -209,7 +209,7 @@ export function createCraftsSystem(): HistorySystem {
 
       // What befell the towns since last year.
       for (; seen < events.length; seen++) {
-        const e = events[seen]!;
+        const e = events.get(seen)!;
         const cause: Cause = { kind: "event", event: e.id };
         if (e.type === "innovation-appeared") {
           // It is taken up where it was made, in the largest town.
@@ -262,7 +262,7 @@ export function createCraftsSystem(): HistorySystem {
         if (realm < 0) continue;
         const ruler = state.realmCapital[realm] === s ? actorOf(state, realm) : -1;
         const calls =
-          ruler >= 0 && h.characters[ruler]!.traits.some((t) => R.called.traits.includes(t));
+          ruler >= 0 && h.characters.get(ruler)!.traits.some((t) => R.called.traits.includes(t));
         for (const craft of CRAFTS) {
           if (craft.takes !== null && !knows(state, realm, craft.takes)) continue;
           if (!craftLand(ctx.world, craft, p)) continue;

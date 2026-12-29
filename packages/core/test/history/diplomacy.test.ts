@@ -7,7 +7,7 @@ import {
   relationScore,
   type PairFacts,
 } from "../../src/history/diplomacy";
-import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
+import type { HistorySystem, SimContext } from "../../src/history/simulate";
 import { applyEffects, stateAt } from "../../src/history/state";
 import {
   ADULT_AGE,
@@ -22,7 +22,7 @@ import { governmentAt } from "../../src/text/entity";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { worldWith } from "../world-with";
-import { contextFor } from "./helpers";
+import { contextFor, runHistory } from "./helpers";
 
 /**
  * One standard history, run once: seed `a`, 1500 years, long enough for independence wars and
@@ -46,8 +46,7 @@ beforeAll(() => {
   const systems = createHistorySystems().map((s) =>
     s.name === "diplomacy" ? createDiplomacySystem({ saleChance: 0.2 }) : s,
   );
-  h = simulateHistory(ctx, [...systems, drain]);
-  ctx.society.history = h;
+  h = runHistory(ctx, [...systems, drain]);
 }, 300_000);
 
 /**
@@ -221,7 +220,7 @@ describe("diplomacy", () => {
       expect(t.year).toBe(war.ended);
       const m = h.marriages.find((x) => x.treaty === t.id)!;
       expect(m.year).toBe(t.year);
-      const [husband, wife] = [h.characters[m.husband]!, h.characters[m.wife]!];
+      const [husband, wife] = [h.characters.get(m.husband)!, h.characters.get(m.wife)!];
       expect([husband.sex, wife.sex]).toEqual(["male", "female"]);
       for (const c of [husband, wife]) {
         expect(aliveAt(c, m.year)).toBe(true);
@@ -232,7 +231,7 @@ describe("diplomacy", () => {
           e.type === "royal-marriage" &&
           e.subjects.some((s) => s.kind === "treaty" && s.id === t.id),
       )!;
-      const peace = h.events[wedding.causes.find((c) => c.kind === "event")!.event as number]!;
+      const peace = h.events.get(wedding.causes.find((c) => c.kind === "event")!.event as number)!;
       expect([peace.type, peace.wars[0]]).toEqual(["peace", war.id]);
     }
   });
@@ -242,7 +241,7 @@ describe("diplomacy", () => {
     expect(battles.length).toBeGreaterThan(50);
     for (const e of battles) {
       expect(e.subjects.map((s) => s.kind)).toEqual(["character", "character"]);
-      const [a, b] = e.subjects.map((s) => h.characters[s.id]!);
+      const [a, b] = e.subjects.map((s) => h.characters.get(s.id)!);
       expect(a!.id).not.toBe(b!.id);
       for (const c of [a!, b!]) {
         expect(aliveAt(c, e.year), `battle ${e.id}`).toBe(true);

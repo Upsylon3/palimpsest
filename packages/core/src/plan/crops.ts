@@ -1,5 +1,5 @@
 import { askedOf } from "../history/asks";
-import { GOOD, suitedLands, type Good } from "../history/goods";
+import { suitedLands, type Good } from "../history/goods";
 import type { World } from "../world/types";
 import type { Field } from "./country";
 import { middleOf, span } from "./geometry";
@@ -35,7 +35,6 @@ const WORKS: Partial<Record<Habits["way"], number>> = { farming: 1, fishing: 0.8
  * What a place grows besides its food: vines and olives where the land suits them, though no vines
  * while its faith forbids wine; tea and dyes while its province is a source of them; and cane,
  * mulberries and flax while a town of its province boils sugar, weaves silk or weaves cloth.
- * Nothing in a world made before such goods.
  */
 export function cropsOf(
   world: World,
@@ -46,7 +45,7 @@ export function cropsOf(
   const h = world.society.history;
   const s = h.settlements[settlement]!;
   const works = WORKS[way] ?? 0;
-  if (h.goods <= GOOD.honey || works === 0) return [];
+  if (works === 0) return [];
   const out: (Crop & { share: number })[] = [];
   const add = (kind: CropKind, from: number, until: number, suits = 1): void => {
     const crop = { kind, from: Math.max(from, s.founded), until: until < 0 ? end : until };

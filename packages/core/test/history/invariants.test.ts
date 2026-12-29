@@ -3,10 +3,13 @@ import { INNOVATION } from "../../src/history/innovations";
 import { checkHistoryInvariants } from "../../src/history/invariants";
 import { generateWorld } from "../../src/world/generate";
 import { PRISON } from "../../src/history/captivity";
-import type { EventType, HistoryEvent } from "../../src/history/types";
+import type { EventType, History, HistoryEvent } from "../../src/history/types";
 import type { InvariantViolation, World } from "../../src/world/types";
 import type { WorldSettingsInput } from "../../src/world/settings";
+import { LooseEvents, editable } from "../editable";
 import { worldsWith } from "../world-with";
+
+const lastOf = (h: History): HistoryEvent | undefined => h.events.get(h.events.length - 1);
 
 function summary(world: World): string {
   return checkHistoryInvariants(world)
@@ -49,7 +52,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
    */
   const isRich = (w: World): boolean => {
     const h = w.society.history;
-    const last = h.events.at(-1)?.year ?? -1;
+    const last = lastOf(h)?.year ?? -1;
     const happened = (type: EventType): boolean => h.events.some((e) => e.type === type);
     return (
       h.realms.some((r) => r.ended >= 0 && r.ended < last) &&
@@ -69,7 +72,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
     ).at(-1)!);
 
   function codesAfter(corrupt: (w: World) => void): string[] {
-    const w = structuredClone(rich());
+    const w = editable(rich());
     corrupt(w);
     return [...new Set(checkHistoryInvariants(w).map((v: InvariantViolation) => v.code))];
   }
@@ -95,26 +98,26 @@ describe("checkHistoryInvariants on a corrupted world", () => {
     [
       "event-order",
       (w) => {
-        w.society.history.events[2]!.id = 99;
+        w.society.history.events.get(2)!.id = 99;
       },
     ],
     [
       "event-order",
       (w) => {
-        w.society.history.events.at(-1)!.year = 0;
+        lastOf(w.society.history)!.year = 0;
       },
     ],
     [
       "cause-forward",
       (w) => {
-        const e = w.society.history.events[5]!;
+        const e = w.society.history.events.get(5)!;
         e.causes = [{ kind: "event", event: e.id }];
       },
     ],
     [
       "cause-missing",
       (w) => {
-        w.society.history.events[5]!.causes = [];
+        w.society.history.events.get(5)!.causes = [];
       },
     ],
     [
@@ -155,7 +158,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         const h = w.society.history;
         const fell = h.events.find((e) => e.type === "realm-fell")!;
         const later = h.events.find((e) => e.id > fell.id && e.type === "settlement-grew");
-        const target = later ?? h.events.at(-1)!;
+        const target = later ?? lastOf(h)!;
         target.realms = [...target.realms, fell.realms[0]!];
       },
     ],
@@ -164,7 +167,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       (w) => {
         // A realm, then a settlement, a war and a people, in an event before each began.
         const h = w.society.history;
-        h.events[0]!.realms = [h.realms.reduce((m, r) => (r.founded > m.founded ? r : m)).id];
+        h.events.get(0)!.realms = [h.realms.reduce((m, r) => (r.founded > m.founded ? r : m)).id];
       },
     ],
     [
@@ -172,20 +175,20 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       (w) => {
         const h = w.society.history;
         const late = h.settlements.reduce((m, s) => (s.founded > m.founded ? s : m));
-        h.events[0]!.settlements = [late.id];
+        h.events.get(0)!.settlements = [late.id];
       },
     ],
     [
       "actor-out-of-life",
       (w) => {
         const h = w.society.history;
-        h.events[0]!.wars = [h.wars.at(-1)!.id];
+        h.events.get(0)!.wars = [h.wars.at(-1)!.id];
       },
     ],
     [
       "actor-out-of-life",
       (w) => {
-        const e = w.society.history.events[0]!;
+        const e = w.society.history.events.get(0)!;
         w.society.peoples[e.peoples[0]!]!.founded = 5;
       },
     ],
@@ -194,7 +197,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       (w) => {
         // A war in an event after its last year.
         const h = w.society.history;
-        h.events.at(-1)!.wars = [h.wars.find((x) => x.ended >= 0 && x.ended < h.years)!.id];
+        lastOf(h)!.wars = [h.wars.find((x) => x.ended >= 0 && x.ended < h.years)!.id];
       },
     ],
     [
@@ -282,21 +285,21 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "actor-minor",
       (w) => {
         const e = decided(w);
-        w.society.history.characters[e.actor]!.born = e.year - 5;
+        w.society.history.characters.get(e.actor)!.born = e.year - 5;
       },
     ],
     [
       "actor-dead",
       (w) => {
         const e = decided(w);
-        w.society.history.characters[e.actor]!.died = e.year - 1;
+        w.society.history.characters.get(e.actor)!.died = e.year - 1;
       },
     ],
     [
       "ruler-dead",
       (w) => {
         const reign = w.society.history.reigns[0]!;
-        w.society.history.characters[reign.ruler]!.died = reign.start - 1;
+        w.society.history.characters.get(reign.ruler)!.died = reign.start - 1;
       },
     ],
     [
@@ -312,7 +315,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "regent-needed",
       (w) => {
         const reign = w.society.history.reigns[0]!;
-        w.society.history.characters[reign.ruler]!.born = reign.start;
+        w.society.history.characters.get(reign.ruler)!.born = reign.start;
       },
     ],
     [
@@ -331,7 +334,8 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "reign-end",
       (w) => {
         const h = w.society.history;
-        h.reigns.find((r) => r.end >= 0 && h.characters[r.ruler]!.died !== r.end)!.out = "murder";
+        h.reigns.find((r) => r.end >= 0 && h.characters.get(r.ruler)!.died !== r.end)!.out =
+          "murder";
       },
     ],
     [
@@ -347,14 +351,15 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         [
           "captivity-endless",
           (w, taken) => {
-            w.society.history.events.splice(taken.id + 1);
+            const h = w.society.history;
+            h.events = new LooseEvents(h.events.filter((e) => e.id <= taken.id));
             taken.year -= PRISON.years + 1;
           },
         ],
         [
           "captive-acts",
           (w, taken) => {
-            const after = w.society.history.events[taken.id + 1]!;
+            const after = w.society.history.events.get(taken.id + 1)!;
             after.type = "peace";
             after.actor = taken.subjects[0]!.id;
           },
@@ -362,7 +367,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         [
           "captive-ungoverned",
           (w, taken) => {
-            w.society.history.characters[taken.subjects[1]!.id]!.born = taken.year - 10;
+            w.society.history.characters.get(taken.subjects[1]!.id)!.born = taken.year - 10;
           },
         ],
       ] satisfies [string, (w: World, taken: HistoryEvent) => void][]
@@ -378,14 +383,14 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "birth-mother-age",
       (w) => {
         const c = child(w);
-        w.society.history.characters[c.mother]!.born = c.born - 10;
+        w.society.history.characters.get(c.mother)!.born = c.born - 10;
       },
     ],
     [
       "birth-after-mother-death",
       (w) => {
         const c = child(w);
-        w.society.history.characters[c.mother]!.died = c.born - 1;
+        w.society.history.characters.get(c.mother)!.died = c.born - 1;
       },
     ],
     [
@@ -419,14 +424,14 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "marriage-minor",
       (w) => {
         const m = w.society.history.marriages[0]!;
-        w.society.history.characters[m.wife]!.born = m.year - 10;
+        w.society.history.characters.get(m.wife)!.born = m.year - 10;
       },
     ],
     [
       "marriage-of-dead",
       (w) => {
         const m = w.society.history.marriages[0]!;
-        w.society.history.characters[m.wife]!.died = m.year - 1;
+        w.society.history.characters.get(m.wife)!.died = m.year - 1;
       },
     ],
     [
@@ -443,20 +448,21 @@ describe("checkHistoryInvariants on a corrupted world", () => {
         const h = w.society.history;
         const m = h.marriages[0]!;
         const mother = h.characters.find((c) => c.sex === "female" && c.id !== m.wife)!;
-        for (const id of [m.husband, m.wife]) h.characters[id]!.mother = mother.id;
+        for (const id of [m.husband, m.wife]) h.characters.get(id)!.mother = mother.id;
       },
     ],
     [
       "union-cycle",
       (w) => {
         const h = w.society.history;
-        const last = h.events.at(-1)!;
-        for (const realms of [
+        const last = lastOf(h)!;
+        const inherited = [
           [0, 1],
           [1, 0],
-        ]) {
-          h.events.push({ ...last, id: h.events.length, type: "realm-inherited", realms });
-        }
+        ].map((realms, i): HistoryEvent => {
+          return { ...last, id: h.events.length + i, type: "realm-inherited", realms };
+        });
+        h.events = new LooseEvents([...h.events, ...inherited]);
       },
     ],
     [
@@ -528,12 +534,10 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "vassal-cycle",
       (w) => {
         const h = w.society.history;
-        h.events
-          .at(-1)!
-          .effects.push(
-            { kind: "overlord", realm: 0, overlord: 1 },
-            { kind: "overlord", realm: 1, overlord: 0 },
-          );
+        lastOf(h)!.effects.push(
+          { kind: "overlord", realm: 0, overlord: 1 },
+          { kind: "overlord", realm: 1, overlord: 0 },
+        );
       },
     ],
     [
@@ -570,7 +574,7 @@ describe("checkHistoryInvariants on a corrupted world", () => {
       "prophet-minor",
       (w) => {
         const h = w.society.history;
-        const c = h.characters[0]!;
+        const c = h.characters.get(0)!;
         h.religions.push({
           id: h.religions.length,
           nameId: -1,

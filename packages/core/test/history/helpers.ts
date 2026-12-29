@@ -4,9 +4,12 @@ import {
   createSimContext,
   createSimState,
   createSociety,
+  simulateHistory,
   type HistorySystem,
   type SimContext,
+  type SocietyInMaking,
 } from "../../src/history/simulate";
+import type { History, Society } from "../../src/history/types";
 import { generateLanguage } from "../../src/language/lexicon";
 import type { ProvinceMap } from "../../src/provinces/provinces";
 import { createStreams } from "../../src/rng/streams";
@@ -68,9 +71,16 @@ export const flipper: HistorySystem = {
 /** The five tiny seeds the history system tests run on. */
 export const HISTORY_SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"] as const;
 
-/** The context of an already generated world, for reading effective capacities. */
+/** The context of an already generated world. What adds to its history needs an `editable` one. */
 export function readContext(world: World): SimContext {
-  return { ...contextFor(world, world.settings.historyYears), society: world.society };
+  const society = world.society as SocietyInMaking;
+  return { ...contextFor(world, world.settings.historyYears), society };
+}
+
+/** Runs `systems` over the years and leaves the finished history in the society of `ctx`. */
+export function runHistory(ctx: SimContext, systems: HistorySystem[]): History {
+  const society: Society = ctx.society;
+  return (society.history = simulateHistory(ctx, systems));
 }
 
 /**

@@ -85,7 +85,7 @@ export function familyLine(
   const fires = deeds.filter((d) => d.kind === "burned");
   const said = deeds.map(({ kind, year, event }, i): Piece[] => {
     const at = yearSaid(year);
-    const loss = event >= 0 ? events[event] : undefined;
+    const loss = event >= 0 ? events.get(event) : undefined;
     switch (kind) {
       case "founded":
         return say`Among the founders, in ${at}.`;
@@ -106,7 +106,9 @@ export function familyLine(
         if (deeds.findIndex((d) => d.kind === "burned") !== i) return [];
         const all = joinList(
           fires.map((d) =>
-            parts(d.event >= 0 ? lossSaid(events[d.event]!) : say`a fire of ${yearSaid(d.year)}`),
+            parts(
+              d.event >= 0 ? lossSaid(events.get(d.event)!) : say`a fire of ${yearSaid(d.year)}`,
+            ),
           ),
         );
         return say`Lost their house in ${all}, and built it again${fires.length > 1 ? " each time" : ""}.`;
@@ -228,15 +230,15 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     const name = w.link("settlement", to, "the next town");
     const note = parts(say`It leads to ${name}, ${String(Math.round(km))} km away.`);
     // It is there because both places are, and because they trade.
-    const known = events.filter(
-      (e) =>
-        e.year < until &&
-        (e.type === "settlement-founded"
-          ? e.settlements[0] === (there.founded > here.founded ? to : here.id)
-          : e.type === "route-opened" &&
-            e.settlements.includes(to) &&
-            e.settlements.includes(here.id)),
-    );
+    const known = events
+      .of("settlement-founded", "route-opened")
+      .filter(
+        (e) =>
+          e.year < until &&
+          (e.type === "settlement-founded"
+            ? e.settlements[0] === (there.founded > here.founded ? to : here.id)
+            : e.settlements.includes(to) && e.settlements.includes(here.id)),
+      );
     const reasons = known.slice(0, 2).map((e) => e.id);
     const label = labelled("Road to ", name);
     add({ label, note, events: reasons, at, near: 4, line, from, until, rank: 1 });
@@ -244,7 +246,7 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
 
   tellLegends(world, plan, families, legends).forEach(({ mark, tale }, i) => {
     const event = legends[i]!.event;
-    const from = events[event]?.year;
+    const from = events.get(event)?.year;
     if (mark === null || from === undefined) return;
     const note = parts("They tell: ", tale);
     add({
@@ -363,7 +365,7 @@ function workPlace(
     const note = parts(say`It has ground the corn here ${since(from)}.`, held);
     return { ...base, label: kind === "windmill" ? "Windmill" : "Watermill", note, rank: 2 };
   }
-  if (kind !== "temple" || world.society.history.events[event]?.type === "landmark-begun") {
+  if (kind !== "temple" || world.society.history.events.get(event)?.type === "landmark-begun") {
     const ref = { kind: "landmark", id: of } as const;
     const told = {
       ...base,

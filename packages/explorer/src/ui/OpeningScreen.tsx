@@ -22,6 +22,7 @@ const REASONS: Record<OpenProblem, string> = {
   damaged: "Its data is damaged.",
   newer:
     "A newer version of Palimpsest made it. Reload the page to get that version, then open it again.",
+  older: "An earlier version of Palimpsest kept it, in a form that this one no longer reads.",
   unreadable: "This version of Palimpsest cannot show it.",
 };
 
@@ -48,10 +49,11 @@ export function OpeningScreen({ source, what, onCancel, onWorld, onMakeAgain }: 
             <p className="error" role="alert">
               {what.name} could not be opened. {reasonOf(failure)}
             </p>
-            {failure.problem && kept !== null && kept.version !== GENERATOR_VERSION && (
+            {failure.problem && kept !== null && (
               <p>
-                Its seed makes a different world in this version ({GENERATOR_VERSION}) than in
-                version {kept.version}.
+                {kept.version === GENERATOR_VERSION
+                  ? "Its seed makes the very same world."
+                  : `Its seed makes a different world in this version (${GENERATOR_VERSION}) than in version ${kept.version}.`}
               </p>
             )}
           </>

@@ -77,7 +77,7 @@ describe("landmarks on a standard world", () => {
       const battle = e.causes.find((c) => c.kind === "event");
       expect(battle?.kind).toBe("event");
       if (battle?.kind !== "event") continue;
-      const b = h.events[battle.event]!;
+      const b = h.events.get(battle.event)!;
       expect(b.type).toBe("battle");
       expect(b.province).toBe(e.province);
       expect(b.year).toBe(e.year);
@@ -103,7 +103,7 @@ describe("the works that came later", () => {
           e.type === "landmark-ruined" &&
           landmarks[e.subjects[0]!.id]!.kind === "statue" &&
           cause?.kind === "event" &&
-          events[cause.event]!.type === type
+          events.get(cause.event)!.type === type
         );
       });
     };
@@ -135,7 +135,7 @@ describe("the works that came later", () => {
             l.province,
           );
         } else if (l.kind === "dike") {
-          const flood = events[why.kind === "event" ? why.event : -1]!;
+          const flood = events.get(why.kind === "event" ? why.event : -1)!;
           expect([flood.type, flood.settlements.includes(l.settlement)]).toEqual(["flood", true]);
           expect(l.begun - flood.year).toBeLessThanOrEqual(50);
         } else if (l.kind === "aqueduct") {
@@ -162,7 +162,7 @@ describe("the works that came later", () => {
           expect(landmarkName(w, l.id)).toBe(
             `the Statue of ${characterName(w, l.builderCharacter)}`,
           );
-          expect(characters[l.builderCharacter]!.born).toBeLessThan(l.begun);
+          expect(characters.get(l.builderCharacter)!.born).toBeLessThan(l.begun);
           expect(courtAsks(w, l.builder, l.begun)).not.toContain("no-images");
         }
       }
@@ -176,7 +176,7 @@ describe("the works that came later", () => {
         const [cause] = e.causes;
         if (e.type !== "landmark-ruined" || cause?.kind !== "event") continue;
         const l = landmarks[e.subjects[0]!.id]!;
-        const { type, year } = events[cause.event]!;
+        const { type, year } = events.get(cause.event)!;
         const isForFaith = ["realm-converted", "religion-schism", "council-held"].includes(type);
         if (!isForFaith && !["province-conquered", "revolt", "usurpation"].includes(type)) continue;
         expect([l.kind, year]).toEqual(["statue", e.year]);

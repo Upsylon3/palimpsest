@@ -1,5 +1,13 @@
-import { worldDigest } from "@palimpsest/core";
-import { describe, expect, it } from "vitest";
+import {
+  encodeWorld,
+  generateWorld,
+  joinWorldFile,
+  withLists,
+  worldDigest,
+  type World,
+} from "@palimpsest/core";
+import { gzipSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
 import type { KeptWorld } from "../src/saves/kept-world.js";
 import type { FromWorker, WorldSource } from "../src/worker/protocol.js";
 import { createHandler, type WorldStore } from "../src/worker/handler.js";
@@ -45,6 +53,9 @@ const tiny: Extract<WorldSource, { from: "seed" }> = {
   from: "seed",
   input: { seed: "handler", size: "tiny" },
 };
+
+/** Of a world as the page gets it. */
+const digestOf = (world: World): string => worldDigest(withLists(world));
 
 describe("worker message handler", () => {
   it("posts progress without the pipeline's arrays, then the world, and says it is kept", async () => {
@@ -106,7 +117,7 @@ describe("worker message handler", () => {
 
     // What was made on the way for the show serves the finished map as well.
     const unseen = made(await run(tiny));
-    expect(worldDigest(world)).toBe(worldDigest(unseen.world));
+    expect(digestOf(world)).toBe(digestOf(unseen.world));
     expect(scene).toEqual(unseen.scene);
     expect(overlay).toEqual(unseen.overlay);
   });
@@ -138,12 +149,33 @@ describe("worker message handler", () => {
     const source: WorldSource = { from: "kept", id: kept.world.id };
     const [opened, still] = (await run(source, store)).map((p) => p.message);
     if (opened?.type !== "done" || still?.type !== "kept") throw new Error("unreachable");
-    expect(worldDigest(opened.world)).toBe(worldDigest(made.world));
+    expect(digestOf(opened.world)).toBe(digestOf(made.world));
     expect(still.world.name).toBe(kept.world.name);
 
     store.clear();
     const gone = (await run(source, store)).map((p) => p.message);
     expect(gone).toEqual([expect.objectContaining({ type: "error", problem: "gone" })]);
+  });
+
+  it("keeps a world from a file as it stands there, under the name in the file", async () => {
+    const store = memoryStore();
+    const world = generateWorld({ seed: "file", size: "tiny", historyYears: 100 });
+    // Larger than what the worker would make of it.
+    const packed = gzipSync(encodeWorld(world), { level: 1 });
+    const file = new Blob([joinWorldFile("Elsewhere", packed)]);
+    const kept = (await run({ from: "file", file }, store)).at(-1)!.message;
+    if (kept.type !== "kept") throw new Error("unreachable");
+    expect(kept.world.name).toBe("Elsewhere");
+    expect((await store.readRecord(kept.world.id))?.byteLength).toBe(packed.length);
+  });
+
+  it("shows a world that it cannot pack, and does not keep it", async () => {
+    const store = memoryStore();
+    const keep = vi.spyOn(store, "keepWorld");
+    vi.stubGlobal("CompressionStream", undefined);
+    const posts = await run(tiny, store).finally(() => vi.unstubAllGlobals());
+    expect(posts.slice(-2).map((p) => p.message.type)).toEqual(["done", "kept"]);
+    expect(keep).not.toHaveBeenCalled();
   });
 
   it("posts an error message when the input is unusable", async () => {

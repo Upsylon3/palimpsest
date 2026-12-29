@@ -1,4 +1,5 @@
 import { blazon, type EntityRef, type World, type YearState } from "@palimpsest/core";
+import { membersOf } from "../../family.js";
 import type { Fact } from "./common.js";
 import { link, linkList } from "./names.js";
 
@@ -6,13 +7,15 @@ export function dynastyFacts(world: World, ref: EntityRef, s: YearState): Fact[]
   const h = world.society.history;
   const d = h.dynasties[ref.id]!;
   const year = s.year;
-  const members = h.characters.filter((c) => c.dynasty === ref.id && c.born <= year);
+  const members = membersOf(h, ref.id)
+    .map((id) => h.characters.get(id)!)
+    .filter((c) => c.born <= year);
   const living = members.filter((c) => c.died < 0 || c.died > year).length;
   const ruling = h.realms
     .map((_, r) => r)
     .filter((r) => {
       const ruler = s.realmAlive[r] === 1 ? (s.realmRuler[r] ?? -1) : -1;
-      return ruler >= 0 && h.characters[ruler]?.dynasty === ref.id;
+      return ruler >= 0 && h.characters.get(ruler)?.dynasty === ref.id;
     });
   const branches = h.dynasties.filter((b) => b.parent === ref.id && b.founded <= year);
   const out: Fact[] = [

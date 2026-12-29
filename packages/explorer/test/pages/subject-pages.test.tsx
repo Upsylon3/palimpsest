@@ -70,7 +70,7 @@ test("a fact that an event set knows which one", () => {
   expect(why(taken.year)).toBe(taken.id);
   const before = why(taken.year - 1)!;
   expect(before).toBeLessThan(taken.id);
-  const { effects } = h.events[before]!;
+  const { effects } = h.events.get(before)!;
   const [, loser] = taken.realms;
   expect(effects).toContainEqual({ kind: "owner", province: taken.province, realm: loser });
 });
@@ -84,7 +84,7 @@ test("landmark page lists its builder and why it was begun", () => {
   expect(linksOf(fact(facts, "Built by"), "character")).toEqual([l.builderCharacter]);
   expect(textOf(fact(facts, "State"))).toBe(`Being built, since Year ${l.begun}`);
   const begun = subjectEvents(index, { kind: "landmark", id: l.id })
-    .map((id) => h.events[id]!)
+    .map((id) => h.events.get(id)!)
     .find((e) => e.type === "landmark-begun")!;
   expect(facts.filter((f) => f.label === "Why")).toHaveLength(begun.causes.length);
   expect(textOf(fact(factsAt({ kind: "landmark", id: l.id }, l.built), "State"))).toMatch(

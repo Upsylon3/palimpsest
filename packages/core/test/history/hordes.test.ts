@@ -51,7 +51,7 @@ beforeAll(() => {
 
 const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): HistoryEvent[] =>
   e.causes.flatMap((c) => {
-    const earlier = c.kind === "event" ? w.society.history.events[c.event]! : undefined;
+    const earlier = c.kind === "event" ? w.society.history.events.get(c.event)! : undefined;
     return earlier?.type === type ? [earlier] : [];
   });
 

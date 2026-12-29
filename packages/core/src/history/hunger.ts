@@ -27,7 +27,7 @@ export function hungerAt(ctx: SimContext, province: number, year: number, after:
   }
   const { events } = ctx.log;
   for (; r.seen < events.length; r.seen++) {
-    const e = events[r.seen]!;
+    const e = events.get(r.seen)!;
     if (!HUNGER.has(e.type)) continue;
     const lasted = e.effects.find((f) => f.kind === "hunger");
     const until = e.year + (lasted?.kind === "hunger" ? lasted.years - 1 : 0);

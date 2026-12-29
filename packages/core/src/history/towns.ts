@@ -323,7 +323,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
       if (state.settlementAlive[s] !== 1 || size < W.people) continue;
       const { province } = settlements[s]!;
       const last = fright![province]!;
-      const afraid = last >= 0 && year - ctx.log.events[last]!.year <= W.fear;
+      const afraid = last >= 0 && year - ctx.log.events.year(last) <= W.fear;
       if (!afraid && size < W.city) continue;
       const w = index.walls[s]!;
       const owner = state.provinceOwner[province]!;
@@ -402,7 +402,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
       market ??= new Int32Array(P).fill(-1);
       fright ??= new Int32Array(P).fill(-1);
       for (const id of eventsThisYear(ctx.log, year, WATCHED))
-        watch(ctx, rng, year, ctx.log.events[id]!);
+        watch(ctx, rng, year, ctx.log.events.get(id)!);
       for (const p of coming.get(year) ?? []) settle(ctx, year, p);
       coming.delete(year);
       wallIn(ctx, rng, year);

@@ -7,7 +7,7 @@ import {
 } from "../../src/history/religion";
 import { asksAt, changed } from "../../src/history/asks";
 import { HUNGER } from "../../src/history/hunger";
-import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
+import type { HistorySystem, SimContext } from "../../src/history/simulate";
 import { applyEffects, stateAt, type YearState } from "../../src/history/state";
 import {
   ASKS,
@@ -19,7 +19,7 @@ import {
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
-import { contextFor } from "./helpers";
+import { contextFor, runHistory } from "./helpers";
 
 const YEARS = 1000;
 
@@ -44,7 +44,7 @@ beforeAll(() => {
     every: 1,
     step(c, year) {
       for (; read < c.log.events.length; read++) {
-        const e = c.log.events[read]!;
+        const e = c.log.events.get(read)!;
         if (e.type === "religion-founded") {
           cityAt.set(e.id, c.state.settlementPopulation[e.settlements[0]!]!);
         }
@@ -57,8 +57,7 @@ beforeAll(() => {
       ? createReligionSystem({ prophetChance: 0.05, schismChance: 0.05, councilChance: 0.05 })
       : s,
   );
-  h = simulateHistory(ctx, [...systems, probe]);
-  ctx.society.history = h;
+  h = runHistory(ctx, [...systems, probe]);
 }, 300_000);
 
 /** The state just before event `e`: the end of the year before, then that year's earlier events. */
@@ -117,7 +116,7 @@ describe("religion", () => {
       expect(cityAt.get(e.id)!).toBeGreaterThanOrEqual(RELIGION.prophetCity);
       const cause = e.causes.find((c) => c.kind === "event");
       expect(cause, `religion-founded ${e.id} cites its crisis`).toBeDefined();
-      const crisis = h.events[cause!.kind === "event" ? cause!.event : -1]!;
+      const crisis = h.events.get(cause!.kind === "event" ? cause!.event : -1)!;
       if (crisis.type === "epidemic-began" || crisis.type === "epidemic-reached") {
         // An epidemic that brought sickness to the province within the last 10 years.
         const ep = h.epidemics[crisis.subjects[0]!.id]!;
@@ -147,14 +146,14 @@ describe("religion", () => {
       const realm = e.realms[0]!;
       const faith = e.subjects[0]!.id;
       const before = stateBefore(e);
-      expect(h.characters[e.actor]!.traits).toContain("pious");
+      expect(h.characters.get(e.actor)!.traits).toContain("pious");
       expect(h.religions[faith]!.proselytizing).toBe(true);
       const holds = before.provinceReligion.some(
         (r, p) => r === faith && before.provinceOwner[p] === realm,
       );
       expect(holds, `event ${e.id}: no province of realm ${realm} holds faith ${faith}`).toBe(true);
       const founding = e.causes.find((c) => c.kind === "event");
-      expect(h.events[founding!.event]!.subjects[0]).toEqual({ kind: "religion", id: faith });
+      expect(h.events.get(founding!.event)!.subjects[0]).toEqual({ kind: "religion", id: faith });
     }
   });
 
@@ -214,7 +213,7 @@ describe("religion", () => {
       const council = e.causes.find((c) => c.kind === "event");
       if (council === undefined) continue;
       kept++;
-      const year = h.events[council.event]!.year;
+      const year = h.events.get(council.event)!.year;
       expect([...asksAt(faith, e.year)].sort()).toEqual([...asksAt(from, year - 1)].sort());
     }
     expect(kept).toBeGreaterThan(0);

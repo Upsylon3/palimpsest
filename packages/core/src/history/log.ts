@@ -1,3 +1,4 @@
+import { GrowingEvents } from "./events";
 import type { EventType, HistoryEvent, Subject } from "./types";
 
 /** An event as a system writes it: no id yet, and no subjects or actor unless it has them. */
@@ -12,7 +13,7 @@ export type NewEvent = Omit<HistoryEvent, "id" | "subjects" | "actor"> & {
  * a cause that is an event points to an earlier one, and years never go back.
  */
 export class EventLog {
-  readonly events: HistoryEvent[] = [];
+  readonly events = new GrowingEvents();
 
   /**
    * Appends an event and returns its id; subjects default to none and the actor to -1. Throws on
@@ -33,11 +34,12 @@ export class EventLog {
         );
       }
     }
-    const last = this.events[id - 1];
-    if (last !== undefined && e.year < last.year) {
-      throw new Error(`EventLog: year ${e.year} comes before year ${last.year} of event ${id - 1}`);
+    const last = id === 0 ? -Infinity : this.events.year(id - 1);
+    if (e.year < last) {
+      throw new Error(`EventLog: year ${e.year} comes before year ${last} of event ${id - 1}`);
     }
-    this.events.push({ ...e, subjects: e.subjects ?? [], actor: e.actor ?? -1, id });
+    const { year, type, ...rest } = e;
+    this.events.push({ id, year, type, ...rest, subjects: e.subjects ?? [], actor: e.actor ?? -1 });
     return id;
   }
 }
@@ -48,9 +50,11 @@ export function latestEvent(
   types: ReadonlySet<EventType>,
   test: (e: HistoryEvent) => boolean,
 ): HistoryEvent | undefined {
-  for (let i = log.events.length - 1; i >= 0; i--) {
-    const e = log.events[i]!;
-    if (types.has(e.type) && test(e)) return e;
+  const { events } = log;
+  for (let id = events.length - 1; id >= 0; id--) {
+    if (!types.has(events.type(id))) continue;
+    const e = events.get(id)!;
+    if (test(e)) return e;
   }
   return undefined;
 }
@@ -63,8 +67,8 @@ export function eventsThisYear(
 ): number[] {
   const { events } = log;
   const out: number[] = [];
-  for (let i = events.length - 1; i >= 0 && events[i]!.year === year; i--) {
-    if (types.has(events[i]!.type)) out.push(i);
+  for (let id = events.length - 1; id >= 0 && events.year(id) === year; id--) {
+    if (types.has(events.type(id))) out.push(id);
   }
   return out.reverse();
 }

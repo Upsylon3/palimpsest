@@ -57,10 +57,7 @@ export interface Plan {
   founded: number;
   /** The first year it no longer stands. */
   end: number;
-  /**
-   * Where the middle of the plan lies on the map, metres from its corner. Plans from before 1.4.0
-   * say -1, -1: they lie on shores and rivers of their own, not on those of the map.
-   */
+  /** Where the middle of the plan lies on the map, metres from its corner. */
   at: Point;
   /** Metres from there to each edge, and the place's own middle. */
   half: number;

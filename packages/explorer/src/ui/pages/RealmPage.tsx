@@ -16,7 +16,7 @@ export function RealmPage(props: PageProps) {
   const { world, entity, state } = props;
   const h = world.society.history;
   const ruler = state.realmAlive[entity.id] === 1 ? (state.realmRuler[entity.id] ?? -1) : -1;
-  const house = ruler >= 0 ? (h.characters[ruler]?.dynasty ?? -1) : -1;
+  const house = ruler >= 0 ? (h.characters.get(ruler)?.dynasty ?? -1) : -1;
   const arms = h.dynasties[house]?.arms;
   const relations = useMemo(() => relationsOf(world, state, entity.id), [world, state, entity.id]);
   const reigns = h.reigns

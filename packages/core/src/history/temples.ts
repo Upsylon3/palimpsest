@@ -81,7 +81,7 @@ export function createTemplesSystem(): HistorySystem {
       /** Per realm, this year's succession of a ruler who left no heir. */
       const heirless = new Map<number, HistoryEvent>();
       for (; scanned < events.length; scanned++) {
-        const e = events[scanned]!;
+        const e = events.get(scanned)!;
         if (e.type === "succession" && e.year === year)
           if (e.causes.some((c) => c.kind === "condition" && c.code === "no-heir"))
             heirless.set(e.realms[0]!, e);
@@ -149,14 +149,14 @@ export function createTemplesSystem(): HistorySystem {
         // A regent who governs for a prisoner makes no realm weak.
         const child =
           (state.realmRegent[owner] ?? -1) >= 0 && captivityOf(ctx, owner) === undefined;
-        const traits = characters[state.realmRuler[owner]!]?.traits ?? [];
+        const traits = characters.get(state.realmRuler[owner]!)?.traits ?? [];
         const trait = R.rulers.find((t) => traits.includes(t));
         if (own && !child && trait === undefined) continue;
         if (!rng.chance(own ? R.weak : R.breaks)) continue;
         const why = !own
           ? about("other-faith", owner, -1, state.realmReligion[owner]!)
           : child
-            ? about("minor-ruler", owner, -1, year - characters[state.realmRuler[owner]!]!.born)
+            ? about("minor-ruler", owner, -1, year - characters.get(state.realmRuler[owner]!)!.born)
             : about("ruler-trait", owner, -1, TRAITS.indexOf(trait!));
         const provinces = [province];
         const pm = world.provinces;

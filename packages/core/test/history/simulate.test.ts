@@ -124,7 +124,7 @@ describe("a world with no founding", () => {
     expect(so.peoples).toEqual([]);
     expect(so.names).toEqual([]);
     expect(so.history.years).toBe(400);
-    expect(so.history.events).toEqual([]);
+    expect(so.history.events.length).toBe(0);
     expect(tiny.society.history.snapshots.map((s) => s.year)).toEqual([
       0, 50, 100, 150, 200, 250, 300, 350, 400,
     ]);

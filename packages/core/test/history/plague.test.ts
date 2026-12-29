@@ -88,7 +88,7 @@ describe("epidemics on a world", () => {
           const capital = h.settlements[c.state.realmCapital[r]!];
           if (capital === undefined) continue;
           const id = c.state.realmRuler[r]!;
-          if (h.characters[id]!.died >= 0) continue;
+          if (h.characters.get(id)!.died >= 0) continue;
           watched.push({ id, sick: crises.year[capital.province] === year });
         }
       },
@@ -98,7 +98,7 @@ describe("epidemics on a world", () => {
       every: 1,
       step(c, year) {
         for (const { id, sick } of watched) {
-          const died = c.society.history.characters[id]!.died === year ? 1 : 0;
+          const died = c.society.history.characters.get(id)!.died === year ? 1 : 0;
           if (sick) {
             rulerYears.sick++;
             rulerYears.sickDeaths += died;

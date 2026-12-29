@@ -260,7 +260,7 @@ export function createPlacesSystem(
   const afterBattle: AfterBattle = (ctx, year, battle) => {
     const { state } = ctx;
     const rng = ctx.rng("places");
-    const { province, realms, wars } = ctx.log.events[battle]!;
+    const { province, realms, wars } = ctx.log.events.get(battle)!;
     let town = -1;
     for (const id of livingSettlements(ctx, index, province)) {
       if (!standing(state, id)) continue;

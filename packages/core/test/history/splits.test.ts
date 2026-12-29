@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createDemographySystem, createExpansionSystem } from "../../src/history/demography";
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
-import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
+import type { HistorySystem, SimContext } from "../../src/history/simulate";
 import { createSplitsSystem } from "../../src/history/splits";
 import { stateAt } from "../../src/history/state";
 import type { HistoryEvent } from "../../src/history/types";
@@ -12,7 +12,7 @@ import { registerName } from "../../src/language/names";
 import { landUse } from "../../src/peoples/ways";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
-import { contextFor, sixProvinces } from "./helpers";
+import { contextFor, runHistory, sixProvinces } from "./helpers";
 
 const derive = vi.hoisted(() => ({ failure: undefined as Error | undefined }));
 vi.mock("../../src/language/sound-change", async (original) => {
@@ -47,7 +47,7 @@ function run(base: World, years: number, splitKm: number | undefined): SimContex
     createSettlementsSystem(index),
   ];
   if (splitKm !== undefined) systems.push(createSplitsSystem({ splitKm }));
-  ctx.society.history = simulateHistory(ctx, systems);
+  runHistory(ctx, systems);
   return ctx;
 }
 
@@ -147,7 +147,7 @@ describe("splits on tiny worlds with a short distance", () => {
         const founding = rest.find((c) => c.kind === "event");
         expect(founding).toBeDefined();
         if (founding?.kind === "event") {
-          const f = events[founding.event]!;
+          const f = events.get(founding.event)!;
           expect(["province-settled", "people-founded"]).toContain(f.type);
           expect(f.province).toBe(e.province);
           expect(f.id).toBeLessThan(e.id);
@@ -187,9 +187,8 @@ describe("splits on tiny worlds with a short distance", () => {
     expect(first).toBeDefined();
     const without = run(bases[0]!, YEARS, undefined);
     const upTo = first!.id;
-    expect(withSplits.society.history.events.slice(0, upTo)).toEqual(
-      without.society.history.events.slice(0, upTo),
-    );
+    const earlier = (ctx: SimContext) => [...ctx.society.history.events].slice(0, upTo);
+    expect(earlier(withSplits)).toEqual(earlier(without));
   }, 60_000);
 });
 

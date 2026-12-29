@@ -511,7 +511,7 @@ export function roleWhenFounded(world: World, index: WorldIndex, settlement: num
   const rows = index.bySettlement;
   let role = 0;
   for (let i = rows.start[settlement]!; i < rows.start[settlement + 1]!; i++) {
-    const event = h.events[rows.items[i]!]!;
+    const event = h.events.get(rows.items[i]!)!;
     if (event.year > founded) break;
     for (const e of event.effects) {
       if (e.kind === "settlement-role" && e.settlement === settlement) role = e.role;
@@ -567,7 +567,7 @@ function rulerWordAt(world: World, character: number, year: number): SearchKind 
   const now = reigns.find((r) => r.start <= year && (r.end < 0 || r.end >= year));
   if (now === undefined) return "ruler";
   const [male, female] = TITLES[governmentAt(h, now.realm, year)] ?? TITLES[0]!;
-  return h.characters[character]?.sex === "female" ? female : male;
+  return h.characters.get(character)?.sex === "female" ? female : male;
 }
 
 /** The number of events of an entity with a row in the index (0 for any other). */

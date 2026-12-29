@@ -6,6 +6,7 @@ import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import { createHistorySystems, generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
+import { LooseEvents } from "../editable";
 import { contextFor, flipper } from "./helpers";
 
 let tiny: World;
@@ -52,11 +53,15 @@ describe("stateAt", () => {
     const [a, b] = [h.snapshots[4]!, h.snapshots[5]!];
     const year = a.year + 10;
     const sack: HistoryEvent = {
-      ...h.events[0]!,
+      ...h.events.get(0)!,
       year,
       effects: [{ kind: "damage", settlement: 0, share: 0.5, before: 1300, after: 700 }],
     };
-    const history: History = { ...h, events: [sack], snapshots: [at(a, 1000), at(b, 900)] };
+    const history: History = {
+      ...h,
+      events: new LooseEvents([sack]),
+      snapshots: [at(a, 1000), at(b, 900)],
+    };
     const people = (y: number): number => stateAt(history, y).settlementPopulation[0]!;
     expect([0, 9, 10, 30, 49].map((n) => Math.round(people(a.year + n)))).toEqual([
       1000, 1270, 700, 800, 895,

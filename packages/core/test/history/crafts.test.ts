@@ -50,7 +50,7 @@ describe("what towns make", () => {
         const before = crafts[craft.from]!;
         expect([before.good, before.until]).toEqual([craft.good, craft.since]);
         const sack = e.causes.find((c) => c.kind === "event")!;
-        expect(events[sack.kind === "event" ? sack.event : -1]!.settlements[0]).toBe(
+        expect(events.get(sack.kind === "event" ? sack.event : -1)!.settlements[0]).toBe(
           before.settlement,
         );
         moved++;

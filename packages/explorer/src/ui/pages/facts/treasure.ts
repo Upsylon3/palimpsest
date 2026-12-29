@@ -102,12 +102,9 @@ export function ownerRows(world: World, id: number, year: number): OwnerRow[] {
   const rows: OwnerRow[] = [];
   const owners = ownersOf(h, t).filter((o) => o.from <= year);
   const gap = (from: number, until: number): void => {
-    const event = h.events.find(
-      (e) =>
-        e.year === from &&
-        (e.type === "treasure-lost" || e.type === "treasure-stolen") &&
-        e.subjects[0]?.id === id,
-    );
+    const event = h.events
+      .of("treasure-lost", "treasure-stolen")
+      .find((e) => e.year === from && e.subjects[0]?.id === id);
     const why: SentencePart[] =
       event === undefined
         ? []
@@ -118,7 +115,7 @@ export function ownerRows(world: World, id: number, year: number): OwnerRow[] {
               text: event.type === "treasure-stolen" ? "stolen" : "lost",
             },
           ];
-    const gone = t.ended >= 0 && h.events[t.ended]!.year === from;
+    const gone = t.ended >= 0 && h.events.get(t.ended)!.year === from;
     rows.push({
       key: rows.length,
       parts: gone

@@ -1,10 +1,5 @@
-import {
-  SUCCESSION_LAWS,
-  type Effect,
-  type History,
-  type HistoryEvent,
-  type Snapshot,
-} from "./types";
+import type { Events } from "./events";
+import { SUCCESSION_LAWS, type Effect, type History, type Snapshot } from "./types";
 
 /** The state of the world in one year: a snapshot's fields with fresh arrays. */
 export interface YearState {
@@ -164,10 +159,10 @@ interface Loss {
 }
 
 /** The losses of the events from index `from` up to and including year `to`, in their order. */
-function lossesUntil(events: readonly HistoryEvent[], from: number, to: number): Loss[] {
+function lossesUntil(events: Events, from: number, to: number): Loss[] {
   const out: Loss[] = [];
-  for (let i = from; i < events.length && events[i]!.year <= to; i++) {
-    const { year, effects } = events[i]!;
+  for (let i = from; i < events.length && events.year(i) <= to; i++) {
+    const { year, effects } = events.get(i)!;
     for (const e of effects) {
       if (e.kind === "damage")
         out.push({ year, settlement: e.settlement, before: e.before, after: e.after });
@@ -261,13 +256,13 @@ export function stateAt(history: History, year: number): YearState {
   let hi = events.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (events[mid]!.year <= base.year) lo = mid + 1;
+    if (events.year(mid) <= base.year) lo = mid + 1;
     else hi = mid;
   }
   if (next !== undefined && year > base.year)
     interpolate(state, base, next, lossesUntil(events, lo, next.year));
-  for (let i = lo; i < events.length && events[i]!.year <= year; i++) {
-    applyEffects(state, events[i]!.effects);
+  for (let i = lo; i < events.length && events.year(i) <= year; i++) {
+    applyEffects(state, events.get(i)!.effects);
   }
   return state;
 }
@@ -283,12 +278,12 @@ export function* everyYear(history: History): Generator<YearState, void, undefin
     const base = snapshots[i]!;
     const next = snapshots[i + 1];
     const state = copyOf(base, base.year);
-    while (at < events.length && events[at]!.year <= base.year) at++;
+    while (at < events.length && events.year(at) <= base.year) at++;
     const losses = next === undefined ? [] : lossesUntil(events, at, next.year);
     for (; state.year < (next?.year ?? years + 1); state.year++) {
       if (next !== undefined && state.year > base.year) interpolate(state, base, next, losses);
-      for (; at < events.length && events[at]!.year <= state.year; at++) {
-        applyEffects(state, events[at]!.effects);
+      for (; at < events.length && events.year(at) <= state.year; at++) {
+        applyEffects(state, events.get(at)!.effects);
       }
       yield state;
     }

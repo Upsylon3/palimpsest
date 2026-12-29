@@ -24,6 +24,7 @@ import {
 import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf, seatOf, type Fate } from "./family";
+import { latestEvent } from "./log";
 import { peaceMarriage } from "./marriage";
 import { setOwner } from "./owned";
 import type { AfterBattle } from "./places";
@@ -60,6 +61,7 @@ import {
   headChosen,
   isUprising,
   type Cause,
+  type EventType,
   type War,
   type WarGoalKind,
 } from "./types";
@@ -228,7 +230,7 @@ function distance2(ctx: SimContext, a: number, b: number): number {
 
 /** `traitFactor` of `actor`'s traits for `decision`, 1 for nobody. */
 function factorOf(ctx: SimContext, actor: number, decision: "war" | "peace" | "covet"): number {
-  const c = ctx.society.history.characters[actor];
+  const c = ctx.society.history.characters.get(actor);
   return c === undefined ? 1 : traitFactor(c.traits, decision);
 }
 
@@ -239,7 +241,7 @@ function traitCauses(
   realm: number,
   decision: "war" | "peace" | "covet",
 ): Cause[] {
-  const c = ctx.society.history.characters[actor];
+  const c = ctx.society.history.characters.get(actor);
   if (c === undefined) return [];
   const people = ctx.society.history.realms[realm]!.people;
   return c.traits
@@ -303,15 +305,22 @@ function nearest(
     .sort((a, b) => a - b);
 }
 
+const REALM_FELL: ReadonlySet<EventType> = new Set(["realm-fell"]);
+
+interface Revolt {
+  event: number;
+  from: number[];
+}
+
 /** The uprising `target` was founded by, with the realms it broke away from; undefined for none. */
-function revoltOf(ctx: SimContext, target: number): { event: number; from: number[] } | undefined {
+function revoltOf(ctx: SimContext, target: number): Revolt | undefined {
   const events = ctx.log.events;
-  const founding = events[ctx.society.history.realms[target]!.foundingEvent];
+  const founding = events.get(ctx.society.history.realms[target]!.foundingEvent);
   if (founding?.type === "league-formed" || founding?.type === "temple-founded")
     return { event: founding.id, from: founding.realms.slice(1) };
   for (const c of founding?.causes ?? []) {
     if (c.kind !== "event") continue;
-    const e = events[c.event];
+    const e = events.get(c.event);
     if (e !== undefined && isUprising(e)) return { event: e.id, from: e.realms.slice(0, 1) };
   }
   return undefined;
@@ -390,18 +399,15 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
   /** Who last lost to whom (`defeatKey`): the year and the peace event. */
   const defeats = new Map<number, { year: number; event: number }>();
 
+  /** The uprising each realm was founded by (`revoltOf`), which never changes. */
+  const revolts = new Map<number, Revolt | undefined>();
+
   /** The rulers whom this year's wars killed, until somebody follows them (`settleThrones`). */
   const fallen: { realm: number; ruler: number; fate: Fate }[] = [];
 
   /** The latest `realm-fell` event of `realm`, -1 for none. */
-  const fallOf = (ctx: SimContext, realm: number): number => {
-    const events = ctx.log.events;
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i]!;
-      if (e.type === "realm-fell" && e.realms[0] === realm) return e.id;
-    }
-    return -1;
-  };
+  const fallOf = (ctx: SimContext, realm: number): number =>
+    latestEvent(ctx.log, REALM_FELL, (e) => e.realms[0] === realm)?.id ?? -1;
 
   /** Drops occupations that no longer make sense, and allies that fell. */
   const sanitize = (ctx: SimContext, w: WarWork): void => {
@@ -624,7 +630,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
   /** The ruler of `realm` if they lead its army themselves, else undefined: of age, free, and brave or of a martial people. */
   const leadingRuler = (ctx: SimContext, realm: number, year: number) => {
     const { state, society } = ctx;
-    const ruler = society.history.characters[state.realmRuler[realm] ?? -1];
+    const ruler = society.history.characters.get(state.realmRuler[realm] ?? -1);
     if (ruler === undefined || !alive(ruler) || ageAt(ruler, year) < ADULT_AGE) return undefined;
     if (captivityOf(ctx, realm) !== undefined) return undefined;
     const { martial } = cultureNow(ctx, society.history.realms[realm]!.people);
@@ -636,7 +642,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const { state, society } = ctx;
     const chars = society.history.characters;
     const realm = w.sides[i][0]!;
-    const now = chars[w.commanders[i]];
+    const now = chars.get(w.commanders[i]);
     if (now !== undefined && alive(now)) {
       const rules = state.realmRuler[realm] === now.id;
       if (rules ? captivityOf(ctx, realm) === undefined : !now.roles.includes("ruler"))
@@ -744,7 +750,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
     const leaders = [commander(ctx, w, 0, year), commander(ctx, w, 1, year)];
     const chars = society.history.characters;
     for (let i = 0; i < 2; i++) {
-      const c = chars[leaders[i]!]!;
+      const c = chars.get(leaders[i]!)!;
       const realm = w.sides[i]![0]!;
       if (!c.roles.includes("general") || state.realmRuler[realm] === c.id) continue;
       const n = (w.led.get(c.id) ?? 0) + 1;
@@ -1025,7 +1031,7 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
         const zealous =
           faith >= 0 &&
           history.religions[faith]!.proselytizing &&
-          history.characters[actor]?.traits.includes("pious") === true;
+          history.characters.get(actor)?.traits.includes("pious") === true;
 
         // A vassal declares only on its overlord, for independence.
         const overlord = state.realmOverlord[attacker] ?? -1;
@@ -1075,11 +1081,12 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           const targetFaith = state.realmReligion[target] ?? -1;
           const holy = zealous && targetFaith >= 0 && targetFaith !== faith;
           const temple = isTemple(ctx, target);
-          const worldly = history.characters[actor]?.traits.includes("worldly") === true;
+          const worldly = history.characters.get(actor)?.traits.includes("worldly") === true;
           if (temple && targetFaith === faith && !worldly) continue;
           const raid = rememberedRaid(ctx, target, attacker, year);
           if (isPeaceful(ctx, attacker) && raid === undefined && !grievance) continue;
-          const revolt = revoltOf(ctx, target);
+          if (!revolts.has(target)) revolts.set(target, revoltOf(ctx, target));
+          const revolt = revolts.get(target);
           const lost =
             revolt !== undefined &&
             revolt.from.includes(attacker) &&

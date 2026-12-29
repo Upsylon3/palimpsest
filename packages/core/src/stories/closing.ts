@@ -141,7 +141,7 @@ function realmClosing(
   }
   const fall = c.of("realm-fell").find((e) => e.realms[0] === id);
   const cause = fall?.causes.find((x) => x.kind === "event");
-  const by = cause?.kind === "event" ? h.events[cause.event] : undefined;
+  const by = cause?.kind === "event" ? h.events.get(cause.event) : undefined;
   const heir = (): Piece => t.realm(by!.realms[0]!, ended);
   if (by?.type === "province-conquered") {
     return sentence("in ", t.year(ended), ", ", heir(), " took the last of ", it);

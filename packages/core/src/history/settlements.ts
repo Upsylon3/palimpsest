@@ -418,17 +418,17 @@ function recentBlow(
   year: number,
 ): number {
   const id = index.struck[settlement]!;
-  return id >= 0 && year - ctx.log.events[id]!.year <= ABANDON_LOOKBACK ? id : -1;
+  return id >= 0 && year - ctx.log.events.year(id) <= ABANDON_LOOKBACK ? id : -1;
 }
 
 /** The event that most plausibly emptied `province` in the last 20 years: its latest hunger or conquest, or -1. */
 function recentCalamity(ctx: SimContext, province: number, year: number): number {
   const events = ctx.log.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!;
-    if (e.year < year - ABANDON_LOOKBACK) break;
-    if ((HUNGER.has(e.type) || e.type === "province-conquered") && e.provinces.includes(province))
-      return e.id;
+  for (let id = events.length - 1; id >= 0; id--) {
+    if (events.year(id) < year - ABANDON_LOOKBACK) break;
+    const type = events.type(id);
+    if (!HUNGER.has(type) && type !== "province-conquered") continue;
+    if (events.get(id)!.provinces.includes(province)) return id;
   }
   return -1;
 }

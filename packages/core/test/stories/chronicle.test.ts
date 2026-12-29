@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { stateAt } from "../../src/history/state";
 import { chronicleOf, countAt, idAt } from "../../src/stories/chronicle";
+import { governmentAt } from "../../src/text/entity";
 import { generateWorld } from "../../src/world/generate";
 
 describe("the chronicle", () => {
-  it("agrees with the state of any year: owners, peoples, faiths, sizes and overlords", () => {
+  it("agrees with the state of any year: owners, peoples, faiths, sizes, overlords and governments", () => {
     for (const seed of ["chronicle-1", "chronicle-2"]) {
       const world = generateWorld({ seed, size: "tiny" });
       const h = world.society.history;
@@ -33,6 +34,11 @@ describe("the chronicle", () => {
           c.sizes.map((list) => countAt(list, year)),
           what,
         ).toEqual(held);
+        const standing = h.realms.filter((r) => s.realmAlive[r.id] === 1).map((r) => r.id);
+        expect(
+          standing.map((r) => governmentAt(h, r, year)),
+          what,
+        ).toEqual(standing.map((r) => s.realmGovernment[r]));
         expect(c.settled[year], what).toBe(s.provincePeople.filter((p) => p >= 0).length);
       }
     }

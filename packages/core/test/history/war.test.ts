@@ -4,7 +4,7 @@ import { createDemographySystem, createExpansionSystem } from "../../src/history
 import { setCapital, setOwner, setRealmAlive } from "../../src/history/owned";
 import { createRealmsSystem, endRealm, ownedProvinces } from "../../src/history/realms";
 import { createSettlementIndex, createSettlementsSystem } from "../../src/history/settlements";
-import { simulateHistory, type HistorySystem, type SimContext } from "../../src/history/simulate";
+import type { HistorySystem, SimContext } from "../../src/history/simulate";
 import { createSplitsSystem } from "../../src/history/splits";
 import { stateAt } from "../../src/history/state";
 import { createUnrestSystem } from "../../src/history/unrest";
@@ -19,7 +19,7 @@ import type { HistoryEvent, Trait, War } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
 import type { World } from "../../src/world/types";
-import { contextFor, sixProvinces } from "./helpers";
+import { contextFor, runHistory, sixProvinces } from "./helpers";
 import { generateWorld } from "../../src/world/generate";
 
 const SEEDS = ["palimpsest-golden", "inv-0", "det-0", "a", "history-5"];
@@ -55,7 +55,7 @@ function run(
     ...before,
     createWarSystem({ declareChance }),
   ];
-  ctx.society.history = simulateHistory(ctx, systems);
+  runHistory(ctx, systems);
   return ctx;
 }
 
@@ -168,7 +168,7 @@ describe("wars on five tiny seeds with a raised chance", () => {
         // The battle province is a goal, or one of the attacker's the defender occupies.
         const owner = stateAt(ctx.society.history, e.year).provinceOwner[e.province];
         expect(war.goal.includes(e.province) || owner === war.attacker).toBe(true);
-        expect(events[e.id]).toBe(e);
+        expect(events.get(e.id)).toEqual(e);
         expect(e.effects).toEqual([]);
       }
     }
@@ -208,7 +208,7 @@ describe("wars on five tiny seeds with a raised chance", () => {
         for (const c of e.causes) {
           if (c.kind !== "event") continue;
           // A revolt war cites the revolt its target was born of.
-          const peace = events[c.event]!;
+          const peace = events.get(c.event)!;
           if (peace.type === "revolt") {
             expect(war.goalKind).toBe("revolt");
             continue;
@@ -245,11 +245,11 @@ describe("wars on five tiny seeds with a raised chance", () => {
         ]);
         const cited = e.causes.filter((c) => c.kind === "event").map((c) => c.event);
         expect(cited).toContain(peace.id);
-        const battles = cited.filter((id) => events[id]!.type === "battle");
+        const battles = cited.filter((id) => events.get(id)!.type === "battle");
         expect(battles.length).toBeGreaterThan(0);
         for (const id of battles) {
-          expect(events[id]!.provinces).toEqual(e.provinces);
-          expect(events[id]!.wars).toEqual(e.wars);
+          expect(events.get(id)!.provinces).toEqual(e.provinces);
+          expect(events.get(id)!.wars).toEqual(e.wars);
         }
       }
     }
@@ -261,7 +261,7 @@ describe("wars on five tiny seeds with a raised chance", () => {
       for (const e of eventsOf(ctx, "realm-fell")) {
         const cause = e.causes[0]!;
         if (cause.kind !== "event") continue;
-        const by = events[cause.event]!;
+        const by = events.get(cause.event)!;
         if (by.type !== "province-conquered") continue;
         expect(by.realms[1]).toBe(e.realms[0]);
         expect(by.year).toBe(e.year);
@@ -325,7 +325,7 @@ describe("a realm that dies mid-war", () => {
     const ctx = contextFor(base, 300);
     foundPeoples(ctx, createStreams(base.settings.seed)("peoples"));
     const index = createSettlementIndex();
-    ctx.society.history = simulateHistory(ctx, [
+    runHistory(ctx, [
       createDemographySystem(),
       createExpansionSystem(index),
       createSettlementsSystem(index),
@@ -448,7 +448,7 @@ describe("the ruler's temper in war", () => {
     step(ctx) {
       const chars = ctx.society.history.characters;
       for (const ids of [ctx.state.realmRuler, ctx.state.realmRegent]) {
-        for (const id of ids) if (id >= 0) chars[id]!.traits = [trait];
+        for (const id of ids) if (id >= 0) chars.get(id)!.traits = [trait];
       }
     },
   });

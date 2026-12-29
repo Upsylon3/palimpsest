@@ -142,9 +142,9 @@ export function familiesOf(world: World, plan: Plan, streams: StreamFactory): Fa
   };
 
   const most = plan.people.reduce((a, b) => Math.max(a, b), 0);
-  const founding = history.events.find(
-    (e) => e.type === "settlement-founded" && e.settlements[0] === plan.settlement,
-  );
+  const founding = history.events
+    .of("settlement-founded")
+    .find((e) => e.settlements[0] === plan.settlement);
   for (let i = 0; i < (most > 2500 ? 2 : 1); i++)
     settle("founded", plan.founded, founding?.id ?? -1, 0);
   for (const q of plan.quarters.filter((x) => x.kind === "newcomers").slice(0, 4))

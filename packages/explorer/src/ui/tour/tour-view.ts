@@ -65,7 +65,7 @@ export function yearAt(from: number, to: number, share: number): number {
 export function houseOfStory(world: World, story: Story): number {
   const { kind, id } = story.subject;
   if (kind === "dynasty") return id;
-  if (kind === "character") return world.society.history.characters[id]?.dynasty ?? -1;
+  if (kind === "character") return world.society.history.characters.get(id)?.dynasty ?? -1;
   return -1;
 }
 

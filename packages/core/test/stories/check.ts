@@ -53,7 +53,7 @@ export function storyProblems(world: World): string[] {
 
   for (const d of DETECTORS) {
     for (const raw of d.find(chronicleOf(world))) {
-      const events = raw.events.map((id) => history.events[id]!);
+      const events = raw.events.map((id) => history.events.get(id)!);
       const about = [raw.subject, ...raw.others];
       check(about.every(exists), `${d.id}: someone who does not exist`);
       const { from, to, known } = raw;

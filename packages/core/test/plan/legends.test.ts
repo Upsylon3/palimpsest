@@ -50,8 +50,8 @@ describe("the families of a settlement", () => {
           expect(d.year, `${f.name} ${d.kind}`).toBeGreaterThanOrEqual(f.from);
           expect(d.year, `${f.name} ${d.kind}`).toBeLessThanOrEqual(f.to);
           if (d.event < 0) continue;
-          expect(events[d.event]!.year).toBeLessThanOrEqual(d.year);
-          const { settlements, effects } = events[d.event]!;
+          expect(events.get(d.event)!.year).toBeLessThanOrEqual(d.year);
+          const { settlements, effects } = events.get(d.event)!;
           const here =
             settlements.includes(plan.settlement) ||
             effects.some((x) => x.kind === "damage" && x.settlement === plan.settlement) ||
@@ -71,7 +71,7 @@ describe("the legends of a settlement", () => {
       list.forEach((legend, i) => {
         legends++;
         const tale = plainText(told[i]!.tale);
-        const e = h.events[legend.event];
+        const e = h.events.get(legend.event);
         const year = e?.year ?? plan.works.find((w) => w.of === legend.epidemic)!.from;
         expect(year).toBeLessThanOrEqual(h.years - 50);
         expect(plainText(told[i]!.record)).toContain(String(year));
@@ -86,7 +86,7 @@ describe("the legends of a settlement", () => {
         expect(tale).not.toMatch(/[{}]|undefined| {2}|\.\.|,\./);
       });
     expect(legends).toBeGreaterThan(20);
-    const kinds = places.flatMap((p) => p.legends.map((l) => h.events[l.event]?.type));
+    const kinds = places.flatMap((p) => p.legends.map((l) => h.events.get(l.event)?.type));
     expect(kinds).toContain("raid");
   });
 

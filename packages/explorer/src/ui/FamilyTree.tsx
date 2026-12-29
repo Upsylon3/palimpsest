@@ -38,7 +38,7 @@ function lifeText(born: number, died: number): string {
  */
 function treeName(world: World, id: number, parentHouse: number): string {
   const h = world.society.history;
-  const c = h.characters[id]!;
+  const c = h.characters.get(id)!;
   if (reignsOf(h, id).length > 0) return characterName(world, id);
   const given = world.society.names[c.nameId]?.text ?? characterName(world, id);
   return c.dynasty >= 0 && c.dynasty !== parentHouse
@@ -135,7 +135,7 @@ export function FamilyTree({ world, focus, house = -1, openAll = false, year, la
   // A render function, not a component: a component made here would be new on every render and
   // remount the tree, losing the keyboard focus.
   const item = (node: TreeNode, level: number, last: boolean, parentHouse: number): ReactNode => {
-    const c = h.characters[node.id]!;
+    const c = h.characters.get(node.id)!;
     const isOpen = open.has(node.id);
     const kids = node.children.length > 0;
     const ruler = reignsOf(h, node.id).length > 0;

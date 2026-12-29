@@ -1,5 +1,5 @@
 import type { ShowPart } from "../src/worker/show-parts.js";
-import type { World } from "@palimpsest/core";
+import { generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
 import type { FromWorker, StageProgress, ToWorker } from "../src/worker/protocol.js";
 import type { OverlayScene } from "../src/map/overlay/overlay-scene.js";
@@ -19,9 +19,9 @@ class FakeWorker {
   terminate(): void {
     this.terminated++;
   }
-  /** What the worker would post back; delivered to whatever handler is installed now. */
+  /** What the worker posts back: the handler that is installed now gets a copy, as in a browser. */
   emit(data: FromWorker): void {
-    this.onmessage?.({ data });
+    this.onmessage?.({ data: structuredClone(data) });
   }
   get runId(): number {
     return this.sent[0]!.runId;
@@ -35,7 +35,7 @@ const factoryOf = (workers: FakeWorker[]) => () => {
   return w as unknown as Worker;
 };
 const stage = (i: number): StageProgress => ({ stage: "mesh", stageIndex: i, stageCount: 12 });
-const fakeWorld = { generatorVersion: "x" } as unknown as World;
+const world = generateWorld({ seed: "abc", size: "tiny", historyYears: 100 });
 const fakeIndex = {} as unknown as WorldIndex;
 const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
@@ -59,26 +59,28 @@ describe("startWorld", () => {
     w.emit({
       type: "done",
       runId: w.runId,
-      world: fakeWorld,
+      world,
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
       stories: fakeStories,
     });
-    await expect(handle.done).resolves.toEqual({
-      world: fakeWorld,
+    const made = await handle.done;
+    expect(made).toEqual({
+      world,
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
       stories: fakeStories,
     });
     expect(seen).toEqual([0, 1]);
+    expect(made.world.society.history.events.get(0)).toEqual(world.society.history.events.get(0));
     // The reader may leave the map at once: the world is stored all the same.
     handle.cancel();
     expect(w.terminated).toBe(0);
-    const world = { id: "x" } as KeptWorld;
-    w.emit({ type: "kept", runId: w.runId, world });
-    await expect(handle.kept).resolves.toBe(world);
+    const entry = { id: "x" } as KeptWorld;
+    w.emit({ type: "kept", runId: w.runId, world: entry });
+    await expect(handle.kept).resolves.toEqual(entry);
     expect(w.terminated).toBe(1);
   });
 
@@ -97,7 +99,7 @@ describe("startWorld", () => {
     w.emit({
       type: "done",
       runId,
-      world: fakeWorld,
+      world,
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,
@@ -125,7 +127,7 @@ describe("startWorld", () => {
     w2.emit({
       type: "done",
       runId: w2.runId,
-      world: fakeWorld,
+      world,
       scene: fakeScene,
       overlay: fakeOverlay,
       index: fakeIndex,

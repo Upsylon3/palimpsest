@@ -1,9 +1,9 @@
 import {
   SaveError,
   decodeWorld,
-  encodeWorld,
   findStories,
   generateWorld,
+  piecesOf,
   type World,
 } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
@@ -47,7 +47,7 @@ class OpenError extends Error {
  * Progress messages carry no pipeline arrays (they are still in use); what the show draws is made
  * for the page, and transferred but for the atlas's lines. The finished world and its scenes are
  * handed over to the page: a copy would take their memory twice more, 0.2 GB for a deep world. So
- * what the worker stores of the world is taken before.
+ * what the worker stores of the world is packed before.
  */
 export function createHandler(post: Post, store: WorldStore): (message: ToWorker) => Promise<void> {
   return async ({ runId, source }) => {
@@ -63,13 +63,20 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         );
         made = prepare(world, early);
         entry = keptWorldOf(world);
-      } else {
-        const file = await read(source, store);
+        taken = await take(made, () => pack(piecesOf(world)));
+      } else if (source.from === "file") {
+        const file = await readWorldFile(source.file);
         made = await open(file.packed);
         entry = keptWorldOf(made.world, file.name);
-        details = file.details ?? [];
+        details = file.details;
+        // It is packed already.
+        taken = await take(made, () => file.packed.arrayBuffer());
+      } else {
+        const packed = await store.readRecord(source.id);
+        if (packed === null) throw new OpenError("gone", "The world is no longer kept");
+        made = await open(packed);
+        entry = keptWorldOf(made.world);
       }
-      if (source.from !== "kept") taken = await take(made);
       post({ type: "done", runId, ...made }, transferablesOf(made));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -90,7 +97,7 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
             packed: await packed.arrayBuffer(),
           })),
         );
-        entry = await store.keepWorld(entry, await pack(taken.record), opened);
+        entry = await store.keepWorld(entry, taken.packed, opened);
       }
     } catch (error) {
       // The map is there all the same. Save tries again, and tells the reader when it cannot.
@@ -100,18 +107,21 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
   };
 }
 
-/** What is kept of a world: its record, still to be packed, and its picture. */
+/** What is kept of a world: its packed record and its picture. */
 interface Taken {
-  record: ReturnType<typeof encodeWorld>;
+  packed: ArrayBuffer;
   picture: string | null;
 }
 
 /** Null when it fails: the world is shown all the same. */
-async function take({ world, scene, overlay }: MadeWorld): Promise<Taken | null> {
+async function take(
+  { world, scene, overlay }: MadeWorld,
+  packed: () => Promise<ArrayBuffer>,
+): Promise<Taken | null> {
   // A world without its picture is better than no world.
   const picture = await drawPicture(world, scene, overlay).catch(() => null);
   try {
-    return { record: encodeWorld(world), picture };
+    return { packed: await packed(), picture };
   } catch (error) {
     console.error(error);
     return null;
@@ -146,17 +156,6 @@ function generate(
     if (show && show.length > 0) onProgress(event, show);
     else onProgress(event);
   });
-}
-
-/** The packed record of a world that was made before, and what else a file says of it. */
-async function read(
-  source: Exclude<WorldSource, { from: "seed" }>,
-  store: WorldStore,
-): Promise<Partial<Omit<WorldFile, "packed">> & { packed: BlobPart }> {
-  if (source.from === "file") return readWorldFile(source.file);
-  const packed = await store.readRecord(source.id);
-  if (packed === null) throw new OpenError("gone", "The world is no longer kept");
-  return { packed };
 }
 
 async function open(packed: BlobPart): Promise<MadeWorld> {

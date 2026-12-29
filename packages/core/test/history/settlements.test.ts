@@ -41,7 +41,7 @@ describe("founding", () => {
       for (const e of eventsOf(world, "settlement-founded")) {
         const ok = e.causes.some((c) => {
           if (c.kind === "condition") return c.code === "growth";
-          return events[c.event]!.type === "province-settled";
+          return events.get(c.event)!.type === "province-settled";
         });
         expect(ok).toBe(true);
       }
@@ -221,7 +221,7 @@ describe("abandoning and refounding (constructed)", () => {
     const first = history.events.find((e) => e.type === "settlement-abandoned")!;
     const cause = first.causes[0]!;
     expect(cause.kind).toBe("event");
-    if (cause.kind === "event") expect(history.events[cause.event]!.type).toBe("famine");
+    if (cause.kind === "event") expect(history.events.get(cause.event)!.type).toBe("famine");
   });
 });
 
@@ -244,7 +244,7 @@ describe("roles", () => {
           expect(eff.role).toBeLessThan(before);
           // What struck it within the last 20 years, or no single reason.
           const cause = e.causes[0]!;
-          const blow = cause.kind === "event" ? h.events[cause.event]! : undefined;
+          const blow = cause.kind === "event" ? h.events.get(cause.event)! : undefined;
           if (blow === undefined) expect(cause).toMatchObject({ code: "decline" });
           else {
             expect(blow.effects).toContainEqual(

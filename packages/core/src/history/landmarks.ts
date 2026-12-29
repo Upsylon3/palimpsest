@@ -486,7 +486,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
   });
 
   for (const event of eventsThisYear(ctx.log, year, PEACE)) {
-    const war = h.wars[ctx.log.events[event]!.wars[0]!]!;
+    const war = h.wars[ctx.log.events.get(event)!.wars[0]!]!;
     const winner =
       war.outcome === "attacker" ? war.attacker : war.outcome === "defender" ? war.defender : -1;
     if (winner >= 0) w.won.set(winner, { event, year, ruler: state.realmRuler[winner]! });
@@ -494,7 +494,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
   // An abandoned settlement leaves its landmarks to ruin.
   for (const e of eventsThisYear(ctx.log, year, ABANDONED)) {
-    for (const s of ctx.log.events[e]!.settlements) {
+    for (const s of ctx.log.events.get(e)!.settlements) {
       for (const id of inSettlement.get(s) ?? []) {
         if (!present(state, id)) continue;
         const l = h.landmarks[id]!;
@@ -519,8 +519,8 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
   // A statue falls with the rule of whoever it shows.
   for (const event of eventsThisYear(ctx.log, year, UPSETS)) {
-    const e = ctx.log.events[event]!;
-    const houseOf = (c: number): number => h.characters[c]?.dynasty ?? -1;
+    const e = ctx.log.events.get(event)!;
+    const houseOf = (c: number): number => h.characters.get(c)?.dynasty ?? -1;
     const [usurper, deposed] = e.subjects.map((s) => s.id);
     h.landmarks.forEach((l, id) => {
       if (l.kind !== "statue" || !present(state, id)) return;
@@ -543,7 +543,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
   // Nor does it stand where the court has come to a faith without images.
   for (const event of eventsThisYear(ctx.log, year, TURNS)) {
-    const e = ctx.log.events[event]!;
+    const e = ctx.log.events.get(event)!;
     h.landmarks.forEach((l, id) => {
       if (l.kind !== "statue" || !present(state, id)) return;
       const owner = state.provinceOwner[l.province]!;
@@ -561,10 +561,10 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
   // Nobody stops at the inns of a great road that merchants no longer go.
   for (const event of eventsThisYear(ctx.log, year, SILENT)) {
-    const road = ctx.log.events[event]!.effects.find((f) => f.kind === "road")?.road;
+    const road = ctx.log.events.get(event)!.effects.find((f) => f.kind === "road")?.road;
     h.landmarks.forEach((l, id) => {
       if (l.kind !== "inn" || state.landmarkState[id] !== LANDMARK_STATE.standing) return;
-      const why = ctx.log.events[w.begunEvent[id]!]!.causes[0]!;
+      const why = ctx.log.events.get(w.begunEvent[id]!)!.causes[0]!;
       if (why.kind !== "condition" || why.value !== road || !rng.chance(R.emptied)) return;
       damage(id, [{ kind: "event", event }], []);
     });
@@ -572,7 +572,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
 
   // What struck a settlement this year strikes the landmarks in it, and a flood the bridges near by.
   for (const event of eventsThisYear(ctx.log, year, BLOWS)) {
-    const e = ctx.log.events[event]!;
+    const e = ctx.log.events.get(event)!;
     const realms = e.wars.length > 0 ? [e.realms[0]!] : [];
     const cause: Cause = { kind: "event", event };
     const standing = (id: number): boolean => state.landmarkState[id] === LANDMARK_STATE.standing;
@@ -596,7 +596,7 @@ function decay(ctx: SimContext, rng: Prng, year: number): void {
   // Those in open country suffer when their province is taken in battle (the winner is not its owner).
   const sacked = new Set<number>();
   for (const e of eventsThisYear(ctx.log, year, BATTLES)) {
-    const b = ctx.log.events[e]!;
+    const b = ctx.log.events.get(e)!;
     const p = b.province;
     const winner = b.realms[0]!;
     if (sacked.has(p) || winner === w.ownerOf[p]) continue;
@@ -730,7 +730,7 @@ function mend(ctx: SimContext, rng: Prng, year: number): void {
     if (!(state.realmWealth[owner]! >= cost)) return;
     const ruler = state.realmRuler[owner]!;
     const pious =
-      l.kind === "temple" && ruler >= 0 && h.characters[ruler]!.traits.includes("pious");
+      l.kind === "temple" && ruler >= 0 && h.characters.get(ruler)!.traits.includes("pious");
     if (!rng.chance(LANDMARK_RULES.rebuild * (pious ? 2 : 1))) return;
     state.realmWealth[owner] = state.realmWealth[owner]! - cost;
     change(
@@ -955,7 +955,7 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
   const government = state.realmGovernment[r]!;
   if (
     ruler >= 0 &&
-    h.characters[ruler]!.traits.includes("ambitious") &&
+    h.characters.get(ruler)!.traits.includes("ambitious") &&
     (government === GOVERNMENT.kingdom || government === GOVERNMENT.empire) &&
     capital >= 0 &&
     state.settlementAlive[capital] === 1 &&
@@ -1033,7 +1033,7 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
       const reign = h.reigns[i]!;
       if (reign.end < 0 || year - reign.end > R.tombYears) continue;
       if (reign.realm !== r || reign.end - reign.start < least) continue;
-      const dead = h.characters[reign.ruler]!;
+      const dead = h.characters.get(reign.ruler)!;
       if (dead.died !== reign.end || workOf(ctx).entombed.has(dead.id)) continue;
       if (!dead.traits.includes("ambitious") && !dead.traits.includes("pious")) continue;
       const site = h.settlements[capital]!;
@@ -1083,7 +1083,7 @@ function laterProject(
       const isVictor = won?.ruler === ruler && year - won.year <= R.statueWar;
       const reign = h.reigns.find((x) => x.realm === r && x.end < 0);
       const isVain =
-        h.characters[ruler]!.traits.includes("ambitious") &&
+        h.characters.get(ruler)!.traits.includes("ambitious") &&
         reign !== undefined &&
         year - reign.start >= R.statueReign;
       if (!isVictor && !isVain) return undefined;
@@ -1311,7 +1311,7 @@ function begin(
   const m = ctx.world.geography.mesh;
   const nameId =
     p.kind === "statue"
-      ? h.characters[p.ruler]!.nameId
+      ? h.characters.get(p.ruler)!.nameId
       : coinName(book, language, "landmark", conceptsFor(ctx, p, rng), year, people, rng, {
           x: m.x[p.cell]!,
           y: m.y[p.cell]!,
@@ -1372,7 +1372,7 @@ function build(ctx: SimContext, rng: Prng, year: number): void {
     if (captivityOf(ctx, r) !== undefined) continue;
     // Whoever decides for the realm (a regent for a child) decides to build.
     const actor = actorOf(state, r);
-    const traits = actor >= 0 ? h.characters[actor]!.traits : [];
+    const traits = actor >= 0 ? h.characters.get(actor)!.traits : [];
     const keen = state.realmGovernment[r] === GOVERNMENT.temple ? LANDMARK_RULES.priests : 1;
     const start = LANDMARK_RULES.start * traitFactor(traits, "build") * habitsOf(ctx).works;
     const isAffordable = (p: Project | undefined): p is Project =>

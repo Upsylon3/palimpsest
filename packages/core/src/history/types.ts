@@ -1,4 +1,6 @@
 import type { Language } from "../language/lexicon";
+import type { List } from "../list/list";
+import type { Events } from "./events";
 import type { Good } from "./goods";
 import type { Arms } from "./heraldry";
 import type { NameRecord } from "../language/names";
@@ -575,6 +577,14 @@ export interface Marriage {
 /** How goods mostly travel along a route. */
 export type RouteMode = "land" | "river" | "sea";
 
+/** The events that found a realm: they give it its form of government and what it knows. */
+export const REALM_FOUNDINGS = [
+  "realm-founded",
+  "realm-partitioned",
+  "league-formed",
+  "temple-founded",
+] as const satisfies readonly EventType[];
+
 /** Whether an event is a part of a realm breaking away from it: a revolt, or a colony that frees itself. */
 export const isUprising = (e: { type: EventType } | undefined): boolean =>
   e?.type === "revolt" || e?.type === "colony-freed";
@@ -765,10 +775,9 @@ export interface Epidemic {
  * How a reign ended. The ruler died: of age or illness, of a plague, by an accident, by murder, in
  * battle, at sea on the way to a war, or a prisoner. The ruler lived on: laid down the crown, lost it to a usurper, was over the years of an office, or
  * made way for a head that cities or priests chose. Or the realm went with the reign: its crown was
- * joined to another, or it fell. Worlds made before 1.5.0 did not record it.
+ * joined to another, or it fell.
  */
 export const REIGN_ENDS = [
-  "unknown",
   "died",
   "plague",
   "accident",
@@ -928,12 +937,12 @@ export interface InnovationRecord {
 export interface History {
   /** The present: years run from 0 to this. */
   years: number;
-  events: HistoryEvent[];
+  events: Events;
   snapshots: Snapshot[];
   settlements: Settlement[];
   realms: Realm[];
   wars: War[];
-  characters: Character[];
+  characters: List<Character>;
   reigns: Reign[];
   dynasties: Dynasty[];
   marriages: Marriage[];

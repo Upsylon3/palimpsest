@@ -18,7 +18,7 @@ describe("rulers", () => {
       const s = stateAt(h, year);
       for (let r = 0; r < s.realmAlive.length; r++) {
         if (s.realmAlive[r] !== 1) continue;
-        const ruler = h.characters[s.realmRuler[r]!];
+        const ruler = h.characters.get(s.realmRuler[r]!);
         expect(ruler, `realm ${r} in ${year}`).toBeDefined();
         expect(aliveAt(ruler!, year), `ruler of realm ${r} in ${year}`).toBe(true);
         checked++;
@@ -32,11 +32,11 @@ describe("rulers", () => {
     for (let year = 0; year <= h.years; year++) {
       const s = stateAt(h, year);
       for (let r = 0; r < s.realmAlive.length; r++) {
-        const ruler = h.characters[s.realmRuler[r]!];
+        const ruler = h.characters.get(s.realmRuler[r]!);
         if (s.realmAlive[r] !== 1 || ruler === undefined || ageAt(ruler, year) >= ADULT_AGE)
           continue;
         minors++;
-        const regent = h.characters[s.realmRegent[r]!];
+        const regent = h.characters.get(s.realmRegent[r]!);
         expect(regent, `realm ${r} in ${year}`).toBeDefined();
         expect(aliveAt(regent!, year) && ageAt(regent!, year) >= ADULT_AGE).toBe(true);
       }
@@ -50,7 +50,7 @@ describe("births", () => {
     const born = h.characters.filter((c) => c.mother >= 0);
     expect(born.length).toBeGreaterThan(100);
     for (const c of born) {
-      const mother = h.characters[c.mother]!;
+      const mother = h.characters.get(c.mother)!;
       expect(ageAt(mother, c.born), `character ${c.id}`).toBeGreaterThanOrEqual(16);
       expect(ageAt(mother, c.born), `character ${c.id}`).toBeLessThanOrEqual(45);
       if (mother.died >= 0) expect(c.born).toBeLessThanOrEqual(mother.died);
@@ -59,7 +59,7 @@ describe("births", () => {
 
   it("a father dies at most one year before the birth", () => {
     for (const c of h.characters) {
-      const father = h.characters[c.father];
+      const father = h.characters.get(c.father);
       if (father !== undefined && father.died >= 0) {
         expect(c.born - father.died, `character ${c.id}`).toBeLessThanOrEqual(1);
       }
@@ -83,7 +83,7 @@ describe("given names", () => {
     const names = new Map<number, number[]>();
     for (const r of h.reigns) {
       const list = names.get(r.realm) ?? [];
-      list.push(h.characters[r.ruler]!.nameId);
+      list.push(h.characters.get(r.ruler)!.nameId);
       names.set(r.realm, list);
     }
     expect([...names.values()].some((ids) => new Set(ids).size < ids.length)).toBe(true);

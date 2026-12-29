@@ -129,7 +129,6 @@ export interface WorldIndex {
   };
 }
 
-/** Event ids per subject, in two passes over the log: count the rows, then fill them. */
 /**
  * The goods that an event is about, by their place in `GOODS`: what a source gives, a craft makes
  * or a great road brings, what the invention behind a craft makes, what a route turned to.
@@ -153,129 +152,114 @@ function goodsIn(h: World["society"]["history"], e: HistoryEvent): number[] {
   return out.flatMap((g) => (g === undefined ? [] : [GOODS.indexOf(g)]));
 }
 
-function eventsBy(
-  events: readonly HistoryEvent[],
-  rows: number,
-  subjects: (e: HistoryEvent) => readonly number[],
-): Csr {
-  const start = new Int32Array(rows + 1);
-  // `last[id]` is the latest event written to row `id`: an event repeating a subject adds it once.
-  const last = new Int32Array(rows).fill(-1);
-  for (const e of events) {
-    for (const id of subjects(e)) {
-      if (id < 0 || id >= rows || last[id] === e.id) continue;
-      last[id] = e.id;
-      start[id + 1]!++;
+/** Rows of event ids in the making: one for each entity of a kind. */
+class Rows {
+  /** The latest event of each row: an event that names an entity twice stands in its row once. */
+  private readonly last: Int32Array;
+  private readonly rows: number[] = [];
+  private readonly events: number[] = [];
+
+  constructor(count: number) {
+    this.last = new Int32Array(count).fill(-1);
+  }
+
+  /** Adds an event to the rows of `ids`, and leaves out those that have none, such as -1. */
+  add(event: number, ids: Iterable<number>): void {
+    for (const id of ids) {
+      if (id < 0 || id >= this.last.length || this.last[id] === event) continue;
+      this.last[id] = event;
+      this.rows.push(id);
+      this.events.push(event);
     }
   }
-  for (let i = 0; i < rows; i++) start[i + 1]! += start[i]!;
-  const items = new Int32Array(start[rows]!);
-  const fill = start.slice(0, rows);
-  last.fill(-1);
-  for (const e of events) {
-    for (const id of subjects(e)) {
-      if (id < 0 || id >= rows || last[id] === e.id) continue;
-      last[id] = e.id;
-      items[fill[id]!++] = e.id;
-    }
+
+  finish(): Csr {
+    const start = new Int32Array(this.last.length + 1);
+    for (const id of this.rows) start[id + 1]!++;
+    for (let id = 0; id < this.last.length; id++) start[id + 1]! += start[id]!;
+    const items = new Int32Array(this.rows.length);
+    const fill = start.slice(0, -1);
+    this.rows.forEach((id, i) => {
+      items[fill[id]!++] = this.events[i]!;
+    });
+    return { start, items };
   }
-  return { start, items };
 }
 
-/**
- * Event ids per subject (`HistoryEvent.subjects`, for a character the events whose `actor` it
- * is too, and for an innovation those with an `innovation` effect of it), one `Csr` for each kind with a count in `rows`,
- * as `eventsBy` builds them, in two passes over the log for all the kinds together.
- */
-function eventsBySubject(
-  events: readonly HistoryEvent[],
-  rows: Partial<Record<SubjectKind, number>>,
-): Partial<Record<SubjectKind, Csr>> {
-  const tables = new Map<SubjectKind, { start: Int32Array; last: Int32Array }>();
-  for (const [kind, count] of Object.entries(rows) as [SubjectKind, number][]) {
-    tables.set(kind, { start: new Int32Array(count + 1), last: new Int32Array(count).fill(-1) });
-  }
-  const each = (visit: (start: Int32Array, kind: SubjectKind, id: number, e: number) => void) => {
-    const take = (e: HistoryEvent, kind: SubjectKind, id: number): void => {
-      const t = tables.get(kind);
-      if (t === undefined || id < 0 || id >= t.last.length || t.last[id] === e.id) return;
-      t.last[id] = e.id;
-      visit(t.start, kind, id, e.id);
-    };
-    for (const e of events) {
-      for (const x of e.subjects) take(e, x.kind, x.id);
-      // A character's deeds are also the events it acted in, and an innovation's history every
-      // realm that learned it.
-      take(e, "character", e.actor);
-      for (const x of e.effects)
-        if (x.kind === "innovation" || x.kind === "secret") take(e, "innovation", x.innovation);
-      for (const c of e.causes)
-        if (c.kind === "condition" && c.code === "learned-from-book") take(e, "book", c.value);
-    }
+/** The rows of events in `WorldIndex`, in one walk over the log. */
+function eventRows(world: World) {
+  const { society } = world;
+  const h = society.history;
+  const rows = {
+    byRealm: new Rows(h.realms.length),
+    bySettlement: new Rows(h.settlements.length),
+    byProvince: new Rows(world.provinces.provinces.length),
+    byPeople: new Rows(society.peoples.length),
+    byWar: new Rows(h.wars.length),
+    byLanguage: new Rows(society.languages.length),
+    byCharacter: new Rows(h.characters.length),
+    byDynasty: new Rows(h.dynasties.length),
+    byReligion: new Rows(h.religions.length),
+    byLandmark: new Rows(h.landmarks.length),
+    byRoute: new Rows(h.routes.length),
+    byEpidemic: new Rows(h.epidemics.length),
+    byInnovation: new Rows(INNOVATIONS.length),
+    byVolcano: new Rows(society.features.volcano.length),
+    byBook: new Rows(h.books.length),
+    byTreasure: new Rows(h.treasures.length),
+    byRoad: new Rows(h.roads.length),
+    byGood: new Rows(h.goods),
   };
-  each((start, _, id) => start[id + 1]!++);
-  const fills = new Map<SubjectKind, { items: Int32Array; fill: Int32Array }>();
-  for (const [kind, t] of tables) {
-    const n = t.last.length;
-    for (let i = 0; i < n; i++) t.start[i + 1]! += t.start[i]!;
-    fills.set(kind, { items: new Int32Array(t.start[n]!), fill: t.start.slice(0, n) });
-    t.last.fill(-1);
+  const bySubject: Partial<Record<SubjectKind, Rows>> = {
+    character: rows.byCharacter,
+    dynasty: rows.byDynasty,
+    religion: rows.byReligion,
+    landmark: rows.byLandmark,
+    route: rows.byRoute,
+    epidemic: rows.byEpidemic,
+    innovation: rows.byInnovation,
+    volcano: rows.byVolcano,
+    book: rows.byBook,
+    treasure: rows.byTreasure,
+    road: rows.byRoad,
+  };
+  const notable: number[] = [];
+
+  for (const e of h.events) {
+    rows.byRealm.add(e.id, e.realms);
+    rows.bySettlement.add(e.id, PLACE_EVENTS.has(e.type) ? placesStruck(e) : e.settlements);
+    rows.byProvince.add(e.id, [e.province, ...e.provinces]);
+    rows.byPeople.add(e.id, e.peoples);
+    rows.byWar.add(e.id, e.wars);
+    if (e.type === "people-founded" || e.type === "people-split") {
+      const spoken = e.peoples.map((p) => society.peoples[p]?.languageId ?? -1);
+      rows.byLanguage.add(e.id, spoken);
+    }
+    for (const x of e.subjects) bySubject[x.kind]?.add(e.id, [x.id]);
+    // A character's deeds are also the events it acted in, and an innovation's history every
+    // realm that learned it.
+    rows.byCharacter.add(e.id, [e.actor]);
+    for (const x of e.effects)
+      if (x.kind === "innovation" || x.kind === "secret")
+        rows.byInnovation.add(e.id, [x.innovation]);
+    for (const c of e.causes)
+      if (c.kind === "condition" && c.code === "learned-from-book")
+        rows.byBook.add(e.id, [c.value]);
+    rows.byGood.add(e.id, goodsIn(h, e));
+    if (e.notable) notable.push(e.id);
   }
-  each((_, kind, id, e) => {
-    const f = fills.get(kind)!;
-    f.items[f.fill[id]!++] = e;
-  });
-  const out: Partial<Record<SubjectKind, Csr>> = {};
-  for (const [kind, t] of tables) out[kind] = { start: t.start, items: fills.get(kind)!.items };
-  return out;
+
+  const finished = Object.entries(rows).map(([name, x]) => [name, x.finish()]);
+  return {
+    ...(Object.fromEntries(finished) as Record<keyof typeof rows, Csr>),
+    notable: Int32Array.from(notable),
+  };
 }
 
 /** Builds the index of a finished world. It reads the world and never changes it. */
 export function buildWorldIndex(world: World): WorldIndex {
   const s = world.society;
   const h = s.history;
-
-  const byRealm = eventsBy(h.events, h.realms.length, (e) => e.realms);
-  const bySettlement = eventsBy(h.events, h.settlements.length, (e) =>
-    PLACE_EVENTS.has(e.type) ? placesStruck(e) : e.settlements,
-  );
-  const byProvince = eventsBy(h.events, world.provinces.provinces.length, (e) => [
-    e.province,
-    ...e.provinces,
-  ]);
-  const byPeople = eventsBy(h.events, s.peoples.length, (e) => e.peoples);
-  const byWar = eventsBy(h.events, h.wars.length, (e) => e.wars);
-  const byLanguage = eventsBy(h.events, s.languages.length, (e) =>
-    e.type === "people-founded" || e.type === "people-split"
-      ? e.peoples.map((p) => s.peoples[p]?.languageId ?? -1)
-      : [],
-  );
-  const subjects = eventsBySubject(h.events, {
-    character: h.characters.length,
-    dynasty: h.dynasties.length,
-    religion: h.religions.length,
-    landmark: h.landmarks.length,
-    route: h.routes.length,
-    epidemic: h.epidemics.length,
-    innovation: INNOVATIONS.length,
-    volcano: s.features.volcano.length,
-    book: h.books.length,
-    road: h.roads.length,
-    treasure: h.treasures.length,
-  });
-  const byCharacter = subjects.character!;
-  const byDynasty = subjects.dynasty!;
-  const byReligion = subjects.religion!;
-  const byLandmark = subjects.landmark!;
-  const byRoute = subjects.route!;
-  const byEpidemic = subjects.epidemic!;
-  const byInnovation = subjects.innovation!;
-  const byVolcano = subjects.volcano!;
-  const byBook = subjects.book!;
-  const byTreasure = subjects.treasure!;
-  const byRoad = subjects.road!;
-  const byGood = eventsBy(h.events, h.goods, (e) => goodsIn(h, e));
-  const notable = Int32Array.from(h.events.filter((e) => e.notable).map((e) => e.id));
 
   // Every record starts as nobody's, with the kind its own record gives; the holders then claim
   // theirs. A record held twice (not made by the generator) stays with its first holder.
@@ -349,25 +333,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   });
 
   return {
-    byRealm,
-    bySettlement,
-    byProvince,
-    byPeople,
-    byWar,
-    byLanguage,
-    byCharacter,
-    byDynasty,
-    byReligion,
-    byLandmark,
-    byRoute,
-    byEpidemic,
-    byInnovation,
-    byVolcano,
-    byBook,
-    byTreasure,
-    byRoad,
-    byGood,
-    notable,
+    ...eventRows(world),
     names: {
       text: s.names.map((r) => r.text),
       folded: s.names.map((r) => foldName(r.text)),

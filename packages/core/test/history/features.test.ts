@@ -10,7 +10,7 @@ import {
 import { foldName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
-import { contextFor } from "./helpers";
+import { readContext } from "./helpers";
 
 const SEEDS = ["palimpsest-golden", "inv-0", "history-5"] as const;
 
@@ -178,13 +178,12 @@ describe("naming the features on settling", () => {
 
   it("is a no-op for a province whose features already have names", () => {
     const world = worlds[0]!;
-    const ctx = contextFor(world, 400);
     const settled = [...settledProvinces(world)];
     const first = world.society.peoples[0]!;
-    // Re-use the finished world's society so every feature near the province is already named.
+    // In the finished world every feature near the province is already named.
     const before = world.society.names.length;
-    const again = { ...ctx, society: world.society, book: ctx.book };
-    nameFeaturesOnSettling(again, settled[0]!, 400, first.id);
+    const ctx = readContext(world);
+    nameFeaturesOnSettling(ctx, settled[0]!, 400, first.id);
     expect(world.society.names.length).toBe(before);
     expect(ctx.book.records.length).toBe(0);
   });

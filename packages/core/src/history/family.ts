@@ -168,7 +168,7 @@ export function addToFamily(fam: Family, c: Character): void {
 export function marry(ctx: SimContext, fam: Family, a: number, b: number, year: number): number {
   const chars = ctx.society.history.characters;
   const marriages = ctx.society.history.marriages;
-  const [husband, wife] = chars[a]!.sex === "male" ? [a, b] : [b, a];
+  const [husband, wife] = chars.get(a)!.sex === "male" ? [a, b] : [b, a];
   const id = marriages.length;
   marriages.push({ id, husband, wife, year, ended: -1, treaty: -1 });
   fam.spouse[a] = b;
@@ -191,18 +191,20 @@ export const widowed = (ctx: SimContext, fam: Family, id: number): boolean =>
 /** The living spouse of `id`, -1 for none. */
 export function spouseOf(ctx: SimContext, fam: Family, id: number): number {
   const s = fam.spouse[id] ?? -1;
-  return s >= 0 && alive(ctx.society.history.characters[s]!) ? s : -1;
+  return s >= 0 && alive(ctx.society.history.characters.get(s)!) ? s : -1;
 }
 
 /** The children of `id`, eldest first. */
 export function childrenOf(ctx: SimContext, fam: Family, id: number): number[] {
   const chars = ctx.society.history.characters;
-  return [...(fam.children[id] ?? [])].sort((a, b) => chars[a]!.born - chars[b]!.born || a - b);
+  return [...(fam.children[id] ?? [])].sort(
+    (a, b) => chars.get(a)!.born - chars.get(b)!.born || a - b,
+  );
 }
 
 /** The children of `id`'s father and mother other than `id`, ascending. */
 export function siblingsOf(ctx: SimContext, fam: Family, id: number): number[] {
-  const c = ctx.society.history.characters[id]!;
+  const c = ctx.society.history.characters.get(id)!;
   const out = new Set<number>();
   for (const parent of [c.father, c.mother]) {
     if (parent >= 0) for (const s of fam.children[parent]!) if (s !== id) out.add(s);
@@ -252,7 +254,7 @@ export function circleOf(ctx: SimContext, fam: Family): { id: number; home: numb
   const out: { id: number; home: number }[] = [];
   const seen = new Set<number>();
   const add = (id: number, home: number): void => {
-    if (id < 0 || seen.has(id) || fam.left.has(id) || !alive(chars[id]!)) return;
+    if (id < 0 || seen.has(id) || fam.left.has(id) || !alive(chars.get(id)!)) return;
     seen.add(id);
     out.push({ id, home });
   };
@@ -261,7 +263,7 @@ export function circleOf(ctx: SimContext, fam: Family): { id: number; home: numb
     if (state.realmAlive[realm] !== 1) continue;
     const ruler = state.realmRuler[realm]!;
     // The head of a league or a temple state has no house to carry on.
-    if (ruler < 0 || chars[ruler]!.dynasty < 0) continue;
+    if (ruler < 0 || chars.get(ruler)!.dynasty < 0) continue;
     const home = seatOf(ctx, realm).province;
     // A prisoner lives where the captor does, and dies of the plagues there.
     const held = fam.captives.get(realm);
@@ -273,14 +275,14 @@ export function circleOf(ctx: SimContext, fam: Family): { id: number; home: numb
     }
     for (const sibling of siblingsOf(ctx, fam, ruler)) add(sibling, home);
   }
-  fam.exRulers = fam.exRulers.filter((id) => alive(chars[id]!));
+  fam.exRulers = fam.exRulers.filter((id) => alive(chars.get(id)!));
   for (const ex of fam.exRulers) {
-    add(ex, chars[ex]!.birthProvince);
-    add(spouseOf(ctx, fam, ex), chars[ex]!.birthProvince);
+    add(ex, chars.get(ex)!.birthProvince);
+    add(spouseOf(ctx, fam, ex), chars.get(ex)!.birthProvince);
   }
   for (const d of ctx.society.history.dynasties) {
     if (d.parent < 0 || d.extinct >= 0) continue;
-    const head = chars[d.founder]!;
+    const head = chars.get(d.founder)!;
     add(head.id, head.birthProvince);
     add(spouseOf(ctx, fam, head.id), head.birthProvince);
   }

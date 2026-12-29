@@ -16,8 +16,9 @@ const listed = (page: Page) =>
 const VERSION = /"(.+)"/.exec(
   readFileSync(new URL("../../core/src/version.ts", import.meta.url), "utf8"),
 )![1]!;
+/** A small world as a file, with two of its settlements opened. */
 const FEN = fileURLToPath(
-  new URL("../../core/test/fixtures/worlds/format-1.palimpsest", import.meta.url),
+  new URL("../../core/test/fixtures/worlds/format-8.palimpsest", import.meta.url),
 );
 
 /** Waits until the worker has stored a world: from then on a reload finds it. */
@@ -37,36 +38,39 @@ const isStored = async (id: string): Promise<boolean> => {
 /** A name with what a careless file name, file or page would trip over. */
 const NAME = `Île d'"Or" <b>`;
 
-test("a world kept by an earlier version opens from its link as it was", async ({ page }) => {
-  const file = readFileSync(FEN);
-  // Stored as version 0.4.1 does it, before the app is there: this is what must go on being read.
-  await page.route("**/before", (route) => route.fulfill({ contentType: "text/html", body: "" }));
-  await page.goto("before");
-  await page.evaluate(
-    async (packed) => {
-      const opening = indexedDB.open("palimpsest-worlds", 1);
-      opening.onupgradeneeded = () => {
-        opening.result.createObjectStore("worlds", { keyPath: "id" });
-        opening.result.createObjectStore("records");
-      };
-      await new Promise((done) => (opening.onsuccess = done));
-      const t = opening.result.transaction(["worlds", "records"], "readwrite");
-      const id = "0.3.0/tiny/800/fen";
-      const facts = { name: "Fen", seed: "fen", size: "tiny", years: 800, version: "0.3.0" };
-      t.objectStore("worlds").put({ id, ...facts, saved: false, opened: 1, picture: null });
-      t.objectStore("records").put(new Uint8Array(packed).buffer, id);
-      await new Promise((done) => (t.oncomplete = done));
-      opening.result.close();
-    },
-    [...file.subarray(file.indexOf(10) + 1)],
-  );
-  await page.goto("?tour=off#seed=fen&size=tiny&years=800&v=0.3.0&year=400");
-  for (const again of [false, true]) {
-    if (again) await page.reload();
-    await expect(seedLine(page)).toHaveText('Seed "fen" · tiny · v0.3.0');
-    expect(await hook(page, "year")).toBe(400);
-    await expect(page.getByText(/^This link was made with/)).toBeHidden();
-  }
+/** Makes the record of a kept world one of the format before today's. */
+const makeOlder = async (id: string): Promise<void> => {
+  const opening = indexedDB.open("palimpsest-worlds");
+  await new Promise((done) => (opening.onsuccess = done));
+  const records = () => opening.result.transaction("records", "readwrite").objectStore("records");
+  const through = (bytes: ArrayBuffer, stream: GenericTransformStream): Promise<ArrayBuffer> =>
+    new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer();
+  const reading = records().get(id);
+  await new Promise((done) => (reading.onsuccess = done));
+  const record = await through(reading.result, new DecompressionStream("gzip"));
+  const format = new DataView(record);
+  format.setUint32(0, format.getUint32(0, true) - 1, true);
+  const packed = await through(record, new CompressionStream("gzip"));
+  const writing = records().put(packed, id);
+  await new Promise((done) => (writing.onsuccess = done));
+  opening.result.close();
+};
+
+test("a world in an older form says so, and its seed makes it again", async ({ page }) => {
+  await generateTiny(page, "older");
+  const realms = await hook(page, "realmNames");
+  const id = `${VERSION}/tiny/400/older`;
+  await stored(page, id);
+  await page.evaluate(makeOlder, id);
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("in a form that this one no longer reads.");
+  await expect(page.getByText("Its seed makes the very same world.")).toBeVisible();
+  await button(page, "Make a world from its seed").click();
+  await expect(map(page)).toBeVisible();
+  expect(await hook(page, "realmNames")).toEqual(realms);
+  await stored(page, id);
+  await page.reload();
+  await expect(map(page)).toBeVisible();
 });
 
 test(
@@ -175,39 +179,35 @@ test("the start page lists the kept worlds, to open, name, save and delete", asy
   await expect(listed(page).first()).toContainText(/seed "second" .* saved/);
 });
 
-test(
-  "a world of an earlier version opens from a file, and leaves as one",
-  ENGINES,
-  async ({ page, browser }) => {
-    const open = (at: Page, file: string) => at.getByLabel("Open a file").setInputFiles(file);
-    await page.goto("?tour=off");
-    await open(page, FEN);
-    for (const again of [false, true]) {
-      if (again) await page.reload();
-      await expect(seedLine(page)).toHaveText('Seed "fen" · tiny · v0.3.0');
-      await expect(page.getByText(/^This link was made with/)).toBeHidden();
-      await expect(button(page, "Save")).toBeVisible();
-      await stored(page, "0.3.0/tiny/800/fen");
-    }
-    await button(page, "New world").click();
-    await listed(page).getByRole("button", { name: "Rename: Teseisauch" }).click();
-    await page.keyboard.type(NAME);
-    await page.keyboard.press("Enter");
-    const download = page.waitForEvent("download");
-    await listed(page)
-      .getByRole("button", { name: `Download: ${NAME}` })
-      .click();
-    const file = await download;
-    expect(file.suggestedFilename()).toMatch(/\.palimpsest$/);
+test("a world opens from a file, and leaves as one", ENGINES, async ({ page, browser }) => {
+  const open = (at: Page, file: string) => at.getByLabel("Open a file").setInputFiles(file);
+  await page.goto("?tour=off");
+  await open(page, FEN);
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    await expect(seedLine(page)).toHaveText('Seed "fen" · tiny · v1.5.0');
+    await expect(page.getByText(/^This link was made with/)).toBeHidden();
+    await expect(button(page, "Save")).toBeVisible();
+    await stored(page, "1.5.0/tiny/800/fen");
+  }
+  await button(page, "New world").click();
+  await listed(page).getByRole("button", { name: "Rename: Teseisauch" }).click();
+  await page.keyboard.type(NAME);
+  await page.keyboard.press("Enter");
+  const download = page.waitForEvent("download");
+  await listed(page)
+    .getByRole("button", { name: `Download: ${NAME}` })
+    .click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.palimpsest$/);
 
-    const elsewhere = await (await browser.newContext()).newPage();
-    await elsewhere.goto("?tour=off");
-    await open(elsewhere, await file.path());
-    await expect(seedLine(elsewhere)).toHaveText('Seed "fen" · tiny · v0.3.0');
-    await button(elsewhere, "New world").click();
-    await expect(listed(elsewhere).getByRole("heading")).toHaveText(NAME);
-  },
-);
+  const elsewhere = await (await browser.newContext()).newPage();
+  await elsewhere.goto("?tour=off");
+  await open(elsewhere, await file.path());
+  await expect(seedLine(elsewhere)).toHaveText('Seed "fen" · tiny · v1.5.0');
+  await button(elsewhere, "New world").click();
+  await expect(listed(elsewhere).getByRole("heading")).toHaveText(NAME);
+});
 
 test("a file that is not a world is refused in a sentence", async ({ page }) => {
   await page.goto("");

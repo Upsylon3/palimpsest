@@ -174,7 +174,7 @@ describe("keyFacts", () => {
       ...world.society.peoples.map((p) => ({ kind: "people", id: p.id }) as EntityRef),
       ...world.society.languages.map((l) => ({ kind: "language", id: l.id }) as EntityRef),
       ...h.wars.map((w) => ({ kind: "war", id: w.id }) as EntityRef),
-      ...h.characters.slice(-150).map((c) => ({ kind: "character", id: c.id }) as EntityRef),
+      ...[...h.characters].slice(-150).map(({ id }) => ({ kind: "character", id }) as EntityRef),
       ...h.dynasties.map((d) => ({ kind: "dynasty", id: d.id }) as EntityRef),
       ...h.religions.map((r) => ({ kind: "religion", id: r.id }) as EntityRef),
       ...h.landmarks.map((l) => ({ kind: "landmark", id: l.id }) as EntityRef),
@@ -203,7 +203,7 @@ describe("keyFacts", () => {
       }
     }
     // An event's page tells it as of its own year.
-    for (const e of h.events.slice(0, 120)) {
+    for (const e of [...h.events].slice(0, 120)) {
       for (const linked of refsOf(factsAt({ kind: "event", id: e.id }, e.year))) {
         expect(existsAt(world, linked, e.year)).toBe(true);
       }
@@ -230,7 +230,7 @@ describe("keyFacts", () => {
   });
 
   it("capitalises titles and the start of a fact, and says an event is still to come", () => {
-    const first = world.society.history.events[3]!;
+    const first = world.society.history.events.get(3)!;
     const ref: EntityRef = { kind: "event", id: first.id };
     expect(titleOf(world, ref, present)).toMatch(/^The .+ in Year \d+$/);
     const facts = factsAt({ kind: "landmass", id: 0 }, present);
@@ -373,8 +373,8 @@ describe("subjectEvents", () => {
     const ids = subjectEvents(index, { kind: "world", id: 0 });
     const { past, later } = splitEvents(world, ids, 100);
     expect([...past, ...later]).toEqual(ids);
-    expect(past.every((id) => events()[id]!.year <= 100)).toBe(true);
-    expect(later.every((id) => events()[id]!.year > 100)).toBe(true);
+    expect(past.every((id) => events().get(id)!.year <= 100)).toBe(true);
+    expect(later.every((id) => events().get(id)!.year > 100)).toBe(true);
   });
 });
 

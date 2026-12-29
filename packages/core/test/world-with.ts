@@ -1,3 +1,4 @@
+import type { HistoryEvent } from "../src/history/types";
 import { generateWorld } from "../src/world/generate";
 import type { WorldSettingsInput } from "../src/world/settings";
 import type { World } from "../src/world/types";
@@ -35,7 +36,5 @@ export function worldsWith(
 }
 
 /** How many events of these worlds are what a test needs. */
-export const countEvents = (
-  worlds: readonly World[],
-  is: (e: World["society"]["history"]["events"][number]) => boolean,
-): number => worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);
+export const countEvents = (worlds: readonly World[], is: (e: HistoryEvent) => boolean): number =>
+  worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);

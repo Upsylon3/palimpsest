@@ -41,5 +41,5 @@ export function whyOf(
 ): number | undefined {
   const { events } = world.society.history;
   const all = settersOf(world).get(`${what}:${id}`) ?? [];
-  return all.filter((e) => events[e]!.year <= year).at(-1);
+  return all.filter((e) => events.get(e)!.year <= year).at(-1);
 }

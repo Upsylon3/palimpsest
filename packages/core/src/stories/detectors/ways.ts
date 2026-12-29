@@ -13,7 +13,7 @@ function causeOf(
   ...types: HistoryEvent["type"][]
 ): HistoryEvent | undefined {
   for (const x of e.causes) {
-    const event = x.kind === "event" ? c.history.events[x.event]! : undefined;
+    const event = x.kind === "event" ? c.history.events.get(x.event)! : undefined;
     if (event !== undefined && types.includes(event.type)) return event;
   }
   return undefined;
@@ -94,7 +94,7 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
       }),
     title: (t, f) => ["the horde of ", t.person(f.others[0]!.id)],
     tell: (t, f, s) => {
-      const hunger = t.c.history.events[f.facts.hunger];
+      const hunger = t.c.history.events.get(f.facts.hunger);
       const after = hunger === undefined ? "" : HUNGERS[hunger.type as keyof typeof HUNGERS];
       return [
         s.at(f.from - 1),
@@ -126,7 +126,7 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
         else list.push(e);
       }
       return [...parts].flatMap(([id, list]) => {
-        const died = c.history.events[id]!;
+        const died = c.history.events.get(id)!;
         const realm = died.realms[0]!;
         if (governmentAt(c.history, realm, died.year - 1) !== GOVERNMENT.horde) return [];
         const reign = reignIn(c, realm, died.year - 1);
@@ -409,7 +409,7 @@ export const WAYS_OF_LIFE: readonly Detector[] = [
       /** Per people, the years in which strangers took a province of theirs. */
       const losses = new Map<number, number[]>();
       for (const id of c.captures.flat()) {
-        const e = c.history.events[id]!;
+        const e = c.history.events.get(id)!;
         const people = idAt(c.peoples[e.province]!, e.year);
         if (people < 0 || people === peopleOf(e.realms[0]!)) continue;
         losses.set(people, [...(losses.get(people) ?? []), e.year]);

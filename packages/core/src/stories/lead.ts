@@ -103,7 +103,7 @@ function whatItIs(
   next: Next,
 ): SentencePart[] | null {
   if (ref.kind === "event") {
-    const e = world.society.history.events[ref.id];
+    const e = world.society.history.events.get(ref.id);
     return e === undefined ? null : describeEvent(world, e);
   }
   const said = WHAT[ref.kind](new Teller(chronicleOf(world), state.year), ref.id, state, next);
@@ -177,7 +177,7 @@ function kin(t: Teller, who: Character): Piece | null {
   const h = t.c.history;
   const word = (man: string, woman: string): string => (who.sex === "female" ? woman : man);
   const parentsOf = (id: number): number[] =>
-    [h.characters[id]!.father, h.characters[id]!.mother].filter((x) => x >= 0);
+    [h.characters.get(id)!.father, h.characters.get(id)!.mother].filter((x) => x >= 0);
   const reigned = (id: number): boolean => reignsOf(h, id).some((r) => r.start <= t.now);
   const parents = parentsOf(who.id);
   const spouses = h.marriages
@@ -314,7 +314,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
   },
   character: (t, id, s) => {
     const h = t.c.history;
-    const who = h.characters[id]!;
+    const who = h.characters.get(id)!;
     const dead = over(t, who.died);
     const is = dead ? " was " : " is ";
     const it = t.person(id);
@@ -394,7 +394,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
         "realms",
       );
     const holds = idsWhere(h.realms.length, (r) => {
-      return s.realmAlive[r] === 1 && h.characters[s.realmRuler[r]!]?.dynasty === id;
+      return s.realmAlive[r] === 1 && h.characters.get(s.realmRuler[r]!)?.dynasty === id;
     });
     if (!gone && holds.length > 0) return [it, " rules ", list(holds)];
     const held = h.reigns.filter((r) => r.dynasty === id && r.start <= t.now).map((r) => r.realm);
@@ -562,7 +562,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
   treasure: (t, id) => {
     const h = t.c.history;
     const treasure = h.treasures[id]!;
-    const gone = over(t, h.events[treasure.ended]?.year ?? -1);
+    const gone = over(t, h.events.get(treasure.ended)?.year ?? -1);
     const stay = treasure.stays.filter((s) => s.from <= t.now).at(-1)!;
     const place = t.place(stay.settlement, over(t, stay.until) ? stay.until : t.now);
     const made = treasure.stays[0]!;
@@ -590,7 +590,7 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     const have = b.copies.filter((c) => c.from <= t.now && !over(t, c.until)).length;
     return [
       t.name("book", id),
-      over(t, b.lost < 0 ? -1 : t.c.history.events[b.lost]!.year) ? " was " : " is ",
+      over(t, b.lost < 0 ? -1 : t.c.history.events.year(b.lost)) ? " was " : " is ",
       `${BOOK_WORDS[b.kind]}, written by `,
       t.person(b.author),
       " in ",

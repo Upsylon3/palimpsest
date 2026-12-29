@@ -134,7 +134,7 @@ export class Teller {
   /** "she", "they", "it". */
   private pronouns(subject: EntityRef): Pronouns {
     if (subject.kind === "character") {
-      const woman = this.c.history.characters[subject.id]!.sex === "female";
+      const woman = this.c.history.characters.get(subject.id)!.sex === "female";
       return woman ? { it: "she", them: "her", its: "her" } : { it: "he", them: "him", its: "his" };
     }
     return this.isPlural(subject)

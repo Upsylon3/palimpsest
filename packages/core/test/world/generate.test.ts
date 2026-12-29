@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GENERATOR_VERSION } from "../../src/version";
+import { withLists } from "../../src/save/record";
 import { generateWorld } from "../../src/world/generate";
 import { worldDigest } from "../../src/world/digest";
 import { describePlain } from "../../src/text/describe";
@@ -55,7 +56,7 @@ describe("generateWorld", () => {
     const digest = worldDigest(world);
     expect(worldDigest(generateWorld({ seed: "inv-0", size: "tiny" }))).toBe(digest);
     // Workers hand the world over as a structured clone.
-    expect(worldDigest(structuredClone(world))).toBe(digest);
+    expect(worldDigest(withLists(structuredClone(world)))).toBe(digest);
   });
 
   it("keeps the golden digest for tiny seed 'palimpsest-golden'", () => {

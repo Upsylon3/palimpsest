@@ -15,14 +15,16 @@ import {
   houseOfFounder,
 } from "./characters";
 import { lawFor } from "./dynasties";
+import { latestEvent } from "./log";
 import { provincesOf, setCapital, setOwner, setRealmAlive } from "./owned";
 import { fallTreaties, freeVassal, vassalsOf } from "./treaties";
 import {
   GOVERNMENT,
+  REALM_FOUNDINGS,
   SUCCESSION_LAWS,
+  type EventType,
   headChosen,
   type Cause,
-  type EventType,
   type GovernmentForm,
   type Realm,
   type Subject,
@@ -106,7 +108,7 @@ function refreshWork(ctx: SimContext, work: RealmWork): void {
   }
   const events = ctx.log.events;
   for (; work.eventsScanned < events.length; work.eventsScanned++) {
-    const e = events[work.eventsScanned]!;
+    const e = events.get(work.eventsScanned)!;
     if ((e.type === "people-founded" || e.type === "province-settled") && e.province >= 0) {
       if (work.foundedBy[e.province]! < 0) work.foundedBy[e.province] = e.id;
     }
@@ -303,10 +305,7 @@ export function foundRealm(
   people: number,
   causes: Cause[],
   opts: {
-    type?: Extract<
-      EventType,
-      "realm-founded" | "realm-partitioned" | "league-formed" | "temple-founded"
-    >;
+    type?: (typeof REALM_FOUNDINGS)[number];
     ruler?: number;
     from?: number;
     form?: GovernmentForm;
@@ -437,21 +436,20 @@ export function endRealm(ctx: SimContext, realm: number, year: number, causeEven
   fallFrees(ctx, realm, year, fell);
 }
 
+const CAPITAL_LOST: ReadonlySet<EventType> = new Set([
+  "settlement-abandoned",
+  "province-conquered",
+]);
+
 /** The latest event that ended settlement `capital` or took its province from `realm`, -1 for none. */
 function endedCapitalEvent(ctx: SimContext, realm: number, capital: number): number {
   const province = ctx.society.history.settlements[capital]!.province;
-  const events = ctx.log.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!;
-    if (e.type === "settlement-abandoned" && e.settlements.includes(capital)) return e.id;
-    if (
-      e.type === "province-conquered" &&
-      e.provinces.includes(province) &&
-      e.realms.includes(realm)
-    )
-      return e.id;
-  }
-  return -1;
+  const last = latestEvent(ctx.log, CAPITAL_LOST, (e) =>
+    e.type === "settlement-abandoned"
+      ? e.settlements.includes(capital)
+      : e.provinces.includes(province) && e.realms.includes(realm),
+  );
+  return last?.id ?? -1;
 }
 
 /**

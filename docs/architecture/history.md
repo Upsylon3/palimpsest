@@ -10,6 +10,19 @@ Files: `history/log.ts`.
 
 `EventLog.add` appends a `HistoryEvent` and returns its id. Ids are dense, start at 0 and ascend with (year, order of emission). `add` throws on an event with no cause, on a cause that names an event that is not earlier (a smaller id) and on a year before the previous event's year. An event also carries where it happened, the realms, peoples, settlements, wars and provinces it concerns, a `notable` flag, its `effects`, its `subjects` (the characters, houses, faiths and other entities it is about) and its `actor` (the character who decided it, -1 for none); a system leaves out the last two when they are empty.
 
+## Records as numbers
+
+Files: `list/list.ts`, `list/packed-list.ts`, `history/events.ts`.
+
+`History.events` and `History.characters` are lists, not arrays: `get(id)` gives a record (`undefined` when there is none, as for the id -1), and a list can be walked, filtered and mapped. Behind both stand plain numbers. All records lie one after the other in one `Int32Array`, with a table of the shapes they have, one of their words and one of the numbers that are not whole (`packed-list.ts` says how each field is written). A history of 3 000 years has a hundred thousand events and nearly as many characters: as objects they were most of a world's memory, and each was copied by itself on the way to the page. As numbers they take about a tenth of that and go over in one piece.
+
+What this asks of the code that reads them:
+
+- **Every read makes a new object.** Two reads of one event are equal and still not the same object, so compare ids, never records. A change to a record that was read is lost.
+- **Read no more than is needed.** A read costs about half a microsecond. `events.year(id)` and `events.type(id)` read one number of an event, and `events.of("fire", "flood")` gives the events of some types without reading the others. A walk through all of them is for what needs them all, such as the chronicle of the stories or the index of the pages, and is done once.
+
+While history runs, the log is a `GrowingEvents`: at least the latest 2 048 events are objects still, since the systems ask for those most, and the older ones are numbers already. The characters change for as long as they live, so they are packed when history ends. Tests that need a log or people made by hand use `test/editable.ts`.
+
 ## Causes
 
 Every event has at least one cause: an earlier event, or a condition record (`ConditionCode`, with the province, realm and people it concerns, -1 when unused, and a value). Even a founding carries a `fertile-land` condition. Nothing is an effect of nothing, so any event can be explained by following its causes back.

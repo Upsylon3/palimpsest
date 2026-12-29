@@ -143,7 +143,7 @@ export function conquestsOf(c: Chronicle): Map<number, number[]> {
   if (known !== undefined) return known;
   const out = new Map<number, number[]>();
   for (const id of c.captures.flat().sort((a, b) => a - b)) {
-    const e = c.history.events[id]!;
+    const e = c.history.events.get(id)!;
     const reign = reignIn(c, e.realms[0]!, e.year);
     if (reign === undefined) continue;
     const list = out.get(reign.id);
@@ -201,20 +201,10 @@ export function chronicleOf(world: World): Chronicle {
   const history = world.society.history;
   const provinces = world.provinces.provinces.length;
   const realms = history.realms.length;
-  const byType = new Map<EventType, number[]>();
-  for (const { id, type } of history.events) {
-    const ids = byType.get(type);
-    if (ids === undefined) byType.set(type, [id]);
-    else ids.push(id);
-  }
   const c: Chronicle = {
     world,
     history,
-    of: (...types) =>
-      types
-        .flatMap((type) => byType.get(type) ?? [])
-        .sort((a, b) => a - b)
-        .map((id) => history.events[id]!),
+    of: (...types) => history.events.of(...types),
     years: history.years,
     owners: lists(provinces),
     peoples: lists(provinces),

@@ -1,5 +1,6 @@
 import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
+import type { List } from "../list/list";
 import type { Prng } from "../rng/prng";
 import { alive, familyOf, joinDynasty, leaveDynasty, membersOf, realmEvent } from "./family";
 import type { Family } from "./family";
@@ -60,7 +61,7 @@ export const womenMayRule = (law: SuccessionLaw): boolean =>
 
 /** What the succession rules need to know of the family, as the simulation or a test holds it. */
 export interface Kin {
-  readonly chars: readonly Character[];
+  readonly chars: List<Character>;
   /** The children of `id`, eldest first. */
   children(id: number): readonly number[];
   /** The living members of `dynasty`, ascending. */
@@ -123,11 +124,15 @@ export function eligible(
 }
 
 /** The eldest of `ids` (earliest born, then lowest id), -1 for none. */
-function eldestOf(chars: readonly Character[], ids: readonly number[]): number {
+function eldestOf(chars: List<Character>, ids: readonly number[]): number {
   let best = -1;
   for (const id of ids) {
-    const c = chars[id]!;
-    if (best < 0 || c.born < chars[best]!.born || (c.born === chars[best]!.born && id < best)) {
+    const c = chars.get(id)!;
+    if (
+      best < 0 ||
+      c.born < chars.get(best)!.born ||
+      (c.born === chars.get(best)!.born && id < best)
+    ) {
       best = id;
     }
   }
@@ -150,8 +155,8 @@ function primogeniture(
   const chars = kin.chars;
   const order = (id: number): number[] => {
     const kids = kin.children(id);
-    const sons = kids.filter((k) => chars[k]!.sex === "male");
-    return daughters ? [...sons, ...kids.filter((k) => chars[k]!.sex === "female")] : sons;
+    const sons = kids.filter((k) => chars.get(k)!.sex === "male");
+    return daughters ? [...sons, ...kids.filter((k) => chars.get(k)!.sex === "female")] : sons;
   };
   const search = (from: number, skip: number, depth: number): number => {
     if (depth > 12) return -1;
@@ -168,8 +173,8 @@ function primogeniture(
   for (let up = 0; up < 8; up++) {
     const found = search(from, skip, 0);
     if (found >= 0) return found;
-    const father = chars[from]!.father;
-    if (father < 0 || chars[father]!.dynasty !== dynasty) return -1;
+    const father = chars.get(from)!.father;
+    if (father < 0 || chars.get(father)!.dynasty !== dynasty) return -1;
     if (free(father)) return father;
     skip = from;
     from = father;
@@ -196,10 +201,10 @@ export function heirUnder(
   draw: () => number,
 ): number {
   const chars = kin.chars;
-  const dynasty = chars[late]!.dynasty;
+  const dynasty = chars.get(late)!.dynasty;
   if (dynasty < 0) return -1;
   const free = (id: number): boolean => {
-    const c = chars[id]!;
+    const c = chars.get(id)!;
     const child = c.father === late || c.mother === late;
     if (kin.left?.has(id) === true) return false;
     return alive(c) && eligible(law, c, c.dynasty, dynasty, year, child);
@@ -207,10 +212,10 @@ export function heirUnder(
   switch (law) {
     case "agnatic-seniority": {
       const maleLine = kin.members(dynasty).filter((id) => {
-        const c = chars[id]!;
-        return free(id) && (c.father < 0 || chars[c.father]!.dynasty === dynasty);
+        const c = chars.get(id)!;
+        return free(id) && (c.father < 0 || chars.get(c.father)!.dynasty === dynasty);
       });
-      const adults = maleLine.filter((id) => ageAt(chars[id]!, year) >= ADULT_AGE);
+      const adults = maleLine.filter((id) => ageAt(chars.get(id)!, year) >= ADULT_AGE);
       return eldestOf(chars, adults.length > 0 ? adults : maleLine);
     }
     case "agnatic-primogeniture":
@@ -223,7 +228,7 @@ export function heirUnder(
       let bestScore = -Infinity;
       for (const id of kin.members(dynasty)) {
         if (!free(id)) continue;
-        const score = electionScore(chars[id]!, year, draw());
+        const score = electionScore(chars.get(id)!, year, draw());
         if (score > bestScore) {
           best = id;
           bestScore = score;
@@ -241,12 +246,12 @@ export function heirUnder(
  */
 export function nearestRelative(kin: Kin, late: number): number {
   const chars = kin.chars;
-  const dynasty = chars[late]!.dynasty;
+  const dynasty = chars.get(late)!.dynasty;
   const forebears = new Set<number>();
   for (let up = [late]; up.length > 0;) {
     const next: number[] = [];
     for (const id of up) {
-      for (const p of [chars[id]!.father, chars[id]!.mother]) {
+      for (const p of [chars.get(id)!.father, chars.get(id)!.mother]) {
         if (p >= 0 && !forebears.has(p)) {
           forebears.add(p);
           next.push(p);
@@ -261,7 +266,7 @@ export function nearestRelative(kin: Kin, late: number): number {
   for (let step = 0; step < 8 && ring.length > 0; step++) {
     const next: number[] = [];
     for (const id of ring) {
-      const c = chars[id]!;
+      const c = chars.get(id)!;
       for (const k of [c.father, c.mother, ...kin.children(id)]) {
         if (k < 0 || seen.has(k)) continue;
         seen.add(k);
@@ -269,11 +274,11 @@ export function nearestRelative(kin: Kin, late: number): number {
       }
     }
     const free = next.filter(
-      (id) => alive(chars[id]!) && !forebears.has(id) && kin.left?.has(id) !== true,
+      (id) => alive(chars.get(id)!) && !forebears.has(id) && kin.left?.has(id) !== true,
     );
     const own = eldestOf(
       chars,
-      free.filter((id) => dynasty >= 0 && chars[id]!.dynasty === dynasty),
+      free.filter((id) => dynasty >= 0 && chars.get(id)!.dynasty === dynasty),
     );
     if (own >= 0) return own;
     if (fallback < 0) fallback = eldestOf(chars, free);
@@ -294,7 +299,7 @@ export function isBloodRelative(kin: Kin, of: number, who: number, steps = 8): b
   for (let up = [of]; up.length > 0;) {
     const next: number[] = [];
     for (const id of up) {
-      for (const p of [chars[id]!.father, chars[id]!.mother]) {
+      for (const p of [chars.get(id)!.father, chars.get(id)!.mother]) {
         if (p >= 0 && !forebears.has(p)) {
           forebears.add(p);
           next.push(p);
@@ -309,7 +314,7 @@ export function isBloodRelative(kin: Kin, of: number, who: number, steps = 8): b
   for (let step = 0; step < steps && ring.length > 0; step++) {
     const next: number[] = [];
     for (const id of ring) {
-      const c = chars[id]!;
+      const c = chars.get(id)!;
       for (const k of [c.father, c.mother, ...kin.children(id)]) {
         if (k < 0 || seen.has(k)) continue;
         if (k === who) return true;
@@ -454,7 +459,9 @@ export function kinOf(ctx: SimContext, fam: Family): Kin {
   return {
     chars,
     children: (id) =>
-      [...(fam.children[id] ?? [])].sort((a, b) => chars[a]!.born - chars[b]!.born || a - b),
+      [...(fam.children[id] ?? [])].sort(
+        (a, b) => chars.get(a)!.born - chars.get(b)!.born || a - b,
+      ),
     members: (d) => membersOf(fam, d),
     left:
       fam.captives.size === 0
@@ -478,14 +485,14 @@ export function heirOf(ctx: SimContext, realm: number, year: number): number {
  */
 function moveLine(ctx: SimContext, fam: Family, id: number, dynasty: number): void {
   const chars = ctx.society.history.characters;
-  const from = chars[id]!.dynasty;
+  const from = chars.get(id)!.dynasty;
   const move = (who: number): void => {
-    const c = chars[who]!;
+    const c = chars.get(who)!;
     if (from >= 0) leaveDynasty(fam, who, from);
     c.dynasty = dynasty;
     if (alive(c)) joinDynasty(fam, who, dynasty);
     for (const k of fam.children[who] ?? []) {
-      const child = chars[k]!;
+      const child = chars.get(k)!;
       if (alive(child) && child.dynasty === from) move(k);
     }
   };
@@ -509,7 +516,7 @@ export function createDynasty(
   const fam = familyOf(ctx);
   const rng = rngOfDynasties(ctx);
   const history = ctx.society.history;
-  const c = history.characters[founder]!;
+  const c = history.characters.get(founder)!;
   const seat = ctx.state.realmCapital[realm] ?? -1;
   let nameId = -1;
   let concepts: readonly string[] =
@@ -577,7 +584,7 @@ export function endDynasty(ctx: SimContext, dynasty: number, last: number, year:
   const d = history.dynasties[dynasty]!;
   d.extinct = year;
   const seat = history.settlements[d.seat];
-  const c = history.characters[last]!;
+  const c = history.characters.get(last)!;
   ctx.log.add({
     year,
     type: "dynasty-extinct",

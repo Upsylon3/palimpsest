@@ -64,8 +64,8 @@ export function eventsOfType(
 ): HistoryEvent[] {
   const events = world.society.history.events;
   return subjectEvents(index, ref)
-    .map((id) => events[id]!)
-    .filter((e) => e.type === type && e.year <= year);
+    .filter((id) => events.type(id) === type && events.year(id) <= year)
+    .map((id) => events.get(id)!);
 }
 
 /**

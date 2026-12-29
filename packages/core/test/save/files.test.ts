@@ -4,12 +4,11 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { stateAt } from "../../src/history/state";
 import { provinceWealth } from "../../src/history/wealth";
+import { PackedList } from "../../src/list/packed-list";
 import { createDetails, type Details } from "../../src/plan/details";
-import { recordOf } from "../../src/plan/record";
 import { decodeDetails, encodeDetails } from "../../src/save/details";
 import { joinWorldFile, readWorldFileHead } from "../../src/save/file";
-import { SAVE_FORMAT } from "../../src/save/migrations";
-import { SaveError, decodeWorld, encodeWorld } from "../../src/save/record";
+import { SAVE_FORMAT, SaveError, decodeWorld, encodeWorld } from "../../src/save/record";
 import { findStories } from "../../src/stories/find";
 import { describeCause, describePlain } from "../../src/text/describe";
 import { tellLegends } from "../../src/text/legends";
@@ -19,15 +18,15 @@ import type { World } from "../../src/world/types";
 
 const HOW = "CONTRIBUTING.md, “Changing what a world holds”, says what to do";
 
-/** A world saved when `format` was the newest, and what was made of the settlements opened in it. */
-function savedIn(format: number): { world: World; details: Details[] } {
+/** The world kept in today's format, and what was made of the settlements opened in it. */
+function keptWorld(): { world: World; details: Details[] } {
   // While a version is being made its format still grows: a file of it is kept once it is done.
-  if (format === SAVE_FORMAT && GENERATOR_VERSION.endsWith("-dev")) {
+  if (GENERATOR_VERSION.endsWith("-dev")) {
     const world = generateWorld({ seed: "fen", size: "tiny", historyYears: 800 });
     const opened = [13, 35].map((id) => decodeDetails(encodeDetails(createDetails(world, id))));
     return { world: decodeWorld(encodeWorld(world)), details: opened };
   }
-  const name = `format-${format}.palimpsest`;
+  const name = `format-${SAVE_FORMAT}.palimpsest`;
   const path = fileURLToPath(new URL(`../fixtures/worlds/${name}`, import.meta.url));
   if (!existsSync(path)) throw new Error(`test/fixtures/worlds has no ${name}: ${HOW}`);
   const file = readFileSync(path);
@@ -47,7 +46,8 @@ type Shape = Map<string, { types: Set<string>; fields: Set<string> }>;
  */
 function shapeOf(name: string, all: unknown[]): Shape {
   const shape: Shape = new Map();
-  const visit = (value: unknown, place: string): void => {
+  const visit = (given: unknown, place: string): void => {
+    const value = given instanceof PackedList ? [...given] : given;
     const type = Object.prototype.toString.call(value).slice(8, -1);
     // A spelling is keyed by the sounds its language has, not by fields.
     const isRecord = type === "Object" && !place.endsWith(".spelling");
@@ -78,7 +78,7 @@ function changes(old: Shape, today: Shape): string[] {
   return wrong;
 }
 
-describe("worlds saved in every format so far", () => {
+describe("a world file", () => {
   const worlds = ["fen", "loam", "silt"].map((seed) =>
     generateWorld({ seed, size: "tiny", historyYears: 800 }),
   );
@@ -88,32 +88,25 @@ describe("worlds saved in every format so far", () => {
     .flatMap((w) => [10, 13, 20, 35].map((id) => createDetails(w, id)));
   const detailsToday = shapeOf("details", settlements);
 
-  it.each(Array.from({ length: SAVE_FORMAT }, (_, i) => i + 1))(
-    "a world of format %i has everything the code expects, and its history can be told",
-    (format) => {
-      const { world, details } = savedIn(format);
-      const wrong = [
-        ...changes(shapeOf("world", [world]), today),
-        ...changes(shapeOf("details", details), detailsToday),
-      ];
-      expect(wrong, `The code no longer fits a world of format ${format}: ${HOW}`).toEqual([]);
-      for (const { plan, families, legends } of details) {
-        expect(tellLegends(world, plan, families, legends).length).toBeGreaterThan(0);
-      }
+  it("of today's format has everything the code expects, and its history can be told", () => {
+    const { world, details } = keptWorld();
+    const wrong = [
+      ...changes(shapeOf("world", [world]), today),
+      ...changes(shapeOf("details", details), detailsToday),
+    ];
+    expect(wrong, `The code no longer fits a world of format ${SAVE_FORMAT}: ${HOW}`).toEqual([]);
+    for (const { plan, families, legends } of details) {
+      expect(tellLegends(world, plan, families, legends).length).toBeGreaterThan(0);
+    }
 
-      for (const e of world.society.history.events) {
-        expect(describePlain(world, e)).toMatch(/^\S.*\.$/);
-        for (const c of e.causes) expect(describeCause(world, c, e.year, e.id)).not.toEqual([]);
-      }
-      expect(findStories(world).findings.length).toBeGreaterThan(0);
-      const { total } = provinceWealth(world, stateAt(world.society.history, 400));
-      expect(total.every(Number.isFinite)).toBe(true);
-      // What was not recorded then is not made up now.
-      if (format < 7)
-        for (const { id } of world.society.history.settlements)
-          expect(recordOf(world, id).acts.some((a) => a.kind === "burial")).toBe(false);
-    },
-  );
+    for (const e of world.society.history.events) {
+      expect(describePlain(world, e)).toMatch(/^\S.*\.$/);
+      for (const c of e.causes) expect(describeCause(world, c, e.year, e.id)).not.toEqual([]);
+    }
+    expect(findStories(world).findings.length).toBeGreaterThan(0);
+    const { total } = provinceWealth(world, stateAt(world.society.history, 400));
+    expect(total.every(Number.isFinite)).toBe(true);
+  });
 
   it("takes the settlements that were opened along, as they were", () => {
     const world = generateWorld({ seed: "details", size: "tiny" });
@@ -128,6 +121,11 @@ describe("worlds saved in every format so far", () => {
     expect(head.details.map((d) => d.settlement)).toEqual([0, 7]);
     const { from, to } = head.details[1]!;
     expect(decodeDetails(file.subarray(from, to))).toEqual(createDetails(world, 7));
+  });
+
+  it("reads the first line of a file of 0.4, which says only the name", () => {
+    const old = new TextEncoder().encode('palimpsest {"name":"Old"}\nworld');
+    expect(readWorldFileHead(old)).toEqual({ name: "Old", world: { from: 26 }, details: [] });
   });
 
   it("knows a file that is not a world", () => {

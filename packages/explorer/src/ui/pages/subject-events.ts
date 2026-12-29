@@ -66,7 +66,7 @@ export function splitEvents(
 ): { past: number[]; later: number[] } {
   const events = world.society.history.events;
   return {
-    past: ids.filter((id) => events[id]!.year <= year),
-    later: ids.filter((id) => events[id]!.year > year),
+    past: ids.filter((id) => events.year(id) <= year),
+    later: ids.filter((id) => events.year(id) > year),
   };
 }

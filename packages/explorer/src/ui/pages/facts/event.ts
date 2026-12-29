@@ -3,7 +3,7 @@ import { STATUS_LABEL, type Fact } from "./common.js";
 import { link } from "./names.js";
 
 export function eventFacts(world: World, ref: EntityRef, viewed: number): Fact[] {
-  const e = world.society.history.events[ref.id]!;
+  const e = world.society.history.events.get(ref.id)!;
   const facts: Fact[] = [];
   if (viewed < e.year) {
     facts.push({ label: STATUS_LABEL, value: [`This happens later, in Year ${e.year}.`] });

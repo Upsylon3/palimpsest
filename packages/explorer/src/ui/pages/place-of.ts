@@ -72,10 +72,10 @@ export function placeOf(
       }
       const owned = provincesOf(state, (p) => state.provinceOwner[p] === ref.id)[0];
       if (owned !== undefined) return placeOf(world, scene, { kind: "province", id: owned }, state);
-      return at(h.events[h.realms[ref.id]?.foundingEvent ?? -1]?.cell ?? -1);
+      return at(h.events.get(h.realms[ref.id]?.foundingEvent ?? -1)?.cell ?? -1);
     }
     case "event": {
-      const e = h.events[ref.id];
+      const e = h.events.get(ref.id);
       if (e === undefined) return null;
       return at(e.cell) ?? placeOf(world, scene, { kind: "province", id: e.province }, state);
     }
@@ -97,7 +97,7 @@ export function placeOf(
     case "volcano":
       return at(world.geography.volcanoes[ref.id] ?? -1);
     case "character": {
-      const province = h.characters[ref.id]?.birthProvince ?? -1;
+      const province = h.characters.get(ref.id)?.birthProvince ?? -1;
       return placeOf(world, scene, { kind: "province", id: province }, state);
     }
     case "dynasty":

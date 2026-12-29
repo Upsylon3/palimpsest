@@ -211,7 +211,7 @@ export function createBooksSystem(): HistorySystem {
     const late: Topic[] = [];
     for (const r of h.reigns) {
       if (r.realm !== realm || r.end < 0 || year - r.end > R.life.years) continue;
-      if (r.end - r.start >= R.life.reign && h.characters[r.ruler]!.died === r.end)
+      if (r.end - r.start >= R.life.reign && h.characters.get(r.ruler)!.died === r.end)
         late.push({ about: { kind: "character", id: r.ruler }, share: 1 });
     }
     add("life", R.weights.life, late);
@@ -328,7 +328,7 @@ export function createBooksSystem(): HistorySystem {
     if (title === null || idea === undefined) return;
 
     const ruler = state.realmRuler[realm] ?? -1;
-    const head = h.characters[ruler];
+    const head = h.characters.get(ruler);
     const writer =
       head !== undefined &&
       !isHeld(familyOf(ctx), ruler) &&
@@ -337,7 +337,7 @@ export function createBooksSystem(): HistorySystem {
     let local = scholars.get(settlement);
     if (local === undefined) scholars.set(settlement, (local = new Map()));
     const living = [...local.keys()].filter(
-      (id) => h.characters[id]!.died < 0 && local.get(id)! < R.most,
+      (id) => h.characters.get(id)!.died < 0 && local.get(id)! < R.most,
     );
     const author =
       writer && rng.chance(R.ruler)
@@ -401,7 +401,7 @@ export function createBooksSystem(): HistorySystem {
       seen = events.length;
       const inventions: { realm: number; id: number }[] = [];
       for (let i = from; i < seen; i++) {
-        const e = events[i]!;
+        const e = events.get(i)!;
         if (e.type === "innovation-appeared")
           for (const f of e.effects)
             if (f.kind === "innovation" && INNOVATIONS[f.innovation]!.secret !== true)
@@ -522,7 +522,7 @@ function originOf(
       case "war":
         return latestEvent(ctx.log, ORIGINS.war, (e) => e.wars.includes(id));
       case "character": {
-        const { died } = ctx.society.history.characters[id]!;
+        const { died } = ctx.society.history.characters.get(id)!;
         return latestEvent(ctx.log, ORIGINS.character, (e) => e.year === died && names(e));
       }
       case "epidemic":
