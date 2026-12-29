@@ -42,12 +42,16 @@ export class EventLog {
   }
 }
 
-/** The latest event that passes `test`, if any. */
+/** The latest event of one of `types` that passes `test`, if any. */
 export function latestEvent(
   log: EventLog,
+  types: ReadonlySet<EventType>,
   test: (e: HistoryEvent) => boolean,
 ): HistoryEvent | undefined {
-  for (let i = log.events.length - 1; i >= 0; i--) if (test(log.events[i]!)) return log.events[i];
+  for (let i = log.events.length - 1; i >= 0; i--) {
+    const e = log.events[i]!;
+    if (types.has(e.type) && test(e)) return e;
+  }
   return undefined;
 }
 

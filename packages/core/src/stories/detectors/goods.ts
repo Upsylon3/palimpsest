@@ -15,16 +15,16 @@ const goodOf = (index: number): Good => GOODS[index]!;
 const indexOf = (good: Good): number => GOODS.indexOf(good);
 
 /** Per great road, its events in order: it rose, took another course, fell silent. */
-const roadEvents = new WeakMap<Chronicle, HistoryEvent[][]>();
+const roadEvents = new WeakMap<Chronicle, number[][]>();
 function eventsOfRoad(c: Chronicle, road: number): HistoryEvent[] {
   let all = roadEvents.get(c);
   if (all === undefined) {
     all = c.history.roads.map(() => []);
-    for (const e of c.history.events)
-      for (const x of e.effects) if (x.kind === "road") all[x.road]!.push(e);
+    for (const e of c.of("road-rose", "road-moved", "road-fell"))
+      for (const x of e.effects) if (x.kind === "road") all[x.road]!.push(e.id);
     roadEvents.set(c, all);
   }
-  return all[road]!;
+  return all[road]!.map((id) => c.history.events[id]!);
 }
 
 /** Who held the land of a settlement in a year, -1 for nobody. */

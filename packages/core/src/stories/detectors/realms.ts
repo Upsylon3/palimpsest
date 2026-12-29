@@ -301,21 +301,16 @@ export const REALMS: readonly Detector[] = [
     family: "rise",
     kind: "realm",
     least: 8,
-    find: (c) =>
-      c.history.realms.flatMap((r) => {
+    find: (c) => {
+      const conquests = c.of("province-conquered");
+      return c.history.realms.flatMap((r) => {
         const cause = c.history.events[r.foundingEvent]!.causes.find(
           (x) => x.kind === "event" && isUprising(c.history.events[x.event]),
         );
         if (cause?.kind !== "event") return [];
         const old = c.history.events[cause.event]!.realms[0]!;
         const peak = peakOf(c.sizes[r.id]!);
-        const taken = c.captures
-          .flat()
-          .filter((id) => {
-            const { realms } = c.history.events[id]!;
-            return realms[0] === r.id && realms[1] === old;
-          })
-          .sort((a, b) => a - b);
+        const taken = conquests.filter((e) => e.realms[0] === r.id && e.realms[1] === old);
         const after = peakOf(c.sizes[old]!.filter((x) => x.year > r.founded)).count;
         if (taken.length === 0 || peak.count <= after) return [];
         return [
@@ -327,7 +322,7 @@ export const REALMS: readonly Detector[] = [
             events: [
               cause.event,
               r.foundingEvent,
-              ...taken.filter((e) => c.history.events[e]!.year <= peak.year),
+              ...taken.filter((e) => e.year <= peak.year).map((e) => e.id),
             ],
             others: refs("realm", [old]),
             facts: {
@@ -338,7 +333,8 @@ export const REALMS: readonly Detector[] = [
             },
           },
         ];
-      }),
+      });
+    },
     title: () => "the rebels who outgrew their masters",
     tell: (t, f, s) => {
       const old = f.others[0]!.id;
@@ -497,8 +493,7 @@ export const REALMS: readonly Detector[] = [
     least: 4,
     ends: true,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "realm-fell") return [];
+      c.of("realm-fell").flatMap((e) => {
         const id = e.realms[0]!;
         const last = e.causes.find(
           (x) => x.kind === "event" && c.history.events[x.event]!.type === "province-conquered",
@@ -760,8 +755,7 @@ export const REALMS: readonly Detector[] = [
     least: 2,
     find: (c) => {
       const byRealm = new Map<number, Hold[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "realm-inherited") continue;
+      for (const e of c.of("realm-inherited")) {
         const [kept, lost] = [e.realms[0]!, e.realms[1]!];
         byRealm.set(kept, [...(byRealm.get(kept) ?? []), { year: e.year, id: lost, event: e.id }]);
       }
@@ -881,8 +875,7 @@ export const REALMS: readonly Detector[] = [
     kind: "realm",
     least: 1,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "realm-partitioned") return [];
+      c.of("realm-partitioned").flatMap((e) => {
         const [made, old] = [e.realms[0]!, e.realms[1]!];
         const elder = c.reigns[old]!.filter((r) => r.start === e.year).at(-1)?.ruler ?? -1;
         const younger = e.subjects[0]?.id ?? -1;

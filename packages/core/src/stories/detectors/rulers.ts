@@ -512,8 +512,9 @@ export const RULERS: readonly Detector[] = [
     kind: "character",
     least: MANY,
     ends: true,
-    find: (c) =>
-      c.history.reigns.flatMap((r, i) => {
+    find: (c) => {
+      const unions = c.of("realm-inherited");
+      return c.history.reigns.flatMap((r, i) => {
         const who = person(c, r.ruler);
         if (who.died < 0 || !diedOnThrone(c, r)) return [];
         const children = childrenOf(c, r.ruler);
@@ -522,9 +523,7 @@ export const RULERS: readonly Detector[] = [
         if (children.some((id) => person(c, id).died < 0 || person(c, id).died >= who.died))
           return [];
         const next = c.reigns[r.realm]!.find((x) => x.id !== i && x.start === r.end);
-        const union = c.history.events.find(
-          (e) => e.type === "realm-inherited" && e.realms[1] === r.realm && e.year === r.end,
-        );
+        const union = unions.find((e) => e.realms[1] === r.realm && e.year === r.end);
         const heir = next === undefined ? undefined : person(c, next.ruler);
         const grandchild = children.some((id) => id === heir?.father || id === heir?.mother);
         return [
@@ -541,7 +540,8 @@ export const RULERS: readonly Detector[] = [
             facts: { age: ageAt(who, who.died), grandchild: grandchild ? 1 : 0 },
           },
         ];
-      }),
+      });
+    },
     title: (t, f) => [t.person(f.subject.id), `, who outlived ${inWords(f.value)} children`],
     tell: (t, f, s) => {
       const [realm, next] = f.others as [EntityRef, EntityRef?];
@@ -624,16 +624,12 @@ export const RULERS: readonly Detector[] = [
     ends: true,
     like: "a wedding",
     find: (c) => {
-      const { events } = c.history;
       /** The latest royal wedding of each couple. */
       const weddings = new Map<string, HistoryEvent>();
       const couple = (x: number, y: number): string => `${Math.min(x, y)}:${Math.max(x, y)}`;
-      for (const e of events) {
-        if (e.type === "royal-marriage")
-          weddings.set(couple(e.subjects[0]!.id, e.subjects[1]!.id), e);
-      }
-      return events.flatMap((e) => {
-        if (e.type !== "realm-inherited") return [];
+      for (const e of c.of("royal-marriage"))
+        weddings.set(couple(e.subjects[0]!.id, e.subjects[1]!.id), e);
+      return c.of("realm-inherited").flatMap((e) => {
         const heir = person(c, e.subjects[0]!.id);
         const wedding = weddings.get(couple(heir.father, heir.mother));
         // The crowns that joined are those of the two realms the wedding was held between.

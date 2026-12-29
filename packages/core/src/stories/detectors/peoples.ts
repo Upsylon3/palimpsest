@@ -182,13 +182,12 @@ export const PEOPLES: readonly Detector[] = [
     kind: "people",
     least: 3,
     ends: true,
-    find: (c) =>
-      c.world.society.peoples.flatMap((p) => {
+    find: (c) => {
+      const assimilated = c.of("province-assimilated");
+      return c.world.society.peoples.flatMap((p) => {
         if (p.ended < 0) return [];
         const { count, year } = peakOf(c.peopleSizes[p.id]!);
-        const last = c.history.events.find(
-          (e) => e.type === "province-assimilated" && e.year === p.ended && e.peoples[0] === p.id,
-        );
+        const last = assimilated.find((e) => e.year === p.ended && e.peoples[0] === p.id);
         return [
           {
             id: p.id,
@@ -200,7 +199,8 @@ export const PEOPLES: readonly Detector[] = [
             facts: { province: last?.province ?? -1 },
           },
         ];
-      }),
+      });
+    },
     title: (t, f) => ["the last of ", t.people(f.subject.id)],
     tell: (t, f, s) => [
       s.it,

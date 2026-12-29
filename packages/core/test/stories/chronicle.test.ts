@@ -37,4 +37,13 @@ describe("the chronicle", () => {
       }
     }
   });
+
+  it("gives the events of some types in the order of the log", () => {
+    const world = generateWorld({ seed: "chronicle-1", size: "tiny" });
+    const { events } = world.society.history;
+    const wanted = events.filter((e) => e.type === "realm-fell" || e.type === "realm-founded");
+    expect(wanted.length).toBeGreaterThan(1);
+    expect(chronicleOf(world).of("realm-founded", "realm-fell")).toEqual(wanted);
+    expect(chronicleOf(world).of()).toEqual([]);
+  });
 });

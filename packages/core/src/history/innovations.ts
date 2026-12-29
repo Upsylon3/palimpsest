@@ -4,6 +4,7 @@ import { touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
 import { craftLand, craftOf, madeIn } from "./crafts";
 import { eventsThisYear, latestEvent } from "./log";
+import { provincesOf } from "./owned";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL } from "./trade";
 import {
@@ -13,6 +14,7 @@ import {
   type Effect,
   type EventType,
   type History,
+  type HistoryEvent,
 } from "./types";
 
 /** The innovations, in catalogue order: an innovation's index is its bit in `realmInnovations`. */
@@ -693,12 +695,23 @@ export function learn(
   });
 }
 
-/** Per realm, its provinces now, ascending. */
-function provincesOf(ctx: SimContext): number[][] {
-  const out: number[][] = ctx.state.realmAlive.map(() => []) as unknown as number[][];
-  const owner = ctx.state.provinceOwner;
-  for (let p = 0; p < owner.length; p++) if (owner[p]! >= 0) out[owner[p]!]!.push(p);
-  return out;
+/** What brings an innovation to a realm: it learns it, or is founded where it is known. */
+const LEARNING: ReadonlySet<EventType> = new Set([
+  "innovation-appeared",
+  "innovation-adopted",
+  "realm-founded",
+  "realm-partitioned",
+  "league-formed",
+  "temple-founded",
+]);
+
+/** The latest event that brought innovation `i` to `realm`, or to any realm. */
+export function latestLearning(ctx: SimContext, i: number, realm = -1): HistoryEvent | undefined {
+  return latestEvent(ctx.log, LEARNING, (e) =>
+    e.effects.some(
+      (f) => f.kind === "innovation" && f.innovation === i && (realm < 0 || f.realm === realm),
+    ),
+  );
 }
 
 /**
@@ -778,7 +791,6 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
     if (state.realmAlive[r] === 1 && (open & ~known[r]!) !== 0) learners.push(r);
   }
   if (learners.length === 0) return;
-  const owned = provincesOf(ctx);
   const schools = standingIn(ctx, "school");
   const skies = standingIn(ctx, "observatory");
   const stamp = new Int32Array(state.realmAlive.length).fill(-1);
@@ -789,7 +801,7 @@ function spread(ctx: SimContext, w: Work, rng: Prng, year: number, era: number):
     if (o >= 0 && state.realmAlive[r] === 1) (vassals.get(o) ?? vassals.set(o, []).get(o)!).push(r);
   }
   for (const r of learners) {
-    const around = neighboursOf(ctx, owned[r]!, r, stamp, r);
+    const around = neighboursOf(ctx, provincesOf(state, r), r, stamp, r);
     INNOVATIONS.forEach((_, i) => {
       const bit = 1 << i;
       if ((open & bit) === 0 || (state.realmInnovations[r]! & bit) !== 0) return;
@@ -900,9 +912,7 @@ function letOut(ctx: SimContext, year: number): void {
     if (knowing.length < SECRET_REALMS) return;
     h.innovations[i]!.out = year;
     // The last of them to learn it let it out.
-    const last = latestEvent(ctx.log, (e) =>
-      e.effects.some((f) => f.kind === "innovation" && f.innovation === i),
-    )!;
+    const last = latestLearning(ctx, i)!;
     ctx.log.add({
       year,
       type: "secret-out",

@@ -1,4 +1,11 @@
-import type { GovernmentForm, History, Reign, War } from "../history/types";
+import type {
+  EventType,
+  GovernmentForm,
+  History,
+  HistoryEvent,
+  Reign,
+  War,
+} from "../history/types";
 import type { World } from "../world/types";
 
 /** From `year` on, by event `event`, something has `id` (-1 for none). */
@@ -22,6 +29,8 @@ export interface Count {
 export interface Chronicle {
   world: World;
   history: History;
+  /** The events of these types, in the order of the log. */
+  of(...types: EventType[]): HistoryEvent[];
   /** The present. */
   years: number;
   /** Per province: its rulers, its peoples and its faiths. */
@@ -192,9 +201,20 @@ export function chronicleOf(world: World): Chronicle {
   const history = world.society.history;
   const provinces = world.provinces.provinces.length;
   const realms = history.realms.length;
+  const byType = new Map<EventType, number[]>();
+  for (const { id, type } of history.events) {
+    const ids = byType.get(type);
+    if (ids === undefined) byType.set(type, [id]);
+    else ids.push(id);
+  }
   const c: Chronicle = {
     world,
     history,
+    of: (...types) =>
+      types
+        .flatMap((type) => byType.get(type) ?? [])
+        .sort((a, b) => a - b)
+        .map((id) => history.events[id]!),
     years: history.years,
     owners: lists(provinces),
     peoples: lists(provinces),

@@ -193,8 +193,7 @@ export const TIMES: readonly Detector[] = [
     least: 2,
     find: (c) => {
       const rebuilt = new Map<number, number[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "landmark-rebuilt") continue;
+      for (const e of c.of("landmark-rebuilt")) {
         const id = e.subjects.find((s) => s.kind === "landmark")!.id;
         rebuilt.set(id, [...(rebuilt.get(id) ?? []), e.id]);
       }

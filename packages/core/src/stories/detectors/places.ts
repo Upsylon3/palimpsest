@@ -374,8 +374,7 @@ export const PLACES: readonly Detector[] = [
     least: 3,
     find: (c) => {
       const renamed = new Map<number, number[]>();
-      for (const e of c.history.events) {
-        if (e.type !== "settlement-renamed") continue;
+      for (const e of c.of("settlement-renamed")) {
         const id = e.settlements[0]!;
         renamed.set(id, [...(renamed.get(id) ?? []), e.id]);
       }
@@ -553,8 +552,7 @@ export const PLACES: readonly Detector[] = [
     least: 1000,
     ends: true,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "settlement-abandoned") return [];
+      c.of("settlement-abandoned").flatMap((e) => {
         const famine = e.causes.find(
           (x) => x.kind === "event" && HUNGER.has(c.history.events[x.event]!.type),
         );
@@ -624,8 +622,7 @@ export const PLACES: readonly Detector[] = [
     least: 1500,
     ends: true,
     find: (c) =>
-      c.history.events.flatMap((e) => {
-        if (e.type !== "settlement-abandoned") return [];
+      c.of("settlement-abandoned").flatMap((e) => {
         const id = e.settlements[0]!;
         const { people, year } = c.heights[id]!;
         const cause = e.causes[0];

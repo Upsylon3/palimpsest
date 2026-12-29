@@ -83,9 +83,8 @@ export const TREASURES: readonly Detector[] = [
     least: 50,
     find: (c) => {
       const lost = new Map<number, number[]>();
-      for (const e of c.history.events)
-        if (e.type === "treasure-lost" || e.type === "treasure-stolen")
-          lost.set(e.subjects[0]!.id, [...(lost.get(e.subjects[0]!.id) ?? []), e.id]);
+      for (const e of c.of("treasure-lost", "treasure-stolen"))
+        lost.set(e.subjects[0]!.id, [...(lost.get(e.subjects[0]!.id) ?? []), e.id]);
       return c.history.treasures.flatMap((x) =>
         x.stays.flatMap((stay, i) => {
           const next = x.stays[i + 1];

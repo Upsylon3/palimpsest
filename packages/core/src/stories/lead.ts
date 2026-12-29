@@ -198,9 +198,9 @@ function kin(t: Teller, who: Character): Piece | null {
 
 /** The realm whose armies someone led first, -1 for none by the reader's year. */
 function ledFor(t: Teller, id: number): number {
-  for (const e of t.c.history.events) {
+  for (const e of t.c.of("battle")) {
     if (e.year > t.now) break;
-    const side = e.type === "battle" ? e.subjects.findIndex((x) => x.id === id) : -1;
+    const side = e.subjects.findIndex((x) => x.id === id);
     if (side >= 0) return e.realms[side]!;
   }
   return -1;
@@ -527,12 +527,10 @@ const WHAT: Record<Exclude<EntityKind, "event">, Say> = {
     return [named ? t.name("range", id) : "this", " is a mountain range"];
   },
   volcano: (t, id) => {
-    const { features, names, history } = t.c.world.society;
+    const { features, names } = t.c.world.society;
     const name = names[features.volcano[id] ?? -1];
     const it = name !== undefined && name.coinedYear <= t.now ? t.name("volcano", id) : "this";
-    const seen = history.events.filter(
-      (e) => e.type === "eruption" && e.subjects[0]!.id === id && e.year <= t.now,
-    );
+    const seen = t.c.of("eruption").filter((e) => e.subjects[0]!.id === id && e.year <= t.now);
     const last = seen.at(-1);
     if (last === undefined) return [it, " is a volcano that nobody has seen erupt"];
     return [

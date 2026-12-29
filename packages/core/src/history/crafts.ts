@@ -4,7 +4,7 @@ import { GOOD, suitedLands, type Good } from "./goods";
 import { INNOVATION, INNOVATIONS, eraYear, knows, learn, type InnovationId } from "./innovations";
 import { latestEvent } from "./log";
 import type { HistorySystem, SimContext } from "./simulate";
-import type { Cause, Craft, Trait } from "./types";
+import type { Cause, Craft, EventType, Trait } from "./types";
 
 /** What towns make for others to buy, and what it takes. */
 export interface CraftDef {
@@ -293,12 +293,11 @@ export function createCraftsSystem(): HistorySystem {
   };
 }
 
+const LEARNED: ReadonlySet<EventType> = new Set(["innovation-adopted", "innovation-appeared"]);
+
 /** The event in which `realm` learned innovation `i`, if it did so itself. */
 function lastLearned(ctx: SimContext, realm: number, i: number): number | undefined {
-  return latestEvent(
-    ctx.log,
-    (e) =>
-      (e.type === "innovation-adopted" || e.type === "innovation-appeared") &&
-      e.effects.some((f) => f.kind === "innovation" && f.realm === realm && f.innovation === i),
+  return latestEvent(ctx.log, LEARNED, (e) =>
+    e.effects.some((f) => f.kind === "innovation" && f.realm === realm && f.innovation === i),
   )?.id;
 }

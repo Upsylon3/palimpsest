@@ -389,9 +389,8 @@ export const FAITHS: readonly Detector[] = [
     least: 2,
     find: (c) => {
       const held = new Map<number, HistoryEvent[]>();
-      for (const e of c.history.events)
-        if (e.type === "council-held")
-          held.set(e.subjects[0]!.id, [...(held.get(e.subjects[0]!.id) ?? []), e]);
+      for (const e of c.of("council-held"))
+        held.set(e.subjects[0]!.id, [...(held.get(e.subjects[0]!.id) ?? []), e]);
       return [...held]
         .sort(([a], [b]) => a - b)
         .map(([id, list]) => ({
