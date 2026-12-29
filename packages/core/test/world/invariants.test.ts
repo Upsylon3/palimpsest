@@ -25,7 +25,7 @@ describe("checkGeographyInvariants", () => {
         expect(summary(world), `seed edge-${i}`).toBe("");
       }
     }
-  }, 120_000);
+  });
 
   it("names what is wrong", () => {
     const corruptions: [code: string, corrupt: (g: FlatWorld["geography"]) => void][] = [

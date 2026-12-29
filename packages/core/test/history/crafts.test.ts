@@ -18,7 +18,7 @@ describe("what towns make", () => {
       (all) =>
         all.length > 2 && countEvents(all, (e) => says(e, "craftsmen-taken", "craftsmen-fled")) > 3,
     );
-  }, 120_000);
+  });
 
   it("comes of land that has what it takes, in a realm that knows how", () => {
     for (const world of worlds) {

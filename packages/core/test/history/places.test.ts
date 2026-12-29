@@ -8,7 +8,7 @@ import { generateWorld } from "../../src/world/generate";
 let h: History;
 beforeAll(() => {
   h = generateWorld({ seed: "t18", size: "standard" }).society.history;
-}, 120_000);
+});
 
 const causeOf = (e: HistoryEvent): HistoryEvent | undefined => {
   const cause = e.causes[0]!;

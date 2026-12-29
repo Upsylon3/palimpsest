@@ -115,7 +115,7 @@ describe("epidemics on a world", () => {
       s.name === "plague" ? [createPlagueSystem({ greatChance: 0.08, greatGap: 0 }), before] : [s],
     );
     h = simulateHistory(ctx, [...systems, after]);
-  }, 120_000);
+  });
 
   it("has great and lesser epidemics", () => {
     expect(h.epidemics.filter((e) => e.kind === "great").length).toBeGreaterThan(1);

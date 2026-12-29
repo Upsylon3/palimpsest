@@ -17,7 +17,7 @@ import { HISTORY_SEEDS, sixProvinces } from "./helpers";
 let worlds: World[];
 beforeAll(() => {
   worlds = HISTORY_SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
-}, 120_000);
+});
 
 const eventsOf = (world: World, type: string): HistoryEvent[] =>
   world.society.history.events.filter((e) => e.type === type);

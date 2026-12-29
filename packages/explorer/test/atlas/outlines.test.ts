@@ -17,7 +17,7 @@ describe("outlines", () => {
         expect(view.lakes).toHaveLength(scene.waters.lakeShores.length);
       }
     }
-  }, 120_000);
+  });
 
   it("warns about an outline that is not closed instead of dropping it silently", () => {
     const warn = vi.fn();

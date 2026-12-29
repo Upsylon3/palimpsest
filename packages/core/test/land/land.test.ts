@@ -102,7 +102,7 @@ describe("computeLand on standard 'palimpsest'", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });
-  }, 120_000);
+  });
 
   function totals(land: Land, w: World) {
     const m = w.geography.mesh;

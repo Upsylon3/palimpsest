@@ -20,7 +20,7 @@ import { HISTORY_SEEDS, readContext, sixProvinces } from "./helpers";
 let worlds: World[];
 beforeAll(() => {
   worlds = HISTORY_SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
-}, 120_000);
+});
 
 describe("growth", () => {
   it("is fastest where people farm", () => {

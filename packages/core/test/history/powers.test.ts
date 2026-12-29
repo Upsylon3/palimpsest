@@ -27,7 +27,7 @@ beforeAll(() => {
       countEvents(all, has("raiders-nest")) > 0 &&
       countEvents(all, has("piracy")) > 0,
   );
-}, 120_000);
+});
 
 const ofType = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
   w.society.history.events.filter((e) => e.type === type);

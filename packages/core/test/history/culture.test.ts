@@ -43,7 +43,7 @@ describe("the nature of a people", () => {
       const together = sum((b, n) => b * n) / Math.sqrt(sum((b) => b * b) * sum((_, n) => n * n));
       expect(together, trait).toBeGreaterThan(0.5);
     });
-  }, 60_000);
+  });
 });
 
 /** A standard world of 1 500 years: long enough for provinces to assimilate and towns to be renamed. */
@@ -51,7 +51,7 @@ describe("assimilation and renaming on a standard world", () => {
   let world: World;
   beforeAll(() => {
     world = generateWorld({ seed: "a", size: "standard" });
-  }, 120_000);
+  });
 
   it("assimilation needs long rule", () => {
     const h = world.society.history;

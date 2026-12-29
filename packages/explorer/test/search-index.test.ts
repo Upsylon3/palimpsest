@@ -40,7 +40,7 @@ beforeAll(() => {
     // One with a league, a temple state and a raiders' haven.
     generateWorld({ seed: "isle-251", size: "tiny", historyYears: 2500 }),
   ];
-}, 60_000);
+});
 
 type Entry = [folded: string, kind: EntityKind, id: number];
 

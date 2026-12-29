@@ -28,7 +28,7 @@ beforeAll(() => {
     .sort((a, b) => b.most - a.most || a.id - b.id);
   const step = Math.max(1, Math.floor(byPeak.length / 11));
   plans = byPeak.filter((_, i) => i % step === 0).map(({ id }) => createPlan(world, id));
-}, 60_000);
+});
 
 const standing = (plan: Plan, year: number): number[] =>
   [...plan.houseLot.keys()].filter((i) => plan.houseFrom[i]! <= year && plan.houseTo[i]! > year);
@@ -419,7 +419,7 @@ describe("the plan of a settlement", () => {
       }
       return seen.size >= 3 && pulledUp > 0;
     });
-  }, 60_000);
+  });
 
   it("grows what its land and its weavers sell, and shows where they work", () => {
     // Weavers who work to this day, where vines or olives grow.

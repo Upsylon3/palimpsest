@@ -36,7 +36,7 @@ describe("30 tiny worlds", () => {
     worlds = Array.from({ length: 30 }, (_, i) =>
       generateWorld({ seed: `inv-${i}`, size: "tiny" }),
     );
-  }, 120_000);
+  });
 
   it("keep every rule of the geography, the history and the provinces", () => {
     for (const world of worlds) checkWorld(world);
@@ -97,7 +97,7 @@ describe("the standard worlds det-0 and det-2", () => {
   let worlds: FlatWorld[];
   beforeAll(() => {
     worlds = ["det-0", "det-2"].map((seed) => generateWorld({ seed, size: "standard" }));
-  }, 120_000);
+  });
 
   it("keep every rule, and det-0 its milestone 1 geography where it used to lie", () => {
     for (const world of worlds) checkWorld(world);

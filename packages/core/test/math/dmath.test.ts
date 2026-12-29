@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PI, TAU, dcos, dexp, dlog, dpow, dsin } from "../../src/math/dmath";
+import { PI, TAU, dasin, datan2, dcos, dexp, dlog, dpow, dsin } from "../../src/math/dmath";
 
 describe("dmath accuracy against Math.*", () => {
   it("has exact constants", () => {
@@ -64,6 +64,20 @@ describe("dmath accuracy against Math.*", () => {
       }
     }
     expect(worst).toBeLessThan(1e-12);
+  });
+
+  it("matches Math.asin and Math.atan2 within 1e-12, and is exact on the axes", () => {
+    let worst = 0;
+    for (let i = 0; i <= 10000; i++) {
+      const s = -1 + i / 5000;
+      const far = 10 ** ((i % 13) - 6);
+      const [y, x] = [Math.sin(i) * far, Math.cos(i) * far];
+      worst = Math.max(worst, Math.abs(dasin(s) - Math.asin(s)));
+      worst = Math.max(worst, Math.abs(datan2(y, x) - Math.atan2(y, x)));
+    }
+    expect(worst).toBeLessThan(1e-12);
+    const axes = [datan2(0, 1), datan2(1, 0), datan2(0, -1), datan2(-1, 0), datan2(0, 0)];
+    expect(axes).toEqual([0, PI / 2, PI, -PI / 2, 0]);
   });
 });
 

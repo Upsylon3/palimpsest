@@ -9,7 +9,7 @@ import type { World } from "../../src/world/types";
 let worlds: World[];
 beforeAll(() => {
   worlds = ["isle-8", "isle-16", "isle-40"].map((seed) => generateWorld({ seed, size: "tiny" }));
-}, 60_000);
+});
 
 const ofType = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
   w.society.history.events.filter((e) => e.type === type);

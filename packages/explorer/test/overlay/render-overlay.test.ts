@@ -570,6 +570,6 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")(
       // times the browser's budget because the whole suite runs in parallel and a busy machine
       // stretches a first draw; the 16 ms budget itself is asserted in the browser.
       expect(worst).toBeLessThanOrEqual(48);
-    }, 120_000);
+    });
   },
 );

@@ -56,7 +56,7 @@ beforeAll(() => {
   world = generateWorld({ seed: "palimpsest", size: "standard" });
   scene = buildOverlayScene(world);
   present = stateAt(world.society.history, world.society.history.years);
-}, 120_000);
+});
 
 describe("map views", () => {
   it("the political view draws exactly as before", () => {

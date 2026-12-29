@@ -47,7 +47,7 @@ beforeAll(() => {
     s.name === "diplomacy" ? createDiplomacySystem({ saleChance: 0.2 }) : s,
   );
   h = runHistory(ctx, [...systems, drain]);
-}, 300_000);
+});
 
 /**
  * Calls `at` on every event in order with the overlords and alliances in force just before it
@@ -157,7 +157,7 @@ describe("diplomacy", () => {
   it("a vassal never declares except for independence", () => {
     // Few vassals try, so a world is looked for in which one did.
     const free = (w: World) => w.society.history.wars.some((x) => x.goalKind === "independence");
-    const { history } = worldWith(free).society;
+    const { history } = worldWith(free, ["with-2"]).society;
     let independence = 0;
     for (const past of [h, history])
       replay((e, overlord) => {

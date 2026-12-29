@@ -44,7 +44,7 @@ const ids = Array.from({ length: IDS }, (_, id) => id);
 let worlds: World[];
 beforeAll(() => {
   worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 400 }));
-}, 120_000);
+});
 
 const textOf = (parts: readonly SentencePart[]): string =>
   parts.map((p) => (typeof p === "string" ? p : p.text)).join("");

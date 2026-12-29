@@ -135,7 +135,7 @@ describe("deriveLanguage", () => {
     expect(derivations).toBe(320);
     // About 20 ms each on the dev machine. Timed only in the slow suite (HISTORY_SLOW=1).
     if (process.env.HISTORY_SLOW === "1") expect(totalMs / derivations).toBeLessThan(500);
-  }, 60_000);
+  });
 
   it("is applying its own changes to the parent's lexicon", () => {
     const parent = founder(2);

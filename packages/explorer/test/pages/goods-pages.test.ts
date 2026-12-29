@@ -25,7 +25,7 @@ let index: WorldIndex;
 beforeAll(() => {
   world = generateWorld({ seed: "sameness-3", size: "standard" });
   index = buildWorldIndex(world);
-}, 180_000);
+});
 
 const good = (g: Good): EntityRef => ({ kind: "good", id: GOODS.indexOf(g) });
 const textOf = (parts: readonly SentencePart[]): string =>

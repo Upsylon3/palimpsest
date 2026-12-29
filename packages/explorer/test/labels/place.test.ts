@@ -48,7 +48,7 @@ beforeAll(() => {
   world = generateWorld({ seed: "palimpsest", size: "standard" });
   scene = buildOverlayScene(world, buildAtlasScene(world));
   dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
-}, 120_000);
+});
 
 const present = (): number => world.society.history.years;
 const stateOf = (year: number): YearState => stateAt(world.society.history, year);
@@ -337,7 +337,7 @@ describe.skipIf(process.env.HISTORY_SLOW !== "1")("the placement budget on a fre
     expect(best, note).toBeLessThanOrEqual(30);
     expect(median, note).toBeLessThanOrEqual(30);
     expect(Math.max(...coldRuns, ...warmRuns), note).toBeLessThanOrEqual(90);
-  }, 120_000);
+  });
 });
 
 describe("labels at other pixel ratios", () => {

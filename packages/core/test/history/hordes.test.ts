@@ -47,7 +47,7 @@ beforeAll(() => {
     const seen = fatesIn(all);
     return all.length >= STEPPES.length && FATES.every((f) => seen.has(f));
   });
-}, 120_000);
+});
 
 const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): HistoryEvent[] =>
   e.causes.flatMap((c) => {

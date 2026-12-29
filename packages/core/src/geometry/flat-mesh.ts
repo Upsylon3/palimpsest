@@ -1,6 +1,7 @@
 import Delaunator from "../vendor/delaunator";
 import type { Prng } from "../rng/prng";
-import type { FlatMesh, FlatMeshData } from "./mesh";
+import type { FlatMesh, FlatMeshData, Mesh, MeshData } from "./mesh";
+import { roundMeshFromData, roundMeshToData } from "./round-mesh";
 import { siteIndex } from "./spatial-index";
 
 const SQRT3_2 = Math.sqrt(3) / 2;
@@ -174,12 +175,17 @@ export function createFlatMesh(o: FlatMeshOptions, rng: Prng): FlatMesh {
 }
 
 /** Rebuild the methods and the spatial index after the data crossed a worker boundary. */
-export function meshFromData(d: FlatMeshData): FlatMesh {
-  return withMethods(d);
+export function meshFromData(d: FlatMeshData): FlatMesh;
+export function meshFromData(d: MeshData): Mesh;
+export function meshFromData(d: MeshData): Mesh {
+  return d.kind === "flat" ? withMethods(d) : roundMeshFromData(d);
 }
 
 /** The plain data of a mesh: safe to structured-clone or transfer. Arrays are shared, not copied. */
-export function meshToData(m: FlatMeshData): FlatMeshData {
+export function meshToData(m: FlatMeshData): FlatMeshData;
+export function meshToData(m: MeshData): MeshData;
+export function meshToData(m: MeshData): MeshData {
+  if (m.kind === "round") return roundMeshToData(m);
   return {
     kind: m.kind,
     width: m.width,

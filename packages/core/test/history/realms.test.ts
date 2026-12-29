@@ -20,7 +20,7 @@ const YEARS = 900;
 let worlds: World[];
 beforeAll(() => {
   worlds = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: YEARS }));
-}, 240_000);
+});
 
 const eventsOf = (w: World, ...types: string[]): HistoryEvent[] =>
   w.society.history.events.filter((e) => types.includes(e.type));

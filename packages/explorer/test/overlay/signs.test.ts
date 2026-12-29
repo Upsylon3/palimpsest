@@ -24,7 +24,7 @@ beforeAll(() => {
   );
   scene = buildOverlayScene(world, buildAtlasScene(world));
   present = stateAt(world.society.history, world.society.history.years);
-}, 120_000);
+});
 
 const key = (view: MapViewKind, level: number, style: MapStyle = "painted") =>
   signsOf(world, scene, present, viewColouring(view, world, scene, present), style, level, 1);

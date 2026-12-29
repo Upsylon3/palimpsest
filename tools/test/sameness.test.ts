@@ -7,7 +7,7 @@ describe("the sameness check", () => {
   it("finds that tiny worlds stay different", () => {
     const worlds = Array.from({ length: WORLDS.tiny }, (_, i) => portraitAt("tiny", i));
     expect(pastLimits(samenessOf(worlds), readLimits().tiny)).toEqual([]);
-  }, 240_000);
+  });
 
   it("compares what fills two histories, however long they are", () => {
     expect(mixTheyShare({ fire: 1, battle: 1 }, { fire: 300, flood: 100 })).toBe(0.5);

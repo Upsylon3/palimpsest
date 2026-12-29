@@ -30,7 +30,7 @@ const BOOST = 0.3;
 let bases: World[];
 beforeAll(() => {
   bases = SEEDS.map((seed) => generateWorld({ seed, size: "tiny", historyYears: 100 }));
-}, 120_000);
+});
 
 /**
  * A tiny world's whole history run by hand, with the war chance set to `declareChance` (and
@@ -107,7 +107,7 @@ describe("wars on five tiny seeds with a raised chance", () => {
   let runs: SimContext[];
   beforeAll(() => {
     runs = bases.map((b) => run(b, YEARS, BOOST));
-  }, 300_000);
+  });
 
   const wars = (ctx: SimContext): War[] => ctx.society.history.wars;
   const declared = (ctx: SimContext, war: War): HistoryEvent[] =>
@@ -457,7 +457,7 @@ describe("the ruler's temper in war", () => {
   beforeAll(() => {
     bold = bases.map((b) => run(b, YEARS, MILD, [temper("ambitious")]));
     meek = bases.map((b) => run(b, YEARS, MILD, [temper("content")]));
-  }, 300_000);
+  });
   const declarations = (list: SimContext[]): HistoryEvent[] =>
     list.flatMap((ctx) => eventsOf(ctx, "war-declared"));
 
