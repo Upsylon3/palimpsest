@@ -43,9 +43,13 @@ export interface NameRecord {
   coinedYear: number;
   /** Id of the people who coined it, -1 for none. */
   coinedBy: number;
-  /** Where a place name stands, km (a local name may repeat far from it); -1 and -1 for others. */
+  /**
+   * Where a place name stands, km (a local name may repeat far from it); -1 and -1 for others. `z`
+   * is there on a planet only.
+   */
   x: number;
   y: number;
+  z?: number;
 }
 
 /**
@@ -185,16 +189,19 @@ const ALPHABET = /^[a-záéíóúâêôäëöü' ]+$/;
 const JARRING_SET: ReadonlySet<string> = new Set(JARRING);
 const idsAt = (record: Record<string, number[]>, key: string): readonly number[] =>
   Object.prototype.hasOwnProperty.call(record, key) ? record[key]! : [];
-const distanceKm = (a: NameRecord, x: number, y: number): number => {
-  const dx = a.x - x;
-  const dy = a.y - y;
-  return Math.sqrt(dx * dx + dy * dy);
-};
 
 /** Where a place name stands, km. */
-export interface NamePlace {
-  x: number;
-  y: number;
+export type NamePlace = Pick<NameRecord, "x" | "y" | "z">;
+
+/** Whether a name stands somewhere. */
+export const isPlaced = (n: NamePlace): boolean => n.x !== -1 || n.y !== -1;
+
+/** Straight from one name to another, km. */
+export function namesApart(a: NamePlace, b: NamePlace): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dz = (a.z ?? 0) - (b.z ?? 0);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 /**
@@ -215,7 +222,7 @@ function uniqueEnough(book: NameBook, text: string, kind: NameKind, at?: NamePla
   const near = (ids: readonly number[], km: number): boolean =>
     ids.some((id) => {
       const r = book.records[id]!;
-      return NAME_UNIQUENESS[r.kind] !== "local" || r.x < 0 || distanceKm(r, at.x, at.y) < km;
+      return NAME_UNIQUENESS[r.kind] !== "local" || !isPlaced(r) || namesApart(r, at) < km;
     });
   return !near(sameText, LOCAL_REPEAT_KM) && !near(sameSkeleton, LOCAL_SKELETON_KM);
 }
@@ -248,15 +255,12 @@ export function isNameFree(
  */
 export function registerName(
   book: NameBook,
-  fields: Omit<NameRecord, "id" | "syllables" | "x" | "y"> & {
-    syllables?: number;
-    x?: number;
-    y?: number;
-  },
+  fields: Omit<NameRecord, "id" | "syllables" | keyof NamePlace> &
+    Partial<NamePlace> & { syllables?: number },
 ): NameRecord {
-  const at = fields.x !== undefined && fields.y !== undefined && fields.x >= 0 ? fields : undefined;
-  const place = at === undefined ? undefined : { x: at.x!, y: at.y! };
-  if (!isNameFree(book, fields.text, fields.kind, place)) {
+  const { x = -1, y = -1, z = 0 } = fields;
+  const place: NamePlace = z === 0 ? { x, y } : { x, y, z };
+  if (!isNameFree(book, fields.text, fields.kind, isPlaced(place) ? place : undefined)) {
     throw new Error(`registerName: "${fields.text}" is not free`);
   }
   const record: NameRecord = {
@@ -269,8 +273,7 @@ export function registerName(
     kind: fields.kind,
     coinedYear: fields.coinedYear,
     coinedBy: fields.coinedBy,
-    x: place?.x ?? -1,
-    y: place?.y ?? -1,
+    ...place,
   };
   book.records.push(record);
   if (NAME_UNIQUENESS[record.kind] !== "none") {
@@ -485,7 +488,7 @@ export function coinNameTraced(
       kind,
       coinedYear: year,
       coinedBy,
-      ...(local && at !== undefined ? { x: at.x, y: at.y } : {}),
+      ...(local ? at : undefined),
     });
     return { record, stage };
   };

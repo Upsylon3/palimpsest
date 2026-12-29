@@ -1,8 +1,8 @@
 import type {
+  FlatWorld,
   ProgressEvent,
   SaveProblem,
   Stories,
-  World,
   WorldSettingsInput,
 } from "@palimpsest/core";
 import type { AtlasScene } from "../map/atlas/scene.js";
@@ -31,7 +31,7 @@ export type ToWorker = { runId: number; source: WorldSource };
 
 /** A world with what the map draws and the pages read, built by this version whatever made it. */
 export interface MadeWorld {
-  world: World;
+  world: FlatWorld;
   scene: AtlasScene;
   overlay: OverlayScene;
   index: WorldIndex;

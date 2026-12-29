@@ -1,7 +1,9 @@
 import {
   GENERATOR_VERSION,
+  asFlat,
   displayName,
-  type MeshData,
+  type Flat,
+  type FlatMeshData,
   type ProgressEvent,
   type World,
   type WorldSoFar,
@@ -90,7 +92,7 @@ export function thinBorders({ chains }: Pick<BorderSet, "chains">, kmPerPx: numb
   };
 }
 
-function namesOf(soFar: WorldSoFar): ShowName[] {
+function namesOf(soFar: Flat<WorldSoFar>): ShowName[] {
   const { geography, provinces, society } = soFar;
   const world = { generatorVersion: GENERATOR_VERSION, ...soFar } as World;
   return society!.peoples.map(({ id, originProvince }) => {
@@ -105,7 +107,7 @@ function namesOf(soFar: WorldSoFar): ShowName[] {
   });
 }
 
-function yearOf({ geography, society, state }: WorldSoFar, year: number): ShowYear {
+function yearOf({ geography, society, state }: Flat<WorldSoFar>, year: number): ShowYear {
   const s = state!;
   const owner = Int16Array.from(s.provinceOwner, (r) => (r >= 0 && s.realmAlive[r] === 1 ? r : -1));
   const people = Int16Array.from(s.provincePeople, (p, i) =>
@@ -135,10 +137,10 @@ function yearOf({ geography, society, state }: WorldSoFar, year: number): ShowYe
  * The atlas's lines and the borders are made here, as soon as they can be, and left in `early`.
  */
 export function showParts(level: number, early: MadeEarly): (e: ProgressEvent) => ShowPart[] {
-  let mesh: MeshData | undefined;
+  let mesh: FlatMeshData | undefined;
   let size: WorldSize = { width: 1, height: 1 };
   return (e) => {
-    if (e.mesh) {
+    if (e.mesh?.kind === "flat") {
       mesh = e.mesh;
       size = { width: mesh.width, height: mesh.height };
     }
@@ -146,8 +148,8 @@ export function showParts(level: number, early: MadeEarly): (e: ProgressEvent) =
       const { elevation } = e.preview;
       return [{ kind: "heights", heights: buildHeightGrid({ mesh, elevation }, 1) }];
     }
-    const { soFar } = e;
-    if (!soFar) return [];
+    if (!e.soFar) return [];
+    const soFar = asFlat(e.soFar);
     if (e.stage === "regions") {
       const scene = (early.scene = buildAtlasScene(soFar));
       const view = scene.levels[Math.min(level, scene.levels.length - 1)]!;

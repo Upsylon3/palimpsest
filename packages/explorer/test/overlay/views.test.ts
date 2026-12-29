@@ -1,4 +1,4 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { generateWorld, stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fitCamera } from "../../src/map/camera.js";
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
@@ -48,7 +48,7 @@ function recorder(): { ctx: CanvasRenderingContext2D; ops: Op[] } {
   return { ctx, ops };
 }
 
-let world: World;
+let world: FlatWorld;
 let scene: OverlayScene;
 let present: YearState;
 

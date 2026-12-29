@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type {
   EventType,
   GovernmentForm,
@@ -167,12 +168,8 @@ export function provincesWith(
 
 /** The distance between the seats of two provinces, km. */
 export function kmBetween(world: World, a: number, b: number): number {
-  const { x, y } = world.geography.mesh;
-  const provinces = world.provinces.provinces;
-  const [p, q] = [provinces[a]!.seat, provinces[b]!.seat];
-  const dx = x[p]! - x[q]!;
-  const dy = y[p]! - y[q]!;
-  return Math.sqrt(dx * dx + dy * dy);
+  const { provinces } = world.provinces;
+  return kmApart(world.geography.mesh, provinces[a]!.seat, provinces[b]!.seat);
 }
 
 const lists = <T>(n: number): T[][] => Array.from({ length: n }, () => []);

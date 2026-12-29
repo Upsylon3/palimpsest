@@ -1,4 +1,4 @@
-import { withLists, type Details, type Plan, type Waters, type World } from "@palimpsest/core";
+import { withLists, type Details, type FlatWorld, type Plan, type Waters } from "@palimpsest/core";
 import { context2d, makeCanvas, type AnyCanvas } from "../map/canvas.js";
 import { openDetails, type DetailsStore } from "../saves/details.js";
 import { drawPlan, forgetLand } from "./draw/draw-plan.js";
@@ -11,7 +11,7 @@ import { LastUsed } from "./last-used.js";
  * settlement to open, or a picture to draw of one.
  */
 export type ToPlanWorker =
-  | { type: "world"; world: World; waters: Waters; id: string }
+  | { type: "world"; world: FlatWorld; waters: Waters; id: string }
   | { type: "kept" }
   | { type: "closed" }
   | { type: "open"; question: number; settlement: number }
@@ -39,7 +39,7 @@ export function createPlanHandler(
   post: (message: FromPlanWorker, transfer: Transferable[]) => void,
   store: DetailsStore,
 ): (message: ToPlanWorker) => Promise<void> {
-  let world: World;
+  let world: FlatWorld;
   let waters: Waters;
   let id = "";
   let sayKept = (): void => {};

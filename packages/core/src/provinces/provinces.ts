@@ -1,5 +1,6 @@
 import { Biome } from "../biomes/biomes";
 import type { Mesh } from "../geometry/mesh";
+import { sideKm } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import type { Land } from "../land/land";
 import type { Prng } from "../rng/prng";
@@ -60,8 +61,6 @@ const MIN_SHARE = 0.25;
 const RIVER_FACTOR = 0.7;
 const ALPINE_EXTRA = 3;
 const WETLAND_EXTRA = 1;
-/** Vertices this close (km) to the bisector of two sites lie on their shared Voronoi edge. */
-const BISECTOR_EPS = 1e-4;
 
 /** How hard it is to cross a cell, per km: (1 + elevation/1000 + 3 in Alpine + 1 in Wetland), then x0.7 on a river. */
 function difficulty(g: Geography, c: number): number {
@@ -81,29 +80,6 @@ function difficulty(g: Geography, c: number): number {
  */
 export function travelCost(g: Geography, from: number, to: number, km: number): number {
   return (km * (difficulty(g, from) + difficulty(g, to))) / 2;
-}
-
-/** Length of the Voronoi edge shared by neighbouring cells `a` and `b`, km (0 if it is a point). */
-function sharedEdgeKm(mesh: Mesh, a: number, b: number): number {
-  const dx = mesh.x[b]! - mesh.x[a]!;
-  const dy = mesh.y[b]! - mesh.y[a]!;
-  const len = Math.sqrt(dx * dx + dy * dy);
-  const nx = dx / len;
-  const ny = dy / len;
-  const mx = (mesh.x[a]! + mesh.x[b]!) / 2;
-  const my = (mesh.y[a]! + mesh.y[b]!) / 2;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let k = mesh.polygonStart[a]!; k < mesh.polygonStart[a + 1]!; k++) {
-    const vx = mesh.polygonX[k]! - mx;
-    const vy = mesh.polygonY[k]! - my;
-    // The edge lies on the bisector, the line through the midpoint normal to a->b.
-    if (Math.abs(vx * nx + vy * ny) > BISECTOR_EPS) continue;
-    const along = -vx * ny + vy * nx;
-    if (along < lo) lo = along;
-    if (along > hi) hi = along;
-  }
-  return hi > lo ? hi - lo : 0;
 }
 
 /**
@@ -279,7 +255,7 @@ export function computeProvinces(
       const b = mesh.neighborList[i]!;
       const q = label[b]!;
       if (b < c || q < 0 || q === p) continue;
-      const km = sharedEdgeKm(mesh, c, b);
+      const km = sideKm(mesh, c, b);
       borders[p]!.set(q, (borders[p]!.get(q) ?? 0) + km);
       borders[q]!.set(p, (borders[q]!.get(p) ?? 0) + km);
     }

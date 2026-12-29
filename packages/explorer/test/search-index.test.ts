@@ -10,7 +10,7 @@ import {
   reignsOf,
   stateAt,
   type EntityKind,
-  type World,
+  type FlatWorld,
 } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -23,10 +23,10 @@ import {
 import { refKey } from "../src/ui/refs.js";
 import { INDEX_KINDS, buildWorldIndex, type WorldIndex } from "../src/worker/index-build.js";
 
-let world: World;
+let world: FlatWorld;
 let index: WorldIndex;
 let present: number;
-let worlds: World[];
+let worlds: FlatWorld[];
 
 beforeAll(() => {
   world = generateWorld({ seed: "index", size: "tiny" });
@@ -308,7 +308,7 @@ describe("search", () => {
 });
 
 /** The land each realm owns in the year of a state, km². */
-function realmAreas(w: World, year: number): Float64Array {
+function realmAreas(w: FlatWorld, year: number): Float64Array {
   const state = stateAt(w.society.history, year);
   const area = new Float64Array(w.society.history.realms.length);
   for (const p of w.provinces.provinces) {
@@ -544,7 +544,7 @@ describe("searchAnnouncement", () => {
 });
 
 describe("search for the new kinds and the names places share", () => {
-  let standard: World;
+  let standard: FlatWorld;
   let made: WorldIndex;
   let years: number;
   beforeAll(() => {

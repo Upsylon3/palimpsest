@@ -127,7 +127,7 @@ function readValue(record: Uint8Array, textLength: number): Record<string, unkno
  * A world from another thread or out of a file, whose lists can be read again: only what they hold
  * makes the journey, not their methods.
  */
-export function withLists(world: World): World {
+export function withLists<W extends World>(world: W): W {
   const { history } = world.society;
   const events = new EventList(history.events as unknown as PackedData);
   const characters = new PackedList<Character>(history.characters as unknown as PackedData);

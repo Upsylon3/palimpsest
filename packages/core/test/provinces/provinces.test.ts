@@ -10,7 +10,7 @@ import {
 } from "../../src/provinces/provinces";
 import type { ResolvedSettings } from "../../src/world/settings";
 import { generateWorld } from "../../src/world/generate";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 import { worldDigest } from "../../src/world/digest";
 import { landTerrain } from "../fixtures/synthetic";
 import { checkProvinces } from "./structure";
@@ -20,7 +20,7 @@ import { checkProvinces } from "./structure";
  * lake cells. Provinces are seeded and merged per component, so a small component (an island,
  * or land a lake cuts off) may keep a small province even on a large landmass.
  */
-function landComponentAreas(world: World): Float64Array {
+function landComponentAreas(world: FlatWorld): Float64Array {
   const g = world.geography;
   const mesh = meshFromData(g.mesh);
   const out = new Float64Array(mesh.cellCount);
@@ -158,7 +158,7 @@ describe("computeProvinces when a lake splits a landmass", () => {
 });
 
 describe("computeProvinces on tiny 'palimpsest-golden'", () => {
-  let world: World;
+  let world: FlatWorld;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest-golden", size: "tiny" });
   }, 60_000);
@@ -182,7 +182,7 @@ describe("computeProvinces on tiny 'palimpsest-golden'", () => {
 });
 
 describe("computeProvinces on standard 'palimpsest'", () => {
-  let world: World;
+  let world: FlatWorld;
   let pm: ProvinceMap;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "standard" });

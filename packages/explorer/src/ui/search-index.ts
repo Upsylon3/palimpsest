@@ -9,6 +9,7 @@ import {
   findRanges,
   foldName,
   governmentAt,
+  kmApart,
   placeQualifier,
   reignsOf,
   roadOpen,
@@ -762,13 +763,9 @@ function nameCandidates(
 
 /** The length of a river along its cells, km. */
 function riverKm(world: World, cells: Int32Array): number {
-  const { x, y } = world.geography.mesh;
+  const { mesh } = world.geography;
   let km = 0;
-  for (let i = 1; i < cells.length; i++) {
-    const a = cells[i - 1]!;
-    const b = cells[i]!;
-    km += Math.hypot(x[b]! - x[a]!, y[b]! - y[a]!);
-  }
+  for (let i = 1; i < cells.length; i++) km += kmApart(mesh, cells[i - 1]!, cells[i]!);
   return km;
 }
 

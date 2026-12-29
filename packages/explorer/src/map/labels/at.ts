@@ -1,4 +1,4 @@
-import type { World, YearState } from "@palimpsest/core";
+import type { FlatWorld, YearState } from "@palimpsest/core";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import type { MapViewKind } from "../overlay/views.js";
 import { baseScale } from "../tiles.js";
@@ -22,7 +22,7 @@ export function labelStep(scale: number): { step: number; scale: number } {
 
 /** The names placed for a camera at `scale` (CSS px per km) at tile `level` and device pixel ratio `dpr`, in the map's `view`. */
 export function placeAt(
-  world: World,
+  world: FlatWorld,
   overlay: OverlayScene,
   state: YearState,
   level: number,

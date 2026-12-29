@@ -2,10 +2,9 @@
  * The relief each boundary type makes from the spread of its influence: mountain belts, trenches,
  * rifts, ridges and island arcs. Part of the elevation stage (elevation.ts).
  */
+import { createMapNoise } from "../geometry/map-noise";
 import type { Mesh } from "../geometry/mesh";
 import { dexp } from "../math/dmath";
-import { fbm } from "../noise/fbm";
-import { createNoise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import { CONTINENT_COLLISION, ISLAND_ARC, OCEAN_CONTINENT_LAND } from "./boundary-stress";
 import type { Spread } from "./spread";
@@ -57,14 +56,14 @@ export interface Relief {
 export function boundaryRelief(mesh: Mesh, rng: Prng, spread: Spread): Relief {
   const n = mesh.cellCount;
   const { dist, done, srcStress, srcType } = spread;
-  const warp = createNoise2D(rng.fork("warp"));
-  const massif = createNoise2D(rng.fork("massif"));
+  const warp = createMapNoise(mesh, rng.fork("warp"));
+  const massif = createMapNoise(mesh, rng.fork("massif"));
   const uplift = new Float64Array(n);
   const arc = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     if (done[c] === 0) continue;
     const t = srcType[c]!;
-    const w = 1 + 0.35 * fbm(warp, mesh.x[c]! / 400, mesh.y[c]! / 400, 3);
+    const w = 1 + 0.35 * warp.at(c, 400, 3);
     const dw = Math.max(0, dist[c]! * w);
     const strength = Math.abs(srcStress[c]!);
     let value: number;
@@ -72,7 +71,7 @@ export function boundaryRelief(mesh: Mesh, rng: Prng, spread: Spread): Relief {
       const off = dw - CREST_OFFSET[t]!;
       const q = off / CREST_WIDTH[t]!;
       // Peaks and saddles along the crest.
-      const along = 0.7 + 0.6 * fbm(massif, mesh.x[c]! / 350, mesh.y[c]! / 350, 3);
+      const along = 0.7 + 0.6 * massif.at(c, 350, 3);
       const height =
         CREST[t]! * along * dexp(-q * q) + BELT[t]! * falloff(Math.abs(off), BELT_LENGTH[t]!);
       value = ((strength * (1 + STRESS_HALF)) / (strength + STRESS_HALF)) * height;

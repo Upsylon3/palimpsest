@@ -3,7 +3,7 @@ import { cellLatitudes } from "../../src/climate/latitude";
 import { computePrecipitation } from "../../src/climate/precipitation";
 import { computeTemperature } from "../../src/climate/temperature";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { computeHydrology, type Hydrology } from "../../src/hydrology/hydrology";
 import { createStreams } from "../../src/rng/streams";
 import { computeElevation } from "../../src/terrain/elevation";
@@ -21,12 +21,12 @@ function seaOf(elevation: Float32Array): Uint8Array {
   return sea;
 }
 
-function radius(mesh: Mesh, c: number): number {
+function radius(mesh: FlatMesh, c: number): number {
   return Math.hypot(mesh.x[c]! - BOWL.x, mesh.y[c]! - BOWL.y);
 }
 
 /** Sea to the west, a ramp, a 300 m plateau, and a bowl ringed by a triangular crest. */
-function bowlTerrain(mesh: Mesh): Float32Array {
+function bowlTerrain(mesh: FlatMesh): Float32Array {
   return elevationFrom(mesh, (x, y) => {
     if (x < 100) return -50;
     const base = x < 400 ? ((x - 100) / 300) * 300 : 300;
@@ -43,12 +43,12 @@ function bowlTerrain(mesh: Mesh): Float32Array {
   });
 }
 
-function uniform(mesh: Mesh, v: number): Float32Array {
+function uniform(mesh: FlatMesh, v: number): Float32Array {
   return new Float32Array(mesh.cellCount).fill(v);
 }
 
 /** The lowest bottleneck (smallest highest-point) of any path from `from` to a cell beyond the crest. */
-function spillHeight(mesh: Mesh, elevation: Float32Array, from: number): number {
+function spillHeight(mesh: FlatMesh, elevation: Float32Array, from: number): number {
   const n = mesh.cellCount;
   const best = new Float64Array(n).fill(Infinity);
   const done = new Uint8Array(n);
@@ -66,7 +66,7 @@ function spillHeight(mesh: Mesh, elevation: Float32Array, from: number): number 
   }
 }
 
-function deepestBowlCell(mesh: Mesh, elevation: Float32Array): number {
+function deepestBowlCell(mesh: FlatMesh, elevation: Float32Array): number {
   let best = -1;
   for (let c = 0; c < mesh.cellCount; c++) {
     if (radius(mesh, c) < BOWL.bowlRadius && (best < 0 || elevation[c]! < elevation[best]!))
@@ -75,7 +75,7 @@ function deepestBowlCell(mesh: Mesh, elevation: Float32Array): number {
   return best;
 }
 
-function evaporationFlow(mesh: Mesh, temperature: Float32Array, cells: Int32Array): number {
+function evaporationFlow(mesh: FlatMesh, temperature: Float32Array, cells: Int32Array): number {
   let areaSum = 0;
   let tSum = 0;
   for (const c of cells) {
@@ -86,14 +86,14 @@ function evaporationFlow(mesh: Mesh, temperature: Float32Array, cells: Int32Arra
   return (mm * areaSum * 1000) / SECONDS_PER_YEAR;
 }
 
-function runoffFlow(mesh: Mesh, c: number, p: number, t: number): number {
+function runoffFlow(mesh: FlatMesh, c: number, p: number, t: number): number {
   const et = Math.min(1200, Math.max(0, 300 + 25 * t));
   return (Math.max(0, p - et) * mesh.area[c]! * 1000) / SECONDS_PER_YEAR;
 }
 
 /** Checks Σ q over land = flow into the sea + lake losses + discharge at dry-basin sinks. */
 function expectConserved(
-  mesh: Mesh,
+  mesh: FlatMesh,
   h: Hydrology,
   sea: Uint8Array,
   precipitation: Float32Array,
@@ -118,7 +118,7 @@ function expectConserved(
 }
 
 interface World {
-  mesh: Mesh;
+  mesh: FlatMesh;
   elevation: Float32Array;
   precipitation: Float32Array;
   temperature: Float32Array;
@@ -272,7 +272,7 @@ describe("closed basins", () => {
 
   describe("a shallow arm", () => {
     /** The bowl plus a 3 m deep channel cut through the east crest into a walled valley. */
-    function armTerrain(mesh: Mesh): { elevation: Float32Array; arm: number[]; floor: number } {
+    function armTerrain(mesh: FlatMesh): { elevation: Float32Array; arm: number[]; floor: number } {
       const elevation = bowlTerrain(mesh);
       const floor = deepestBowlCell(mesh, elevation);
       const spill = spillHeight(mesh, elevation, floor);

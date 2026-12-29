@@ -1,4 +1,4 @@
-import type { World, YearState } from "@palimpsest/core";
+import type { FlatWorld, YearState } from "@palimpsest/core";
 import { INK, PAINTED_SEA, SEA } from "../atlas/palette.js";
 import type { Camera, Viewport } from "../camera.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
@@ -33,7 +33,7 @@ const lights = new WeakMap<ViewColouring, Map<number, Light>>();
 
 /** What the entry `id` of the legend of `view` has on the map in the year of `state`, in `colour`. */
 export function lightOf(
-  world: World,
+  world: FlatWorld,
   scene: OverlayScene,
   state: YearState,
   view: ViewColouring,

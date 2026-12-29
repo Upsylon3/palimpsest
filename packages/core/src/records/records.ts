@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import { findRanges } from "../history/features";
 import type { YearState } from "../history/state";
 import { entryAt } from "../stories/chronicle";
@@ -93,12 +94,7 @@ export function landRecords(world: World): LandRecord[] {
   const ranges = findRanges(world);
   const length = (cells: Int32Array): number => {
     let km = 0;
-    for (let i = 1; i < cells.length; i++) {
-      const [a, b] = [cells[i - 1]!, cells[i]!];
-      const dx = mesh.x[b]! - mesh.x[a]!;
-      const dy = mesh.y[b]! - mesh.y[a]!;
-      km += Math.sqrt(dx * dx + dy * dy);
-    }
+    for (let i = 1; i < cells.length; i++) km += kmApart(mesh, cells[i - 1]!, cells[i]!);
     return km;
   };
   const list = (key: LandKey, names: Int32Array, figure: (id: number) => number): LandRecord => ({

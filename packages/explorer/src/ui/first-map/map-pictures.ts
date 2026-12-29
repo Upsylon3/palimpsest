@@ -4,7 +4,7 @@ import {
   meshFromData,
   stateAt,
   worldName,
-  type World,
+  type FlatWorld,
   type YearState,
 } from "@palimpsest/core";
 import { createPaperPattern } from "../../map/atlas/paper.js";
@@ -94,7 +94,7 @@ export function* drawFirstMap(): Generator<{ file: string; data: string }> {
 }
 
 /** Whether a point lies in a realm; null where it is in none. */
-const inRealm = (world: World, state: YearState) => {
+const inRealm = (world: FlatWorld, state: YearState) => {
   const mesh = meshFromData(world.geography.mesh);
   return (realm: number, x: number, y: number): boolean | null => {
     const province = world.provinces.provinceOf[mesh.cellAt(x, y)] ?? -1;

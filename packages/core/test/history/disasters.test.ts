@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { isDry } from "../../src/history/disasters";
 import { VOLCANO_RULES } from "../../src/terrain/volcanoes";
 import { generateWorld } from "../../src/world/generate";
-import type { World } from "../../src/world/types";
+import type { FlatWorld } from "../../src/world/types";
 import type { HistoryEvent } from "../../src/history/types";
 
-const small = (seed: string, latitudeCenter: number): World =>
+const small = (seed: string, latitudeCenter: number): FlatWorld =>
   generateWorld({
     seed,
     size: "tiny",
@@ -14,13 +14,13 @@ const small = (seed: string, latitudeCenter: number): World =>
     landFraction: 0.65,
     historyYears: 2000,
   });
-const all = (w: World, type: HistoryEvent["type"]): HistoryEvent[] =>
+const all = (w: FlatWorld, type: HistoryEvent["type"]): HistoryEvent[] =>
   w.society.history.events.filter((e) => e.type === type);
-const km = (w: World, a: number, b: number): number => {
+const km = (w: FlatWorld, a: number, b: number): number => {
   const { x, y } = w.geography.mesh;
   return Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
 };
-const causedBy = (w: World, e: HistoryEvent, type: HistoryEvent["type"]): boolean =>
+const causedBy = (w: FlatWorld, e: HistoryEvent, type: HistoryEvent["type"]): boolean =>
   e.causes.some((c) => c.kind === "event" && w.society.history.events.get(c.event)!.type === type);
 
 describe("disasters", () => {

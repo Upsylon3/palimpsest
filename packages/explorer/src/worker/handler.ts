@@ -1,10 +1,11 @@
 import {
   SaveError,
+  asFlat,
   decodeWorld,
   findStories,
   generateWorld,
   piecesOf,
-  type World,
+  type FlatWorld,
 } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
@@ -139,7 +140,7 @@ function generate(
   { input, level }: Extract<WorldSource, { from: "seed" }>,
   early: MadeEarly,
   onProgress: Progress,
-): World {
+): FlatWorld {
   const partsOf = level === undefined ? null : showParts(level, early);
   return generateWorld(input, (e) => {
     const event: StageProgress = {
@@ -159,7 +160,7 @@ function generate(
 }
 
 async function open(packed: BlobPart): Promise<MadeWorld> {
-  const world = decodeWorld(await unpack(packed));
+  const world = asFlat(decodeWorld(await unpack(packed)));
   try {
     return prepare(world);
   } catch (error) {
@@ -169,7 +170,7 @@ async function open(packed: BlobPart): Promise<MadeWorld> {
 }
 
 /** The last step: the screen shows "Drawing the map" once the core stages are done. */
-function prepare(world: World, early: MadeEarly = {}): MadeWorld {
+function prepare(world: FlatWorld, early: MadeEarly = {}): MadeWorld {
   const scene = early.scene ?? buildAtlasScene(world);
   const overlay = buildOverlayScene(world, scene, early.borders);
   return { world, scene, overlay, index: buildWorldIndex(world), stories: findStories(world) };

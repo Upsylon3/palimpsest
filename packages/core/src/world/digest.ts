@@ -1,15 +1,21 @@
 import { Hasher } from "../hash";
+import type { MeshData } from "../geometry/mesh";
 import type { Society } from "../history/types";
 import type { Geography, World } from "./types";
 
-/** Feeds sections 3 to 7 of the world digest (the geography) to `h`. */
-function feedGeography(h: Hasher, g: Geography): void {
-  const m = g.mesh;
+/** Feeds section 3 of the world digest (the mesh) to `h`. */
+function feedMesh(h: Hasher, m: MeshData): void {
+  if (m.kind !== "flat") throw new Error("a round map has no digest yet");
   h.update(m.kind).update(m.width).update(m.height).update(m.cellCount);
   h.update(m.x).update(m.y).update(m.area);
   h.update(m.neighborStart).update(m.neighborList);
   h.update(m.polygonStart).update(m.polygonX).update(m.polygonY);
   h.update(m.isMapEdge);
+}
+
+/** Feeds sections 3 to 7 of the world digest (the geography) to `h`. */
+function feedGeography(h: Hasher, g: Geography): void {
+  feedMesh(h, g.mesh);
 
   h.update(g.isLand).update(g.elevation).update(g.plateOf);
   h.update(g.latitude).update(g.temperature).update(g.precipitation);

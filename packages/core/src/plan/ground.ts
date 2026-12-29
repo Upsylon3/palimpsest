@@ -6,7 +6,7 @@ import { dexp } from "../math/dmath";
 import { createNoise2D, type Noise2D } from "../noise/gradient-noise";
 import type { Prng } from "../rng/prng";
 import type { StreamFactory } from "../rng/streams";
-import type { World } from "../world/types";
+import type { FlatWorld } from "../world/types";
 import { Buckets, clamp, span, toStretch, type Point } from "./geometry";
 import {
   course,
@@ -146,7 +146,7 @@ function seatOf({ home, isMouth, own, sea }: Shores, bank: number, room: number,
  * stream where the map has no river, which is too small for it, and `high` for a height to build on.
  */
 export function groundOf(
-  world: World,
+  world: FlatWorld,
   waters: Waters,
   spot: Spot,
   settlement: Settlement,

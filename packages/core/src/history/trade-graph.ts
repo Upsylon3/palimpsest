@@ -1,5 +1,5 @@
 import { Biome } from "../biomes/biomes";
-import { createSpatialIndex } from "../geometry/spatial-index";
+import { away2, kmApart, kmBetween, meanCellKm2, middleOf, walkBetween } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, touchesSea } from "../land/land";
 import { cultureNow } from "../peoples/culture";
@@ -146,21 +146,13 @@ function countryLegs(world: Pick<World, "geography" | "provinces">): {
   const pm = world.provinces;
   const g = world.geography;
   const n = pm.provinces.length;
-  const cx = new Float64Array(n);
-  const cy = new Float64Array(n);
+  const middles = pm.provinces.map((p) => middleOf(g.mesh, p.cells));
   const terrain = new Float32Array(n);
   for (let p = 0; p < n; p++) {
     const cells = pm.provinces[p]!.cells;
     let t = 0;
-    for (const c of cells) {
-      cx[p]! += g.mesh.x[c]!;
-      cy[p]! += g.mesh.y[c]!;
-      t += cellTerrain(world, c);
-    }
-    const k = Math.max(1, cells.length);
-    cx[p]! /= k;
-    cy[p]! /= k;
-    terrain[p] = cells.length > 0 ? t / k : 1;
+    for (const c of cells) t += cellTerrain(world, c);
+    terrain[p] = cells.length > 0 ? t / cells.length : 1;
   }
   const rivers = new Set<number>();
   const { discharge, downhill } = g.hydrology;
@@ -177,10 +169,8 @@ function countryLegs(world: Pick<World, "geography" | "provinces">): {
     for (let i = pm.adjacencyStart[p]!; i < pm.adjacencyStart[p + 1]!; i++) {
       const q = pm.adjacency[i]!;
       if (q <= p) continue;
-      const dx = cx[q]! - cx[p]!;
-      const dy = cy[q]! - cy[p]!;
       const mode = rivers.has(p * n + q) ? MODE.river : MODE.land;
-      legs.push({ from: p, to: q, km: Math.sqrt(dx * dx + dy * dy), mode });
+      legs.push({ from: p, to: q, km: kmBetween(g.mesh, middles[q]!, middles[p]!), mode });
     }
     for (let i = pm.seaLinkStart[p]!; i < pm.seaLinkStart[p + 1]!; i++) {
       const q = pm.seaLinks[i]!;
@@ -210,57 +200,32 @@ export function seaPorts(world: Pick<World, "geography" | "provinces">): SeaPort
   if (known !== undefined) return known;
   const pm = world.provinces;
   const g = world.geography;
-  const m = g.mesh;
+  const { mesh } = g;
   const n = pm.provinces.length;
-  const step = Math.sqrt((m.width * m.height) / Math.max(1, m.cellCount));
-  const index = createSpatialIndex(m.x, m.y, m.width, m.height, step);
+  const step = Math.sqrt(meanCellKm2(mesh));
   const port = new Int32Array(n).fill(-1);
   for (let p = 0; p < n; p++) {
     const cells = pm.provinces[p]!.cells;
     if (!pm.provinces[p]!.coastal || cells.length === 0) continue;
-    let cx = 0;
-    let cy = 0;
-    for (const c of cells) {
-      cx += m.x[c]!;
-      cy += m.y[c]!;
-    }
-    cx /= cells.length;
-    cy /= cells.length;
+    const middle = middleOf(mesh, cells);
     let best = Infinity;
     for (const c of cells) {
       if (!touchesSea(g, c)) continue;
-      const dx = m.x[c]! - cx;
-      const dy = m.y[c]! - cy;
-      const d = dx * dx + dy * dy;
+      const d = away2(mesh, middle, c);
       if (d < best) {
         best = d;
         port[p] = c;
       }
     }
   }
-  const between = (a: number, b: number): number => {
-    const dx = m.x[port[b]!]! - m.x[port[a]!]!;
-    const dy = m.y[port[b]!]! - m.y[port[a]!]!;
-    return Math.sqrt(dx * dx + dy * dy);
-  };
+  const between = (a: number, b: number): number => kmApart(mesh, port[a]!, port[b]!);
   const overWater = new Map<number, boolean>();
   const clear = (a: number, b: number): boolean => {
     const key = Math.min(a, b) * n + Math.max(a, b);
     const known = overWater.get(key);
     if (known !== undefined) return known;
-    const km = between(a, b);
-    const ax = m.x[port[a]!]!;
-    const ay = m.y[port[a]!]!;
-    const bx = m.x[port[b]!]!;
-    const by = m.y[port[b]!]!;
     let ok = true;
-    for (let t = step * 1.5; t < km - step * 1.5; t += step) {
-      const c = index.nearest(ax + ((bx - ax) * t) / km, ay + ((by - ay) * t) / km);
-      if (c < 0 || g.isLand[c] === 1) {
-        ok = false;
-        break;
-      }
-    }
+    walkBetween(mesh, port[a]!, port[b]!, step, (c) => (ok = g.isLand[c] !== 1));
     overWater.set(key, ok);
     return ok;
   };

@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { relationsOf, warSideOf } from "./diplomacy";
@@ -72,13 +73,6 @@ export function hiredStrength(ctx: SimContext, war: number, side: 0 | 1): number
 export function createSoldiersSystem(index: SettlementIndex): HistorySystem {
   const R = HIRE_RULES;
 
-  /** The squared distance between two cells. */
-  const apart2 = (ctx: SimContext, a: number, b: number): number => {
-    const { x, y } = ctx.world.geography.mesh;
-    const dx = x[a]! - x[b]!;
-    const dy = y[a]! - y[b]!;
-    return dx * dx + dy * dy;
-  };
   const seatOf = (ctx: SimContext, realm: number): number =>
     ctx.society.history.settlements[ctx.state.realmCapital[realm] ?? -1]?.cell ?? -1;
 
@@ -98,7 +92,7 @@ export function createSoldiersSystem(index: SettlementIndex): HistorySystem {
     for (const { id, seat } of world.provinces.provinces) {
       const living = state.provincePeople[id]!;
       if (state.provinceOwner[id] !== h.hirer || living < 0 || living === people) continue;
-      const km = home < 0 ? 0 : Math.sqrt(apart2(ctx, home, seat));
+      const km = home < 0 ? 0 : kmApart(world.geography.mesh, home, seat);
       const worth = state.provincePopulation[id]! / (200 + km);
       if (worth > best) {
         best = worth;
@@ -189,7 +183,7 @@ export function createSoldiersSystem(index: SettlementIndex): HistorySystem {
             if (h.men * R.worth < R.gap * (theirs - mine)) continue;
             if (serving.has(h.realm) || bound(h.realm)) continue;
             if (state.realmWealth[leader]! < (R.pay * h.men) / 2) continue;
-            const km = Math.sqrt(apart2(ctx, seat, seatOf(ctx, h.realm)));
+            const km = kmApart(ctx.world.geography.mesh, seat, seatOf(ctx, h.realm));
             if (km > R.reach || h.men / (300 + km) <= score) continue;
             score = h.men / (300 + km);
             best = h;

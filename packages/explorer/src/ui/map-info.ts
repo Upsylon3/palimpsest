@@ -4,6 +4,7 @@ import {
   displayName,
   houseName,
   type EntityRef,
+  type FlatWorld,
   type Geography,
   type World,
   type YearState,
@@ -108,7 +109,7 @@ const ROLE_NAMES = ["Village", "Town", "City"] as const;
  * or hidden at a coarse level is never found, and a ruin is found only as the cross it is drawn as.
  */
 export function settlementNear(
-  world: World,
+  world: FlatWorld,
   overlay: OverlayScene,
   state: YearState,
   level: number,
@@ -157,7 +158,7 @@ function kmToLine(line: Float32Array, x: number, y: number): number {
  * `view` draws there. -1 for none.
  */
 export function landmarkNear(
-  world: World,
+  world: FlatWorld,
   overlay: OverlayScene,
   state: YearState,
   level: number,

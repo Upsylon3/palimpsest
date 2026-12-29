@@ -309,20 +309,22 @@ export function isBloodRelative(kin: Kin, of: number, who: number, steps = 8): b
     up = next;
   }
   if (forebears.has(who)) return false;
-  const seen = new Set<number>([of]);
-  let ring = [of];
-  for (let step = 0; step < steps && ring.length > 0; step++) {
+  // From both of them, the smaller circle first, until the two meet.
+  const circles = [of, who].map((id) => ({ seen: new Set([id]), ring: [id] }));
+  for (let step = 0; step < steps; step++) {
+    circles.sort((a, b) => a.ring.length - b.ring.length);
+    const [mine, theirs] = [circles[0]!, circles[1]!];
     const next: number[] = [];
-    for (const id of ring) {
+    for (const id of mine.ring) {
       const c = chars.get(id)!;
       for (const k of [c.father, c.mother, ...kin.children(id)]) {
-        if (k < 0 || seen.has(k)) continue;
-        if (k === who) return true;
-        seen.add(k);
+        if (k < 0 || mine.seen.has(k)) continue;
+        if (theirs.seen.has(k)) return true;
+        mine.seen.add(k);
         next.push(k);
       }
     }
-    ring = next;
+    mine.ring = next;
   }
   return false;
 }

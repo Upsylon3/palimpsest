@@ -1,4 +1,5 @@
 /** What became of the works of towns and rulers: statues pulled down, dikes broken, canals dug. */
+import { kmApart } from "../../geometry/place";
 import type { EventType, HistoryEvent, LandmarkKind } from "../../history/types";
 import { roughly } from "../../text/parts";
 import { endOf, type Chronicle } from "../chronicle";
@@ -110,12 +111,10 @@ export const WORKS: readonly Detector[] = [
       const { provinceOf } = c.world.provinces;
       return c.history.landmarks.flatMap((l) => {
         if (l.kind !== "canal" || l.built < 0) return [];
-        const km = l.course.reduce((sum, cell, i) => {
-          if (i === 0) return 0;
-          const dx = mesh.x[cell]! - mesh.x[l.course[i - 1]!]!;
-          const dy = mesh.y[cell]! - mesh.y[l.course[i - 1]!]!;
-          return sum + Math.sqrt(dx * dx + dy * dy);
-        }, 0);
+        const km = l.course.reduce(
+          (sum, cell, i) => (i === 0 ? 0 : sum + kmApart(mesh, l.course[i - 1]!, cell)),
+          0,
+        );
         return [
           {
             id: l.id,

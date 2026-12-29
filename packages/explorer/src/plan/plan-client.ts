@@ -1,4 +1,4 @@
-import type { Details, Waters, World } from "@palimpsest/core";
+import type { Details, FlatWorld, Waters } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
 import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
@@ -34,7 +34,7 @@ type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "ques
  * draws on the page.
  */
 export function startPlanWorker(
-  world: World,
+  world: FlatWorld,
   waters: Waters,
   kept: Promise<KeptWorld | null>,
 ): PlanWorker {

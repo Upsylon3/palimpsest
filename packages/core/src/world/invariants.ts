@@ -1,7 +1,8 @@
 import { classifyBiome, isWet, Biome } from "../biomes/biomes";
 import { meshFromData } from "../geometry/flat-mesh";
+import { onEdge } from "../geometry/place";
 import { knownWorld } from "../terrain/known-world";
-import type { InvariantViolation, World } from "./types";
+import type { FlatWorld, InvariantViolation } from "./types";
 
 /** Tolerance on the land share of the known world. */
 const LAND_FRACTION_TOLERANCE = 0.015;
@@ -16,7 +17,7 @@ const MAX_PER_CODE = 20;
  * Checks the properties every generated geography must have. An empty result means the world is
  * consistent; each violation names a code, a message and, where it applies, a cell.
  */
-export function checkGeographyInvariants(world: World): InvariantViolation[] {
+export function checkGeographyInvariants(world: FlatWorld): InvariantViolation[] {
   const out: InvariantViolation[] = [];
   const counts = new Map<string, number>();
   const add = (code: string, message: string, cell?: number): void => {
@@ -50,7 +51,7 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
 
   // edge-not-water
   for (let c = 0; c < n; c++) {
-    if (mesh.isMapEdge[c] === 1 && (!isSea(c) || isLake(c))) {
+    if (onEdge(mesh, c) && (!isSea(c) || isLake(c))) {
       add("edge-not-water", `map-edge cell ${c} is not sea`, c);
     }
   }

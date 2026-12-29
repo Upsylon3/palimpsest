@@ -4,7 +4,7 @@ import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { imposeTribute, relationsOf, warSideOf } from "./diplomacy";
 import { seaReachKm } from "./demography";
-import { WEALTH, economyYear, provinceSupply } from "./economy";
+import { WEALTH, supplyOf } from "./economy";
 import { GOOD, GOODS } from "./goods";
 import { hungerAt } from "./hunger";
 import { provincesOf } from "./owned";
@@ -106,7 +106,7 @@ const PLUNDER: ReadonlySet<number> = new Set(
 /** What is worth carrying off: a good for its place in `GOODS`, -1 for captives. */
 function lootOf(ctx: SimContext, rng: Prng, province: number, year: number): number {
   const supply = new Float64Array(GOODS.length);
-  provinceSupply(ctx, province, supply, economyYear(ctx, year));
+  supplyOf(ctx, province, supply, year);
   const pop = Math.max(1, ctx.state.provincePopulation[province]!);
   const worth: [number, number][] = [
     [GOOD.grain, supply[GOOD.grain]! / pop],

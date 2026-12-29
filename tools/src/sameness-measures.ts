@@ -4,8 +4,8 @@ import {
   describeEvent,
   findStories,
   isYearPart,
+  type FlatWorld,
   type SentencePart,
-  type World,
 } from "@palimpsest/core";
 import { KINDS, closestTwins, placesOf, type Kind, type Place } from "./sameness-plans";
 
@@ -57,7 +57,7 @@ export function shapesOf(parts: readonly SentencePart[], own: ReadonlySet<string
     .split(/(?<=\.) /);
 }
 
-export function portraitOf(world: World): Portrait {
+export function portraitOf(world: FlatWorld): Portrait {
   const { history, names, peoples } = world.society;
   const own = new Set([...names.map((n) => n.text), ...GOODS]);
   const shapes: Record<string, number> = {};

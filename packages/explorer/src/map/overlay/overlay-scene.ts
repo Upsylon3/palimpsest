@@ -1,4 +1,4 @@
-import { placeSpots, type World } from "@palimpsest/core";
+import { placeSpots, type FlatWorld } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import type { AtlasScene, GlyphKind } from "../atlas/scene.js";
@@ -75,7 +75,7 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
  * and each kind of ground first appears, for the labels and the key.
  */
 export function buildOverlayScene(
-  world: World,
+  world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
 ): OverlayScene {

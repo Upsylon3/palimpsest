@@ -36,7 +36,7 @@ function fixture(subsistence: Way): SimContext {
   const n = resources.length;
   const world = {
     geography: {
-      mesh: { width: 100, height: n, x: new Float64Array(n) },
+      mesh: { kind: "flat", width: 100, height: n, cellCount: n },
       biome: Uint8Array.from(resources, (_, c) => (c === 0 ? Biome.Taiga : Biome.Savanna)),
       temperature: Float32Array.from(resources, (_, c) => (c === 0 ? 0 : 24)),
     },

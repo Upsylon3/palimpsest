@@ -3,7 +3,7 @@ import { cellLatitudes } from "../../src/climate/latitude";
 import { computePrecipitation } from "../../src/climate/precipitation";
 import { computeTemperature } from "../../src/climate/temperature";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { computeHydrology, type Hydrology } from "../../src/hydrology/hydrology";
 import type { Lake } from "../../src/hydrology/lakes";
 import { createStreams } from "../../src/rng/streams";
@@ -15,13 +15,13 @@ import { findLandmasses, findWaterBodies } from "../../src/world/regions";
 import { tinyMesh } from "../fixtures/synthetic";
 
 /** 1 for every cell whose site satisfies `f`. */
-function mask(mesh: Mesh, f: (x: number, y: number) => boolean): Uint8Array {
+function mask(mesh: FlatMesh, f: (x: number, y: number) => boolean): Uint8Array {
   const out = new Uint8Array(mesh.cellCount);
   for (let c = 0; c < mesh.cellCount; c++) out[c] = f(mesh.x[c]!, mesh.y[c]!) ? 1 : 0;
   return out;
 }
 
-function noLakes(mesh: Mesh): Int32Array {
+function noLakes(mesh: FlatMesh): Int32Array {
   return new Int32Array(mesh.cellCount).fill(-1);
 }
 
@@ -37,14 +37,14 @@ function makeLake(id: number, cells: number[]): Lake {
   };
 }
 
-function lakeMap(mesh: Mesh, lakes: Lake[]): Int32Array {
+function lakeMap(mesh: FlatMesh, lakes: Lake[]): Int32Array {
   const lakeOf = noLakes(mesh);
   for (const lake of lakes) for (const c of lake.cells) lakeOf[c] = lake.id;
   return lakeOf;
 }
 
 /** Every `count` cells that are pairwise non-adjacent and off the map edge, ascending. */
-function isolatedCells(mesh: Mesh, count: number): number[] {
+function isolatedCells(mesh: FlatMesh, count: number): number[] {
   const picked: number[] = [];
   const blocked = new Uint8Array(mesh.cellCount);
   for (let c = 0; c < mesh.cellCount && picked.length < count; c++) {
@@ -58,14 +58,14 @@ function isolatedCells(mesh: Mesh, count: number): number[] {
   return picked;
 }
 
-function sumArea(mesh: Mesh, cells: Iterable<number>): number {
+function sumArea(mesh: FlatMesh, cells: Iterable<number>): number {
   let total = 0;
   for (const c of cells) total += mesh.area[c]!;
   return total;
 }
 
 interface World {
-  mesh: Mesh;
+  mesh: FlatMesh;
   isSea: Uint8Array;
   h: Hydrology;
 }
@@ -92,7 +92,12 @@ function realWorld(seed: string): World {
 }
 
 /** Synthetic scene: ocean along the top and bottom edges, land between, one lake band across it. */
-function coastToCoastScene(): { mesh: Mesh; isSea: Uint8Array; lakes: Lake[]; lakeOf: Int32Array } {
+function coastToCoastScene(): {
+  mesh: FlatMesh;
+  isSea: Uint8Array;
+  lakes: Lake[];
+  lakeOf: Int32Array;
+} {
   const mesh = tinyMesh();
   const isSea = mask(mesh, (_x, y) => y < 200 || y > 800);
   const band: number[] = [];
@@ -130,7 +135,7 @@ describe("findLandmasses", () => {
     picks.forEach((c, i) => {
       area[c] = sizes[i]!;
     });
-    const m: Mesh = { ...mesh, area };
+    const m: FlatMesh = { ...mesh, area };
     const { landmasses } = findLandmasses(m, isSea, noLakes(m));
     expect(landmasses.map((l) => [l.areaKm2, l.kind])).toEqual([
       [500_000, "continent"],

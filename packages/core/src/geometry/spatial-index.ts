@@ -1,3 +1,5 @@
+import type { FlatMeshData } from "./mesh";
+
 /**
  * Uniform bucket grid for exact nearest-site queries. Sites are stored in a CSR
  * layout in index order, so ties go to the lower cell index.
@@ -5,6 +7,21 @@
 export interface SpatialIndex {
   /** Exact nearest site to (px, py), which must lie inside the map. */
   nearest(px: number, py: number): number;
+}
+
+const indexes = new WeakMap<Float64Array, SpatialIndex>();
+
+/** The index of the sites of a flat map, made once. */
+export function siteIndex(mesh: FlatMeshData): SpatialIndex {
+  const { x, y, width, height, cellCount } = mesh;
+  let index = indexes.get(x);
+  if (index === undefined) {
+    // Buckets of about one cell each (0.93 of its width).
+    const bucketSize = Math.sqrt((width * height) / Math.max(1, cellCount));
+    index = createSpatialIndex(x, y, width, height, bucketSize);
+    indexes.set(x, index);
+  }
+  return index;
 }
 
 export function createSpatialIndex(

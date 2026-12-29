@@ -7,7 +7,7 @@ import {
   roadCourse,
   sourceOpen,
   type EntityRef,
-  type World,
+  type FlatWorld,
   type YearState,
 } from "@palimpsest/core";
 import { lifeOf } from "../../ui/pages/facts/index.js";
@@ -130,7 +130,7 @@ export function outlineLoops(
 }
 
 /** The year a thing is drawn as of, and whether it is dashed (it does not exist in `year`). */
-function asOf(world: World, ref: EntityRef, year: number): { year: number; dashed: boolean } {
+function asOf(world: FlatWorld, ref: EntityRef, year: number): { year: number; dashed: boolean } {
   const life = lifeOf(world, ref, year);
   const last = world.society.history.years;
   const clamp = (y: number): number => Math.min(last, Math.max(0, y));
@@ -148,7 +148,7 @@ const provincesWhere = (state: YearState, test: (p: number) => boolean): number[
 };
 
 /** The realms a character (or, with `house`, a house's members) rules in `year`. */
-function realmsHeld(world: World, year: number, who: number, house: boolean): Set<number> {
+function realmsHeld(world: FlatWorld, year: number, who: number, house: boolean): Set<number> {
   const out = new Set<number>();
   for (const r of world.society.history.reigns) {
     if ((house ? r.dynasty : r.ruler) !== who) continue;
@@ -157,10 +157,10 @@ function realmsHeld(world: World, year: number, who: number, house: boolean): Se
   return out;
 }
 
-const battleCache = new WeakMap<World, Map<number, number[]>>();
+const battleCache = new WeakMap<FlatWorld, Map<number, number[]>>();
 
 /** The battle events of each war, by war id. */
-function battlesOf(world: World, war: number): number[] {
+function battlesOf(world: FlatWorld, war: number): number[] {
   let byWar = battleCache.get(world);
   if (byWar === undefined) {
     byWar = new Map();
@@ -178,7 +178,7 @@ function battlesOf(world: World, war: number): number[] {
 
 /** Where a thing's name goes: its usual label site when it has one that does not move. */
 function nameSite(
-  world: World,
+  world: FlatWorld,
   scene: OverlayScene,
   ref: EntityRef,
   state: YearState,
@@ -240,7 +240,7 @@ const FEATURES: ReadonlySet<EntityRef["kind"]> = new Set([
 
 /** `highlightOf` without the cache: what the test hook times. */
 export function computeHighlight(
-  world: World,
+  world: FlatWorld,
   scene: OverlayScene,
   states: (year: number) => YearState,
   ref: EntityRef,
@@ -459,7 +459,7 @@ const kept = new WeakMap<OverlayScene, Map<string, Highlight>>();
  * HIGHLIGHTS_KEPT latest results are kept per scene.
  */
 export function highlightOf(
-  world: World,
+  world: FlatWorld,
   scene: OverlayScene,
   states: (year: number) => YearState,
   ref: EntityRef,

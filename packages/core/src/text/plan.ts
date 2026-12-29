@@ -1,3 +1,4 @@
+import { kmApart } from "../geometry/place";
 import type { BurialGround } from "../plan/record";
 import { GOODS, type Good } from "../history/goods";
 import type { HistoryEvent, WallKind } from "../history/types";
@@ -223,10 +224,7 @@ export function placesOn(world: World, { plan, families, legends }: Details): Pl
     const inside = line.filter(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) < 0.86 * plan.half);
     const at = inside.reduce((a, b) => (span(...b) > span(...a) ? b : a), plan.core);
     const there = settlements[to]!;
-    const km = span(
-      mesh.x[there.cell]! - mesh.x[here.cell]!,
-      mesh.y[there.cell]! - mesh.y[here.cell]!,
-    );
+    const km = kmApart(mesh, there.cell, here.cell);
     const name = w.link("settlement", to, "the next town");
     const note = parts(say`It leads to ${name}, ${String(Math.round(km))} km away.`);
     // It is there because both places are, and because they trade.

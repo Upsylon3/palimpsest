@@ -1,7 +1,7 @@
-import type { MeshData } from "@palimpsest/core";
+import type { FlatMeshData } from "@palimpsest/core";
 
 /** A w x h grid of 10 km square cells, counter-clockwise polygons, 4-neighbour adjacency. */
-export function gridMesh(w: number, h: number): MeshData {
+export function gridMesh(w: number, h: number): FlatMeshData {
   const n = w * h;
   const S = 10;
   const x = new Float64Array(n);
@@ -53,7 +53,7 @@ export function gridMesh(w: number, h: number): MeshData {
   };
 }
 
-export function setOf(mesh: MeshData, w: number, cells: Array<[number, number]>): Uint8Array {
+export function setOf(mesh: FlatMeshData, w: number, cells: Array<[number, number]>): Uint8Array {
   const out = new Uint8Array(mesh.cellCount);
   for (const [i, j] of cells) out[j * w + i] = 1;
   return out;

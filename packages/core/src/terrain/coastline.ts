@@ -1,4 +1,5 @@
 import type { Mesh } from "../geometry/mesh";
+import { openOcean } from "../geometry/place";
 import { MinHeap } from "../util/min-heap";
 import type { PlateMap } from "./plates";
 
@@ -191,24 +192,9 @@ export function seaLevel(mesh: Mesh, raw: Float64Array, landArea: number): SeaLe
 export function fillSmallSeas(mesh: Mesh, raw: Float64Array, sea: number): void {
   const n = mesh.cellCount;
   const { neighborStart, neighborList } = mesh;
-  const reached = new Uint8Array(n);
-  const stack: number[] = [];
-  for (let c = 0; c < n; c++) {
-    if (mesh.isMapEdge[c] === 1 && raw[c]! < sea) {
-      reached[c] = 1;
-      stack.push(c);
-    }
-  }
-  while (stack.length > 0) {
-    const c = stack.pop()!;
-    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
-      const nb = neighborList[k]!;
-      if (reached[nb] === 0 && raw[nb]! < sea) {
-        reached[nb] = 1;
-        stack.push(nb);
-      }
-    }
-  }
+  const isSea = new Uint8Array(n);
+  for (let c = 0; c < n; c++) isSea[c] = raw[c]! < sea ? 1 : 0;
+  const reached = openOcean(mesh, isSea);
   for (let start = 0; start < n; start++) {
     if (reached[start] === 1 || raw[start]! >= sea) continue;
     const pocket = [start];

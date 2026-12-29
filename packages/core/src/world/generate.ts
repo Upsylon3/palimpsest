@@ -62,7 +62,8 @@ import { findLandmasses, findWaterBodies } from "./regions";
 import { SIZE_TABLE, resolveSettings, type WorldSettingsInput } from "./settings";
 import {
   STAGES,
-  type Geography,
+  type FlatGeography,
+  type FlatWorld,
   type ProgressEvent,
   type StageId,
   type World,
@@ -107,7 +108,7 @@ export function createHistorySystems(): HistorySystem[] {
     createInnovationSystem(),
     createDisastersSystem(index),
     places,
-    createLandmarkSystem(),
+    createLandmarkSystem(index),
     createTownsSystem(index),
     createBooksSystem(),
     createTreasuresSystem(),
@@ -123,7 +124,7 @@ export function createHistorySystems(): HistorySystem[] {
 export function generateWorld(
   input: WorldSettingsInput,
   onProgress?: (e: ProgressEvent) => void,
-): World {
+): FlatWorld {
   const s = resolveSettings(input);
   const streams = createStreams(s.seed);
   const made: { soFar?: WorldSoFar } = {};
@@ -193,7 +194,7 @@ export function generateWorld(
     isLand[c] = isSea[c] === 0 && hydrology.lakeOf[c]! < 0 ? 1 : 0;
   }
 
-  const geography: Geography = {
+  const geography: FlatGeography = {
     mesh: meshData,
     isLand,
     elevation,
@@ -279,6 +280,6 @@ export function generateWorld(
 }
 
 /** Area of the known world of `world`, km²: the area `landFraction` is a share of. */
-export function knownWorldArea(world: World): number {
+export function knownWorldArea(world: FlatWorld): number {
   return knownWorld(meshFromData(world.geography.mesh), world.settings).area;
 }

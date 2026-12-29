@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { cellLatitudes } from "../../src/climate/latitude";
 import { computeTemperature } from "../../src/climate/temperature";
 import { computePrecipitation, prevailingWind } from "../../src/climate/precipitation";
@@ -20,14 +20,14 @@ const SETTINGS = resolveSettings({
 });
 
 interface Climate {
-  mesh: Mesh;
+  mesh: FlatMesh;
   elevation: Float32Array;
   latitude: Float64Array;
   temperature: Float32Array;
   precipitation: Float32Array;
 }
 
-function climateOf(mesh: Mesh, elevation: Float32Array): Climate {
+function climateOf(mesh: FlatMesh, elevation: Float32Array): Climate {
   const latitude = cellLatitudes(mesh, SETTINGS);
   const temperature = computeTemperature(mesh, elevation, latitude);
   const precipitation = computePrecipitation(
@@ -41,7 +41,7 @@ function climateOf(mesh: Mesh, elevation: Float32Array): Climate {
 }
 
 /** Sea for x < 320 km, land at 100 m elsewhere, plus an optional N-S ridge at x 760-840. */
-function seaAndLand(mesh: Mesh, ridge: boolean): Float32Array {
+function seaAndLand(mesh: FlatMesh, ridge: boolean): Float32Array {
   return elevationFrom(mesh, (x) => {
     if (x < 320) return -1000;
     if (ridge && x >= 760 && x <= 840) return 2500;

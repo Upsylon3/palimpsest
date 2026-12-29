@@ -1,10 +1,10 @@
-import { generateWorld, type World } from "@palimpsest/core";
+import { generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { Ways, type Stretch } from "../../src/map/overlay/ways.js";
 
 describe("the ways of roads", () => {
-  let world: World;
+  let world: FlatWorld;
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });
   });

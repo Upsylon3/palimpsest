@@ -1,6 +1,5 @@
-import type { Mesh } from "../geometry/mesh";
-import { fbm } from "../noise/fbm";
-import { createNoise2D } from "../noise/gradient-noise";
+import { createMapNoise } from "../geometry/map-noise";
+import type { FlatMesh } from "../geometry/mesh";
 import { createStreams } from "../rng/streams";
 import { MinHeap } from "../util/min-heap";
 import type { ResolvedSettings } from "../world/settings";
@@ -59,12 +58,12 @@ function frameWidth(w: number): number {
  * The known world of `s`'s world. It is drawn from its own stream, "known-world", so plates,
  * elevation and anything that measures the land derive the same one from the seed.
  */
-export function knownWorld(mesh: Mesh, s: ResolvedSettings): KnownWorld {
+export function knownWorld(mesh: FlatMesh, s: ResolvedSettings): KnownWorld {
   const n = mesh.cellCount;
   const { neighborStart, neighborList } = mesh;
   const rng = createStreams(s.seed)("known-world");
-  const frame = createNoise2D(rng.fork("frame"));
-  const coast = createNoise2D(rng.fork("coast"));
+  const frame = createMapNoise(mesh, rng.fork("frame"));
+  const coast = createMapNoise(mesh, rng.fork("coast"));
   const side = Math.min(mesh.width, mesh.height);
   const corner = FRAME_CORNER * side;
   const frameScale = FRAME_SCALE * side;
@@ -79,12 +78,10 @@ export function knownWorld(mesh: Mesh, s: ResolvedSettings): KnownWorld {
     const fx = Math.max(0, corner - x, x - (mesh.width - corner));
     const fy = Math.max(0, corner - y, y - (mesh.height - corner));
     const d = corner - Math.sqrt(fx * fx + fy * fy);
-    const wander = fbm(frame, x / frameScale, y / frameScale, FRAME_OCTAVES);
+    const wander = frame.at(c, frameScale, FRAME_OCTAVES);
     edge[c] = d;
-    swell[c] =
-      side * frameWidth(FRAME_WIDTH + FRAME_WANDER * fbm(frame, x / frameScale, y / frameScale, 1));
-    coastNoise[c] =
-      FRAME_COAST_KM * fbm(coast, x / FRAME_COAST_SCALE_KM, y / FRAME_COAST_SCALE_KM, 5);
+    swell[c] = side * frameWidth(FRAME_WIDTH + FRAME_WANDER * frame.at(c, frameScale, 1));
+    coastNoise[c] = FRAME_COAST_KM * coast.at(c, FRAME_COAST_SCALE_KM, 5);
     inside[c] = d - side * frameWidth(FRAME_WIDTH + FRAME_WANDER * wander);
   }
 

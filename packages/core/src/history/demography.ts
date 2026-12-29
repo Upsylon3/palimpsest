@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { kmApart, placeOf } from "../geometry/place";
 import { cultureNow } from "../peoples/culture";
 import type { Reckoning } from "./economy";
 import { hungerAt } from "./hunger";
@@ -144,9 +145,7 @@ function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: nu
   const peoples = new Set<number>();
   let deaths = 0;
   for (const p of settled) {
-    const dx = mesh.x[provinces[p]!.seat]! - mesh.x[seat]!;
-    const dy = mesh.y[provinces[p]!.seat]! - mesh.y[seat]!;
-    if (Math.sqrt(dx * dx + dy * dy) > FAMINE_RADIUS_KM) continue;
+    if (kmApart(mesh, provinces[p]!.seat, seat) > FAMINE_RADIUS_KM) continue;
     const people = state.provincePeople[p]!;
     const k = effectiveCapacity(p, people, ctx);
     const pop = state.provincePopulation[p]!;
@@ -321,9 +320,7 @@ function bestTarget(ctx: SimContext, source: number, people: number): Target | u
   for (let i = pm.adjacencyStart[source]!; i < pm.adjacencyStart[source + 1]!; i++) {
     const t = pm.adjacency[i]!;
     const to = pm.provinces[t]!.seat;
-    const dx = mesh.x[from]! - mesh.x[to]!;
-    const dy = mesh.y[from]! - mesh.y[to]!;
-    consider(t, travelCost(g, from, to, Math.sqrt(dx * dx + dy * dy)), false, 0);
+    consider(t, travelCost(g, from, to, kmApart(mesh, from, to)), false, 0);
   }
   const reach = seaReachKm(cultureNow(ctx, people).seafaring);
   if (reach > 0) {
@@ -384,7 +381,6 @@ export function settleProvince(
   state.provinceReligion[t] = faith;
   const language = society.languages[society.peoples[people]!.languageId]!;
   const seat = world.provinces.provinces[t]!.seat;
-  const mesh = world.geography.mesh;
   society.features.province[t] = coinName(
     ctx.book,
     language,
@@ -393,7 +389,7 @@ export function settleProvince(
     year,
     people,
     rng,
-    { x: mesh.x[seat]!, y: mesh.y[seat]! },
+    placeOf(world.geography.mesh, seat),
   ).id;
   nameFeaturesOnSettling(ctx, t, year, people);
 

@@ -1,3 +1,4 @@
+import { meanCellKm2 } from "../geometry/place";
 import { asksAt } from "./asks";
 import { Biome } from "../biomes/biomes";
 import type { Way } from "../peoples/ways";
@@ -117,7 +118,7 @@ export function provinceLand(world: Pick<World, "geography" | "land" | "province
     chill: new Float32Array(n),
   };
   const { biome, temperature, mesh } = world.geography;
-  const cellKm2 = (mesh.width * mesh.height) / mesh.x.length;
+  const cellKm2 = meanCellKm2(mesh);
   const { fertility, resources } = world.land;
   const bits: [keyof ProvinceLand, number][] = [
     ["floodplain", Resource.Floodplain],
@@ -253,21 +254,35 @@ export function economyYear(ctx: Reckoning, year: number): EconomyYear {
     const capital = h.settlements[state.realmCapital[r]!];
     if (state.realmAlive[r] === 1 && capital !== undefined) court[capital.province]! += ruled[r]!;
   }
-  const rare = new Int32Array(P);
+  return { urban, court, atWar: realmsAtWar(ctx), ...sourcesOfSupply(ctx, year) };
+}
+
+/** What `provinceSupply` reads of a year: for every province, or for `only` one, which is quicker. */
+function sourcesOfSupply(
+  ctx: Reckoning,
+  year: number,
+  only?: number,
+): Pick<EconomyYear, "rare" | "made" | "goods" | "rules"> {
+  const h = ctx.society.history;
+  const rare = new Int32Array(ctx.state.provincePopulation.length);
   for (const s of h.sources) {
-    if (!sourceOpen(s, year)) continue;
-    for (const p of s.provinces) rare[p]! |= 1 << GOOD[s.good];
+    if (only !== undefined && !s.provinces.includes(only)) continue;
+    if (sourceOpen(s, year)) for (const p of s.provinces) rare[p]! |= 1 << GOOD[s.good];
   }
   const made = new Map<number, [number, number][]>();
   for (const c of h.crafts) {
-    if (!craftOpen(c, year)) continue;
     const { province } = h.settlements[c.settlement]!;
-    const units = MADE[c.good]! * state.settlementPopulation[c.settlement]!;
+    if ((only !== undefined && province !== only) || !craftOpen(c, year)) continue;
+    const units = MADE[c.good]! * ctx.state.settlementPopulation[c.settlement]!;
     if (!made.has(province)) made.set(province, []);
     made.get(province)!.push([GOOD[c.good], units]);
   }
-  const rules = rulesIn(h.religions, year);
-  return { urban, court, atWar: realmsAtWar(ctx), rare, made, goods: h.goods, rules };
+  return { rare, made, goods: h.goods, rules: rulesIn(h.religions, year) };
+}
+
+/** What one province makes this year (`provinceSupply`), without reckoning all the others. */
+export function supplyOf(ctx: Reckoning, p: number, out: Float64Array, year: number): void {
+  provinceSupply(ctx, p, out, sourcesOfSupply(ctx, year, p));
 }
 
 /** The food each way of life brings in, per person: grain against the farmers', livestock and fish. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Hasher } from "../../src/hash";
 import { createStreams } from "../../src/rng/streams";
 import { createFlatMesh, meshFromData, meshToData } from "../../src/geometry/flat-mesh";
-import type { MeshData } from "../../src/geometry/mesh";
+import type { FlatMeshData } from "../../src/geometry/mesh";
 
 const W = 1600;
 const H = 1000;
@@ -12,7 +12,7 @@ function build(seed = "palimpsest") {
   return createFlatMesh({ width: W, height: H, spacing: SPACING }, createStreams(seed)("mesh"));
 }
 
-function meshDigest(m: MeshData): string {
+function meshDigest(m: FlatMeshData): string {
   const h = new Hasher();
   h.update(m.kind).update(m.width).update(m.height).update(m.cellCount);
   for (const a of [
@@ -31,7 +31,7 @@ function meshDigest(m: MeshData): string {
   return h.digest();
 }
 
-function signedArea(m: MeshData, i: number): number {
+function signedArea(m: FlatMeshData, i: number): number {
   const s = m.polygonStart[i]!;
   const e = m.polygonStart[i + 1]!;
   let sum = 0;
@@ -42,7 +42,7 @@ function signedArea(m: MeshData, i: number): number {
   return sum / 2;
 }
 
-function neighbours(m: MeshData, i: number): number[] {
+function neighbours(m: FlatMeshData, i: number): number[] {
   return Array.from(m.neighborList.subarray(m.neighborStart[i]!, m.neighborStart[i + 1]!));
 }
 

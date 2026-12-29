@@ -1,4 +1,4 @@
-import type { MeshData } from "../geometry/mesh";
+import type { FlatMeshData, MeshData } from "../geometry/mesh";
 import type { Hydrology } from "../hydrology/hydrology";
 import type { Plate } from "../terrain/plates";
 import type { Land } from "../land/land";
@@ -44,6 +44,20 @@ export interface World {
   land: Land;
   provinces: ProvinceMap;
   society: Society;
+}
+
+/**
+ * What lies on a flat map: the lines, the plans and the app's map draw only that. Whoever takes a
+ * `World` works on a planet, too.
+ */
+export type Flat<T extends { geography: Geography }> = T & { geography: FlatGeography };
+export type FlatGeography = Geography & { mesh: FlatMeshData };
+export type FlatWorld = Flat<World>;
+
+/** The same world, known to be flat. */
+export function asFlat<T extends { geography: Geography }>(world: T): Flat<T> {
+  if (world.geography.mesh.kind !== "flat") throw new TypeError("a planet is not a flat map");
+  return world as Flat<T>;
 }
 
 export type StageId =

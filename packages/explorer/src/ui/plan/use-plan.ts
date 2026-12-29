@@ -1,4 +1,4 @@
-import type { EntityRef, Plan, Waters, World } from "@palimpsest/core";
+import type { EntityRef, FlatWorld, Plan, Waters } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   clamp,
@@ -57,7 +57,7 @@ export interface PlanControls {
 }
 
 interface Around {
-  world: World;
+  world: FlatWorld;
   waters: Waters;
   overlay: OverlayScene;
   size: WorldSize;

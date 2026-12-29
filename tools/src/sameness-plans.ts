@@ -1,4 +1,4 @@
-import { createDetails, stateAt, tellLegends, type Plan, type World } from "@palimpsest/core";
+import { createDetails, stateAt, tellLegends, type FlatWorld, type Plan } from "@palimpsest/core";
 
 /** What a settlement can be, from the smallest: plans are compared with those of the same kind. */
 export const KINDS = ["village", "town", "city"] as const;
@@ -113,7 +113,7 @@ export const closestTwins = (prints: readonly Print[]): number[] => {
 };
 
 /** One village, one town and one city that stand in the present, those in the middle of each list. */
-export function placesOf(world: World): Partial<Record<Kind, Place>> {
+export function placesOf(world: FlatWorld): Partial<Record<Kind, Place>> {
   const { history } = world.society;
   const now = stateAt(history, history.years);
   const out: Partial<Record<Kind, Place>> = {};

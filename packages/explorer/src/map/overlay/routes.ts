@@ -1,4 +1,4 @@
-import { TRADE_INTERVAL, waterside, type World, type YearState } from "@palimpsest/core";
+import { TRADE_INTERVAL, waterside, type FlatWorld, type YearState } from "@palimpsest/core";
 import { Ways, type Stretch } from "./ways.js";
 
 /** The first tile level that draws trade routes (the second level). */
@@ -45,7 +45,7 @@ export interface CanalLine {
  * a market that is no port.
  */
 export function buildRouteLayer(
-  world: World,
+  world: FlatWorld,
   spotXY: Float32Array,
   riverLevel: Uint8Array,
 ): RouteLayer {

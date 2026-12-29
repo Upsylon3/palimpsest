@@ -1,4 +1,5 @@
 import type { Mesh } from "../geometry/mesh";
+import { openOcean } from "../geometry/place";
 import type { Lake } from "../hydrology/lakes";
 
 export interface Landmass {
@@ -143,13 +144,14 @@ export function findWaterBodies(
   for (let c = 0; c < n; c++) sea[c] = isSea[c] === 1 && lakeIndexOf[c]! < 0 ? 1 : 0;
   const { label, count } = labelComponents(mesh, sea);
 
-  const touchesEdge = new Uint8Array(count);
+  const open = openOcean(mesh, sea);
+  const isOpen = new Uint8Array(count);
   const seaArea = new Float64Array(count);
   for (let c = 0; c < n; c++) {
     if (sea[c] === 0) continue;
     const comp = label[c]!;
     seaArea[comp] = seaArea[comp]! + mesh.area[c]!;
-    if (mesh.isMapEdge[c] === 1) touchesEdge[comp] = 1;
+    if (open[c] === 1) isOpen[comp] = 1;
   }
 
   const waterBodyOf = new Int32Array(n).fill(-1);
@@ -171,7 +173,7 @@ export function findWaterBodies(
         idOfComponent[comp] = waterBodies.length;
         waterBodies.push({
           id: waterBodies.length,
-          kind: touchesEdge[comp] === 1 ? "ocean" : "sea",
+          kind: isOpen[comp] === 1 ? "ocean" : "sea",
           areaKm2: seaArea[comp]!,
         });
       }

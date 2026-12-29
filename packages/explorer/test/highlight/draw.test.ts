@@ -1,4 +1,4 @@
-import { generateWorld, type World } from "@palimpsest/core";
+import { generateWorld, type FlatWorld } from "@palimpsest/core";
 import { beforeAll, expect, test } from "vitest";
 import type { Camera, Viewport } from "../../src/map/camera.js";
 import { ARROW_EDGE_PX, litNames } from "../../src/map/highlight/draw.js";
@@ -6,7 +6,7 @@ import { highlightOf, type Highlight } from "../../src/map/highlight/geometry.js
 import { buildOverlayScene, type OverlayScene } from "../../src/map/overlay/overlay-scene.js";
 import { createYearStates } from "../../src/state/year-state.js";
 
-let world: World;
+let world: FlatWorld;
 let scene: OverlayScene;
 let town: Highlight;
 

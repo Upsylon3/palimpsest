@@ -1,7 +1,7 @@
 import type { HistoryEvent } from "../src/history/types";
 import { generateWorld } from "../src/world/generate";
 import type { WorldSettingsInput } from "../src/world/settings";
-import type { World } from "../src/world/types";
+import type { FlatWorld } from "../src/world/types";
 
 /**
  * The first of some standard worlds in which `has` holds. What a seed makes changes with every
@@ -9,11 +9,11 @@ import type { World } from "../src/world/types";
  * `likely`, the seeds that had it when the test was written.
  */
 export function worldWith(
-  has: (world: World) => boolean,
+  has: (world: FlatWorld) => boolean,
   likely: readonly string[] = [],
   others = 8,
-): World {
-  const found = (worlds: readonly World[]) => has(worlds.at(-1)!);
+): FlatWorld {
+  const found = (worlds: readonly FlatWorld[]) => has(worlds.at(-1)!);
   return worldsWith({ size: "standard" }, likely, found, likely.length + others).at(-1)!;
 }
 
@@ -24,10 +24,10 @@ export function worldWith(
 export function worldsWith(
   settings: Omit<WorldSettingsInput, "seed">,
   likely: readonly string[],
-  enough: (worlds: readonly World[]) => boolean,
+  enough: (worlds: readonly FlatWorld[]) => boolean,
   most = 30,
-): World[] {
-  const worlds: World[] = [];
+): FlatWorld[] {
+  const worlds: FlatWorld[] = [];
   for (let i = 0; i < most; i++) {
     worlds.push(generateWorld({ ...settings, seed: likely[i] ?? `with-${i - likely.length}` }));
     if (enough(worlds)) return worlds;
@@ -36,5 +36,7 @@ export function worldsWith(
 }
 
 /** How many events of these worlds are what a test needs. */
-export const countEvents = (worlds: readonly World[], is: (e: HistoryEvent) => boolean): number =>
-  worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);
+export const countEvents = (
+  worlds: readonly FlatWorld[],
+  is: (e: HistoryEvent) => boolean,
+): number => worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);

@@ -1,3 +1,4 @@
+import { apart2 } from "../geometry/place";
 import type { WorldSize } from "../world/settings";
 import { journeysOf } from "./asks";
 import {
@@ -86,14 +87,10 @@ export function greatMarkets(ctx: Reckoning, was: readonly number[], year: numbe
   const R = MARKET_RULES;
   const { state, world } = ctx;
   const { settlements } = ctx.society.history;
-  const { x, y } = world.geography.mesh;
+  const { mesh } = world.geography;
   const apart = R.apart[world.settings.size];
-  const near = (a: number, b: number): boolean => {
-    const [p, q] = [settlements[a]!.cell, settlements[b]!.cell];
-    const dx = x[p]! - x[q]!;
-    const dy = y[p]! - y[q]!;
-    return dx * dx + dy * dy < apart * apart;
-  };
+  const near = (a: number, b: number): boolean =>
+    apart2(mesh, settlements[a]!.cell, settlements[b]!.cell) < apart * apart;
   const size = Float64Array.from(state.settlementPopulation);
   for (let r = 0; r < state.realmAlive.length; r++) {
     if (state.realmAlive[r] === 1 && state.realmCapital[r]! >= 0)

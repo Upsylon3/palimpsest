@@ -1,4 +1,10 @@
-import { generateWorld, meshFromData, stateAt, type World, type YearState } from "@palimpsest/core";
+import {
+  generateWorld,
+  meshFromData,
+  stateAt,
+  type FlatWorld,
+  type YearState,
+} from "@palimpsest/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fitCamera, type Camera, type Viewport } from "../../src/map/camera.js";
 import { placeAt } from "../../src/map/labels/at.js";
@@ -59,7 +65,7 @@ const WINDOWS = [
 // beside a control may not. docs/architecture/map-drawing.md gives the measured share.
 for (const seed of ["look-9", "look-13"]) {
   describe(`names at fit on standard "${seed}" at the present`, () => {
-    let world: World;
+    let world: FlatWorld;
     let overlay: OverlayScene;
     let state: YearState;
     let inRealm: InRealm;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Biome, classifyBiome, computeBiomes } from "../../src/biomes/biomes";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { computeHydrology, type Hydrology } from "../../src/hydrology/hydrology";
 import { elevationFrom, tinyMesh } from "../fixtures/synthetic";
 
@@ -77,7 +77,7 @@ function noLakes(base: Hydrology, n: number): Hydrology {
 }
 
 /** A land cell in the interior and its first downstream neighbour. */
-function interiorCell(mesh: Mesh): { c: number; d: number } {
+function interiorCell(mesh: FlatMesh): { c: number; d: number } {
   const c = mesh.cellAt(800, 500);
   return { c, d: mesh.neighborList[mesh.neighborStart[c]!]! };
 }

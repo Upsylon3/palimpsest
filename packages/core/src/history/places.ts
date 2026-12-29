@@ -1,10 +1,11 @@
 import { Biome } from "../biomes/biomes";
+import { kmApart } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, Resource } from "../land/land";
 import { LIFE } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { voyagesOf } from "./raids";
-import { livingSettlements, type SettlementIndex } from "./settlements";
+import { livingSettlements, settlementsNear, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { worksIn } from "./standing";
 import {
@@ -323,16 +324,14 @@ export function createPlacesSystem(
     reach: number,
     there: (other: number) => boolean,
   ): { id: number; near: number }[] => {
-    const { x, y } = ctx.world.geography.mesh;
+    const { mesh } = ctx.world.geography;
     const { settlements } = ctx.society.history;
     const at = settlements[id]!.cell;
     const out: { id: number; near: number }[] = [];
-    for (const s of settlements) {
-      if (s.id === id || !standing(ctx.state, s.id) || !there(s.id)) continue;
-      const dx = x[s.cell]! - x[at]!;
-      const dy = y[s.cell]! - y[at]!;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < reach * reach) out.push({ id: s.id, near: 1 - Math.sqrt(d2) / reach });
+    for (const other of settlementsNear(ctx, index, at)) {
+      if (other === id || !standing(ctx.state, other) || !there(other)) continue;
+      const km = kmApart(mesh, settlements[other]!.cell, at);
+      if (km < reach) out.push({ id: other, near: 1 - km / reach });
     }
     return out;
   };

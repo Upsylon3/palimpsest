@@ -4,7 +4,7 @@ import { watersOf, type Waters } from "../lines/waters";
 import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { createStreams } from "../rng/streams";
-import type { World } from "../world/types";
+import type { FlatWorld } from "../world/types";
 import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
 import { cropsIn, cropsOf, type Crop } from "./crops";
 import { Buckets, clamp, mix, span, type Point } from "./geometry";
@@ -163,7 +163,7 @@ function own(habits: Habits, rng: Prng): Habits {
  * them, or wants several plans, hands them over.
  */
 export function createPlan(
-  world: World,
+  world: FlatWorld,
   id: number,
   waters: Waters = watersOf(world.geography),
 ): Plan {

@@ -1,7 +1,7 @@
 import Delaunator from "../vendor/delaunator";
 import type { Prng } from "../rng/prng";
-import type { Mesh, MeshData } from "./mesh";
-import { createSpatialIndex } from "./spatial-index";
+import type { FlatMesh, FlatMeshData } from "./mesh";
+import { siteIndex } from "./spatial-index";
 
 const SQRT3_2 = Math.sqrt(3) / 2;
 const JITTER = 0.3;
@@ -19,7 +19,7 @@ export interface FlatMeshOptions {
  * lattice, clipped to the rectangle. Lengths are in km. The same options and
  * generator state always give bit-identical arrays.
  */
-export function createFlatMesh(o: FlatMeshOptions, rng: Prng): Mesh {
+export function createFlatMesh(o: FlatMeshOptions, rng: Prng): FlatMesh {
   const { width, height, spacing } = o;
   if (!(Number.isFinite(width) && width > 0)) throw new RangeError(`Invalid width: ${width}`);
   if (!(Number.isFinite(height) && height > 0)) throw new RangeError(`Invalid height: ${height}`);
@@ -155,7 +155,7 @@ export function createFlatMesh(o: FlatMeshOptions, rng: Prng): Mesh {
     polygonStart[i + 1] = px.length;
   }
 
-  const data: MeshData = {
+  const data: FlatMeshData = {
     kind: "flat",
     width,
     height,
@@ -174,12 +174,12 @@ export function createFlatMesh(o: FlatMeshOptions, rng: Prng): Mesh {
 }
 
 /** Rebuild the methods and the spatial index after the data crossed a worker boundary. */
-export function meshFromData(d: MeshData): Mesh {
+export function meshFromData(d: FlatMeshData): FlatMesh {
   return withMethods(d);
 }
 
 /** The plain data of a mesh: safe to structured-clone or transfer. Arrays are shared, not copied. */
-export function meshToData(m: MeshData): MeshData {
+export function meshToData(m: FlatMeshData): FlatMeshData {
   return {
     kind: m.kind,
     width: m.width,
@@ -197,10 +197,8 @@ export function meshToData(m: MeshData): MeshData {
   };
 }
 
-function withMethods(data: MeshData): Mesh {
-  // Derived from the data alone, so a round-tripped mesh gets the same index (about 0.93 spacing).
-  const bucketSize = Math.sqrt((data.width * data.height) / Math.max(1, data.cellCount));
-  const index = createSpatialIndex(data.x, data.y, data.width, data.height, bucketSize);
+function withMethods(data: FlatMeshData): FlatMesh {
+  const index = siteIndex(data);
   const { x, y, width, height } = data;
   return {
     ...data,

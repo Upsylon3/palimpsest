@@ -1,16 +1,16 @@
 import { Biome } from "../../src/biomes/biomes";
-import type { Geography } from "../../src/world/types";
+import type { FlatGeography } from "../../src/world/types";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
-import type { Mesh } from "../../src/geometry/mesh";
+import type { FlatMesh } from "../../src/geometry/mesh";
 import { createStreams } from "../../src/rng/streams";
 
 /** A small mesh for fast tests: 1600 x 1000 km, spacing 40 km. */
-export function tinyMesh(seed = "palimpsest"): Mesh {
+export function tinyMesh(seed = "palimpsest"): FlatMesh {
   return createFlatMesh({ width: 1600, height: 1000, spacing: 40 }, createStreams(seed)("mesh"));
 }
 
 /** Samples `f` at every cell site. */
-export function elevationFrom(mesh: Mesh, f: (x: number, y: number) => number): Float32Array {
+export function elevationFrom(mesh: FlatMesh, f: (x: number, y: number) => number): Float32Array {
   const out = new Float32Array(mesh.cellCount);
   for (let c = 0; c < mesh.cellCount; c++) out[c] = f(mesh.x[c]!, mesh.y[c]!);
   return out;
@@ -33,7 +33,10 @@ export interface LandTerrainOptions {
  * A constructed geography for the land stage: the tiny mesh, the given elevation, one biome on
  * all land, no lakes, a single plate. Only the fields the land stage reads are meaningful.
  */
-export function landTerrain(options: LandTerrainOptions = {}): { mesh: Mesh; g: Geography } {
+export function landTerrain(options: LandTerrainOptions = {}): {
+  mesh: FlatMesh;
+  g: FlatGeography;
+} {
   const mesh = tinyMesh();
   const n = mesh.cellCount;
   const elevation = elevationFrom(mesh, options.elevation ?? ((x) => (x < 320 ? -1000 : 100)));
@@ -72,6 +75,6 @@ export function landTerrain(options: LandTerrainOptions = {}): { mesh: Mesh; g: 
     waterBodyOf: new Int32Array(n).fill(-1),
     waterBodies: [],
     volcanoes: new Int32Array(0),
-  } as Geography;
+  } as FlatGeography;
   return { mesh, g };
 }

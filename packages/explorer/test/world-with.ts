@@ -1,4 +1,4 @@
-import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/core";
+import { generateWorld, stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
 
 /**
  * The first of some worlds in whose present `has` holds. What a seed makes changes with every
@@ -7,9 +7,9 @@ import { generateWorld, stateAt, type World, type YearState } from "@palimpsest/
  */
 export function worldWith(
   size: "tiny" | "standard",
-  has: (present: YearState, world: World) => boolean,
+  has: (present: YearState, world: FlatWorld) => boolean,
   first = 0,
-): World {
+): FlatWorld {
   for (let i = 0; i < 12; i++) {
     const world = generateWorld({ seed: `with-${(first + i) % 12}`, size, historyYears: 1500 });
     if (has(stateAt(world.society.history, 1500), world)) return world;
@@ -18,7 +18,7 @@ export function worldWith(
 }
 
 /** A small world with at least three realms in its present, and a folk faith somebody still holds. */
-export const worldOfRealms = (): World =>
+export const worldOfRealms = (): FlatWorld =>
   worldWith("tiny", (s, { society: { history } }) => {
     const realms = new Set(s.provinceOwner.filter((r) => r >= 0));
     return (

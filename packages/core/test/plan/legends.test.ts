@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { World } from "../../src";
+import type { FlatWorld } from "../../src";
 import { generateWorld } from "../../src";
 import { familiesOf, type Family } from "../../src/plan/families";
 import { legendsOf, type Legend } from "../../src/plan/legends";
@@ -19,7 +19,7 @@ interface Place {
   told: Told[];
 }
 
-let world: World;
+let world: FlatWorld;
 let places: Place[];
 
 /** A small world of many kinds of events: raids, sieges, floods, fires, new faiths. */
