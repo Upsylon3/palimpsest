@@ -1024,7 +1024,7 @@ function listKinds(
   if (wants("good")) {
     // What is on the roads of the year, by how many routes carry it.
     const routes = h.routes.filter((r) => state.routeActive[r.id] === 1);
-    GOODS.slice(0, h.goods).forEach((g, i) => {
+    GOODS.forEach((g, i) => {
       const carry = routes.filter((r) => cargoAt(r, year).includes(g)).length;
       const ref: EntityRef = { kind: "good", id: i };
       if (carry > 0) add(ref, carry, displayName(world, ref, year));

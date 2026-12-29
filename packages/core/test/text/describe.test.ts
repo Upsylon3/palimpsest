@@ -1996,7 +1996,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "3e02dcf37828fd0286c2e8b20f1ece02a21795377e6541f46a6dffcf36a2273f",
+      "ba185963eb0e0a25a3561d1d08219a2c331e12003f83e8da40a8221fa3a00b2e",
     );
   });
 

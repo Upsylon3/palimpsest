@@ -171,7 +171,7 @@ function feedSociety(h: Hasher, so: Society): void {
     h.update(r.opened).update(r.closed).update(r.volume);
     for (const c of r.cargo) h.update(c.year).update(c.goods.join(" "));
   }
-  h.update(hi.goods).update(hi.sources.length);
+  h.update(hi.sources.length);
   for (const s of hi.sources) {
     h.update(s.id).update(s.good).update(ints(s.provinces)).update(s.found).update(s.spent);
   }

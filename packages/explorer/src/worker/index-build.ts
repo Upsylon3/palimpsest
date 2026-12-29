@@ -208,7 +208,7 @@ function eventRows(world: World) {
     byBook: new Rows(h.books.length),
     byTreasure: new Rows(h.treasures.length),
     byRoad: new Rows(h.roads.length),
-    byGood: new Rows(h.goods),
+    byGood: new Rows(GOODS.length),
   };
   const bySubject: Partial<Record<SubjectKind, Rows>> = {
     character: rows.byCharacter,
@@ -325,7 +325,7 @@ export function buildWorldIndex(world: World): WorldIndex {
   // With its article: "lake" alone asks for the lakes, not for "The Lake and the Hill".
   for (const b of h.books) other(bookTitle(world, b.id), "book", b.id);
   for (const r of h.roads) other(roadName(world, r.id), "road", r.id);
-  GOODS.slice(0, h.goods).forEach((g, i) => other(g, "good", i));
+  GOODS.forEach((g, i) => other(g, "good", i));
   INNOVATIONS.forEach((x, i) => {
     if (h.innovations[i]?.year !== undefined && h.innovations[i]!.year >= 0) {
       other(x.phrase.replace(/^the /, ""), "innovation", i);

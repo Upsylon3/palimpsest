@@ -6,7 +6,6 @@ import { PackedList, pack } from "../list/packed-list";
 import type { World } from "../world/types";
 import { GrowingEvents } from "./events";
 import { findRanges } from "./features";
-import { GOODS } from "./goods";
 import { INNOVATIONS } from "./innovations";
 import type { EventLog } from "./log";
 import {
@@ -328,7 +327,6 @@ export function simulateHistory(
     landmarks: h.landmarks,
     books: h.books,
     treasures: h.treasures,
-    goods: h.goods,
     sources: h.sources,
     crafts: h.crafts,
     roads: h.roads,
@@ -383,7 +381,6 @@ export function createSociety(
       landmarks: [],
       books: [],
       treasures: [],
-      goods: GOODS.length,
       sources: [],
       crafts: [],
       roads: [],

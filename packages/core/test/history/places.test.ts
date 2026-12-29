@@ -4,10 +4,10 @@ import { stateAt } from "../../src/history/state";
 import type { History, HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 
-/** One standard history (seed `a`, 1 500 years). */
+/** One standard history (1 500 years), of a world where the ground shakes too. */
 let h: History;
 beforeAll(() => {
-  h = generateWorld({ seed: "a", size: "standard" }).society.history;
+  h = generateWorld({ seed: "t18", size: "standard" }).society.history;
 }, 120_000);
 
 const causeOf = (e: HistoryEvent): HistoryEvent | undefined => {

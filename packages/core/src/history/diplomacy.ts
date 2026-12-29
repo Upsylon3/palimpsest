@@ -211,7 +211,6 @@ export function relationOf(
     | "settlements"
     | "dynasties"
     | "religions"
-    | "goods"
   >,
   state: RelationState,
   a: number,

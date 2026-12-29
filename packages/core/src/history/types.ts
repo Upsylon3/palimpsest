@@ -957,8 +957,6 @@ export interface History {
   books: Book[];
   /** Every treasure ever made, in order. */
   treasures: Treasure[];
-  /** How many of `GOODS` this world knows of: a later version knows of more, at the end of the list. */
-  goods: number;
   /** Where the rare goods were found, in order. */
   sources: Source[];
   /** What towns came to make for others, in order. */

@@ -7,6 +7,11 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Towns lie closer together.** Once the good sites of a land are taken, new villages settle poorer ground too: dry plains, cold shores, rough hills. Before, a land where only one good site lay kept one or two places, however many people lived there. A standard world ends with about 2,000 settlements instead of 1,250, and with as many towns and cities among them as before. Only bare rock, ice and sand stay empty.
+- **Every seed makes another world than in 1.6.** Links from before say so when they open. Worlds that 1.6 kept still open as they are, with the towns you opened in them.
+
 ## [1.6.0] - 2026-12-29
 
 ### Changed

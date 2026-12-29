@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import {
   DETECTORS,
   GENERATOR_VERSION,
+  GOODS,
   SUBJECT_SHARES,
   WORLD_SHARES,
   generateWorld,
@@ -45,7 +46,7 @@ export function sampleOf(world: World): Sample {
       book: h.books.length,
       treasure: h.treasures.length,
       road: h.roads.length,
-      good: h.goods,
+      good: GOODS.length,
       innovation: h.innovations.length,
       volcano: world.geography.volcanoes.length,
     },

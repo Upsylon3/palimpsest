@@ -98,8 +98,13 @@ describe("the plan of a settlement", () => {
   });
 
   it("shows a small island whole and at its true size", () => {
-    // The only one with a village in this world: 10 km by 12.
-    const plan = createPlan(world, 12, waters);
+    // The smallest land with a village in this world: 10 km by 12.
+    const { landmasses, landmassOf } = world.geography;
+    const km2 = (cell: number): number => landmasses[landmassOf[cell]!]!.areaKm2;
+    const { id } = world.society.history.settlements.reduce((a, b) =>
+      km2(b.cell) < km2(a.cell) ? b : a,
+    );
+    const plan = createPlan(world, id, waters);
     const { cells, sea } = plan.ground;
     const row = cells + 1;
     const edge = Array.from({ length: row }, (_, i) => [

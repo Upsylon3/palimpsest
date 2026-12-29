@@ -1121,7 +1121,7 @@ function checkDynasties(world: World, add: Add): void {
 /** Each route against its markets' lives and its cargo, the sources, and every snapshot's wealth. */
 function checkRoutes(world: World, add: Add): void {
   const h = world.society.history;
-  const known = new Set<string>(GOODS.slice(0, h.goods));
+  const known = new Set<string>(GOODS);
   for (const r of h.routes) {
     const last = r.closed < 0 ? h.years : r.closed;
     r.cargo.forEach((c, i) => {

@@ -38,22 +38,23 @@ it("a canal is a sign of the map from the zoom that shows the waters it joins, a
     const shown = (year: number, view: MapViewKind, at: number): boolean =>
       canalsIn(scene, stateAt(world.society.history, year), view, at).some((c) => c.line === line);
     if (built < 0) continue;
-    expect([shown(built, "political", 5), shown(built, "land", 5)]).toEqual([true, false]);
+    const near = Math.max(5, level);
+    expect([shown(built, "political", near), shown(built, "land", near)]).toEqual([true, false]);
     expect(shown(built, "political", level - 1)).toBe(false);
-    expect(shown(built - 1, "political", 5)).toBe(false);
+    expect(shown(built - 1, "political", near)).toBe(false);
     // The pointer finds it along its line.
-    const at = baseScale(world.geography.mesh) * 2 ** 5;
+    const at = baseScale(world.geography.mesh) * 2 ** near;
     const then = stateAt(world.society.history, built);
     const found = (view: MapViewKind): boolean =>
       line.roads.some((piece) =>
         piece.some(
           (x, i) =>
             i % 2 === 0 &&
-            landmarkNear(world, scene, then, 5, at, x, piece[i + 1]!, 1, view) === id,
+            landmarkNear(world, scene, then, near, at, x, piece[i + 1]!, 1, view) === id,
         ),
       );
     expect([found("political"), found("land")]).toEqual([true, false]);
-    if (ruined >= 0) expect(shown(Math.min(ruined, years), "political", 5)).toBe(false);
+    if (ruined >= 0) expect(shown(Math.min(ruined, years), "political", near)).toBe(false);
   }
 });
 

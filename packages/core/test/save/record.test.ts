@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  OLDEST_FORMAT,
   SAVE_FORMAT,
   SaveError,
   decodeWorld,
@@ -56,6 +57,7 @@ describe("a world's record", () => {
       return other;
     };
     expect(problemOf(of(SAVE_FORMAT + 1))).toBe("newer");
-    expect(problemOf(of(SAVE_FORMAT - 1))).toBe("older");
+    expect(problemOf(of(OLDEST_FORMAT))).toBeNull();
+    expect(problemOf(of(OLDEST_FORMAT - 1))).toBe("older");
   });
 });
