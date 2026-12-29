@@ -286,6 +286,8 @@ The exact algorithms (mesh type, tectonics method, erosion, river and climate mo
 
 ## 12. Later expansion: a whole planet (to brainstorm when its time comes)
 
+_Its time came on 2026-12-29: see [the design of the planet](2026-12-29-palimpsest-planet.md)._
+
 The owner wants to be able, later in development, to grow from this "known world", which resembles the pre-modern Old World of the West, to **the equivalent of an entire Earth**. That would mean a whole planet where, as in real history, peoples live at **very different levels of culture, science and social organization** at the same moment: great literate empires, city-states, farming chiefdoms, herders and hunter-gatherers, some in contact and some isolated for millennia. Contact between very unequal civilizations would become one of history's driving forces.
 
 This is far more expensive to compute (a far bigger map, more peoples and settlements, longer and more varied histories) and raises questions of its own: map projection and a globe view, how isolation and contact are modelled, how uneven development emerges instead of being assigned, and what "the present" means when regions are in different eras. It will get its own brainstorm and design when the time comes. **It is not designed here.**
