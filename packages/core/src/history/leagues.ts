@@ -1,5 +1,6 @@
 import { cultureNow } from "../peoples/culture";
 import { warSideOf } from "./diplomacy";
+import { setOwner } from "./owned";
 import {
   changeGovernment,
   cityStateHolds,
@@ -218,7 +219,7 @@ export function createLeaguesSystem(): HistorySystem {
         const more = comesWith(w);
         const { cell, province } = settlements[w.city]!;
         for (const p of more) {
-          state.provinceOwner[p] = r;
+          setOwner(state, p, r);
           state.provinceUnrest[p] = 0;
         }
         const event = ctx.log.add({

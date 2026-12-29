@@ -7,6 +7,10 @@ All notable changes to Palimpsest are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The history of large worlds is made a little sooner.** It no longer goes through all provinces, treaties and old wars to find those of one realm. Every world stays as it was, to the last event.
+
 ## [1.5.0] - 2026-12-26
 
 Rulers, treasures and faiths. Kings are murdered, fall in battle or sit in a foreign prison until somebody pays for them. Crowns, swords and pearls with names of their own pass from court to court, are buried in haste and turn up again centuries later. Every faith asks something of its people, and quarrels about it. Realms go to war for silver or silk, and towns build arenas, dikes and aqueducts. The same seed makes another world than in 1.4, so an old link opens another land, unless you kept or saved the world: those open exactly as they were, and say nothing of what nobody recorded then.

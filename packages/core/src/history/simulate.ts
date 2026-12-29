@@ -15,7 +15,7 @@ export interface SimState {
   // Per province, typed arrays sized to the province count.
   provincePopulation: Float64Array;
   provincePeople: Int32Array;
-  provinceOwner: Int32Array;
+  provinceOwner: Readonly<Int32Array>;
   provinceUnrest: Float32Array;
   /** Year the province was first settled, -1 while it is empty. */
   provinceSettled: Int32Array;
@@ -23,8 +23,8 @@ export interface SimState {
   settlementPopulation: number[];
   settlementAlive: number[];
   settlementRole: number[];
-  realmAlive: number[];
-  realmCapital: number[];
+  realmAlive: readonly number[];
+  realmCapital: readonly number[];
   realmGovernment: number[];
   warActive: number[];
   peopleAlive: number[];

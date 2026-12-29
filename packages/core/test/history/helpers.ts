@@ -1,4 +1,5 @@
 import { EventLog } from "../../src/history/log";
+import { setOwner } from "../../src/history/owned";
 import {
   createSimContext,
   createSimState,
@@ -44,7 +45,7 @@ export const flipper: HistorySystem = {
     for (let i = 0; i < 3; i++) {
       const province = rng.int(0, n - 1);
       const realm = rng.int(-1, 4);
-      ctx.state.provinceOwner[province] = realm;
+      setOwner(ctx.state, province, realm);
       ctx.state.provincePopulation[province] = rng.range(0, 50_000);
       ctx.log.add({
         year,

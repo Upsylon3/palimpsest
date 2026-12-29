@@ -41,6 +41,7 @@ import { freeRuler, yearInPrison } from "./captivity";
 import { habitsOf } from "./habits";
 import { HORDE_RULES, leaderTrait } from "./hordes";
 import { riverOfCell } from "./landmarks";
+import { setOwner } from "./owned";
 import {
   changeGovernment,
   endRealm,
@@ -875,7 +876,7 @@ function unite(
   const lost = keep === realm ? other : realm;
   const moved = keep === realm ? theirs : mine;
   causes.push(realmCondition(ctx, other, "inheritance", heir));
-  for (const p of moved) ctx.state.provinceOwner[p] = keep;
+  for (const p of moved) setOwner(ctx.state, p, keep);
   ctx.state.realmWealth[keep]! += ctx.state.realmWealth[lost]!;
   ctx.state.realmWealth[lost] = 0;
   const effects: Effect[] = moved.map((province) => ({ kind: "owner", province, realm: keep }));
@@ -1108,11 +1109,20 @@ function unrestShares(ctx: SimContext): number[] {
   return sum.map((s, realm) => s / count[realm]!);
 }
 
+/** Per run, how many of its first wars are over for too long to be a recent defeat. */
+const longOver = new WeakMap<SimContext["state"], number>();
+
 /** The latest war `realm` lost that ended within the last 10 years, -1 for none. */
 function recentDefeat(ctx: SimContext, realm: number, year: number): number {
+  const { wars } = ctx.society.history;
+  const since = year - USURP.defeatYears;
+  let from = longOver.get(ctx.state) ?? 0;
+  while (from < wars.length && wars[from]!.ended >= 0 && wars[from]!.ended < since) from++;
+  longOver.set(ctx.state, from);
   let found = -1;
-  for (const w of ctx.society.history.wars) {
-    if (w.ended < 0 || w.ended < year - USURP.defeatYears) continue;
+  for (let i = from; i < wars.length; i++) {
+    const w = wars[i]!;
+    if (w.ended < 0 || w.ended < since) continue;
     const lost =
       (w.attacker === realm && w.outcome === "defender") ||
       (w.defender === realm && w.outcome === "attacker");

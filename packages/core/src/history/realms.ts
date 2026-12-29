@@ -15,6 +15,7 @@ import {
   houseOfFounder,
 } from "./characters";
 import { lawFor } from "./dynasties";
+import { provincesOf, setCapital, setOwner, setRealmAlive } from "./owned";
 import { fallTreaties, freeVassal, vassalsOf } from "./treaties";
 import {
   GOVERNMENT,
@@ -180,11 +181,10 @@ export function levyOf(ctx: SimContext, p: number): number {
  */
 export function strengthOf(realm: number | Pick<Realm, "id">, ctx: SimContext): number {
   const id = typeof realm === "number" ? realm : realm.id;
-  const { provinceOwner, provincePopulation } = ctx.state;
+  const { provincePopulation } = ctx.state;
   let people = 0;
   let levy = 0;
-  for (let p = 0; p < provinceOwner.length; p++) {
-    if (provinceOwner[p] !== id) continue;
+  for (const p of provincesOf(ctx.state, id)) {
     people += provincePopulation[p]!;
     levy += levyOf(ctx, p);
   }
@@ -350,8 +350,8 @@ export function foundRealm(
     foundingEvent: eventId,
     law,
   });
-  state.realmAlive.push(1);
-  state.realmCapital.push(capital);
+  setRealmAlive(state, id, true);
+  setCapital(state, id, capital);
   state.realmGovernment.push(form);
   state.realmRuler.push(-1);
   state.realmRegent.push(-1);
@@ -364,7 +364,7 @@ export function foundRealm(
   const learned = inheritedInnovations(ctx, seat.province);
   state.realmInnovations.push(learned);
   for (const p of provinces) {
-    state.provinceOwner[p] = id;
+    setOwner(state, p, id);
     state.provinceUnrest[p] = 0;
   }
   const founder = crownFounder(ctx, id, year, opts.ruler ?? -1);
@@ -408,7 +408,7 @@ export function endRealm(ctx: SimContext, realm: number, year: number, causeEven
   const { state, society } = ctx;
   const r = society.history.realms[realm]!;
   r.ended = year;
-  state.realmAlive[realm] = 0;
+  setRealmAlive(state, realm, false);
   const cap = society.history.settlements[state.realmCapital[realm]!];
   const cause: Cause =
     causeEvent >= 0
@@ -513,7 +513,7 @@ export function moveCapital(
 ): void {
   const { state, society } = ctx;
   const seat = society.history.settlements[settlement]!;
-  state.realmCapital[realm] = settlement;
+  setCapital(state, realm, settlement);
   ctx.log.add({
     year,
     type: "capital-moved",
@@ -757,7 +757,7 @@ export function createRealmsSystem(): HistorySystem {
               ? HORDE_JOIN_CHANCE.kin
               : HORDE_JOIN_CHANCE.herders;
           if (state.provinceOwner[q]! >= 0 || !rng.chance(joins)) continue;
-          state.provinceOwner[q] = realm;
+          setOwner(state, q, realm);
           state.provinceUnrest[q] = 0;
           mine.push(q);
           const seat = pm.provinces[q]!.seat;

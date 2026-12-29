@@ -13,6 +13,7 @@ import {
   widowed,
   type Family,
 } from "./family";
+import { setOwner } from "./owned";
 import { ownedProvinces } from "./realms";
 import { recordTreaty } from "./treaties";
 import type { Prng } from "../rng/prng";
@@ -203,7 +204,7 @@ function royalMarriage(
   });
   if (options.length === 0) return;
   const province = rng.pick(options);
-  state.provinceOwner[province] = rh;
+  setOwner(state, province, rh);
   state.provinceUnrest[province] = 0;
   ctx.log.add({
     year,

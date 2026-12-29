@@ -7,6 +7,7 @@ import { seaReachKm } from "./demography";
 import { WEALTH, economyYear, provinceSupply } from "./economy";
 import { GOOD, GOODS } from "./goods";
 import { hungerAt } from "./hunger";
+import { provincesOf } from "./owned";
 import { touchesSea } from "../land/land";
 import { isGreat, strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
@@ -232,8 +233,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
       for (const { id: raider, people } of raiders) {
         const mine: number[] = [];
         let hunger = -1;
-        for (let p = 0; p < state.provinceOwner.length; p++) {
-          if (state.provinceOwner[p] !== raider) continue;
+        for (const p of provincesOf(state, raider)) {
           mine.push(p);
           hunger = Math.max(hunger, hungerAt(ctx, p, year, R.hungry.years));
         }

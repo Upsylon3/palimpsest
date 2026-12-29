@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { setCapital, setRealmAlive } from "../../src/history/owned";
 import { simulateHistory, SNAPSHOT_INTERVAL } from "../../src/history/simulate";
 import { generateWorld } from "../../src/world/generate";
 import { geographyDigest } from "../../src/world/digest";
@@ -87,8 +88,8 @@ describe("simulateHistory", () => {
             foundingEvent: -1,
             law: "elective",
           });
-          c.state.realmAlive.push(1);
-          c.state.realmCapital.push(0);
+          setRealmAlive(c.state, c.state.realmAlive.length, true);
+          setCapital(c.state, c.state.realmCapital.length, 0);
           c.state.realmGovernment.push(1);
         }
       },
