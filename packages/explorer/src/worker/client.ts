@@ -1,3 +1,4 @@
+import { withLists } from "@palimpsest/core";
 import type { KeptWorld } from "../saves/kept-world.js";
 import type {
   FromWorker,
@@ -94,7 +95,7 @@ export function startWorld(
       } else if (message.type === "done") {
         isDone = true;
         const { world, scene, overlay, index, stories } = message;
-        resolveDone({ world, scene, overlay, index, stories });
+        resolveDone({ world: withLists(world), scene, overlay, index, stories });
       } else if (message.type === "kept") {
         end(message.world);
       } else {

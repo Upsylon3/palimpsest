@@ -131,8 +131,8 @@ const WORDS = {
   roles: ["ruler", "consort", "kin", "regent", "general", "prophet", "scholar"],
   reigns: ["founding", "inheritance", "election", "usurpation", "partition", "union"],
   ends: [
-    "unknown", "died", "plague", "accident", "murder", "abdication", "deposed", "term", "office",
-    "union", "fall", "battle", "sea", "captivity",
+    "died", "plague", "accident", "murder", "abdication", "deposed", "term", "office", "union",
+    "fall", "battle", "sea", "captivity",
   ],
   asks: [
     "no-wine", "no-meat", "incense", "burned", "birds", "mounds", "no-images", "reading",

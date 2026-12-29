@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { asksAt } from "../../src/history/asks";
 import { WEALTH } from "../../src/history/economy";
@@ -8,8 +5,6 @@ import { GOOD, GOODS, craftOpen, suitedLands } from "../../src/history/goods";
 import { stateAt } from "../../src/history/state";
 import { TRADE_INTERVAL } from "../../src/history/trade";
 import { provinceWealth } from "../../src/history/wealth";
-import { readWorldFileHead } from "../../src/save/file";
-import { decodeWorld } from "../../src/save/record";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";
 import { worldsWith } from "../world-with";
@@ -75,18 +70,4 @@ describe("the wealth of a province", () => {
     expect(Math.max(...wine(h.religions))).toBe(0);
     expect(Math.max(...wine(h.religions.map((r) => ({ ...r, asks: [] }))))).toBeGreaterThan(0);
   }, 60_000);
-
-  it("is known in a world from before there were many goods", () => {
-    const path = fileURLToPath(new URL("../fixtures/worlds/format-3.palimpsest", import.meta.url));
-    const file = readFileSync(path);
-    const { from, to } = readWorldFileHead(file).world;
-    const world = decodeWorld(gunzipSync(file.subarray(from, to)));
-    const { total, goods } = provinceWealth(world, stateAt(world.society.history, 400));
-    expect(total.every(Number.isFinite)).toBe(true);
-    expect(new Set(total).size).toBeGreaterThan(10);
-    const kinds = new Set(
-      [...goods.keys()].filter((i) => goods[i]! > 0).map((i) => i % GOODS.length),
-    );
-    expect(Math.max(...kinds)).toBeLessThan(world.society.history.goods);
-  });
 });

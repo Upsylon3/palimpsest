@@ -26,7 +26,7 @@ export function reignTitle(world: World, reign: Reign, year: number): SentencePa
   ];
 }
 
-/** How a reign that is over ended, where it was not a quiet death; worlds of before 1.5 keep no word of it. */
+/** How a reign that is over ended, where it was not a quiet death. */
 const ENDED: Partial<Record<Reign["out"], string>> = {
   plague: ", died of the plague",
   accident: ", died in an accident",

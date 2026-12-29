@@ -21,7 +21,7 @@ export type { Plan } from "./plan/plan.js";
 export type { CropKind } from "./plan/crops.js";
 export { decodeDetails, encodeDetails } from "./save/details.js";
 export { joinWorldFile, readWorldFileHead } from "./save/file.js";
-export { SaveError, decodeWorld, encodeWorld } from "./save/record.js";
+export { SaveError, decodeWorld, encodeWorld, piecesOf, withLists } from "./save/record.js";
 export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
 export { meshFromData } from "./geometry/flat-mesh.js";

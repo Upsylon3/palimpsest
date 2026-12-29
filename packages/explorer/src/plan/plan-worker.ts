@@ -1,4 +1,4 @@
-import type { Details, Plan, Waters, World } from "@palimpsest/core";
+import { withLists, type Details, type Plan, type Waters, type World } from "@palimpsest/core";
 import { context2d, makeCanvas, type AnyCanvas } from "../map/canvas.js";
 import { openDetails, type DetailsStore } from "../saves/details.js";
 import { drawPlan, forgetLand } from "./draw/draw-plan.js";
@@ -56,8 +56,10 @@ export function createPlanHandler(
   const opened = new LastUsed(make);
 
   return async (message) => {
-    if (message.type === "world") ({ world, waters, id } = message);
-    else if (message.type === "kept") sayKept();
+    if (message.type === "world") {
+      ({ waters, id } = message);
+      world = withLists(message.world);
+    } else if (message.type === "kept") sayKept();
     else if (message.type === "closed") forgetLand();
     else {
       const { question, settlement } = message;

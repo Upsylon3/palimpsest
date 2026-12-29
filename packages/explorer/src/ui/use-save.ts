@@ -1,4 +1,4 @@
-import { encodeWorld, type World } from "@palimpsest/core";
+import { piecesOf, type World } from "@palimpsest/core";
 import { useCallback, useEffect, useState } from "react";
 import { keptWorldOf, type KeptWorld } from "../saves/kept-world.js";
 import { pack } from "../saves/pack.js";
@@ -52,7 +52,7 @@ export function useSave(world: World, kept: Promise<KeptWorld | null>, wasSaved:
       const entry = (await kept) ?? keptWorldOf(world);
       if (await changeWorld(entry.id, { saved: true })) return;
       const now = { ...entry, saved: true, opened: Date.now() };
-      await keepWorld(now, await pack(encodeWorld(world)));
+      await keepWorld(now, await pack(piecesOf(world)));
     };
     setState("saving");
     setProblem(null);

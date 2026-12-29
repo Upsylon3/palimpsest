@@ -10,12 +10,7 @@ const person = (c: Chronicle, id: number): Character => c.history.characters.get
 /** To outlive fewer children than this is no story. */
 const MANY = 4;
 
-/** The living at the end of a reign say what older worlds do not: who died on the throne did not lose it. */
 const diedOnThrone = (c: Chronicle, r: Reign): boolean => person(c, r.ruler).died === r.end;
-
-/** Whether a throne was taken from its ruler. */
-const deposed = (c: Chronicle, r: Reign): boolean =>
-  r.out === "unknown" ? !diedOnThrone(c, r) : r.out === "deposed";
 
 /** The children of each character, by either parent, in the order they were born. */
 const families = new WeakMap<Chronicle, Map<number, number[]>>();
@@ -47,7 +42,7 @@ function lastIndex<T>(list: readonly T[], end: number, test: (x: T) => boolean):
 const endsOf = (c: Chronicle, reigns: readonly Reign[]) => ({
   died: reigns.filter((r) => diedOnThrone(c, r)).length === reigns.length ? 1 : 0,
   murdered: reigns.filter((r) => r.out === "murder").length,
-  deposed: reigns.filter((r) => deposed(c, r)).length,
+  deposed: reigns.filter((r) => r.out === "deposed").length,
   gone: reigns.filter((r) => r.out === "abdication").length,
 });
 

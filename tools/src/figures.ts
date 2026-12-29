@@ -35,6 +35,12 @@ function countOf(list: readonly string[]): Counts {
   return counts;
 }
 
+/** A record of a list, which was an array before 1.6.0. */
+const at = <T>(
+  list: { get(id: number): T | undefined } | readonly T[],
+  id: number,
+): T | undefined => ("get" in list ? list.get(id) : list[id]);
+
 /**
  * How each reign that is over ended: as the world says, or, for one of a generator before 1.5.0, as
  * far as the years, the next reign and the events tell.
@@ -60,7 +66,7 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
           ? united.has(r.realm)
             ? "union"
             : "fall"
-          : h.characters.get(r.ruler)!.died === r.end
+          : at(h.characters, r.ruler)!.died === r.end
             ? "died"
             : "office";
     ends.push({ out, housed: r.dynasty >= 0 });
@@ -71,9 +77,9 @@ function endsOf({ history: h }: World["society"]): { out: string; housed: boolea
 /** How each ruler taken in war came out of it; none in a generator before 1.5.0. */
 function prisonsOf(core: Partial<Core>, { history: h }: World["society"]): string[] {
   return (core.captivities?.(h) ?? []).map((x) => {
-    const how = h.events.get(x.freed)?.causes[0];
+    const how = at(h.events, x.freed)?.causes[0];
     if (how === undefined) return x.to < 0 ? "still held" : "died";
-    return how.kind === "event" ? h.events.get(how.event)!.type : how.code;
+    return how.kind === "event" ? at(h.events, how.event)!.type : how.code;
   });
 }
 

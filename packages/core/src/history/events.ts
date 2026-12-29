@@ -1,5 +1,5 @@
 import { Listed, type List } from "../list/list";
-import { ListWriter, PackedList, pack, recordOf, type Source } from "../list/packed-list";
+import { ListWriter, PackedList, recordOf, type Source } from "../list/packed-list";
 import type { EventType, HistoryEvent } from "./types";
 
 /** The log as its readers see it. Its events are never changed. */
@@ -32,10 +32,6 @@ function eventsOf(from: Source, length: number, types: readonly EventType[]): Hi
 
 /** The log of a finished history. */
 export class EventList extends PackedList<HistoryEvent> implements Events {
-  static of(events: Iterable<HistoryEvent>): EventList {
-    return new EventList(pack(events));
-  }
-
   year(id: number): number {
     return yearOf(this, id);
   }

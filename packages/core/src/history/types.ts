@@ -775,10 +775,9 @@ export interface Epidemic {
  * How a reign ended. The ruler died: of age or illness, of a plague, by an accident, by murder, in
  * battle, at sea on the way to a war, or a prisoner. The ruler lived on: laid down the crown, lost it to a usurper, was over the years of an office, or
  * made way for a head that cities or priests chose. Or the realm went with the reign: its crown was
- * joined to another, or it fell. Worlds made before 1.5.0 did not record it.
+ * joined to another, or it fell.
  */
 export const REIGN_ENDS = [
-  "unknown",
   "died",
   "plague",
   "accident",

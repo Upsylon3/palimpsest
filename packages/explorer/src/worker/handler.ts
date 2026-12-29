@@ -1,9 +1,9 @@
 import {
   SaveError,
   decodeWorld,
-  encodeWorld,
   findStories,
   generateWorld,
+  piecesOf,
   type World,
 } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
@@ -47,7 +47,7 @@ class OpenError extends Error {
  * Progress messages carry no pipeline arrays (they are still in use); what the show draws is made
  * for the page, and transferred but for the atlas's lines. The finished world and its scenes are
  * handed over to the page: a copy would take their memory twice more, 0.2 GB for a deep world. So
- * what the worker stores of the world is taken before.
+ * what the worker stores of the world is packed before.
  */
 export function createHandler(post: Post, store: WorldStore): (message: ToWorker) => Promise<void> {
   return async ({ runId, source }) => {
@@ -90,7 +90,7 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
             packed: await packed.arrayBuffer(),
           })),
         );
-        entry = await store.keepWorld(entry, await pack(taken.record), opened);
+        entry = await store.keepWorld(entry, taken.packed, opened);
       }
     } catch (error) {
       // The map is there all the same. Save tries again, and tells the reader when it cannot.
@@ -100,9 +100,9 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
   };
 }
 
-/** What is kept of a world: its record, still to be packed, and its picture. */
+/** What is kept of a world: its packed record and its picture. */
 interface Taken {
-  record: ReturnType<typeof encodeWorld>;
+  packed: ArrayBuffer;
   picture: string | null;
 }
 
@@ -111,7 +111,7 @@ async function take({ world, scene, overlay }: MadeWorld): Promise<Taken | null>
   // A world without its picture is better than no world.
   const picture = await drawPicture(world, scene, overlay).catch(() => null);
   try {
-    return { record: encodeWorld(world), picture };
+    return { packed: await pack(piecesOf(world)), picture };
   } catch (error) {
     console.error(error);
     return null;

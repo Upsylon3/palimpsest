@@ -1,4 +1,3 @@
-import type { WorldSize } from "../world/settings";
 import type { World } from "../world/types";
 import { WEALTH, wealthFactor } from "./economy";
 import { setOwner } from "./owned";
@@ -180,14 +179,6 @@ export interface RelationState {
 
 const NONE: readonly Trait[] = [];
 
-/** Worlds made before 1.3.0 knew eight goods, and what a tie of trade was worth went by their size. */
-const OLD_GOODS = 8;
-const OLD_TIE: Readonly<Record<WorldSize, number>> = {
-  tiny: 5_000,
-  standard: 35_000,
-  deep: 26_250,
-};
-
 /** The faith facts of a pair: their religions and whether either seeks converts. */
 function faithsOf(
   religions: History["religions"],
@@ -286,9 +277,7 @@ export function relationOf(
       overlord: state.realmOverlord[a] === b || state.realmOverlord[b] === a,
       ...faithsOf(history.religions, state, a, b),
     },
-    history.goods > OLD_GOODS
-      ? RELATION.tradeRoutes * routeMin(state.provincePopulation)
-      : OLD_TIE[world.settings.size],
+    RELATION.tradeRoutes * routeMin(state.provincePopulation),
     drivers,
   );
   return { score, drivers };
