@@ -231,6 +231,16 @@ Version 1.3.0, with its many goods, crafts and great roads, was measured on anot
 | Deep, seed `b`                         | 1 030 MB      | 999 MB        | 70.5 s      | 78.7 s      |
 | Deep, seed `b`, 3 000 years (the most) | 1 297 MB      | 1 343 MB      | 172.5 s     | 181.9 s     |
 
+Version 1.6.0 keeps the events and the characters as numbers, writes the record 1 MB at a time and packs it before the world is handed over. It was measured beside 1.5.0 on the first machine, both in turn, alone, the middle of three runs:
+
+| World                                  | Memory, 1.5.0 | Memory, 1.6.0 | At rest, 1.5.0 | At rest, 1.6.0 | Made, 1.5.0 | Made, 1.6.0 |
+| -------------------------------------- | ------------- | ------------- | -------------- | -------------- | ----------- | ----------- |
+| Standard, seed `palimpsest`            | 592 MB        | 481 MB        | 501 MB         | 454 MB         | 3.4 s       | 3.6 s       |
+| Deep, seed `b`                         | 1 150 MB      | 746 MB        | 759 MB         | 637 MB         | 11.2 s      | 11.9 s      |
+| Deep, seed `b`, 3 000 years (the most) | 1 563 MB      | 921 MB        | 935 MB         | 740 MB         | 27.6 s      | 27.4 s      |
+
+The map comes a little later, for packing takes 0.2 to 0.7 s and is done first. The largest makes up for it while its history runs. The arrival of that world holds the page for 0.19 s instead of 0.33, and it opens again in 4.5 s instead of 5.6; the other two take as long as before. A page of the largest world that is opened again still finds the old page's memory beside it for a moment, 1.0 GB together; in a fresh tab it takes 0.75 GB.
+
 - **Paths.** The show made its washes as `Path2D` objects. The browser's collector does not see how big those are and let them pile up: 0.4 GB in 1 500 years of a deep world, 1 GB in 3 000. Traced onto the canvas itself they leave nothing behind.
 - **The finished world is handed over,** no longer copied. The worker makes the record and the picture before that, which is why the map comes 0.2 to 1 s later than it could.
 - **What is really needed** is far less: after a full collection the largest world, its scenes and its index hold 340 MB: 190 MB of objects, mostly its history (113 000 events), and 150 MB of arrays. The rest of the peak is garbage of the last seconds, so a device with little memory gets by with less.
@@ -397,6 +407,14 @@ The production build in Chromium (headless, 1280 x 800, the machine above) shows
 
 The terrain is most of it: the history of a standard world is about 0.9 MB of its file. Grouping the bytes of the arrays before packing made the file larger.
 
+With the events and the characters as numbers (1.6.0, beside 1.5.0, the same seed) less of it is text, which is what took the time:
+
+| World                 | As bytes, 1.5.0 and 1.6.0 | With gzip        | Encode        | Decode        |
+| --------------------- | ------------------------- | ---------------- | ------------- | ------------- |
+| standard, 1 500 years | 22.9 and 20.6 MB          | 8.5 and 8.4 MB   | 28 and 18 ms  | 32 and 9 ms   |
+| standard, 3 000 years | 49.8 and 34.8 MB          | 11.8 and 11.3 MB | 152 and 45 ms | 198 and 35 ms |
+| deep, 1 500 years     | 82.6 and 76.9 MB          | 32.9 and 32.7 MB | 72 and 52 ms  | 87 and 27 ms  |
+
 In the browser (Chromium, a production build, seed `palimpsest`, 1 500 years; the best of three runs, or of two for deep), from the click or the reload to the map:
 
 | World    | New world | The same in 0.4.0 | Stored after the map | Reload |
@@ -470,6 +488,8 @@ How long a world takes at the ends of every setting, in Node on the machine abov
 **Before 1.5.0** two places that asked the same question over and over were made cheaper, without a change to any world (41 worlds compared by their digests): who a ruler is married to is looked up and no longer searched for in all marriages, and two forms of a root are compared sound by sound, not as text. A standard world takes 0.957 times as long, on average over the same 40, each made in a process of its own beside 1.4.0 (`npm run figures -- --time --of <a checkout of the other version>`).
 
 **Version 1.5.0**, with its rulers, treasures and faiths, was timed in the same way beside 1.4.0, on the same day: a standard world takes 1.04 times as long, on average over the 40 (0.92 to 1.21 for one world, whose history is another one now), and 0.99 times the memory at the most. The layers of the map that change with the year (`buildOverlayScene`, once per world in the worker) take 0.34 s for the deep world `palimpsest` and 0.18 s for the standard one, where they took 0.31 and 0.15 s; the index and the stories take as long as before. The payload is 139.0 MB deep (society 11.5 MB, 16 741 events) and 42.5 MB standard.
+
+**Version 1.6.0** makes the same worlds in the same time: 1.01 times as long on average over the 40, timed in the same way beside 1.5.0 (0.99 to 1.03 for one world), and 0.98 times for a deep world of 3 000 years. The stories take 0.2 s in a standard world and 1.4 s in that deep one, as in 1.5.0.
 
 The land takes the same time whatever the settings, about 1 s in a standard world and 4 s in a deep one. The history grows with the years (to the power 1.65), the land (0.7), the founding peoples (0.5), the warmth of the climate, and a little with the rain and the turbulence.
 
