@@ -102,7 +102,7 @@ The tests run them on the 30 tiny and two standard worlds of the sweep (`test/wo
 
 ## Command line and speed
 
-`npm run gen -- --seed <seed> [--size tiny|standard|deep] [--digest] [--stats] [--time] [--chronicle [N]] [--events] [--stories] [--save <file> [--open <numbers>]]` generates a world headlessly.
+`npm run gen -- --seed <seed> [--size tiny|standard|deep|tiny-planet|planet] [--digest] [--stats] [--time] [--chronicle [N]] [--events] [--stories] [--save <file> [--open <numbers>]]` generates a world headlessly.
 
 `--stats` adds the peoples (alive at the present and in all), the languages, the realms (ever and alive), the wars and battles, the settlements (ever, alive and by role, and the largest city), the event count, the characters (ever and living at the present) with the reigns and their median length, the dynasties (founded and extinct) with the share of usurped reigns and how many realms had each law, the marriages (and royal ones), unions of crowns and partitions, the trade routes (ever and open at the present, by mode) with the wealth spread (the richest living realm's wealth per person over the median one's), and the diplomacy (alliances, vassalages and the vassals at the present, tributes, sales and marriages made at a peace, the wars that allies joined and the wars of each goal kind).
 

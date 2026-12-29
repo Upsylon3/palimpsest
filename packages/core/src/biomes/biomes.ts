@@ -26,15 +26,32 @@ const WET_SLOPE = 0.5;
 const WET_PRECIPITATION = 600;
 
 /**
+ * Mean temperatures below which ice and tundra lie, °C, and the least rain of a northern forest,
+ * mm/yr. A map reaches only a little into the cold; on a planet the lands go on to the poles, and
+ * there these are as on Earth.
+ */
+const COLD = {
+  flat: { ice: -8, tundra: -2, forestRain: 300 },
+  round: { ice: -14, tundra: -7, forestRain: 200 },
+};
+
+/**
  * Biome of a land cell from its mean temperature (°C), precipitation (mm/yr), elevation (m)
  * and whether it is wet. Checked in order: alpine, wetland, then temperature bands.
  */
-export function classifyBiome(t: number, p: number, elevation: number, wet: boolean): Biome {
+export function classifyBiome(
+  t: number,
+  p: number,
+  elevation: number,
+  wet: boolean,
+  kind: Mesh["kind"] = "flat",
+): Biome {
+  const cold = COLD[kind];
   if (elevation >= 2500 && t < 3) return Biome.Alpine;
   if (wet) return Biome.Wetland;
-  if (t < -8) return Biome.Ice;
-  if (t < -2) return Biome.Tundra;
-  if (t < 4) return p >= 300 ? Biome.Taiga : Biome.Tundra;
+  if (t < cold.ice) return Biome.Ice;
+  if (t < cold.tundra) return Biome.Tundra;
+  if (t < 4) return p >= cold.forestRain ? Biome.Taiga : Biome.Tundra;
   if (t < 18) {
     if (p < 250) return Biome.Desert;
     if (p < 500) return t >= 12 ? Biome.Shrubland : Biome.TemperateGrassland;
@@ -94,7 +111,7 @@ export function computeBiomes(
       out[c] = Biome.Lake;
     } else {
       const wet = isWet(mesh, elevation, precipitation, hydro, c);
-      out[c] = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet);
+      out[c] = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet, mesh.kind);
     }
   }
   return out;

@@ -1,6 +1,7 @@
 import {
   GOODS,
   SettingsError,
+  isRound,
   resolveSettings,
   type EntityKind,
   type EntityRef,
@@ -89,7 +90,7 @@ export function encodeView(v: SharedView): string {
  * kind) makes the whole link invalid. Whether the page exists is only known once the world is
  * made (`pageExists`). A map view or a style this version does not know is dropped, and the link
  * opens in the political view, painted: just what `view=painted` meant until 1.3. So is a plan that
- * is no number.
+ * is no number. A planet cannot be shown yet.
  */
 export function decodeView(hash: string): SharedView | null {
   const p = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -103,6 +104,7 @@ export function decodeView(hash: string): SharedView | null {
   const chosen = readChosen(p);
   if (chosen === null) return null;
   const view: SharedView = { seed, size: size as WorldSize, years, version };
+  if (isRound(view.size)) return null;
   if (Object.keys(chosen).length > 0) view.chosen = chosen;
   try {
     resolveSettings(settingsOf(view));

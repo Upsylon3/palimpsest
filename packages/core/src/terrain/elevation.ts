@@ -1,6 +1,7 @@
 import { createMapNoise } from "../geometry/map-noise";
-import type { FlatMesh, Mesh } from "../geometry/mesh";
+import type { Mesh } from "../geometry/mesh";
 import { onEdge } from "../geometry/place";
+import { EARTH_RADIUS_KM } from "../geometry/round-mesh";
 import { dpow } from "../math/dmath";
 import type { Prng } from "../rng/prng";
 import type { ResolvedSettings } from "../world/settings";
@@ -15,9 +16,10 @@ import {
   straitDistance,
   type SeaLevel,
 } from "./coastline";
-import { knownWorld, type KnownWorld } from "./known-world";
+import { knownWorld, type Frame, type KnownWorld } from "./known-world";
 import { CRUST_LAND_SHARE, type PlateMap } from "./plates";
 import { ARC_ISLAND_FROM, ARC_ISLAND_KM, ARC_ISLAND_TO, boundaryRelief } from "./relief";
+import { layShelves } from "./shelves";
 import { spreadFromBoundaries } from "./spread";
 
 const CONTINENTAL_BASE = 0.35;
@@ -36,19 +38,20 @@ const EDGE_FORCE_M = -50;
 const FRAME_DROP = 0.35;
 const RIM = 0.03;
 /**
- * Coast noise on the crust border: amplitude and scale, km, with COAST_OCTAVES octaves and
- * COAST_ROUGHNESS (rougher than plain noise, so coasts have capes and bays down to a few tens of km).
+ * Coast noise on the crust border: it moves up to `km`, in waves of `scale` km with `octaves`
+ * octaves and COAST_ROUGHNESS (rougher than plain noise, so coasts have capes and bays down to a
+ * few tens of km). The plates of a planet have sides thousands of km long, so its coasts bend in
+ * wider waves as well: without them whole lands look cut with a ruler. A planet smaller than the
+ * Earth has smaller plates, and coasts to match.
+ *
+ * Gulfs and inland seas: where a broad noise (scale `gulfScale`, GULF_OCTAVES octaves) rises from
+ * GULF_FROM to GULF_TO, the crust border moves up to `gulfKm` inward, never outward.
  */
-const COAST_KM = 450;
-const COAST_SCALE_KM = 700;
-const COAST_OCTAVES = 5;
+const COASTS = {
+  flat: { km: 450, scale: 700, octaves: 5, gulfKm: 300, gulfScale: 800 },
+  round: { km: 1700, scale: 3000, octaves: 7, gulfKm: 500, gulfScale: 1500 },
+};
 const COAST_ROUGHNESS = { gain: 0.6 };
-/**
- * Gulfs and inland seas: where a broad noise (scale GULF_SCALE_KM, GULF_OCTAVES octaves) rises from
- * GULF_FROM to GULF_TO, the crust border moves up to GULF_KM inward, never outward.
- */
-const GULF_KM = 300;
-const GULF_SCALE_KM = 800;
 const GULF_OCTAVES = 3;
 const GULF_FROM = 0.1;
 const GULF_TO = 0.35;
@@ -91,10 +94,10 @@ function smoothstep(e0: number, e1: number, v: number): number {
  * coast noise, so continents that reach it end in capes and gulfs instead of
  * being cut along the edge. Small enclosed seas are filled. Inland, broad
  * uplands and worn hills are added on top of the mapped land heights, fading
- * out towards the coast.
+ * out towards the coast. A planet has no frame, and shelves around its lands.
  */
 export function computeElevation(
-  mesh: FlatMesh,
+  mesh: Mesh,
   plates: PlateMap,
   s: ResolvedSettings,
   rng: Prng,
@@ -118,11 +121,14 @@ export function computeElevation(
   const { signed, wobble } = crustBorder(mesh, s, rng, world, owner, crust, strait, hasBorder);
 
   // Heights, sea level, small seas, interior relief.
-  const raw = rawHeights(mesh, rng, world, signed, wobble, uplift, arc);
+  const raw = rawHeights(mesh, rng, world.frame, signed, wobble, uplift, arc);
   const level = seaLevel(mesh, raw, s.landFraction * world.area);
   fillSmallSeas(mesh, raw, level.sea);
   const inland = distanceFromSea(mesh, raw, level.sea);
-  return finalHeights(mesh, s, rng, raw, level, inland);
+  const heights = finalHeights(mesh, s, rng, raw, level, inland);
+  if (mesh.kind === "round")
+    layShelves(heights, raw, signed, { sea: level.sea, rim: crustBase(0) });
+  return heights;
 }
 
 /**
@@ -150,12 +156,14 @@ function crustBorder(
   const n = mesh.cellCount;
   const coast = createMapNoise(mesh, rng.fork("coast"));
   const gulfs = createMapNoise(mesh, rng.fork("gulfs"));
+  const { km, scale, octaves, gulfKm, gulfScale } = COASTS[mesh.kind];
+  const size = mesh.kind === "round" ? mesh.radius / EARTH_RADIUS_KM : 1;
   const signed = new Float64Array(n);
   const wobble = new Float64Array(n);
   for (let c = 0; c < n; c++) {
-    const gulf = smoothstep(GULF_FROM, GULF_TO, gulfs.at(c, GULF_SCALE_KM, GULF_OCTAVES));
-    wobble[c] =
-      COAST_KM * coast.at(c, COAST_SCALE_KM, COAST_OCTAVES, COAST_ROUGHNESS) - GULF_KM * gulf;
+    const gulf = smoothstep(GULF_FROM, GULF_TO, gulfs.at(c, size * gulfScale, GULF_OCTAVES));
+    const bend = km * coast.at(c, size * scale, octaves, COAST_ROUGHNESS);
+    wobble[c] = size * (bend - gulfKm * gulf);
     if (hasBorder) {
       signed[c] = (owner[c]! >= 0 ? crust[c]! : -crust[c]!) + wobble[c]!;
     } else {
@@ -185,48 +193,55 @@ function crustBorder(
   return { signed, wobble };
 }
 
+/** The raw height that the crust alone gives, `inland` km inside its border. */
+function crustBase(inland: number): number {
+  const up = smoothstep(MARGIN_FROM, MARGIN_TO, inland);
+  return OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * up;
+}
+
 /** Raw heights, before the sea level maps them to metres: crust base, relief, noise and the frame. */
 function rawHeights(
-  mesh: FlatMesh,
+  mesh: Mesh,
   rng: Prng,
-  world: KnownWorld,
+  frame: Frame | null,
   signed: Float64Array,
   wobble: Float64Array,
   uplift: Float64Array,
   arc: Float64Array,
 ): Float64Array {
   const n = mesh.cellCount;
-  const { inside } = world;
   const islands = createMapNoise(mesh, rng.fork("islands"));
   const detail = createMapNoise(mesh, rng.fork("detail"));
   const ridges = createMapNoise(mesh, rng.fork("ridges"));
   const ridgeWarp = createMapNoise(mesh, rng.fork("ridgewarp"));
   const edge = createMapNoise(mesh, rng.fork("edge"));
-  const rim = RIM * Math.min(mesh.width, mesh.height);
+  const rim = mesh.kind === "flat" ? RIM * Math.min(mesh.width, mesh.height) : 0;
   const raw = new Float64Array(n);
   for (let c = 0; c < n; c++) {
     // The frame border is one more crust border, with the same coast noise and gulfs.
-    const ds = Math.min(signed[c]!, inside[c]! + wobble[c]!);
-    const base =
-      OCEANIC_BASE + (CONTINENTAL_BASE - OCEANIC_BASE) * smoothstep(MARGIN_FROM, MARGIN_TO, ds);
+    const inside = frame === null ? Infinity : frame.inside[c]!;
+    const ds = Math.min(signed[c]!, inside + wobble[c]!);
+    const base = crustBase(ds);
     // Plate-boundary relief fades out before the frame, so ranges end in capes, not at the rim.
-    const u = uplift[c]! * smoothstep(-50, 150, inside[c]!);
+    const u = uplift[c]! * smoothstep(-50, 150, inside);
     const isle = smoothstep(ARC_ISLAND_FROM, ARC_ISLAND_TO, islands.at(c, ARC_ISLAND_KM, 3));
-    let h = base + u + arc[c]! * isle * smoothstep(-50, 150, inside[c]!);
+    let h = base + u + arc[c]! * isle * smoothstep(-50, 150, inside);
     h += 0.25 * detail.at(c, 600, 7);
     if (u > 0) {
       h += 0.8 * u * smoothstep(-0.2, 0.2, base) * ridges.ridges(c, 150, 5, ridgeWarp);
     }
+    raw[c] = h;
+    if (frame === null) continue;
     // Beyond the frame border the floor drops, so a low sea level cannot bring land towards the
     // edge; the open ocean deepens outward from a smoother copy of the border (no isolated deeps in
     // the shelf), only once past the border itself, and always within RIM of the edge.
-    const beyond = smoothstep(0, rim, -inside[c]!);
-    const rimEdge = world.edge[c]! + 0.5 * rim * edge.at(c, 500, 4);
+    const beyond = smoothstep(0, rim, -inside);
+    const rimEdge = frame.edge[c]! + 0.5 * rim * edge.at(c, 500, 4);
     h -= FRAME_DROP * beyond;
     h -=
       RIM_DEPTH *
       Math.max(
-        beyond * smoothstep(0, 3 * rim, world.swell[c]! - world.edge[c]!),
+        beyond * smoothstep(0, 3 * rim, frame.swell[c]! - frame.edge[c]!),
         1 - smoothstep(0, rim, rimEdge),
       );
     raw[c] = h;

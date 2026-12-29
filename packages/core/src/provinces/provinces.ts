@@ -45,13 +45,25 @@ export const PROVINCE_TARGET_KM2: Record<WorldSize, number> = {
   tiny: 20000,
   standard: 8000,
   deep: 6000,
+  planet: 8000,
+  "tiny-planet": 20000,
 };
+
+/**
+ * On a planet a province is wider where the land feeds few, or the deserts and the far north would
+ * have more of them than anything happens in: as wide as PROVINCE_TARGET_KM2 where it feeds
+ * WELL_FED people per km², up to so many km² where it feeds hardly anybody.
+ */
+const WIDEST_KM2: Partial<Record<WorldSize, number>> = { planet: 60_000 };
+const WELL_FED = 7.5;
 
 /** The longest sea route that still counts as a link, km. */
 export const MAX_SEA_LINK_KM: Record<WorldSize, number> = {
   tiny: 600,
   standard: 400,
   deep: 400,
+  planet: 400,
+  "tiny-planet": 150,
 };
 
 /** Seeds keep at least this many times sqrt(target) of travel cost between them. */
@@ -86,7 +98,8 @@ export function travelCost(g: Geography, from: number, to: number, km: number): 
  * Picks the seeds of one land component: its cells by `siteQuality` descending (ties by cell
  * index), each accepted when its travel cost to every accepted seed is at least `spacing`, up to
  * `wanted` seeds. Fewer come back if the spacing leaves no more candidates; at least one always
- * does. `near` and `heap` are scratch shared across components (`near` starts at Infinity).
+ * does. `near` and `heap` are scratch shared across components (`near` starts at Infinity), and
+ * `grain` is how much a km counts on each cell (`grainOf`).
  */
 export function placeSeeds(
   mesh: Mesh,
@@ -97,6 +110,7 @@ export function placeSeeds(
   spacing: number,
   near: Float64Array,
   heap: MinHeap,
+  grain: Float32Array | null = null,
 ): number[] {
   const order = cells.slice().sort((a, b) => land.siteQuality[b]! - land.siteQuality[a]! || a - b);
   const seeds: number[] = [];
@@ -116,7 +130,7 @@ export function placeSeeds(
       for (let i = mesh.neighborStart[u]!; i < mesh.neighborStart[u + 1]!; i++) {
         const v = mesh.neighborList[i]!;
         if (g.isLand[v] !== 1) continue;
-        const nd = k + travelCost(g, u, v, mesh.distance(u, v));
+        const nd = k + travelCost(g, u, v, mesh.distance(u, v)) * (grain?.[v] ?? 1);
         if (nd < near[v]! && nd < spacing) {
           near[v] = nd;
           heap.push(nd, v);
@@ -125,6 +139,32 @@ export function placeSeeds(
     }
   }
   return seeds;
+}
+
+/**
+ * How much a km counts on each cell when provinces are laid: 1 on good land and less on land that
+ * feeds few, so that provinces grow wider there. Null where all of it counts alike.
+ */
+function grainOf(mesh: Mesh, g: Geography, land: Land, size: WorldSize): Float32Array | null {
+  const target = PROVINCE_TARGET_KM2[size];
+  const widest = WIDEST_KM2[size];
+  if (widest === undefined) return null;
+  const n = mesh.cellCount;
+  const grain = new Float32Array(n).fill(1);
+  for (let c = 0; c < n; c++) {
+    if (g.isLand[c] !== 1) continue;
+    let people = land.capacity[c]!;
+    let km2 = mesh.area[c]!;
+    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+      const nb = mesh.neighborList[k]!;
+      if (g.isLand[nb] !== 1) continue;
+      people += land.capacity[nb]!;
+      km2 += mesh.area[nb]!;
+    }
+    const wanted = (target * WELL_FED * km2) / Math.max(1e-6, people);
+    grain[c] = Math.sqrt(target / Math.max(target, Math.min(widest, wanted)));
+  }
+  return grain;
 }
 
 /** Builds the CSR arrays of a symmetric relation given as `key = a * count + b` (a < b) -> km. */
@@ -186,6 +226,10 @@ export function computeProvinces(
   const n = mesh.cellCount;
   const target = PROVINCE_TARGET_KM2[s.size];
   const spacing = SEED_SPACING * Math.sqrt(target);
+  const grain = grainOf(mesh, g, land, s.size);
+  /** The area of a cell as it counts towards the size of a province. */
+  const km2Of = (c: number): number =>
+    grain === null ? mesh.area[c]! : mesh.area[c]! * grain[c]! * grain[c]!;
   const heap = new MinHeap(mesh.neighborList.length + n + 16);
 
   // 1. Seeds.
@@ -201,7 +245,7 @@ export function computeProvinces(
     let compArea = 0;
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i]!;
-      compArea += mesh.area[c]!;
+      compArea += km2Of(c);
       for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
         const v = mesh.neighborList[k]!;
         if (g.isLand[v] === 1 && comp[v]! < 0) {
@@ -211,7 +255,7 @@ export function computeProvinces(
       }
     }
     const wanted = Math.max(1, Math.round(compArea / target));
-    for (const seat of placeSeeds(mesh, g, land, cells, wanted, spacing, near, heap)) {
+    for (const seat of placeSeeds(mesh, g, land, cells, wanted, spacing, near, heap, grain)) {
       seatOf.push(seat);
       seatArea.push(compArea);
     }
@@ -234,7 +278,7 @@ export function computeProvinces(
     for (let i = mesh.neighborStart[u]!; i < mesh.neighborStart[u + 1]!; i++) {
       const v = mesh.neighborList[i]!;
       if (g.isLand[v] !== 1) continue;
-      const nd = k + travelCost(g, u, v, mesh.distance(u, v));
+      const nd = k + travelCost(g, u, v, mesh.distance(u, v)) * (grain?.[v] ?? 1);
       if (nd < dist[v]!) {
         dist[v] = nd;
         label[v] = label[u]!;
@@ -250,7 +294,7 @@ export function computeProvinces(
   for (let c = 0; c < n; c++) {
     const p = label[c]!;
     if (p < 0) continue;
-    area[p] = area[p]! + mesh.area[c]!;
+    area[p] = area[p]! + km2Of(c);
     for (let i = mesh.neighborStart[c]!; i < mesh.neighborStart[c + 1]!; i++) {
       const b = mesh.neighborList[i]!;
       const q = label[b]!;

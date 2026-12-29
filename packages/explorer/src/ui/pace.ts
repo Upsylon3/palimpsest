@@ -5,6 +5,9 @@ const USUAL = {
   tiny: { land: 0.05, history: 0.05 },
   standard: { land: 1, history: 2 },
   deep: { land: 4.1, history: 5.4 },
+  // What history takes on a planet is that of the trial (docs/design/2026-12-29-palimpsest-planet.md).
+  planet: { land: 67, history: 150 },
+  "tiny-planet": { land: 0.1, history: 0.1 },
 } as const;
 
 /**

@@ -22,7 +22,7 @@ export interface Hydrology {
 }
 
 /** Land evapotranspiration, mm/yr, for a mean temperature in °C. */
-function evapotranspiration(t: number): number {
+export function evapotranspiration(t: number): number {
   return Math.min(1200, Math.max(0, 300 + 25 * t));
 }
 

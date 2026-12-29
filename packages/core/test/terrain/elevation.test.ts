@@ -7,7 +7,7 @@ import type { PlateMap } from "../../src/terrain/plates";
 import { computeElevation } from "../../src/terrain/elevation";
 import { knownWorld } from "../../src/terrain/known-world";
 import { SIZE_TABLE, resolveSettings } from "../../src/world/settings";
-import type { ResolvedSettings, WorldSize } from "../../src/world/settings";
+import type { FlatSize, ResolvedSettings } from "../../src/world/settings";
 import { tinyMesh } from "../fixtures/synthetic";
 
 interface Built {
@@ -17,7 +17,7 @@ interface Built {
   elevation: Float32Array;
 }
 
-function build(seed: string, size: WorldSize = "tiny"): Built {
+function build(seed: string, size: FlatSize = "tiny"): Built {
   const s = resolveSettings({ seed, size });
   const streams = createStreams(seed);
   const mesh = createFlatMesh(SIZE_TABLE[size], streams("mesh"));
@@ -27,7 +27,7 @@ function build(seed: string, size: WorldSize = "tiny"): Built {
 }
 
 const cache = new Map<string, Built>();
-function built(seed: string, size: WorldSize = "tiny"): Built {
+function built(seed: string, size: FlatSize = "tiny"): Built {
   const key = `${size}/${seed}`;
   let b = cache.get(key);
   if (!b) {

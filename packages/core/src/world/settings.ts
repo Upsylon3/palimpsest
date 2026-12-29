@@ -1,28 +1,37 @@
+import { EARTH_RADIUS_KM } from "../geometry/round-mesh";
 import { createStreams } from "../rng/streams";
 import { GENERATOR_VERSION } from "../version";
 
-export type WorldSize = "tiny" | "standard" | "deep";
+/** A piece of the world on a flat map. */
+export type FlatSize = "tiny" | "standard" | "deep";
+/** A whole planet: one as large as the Earth, and one a tenth as wide for tests. */
+export type RoundSize = "planet" | "tiny-planet";
+export type WorldSize = FlatSize | RoundSize;
+
+export function isRound(size: WorldSize): size is RoundSize {
+  return size === "planet" || size === "tiny-planet";
+}
 
 export interface WorldSettingsInput {
   seed: string;
   size?: WorldSize;
   /**
    * Share of the known world (the map inside its open-ocean frame, terrain/known-world.ts) above sea
-   * level, in [0.1, 0.7].
+   * level, in [0.1, 0.7]. On a planet: share of all of it.
    */
   landFraction?: number;
-  /** Latitude at the middle of the map, degrees, in [-75, 75]. */
+  /** Latitude at the middle of the map, degrees, in [-75, 75]. Not for a planet, which has all. */
   latitudeCenter?: number;
-  /** Latitude range covered from north to south, degrees, in [5, 60]. */
+  /** Latitude range covered from north to south, degrees, in [5, 60]. Not for a planet. */
   latitudeSpan?: number;
   /**
    * How much of the rain that the winds could bring falls, in [0.2, 1.2]: at 0.4 the land gets as
    * much as Earth's does.
    */
   rain?: number;
-  /** Years of history, an integer in [100, 3000]. Default 400 for tiny, 1500 for standard and deep. */
+  /** Years of history, an integer in [100, 3000]. Default 400 for the tiny sizes, 1500 for the others. */
   historyYears?: number;
-  /** How many peoples begin the history, an integer in [1, 16]. */
+  /** How many peoples begin the history, an integer in [1, 16]; up to 100 on a planet. */
   foundingPeoples?: number;
   /** How restless the world is, in [0, 1]: it scales how often wars, revolts and migrations start. */
   turbulence?: number;
@@ -31,8 +40,12 @@ export interface WorldSettingsInput {
 export interface ResolvedSettings {
   seed: string;
   size: WorldSize;
+  /** Of a flat map, km; 0 on a planet. */
   width: number;
   height: number;
+  /** Only on a planet, km. */
+  radius?: number;
+  /** Width of a cell, km; on a planet that of a cell on land. */
   spacing: number;
   landFraction: number;
   latitudeCenter: number;
@@ -68,28 +81,42 @@ const DRAWN = [
 ] as const;
 
 /**
- * What a seed can draw for its world: how much land it has, the latitude of its middle, its rain
- * and how restless it is. Until 0.5.0 every world lay in the same mild and wet belt, so that all
- * their peoples farmed, and none was calm.
+ * What a seed can draw for its world: how much land it has, the latitudes it covers, its highest
+ * peak (m), its rain and how restless it is. Until 0.5.0 every world lay in the same mild and wet
+ * belt, so that all their peoples farmed, and none was calm.
  */
 const PLACES = {
   mild: {
     landFraction: [0.28, 0.45],
     latitudeCenter: [35, 55],
+    latitudeSpan: [22, 34],
+    maxPeak: [3500, 6000],
     rain: [1, 1],
     turbulence: [0.2, 0.8],
   },
   any: {
     landFraction: [0.16, 0.48],
     latitudeCenter: [10, 60],
+    latitudeSpan: [22, 34],
+    maxPeak: [3500, 6000],
     rain: [0.4, 1],
+    turbulence: [0.05, 0.95],
+  },
+  planet: {
+    landFraction: [0.25, 0.35],
+    latitudeCenter: [0, 0],
+    latitudeSpan: [0, 0],
+    maxPeak: [6000, 8500],
+    rain: [0.5, 0.85],
     turbulence: [0.05, 0.95],
   },
 } as const;
 
 /** What a seed draws from in a version of the generator (they went from 0.5.0 to 1.1.0). */
-const placesOf = (version: string): (typeof PLACES)[keyof typeof PLACES] =>
-  version.startsWith("0.") ? PLACES.mild : PLACES.any;
+function placesOf(size: WorldSize, version: string): (typeof PLACES)[keyof typeof PLACES] {
+  if (isRound(size)) return PLACES.planet;
+  return version.startsWith("0.") ? PLACES.mild : PLACES.any;
+}
 
 /** What a world can be asked for beyond its seed, its size and its years. */
 export type ChosenSettings = Pick<WorldSettingsInput, (typeof DRAWN)[number]>;
@@ -104,7 +131,7 @@ export class SettingsError extends Error {
 /** Map size in km, cell spacing in km and the inclusive range of tectonic plate counts. */
 export const SIZE_TABLE: Readonly<
   Record<
-    WorldSize,
+    FlatSize,
     Readonly<{ width: number; height: number; spacing: number; plates: readonly [number, number] }>
   >
 > = Object.freeze({
@@ -128,6 +155,32 @@ export const SIZE_TABLE: Readonly<
   }),
 });
 
+/**
+ * Radius of a planet in km, the width of its cells (on land, on the sea near it and on the open
+ * sea), and the inclusive range of tectonic plate counts.
+ */
+export const ROUND_TABLE: Readonly<
+  Record<
+    RoundSize,
+    Readonly<{
+      radius: number;
+      cells: readonly [land: number, coast: number, sea: number];
+      plates: readonly [number, number];
+    }>
+  >
+> = Object.freeze({
+  planet: Object.freeze({
+    radius: EARTH_RADIUS_KM,
+    cells: Object.freeze([9, 25, 80] as const),
+    plates: Object.freeze([34, 46] as const),
+  }),
+  "tiny-planet": Object.freeze({
+    radius: EARTH_RADIUS_KM / 10,
+    cells: Object.freeze([40, 50, 80] as const),
+    plates: Object.freeze([8, 12] as const),
+  }),
+});
+
 /** Default years of history per size, and the inclusive range of the drawn founding peoples. */
 const HISTORY_TABLE: Readonly<
   Record<WorldSize, Readonly<{ years: number; peoples: readonly [number, number] }>>
@@ -135,7 +188,11 @@ const HISTORY_TABLE: Readonly<
   tiny: Object.freeze({ years: 400, peoples: Object.freeze([2, 3] as const) }),
   standard: Object.freeze({ years: 1500, peoples: Object.freeze([3, 8] as const) }),
   deep: Object.freeze({ years: 1500, peoples: Object.freeze([4, 10] as const) }),
+  planet: Object.freeze({ years: 1500, peoples: Object.freeze([40, 75] as const) }),
+  "tiny-planet": Object.freeze({ years: 400, peoples: Object.freeze([5, 8] as const) }),
 });
+/** The most peoples that can be asked for, on a map and on a planet. */
+const MOST_PEOPLES = { flat: 16, round: 100 };
 
 const MAX_SEED_LENGTH = 256;
 
@@ -170,10 +227,15 @@ export function resolveSettings(
     throw new SettingsError(`seed must be at most ${MAX_SEED_LENGTH} characters`);
   }
   const size = input.size ?? "standard";
-  if (!Object.prototype.hasOwnProperty.call(SIZE_TABLE, size)) {
-    throw new SettingsError(`size must be one of tiny, standard, deep, got ${String(size)}`);
+  if (!Object.prototype.hasOwnProperty.call(HISTORY_TABLE, size)) {
+    const sizes = Object.keys(HISTORY_TABLE).join(", ");
+    throw new SettingsError(`size must be one of ${sizes}, got ${String(size)}`);
   }
+  const round = isRound(size) ? ROUND_TABLE[size] : undefined;
   if (input.landFraction !== undefined) checkRange("landFraction", input.landFraction, 0.1, 0.7);
+  if (round !== undefined && (input.latitudeCenter ?? input.latitudeSpan) !== undefined) {
+    throw new SettingsError("a planet has every latitude: none can be chosen");
+  }
   if (input.latitudeCenter !== undefined) {
     checkRange("latitudeCenter", input.latitudeCenter, -75, 75);
   }
@@ -181,20 +243,26 @@ export function resolveSettings(
   if (input.rain !== undefined) checkRange("rain", input.rain, 0.2, 1.2);
   if (input.historyYears !== undefined) checkInteger("historyYears", input.historyYears, 100, 3000);
   if (input.foundingPeoples !== undefined) {
-    checkInteger("foundingPeoples", input.foundingPeoples, 1, 16);
+    checkInteger(
+      "foundingPeoples",
+      input.foundingPeoples,
+      1,
+      MOST_PEOPLES[round ? "round" : "flat"],
+    );
   }
   if (input.turbulence !== undefined) checkRange("turbulence", input.turbulence, 0, 1);
 
-  const dims = SIZE_TABLE[size];
+  const dims = isRound(size) ? undefined : SIZE_TABLE[size];
+  const plates = (round ?? dims)!.plates;
   const rng = createStreams(seed)("settings");
-  const places = placesOf(version);
+  const places = placesOf(size, version);
   const drawnLand = rng.range(places.landFraction[0], places.landFraction[1]);
   const drawnCenter = rng.range(places.latitudeCenter[0], places.latitudeCenter[1]);
-  const drawnSpan = rng.range(22, 34);
+  const drawnSpan = rng.range(places.latitudeSpan[0], places.latitudeSpan[1]);
   const continentalShare = rng.range(0.3, 0.5);
-  const maxPeak = rng.range(3500, 6000);
+  const maxPeak = rng.range(places.maxPeak[0], places.maxPeak[1]);
   const maxDepth = rng.range(4000, 6000);
-  const plateCount = rng.int(dims.plates[0], dims.plates[1]);
+  const plateCount = rng.int(plates[0], plates[1]);
   // Drawn after the milestone 1 values, in this order, so those keep their draws.
   const drawnPeoples = rng.int(HISTORY_TABLE[size].peoples[0], HISTORY_TABLE[size].peoples[1]);
   const drawnTurbulence = rng.range(places.turbulence[0], places.turbulence[1]);
@@ -212,9 +280,10 @@ export function resolveSettings(
   return {
     seed,
     size,
-    width: dims.width,
-    height: dims.height,
-    spacing: dims.spacing,
+    width: dims?.width ?? 0,
+    height: dims?.height ?? 0,
+    ...(round && { radius: round.radius }),
+    spacing: round?.cells[0] ?? dims!.spacing,
     landFraction,
     latitudeCenter,
     latitudeSpan,

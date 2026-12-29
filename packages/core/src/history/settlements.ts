@@ -23,6 +23,8 @@ export const PEOPLE_PER_SETTLEMENT: Record<WorldSize, number> = {
   tiny: 20000,
   standard: 15000,
   deep: 6000,
+  planet: 15000,
+  "tiny-planet": 20000,
 };
 /** Population from which a settlement is a town, and a city. */
 export const ROLE_THRESHOLDS = { town: 2000, city: 10000 };

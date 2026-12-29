@@ -94,6 +94,7 @@ describe("share links", () => {
       "#size=tiny&years=400&v=0.2.0",
       "#seed=&size=tiny&years=400&v=0.2.0",
       "#seed=s&size=huge&years=400&v=0.2.0",
+      "#seed=s&size=planet&years=400&v=0.2.0",
       "#seed=s&size=tiny&years=99&v=0.2.0",
       "#seed=s&size=tiny&years=3001&v=0.2.0",
       "#seed=s&size=tiny&years=4e2&v=0.2.0",

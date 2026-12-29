@@ -22,6 +22,20 @@ A standard world takes about a second, far inside the budget, and a deep one abo
 
 Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, which bans clocks.
 
+**The land of a planet (2.0.0).** Planet `d`, 2,336,596 cells, alone on the machine, up to the provinces (9,653). It takes 683 MB at the most. The plates stage has the whole ground: both passes, the chains of islands and the final cells. Climate carries the air of four seasons until it is settled.
+
+| Stage     | seconds  |
+| --------- | -------- |
+| mesh      | 0.9      |
+| plates    | 18.8     |
+| erosion   | 26.3     |
+| climate   | 10.3     |
+| hydrology | 8.9      |
+| regions   | 2.3      |
+| land      | 0.3      |
+| provinces | 4.4      |
+| **total** | **72.3** |
+
 ## Peoples and history
 
 The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the seven systems so far (demography, expansion, settlements, splits, realms, unrest, war) over the default 1 500 years.

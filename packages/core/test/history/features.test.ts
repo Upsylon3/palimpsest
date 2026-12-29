@@ -232,7 +232,7 @@ describe("mountain ranges", () => {
     elevation[0] = 3000;
     isLand[0] = 0;
     const world = {
-      settings: { size: "standard" },
+      settings: { spacing: 15 },
       geography: {
         elevation,
         isLand,

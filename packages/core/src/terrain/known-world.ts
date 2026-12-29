@@ -1,5 +1,6 @@
 import { createMapNoise } from "../geometry/map-noise";
-import type { FlatMesh } from "../geometry/mesh";
+import type { FlatMesh, Mesh } from "../geometry/mesh";
+import { surfaceKm2 } from "../geometry/place";
 import { createStreams } from "../rng/streams";
 import { MinHeap } from "../util/min-heap";
 import type { ResolvedSettings } from "../world/settings";
@@ -23,17 +24,22 @@ const FRAME_COAST_KM = 220;
 const FRAME_COAST_SCALE_KM = 700;
 
 /**
- * The known world: the part of the map inside the open-ocean frame along its edges. Plates choose
- * their continental crust inside it, elevation keeps the land inside it, and `landFraction` is a
- * share of its area.
+ * The known world: the part of the map inside the open-ocean frame along its edges, and all of a
+ * planet, which has none. Plates choose their continental crust inside it, elevation keeps the land
+ * inside it, and `landFraction` is a share of its area.
  */
 export interface KnownWorld {
-  /** Signed distance to the frame's inner border, km: positive inside the known world. */
-  inside: Float64Array;
-  /** 1 for the cells of the known world (`inside > 0`), else 0. */
+  /** 1 for the cells of the known world, else 0. */
   inKnown: Uint8Array;
   /** Area of the known world, km². */
   area: number;
+  /** The open-ocean frame of a flat map. */
+  frame: Frame | null;
+}
+
+export interface Frame {
+  /** Signed distance to its inner border, km: positive inside the known world. */
+  inside: Float64Array;
   /** Distance to the map edge, km, with corners rounded (constant beyond the corner radius). */
   edge: Float64Array;
   /**
@@ -58,7 +64,16 @@ function frameWidth(w: number): number {
  * The known world of `s`'s world. It is drawn from its own stream, "known-world", so plates,
  * elevation and anything that measures the land derive the same one from the seed.
  */
-export function knownWorld(mesh: FlatMesh, s: ResolvedSettings): KnownWorld {
+export function knownWorld(mesh: Mesh, s: ResolvedSettings): KnownWorld {
+  if (mesh.kind === "flat") return insideFrame(mesh, s);
+  return {
+    inKnown: new Uint8Array(mesh.cellCount).fill(1),
+    area: surfaceKm2(mesh),
+    frame: null,
+  };
+}
+
+function insideFrame(mesh: FlatMesh, s: ResolvedSettings): KnownWorld {
   const n = mesh.cellCount;
   const { neighborStart, neighborList } = mesh;
   const rng = createStreams(s.seed)("known-world");
@@ -142,5 +157,5 @@ export function knownWorld(mesh: FlatMesh, s: ResolvedSettings): KnownWorld {
       area += mesh.area[c]!;
     }
   }
-  return { inside, inKnown, area, edge, swell };
+  return { inKnown, area, frame: { inside, edge, swell } };
 }
