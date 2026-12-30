@@ -237,7 +237,11 @@ export function treasureWay(
 }
 
 /** A route's width in a year, CSS px: by the square root of what it carries, against the busiest. */
-export function routeWidth(layer: RouteLayer, volume: Float32Array, year: number): number {
+export function routeWidth(
+  layer: Pick<RouteLayer, "maxVolume">,
+  volume: Float32Array,
+  year: number,
+): number {
   const v = volume[Math.floor(year / TRADE_INTERVAL)] ?? 0;
   const share = layer.maxVolume > 0 ? Math.sqrt(Math.max(0, v) / layer.maxVolume) : 0;
   return ROUTE_WIDTH_MIN + (ROUTE_WIDTH_MAX - ROUTE_WIDTH_MIN) * Math.min(1, share);

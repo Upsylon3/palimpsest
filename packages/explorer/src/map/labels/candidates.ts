@@ -173,7 +173,7 @@ export const NAME_FLOOR: Partial<Record<LabelKind, number>> = {
 };
 
 /** 0..9.99: grows with `v`, reaching half of it at `half`. */
-function tie(v: number, half: number): number {
+export function tie(v: number, half: number): number {
   return (9.99 * v) / (v + half);
 }
 
@@ -319,6 +319,64 @@ export function realmWordings(full: string, bare: string | undefined): string[][
 }
 
 /**
+ * `realmWordings` with the size each is set at in a realm of `areaKm2`, whose land is `chord` km
+ * wide where the name goes, `radius` km from its edge. Last, for a long name in a narrow realm, the
+ * bare name smaller than the other wordings, down to `REALM_TIGHT_SIZE`.
+ */
+export function sizedRealmWordings(
+  full: string,
+  bare: string | undefined,
+  areaKm2: number,
+  chord: number,
+  radius: number,
+  pxPerKm: number,
+  measure: TextMeasure,
+): Wording[] {
+  const natural = 10.5 + Math.sqrt(areaKm2) / 45;
+  const fitting = (lines: readonly string[]): number =>
+    (REALM_FILL * chord * pxPerKm) /
+    Math.max(...lines.map((l) => measure(l, 1, LABEL_STYLE.realm)));
+  const sized = (lines: readonly string[], size: number): Wording => ({
+    lines,
+    size,
+    extent: roomFor(chord, radius, size * lines.length, pxPerKm),
+  });
+  const ways = realmWordings(full, bare);
+  const out = ways.map((lines) => {
+    const size = clamp(Math.min(natural, fitting(lines)), REALM_MIN_SIZE, REALM_MAX_SIZE);
+    return sized(lines, Math.round(size * 2) / 2);
+  });
+  const short = ways[Math.min(1, ways.length - 1)]!;
+  const tight = Math.max(REALM_TIGHT_SIZE, Math.floor(fitting(short) * 2) / 2);
+  if (tight < REALM_MIN_SIZE) out.push(sized(short, tight));
+  return out;
+}
+
+/**
+ * The name of a landmass in the sizes to try: as large as its `areaKm2` and the `extent` km of room
+ * have it, then smaller and smaller, down to the floor, so that it finds room between other names.
+ */
+export function landWordings(
+  text: string,
+  areaKm2: number,
+  extent: number,
+  pxPerKm: number,
+  measure: TextMeasure,
+): Wording[] {
+  const natural = clamp(10 + Math.sqrt(areaKm2) / 50, LAND_MIN_SIZE, LAND_MAX_SIZE);
+  const fits = (REALM_FILL * extent * pxPerKm) / measure(text, 1, LABEL_STYLE.continent);
+  const sizes = [Math.round(clamp(Math.min(natural, fits), LAND_MIN_SIZE, LAND_MAX_SIZE) * 2) / 2];
+  for (let k = sizes[0]! * LAND_STEP; k >= LAND_MIN_SIZE - 0.25; k *= LAND_STEP)
+    sizes.push(Math.round(k * 2) / 2);
+  if (sizes.at(-1)! > LAND_MIN_SIZE) sizes.push(LAND_MIN_SIZE);
+  return sizes.map((size) => ({ lines: [text], size, extent }));
+}
+
+/** The size of a sea's name, CSS px. */
+export const seaNameSize = ({ kind, areaKm2 }: { kind: string; areaKm2: number }): number =>
+  kind === "ocean" ? 19 : Math.round(clamp(12 + Math.sqrt(areaKm2) / 120, 12, 18));
+
+/**
  * The names to put on the map at tile `level` in the world as `state` has it, most of them with
  * a place of their own. Realms are named by their government in the year, at the cell farthest
  * from the realm's edge; continents, seas, lakes, ranges, rivers and provinces only once they have a name
@@ -367,31 +425,15 @@ export function labelCandidates(
     if (cell < 0 || state.realmAlive[r] !== 1) continue;
     const ref: EntityRef = { kind: "realm", id: r };
     const text = displayName(world, ref, year).toUpperCase();
-    const chord = realmAt.chord[r]!;
-    const radius = realmAt.radius[r]!;
-    const natural = 10.5 + Math.sqrt(realmArea[r]!) / 45;
-    const wording = (lines: readonly string[]): Wording => {
-      const widest = Math.max(...lines.map((l) => measure(l, 1, LABEL_STYLE.realm)));
-      const fits = (REALM_FILL * chord * pxPerKm) / widest;
-      const size =
-        Math.round(clamp(Math.min(natural, fits), REALM_MIN_SIZE, REALM_MAX_SIZE) * 2) / 2;
-      return { lines, size, extent: roomFor(chord, radius, size * lines.length, pxPerKm) };
-    };
-    const wordings = realmWordings(
+    const wordings = sizedRealmWordings(
       text,
       society.names[world.society.history.realms[r]!.nameId]?.text,
-    ).map(wording);
-    // A long name in a narrow realm: last, the bare name smaller than the other wordings, down
-    // to REALM_TIGHT_SIZE, so that it still fits the room the realm has.
-    const bare = wordings[Math.min(1, wordings.length - 1)]!.lines;
-    const perPx = Math.max(...bare.map((l) => measure(l, 1, LABEL_STYLE.realm)));
-    const tight = Math.max(
-      REALM_TIGHT_SIZE,
-      Math.floor(((REALM_FILL * chord * pxPerKm) / perPx) * 2) / 2,
+      realmArea[r]!,
+      realmAt.chord[r]!,
+      realmAt.radius[r]!,
+      pxPerKm,
+      measure,
     );
-    if (tight < REALM_MIN_SIZE) {
-      wordings.push({ lines: bare, size: tight, extent: roomFor(chord, radius, tight, pxPerKm) });
-    }
     const first = wordings[0]!;
     out.push({
       kind: "realm",
@@ -416,27 +458,15 @@ export function labelCandidates(
     if (cell < 0 || !named(nameId)) return;
     if (l.kind === "islet" || (l.kind === "island" && level < 1)) return;
     const text = society.names[nameId]!.text.toUpperCase();
-    const natural = clamp(10 + Math.sqrt(l.areaKm2) / 50, LAND_MIN_SIZE, LAND_MAX_SIZE);
-    const fits =
-      (REALM_FILL * s.landmass.chord[id]! * pxPerKm) / measure(text, 1, LABEL_STYLE.continent);
-    const size = Math.round(clamp(Math.min(natural, fits), LAND_MIN_SIZE, LAND_MAX_SIZE) * 2) / 2;
-    // Smaller and smaller, down to the floor, so a big landmass's name finds room between the
-    // realms' names that are placed before it.
     const extent = s.landmass.chord[id]!;
-    const wordings: Wording[] = [{ lines: [text], size, extent }];
-    for (let k = size * LAND_STEP; k >= LAND_MIN_SIZE - 0.25; k *= LAND_STEP) {
-      wordings.push({ lines: [text], size: Math.round(k * 2) / 2, extent });
-    }
-    if (wordings[wordings.length - 1]!.size > LAND_MIN_SIZE) {
-      wordings.push({ lines: [text], size: LAND_MIN_SIZE, extent });
-    }
+    const wordings = landWordings(text, l.areaKm2, extent, pxPerKm, measure);
     out.push({
       kind: "continent",
       text,
       x: s.landmass.chordX[id]!,
       y: s.landmass.chordY[id]!,
       angle: 0,
-      size,
+      size: wordings[0]!.size,
       priority: TIER.continent + tie(l.areaKm2, 200_000),
       ref: { kind: "landmass", id },
       anchorRadius: 0,
@@ -461,7 +491,7 @@ export function labelCandidates(
       x: s.seaChordX[i]!,
       y: s.seaChordY[i]!,
       angle: 0,
-      size: w.kind === "ocean" ? 19 : Math.round(clamp(12 + Math.sqrt(w.areaKm2) / 120, 12, 18)),
+      size: seaNameSize(w),
       priority: TIER.water + tie(w.areaKm2, 500_000) - 0.001 * k,
       ref: { kind: "water", id },
       anchorRadius: 0,

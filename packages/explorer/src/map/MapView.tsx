@@ -21,7 +21,10 @@ import {
   type Point,
   type Viewport,
 } from "./camera.js";
+import { Aim } from "./aim.js";
+import { followSize } from "./follow-size.js";
 import { followGestures, PastTheEnd } from "./gestures.js";
+import { pressKey, type MapKeys } from "./map-keys.js";
 import { lessMotion } from "./motion.js";
 import { drawLabels, LABEL_FONT_FAMILY, type InRealm, type Rect } from "./labels/draw-labels.js";
 import type { PlacedLabel } from "./labels/place.js";
@@ -67,7 +70,7 @@ export type Goal =
 /** A new key is a new request. */
 export type Flight = { key: number } & Goal;
 
-export interface MapViewProps {
+export interface MapViewProps extends MapKeys {
   world: { width: number; height: number };
   /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas, on the main thread. */
   drawTile?: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
@@ -110,14 +113,6 @@ export interface MapViewProps {
   onZoomPast?: (x: number, y: number, by: "wheel" | "click" | "pinch") => void;
   /** Something lies over the whole map: it draws nothing until it can be seen again. */
   hidden?: boolean;
-  /** The `Y` key while the map has the focus: type a year. */
-  onTypeYear?: () => void;
-  /** The space bar while the map has the focus: play the years, or stop them. */
-  onPlay?: () => void;
-  /** A digit key `1`–`9` while the map has the focus (the map views are `1` to `7`). */
-  onDigit?: (digit: number) => void;
-  /** The `P` key while the map has the focus: draw the map in the other style. */
-  onOtherStyle?: () => void;
   /**
    * Asks the camera to fly somewhere. `inset` is read when it sets off and gives the CSS px of the
    * map the panels cover, so the place comes to the middle of what is left in view.
@@ -172,8 +167,6 @@ const PAPER = "#f3ecd8";
 const PAN_MS = 320;
 /** How long it takes to fly to a part of the map and zoom to it, ms. */
 const FLY_MS = 1200;
-/** The keyboard reticle at the middle of the map: a ring of this diameter, CSS px. */
-const RETICLE_PX = 14;
 
 const NO_INSET: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
 
@@ -300,7 +293,6 @@ export function MapView({
     // The tile source in use, and the list last asked of it (sent again only when it changes).
     let source: TileSource | null = null;
     let lastWant = "";
-    let mediaQuery: MediaQueryList | null = null;
     const paper = cssVar("--paper", PAPER);
     const ink = cssVar("--ink", "rgb(58, 44, 30)");
 
@@ -310,32 +302,26 @@ export function MapView({
     };
     requestFrame.current = schedule;
 
-    // The pointer's last position in the canvas, so the hover follows a camera that moves under it.
-    let pointer: { x: number; y: number } | null = null;
-    // While the map has the keyboard focus a reticle marks its middle: the hover reports what is
-    // under it and Enter picks it. Any use of the pointer hides it.
-    let reticle = false;
-    const reportHover = (): void => {
-      if (!camera) return;
-      const at = reticle ? { x: vp.widthCss / 2, y: vp.heightCss / 2 } : pointer;
-      if (!at) return;
-      const w = screenToWorld(camera, vp, at.x, at.y);
-      props.current.onHover?.(w.x, w.y);
-    };
-    const setReticle = (on: boolean): void => {
-      if (on === reticle) return;
-      reticle = on;
-      canvas.dataset.reticle = on ? "on" : "off";
-      if (on || pointer) reportHover();
-      else props.current.onHover?.(NaN, NaN);
-      schedule();
-    };
+    const centre = (): Point => ({ x: vp.widthCss / 2, y: vp.heightCss / 2 });
+    // The hover reports what the pointer is on, or the ring that marks the middle while the keys
+    // move the map; Enter picks it.
+    const aim = new Aim(
+      canvas,
+      centre,
+      (at) => {
+        if (at === null) return props.current.onHover?.(NaN, NaN);
+        if (!camera) return;
+        const { x, y } = screenToWorld(camera, vp, at.x, at.y);
+        props.current.onHover?.(x, y);
+      },
+      schedule,
+    );
 
     const whole = (): Camera => props.current.home?.(vp) ?? fitCamera(world, vp);
     const setCamera = (next: Camera): void => {
       camera = next;
       props.current.onCameraChange?.(next);
-      reportHover();
+      aim.tell();
       schedule();
     };
 
@@ -524,47 +510,16 @@ export function MapView({
           drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily, props.current.labelInRealm);
         }
         lit?.draw();
-        if (reticle) {
-          // An ink ring on a paper halo, so it reads on land, sea and names alike.
-          labelCtx.beginPath();
-          labelCtx.arc(vp.widthCss / 2, vp.heightCss / 2, RETICLE_PX / 2, 0, 2 * Math.PI);
-          labelCtx.lineWidth = 4;
-          labelCtx.strokeStyle = paper;
-          labelCtx.stroke();
-          labelCtx.lineWidth = 1.5;
-          labelCtx.strokeStyle = ink;
-          labelCtx.stroke();
-        }
+        aim.draw(labelCtx, vp, paper, ink);
       }
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
       if (whole) props.current.onDrawn?.();
     }
 
-    const measure = (entry?: ResizeObserverEntry): void => {
-      const dpr = window.devicePixelRatio || 1;
-      const widthCss = canvas.clientWidth;
-      const heightCss = canvas.clientHeight;
-      if (widthCss === 0 || heightCss === 0) return;
-      // The browser's own device-pixel size of the box keeps the canvas pixel-exact at a
-      // fractional dpr; without it the size is the CSS size times the dpr. A size that is not
-      // within a pixel of that (an emulated dpr can report the CSS size) is not used.
-      const box = entry?.devicePixelContentBoxSize?.[0];
-      const exact =
-        box &&
-        Math.abs(box.inlineSize - widthCss * dpr) <= 1 &&
-        Math.abs(box.blockSize - heightCss * dpr) <= 1
-          ? box
-          : undefined;
-      // Setting a canvas's size clears it, even to the same size: only a real change is set.
-      const width = exact ? exact.inlineSize : Math.round(widthCss * dpr);
-      const height = exact ? exact.blockSize : Math.round(heightCss * dpr);
-      for (const c of labelCanvas ? [canvas, labelCanvas] : [canvas]) {
-        if (c.width !== width) c.width = width;
-        if (c.height !== height) c.height = height;
-      }
-      const dprChanged = dpr !== vp.dpr;
-      vp = { widthCss, heightCss, dpr };
+    const onSize = (next: Viewport): void => {
+      const dprChanged = next.dpr !== vp.dpr;
+      vp = next;
       if (dprChanged) resetTiles();
       if (!camera) camera = whole();
       else {
@@ -573,27 +528,9 @@ export function MapView({
       }
       props.current.onCameraChange?.(camera);
       // The window changed under a still pointer: what it points at has too.
-      reportHover();
-      watchDpr();
+      aim.tell();
       schedule();
     };
-
-    // A window moved to another screen, or browser zoom, changes the dpr without a resize.
-    function watchDpr(): void {
-      mediaQuery?.removeEventListener("change", onDprChange);
-      mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-      mediaQuery.addEventListener("change", onDprChange, { once: true });
-    }
-    function onDprChange(): void {
-      measure();
-    }
-
-    const observer = new ResizeObserver((entries) => measure(entries[entries.length - 1]));
-    try {
-      observer.observe(canvas, { box: "device-pixel-content-box" });
-    } catch {
-      observer.observe(canvas); // an engine without the device-pixel box
-    }
 
     let flight = 0;
     const stopFlight = (): void => {
@@ -621,25 +558,12 @@ export function MapView({
       const { x, y } = screenToWorld(camera!, vp, at.x, at.y);
       props.current.onZoomPast?.(x, y, by);
     };
-    const centre = (): Point => ({ x: vp.widthCss / 2, y: vp.heightCss / 2 });
     const stopFollowing = followGestures(canvas, {
       press: (moves) => {
-        setReticle(false);
+        aim.byKeys(false);
         if (moves) takeOver();
       },
-      point: (at, dragging) => {
-        if (at === null) {
-          pointer = null;
-          // The reticle, if shown, still says what is at the middle.
-          if (!reticle) props.current.onHover?.(NaN, NaN);
-          return;
-        }
-        // A pointer that really moves (not an event re-sent where it rests) takes over from the keys.
-        if (!pointer || Math.abs(at.x - pointer.x) + Math.abs(at.y - pointer.y) > 2)
-          setReticle(false);
-        pointer = at;
-        if (!dragging) reportHover();
-      },
+      point: (at, dragging) => aim.point(at, dragging),
       drag: (dx, dy) => {
         if (camera) setCamera(panBy(camera, dx, dy, world));
       },
@@ -749,8 +673,8 @@ export function MapView({
       const step = 0.1;
       switch (e.key) {
         case "Enter": {
-          // Picks what is under the reticle, as a click there would.
-          setReticle(true);
+          // Picks what is under the ring, as a click there would.
+          aim.byKeys(true);
           const w = screenToWorld(camera, vp, vp.widthCss / 2, vp.heightCss / 2);
           props.current.onPick?.(w.x, w.y);
           break;
@@ -775,64 +699,29 @@ export function MapView({
         case "ArrowDown":
           setCamera(panBy(camera, 0, -vp.heightCss * step, world));
           break;
-        case "y":
-        case "Y":
-          e.preventDefault();
-          props.current.onTypeYear?.();
-          return;
-        case " ":
-          e.preventDefault();
-          if (!e.repeat) props.current.onPlay?.();
-          return;
-        case "p":
-        case "P":
-          e.preventDefault();
-          props.current.onOtherStyle?.();
-          return;
         default:
-          if (/^[1-9]$/.test(e.key) && props.current.onDigit !== undefined) {
-            e.preventDefault();
-            props.current.onDigit(Number(e.key));
-          }
+          pressKey(e, props.current);
           return;
       }
       takeOver();
-      setReticle(true);
+      aim.byKeys(true);
       e.preventDefault();
     };
-    // Focus from the keyboard (Tab, or given back by a page closed with Escape) shows the reticle;
-    // focus from a click does not.
-    const onFocus = (): void => {
-      let visible = false;
-      try {
-        visible = canvas.matches(":focus-visible");
-      } catch {
-        // An engine without the selector: only a key shows the reticle.
-      }
-      if (visible) setReticle(true);
-    };
-    const onBlur = (): void => setReticle(false);
-
     canvas.addEventListener("keydown", onKeyDown);
-    canvas.addEventListener("focus", onFocus);
-    canvas.addEventListener("blur", onBlur);
-    if (document.activeElement === canvas) onFocus();
-    measure();
+    const stopSizing = followSize(labelCanvas ? [canvas, labelCanvas] : [canvas], onSize);
 
     return () => {
       disposed = true;
       if (source) source.onTile = null;
       if (raf) cancelAnimationFrame(raf);
-      observer.disconnect();
-      mediaQuery?.removeEventListener("change", onDprChange);
+      stopSizing();
       stopFlight();
       stopFollowing();
+      aim.stop();
       zoomCentre.current = () => {};
       fly.current = () => {};
       requestFrame.current = () => {};
       canvas.removeEventListener("keydown", onKeyDown);
-      canvas.removeEventListener("focus", onFocus);
-      canvas.removeEventListener("blur", onBlur);
       resetTiles();
     };
   }, [world]);

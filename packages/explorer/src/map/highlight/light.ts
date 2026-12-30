@@ -5,6 +5,9 @@ import type { OverlayScene } from "../overlay/overlay-scene.js";
 import {
   LIT_ALPHA,
   LIT_EDGE_INK,
+  LIT_EDGE_WIDTH,
+  LIT_ROUTE_CASING_WIDTH,
+  LIT_ROUTE_WIDTH,
   mixed,
   PAINTED_LAND,
   PAPER,
@@ -71,9 +74,6 @@ export function lightOfGood({ outlines, rings, routes }: Highlight, colour: stri
 }
 
 /** CSS px. */
-const OUTLINE = 1.6;
-const ROUTE = 3.4;
-const ROUTE_CASING = 7;
 const RING = 9;
 const LINE = 1.8;
 const LINE_CASING = 4.6;
@@ -145,7 +145,7 @@ export function drawLight(
     ctx.fill("evenodd");
     ctx.globalAlpha = 1;
     ctx.strokeStyle = shade;
-    ctx.lineWidth = OUTLINE;
+    ctx.lineWidth = LIT_EDGE_WIDTH;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -156,10 +156,10 @@ export function drawLight(
       for (const piece of [...roads, ...ships]) at.line(piece);
     }
     ctx.strokeStyle = PAPER;
-    ctx.lineWidth = ROUTE_CASING;
+    ctx.lineWidth = LIT_ROUTE_CASING_WIDTH;
     ctx.stroke();
     ctx.strokeStyle = light.colour;
-    ctx.lineWidth = ROUTE;
+    ctx.lineWidth = LIT_ROUTE_WIDTH;
     ctx.stroke();
   }
   for (const { x, y } of light.rings) {

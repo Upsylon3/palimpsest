@@ -28,6 +28,7 @@ export type {
   World,
   WorldSoFar,
 } from "./world/types.js";
+export type { River } from "./hydrology/rivers.js";
 export { chaikin } from "./lines/smooth.js";
 export { placeSpots, waterside } from "./lines/spots.js";
 export { coastDetail, watersOf } from "./lines/waters.js";
@@ -45,8 +46,18 @@ export { joinWorldFile, readWorldFileHead } from "./save/file.js";
 export { SaveError, decodeWorld, encodeWorld, piecesOf, withLists } from "./save/record.js";
 export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
+export { createNoise3D, type Noise3D } from "./noise/noise3.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
-export { away2, cellKm, isElsewhere, kmApart, middleOf } from "./geometry/place.js";
+export {
+  away2,
+  cellKm,
+  isElsewhere,
+  kmApart,
+  middleOf,
+  placeOf,
+  walkBetween,
+} from "./geometry/place.js";
+export type { Place } from "./geometry/place.js";
 export { NO_SHEET, planAtlas, type Atlas, type SheetPlan } from "./sheet/atlas.js";
 export { cutSheet, cutting, type Sheet } from "./sheet/cut.js";
 export { offSheet, onSheet } from "./sheet/frame.js";
@@ -72,7 +83,7 @@ export { checkHistoryInvariants } from "./history/invariants.js";
 export { LANDMARK_TITLE } from "./history/landmarks.js";
 export { PLACE_EVENTS, placesStruck } from "./history/places.js";
 export { seaPorts } from "./history/ports.js";
-export { applyEffects, stateAt } from "./history/state.js";
+export { applyEffects, stateAt, statesOf } from "./history/state.js";
 export type { YearState } from "./history/state.js";
 export { historyStats } from "./history/stats.js";
 export { TRADE_INTERVAL } from "./history/trade.js";
