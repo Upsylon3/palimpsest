@@ -86,6 +86,13 @@ function shoreCode(dots: number): number {
   return dots < 0 ? 128 - Math.max(1, code) : 128 + code;
 }
 
+/** Far from any shore, in `shore`. */
+const INLAND = 255;
+/** From afar only lakes are shown that are so many dots wide: the ink of its shores fills a smaller one. */
+const LEAST_LAKE = 6;
+/** The level up to which a water is shown that is never left out. */
+const ALWAYS = 255;
+
 /** The axes of each side: the one it faces, and those along its rows and its columns. */
 const SIDES = [
   [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -158,7 +165,11 @@ export function paintFaces(world: World, size: number): GlobeFaces {
   const painter = new Painter(world, level);
   for (let side = 0; side < 6; side++) painter.paint(side);
   const levels = [level];
-  while (level.rim > LEAST_RIM) levels.push((level = halved(level)));
+  let { lasts } = painter;
+  while (level.rim > LEAST_RIM) {
+    [level, lasts] = halved(level, lasts, levels.length);
+    levels.push(level);
+  }
   const paper = paperOf(size / 4, size / 4 / RIM_SHARE);
   const sites = groundSites(world, siteLevel(levels));
   return { radius: mesh.radius, levels, paper, lines: globeLines(world), sites };
@@ -176,9 +187,13 @@ function blank(size: number, rim: number): FaceLevel {
   };
 }
 
-/** The same with a dot for every four: it shows what most of them do, or their mean. */
-function halved(from: FaceLevel): FaceLevel {
+/**
+ * The same with a dot for every four: it shows what most of them do, or their mean. `lasts` says of
+ * each dot up to which level the water is shown whose shore is the nearest, and `level` which this is.
+ */
+function halved(from: FaceLevel, lasts: Uint8Array, level: number): [FaceLevel, Uint8Array] {
   const to = blank(from.size / 2, from.rim / 2);
+  const toLasts = new Uint8Array(to.shore.length);
   const { province, shore, ground, light } = from;
   const most = (a: number, b: number, c: number, d: number): number => {
     if (a === b || a === c || a === d) return a;
@@ -192,7 +207,17 @@ function halved(from: FaceLevel): FaceLevel {
       const c = a + from.size;
       const d = c + 1;
       to.province[at] = most(province[a]!, province[b]!, province[c]!, province[d]!);
-      to.shore[at] = (shore[a]! + shore[b]! + shore[c]! + shore[d]! + 2) >> 2;
+      let [sum, nearest, last] = [2, Infinity, ALWAYS];
+      for (const dot of [a, b, c, d]) {
+        const isGone = lasts[dot]! < level;
+        const code = isGone ? INLAND : shore[dot]!;
+        sum += code;
+        if (isGone || Math.abs(code - 128) >= nearest) continue;
+        nearest = Math.abs(code - 128);
+        last = lasts[dot]!;
+      }
+      to.shore[at] = sum >> 2;
+      toLasts[at] = last;
       to.light[at] = (light[a]! + light[b]! + light[c]! + light[d]! + 2) >> 2;
       let depth = 0;
       let deep = 0;
@@ -206,10 +231,14 @@ function halved(from: FaceLevel): FaceLevel {
       at++;
     }
   }
-  return to;
+  return [to, toLasts];
 }
 
 class Painter {
+  /** Per dot of the whole picture up to which level the water is shown whose shore is the nearest. */
+  readonly lasts: Uint8Array;
+  /** The same per body of water. */
+  private readonly bodyLasts: Uint8Array;
   /** Four numbers a cell: where it lies on the unit sphere, and how high. */
   private readonly site: Float32Array;
   private readonly kind: Uint8Array;
@@ -244,6 +273,8 @@ class Painter {
   /** Three numbers a point of the shores, and the cell of land beside it. */
   private seeds: number[] = [];
   private seedCell: number[] = [];
+  /** Up to which level the water beside it is shown. */
+  private seedLasts: number[] = [];
 
   constructor(
     private readonly world: World,
@@ -272,6 +303,11 @@ class Painter {
     }
     const { size, rim } = level;
     this.dot = dotAngle(level);
+    this.lasts = new Uint8Array(level.shore.length).fill(ALWAYS);
+    this.bodyLasts = Uint8Array.from(world.geography.waterBodies, ({ kind, areaKm2 }) => {
+      const dots = Math.sqrt(areaKm2) / (this.dot * radius);
+      return kind === "lake" ? Math.max(0, Math.floor(Math.log2(dots / LEAST_LAKE))) : ALWAYS;
+    });
     this.tan = Float64Array.from({ length: size }, (_, i) =>
       Math.tan((Math.PI / 4) * ((2 * (i + 0.5 - rim)) / (size - 2 * rim) - 1)),
     );
@@ -387,6 +423,7 @@ class Painter {
     const [nx, ny, nz, ax, ay, az, bx, by, bz] = SIDES[side]!;
     this.seeds = [];
     this.seedCell = [];
+    this.seedLasts = [];
     seed.fill(-1);
     away.fill(Infinity);
     const put = (dot: number, id: number, d2: number): void => {
@@ -402,12 +439,13 @@ class Painter {
       const u = tan[i]! + part * (tan[i2]! - tan[i]!);
       const v = tan[j]! + part * (tan[j2]! - tan[j]!);
       const k = 1 / Math.sqrt(1 + u * u + v * v);
-      const id = this.seedCell.push(cell[s > 0 ? p : q]!) - 1;
-      this.seeds.push(
-        k * (nx + u * ax + v * bx),
-        k * (ny + u * ay + v * by),
-        k * (nz + u * az + v * bz),
-      );
+      const land = cell[s > 0 ? p : q]!;
+      const id = this.seedCell.push(land) - 1;
+      const x = k * (nx + u * ax + v * bx);
+      const y = k * (ny + u * ay + v * by);
+      const z = k * (nz + u * az + v * bz);
+      this.seeds.push(x, y, z);
+      this.seedLasts.push(this.lastsBeside(land, x, y, z));
       const across = this.dot ** 2;
       put(p, id, part * part * across);
       put(q, id, (1 - part) * (1 - part) * across);
@@ -418,6 +456,20 @@ class Painter {
         if (j + 1 < size) between(i, j, i, j + 1);
       }
     }
+  }
+
+  /** Up to which level the water is shown that a cell of the land has nearest to a place. */
+  private lastsBeside(land: number, x: number, y: number, z: number): number {
+    const { mesh, isLand, waterBodyOf } = this.world.geography;
+    let [body, least] = [-1, Infinity];
+    for (let k = mesh.neighborStart[land]!; k < mesh.neighborStart[land + 1]!; k++) {
+      const c = mesh.neighborList[k]!;
+      if (isLand[c] === 1) continue;
+      const [sx, sy, sz] = [this.site[4 * c]!, this.site[4 * c + 1]!, this.site[4 * c + 2]!];
+      const d = (sx - x) ** 2 + (sy - y) ** 2 + (sz - z) ** 2;
+      if (d < least) [body, least] = [waterBodyOf[c]!, d];
+    }
+    return body < 0 ? ALWAYS : this.bodyLasts[body]!;
   }
 
   /** Hands the nearest point of a shore on from dot to dot, down the side and up again. */
@@ -513,9 +565,13 @@ class Painter {
           dots = trust * straight + (1 - trust) * dots;
         }
         shore[at] = shoreCode(isLand ? dots : -dots);
+        const last = s < 0 ? ALWAYS : this.seedLasts[s]!;
+        this.lasts[at] = last;
         if (c < 0 || (!isLand && dots > PROVINCE_DOTS)) province[at] = OPEN_SEA;
         else province[at] = provinceOf[c]! < 0 ? UNCLAIMED : provinceOf[c]!;
-        if (isLand || (c >= 0 && dots <= CLIMATE_DOTS)) ground[at] = biome[c]!;
+        // A lake has no depths. Where it is left out its place looks as the land beside it.
+        const isBeside = c >= 0 && (dots <= CLIMATE_DOTS || last < ALWAYS);
+        if (isLand || isBeside) ground[at] = biome[c]!;
         else {
           const deep = Math.sqrt(Math.min(1, Math.max(0, -height[dot]!) / DEEPEST_M));
           ground[at] = SHALLOW + Math.round((255 - SHALLOW) * deep);

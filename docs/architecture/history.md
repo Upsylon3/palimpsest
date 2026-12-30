@@ -53,6 +53,8 @@ A `settlement-grew` is notable only when the settlement becomes a city and is it
 
 `stateAt(history, year)` (`history/state.ts`) gives the world at the end of a year in [0, `years`] (a `RangeError` outside). The discrete fields come from the last snapshot at or before the year plus the effects of the events after that snapshot, up to and including the year, applied in id order (`applyEffects`). Populations, wealth and the peoples' cultures are not events: they are interpolated linearly between the two snapshots around the year. That is a display approximation, exact only at snapshot years, and a settlement that stands in only one of the two snapshots shows a population that grows or shrinks across the gap. The people a settlement loses in an event (a `damage` effect) fall in the event's own year: its line runs from the snapshot to the people just before the loss, and from those just after it to the next loss or snapshot. `everyYear` draws the same lines. The standard target is 5 ms.
 
+Whoever goes through the years, as the app does while they play, asks `statesOf(history)` instead. It gives the same states from a function that keeps the events of two spans unpacked, those between the snapshots around the year and the next ones, and with every year it unpacks 1,500 more events ahead. On a planet with 470,000 events a year takes 1.6 ms so, and 23 ms by `stateAt`.
+
 ## Digests
 
 `worldDigest` section 8 is the land (fertility, capacity, resources, siteQuality) and section 9 the provinces (`provinceOf`, then each province's id, cells, seat, landmass, areaKm2, capacity and coastal, then the six CSR arrays).
