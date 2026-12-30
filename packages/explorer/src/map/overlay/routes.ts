@@ -44,13 +44,16 @@ export interface CanalLine {
   level: number;
 }
 
-/** A place that a road leads through: a market, or the seat of a province. */
-interface Stop {
-  cell: number;
-  province: number;
-}
-
 type Drawn = { isShip: boolean; line: number[] };
+
+/** Goes on with a way: more of what it ends with, a road or a ship, makes that longer. */
+function goOn(way: Drawn[], more: readonly Stretch[]): void {
+  for (const { isShip, line } of more) {
+    const last = way.at(-1);
+    if (last?.isShip === isShip) last.line.push(...line.slice(2));
+    else way.push({ isShip, line: [...line] });
+  }
+}
 
 /** A way as the map draws it, with its corners rounded. */
 function lineOf(ways: Ways, way: readonly Stretch[]): RouteLine {
@@ -73,55 +76,23 @@ function lineOf(ways: Ways, way: readonly Stretch[]): RouteLine {
   return line;
 }
 
-/**
- * Every route's line, once per world. A road leads from its first market through the seats of the
- * provinces between to its last, round the bays and the lakes, or by ship over a deep one; between
- * two provinces that are no neighbours the goods go by ship from port to port. A sea route goes by
- * water all the way, from the nearest shore of a market that is no port, if one sea joins its ends.
- * On a sheet every way follows the one that the globe shows (`cut`).
- */
-export function buildRouteLayer(
-  world: FlatWorld,
-  spotXY: Float32Array,
-  riverLevel: Uint8Array,
-  cut?: CutWays,
-): RouteLayer {
-  const h = world.society.history;
-  const g = world.geography;
-  const ways = new Ways(world, spotXY);
-  const isWet = (cell: number): boolean => g.isLand[cell] !== 1;
-  const add = (out: Drawn[], more: readonly Stretch[]): void => {
-    for (const { isShip, line } of more) {
-      const last = out.at(-1);
-      if (last?.isShip === isShip) last.line.push(...line.slice(2));
-      else out.push({ isShip, line: [...line] });
-    }
-  };
-  /** The line of a ship from port to port, or from where it turned; null when no water joins them. */
-  const voyage = (from: number, to: number, isFromShore = false): Stretch[] | null => {
-    const [a, b] = [from, to].map((cell) => {
-      if (ways.isSea(cell)) return { port: [], off: cell };
-      const beside = waterside(g, cell, (c) => ways.isSea(c));
-      const port = beside < 0 ? [] : [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
-      return { port, off: beside < 0 && isFromShore ? ways.offShore(cell) : beside };
-    }) as [{ port: number[]; off: number }, { port: number[]; off: number }];
-    const way = a.off < 0 || b.off < 0 ? null : ways.bySea(a.off, b.off);
-    return way && [{ isShip: true, line: [...a.port, ...way, ...b.port] }];
-  };
+/** Finds the way of a ship between two cells: towns, or places where it turns. */
+type Voyage = (from: number, to: number, mayBeInland?: boolean) => Stretch[] | null;
 
-  /** The way of a route by its record. */
-  const wayOf = ({ from, to, mode, provinces }: (typeof h.routes)[number]): Stretch[] => {
-    const [first, last] = [h.settlements[from]!, h.settlements[to]!];
-    const alone = mode === "sea" ? voyage(first.cell, last.cell, true) : null;
-    if (alone !== null) return alone;
-    const between = provinces.filter((p) => p !== first.province && p !== last.province);
-    const seat = (province: number): Stop => ({
-      cell: world.provinces.provinces[province]!.seat,
-      province,
-    });
-    return byLegs([first, ...between.map(seat), last]);
-  };
-  const { adjacency, adjacencyStart } = world.provinces;
+/**
+ * Finds the ways of the routes by their records. A road leads from the first market through the
+ * seats of the provinces between to the last, round the bays and the lakes, or by ship over a deep
+ * one; between two provinces that are no neighbours the goods go by ship from port to port. A sea
+ * route goes by water all the way, from the nearest shore of a market that is no port, if one sea
+ * joins its ends.
+ */
+function waysByRecord(
+  world: FlatWorld,
+  ways: Ways,
+  voyage: Voyage,
+): (route: FlatWorld["society"]["history"]["routes"][number]) => Stretch[] {
+  const { settlements } = world.society.history;
+  const { provinces, adjacency, adjacencyStart } = world.provinces;
   const isBeside = (p: number, q: number): boolean =>
     adjacency.subarray(adjacencyStart[p], adjacencyStart[p + 1]).includes(q);
   const { port } = seaPorts(world);
@@ -140,51 +111,80 @@ export function buildRouteLayer(
     }
     return left;
   };
-  const roadBy = (cells: readonly number[]): Stretch[] => {
+  const road = (cells: readonly number[]): Stretch[] => {
     const out: Drawn[] = [];
     const stops = onTheWay(cells);
     for (let i = 1; i < stops.length; i++)
-      if (stops[i] !== stops[i - 1]) add(out, ways.byRoad(stops[i - 1]!, stops[i]!));
+      if (stops[i] !== stops[i - 1]) goOn(out, ways.byRoad(stops[i - 1]!, stops[i]!));
     return out;
   };
-  /** The way from stop to stop: by road between neighbours, else by ship from port to port. */
-  const byLegs = (stops: readonly Stop[]): Stretch[] => {
+  return ({ from, to, mode, provinces: through }) => {
+    const [first, last] = [settlements[from]!, settlements[to]!];
+    const alone = mode === "sea" ? voyage(first.cell, last.cell, true) : null;
+    if (alone !== null) return alone;
+    const between = through.filter((p) => p !== first.province && p !== last.province);
+    const seats = between.map((province) => ({ province, cell: provinces[province]!.seat }));
+    const stops = [first, ...seats, last];
     const out: Stretch[] = [];
-    let onLand = [stops[0]!.cell];
+    let onLand = [first.cell];
     for (let i = 1; i < stops.length; i++) {
-      const [last, next] = [stops[i - 1]!, stops[i]!];
-      const [from, to] = [port[last.province]!, port[next.province]!];
-      const isOver = !isBeside(last.province, next.province) && from >= 0 && to >= 0;
-      const ship = isOver ? voyage(from, to) : null;
+      const [here, next] = [stops[i - 1]!, stops[i]!];
+      const [leaves, lands] = [port[here.province]!, port[next.province]!];
+      const isOver = !isBeside(here.province, next.province) && leaves >= 0 && lands >= 0;
+      const ship = isOver ? voyage(leaves, lands) : null;
       if (ship !== null) {
-        out.push(...roadBy([...onLand, from]), ...ship);
-        onLand = [to];
+        out.push(...road([...onLand, leaves]), ...ship);
+        onLand = [lands];
       }
       onLand.push(next.cell);
     }
-    out.push(...roadBy(onLand));
+    out.push(...road(onLand));
     return out;
   };
+}
 
-  /** The parts of a way that are on a sheet, from turn to turn. */
-  const partsOf = ({ turns, start }: CutWays, id: number): Stretch[] => {
-    const out: Drawn[][] = [[]];
-    for (let i = start[id]! + 1; i < start[id + 1]!; i++) {
-      const [from, to] = [turns[i - 1]!, turns[i]!];
-      if (to < 0) out.push([]);
-      if (from < 0 || to < 0 || from >> 1 === to >> 1) continue;
-      const ship = to % 2 === 1 ? voyage(from >> 1, to >> 1) : null;
-      add(out.at(-1)!, ship ?? ways.byRoad(from >> 1, to >> 1));
-    }
-    return out.flat();
+/** Every route's line, once per world. On a sheet they run as on the globe (`cut`). */
+export function buildRouteLayer(
+  world: FlatWorld,
+  spotXY: Float32Array,
+  riverLevel: Uint8Array,
+  cut?: CutWays,
+): RouteLayer {
+  const { landmarks, routes } = world.society.history;
+  const g = world.geography;
+  const ways = new Ways(world, spotXY);
+  const isWet = (cell: number): boolean => g.isLand[cell] !== 1;
+  const voyage: Voyage = (from, to, mayBeInland = false) => {
+    const [a, b] = [from, to].map((cell) => {
+      if (ways.isSea(cell)) return { port: [], off: cell };
+      const beside = waterside(g, cell, (c) => ways.isSea(c));
+      if (beside < 0) return { port: [], off: mayBeInland ? ways.offShore(cell) : -1 };
+      return { port: [spotXY[2 * cell]!, spotXY[2 * cell + 1]!], off: beside };
+    }) as [{ port: number[]; off: number }, { port: number[]; off: number }];
+    const way = a.off < 0 || b.off < 0 ? null : ways.bySea(a.off, b.off);
+    return way && [{ isShip: true, line: [...a.port, ...way, ...b.port] }];
   };
 
-  const lines = h.routes.map((r) =>
-    lineOf(ways, cut === undefined ? wayOf(r) : partsOf(cut, r.id)),
-  );
-  const maxVolume =
-    cut?.maxVolume ??
-    h.routes.reduce((most, r) => r.volume.reduce((m, v) => Math.max(m, v), most), 0);
+  let lines: RouteLine[];
+  let maxVolume = 0;
+  if (cut === undefined) {
+    const wayOf = waysByRecord(world, ways, voyage);
+    lines = routes.map((route) => lineOf(ways, wayOf(route)));
+    for (const { volume } of routes) for (const v of volume) maxVolume = Math.max(maxVolume, v);
+  } else {
+    maxVolume = cut.maxVolume;
+    lines = Array.from({ length: cut.start.length - 1 }, (_, id) => {
+      const parts: Drawn[][] = [[]];
+      for (let i = cut.start[id]! + 1; i < cut.start[id + 1]!; i++) {
+        const [from, to] = [cut.turns[i - 1]!, cut.turns[i]!];
+        if (to < 0) parts.push([]);
+        if (from < 0 || to < 0) continue;
+        const ship = to % 2 === 1 ? voyage(from >> 1, to >> 1) : null;
+        goOn(parts.at(-1)!, ship ?? ways.byRoad(from >> 1, to >> 1));
+      }
+      return lineOf(ways, parts.flat());
+    });
+  }
   const canals = new Map<number, CanalLine>();
   const levelAt = (cell: number): number =>
     waterside(g, cell, isWet) >= 0
@@ -194,7 +194,7 @@ export function buildRouteLayer(
             cells.includes(cell) ? [riverLevel[id]!] : [],
           ),
         );
-  for (const { id, course } of h.landmarks) {
+  for (const { id, course } of landmarks) {
     if (course.length === 0 || course.some((cell) => isElsewhere(g.mesh, cell))) continue;
     const level = Math.max(levelAt(course[0]!), levelAt(course.at(-1)!));
     const line = course.flatMap((cell) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]);

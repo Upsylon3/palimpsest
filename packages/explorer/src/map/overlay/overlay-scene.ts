@@ -92,33 +92,36 @@ export function boundsOfProvinces(
 /** What the views take their colours from. The globe of a planet and all its sheets have the same. */
 export type Hues = Pick<OverlayScene, "realmTint" | "palettes">;
 
+/** All the rest: where things lie and how the lines run. */
+export type OverlayLines = Omit<OverlayScene, keyof Hues>;
+
 export const huesOf = (world: World, { realms, faiths, peoples }: Tints): Hues => ({
   realmTint: realms,
   palettes: { faith: faiths, people: peoples, densitySteps: densityEdges(world) },
 });
 
-/**
- * What a sheet has from its planet: its hues, so that a realm has one colour everywhere, and the
- * ways of trade that lie on it, so that they run as on the globe.
- */
-export interface FromPlanet {
-  hues: Hues;
-  ways: Ways;
-}
-
-/**
- * Everything the political layer needs that does not depend on the year, built once per world
- * (in the worker): the border chains, where each settlement stands, a tint per realm, the
- * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
- * drawn shores, for the harbours and the borders along a coast, and the level at which each river
- * and each kind of ground first appears, for the labels and the key.
- */
-export function buildOverlayScene(
+/** The scene of a world, once per world (in the worker). */
+export const buildOverlayScene = (
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
-  planet?: FromPlanet,
-): OverlayScene {
+): OverlayScene => ({
+  ...buildOverlayLines(world, atlas, borders),
+  ...huesOf(world, giveTints(world, TINTS.length)),
+});
+
+/**
+ * All of it but for the colours: the border chains, where each settlement stands and the lines of
+ * the trade routes. With the atlas scene it also knows the drawn shores, for the harbours and the
+ * borders along a coast, and the level at which each river and each kind of ground first appears,
+ * for the labels and the key. A sheet has its ways of trade, like its colours, from its planet.
+ */
+export function buildOverlayLines(
+  world: FlatWorld,
+  atlas?: Pick<AtlasScene, "waters" | "glyphs">,
+  borders?: BorderSet,
+  ways?: Ways,
+): OverlayLines {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
   const shores = [...coastlines, ...lakeShores];
@@ -147,7 +150,6 @@ export function buildOverlayScene(
     riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
-    ...(planet?.hues ?? huesOf(world, giveTints(world, TINTS.length))),
-    routes: buildRouteLayer(world, spotXY, riverLevel, planet?.ways),
+    routes: buildRouteLayer(world, spotXY, riverLevel, ways),
   };
 }

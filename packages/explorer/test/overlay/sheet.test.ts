@@ -11,7 +11,7 @@ import { expect, test } from "vitest";
 import { globeLines, POINT_NUMBERS } from "../../src/globe/lines.js";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { labelCandidates } from "../../src/map/labels/candidates.js";
-import { buildOverlayScene, huesOf } from "../../src/map/overlay/overlay-scene.js";
+import { buildOverlayLines, huesOf } from "../../src/map/overlay/overlay-scene.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { giveTints } from "../../src/map/overlay/tints.js";
 import { cutWays } from "../../src/sheets/cut-ways.js";
@@ -35,7 +35,7 @@ function makeSheet(i: number) {
   const sheet = cutSheet(planet, atlas, i);
   const scene = buildAtlasScene(sheet.world);
   const ways = cutWays(mesh, lines.ways, atlas.plans[i]!, sheet);
-  const overlay = buildOverlayScene(sheet.world, scene, undefined, { hues, ways });
+  const overlay = { ...buildOverlayLines(sheet.world, scene, undefined, ways), ...hues };
   return { world: sheet.world, scene, overlay };
 }
 function sheetOf(i: number): ReturnType<typeof makeSheet> {
@@ -61,8 +61,6 @@ test("the ways of trade on a sheet are those of the globe, by road and by ship, 
   let [there, leaving] = [0, 0];
   atlas.plans.forEach((frame, i) => {
     const { world, overlay } = sheetOf(i);
-    // Every sheet has the colours of the planet.
-    expect(overlay.realmTint).toBe(hues.realmTint);
     const { routes } = world.society.history;
     const isIn = (x: number, y: number, room = 0): boolean =>
       Math.min(x, y, frame.width - x, frame.height - y) >= room;
