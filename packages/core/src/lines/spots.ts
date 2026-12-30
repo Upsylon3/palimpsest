@@ -1,3 +1,4 @@
+import { cellKm } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { span } from "../math/span";
 import type { FlatGeography, FlatWorld, Geography } from "../world/types";
@@ -73,7 +74,7 @@ export function spotsOf(
   cells: Iterable<number>,
 ): Map<number, Spot> {
   const { mesh, hydrology } = g;
-  const size = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
+  const size = cellKm(mesh);
   const asked = new Set(cells);
   const rivers = new Map<number, { id: number; begins: boolean; ends: boolean }>();
   for (const { id, cells: line, endsIn } of hydrology.rivers) {

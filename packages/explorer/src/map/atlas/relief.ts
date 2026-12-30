@@ -1,4 +1,4 @@
-import type { FlatGeography } from "@palimpsest/core";
+import { cellKm, type FlatGeography } from "@palimpsest/core";
 
 /** The heights of a world on a square grid, small enough to travel with the atlas scene. */
 export interface HeightGrid {
@@ -25,7 +25,7 @@ export function buildHeightGrid(
   { mesh, elevation }: Pick<FlatGeography, "mesh" | "elevation">,
   share = 0.5,
 ): HeightGrid {
-  const spacing = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
+  const spacing = cellKm(mesh);
   const step = share * spacing;
   const width = Math.ceil(mesh.width / step) + 2 * MARGIN + 1;
   const height = Math.ceil(mesh.height / step) + 2 * MARGIN + 1;

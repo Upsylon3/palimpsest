@@ -41,7 +41,14 @@ const fakeStories = { tour: [], findings: [] };
 const fakeOverlay = {} as unknown as OverlayScene;
 const fakeScene = {
   waters: { coastlines: [], lakeShores: [], rivers: [], fullest: 1 },
-  glyphs: [],
+  glyphs: {
+    kind: new Uint8Array(0),
+    x: new Float64Array(0),
+    y: new Float64Array(0),
+    size: new Float64Array(0),
+    rank: new Float64Array(0),
+    level: new Uint8Array(0),
+  },
   levels: [],
   heights: { width: 0, height: 0, step: 1, metres: new Float32Array(0) },
   climate: { width: 0, height: 0, step: 1, rgba: new Uint8ClampedArray(0) },

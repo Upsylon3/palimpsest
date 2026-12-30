@@ -180,6 +180,14 @@ export function meanCellKm2(mesh: MeshData): number {
   return surfaceKm2(mesh) / Math.max(1, mesh.cellCount);
 }
 
+/** How far across a cell of land usually is, km. */
+export const cellKm = (mesh: FlatMeshData): number =>
+  Math.sqrt(mesh.landCellKm2 ?? meanCellKm2(mesh));
+
+/** Whether a cell of a sheet stands for all that lies elsewhere on the planet: it alone has no neighbours. */
+export const isElsewhere = ({ neighborStart }: FlatMeshData, cell: number): boolean =>
+  neighborStart[cell] === neighborStart[cell + 1];
+
 /** Length of the side that two neighbours share, km (0 if it is a point). */
 export function sideKm(mesh: MeshData, a: number, b: number): number {
   return mesh.kind === "flat" ? flatSideKm(mesh, a, b) : roundSideKm(mesh, a, b);

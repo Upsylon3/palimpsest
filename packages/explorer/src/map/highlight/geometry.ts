@@ -15,7 +15,7 @@ import { placeOf } from "../../ui/pages/place-of.js";
 import { rangeAxes } from "../labels/candidates.js";
 import { realmSitesOf } from "../labels/sites.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
-import type { RouteLine } from "../overlay/routes.js";
+import { treasureWay, type RouteLine } from "../overlay/routes.js";
 
 /** What lights up on the map for one thing named in text, in one year. Every place is in km. */
 export interface Highlight {
@@ -333,8 +333,9 @@ export function computeHighlight(
           if (at !== null) lit.rings.push({ x: at.x, y: at.y, dashed: false, small: true });
         }
       ring(site, dashed || (past.at(-1)?.until ?? -1) >= 0);
+      const way = treasureWay(world, scene.spotXY, ref.id);
       past.forEach((s, i) => {
-        const line = scene.routes.treasures[ref.id]?.[i];
+        const line = way[i];
         if (line === null || line === undefined) return;
         const unseen = stays[i - 1]!.until < s.from;
         const ink = 0.55 + (0.45 * (i + 1)) / past.length;

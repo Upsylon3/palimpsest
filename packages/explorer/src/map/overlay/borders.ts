@@ -1,4 +1,5 @@
 import {
+  cellKm,
   chaikin,
   coastDetail,
   type FlatGeography,
@@ -282,8 +283,7 @@ function buildChains(
   }
   const isJunction = (v: number): boolean => degree[v] !== 2 || mixed[v] === 1;
   // A junction on the coast sits on the drawn shore; where that is not known, amid the coast points.
-  const { mesh } = geography;
-  const reach = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
+  const reach = cellKm(geography.mesh);
   const onCoast: number[] = [];
   for (let v = 0; v < nv; v++) if (coastN[v]! > 0 && isJunction(v)) onCoast.push(v);
   const middles = onCoast.flatMap((v) => [coastSumX[v]! / coastN[v]!, coastSumY[v]! / coastN[v]!]);

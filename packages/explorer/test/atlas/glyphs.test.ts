@@ -3,12 +3,20 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   GLYPH_SPACING_PX,
   GlyphIndex,
+  glyphAt,
   glyphExtent,
   placeGlyphs,
 } from "../../src/map/atlas/glyphs.js";
-import { buildAtlasScene, type AtlasScene } from "../../src/map/atlas/scene.js";
+import {
+  buildAtlasScene,
+  type AtlasScene,
+  type Glyph,
+  type Glyphs,
+} from "../../src/map/atlas/scene.js";
 import { baseScale, maxTileLevel, TILE_SIZE, tileSizeKm } from "../../src/map/tiles.js";
 import { gridMesh } from "./grid-mesh.js";
+
+const listed = (glyphs: Glyphs): Glyph[] => Array.from(glyphs.x, (_, i) => glyphAt(glyphs, i));
 
 /** A 6 x 3 grid of 10 km cells: the given land cells (elevation, biome), the rest sea. */
 function synthetic(
@@ -70,7 +78,7 @@ describe("placeGlyphs: kinds", () => {
       },
       [14],
     );
-    const glyphs = placeGlyphs(world);
+    const glyphs = listed(placeGlyphs(world));
     const mesh = world.geography.mesh;
     const kinds = new Map<number, Set<string>>();
     for (const g of glyphs) {
@@ -107,7 +115,7 @@ describe("placeGlyphs: kinds", () => {
     });
     const mesh = world.geography.mesh;
     const perCell = new Map<number, number>();
-    for (const g of placeGlyphs(world)) {
+    for (const g of listed(placeGlyphs(world))) {
       const c = cellOfPoint(mesh, g.x, g.y);
       perCell.set(c, (perCell.get(c) ?? 0) + 1);
     }
@@ -129,7 +137,7 @@ describe("placeGlyphs: kinds", () => {
       9: [4500, Biome.Alpine],
     });
     const mesh = world.geography.mesh;
-    const glyphs = placeGlyphs(world);
+    const glyphs = listed(placeGlyphs(world));
     expect(glyphs).toHaveLength(3);
     const byCell = new Map(glyphs.map((g) => [cellOfPoint(mesh, g.x, g.y), g]));
     expect(byCell.get(7)!.size).toBe(0);
@@ -157,20 +165,22 @@ describe("placeGlyphs: kinds", () => {
 describe("terrain glyphs on a tiny world", () => {
   let world: FlatWorld;
   let scene: AtlasScene;
+  let glyphs: Glyph[];
   let dims: { width: number; height: number };
   beforeAll(() => {
     world = generateWorld({ seed: "palimpsest", size: "tiny" });
     scene = buildAtlasScene(world);
+    glyphs = listed(scene.glyphs);
     dims = { width: world.geography.mesh.width, height: world.geography.mesh.height };
   });
 
   it("builds the same glyphs for the same world", () => {
-    expect(scene.glyphs.length).toBeGreaterThan(20);
+    expect(glyphs.length).toBeGreaterThan(20);
     expect(buildAtlasScene(world).glyphs).toEqual(scene.glyphs);
   });
 
   it("keeps some glyphs for the closer levels, and draws them all at the last", () => {
-    const levels = scene.glyphs.map((g) => g.level);
+    const levels = glyphs.map((g) => g.level);
     expect(Math.min(...levels)).toBe(0);
     expect(Math.max(...levels)).toBeGreaterThan(0);
     expect(Math.max(...levels)).toBeLessThanOrEqual(maxTileLevel(dims));
@@ -179,7 +189,7 @@ describe("terrain glyphs on a tiny world", () => {
   it("keeps every pair of glyphs the level's spacing apart, at every level", () => {
     for (let z = 0; z <= maxTileLevel(dims); z++) {
       const spacing = GLYPH_SPACING_PX / (baseScale(dims) * 2 ** z);
-      const kept = scene.glyphs.filter((g) => g.level <= z).sort((a, b) => a.x - b.x);
+      const kept = glyphs.filter((g) => g.level <= z).sort((a, b) => a.x - b.x);
       let closest = Infinity;
       for (let i = 0; i < kept.length; i++) {
         for (let j = i + 1; j < kept.length && kept[j]!.x - kept[i]!.x < spacing; j++) {
@@ -192,7 +202,7 @@ describe("terrain glyphs on a tiny world", () => {
 
   it("puts no glyph in a sea or lake cell", () => {
     const g = world.geography;
-    for (const glyph of scene.glyphs) {
+    for (const glyph of glyphs) {
       const c = cellOfPoint(g.mesh, glyph.x, glyph.y);
       expect(g.isLand[c]).toBe(1);
       expect(g.hydrology.lakeOf[c]).toBeLessThan(0);
@@ -201,7 +211,7 @@ describe("terrain glyphs on a tiny world", () => {
 
   it("keeps every glyph's box off the shores at the level it first appears", () => {
     const shores = [...scene.waters.coastlines, ...scene.waters.lakeShores];
-    for (const glyph of scene.glyphs) {
+    for (const glyph of glyphs) {
       const e = glyphExtent(glyph);
       const reachKm =
         Math.max(e.left, e.right, e.up, e.down) / (baseScale(dims) * 2 ** glyph.level);
@@ -238,7 +248,7 @@ describe("terrain glyphs on a tiny world", () => {
         for (let tx = 0; tx < Math.min(n, 6); tx++) {
           const left = tx * km;
           const top = ty * km;
-          const expected = scene.glyphs.filter((g) => {
+          const expected = glyphs.filter((g) => {
             if (g.level > z) return false;
             const e = glyphExtent(g);
             const px = (g.x - left) * scale;

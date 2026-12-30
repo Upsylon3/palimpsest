@@ -18,10 +18,11 @@ import {
   symbolRadius,
   VOLCANO_PX,
   chooseSymbols,
+  recordsOnMap,
 } from "../overlay/symbols.js";
 import { baseScale } from "../tiles.js";
 import { LABEL_SLACK, modelMeasure, type TextMeasure } from "./measure.js";
-import { realmSitesOf, type Sites } from "./sites.js";
+import { isInFrame, realmSitesOf, type Sites } from "./sites.js";
 import { clamp } from "../camera.js";
 
 export type LabelKind =
@@ -214,28 +215,29 @@ export function rangeAxes(world: Pick<FlatWorld, "geography" | "settings">): Ran
   const g = world.geography;
   const cached = axisCache.get(g);
   if (cached !== undefined) return cached;
-  const { start, cells } = findRanges(world);
+  const { start, cells: all } = findRanges(world);
   const mx = g.mesh.x;
   const my = g.mesh.y;
   const out: RangeAxis[] = [];
   for (let r = 0; r + 1 < start.length; r++) {
-    const a = start[r]!;
-    const b = start[r + 1]!;
+    const range = all.subarray(start[r], start[r + 1]);
+    // Of a range that leaves the map, what is on it.
+    const inside = range.filter((c) => isInFrame(g.mesh, c));
+    const cells = inside.length > 0 ? inside : range;
     let sx = 0;
     let sy = 0;
-    for (let i = a; i < b; i++) {
-      sx += mx[cells[i]!]!;
-      sy += my[cells[i]!]!;
+    for (const c of cells) {
+      sx += mx[c]!;
+      sy += my[c]!;
     }
-    const n = b - a;
-    const cx = sx / n;
-    const cy = sy / n;
+    const cx = sx / cells.length;
+    const cy = sy / cells.length;
     let xx = 0;
     let yy = 0;
     let xy = 0;
-    for (let i = a; i < b; i++) {
-      const dx = mx[cells[i]!]! - cx;
-      const dy = my[cells[i]!]! - cy;
+    for (const c of cells) {
+      const dx = mx[c]! - cx;
+      const dy = my[c]! - cy;
       xx += dx * dx;
       yy += dy * dy;
       xy += dx * dy;
@@ -247,10 +249,9 @@ export function rangeAxes(world: Pick<FlatWorld, "geography" | "settings">): Ran
     const uy = Math.sin(angle);
     let lo = Infinity;
     let hi = -Infinity;
-    let best = cells[a]!;
+    let best = cells[0]!;
     let bestD = Infinity;
-    for (let i = a; i < b; i++) {
-      const c = cells[i]!;
+    for (const c of cells) {
       const t = (mx[c]! - cx) * ux + (my[c]! - cy) * uy;
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
@@ -532,16 +533,18 @@ export function labelCandidates(
   if (level >= RIVER_LABEL_LEVEL) {
     world.geography.hydrology.rivers.forEach((river, id) => {
       const nameId = society.features.river[id]!;
-      const n = river.cells.length;
-      if (n < 4 || !named(nameId) || level < (overlay.riverLevel[id] ?? 0)) return;
-      const a = river.cells[Math.floor(n / 3)]!;
-      const b = river.cells[Math.ceil((2 * n) / 3) - 1]!;
+      if (!named(nameId) || level < (overlay.riverLevel[id] ?? 0)) return;
+      const cells = river.cells.filter((c) => isInFrame(mesh, c));
+      const n = cells.length;
+      if (n < 4) return;
+      const a = cells[Math.floor(n / 3)]!;
+      const b = cells[Math.ceil((2 * n) / 3) - 1]!;
       const dx = mesh.x[b]! - mesh.x[a]!;
       const dy = mesh.y[b]! - mesh.y[a]!;
       let angle = Math.atan2(dy, dx);
       if (angle > Math.PI / 2) angle -= Math.PI;
       else if (angle <= -Math.PI / 2) angle += Math.PI;
-      const mid = river.cells[n >> 1]!;
+      const mid = cells[n >> 1]!;
       out.push({
         kind: "river",
         text: society.names[nameId]!.text,
@@ -607,7 +610,7 @@ export function labelCandidates(
 
   // Settlements: the symbols the overlay draws at this level, exactly.
   const symbols = chooseSymbols(
-    society.history.settlements,
+    recordsOnMap(world).settlements,
     overlay.settlementXY,
     state,
     level,
@@ -645,5 +648,6 @@ export function labelCandidates(
         : {}),
     });
   }
-  return out;
+  // A sheet goes on a little beyond its frame, but no name stands there.
+  return out.filter(({ x, y }) => x >= 0 && x <= mesh.width && y >= 0 && y <= mesh.height);
 }

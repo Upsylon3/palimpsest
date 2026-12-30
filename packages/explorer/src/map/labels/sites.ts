@@ -70,6 +70,10 @@ export interface Sites {
   spotChord: Float64Array;
 }
 
+/** Whether a cell lies on the map itself: a sheet goes on a little beyond its frame, where no name belongs. */
+export const isInFrame = ({ x, y, width, height }: FlatMeshData, cell: number): boolean =>
+  x[cell]! >= 0 && x[cell]! <= width && y[cell]! >= 0 && y[cell]! <= height;
+
 interface Bfs {
   hops: Int32Array;
   /** Cells of each group with a neighbour outside it. */
@@ -320,6 +324,7 @@ export function buildLabelSites(world: FlatWorld): LabelSites {
   const seaGroup = new Int32Array(n).fill(-1);
   const lakeOf = g.hydrology.lakeOf;
   for (let c = 0; c < n; c++) {
+    if (!isInFrame(mesh, c)) continue;
     if (g.isLand[c] === 1) {
       landGroup[c] = g.landmassOf[c]!;
       provinceGroup[c] = world.provinces.provinceOf[c]!;
@@ -431,7 +436,7 @@ export function realmSitesOf(world: FlatWorld, state: YearState): RealmSites {
   const group = new Int32Array(mesh.cellCount).fill(-1);
   for (let c = 0; c < mesh.cellCount; c++) {
     const p = provinceOf[c]!;
-    if (p < 0) continue;
+    if (p < 0 || !isInFrame(mesh, c)) continue;
     const r = state.provinceOwner[p]!;
     if (r >= 0 && state.realmAlive[r] === 1) group[c] = r;
   }

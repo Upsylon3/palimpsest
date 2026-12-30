@@ -2,6 +2,7 @@ import { classifyBiome, isWet, Biome } from "../biomes/biomes";
 import { meshFromData } from "../geometry/flat-mesh";
 import { onEdge } from "../geometry/place";
 import { knownWorld } from "../terrain/known-world";
+import { isRound } from "./settings";
 import type { InvariantViolation, World } from "./types";
 
 /** Tolerance on the land share of the known world, and of a planet. */
@@ -15,8 +16,9 @@ const PRECIPITATION_RANGE: readonly [number, number] = [0, 4500];
 const MAX_PER_CODE = 20;
 
 /**
- * Checks the properties every generated geography must have. An empty result means the world is
- * consistent; each violation names a code, a message and, where it applies, a cell.
+ * Checks the properties every generated geography must have, and a sheet cut out of one. An empty
+ * result means the world is consistent; each violation names a code, a message and, where it
+ * applies, a cell.
  */
 export function checkGeographyInvariants(world: World): InvariantViolation[] {
   const out: InvariantViolation[] = [];
@@ -36,6 +38,9 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
   const { downhill, discharge, lakeOf, lakes, rivers, dryBasins } = g.hydrology;
   const isSea = (c: number): boolean => elevation[c]! < 0;
   const isLake = (c: number): boolean => lakeOf[c]! >= 0;
+  const kind = isRound(s.size) ? "round" : "flat";
+  /** A sheet: flat, with the climates of a planet. */
+  const isSheet = kind !== mesh.kind;
 
   // nan
   for (const [name, field] of [
@@ -57,12 +62,12 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
     }
   }
 
-  // land-fraction
+  // land-fraction: how much of a sheet is land is up to its frame
   let landArea = 0;
   for (let c = 0; c < n; c++) if (elevation[c]! >= 0) landArea += mesh.area[c]!;
   const share = landArea / knownWorld(mesh, s).area;
-  const tolerance = LAND_FRACTION_TOLERANCE[mesh.kind];
-  if (Math.abs(share - s.landFraction) > tolerance) {
+  const tolerance = LAND_FRACTION_TOLERANCE[kind];
+  if (!isSheet && Math.abs(share - s.landFraction) > tolerance) {
     add(
       "land-fraction",
       `land covers ${share.toFixed(4)} of the known world, wanted ${s.landFraction.toFixed(4)} ± ${tolerance}`,
@@ -129,8 +134,9 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
         break;
       case "river": {
         const other = r.joins >= 0 && r.joins < rivers.length ? rivers[r.joins]! : undefined;
-        ok = other !== undefined && r.joins !== r.id;
-        ok = ok && other!.cells.includes(last) && other!.cells[0] !== last;
+        ok = other !== undefined && r.joins !== r.id && other.cells.includes(last);
+        // Of a river that comes back to a sheet the other can hold no more than what is below it.
+        ok = ok && (isSheet || other!.cells[0] !== last);
         joinsOk = ok;
         break;
       }
@@ -170,7 +176,7 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
   }
 
   // temperature-range and precipitation-range
-  const [coldest, hottest] = TEMPERATURE_RANGE[mesh.kind];
+  const [coldest, hottest] = TEMPERATURE_RANGE[kind];
   for (let c = 0; c < n; c++) {
     const t = temperature[c]!;
     if (t < coldest || t > hottest) {
@@ -189,8 +195,11 @@ export function checkGeographyInvariants(world: World): InvariantViolation[] {
     if (isSea(c)) want = Biome.Ocean;
     else if (isLake(c)) want = Biome.Lake;
     else {
-      const wet = isWet(mesh, elevation, precipitation, g.hydrology, c);
-      want = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet, mesh.kind);
+      // Steps are a little longer on a sheet than on its planet, so there no slope is measured again.
+      const wet = isSheet
+        ? b === Biome.Wetland
+        : isWet(mesh, elevation, precipitation, g.hydrology, c);
+      want = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet, kind);
     }
     if (b !== want) add("biome-mismatch", `cell ${c} has biome ${b}, expected ${want}`, c);
   }

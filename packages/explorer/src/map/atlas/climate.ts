@@ -1,4 +1,4 @@
-import { Biome, type FlatGeography } from "@palimpsest/core";
+import { Biome, cellKm, type FlatGeography } from "@palimpsest/core";
 
 /** The colour of the ground on a square grid, small enough to travel with the atlas scene. */
 export interface ClimateGrid {
@@ -64,7 +64,7 @@ export function buildClimateGrid({
   isLand,
   biome,
 }: Pick<FlatGeography, "mesh" | "isLand" | "biome">): ClimateGrid {
-  const step = Math.sqrt((mesh.width * mesh.height) / mesh.cellCount);
+  const step = cellKm(mesh);
   const width = Math.ceil(mesh.width / step) + 1;
   const height = Math.ceil(mesh.height / step) + 1;
   const sums = new Float32Array(3 * width * height);

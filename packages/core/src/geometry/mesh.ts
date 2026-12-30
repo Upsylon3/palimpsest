@@ -27,6 +27,8 @@ export interface FlatMeshData extends CellData {
   polygonY: Float64Array;
   /** 1 when the cell's polygon touches the map boundary. */
   isMapEdge: Uint8Array;
+  /** On a sheet cut out of a planet, where the cells at sea are larger: the usual area of one of land, km². */
+  landCellKm2?: number;
 }
 
 /**

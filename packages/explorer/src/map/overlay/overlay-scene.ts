@@ -1,7 +1,7 @@
 import { placeSpots, type FlatWorld } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
-import type { AtlasScene, GlyphKind } from "../atlas/scene.js";
+import { GLYPH_KINDS, type AtlasScene, type GlyphKind } from "../atlas/scene.js";
 import type { Bounds } from "../camera.js";
 import {
   buildBorderChains,
@@ -13,7 +13,7 @@ import {
 import { buildLabelSites, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
-import { giveTints } from "./tints.js";
+import { giveTints, type Tints } from "./tints.js";
 import { densityEdges, type ViewPalettes } from "./views.js";
 
 export interface OverlayScene {
@@ -72,12 +72,14 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
  * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
  * drawn shores, for the harbours and the borders along a coast, and the level at which each river
- * and each kind of ground first appears, for the labels and the key.
+ * and each kind of ground first appears, for the labels and the key. A sheet is given the tints of
+ * its planet, so that a realm has one colour on all sheets.
  */
 export function buildOverlayScene(
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
+  tints: Tints = giveTints(world, TINTS.length),
 ): OverlayScene {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
@@ -88,10 +90,11 @@ export function buildOverlayScene(
   const settlementXY = Float32Array.from(
     h.settlements.flatMap(({ cell }) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]),
   );
-  const tints = giveTints(world, TINTS.length);
   const groundLevel: OverlayScene["groundLevel"] = {};
-  for (const { kind, level } of atlas?.glyphs ?? [])
+  atlas?.glyphs.level.forEach((level, i) => {
+    const kind = GLYPH_KINDS[atlas.glyphs.kind[i]!]!;
     groundLevel[kind] = Math.min(level, groundLevel[kind] ?? level);
+  });
   const riverLevel =
     atlas === undefined
       ? new Uint8Array(world.geography.hydrology.rivers.length)
@@ -106,11 +109,12 @@ export function buildOverlayScene(
     riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
-    realmTint: tints.realms,
+    // Copies: a scene is sent to the page for good, and all sheets of a planet share its tints.
+    realmTint: tints.realms.slice(),
     routes: buildRouteLayer(world, spotXY, riverLevel),
     palettes: {
-      faith: tints.faiths,
-      people: tints.peoples,
+      faith: tints.faiths.slice(),
+      people: tints.peoples.slice(),
       densitySteps: densityEdges(world),
     },
   };
