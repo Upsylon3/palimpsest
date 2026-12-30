@@ -1,4 +1,4 @@
-import { stateAt, type World, type YearState } from "@palimpsest/core";
+import { statesOf, type World, type YearState } from "@palimpsest/core";
 
 /** The realm that owns a province in `state`, or -1 when nobody does or the owner is not alive. */
 export function ownerOf(
@@ -61,7 +61,7 @@ export interface YearStates {
  * throws outside [0, years].
  */
 export function createYearStates(world: World, capacity: number = YEAR_STATES_KEPT): YearStates {
-  const history = world.society.history;
+  const stateAt = statesOf(world.society.history);
   const kept = new Map<number, YearState>();
   const stats: YearStatesStats = { hits: 0, misses: 0, size: 0 };
   const states = (year: number): YearState => {
@@ -73,7 +73,7 @@ export function createYearStates(world: World, capacity: number = YEAR_STATES_KE
       stats.hits++;
       return known;
     }
-    const made = stateAt(history, year);
+    const made = stateAt(year);
     kept.set(year, made);
     stats.misses++;
     while (kept.size > Math.max(1, capacity)) kept.delete(kept.keys().next().value!);

@@ -38,6 +38,18 @@ Timing lives in the CLI (`tools/src/generate.ts`), never in `packages/core`, whi
 | history   | 97.5      |
 | **total** | **168.2** |
 
+**The globe (2.0.0).** The same planet in Chromium, with a GeForce RTX 3060. Its pictures, 2,048 dots along a side, take 7 s to paint, 1 s of it for the ways of trade and the rivers. They hold 167 MB, and as much on the card. After that all is quick: the globe turns while the years play at 60 pictures a second, at 1,600 by 1,000 px and at 3,840 by 2,160.
+
+| At 3,840 by 2,160 px                                | ms         |
+| --------------------------------------------------- | ---------- |
+| the card, for a picture                             | 2.3 to 3.5 |
+| the page, for a picture                             | 2          |
+| the names of a new year, from 14 km a px to 2 km    | 7 to 13    |
+| the state of the next year (`statesOf`)             | 1.6        |
+| the colours of the next year, in the view of wealth | 27         |
+
+Without a card, in a view of 1,000 by 625 px, a picture takes 24 ms while the globe turns, 9 while only the years go by, and 78 once it rests and is painted finely.
+
 ## Peoples and history
 
 The two stages after the provinces (`npm run gen -- --seed perf-1 --size <size> --time --stats`, one run each, the history reports every 10 years and the CLI sums them). The history stage runs the year loop with the seven systems so far (demography, expansion, settlements, splits, realms, unrest, war) over the default 1 500 years.

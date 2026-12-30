@@ -158,17 +158,59 @@ interface Loss {
   after: number;
 }
 
-/** The losses of the events from index `from` up to and including year `to`, in their order. */
-function lossesUntil(events: Events, from: number, to: number): Loss[] {
-  const out: Loss[] = [];
-  for (let i = from; i < events.length && events.year(i) <= to; i++) {
-    const { year, effects } = events.get(i)!;
-    for (const e of effects) {
-      if (e.kind === "damage")
-        out.push({ year, settlement: e.settlement, before: e.before, after: e.after });
+/** The first event after a year, by its place in the log. */
+function firstAfter(events: Events, year: number): number {
+  let lo = 0;
+  let hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events.year(mid) <= year) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * What happens after a snapshot, up to and including the year of the next one. To unpack it takes
+ * twenty times as long as to replay it.
+ */
+class Span {
+  /** What each event changes, as far as they are unpacked. */
+  readonly effects: (readonly Effect[])[] = [];
+  /** What settlements lose, in the order of the events. */
+  readonly losses: Loss[] = [];
+  private readonly events: Events;
+  private readonly from: number;
+  private readonly length: number;
+
+  constructor(
+    { events, snapshots, years }: History,
+    readonly index: number,
+  ) {
+    this.events = events;
+    this.from = firstAfter(events, snapshots[index]!.year);
+    this.length = firstAfter(events, snapshots[index + 1]?.year ?? years) - this.from;
+  }
+
+  /** The year of its event `k`; Infinity after the last. */
+  year(k: number): number {
+    return k < this.length ? this.events.year(this.from + k) : Infinity;
+  }
+
+  /** Unpacks what is left of it, or the next `most` events. */
+  unpack(most = Infinity): void {
+    const { events, from, effects, losses } = this;
+    const end = Math.min(this.length, effects.length + most);
+    while (effects.length < end) {
+      const event = events.get(from + effects.length)!;
+      effects.push(event.effects);
+      for (const e of event.effects) {
+        if (e.kind !== "damage") continue;
+        const { settlement, before, after } = e;
+        losses.push({ year: event.year, settlement, before, after });
+      }
     }
   }
-  return out;
 }
 
 /**
@@ -230,6 +272,37 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
   return lo;
 }
 
+/** So many events are unpacked ahead with every year. */
+const AHEAD = 1500;
+
+/**
+ * `stateAt` for who goes through the years of a history. What it unpacks for one year it keeps for
+ * those close to it, and from the second year on it unpacks some of what comes after them.
+ */
+export function statesOf(history: History): (year: number) => YearState {
+  const { snapshots, years } = history;
+  let kept: Span[] = [];
+  return (year) => {
+    if (!(year >= 0 && year <= years)) {
+      throw new RangeError(`stateAt: year ${year} is outside [0, ${years}]`);
+    }
+    const index = snapshotAtOrBefore(snapshots, year);
+    const [base, next] = [snapshots[index]!, snapshots[index + 1]];
+    const spanOf = (i: number): Span => kept.find((s) => s.index === i) ?? new Span(history, i);
+    const span = spanOf(index);
+    const state = copyOf(base, year);
+    if (year > base.year) {
+      span.unpack();
+      if (next !== undefined) interpolate(state, base, next, span.losses);
+      for (let k = 0; span.year(k) <= year; k++) applyEffects(state, span.effects[k]!);
+    }
+    const isFirst = kept.length === 0;
+    kept = next === undefined ? [span] : [span, spanOf(index + 1)];
+    if (!isFirst) kept[year > base.year ? 1 : 0]?.unpack(AHEAD);
+    return state;
+  };
+}
+
 /**
  * The world as it stood at the end of `year`, for 0 <= year <= `history.years`. The discrete
  * fields (owners, peoples, who is alive, roles, capitals, governments, wars, rulers, regents,
@@ -240,51 +313,24 @@ function snapshotAtOrBefore(snapshots: readonly Snapshot[], year: number): numbe
  * What a settlement loses in an event (a `damage` effect) falls in the event's own year.
  * Throws a RangeError outside [0, years].
  */
-export function stateAt(history: History, year: number): YearState {
-  if (!(year >= 0 && year <= history.years)) {
-    throw new RangeError(`stateAt: year ${year} is outside [0, ${history.years}]`);
-  }
-  const si = snapshotAtOrBefore(history.snapshots, year);
-  const base = history.snapshots[si]!;
-  const state = copyOf(base, year);
-
-  const next = history.snapshots[si + 1];
-
-  // Events are ordered by year: find the first one after the snapshot, then replay up to `year`.
-  const events = history.events;
-  let lo = 0;
-  let hi = events.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (events.year(mid) <= base.year) lo = mid + 1;
-    else hi = mid;
-  }
-  if (next !== undefined && year > base.year)
-    interpolate(state, base, next, lossesUntil(events, lo, next.year));
-  for (let i = lo; i < events.length && events.year(i) <= year; i++) {
-    applyEffects(state, events.get(i)!.effects);
-  }
-  return state;
-}
+export const stateAt = (history: History, year: number): YearState => statesOf(history)(year);
 
 /**
  * Every year of a history in turn, as `stateAt` gives it, for what has to be counted year by year.
  * It is one state, which changes from each year to the next: copy what should last.
  */
 export function* everyYear(history: History): Generator<YearState, void, undefined> {
-  const { events, snapshots, years } = history;
-  let at = 0;
+  const { snapshots, years } = history;
   for (let i = 0; i < snapshots.length; i++) {
     const base = snapshots[i]!;
     const next = snapshots[i + 1];
+    const span = new Span(history, i);
+    span.unpack();
     const state = copyOf(base, base.year);
-    while (at < events.length && events.year(at) <= base.year) at++;
-    const losses = next === undefined ? [] : lossesUntil(events, at, next.year);
+    let at = 0;
     for (; state.year < (next?.year ?? years + 1); state.year++) {
-      if (next !== undefined && state.year > base.year) interpolate(state, base, next, losses);
-      for (; at < events.length && events.year(at) <= state.year; at++) {
-        applyEffects(state, events.get(at)!.effects);
-      }
+      if (next !== undefined && state.year > base.year) interpolate(state, base, next, span.losses);
+      for (; span.year(at) <= state.year; at++) applyEffects(state, span.effects[at]!);
       yield state;
     }
   }

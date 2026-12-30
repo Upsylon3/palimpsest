@@ -177,8 +177,12 @@ export function onLand(colour: string, wash: Wash): string {
 export const VEIL_ALPHA = 0.62;
 /** How much more of its colour the lit land takes where the map has filled it already. */
 export const LIT_ALPHA = 0.35;
-/** How much ink the edge of what is lit has in its colour. */
+/** How much ink the edge of what is lit has in its colour, and how wide it is, CSS px. */
 export const LIT_EDGE_INK = 0.5;
+export const LIT_EDGE_WIDTH = 1.6;
+/** A route that is lit, and the paper under it, CSS px. */
+export const LIT_ROUTE_WIDTH = 3.4;
+export const LIT_ROUTE_CASING_WIDTH = 7;
 
 /**
  * On a painted map a vassal's land has its overlord's wash, with diagonal lines through it where

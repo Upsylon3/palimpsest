@@ -1,6 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { simulateHistory } from "../../src/history/simulate";
-import { applyEffects, everyYear, stateAt, type YearState } from "../../src/history/state";
+import {
+  applyEffects,
+  everyYear,
+  stateAt,
+  statesOf,
+  type YearState,
+} from "../../src/history/state";
 import type { History, HistoryEvent, Snapshot } from "../../src/history/types";
 import { foundPeoples } from "../../src/peoples/peoples";
 import { createStreams } from "../../src/rng/streams";
@@ -76,6 +82,14 @@ describe("stateAt", () => {
     };
     for (const s of everyYear(last)) {
       expect(s.settlementPopulation).toEqual(stateAt(last, s.year).settlementPopulation);
+    }
+  });
+
+  it("gives who goes through the years the same, forwards, backwards and by leaps", () => {
+    const h = tiny.society.history;
+    const states = statesOf(h);
+    for (const year of [399, 400, 48, 49, 50, 51, 99, 100, 101, 97, 270, 210, 0, 1]) {
+      expect(states(year)).toEqual(stateAt(h, year));
     }
   });
 

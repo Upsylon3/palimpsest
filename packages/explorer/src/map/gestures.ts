@@ -11,6 +11,8 @@ type Pair = readonly [Point, Point];
 export interface Gestures {
   /** A button goes down or the wheel turns; `moves` unless it is a button that moves nothing. */
   press(moves: boolean): void;
+  /** No button and no finger is down any more, or the wheel has turned. */
+  release?(): void;
   /** Where the pointer is now, dragging or not; null once it has left. */
   point(at: Point | null, dragging: boolean): void;
   drag(dx: number, dy: number): void;
@@ -67,8 +69,10 @@ export function followGestures(canvas: HTMLCanvasElement, to: Gestures): () => v
   };
   const endDrag = (e: PointerEvent): void => {
     if (!pointers.delete(e.pointerId)) return;
-    if (pointers.size === 0) canvas.style.cursor = "";
-    else if (press) press.still = false;
+    if (pointers.size === 0) {
+      canvas.style.cursor = "";
+      to.release?.();
+    } else if (press) press.still = false;
   };
   const onClick = (e: MouseEvent): void => {
     const was = press;
@@ -90,6 +94,7 @@ export function followGestures(canvas: HTMLCanvasElement, to: Gestures): () => v
     to.press(true);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
     to.zoom(local(e), 1.0015 ** -(e.deltaY * unit), "wheel");
+    if (pointers.size === 0) to.release?.();
   };
   const onLeave = (): void => to.point(null, false);
 
