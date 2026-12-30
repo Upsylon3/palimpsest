@@ -18,7 +18,13 @@ import type { Cause, Culture, Effect } from "./types";
 import { clamp01 } from "../math/clamp";
 
 /** The farthest (km of travel cost from its origin) a group of a people's provinces can lie before it splits off; calibrated in docs/CALIBRATION.md. */
-export const SPLIT_KM: Record<WorldSize, number> = { tiny: 300, standard: 750, deep: 900 };
+export const SPLIT_KM: Record<WorldSize, number> = {
+  tiny: 300,
+  standard: 750,
+  deep: 900,
+  planet: 750,
+  "tiny-planet": 300,
+};
 /** The splits system runs every this many years. */
 export const SPLIT_INTERVAL = 25;
 
@@ -58,7 +64,13 @@ export const FAR_AGE_YEARS = 300;
 /** Settlers on land that feeds them better in another way of life take it up after this many years. */
 export const OTHER_LIFE_YEARS = 150;
 /** They become a people of their own when they hold as much land in one piece as so many mean provinces. */
-export const OTHER_LIFE_PROVINCES: Record<WorldSize, number> = { tiny: 3, standard: 5, deep: 9 };
+export const OTHER_LIFE_PROVINCES: Record<WorldSize, number> = {
+  tiny: 3,
+  standard: 5,
+  deep: 9,
+  planet: 5,
+  "tiny-planet": 3,
+};
 /** A daughter's seafaring, martial and mercantile each drift by up to this much either way. */
 export const CULTURE_DRIFT = 0.15;
 /** Daughter languages tried before a split is put off to the next run of the system. */

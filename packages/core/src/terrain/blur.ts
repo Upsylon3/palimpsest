@@ -3,7 +3,7 @@ import type { Mesh } from "../geometry/mesh";
 import type { ResolvedSettings } from "../world/settings";
 import type { Relief } from "./relief";
 
-/** The uplift field is blurred to about this standard deviation, km. */
+/** The uplift field is blurred to about this standard deviation, km; on the wide cells of a planet's sea to more. */
 const UPLIFT_BLUR_KM = 40;
 
 /** Blur both relief fields in the same passes, to hide the seams (same width at every world size). */

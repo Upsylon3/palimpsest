@@ -2,13 +2,14 @@ import { classifyBiome, isWet, Biome } from "../biomes/biomes";
 import { meshFromData } from "../geometry/flat-mesh";
 import { onEdge } from "../geometry/place";
 import { knownWorld } from "../terrain/known-world";
-import type { FlatWorld, InvariantViolation } from "./types";
+import type { InvariantViolation, World } from "./types";
 
-/** Tolerance on the land share of the known world. */
-const LAND_FRACTION_TOLERANCE = 0.015;
+/** Tolerance on the land share of the known world, and of a planet. */
+const LAND_FRACTION_TOLERANCE = { flat: 0.015, round: 0.02 };
 /** Filled depressions that are not lakes are at most this deep (the lake depth threshold), m. */
 const MAX_FILLED_DEPTH = 5.01;
-const TEMPERATURE_RANGE: readonly [number, number] = [-45, 32];
+/** °C. On a planet high mountains stand at the poles, too. */
+const TEMPERATURE_RANGE = { flat: [-45, 32], round: [-80, 32] } as const;
 const PRECIPITATION_RANGE: readonly [number, number] = [0, 4500];
 /** Most violations listed per code, so a broken world does not produce millions. */
 const MAX_PER_CODE = 20;
@@ -17,7 +18,7 @@ const MAX_PER_CODE = 20;
  * Checks the properties every generated geography must have. An empty result means the world is
  * consistent; each violation names a code, a message and, where it applies, a cell.
  */
-export function checkGeographyInvariants(world: FlatWorld): InvariantViolation[] {
+export function checkGeographyInvariants(world: World): InvariantViolation[] {
   const out: InvariantViolation[] = [];
   const counts = new Map<string, number>();
   const add = (code: string, message: string, cell?: number): void => {
@@ -60,10 +61,11 @@ export function checkGeographyInvariants(world: FlatWorld): InvariantViolation[]
   let landArea = 0;
   for (let c = 0; c < n; c++) if (elevation[c]! >= 0) landArea += mesh.area[c]!;
   const share = landArea / knownWorld(mesh, s).area;
-  if (Math.abs(share - s.landFraction) > LAND_FRACTION_TOLERANCE) {
+  const tolerance = LAND_FRACTION_TOLERANCE[mesh.kind];
+  if (Math.abs(share - s.landFraction) > tolerance) {
     add(
       "land-fraction",
-      `land covers ${share.toFixed(4)} of the known world, wanted ${s.landFraction.toFixed(4)} ± ${LAND_FRACTION_TOLERANCE}`,
+      `land covers ${share.toFixed(4)} of the known world, wanted ${s.landFraction.toFixed(4)} ± ${tolerance}`,
     );
   }
 
@@ -168,9 +170,10 @@ export function checkGeographyInvariants(world: FlatWorld): InvariantViolation[]
   }
 
   // temperature-range and precipitation-range
+  const [coldest, hottest] = TEMPERATURE_RANGE[mesh.kind];
   for (let c = 0; c < n; c++) {
     const t = temperature[c]!;
-    if (t < TEMPERATURE_RANGE[0] || t > TEMPERATURE_RANGE[1]) {
+    if (t < coldest || t > hottest) {
       add("temperature-range", `temperature ${t} at cell ${c} is out of range`, c);
     }
     const p = precipitation[c]!;
@@ -187,7 +190,7 @@ export function checkGeographyInvariants(world: FlatWorld): InvariantViolation[]
     else if (isLake(c)) want = Biome.Lake;
     else {
       const wet = isWet(mesh, elevation, precipitation, g.hydrology, c);
-      want = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet);
+      want = classifyBiome(temperature[c]!, precipitation[c]!, elevation[c]!, wet, mesh.kind);
     }
     if (b !== want) add("biome-mismatch", `cell ${c} has biome ${b}, expected ${want}`, c);
   }

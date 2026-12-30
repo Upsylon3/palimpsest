@@ -111,9 +111,10 @@ export interface ProgressEvent {
   /** Elevation after the "elevation" and "erosion" stages, for a live preview. */
   preview?: { elevation: Float32Array };
   /**
-   * The cell mesh, on the "mesh" event only. It is the same object that ends up in
-   * `world.geography.mesh`, so a viewer can place the preview's values (indexed by cell) without
-   * waiting for the finished world.
+   * The cell mesh, on the "mesh" event: the same object that ends up in `world.geography.mesh`, so
+   * a viewer can place the preview's values (indexed by cell) without waiting for the finished
+   * world. A planet is laid twice: there the "mesh" event carries the wide cells of the first pass,
+   * with their elevation as preview, and the "plates" event the final mesh.
    */
   mesh?: MeshData;
   /**

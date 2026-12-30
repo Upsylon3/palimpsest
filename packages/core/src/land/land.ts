@@ -49,6 +49,12 @@ export const BIOME_DENSITY: readonly number[] = (() => {
   return d;
 })();
 
+/**
+ * On a planet a cell feeds this share of that: its peoples begin on every continent at once, and
+ * would be twice as many as those of the Earth in 1500.
+ */
+const PLANET_FEEDS = 0.5;
+
 /** The forest biomes: temperate, tropical and boreal (Taiga). */
 export const FOREST_BIOMES: readonly number[] = [
   Biome.TemperateForest,
@@ -156,6 +162,7 @@ export function computeLand(mesh: Mesh, g: Geography, rng: Prng): Land {
 
     fertility[c] = Math.min(1, density / FULL_DENSITY);
     capacity[c] = density * mesh.area[c]!;
+    if (mesh.kind === "round") capacity[c]! *= PLANET_FEEDS;
 
     const oreDraw = rng.next();
     const saltDraw = rng.next();

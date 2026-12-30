@@ -12,7 +12,7 @@ function summary(world: FlatWorld): string {
 
 // Default settings are checked over 30 tiny worlds and two standard ones in sweep.test.ts.
 describe("checkGeographyInvariants", () => {
-  const edges: Partial<WorldSettingsInput>[] = [
+  const edges: Omit<WorldSettingsInput, "seed" | "size">[] = [
     { landFraction: 0.16 },
     { landFraction: 0.48 },
     { latitudeCenter: 10, latitudeSpan: 22 },

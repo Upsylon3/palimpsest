@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createFlatMesh } from "../../src/geometry/flat-mesh";
 import type { FlatMesh } from "../../src/geometry/mesh";
+import { createRoundMesh } from "../../src/geometry/round-mesh";
+import { prevailingWind } from "../../src/climate/air";
 import { cellLatitudes } from "../../src/climate/latitude";
 import { computeTemperature } from "../../src/climate/temperature";
-import { computePrecipitation, prevailingWind } from "../../src/climate/precipitation";
+import { computePrecipitation } from "../../src/climate/precipitation";
 import { createStreams } from "../../src/rng/streams";
 import { assignPlates } from "../../src/terrain/plates";
 import { computeElevation } from "../../src/terrain/elevation";
@@ -196,6 +198,30 @@ describe("precipitation", () => {
     for (let k = 0; k < 2; k++) {
       expect(Math.abs(means[0]![k]! / means[1]![k]! - 1)).toBeLessThan(0.15);
     }
+  });
+
+  it("does not depend on how wide the cells of a planet are either", () => {
+    // One land from pole to pole, a third of the way round, and its mean rain every 20 degrees.
+    const [wide, narrow] = [70, 20].map((spacing) => {
+      const mesh = createRoundMesh({ radius: 2000, spacing }, createStreams("m")("mesh"));
+      const elevation = Float32Array.from(mesh.spaceX, (x, c) =>
+        x > 0.5 * Math.hypot(x, mesh.spaceY[c]!) ? 100 : -3000,
+      );
+      const latitude = cellLatitudes(mesh, SETTINGS);
+      const temperature = computeTemperature(mesh, elevation, latitude);
+      const rng = createStreams("climate")("climate");
+      const p = computePrecipitation(mesh, elevation, latitude, temperature, rng);
+      const bands = Array.from({ length: 7 }, () => ({ mm: 0, km2: 0 }));
+      for (let c = 0; c < mesh.cellCount; c++) {
+        if (elevation[c]! < 0 || Math.abs(latitude[c]!) >= 70) continue;
+        const band = bands[Math.floor((latitude[c]! + 70) / 20)]!;
+        band.mm += p[c]! * mesh.area[c]!;
+        band.km2 += mesh.area[c]!;
+      }
+      return bands.map((b) => b.mm / b.km2);
+    });
+    const ratios = wide!.map((mm, i) => mm / narrow![i]!);
+    for (const ratio of ratios) expect(Math.abs(ratio - 1), ratios.join(" ")).toBeLessThan(0.1);
   });
 });
 

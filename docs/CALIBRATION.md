@@ -827,3 +827,60 @@ Two limits measured the luck of a seed. Among 60 other standard worlds the wars 
 ### The closest twin of a village
 
 The test on 24 tiny worlds found the usual village and its closest twin to be 0.705 alike, past the limit of 0.7. That was the luck of these 24 and a slip of the check, for villages have not become more alike. Those by the sea have a twin of about 0.75 and those inland one of about 0.55, with little in between, and of an even number of values the check took the upper of the two in the middle, not the middle between them. Taken so, the 24 come to 0.664, and six such groups, these and five others, to 0.641 on average, against 0.630 in 1.4.0, each group up to 0.04 to either side. The limit stays where it was.
+
+## The land of a planet, for 2.0.0
+
+What a planet does differently from a map ([Geography](architecture/geography.md#a-planet)). The numbers were set by looking at twelve planets (`a` to `l`, with cells of 50, 60 and 90 km, 5 s each) beside the Earth. All of them are estimates.
+
+| What                         | Value                                                                                                     | Where                                               |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Land                         | 25 to 35 % of the planet                                                                                  | `PLACES` (`world/settings.ts`)                      |
+| Highest peak                 | 6 000 to 8 500 m                                                                                          | `PLACES`                                            |
+| Share of the rain that falls | 0.5 to 0.85                                                                                               | `PLACES`                                            |
+| Plates                       | 34 to 46, turning 0.4 to 1.3 fast                                                                         | `ROUND_TABLE`, `terrain/plates.ts`                  |
+| Continents                   | 3 to 7 (weights 5, 20, 30, 30, 15), none much below 5 % of the crust; 40 % may touch an earlier one       | `CONTINENTS` (`terrain/plates.ts`)                  |
+| Coasts                       | bend by up to 1 700 km in waves of 3 000 km and less, with gulfs of up to 500 km                          | `COASTS` (`terrain/elevation.ts`)                   |
+| Shelf                        | 200 m deep at the rim of the crust, then a slope of 90 km                                                 | `terrain/shelves.ts`                                |
+| Chains of islands            | 4 to 8, of 5 to 9 islands (3 where cut short), 150 to 400 km apart, begun 600 km or more from land        | `CHAINS`                                            |
+| Warmth at the sea            | 28 °C at the equator, 48 less at the poles, by the cube of the sine of the latitude                       | `POLES_COLDER` (`climate/temperature.ts`)           |
+| Winds                        | the bands lie 9 and 3 degrees south and 3 and 9 north of their mean place, each for a quarter of the rain | `SEASONS` (`climate/planet-rain.ts`)                |
+| Belts of rain                | +90 % at the equator, -60 % at 25 degrees, +300 % at 62                                                   | `BELTS`                                             |
+| Cold seas                    | 0.4 °C cooler for each degree of the air below 10 °C                                                      | `SEA_COOLS`, `MILD`                                 |
+| Rain inland                  | 0.00045 of the moisture a km; up to 75 % of it rises again                                                | `BASE_RATE`, `RECYCLING_MAX`                        |
+| Slopes that the wind climbs  | those of the ground smoothed over 50 km                                                                   | `SLOPE_KM`                                          |
+| Silt                         | fills hollows up to 70 m deep, all of it where 500 mm a year run off at 8 °C                              | `hydrology/silt.ts`                                 |
+| Ice, tundra, northern forest | below -14, -7 and 4 °C, the forest from 200 mm of rain                                                    | `COLD` (`biomes/biomes.ts`)                         |
+| Food                         | half of what the same cell feeds on a map                                                                 | `PLANET_FEEDS` (`land/land.ts`)                     |
+| Provinces                    | 8 000 km² where the land feeds 7.5 people per km² or more, up to 60 000 where it feeds hardly any         | `WIDEST_KM2`, `WELL_FED` (`provinces/provinces.ts`) |
+| A strait between two oceans  | at most 0.85 times as wide as the narrower of them                                                        | `STRAIT` (`world/oceans.ts`)                        |
+
+### What came out
+
+The land of all twelve by latitude, north and south together:
+
+| Latitude | Warmth, °C | Rain, mm | Most of it                                                  |
+| -------- | ---------- | -------- | ----------------------------------------------------------- |
+| 0 to 10  | 24.3       | 1 513    | tropical forest 58 %, savanna 24 %, wetland 9 %             |
+| 10 to 20 | 23.5       | 813      | savanna 62 %, tropical forest 19 %, desert 9 %              |
+| 20 to 30 | 20.9       | 341      | desert 48 %, savanna 40 %                                   |
+| 30 to 40 | 15.5       | 493      | shrubland 34 %, temperate forest 30 %, savanna 20 %         |
+| 40 to 50 | 7.6        | 512      | grassland 38 %, temperate forest 30 %, northern forest 12 % |
+| 50 to 60 | -1.6       | 521      | northern forest 74 %, tundra 11 %, lakes 7 %                |
+| 60 to 70 | -10.5      | 420      | tundra 63 %, ice 14 %, northern forest 13 %, lakes 9 %      |
+| 70 to 80 | -17.8      | 215      | ice 91 %                                                    |
+| 80 to 90 | -22.0      | 72       | ice                                                         |
+
+No two of the twelve look alike. Ten have three to six lands of over 3 million km², `a` and `b` have two. Lakes cover 2.1 to 4.8 % of the land, northern forest 5 to 14, desert 2 to 24, ice 1 to 10. Each has three to six oceans.
+
+Cells as narrow as those of a full planet (9, 25 and 80 km) give the same climate: planets `d`, `e`, `g`, `h` and `k` then have 587, 1 019, 793, 586 and 770 mm of rain on land, and 581, 1 018, 777, 577 and 765 with wide ones.
+
+What did not work:
+
+- the coasts of a map: they bend by 450 km, and beside plates with sides thousands of km long whole lands looked cut with a ruler
+- one wind all year: straight dry stripes round the planet at the equator, 30 and 60 degrees
+- a fixed number of rounds for the rain: on the cells of a full planet 40 % of it was still under way
+- the slopes of single cells in the wind: on narrow cells the same planet got 1.3 to 1.8 times the rain, so that wide ones could not stand for it
+- a lake in every hollow: belts of lakes in the rainy lowlands
+- the food of a map: 1 132 million people in 1500 on planet `d`, where the Earth had about 425
+- parting the ocean at a set distance between its middles: another cell width gave other oceans
+- letting 60 % of the continents touch: three planets of twelve then had one or two great lands, `k` a single one

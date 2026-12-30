@@ -142,7 +142,7 @@ function generate(
   onProgress: Progress,
 ): FlatWorld {
   const partsOf = level === undefined ? null : showParts(level, early);
-  return generateWorld(input, (e) => {
+  const world = generateWorld(input, (e) => {
     const event: StageProgress = {
       stage: e.stage,
       stageIndex: e.stageIndex,
@@ -157,12 +157,13 @@ function generate(
     if (show && show.length > 0) onProgress(event, show);
     else onProgress(event);
   });
+  return asFlat(world);
 }
 
 async function open(packed: BlobPart): Promise<MadeWorld> {
-  const world = asFlat(decodeWorld(await unpack(packed)));
+  const world = decodeWorld(await unpack(packed));
   try {
-    return prepare(world);
+    return prepare(asFlat(world));
   } catch (error) {
     console.error(error);
     throw new OpenError("unreadable", "This version cannot show the world");

@@ -4,7 +4,13 @@ import { accumulate, computeDrainage } from "../hydrology/drainage";
 import type { ResolvedSettings, WorldSize } from "../world/settings";
 
 /** Erosion passes per world size. */
-const ITERATIONS: Record<WorldSize, number> = { tiny: 10, standard: 20, deep: 20 };
+const ITERATIONS: Record<WorldSize, number> = {
+  tiny: 10,
+  standard: 20,
+  deep: 20,
+  planet: 20,
+  "tiny-planet": 10,
+};
 
 /**
  * Stream-power erodibility, folded with the time step, in m^0.5 per pass: each pass cuts a

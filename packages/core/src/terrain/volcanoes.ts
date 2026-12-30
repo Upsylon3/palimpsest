@@ -1,6 +1,7 @@
 /**
  * Volcanoes: they stand where a plate under the sea goes under another, on the highest ground
- * near that edge. Found once the land is done, from the plates and the heights alone.
+ * near that edge, and on a planet over hot spots, too. Found once the land is done, from the plates
+ * and the heights alone.
  */
 import type { Mesh } from "../geometry/mesh";
 import { apart2 } from "../geometry/place";
@@ -20,13 +21,14 @@ export const VOLCANO_RULES = {
 /**
  * The cells of the volcanoes, ascending: the highest land cells within `reach` km of an edge where
  * a sea plate goes under a continent or another sea plate, each `apart` km or more from the higher
- * ones.
+ * ones and from those over `hotSpots`.
  */
 export function findVolcanoes(
   mesh: Mesh,
   plates: PlateMap,
   elevation: Float32Array,
   isLand: Uint8Array,
+  hotSpots: readonly number[] = [],
 ): Int32Array {
   const n = mesh.cellCount;
   const isContinental = Uint8Array.from(plates.plateOf, (p) =>
@@ -62,7 +64,7 @@ export function findVolcanoes(
     if (isLand[c] === 1 && km[c]! < Infinity && elevation[c]! >= VOLCANO_RULES.height) near.push(c);
   }
   near.sort((a, b) => elevation[b]! - elevation[a]! || a - b);
-  const out: number[] = [];
+  const out = hotSpots.filter((c) => isLand[c] === 1);
   const least = VOLCANO_RULES.apart * VOLCANO_RULES.apart;
   for (const c of near) if (out.every((v) => apart2(mesh, v, c) >= least)) out.push(c);
   return Int32Array.from(out.sort((a, b) => a - b));

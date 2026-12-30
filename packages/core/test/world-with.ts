@@ -1,6 +1,6 @@
 import type { HistoryEvent } from "../src/history/types";
 import { generateWorld } from "../src/world/generate";
-import type { WorldSettingsInput } from "../src/world/settings";
+import type { FlatSize, WorldSettingsInput } from "../src/world/settings";
 import type { FlatWorld } from "../src/world/types";
 
 /**
@@ -22,7 +22,7 @@ export function worldWith(
  * `likely`, the seeds that had it when the test was written, then others.
  */
 export function worldsWith(
-  settings: Omit<WorldSettingsInput, "seed">,
+  settings: Omit<WorldSettingsInput, "seed"> & { size: FlatSize },
   likely: readonly string[],
   enough: (worlds: readonly FlatWorld[]) => boolean,
   most = 30,

@@ -1,6 +1,6 @@
 # A whole planet
 
-_Status: approved by the owner, 2026-12-29. Its first step, 1.6, is built; the planet itself is not._
+_Status: approved by the owner, 2026-12-29. Its first step, 1.6, is out. Of 2.0 the sphere and the land on it are built; the app cannot show them yet._
 
 The first version thinned the planet out to stay within 1.5 GB of memory. The owner then set the direction: the best first, whatever the wait and the hardware, and a lighter version for phones and slower computers afterwards. Today's worlds may change where that helps.
 
@@ -130,9 +130,19 @@ Today's way was measured on a planet with half the cells and 257,302 events. The
 
 ### 5.2 The land
 
-- **Some continents touch, others lie alone.** Each continent after the first borders an earlier one with a chance of 0.6. That gives one or two great lands, as on Earth, and far worlds beside them.
+- **Some continents touch, others lie alone.** Each continent after the first borders an earlier one with a chance of 0.4. That gives one or two great lands, as on Earth, and far worlds beside them.
 - **Shallow shelves and island chains**, which today's sea floor does not have. In the ice age the shelves are dry and people walk over them. Island chains are the stepping stones across the sea.
 - Three belts of wind in each half of the planet, seasons turned round south of the equator, ice at both poles. Rain follows the wind from cell to cell, because on a sphere the cells cannot be sorted along the wind.
+
+**As built** (all numbers: [CALIBRATION.md](../CALIBRATION.md#the-land-of-a-planet-for-200)):
+
+- 25 to 35 per cent of a planet is land, in 3 to 7 continents. Their coasts bend much wider than those of a map: at full size whole lands looked cut with a ruler. Shelves are at most 200 m deep. 4 to 8 chains of islands lie along the way their plate moves, a volcano on the youngest island of each.
+- The bands of wind follow the sun through half a year. Without that, dry stripes ran straight round the planet.
+- Rivers fill hollows with silt, so that the rainy lowlands are not one great lake district. Northern forest covers 5 to 14 per cent of the land.
+- A cell feeds half as many people as on a map. Planet `d` has food for 804 million.
+- Oceans are parted in their straits, where the way between two wide seas is narrower than the smaller of them.
+- Rain follows the wind until the air is settled, once for each of four seasons. The slopes it climbs are smoothed, so that wide and narrow cells give the same climate.
+- Planet `d` has 2.3 million cells and 9,653 provinces. Its land takes 72 seconds and 683 MB.
 
 ### 5.3 The long dawn
 

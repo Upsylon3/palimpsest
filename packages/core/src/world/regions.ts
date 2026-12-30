@@ -1,6 +1,7 @@
 import type { Mesh } from "../geometry/mesh";
-import { openOcean } from "../geometry/place";
+import { openOcean, surfaceKm2 } from "../geometry/place";
 import type { Lake } from "../hydrology/lakes";
+import { divideOcean } from "./oceans";
 
 export interface Landmass {
   id: number;
@@ -12,18 +13,20 @@ export interface Landmass {
 
 export interface WaterBody {
   id: number;
-  /** An ocean touches the map edge; a sea is enclosed. */
+  /** An ocean touches the map edge, or is a part of a planet's open sea; a sea is enclosed. */
   kind: "ocean" | "sea" | "lake";
   areaKm2: number;
 }
 
-/** Smallest landmass area for a continent, km². */
+/** Smallest landmass area for a continent on a map, km², and on a planet, as a share of all of it. */
 const CONTINENT_MIN_KM2 = 500_000;
+const CONTINENT_MIN_SHARE = 0.001;
 /** Smallest landmass area for an island, km²; smaller ones are islets. */
 const ISLAND_MIN_KM2 = 1_000;
 
-function kindOf(areaKm2: number): Landmass["kind"] {
-  if (areaKm2 >= CONTINENT_MIN_KM2) return "continent";
+function kindOf(mesh: Mesh, areaKm2: number): Landmass["kind"] {
+  const least = mesh.kind === "flat" ? CONTINENT_MIN_KM2 : CONTINENT_MIN_SHARE * surfaceKm2(mesh);
+  if (areaKm2 >= least) return "continent";
   if (areaKm2 >= ISLAND_MIN_KM2) return "island";
   return "islet";
 }
@@ -103,7 +106,7 @@ export function findLandmasses(
         id: landmasses.length,
         cellCount: counted[comp]!,
         areaKm2,
-        kind: kindOf(areaKm2),
+        kind: kindOf(mesh, areaKm2),
       });
     }
     landmassOf[c] = idOfComponent[comp]!;
@@ -113,14 +116,19 @@ export function findLandmasses(
 
 /**
  * Water bodies: each connected component of sea cells is an ocean if any of its cells touches
- * the map edge, otherwise a sea. Each lake is one lake body covering its cells. Oceans, seas and
- * lakes share one id sequence, ordered by each body's lowest cell index. Lake cells take their
- * lake's body even when flagged as sea.
+ * the map edge, otherwise a sea. On a planet the open sea is divided into several oceans, in the
+ * straits between the continents among its `lands`. Each lake is one lake body covering its cells.
+ * Oceans, seas and lakes share one id sequence, ordered by each body's lowest cell index. Lake
+ * cells take their lake's body even when flagged as sea.
  */
 export function findWaterBodies(
   mesh: Mesh,
   isSea: Uint8Array,
   lakes: Lake[],
+  lands: { landmassOf: ArrayLike<number>; landmasses: Landmass[] } = {
+    landmassOf: [],
+    landmasses: [],
+  },
 ): { waterBodyOf: Int32Array; waterBodies: WaterBody[] } {
   const n = mesh.cellCount;
   checkLength("isSea", isSea, n);
@@ -142,9 +150,21 @@ export function findWaterBodies(
 
   const sea = new Uint8Array(n);
   for (let c = 0; c < n; c++) sea[c] = isSea[c] === 1 && lakeIndexOf[c]! < 0 ? 1 : 0;
-  const { label, count } = labelComponents(mesh, sea);
+  const { label, count: components } = labelComponents(mesh, sea);
 
   const open = openOcean(mesh, sea);
+  let count = components;
+  if (mesh.kind === "round") {
+    const isContinent = Uint8Array.from(lands.landmassOf, (l) =>
+      lands.landmasses[l]?.kind === "continent" ? 1 : 0,
+    );
+    const ocean = divideOcean(mesh, open, isContinent);
+    for (let c = 0; c < n; c++) {
+      if (ocean[c]! < 0) continue;
+      label[c] = components + ocean[c]!;
+      count = Math.max(count, label[c]! + 1);
+    }
+  }
   const isOpen = new Uint8Array(count);
   const seaArea = new Float64Array(count);
   for (let c = 0; c < n; c++) {

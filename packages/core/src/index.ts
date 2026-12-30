@@ -3,8 +3,20 @@ export { GENERATOR_VERSION } from "./version.js";
 export { worldDigest } from "./world/digest.js";
 export { generateWorld, knownWorldArea } from "./world/generate.js";
 export { checkGeographyInvariants } from "./world/invariants.js";
-export { chosenSettings, resolveSettings, SettingsError, SIZE_TABLE } from "./world/settings.js";
-export type { ChosenSettings, WorldSettingsInput, WorldSize } from "./world/settings.js";
+export {
+  chosenSettings,
+  isRound,
+  resolveSettings,
+  SettingsError,
+  SIZE_TABLE,
+} from "./world/settings.js";
+export type {
+  ChosenSettings,
+  FlatSize,
+  RoundSize,
+  WorldSettingsInput,
+  WorldSize,
+} from "./world/settings.js";
 export { STAGES, asFlat } from "./world/types.js";
 export type {
   Flat,

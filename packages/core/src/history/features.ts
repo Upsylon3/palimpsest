@@ -6,7 +6,6 @@ import type { NameKind } from "../language/names";
 import type { Prng } from "../rng/prng";
 import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass } from "../world/regions";
-import { SIZE_TABLE } from "../world/settings";
 import type { World } from "../world/types";
 import type { SimContext } from "./simulate";
 
@@ -52,7 +51,7 @@ export function findRanges(world: Pick<World, "geography" | "settings">): Ranges
   const m = g.mesh;
   const n = g.elevation.length;
   const high = (c: number): boolean => g.isLand[c] === 1 && g.elevation[c]! >= RANGE_MIN_METRES;
-  const min = rangeMinCells(SIZE_TABLE[world.settings.size].spacing);
+  const min = rangeMinCells(world.settings.spacing);
   const rangeOf = new Int32Array(n).fill(-1);
   const seen = new Uint8Array(n);
   const starts = [0];

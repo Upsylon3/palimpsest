@@ -1,4 +1,4 @@
-import { SIZE_TABLE, type WorldSettingsInput } from "@palimpsest/core";
+import { SIZE_TABLE, isRound, type WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lessMotion } from "../map/motion.js";
 import { lookOf, type MapStyle } from "../map/style.js";
@@ -56,7 +56,9 @@ export function GenerationScreen({ input, style, onCancel, onWorld }: Props) {
   const show = useRef<Show | null>(null);
   const clock = useRef<TimeLeft | null>(null);
   const [told, setTold] = useState(NOTHING_YET);
-  const size = SIZE_TABLE[input.size ?? "standard"];
+  const { size: asked = "standard" } = input;
+  if (isRound(asked)) throw new RangeError("the show is drawn on a flat map");
+  const size = SIZE_TABLE[asked];
   const source = useMemo<WorldSource>(() => {
     const { innerWidth, innerHeight, devicePixelRatio } = window;
     const { level } = placeOf(size, innerWidth, innerHeight, devicePixelRatio);

@@ -19,6 +19,14 @@ describe("geography digest", () => {
   });
 });
 
+/** So does the land of a planet, from 2.0.0 on. Until then it may still change. */
+describe("geography digest of a planet", () => {
+  it("is unchanged for tiny 'p0'", () => {
+    const planet = generateWorld({ seed: "p0", size: "tiny-planet", historyYears: 100 });
+    expect(geographyDigest(planet)).toBe("424a378772410439151e6d1af47a9494");
+  });
+});
+
 /** The milestone 1 settings. Later versions may add fields; these must keep their values. */
 const SETTINGS: Record<string, object> = {
   a: {

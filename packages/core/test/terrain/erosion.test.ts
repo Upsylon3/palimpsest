@@ -7,7 +7,7 @@ import { assignPlates } from "../../src/terrain/plates";
 import { computeElevation } from "../../src/terrain/elevation";
 import { erode } from "../../src/terrain/erosion";
 import { SIZE_TABLE, resolveSettings } from "../../src/world/settings";
-import type { ResolvedSettings, WorldSize } from "../../src/world/settings";
+import type { FlatSize, ResolvedSettings } from "../../src/world/settings";
 
 interface Built {
   s: ResolvedSettings;
@@ -17,7 +17,7 @@ interface Built {
 }
 
 const cache = new Map<string, Built>();
-function built(seed: string, size: WorldSize = "tiny"): Built {
+function built(seed: string, size: FlatSize = "tiny"): Built {
   const key = `${size}/${seed}`;
   let b = cache.get(key);
   if (!b) {

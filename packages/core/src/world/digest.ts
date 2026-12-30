@@ -5,7 +5,13 @@ import type { Geography, World } from "./types";
 
 /** Feeds section 3 of the world digest (the mesh) to `h`. */
 function feedMesh(h: Hasher, m: MeshData): void {
-  if (m.kind !== "flat") throw new Error("a round map has no digest yet");
+  if (m.kind === "round") {
+    h.update(m.kind).update(m.radius).update(m.cellCount);
+    h.update(m.spaceX).update(m.spaceY).update(m.spaceZ).update(m.area);
+    h.update(m.neighborStart).update(m.neighborList).update(m.corner);
+    h.update(m.cornerX).update(m.cornerY).update(m.cornerZ);
+    return;
+  }
   h.update(m.kind).update(m.width).update(m.height).update(m.cellCount);
   h.update(m.x).update(m.y).update(m.area);
   h.update(m.neighborStart).update(m.neighborList);
@@ -27,6 +33,7 @@ function feedGeography(h: Hasher, g: Geography): void {
       .update(p.continental ? 1 : 0)
       .update(p.driftX)
       .update(p.driftY);
+    if (p.axis !== undefined) h.update(p.axis.x).update(p.axis.y).update(p.axis.z);
   }
 
   const hy = g.hydrology;
@@ -260,10 +267,11 @@ export function geographyDigest(world: World): string {
  * 1. the generator version;
  * 2. every `ResolvedSettings` field, in sorted key order (key, then value);
  * 3. the mesh data: width, height, cellCount, then x, y, area, neighborStart, neighborList,
- *    polygonStart, polygonX, polygonY, isMapEdge;
+ *    polygonStart, polygonX, polygonY, isMapEdge; of a planet radius, cellCount, then spaceX,
+ *    spaceY, spaceZ, area, neighborStart, neighborList, corner, cornerX, cornerY, cornerZ;
  * 4. the per-cell arrays: isLand, elevation, plateOf, latitude, temperature, precipitation,
  *    biome, landmassOf, waterBodyOf;
- * 5. the plates (count, then id, continental, driftX, driftY each);
+ * 5. the plates (count, then id, continental, driftX, driftY each, and on a planet the axis);
  * 6. the hydrology: downhill, discharge, lakeOf, dryBasins, then the lakes (count, then id,
  *    cells, surface, endorheic, outlet, inflow, outflow each) and the rivers (count, then id,
  *    cells, endsIn, joins, dischargeAtEnd each);

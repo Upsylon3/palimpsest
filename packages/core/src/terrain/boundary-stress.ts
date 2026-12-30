@@ -4,7 +4,7 @@
  */
 import type { Mesh } from "../geometry/mesh";
 import { wayTo } from "../geometry/place";
-import type { PlateMap } from "./plates";
+import { driftAt, type PlateMap } from "./plates";
 
 // Boundary types, indexing the tables below.
 export const NONE = 0;
@@ -37,15 +37,16 @@ export function classifyBoundaries(
   const pair = new Int32Array(n).fill(-1);
   const stress = new Float64Array(n);
   for (let c = 0; c < n; c++) {
-    const pa = plates.plates[plateOf[c]!]!;
+    let own: ReturnType<typeof driftAt> | undefined;
     let bestAbs = -1;
     for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
       const nb = neighborList[k]!;
       if (plateOf[nb] === plateOf[c]) continue;
-      const pb = plates.plates[plateOf[nb]!]!;
+      own ??= driftAt(mesh, plates.plates[plateOf[c]!]!, c);
+      const other = driftAt(mesh, plates.plates[plateOf[nb]!]!, c);
       const { east, south } = wayTo(mesh, c, nb);
       const len = Math.sqrt(east * east + south * south);
-      const st = ((pa.driftX - pb.driftX) * east + (pa.driftY - pb.driftY) * south) / len;
+      const st = ((own.east - other.east) * east + (own.south - other.south) * south) / len;
       const a = Math.abs(st);
       if (a > bestAbs || (a === bestAbs && nb < pair[c]!)) {
         bestAbs = a;

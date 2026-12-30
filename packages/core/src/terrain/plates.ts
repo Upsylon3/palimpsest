@@ -1,6 +1,6 @@
-import { createMapNoise } from "../geometry/map-noise";
-import type { FlatMesh, Mesh } from "../geometry/mesh";
-import { cellAway, surfaceKm2 } from "../geometry/place";
+import { createMapNoise, type MapNoise } from "../geometry/map-noise";
+import type { Mesh, MeshData, RoundMeshData } from "../geometry/mesh";
+import { cellAway, surfaceKm2, type Place } from "../geometry/place";
 import { TAU, dcos, dlog, dsin } from "../math/dmath";
 import type { Prng } from "../rng/prng";
 import type { ResolvedSettings } from "../world/settings";
@@ -9,9 +9,38 @@ import { knownWorld } from "./known-world";
 export interface Plate {
   id: number;
   continental: boolean;
-  /** Drift velocity, relative units (speed in [0.3, 1]). */
+  /** Drift velocity on a flat map, relative units (speed in [0.3, 1]); 0 on a planet. */
   driftX: number;
   driftY: number;
+  /**
+   * On a planet: the axis through its middle that the plate turns about, as long as the plate is
+   * fast a quarter of the way round from it (0.4 to 1.3, in the same units).
+   */
+  axis?: Place;
+}
+
+/** Which way a plate moves at one of its cells, and how fast, relative units. */
+export function driftAt(
+  mesh: MeshData,
+  plate: Plate,
+  cell: number,
+): { east: number; south: number } {
+  if (mesh.kind === "flat" || plate.axis === undefined) {
+    return { east: plate.driftX, south: plate.driftY };
+  }
+  const { axis } = plate;
+  const x = mesh.spaceX[cell]! / mesh.radius;
+  const y = mesh.spaceY[cell]! / mesh.radius;
+  const z = mesh.spaceZ[cell]! / mesh.radius;
+  const vx = axis.y * z - axis.z * y;
+  const vy = axis.z * x - axis.x * z;
+  const vz = axis.x * y - axis.y * x;
+  // East and south of the cell, as in `wayTo` (geometry/place.ts).
+  const out = Math.sqrt(x * x + y * y) || 1;
+  return {
+    east: (x * vy - y * vx) / out,
+    south: (z * (x * vx + y * vy) - out * out * vz) / out,
+  };
 }
 
 /**
@@ -30,10 +59,14 @@ export interface PlateMap {
  */
 export const CRUST_LAND_SHARE = 0.8;
 
-/** Weights of the number of continents: 1, 2, 3 or 4. */
-const CONTINENT_WEIGHTS = [0.1, 0.35, 0.35, 0.2];
-/** Every continent gets at least this share of the crust it is drawn. */
-const SHARE_FLOOR = 0.1;
+/**
+ * Continents of a map and of a planet: the weights of their number (1, 2, 3 ...), the least share
+ * of the crust that each gets, and how often one may touch an earlier one.
+ */
+const CONTINENTS = {
+  flat: { weights: [0.1, 0.35, 0.35, 0.2], floor: 0.1, touching: 0 },
+  round: { weights: [0, 0, 0.05, 0.2, 0.3, 0.3, 0.15], floor: 0.05, touching: 0.4 },
+};
 /** Random layouts tried for each number of continents; the best one is kept. */
 const ATTEMPTS = 64;
 /**
@@ -53,14 +86,28 @@ const SHARE_WEIGHT = 0.5;
 const PLATE_WARP = 0.7;
 const PLATE_WARP_SCALE = 1.0;
 const PLATE_WARP_OCTAVES = 3;
-/** Where the second half of the warp is read. */
+/** Where the other parts of the warp are read. */
 const PLATE_WARP_ASIDE = { shift: [43.1, 17.7] } as const;
+const PLATE_WARP_AGAIN = { shift: [11.9, 71.3] } as const;
+
+/** Where a warp of up to `by` km a way, in waves of `km`, moves a cell of a planet to. */
+export function warpedPlace(
+  mesh: RoundMeshData,
+  cell: number,
+  noise: MapNoise,
+  by: number,
+  km: number,
+): Place {
+  return {
+    x: mesh.spaceX[cell]! + by * noise.at(cell, km, PLATE_WARP_OCTAVES),
+    y: mesh.spaceY[cell]! + by * noise.at(cell, km, PLATE_WARP_OCTAVES, PLATE_WARP_ASIDE),
+    z: mesh.spaceZ[cell]! + by * noise.at(cell, km, PLATE_WARP_OCTAVES, PLATE_WARP_AGAIN),
+  };
+}
 
 /**
  * Bends the plate map by a smooth domain warp: each cell takes the plate of the cell at its warped
- * position (a plate's seed cell always starts in its own plate). Each plate keeps only its largest
- * connected piece, which need not contain the seed cell; cells of its other pieces are given to the
- * neighbouring plates by a flood from the kept cells, so plates stay contiguous.
+ * position (a plate's seed cell always starts in its own plate, but need not stay in it).
  */
 function warpPlates(
   mesh: Mesh,
@@ -76,55 +123,64 @@ function warpPlates(
   const scale = PLATE_WARP_SCALE * size;
   const warped = new Uint16Array(n);
   for (let c = 0; c < n; c++) {
+    if (mesh.kind === "round") {
+      warped[c] = plateOf[mesh.cellAt(warpedPlace(mesh, c, noise, amplitude, scale), c)]!;
+      continue;
+    }
     const east = amplitude * noise.at(c, scale, PLATE_WARP_OCTAVES);
     const south = amplitude * noise.at(c, scale, PLATE_WARP_OCTAVES, PLATE_WARP_ASIDE);
     warped[c] = plateOf[cellAway(mesh, c, east, south)]!;
   }
   for (let p = 0; p < count; p++) warped[seeds[p]!] = p;
-  // Connected pieces of each plate; only the largest (the first found on ties) is kept.
+  plateOf.set(warped);
+  joinPieces(mesh, plateOf, count);
+}
+
+/**
+ * Leaves each plate only its largest connected piece (the first found on ties). The cells of the
+ * others go to the plates next to them, by a flood from the kept cells.
+ */
+export function joinPieces(mesh: Mesh, plateOf: Uint16Array, count: number): void {
+  const { cellCount: n, neighborStart, neighborList } = mesh;
   const piece = new Int32Array(n).fill(-1);
   const keep = new Int32Array(count).fill(-1);
   const keepSize = new Int32Array(count);
-  const cells: number[] = [];
+  const cells = new Uint32Array(n);
   let pieces = 0;
   for (let start = 0; start < n; start++) {
     if (piece[start] !== -1) continue;
-    const p = warped[start]!;
-    cells.length = 0;
-    cells.push(start);
+    const p = plateOf[start]!;
+    let size = 0;
+    cells[size++] = start;
     piece[start] = pieces;
-    for (let i = 0; i < cells.length; i++) {
+    for (let i = 0; i < size; i++) {
       const c = cells[i]!;
-      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-        const nb = mesh.neighborList[k]!;
-        if (piece[nb] === -1 && warped[nb] === p) {
+      for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+        const nb = neighborList[k]!;
+        if (piece[nb] === -1 && plateOf[nb] === p) {
           piece[nb] = pieces;
-          cells.push(nb);
+          cells[size++] = nb;
         }
       }
     }
-    if (cells.length > keepSize[p]!) {
-      keepSize[p] = cells.length;
+    if (size > keepSize[p]!) {
+      keepSize[p] = size;
       keep[p] = pieces;
     }
     pieces++;
   }
-  const queue: number[] = [];
+  let kept = 0;
   for (let c = 0; c < n; c++) {
-    if (piece[c] === keep[warped[c]!]) {
-      plateOf[c] = warped[c]!;
-      queue.push(c);
-    } else {
-      plateOf[c] = 0xffff;
-    }
+    if (piece[c] === keep[plateOf[c]!]) cells[kept++] = c;
+    else plateOf[c] = 0xffff;
   }
-  for (let i = 0; i < queue.length; i++) {
-    const c = queue[i]!;
-    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-      const nb = mesh.neighborList[k]!;
+  for (let i = 0; i < kept; i++) {
+    const c = cells[i]!;
+    for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
+      const nb = neighborList[k]!;
       if (plateOf[nb] === 0xffff) {
         plateOf[nb] = plateOf[c]!;
-        queue.push(nb);
+        cells[kept++] = nb;
       }
     }
   }
@@ -140,20 +196,20 @@ interface Layout {
  * Splits the mesh into `s.plateCount` contiguous plates by a randomised
  * multi-source flood fill, bends them with a smooth domain warp (see
  * PLATE_WARP), gathers continental plates into a few separate continents, and
- * gives each plate a drift vector.
+ * gives each plate a drift vector, or on a planet an axis to turn about.
  *
- * The number of continents k is drawn (1 to 4, weights CONTINENT_WEIGHTS) and
- * each gets a share of the crust from a flat Dirichlet draw (one dominant
- * continent with smaller ones is common, near-equal ones happen), floored at
- * SHARE_FLOOR. A continent is one plate or several adjacent plates, and no two
- * continents share a plate boundary, so oceanic crust always lies between
- * them. Their crust inside the known world adds up to about the crust the land
- * needs (`landFraction / CRUST_LAND_SHARE` of the known world's area), with
- * plates lying inside the known world preferred, so continents are not cut by
+ * The number of continents k is drawn (CONTINENTS) and each gets a share of the
+ * crust from a flat Dirichlet draw (one dominant continent with smaller ones is
+ * common, near-equal ones happen), with a floor. A continent is one plate or
+ * several adjacent plates. On a map no two continents share a plate boundary,
+ * so oceanic crust always lies between them; on a planet each after the first
+ * may touch an earlier one. Their crust inside the known world adds up to about
+ * the crust the land needs (`landFraction / CRUST_LAND_SHARE` of the known
+ * world's area), with plates lying inside the known world preferred, so continents are not cut by
  * the open-ocean frame. When no layout of k separate continents comes within
  * TOLERANCE of that, k - 1 are tried. `s.continentalShare` is not used.
  */
-export function assignPlates(mesh: FlatMesh, s: ResolvedSettings, rng: Prng): PlateMap {
+export function assignPlates(mesh: Mesh, s: ResolvedSettings, rng: Prng): PlateMap {
   const n = mesh.cellCount;
   const count = Math.min(s.plateCount, n);
   const plateOf = new Uint16Array(n).fill(0xffff);
@@ -227,15 +283,17 @@ export function assignPlates(mesh: FlatMesh, s: ResolvedSettings, rng: Prng): Pl
   rng.shuffle(order);
 
   const target = (s.landFraction * world.area) / CRUST_LAND_SHARE;
-  const drawnK = drawContinentCount(continentRng);
+  const { weights, floor, touching } = CONTINENTS[mesh.kind];
+  const drawnK = drawContinentCount(continentRng, mesh.kind);
   const draws: number[] = [];
-  for (let i = 0; i < CONTINENT_WEIGHTS.length; i++) draws.push(-dlog(1 - continentRng.next()));
+  for (let i = 0; i < weights.length; i++) draws.push(-dlog(1 - continentRng.next()));
   // The drawn count first, then fewer continents until a layout holds the target crust within
   // TOLERANCE. If none does, the layout with the lowest score over every count tried is kept.
   let layout: Layout | null = null;
   for (let k = drawnK; k >= 1; k--) {
-    const shares = continentShares(draws.slice(0, k));
-    const best = bestLayout(k, shares, target, known, total, adjacent, order, continentRng);
+    const shares = continentShares(draws.slice(0, k), floor);
+    const friends = friendsOf(k, touching, continentRng);
+    const best = bestLayout(shares, friends, target, known, total, adjacent, order, continentRng);
     if (best !== null && (layout === null || best.score < layout.score)) layout = best;
     if (best !== null && Math.abs(best.crust - target) <= TOLERANCE * target) {
       layout = best;
@@ -245,11 +303,20 @@ export function assignPlates(mesh: FlatMesh, s: ResolvedSettings, rng: Prng): Pl
 
   const plates: Plate[] = [];
   for (let p = 0; p < count; p++) {
+    const continental = layout !== null && layout.continental[p] === 1;
     const angle = rng.range(0, TAU);
+    if (mesh.kind === "round") {
+      const up = rng.range(-1, 1);
+      const out = Math.sqrt(1 - up * up);
+      const speed = rng.range(0.4, 1.3);
+      const axis = { x: dcos(angle) * out * speed, y: dsin(angle) * out * speed, z: up * speed };
+      plates.push({ id: p, continental, driftX: 0, driftY: 0, axis });
+      continue;
+    }
     const speed = rng.range(0.3, 1);
     plates.push({
       id: p,
-      continental: layout !== null && layout.continental[p] === 1,
+      continental,
       driftX: dcos(angle) * speed,
       driftY: dsin(angle) * speed,
     });
@@ -258,33 +325,46 @@ export function assignPlates(mesh: FlatMesh, s: ResolvedSettings, rng: Prng): Pl
 }
 
 /**
- * The number of continents of a world, 1 to 4 (weights CONTINENT_WEIGHTS): the first draw of the
- * "continents" fork of the plates stream. Internal, exported for tests only.
+ * The number of continents of a world: the first draw of the "continents" fork of the plates
+ * stream. Internal, exported for tests only.
  */
-export function drawContinentCount(continentRng: Prng): number {
-  return 1 + continentRng.weightedIndex(CONTINENT_WEIGHTS);
+export function drawContinentCount(continentRng: Prng, kind: Mesh["kind"] = "flat"): number {
+  return 1 + continentRng.weightedIndex(CONTINENTS[kind].weights);
 }
 
-/** Shares of the crust per continent, largest first: `draws` normalised, floored at SHARE_FLOOR. */
-function continentShares(draws: number[]): number[] {
+/** With which others each of `k` continents may touch, a bit for each: some with one before them. */
+function friendsOf(k: number, touching: number, rng: Prng): Uint8Array {
+  const friends = new Uint8Array(k);
+  if (touching === 0) return friends;
+  for (let g = 1; g < k; g++) {
+    if (!rng.chance(touching)) continue;
+    const h = rng.int(0, g - 1);
+    friends[g]! |= 1 << h;
+    friends[h]! |= 1 << g;
+  }
+  return friends;
+}
+
+/** Shares of the crust per continent, largest first: `draws` normalised, none much below `floor`. */
+function continentShares(draws: number[], floor: number): number[] {
   let sum = 0;
   for (const d of draws) sum += d;
-  const raw = draws.map((d) => Math.max(SHARE_FLOOR, d / sum));
+  const raw = draws.map((d) => Math.max(floor, d / sum));
   let floored = 0;
   for (const r of raw) floored += r;
   return raw.map((r) => r / floored).sort((a, b) => b - a);
 }
 
 /**
- * The best of ATTEMPTS random layouts of k separate continents: each starts from a plate that
- * touches no other continent, preferring large plates inside the known world, then grows by
- * adjacent plates that touch no other continent while that brings it closer to its share of the
+ * The best of ATTEMPTS random layouts of a continent for each of `shares`: each starts from a plate
+ * that touches no other continent but its `friends`, preferring large plates inside the known world,
+ * then grows by adjacent plates of the same kind while that brings it closer to its share of the
  * target. Scored by the distance to the target, the crust cut off by the frame and the distance to
- * the shares. Null if no attempt fits k continents.
+ * the shares. Null if no attempt fits them all.
  */
 function bestLayout(
-  k: number,
   shares: number[],
+  friends: Uint8Array,
   target: number,
   known: Float64Array,
   total: Float64Array,
@@ -292,6 +372,7 @@ function bestLayout(
   order: number[],
   rng: Prng,
 ): Layout | null {
+  const k = shares.length;
   const count = known.length;
   const group = new Int8Array(count);
   const near = new Uint8Array(count);
@@ -320,7 +401,7 @@ function bestLayout(
       let any = false;
       for (let i = 0; i < count; i++) {
         const p = order[i]!;
-        if (group[p] === -1 && near[p] === 0 && known[p]! > 0) {
+        if (group[p] === -1 && (near[p]! & ~friends[g]!) === 0 && known[p]! > 0) {
           weights[i] = appeal(p);
           any = any || weights[i]! > 0;
         }
@@ -348,7 +429,8 @@ function bestLayout(
       let any = false;
       for (let i = 0; i < count; i++) {
         const p = order[i]!;
-        if (group[p] !== -1 || known[p] === 0 || near[p] !== 1 << g) continue;
+        const others = near[p]! & ~friends[g]!;
+        if (group[p] !== -1 || known[p] === 0 || others !== 1 << g) continue;
         if (Math.abs(sizes[g]! + known[p]! - want) < Math.abs(sizes[g]! - want)) {
           weights[i] = appeal(p);
           any = any || weights[i]! > 0;

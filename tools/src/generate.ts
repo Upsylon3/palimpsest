@@ -7,6 +7,7 @@ import {
   Resource,
   STAGES,
   SettingsError,
+  asFlat,
   checkGeographyInvariants,
   checkHistoryInvariants,
   createDetails,
@@ -27,13 +28,13 @@ import {
   tellStory,
   worldDigest,
   worldName,
-  type FlatWorld,
+  type World,
   type SentencePart,
   type StageId,
   type WorldSize,
 } from "@palimpsest/core";
 
-const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep] [--history-years N] [--digest] [--stats] [--time]
+const USAGE = `Usage: npm run gen -- --seed <seed> [--size tiny|standard|deep|tiny-planet|planet] [--history-years N] [--digest] [--stats] [--time]
   [--chronicle [N]] [--events] [--stories] [--save <file> [--open <numbers>]]
   --history-years N  years of history to simulate (100 to 3000; default by size)
   --digest  print only the world digest
@@ -64,7 +65,7 @@ function share(part: number, whole: number): string {
   return `${((100 * part) / whole).toFixed(1)}%`;
 }
 
-function printStats(world: FlatWorld): void {
+function printStats(world: World): void {
   const g = world.geography;
   const n = g.mesh.cellCount;
   let land = 0;
@@ -212,7 +213,7 @@ function bareChronicle(args: string[]): string[] {
 }
 
 /** Prints events as "Year N: sentence", one per line. */
-function printEvents(world: FlatWorld, notableOnly: boolean, limit: number): void {
+function printEvents(world: World, notableOnly: boolean, limit: number): void {
   let printed = 0;
   for (const e of world.society.history.events) {
     if (printed >= limit) break;
@@ -246,7 +247,7 @@ const textOf = (parts: readonly SentencePart[]): string =>
   parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
 
 /** Prints the stories of a world as the guided opening tells them, and the rarest of the rest. */
-function printStories(world: FlatWorld): void {
+function printStories(world: World): void {
   const { tour, findings } = findStories(world);
   if (tour.length === 0) console.log("Nothing in this history is rare enough to tell.");
   tour.forEach((story, i) => {
@@ -310,7 +311,7 @@ function main(): void {
   const timings: { stage: StageId; ms: number }[] = [];
   let last = performance.now();
   const start = last;
-  let world: FlatWorld;
+  let world: World;
   try {
     world = generateWorld(
       {
@@ -345,7 +346,7 @@ function main(): void {
     const pack = (bytes: Uint8Array): Uint8Array => gzipSync(bytes, { level: 9 });
     const details = opened.map((settlement) => ({
       settlement,
-      packed: pack(encodeDetails(createDetails(world, settlement))),
+      packed: pack(encodeDetails(createDetails(asFlat(world), settlement))),
     }));
     const file = joinWorldFile(worldName(world), pack(encodeWorld(world)), details);
     writeFileSync(values.save, file);

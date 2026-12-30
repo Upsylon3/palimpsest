@@ -47,7 +47,7 @@ export function middleOf(mesh: MeshData, cells: ArrayLike<number>): Place {
 }
 
 /** The place on the ground of a planet that lies this way from its middle. */
-function onGround({ radius }: RoundMeshData, x: number, y: number, z: number): Place {
+export function onGround({ radius }: RoundMeshData, x: number, y: number, z: number): Place {
   const k = radius / (Math.sqrt(x * x + y * y + z * z) || 1);
   return { x: x * k, y: y * k, z: z * k };
 }

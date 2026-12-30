@@ -28,7 +28,13 @@ import type { RouteMode } from "./types";
 /** Great markets, the land each serves and the ways between them (docs/CALIBRATION.md). */
 export const MARKET_RULES = {
   /** Great markets keep at least so many km from each other. */
-  apart: { tiny: 220, standard: 240, deep: 220 } satisfies Record<WorldSize, number>,
+  apart: {
+    tiny: 220,
+    standard: 240,
+    deep: 220,
+    planet: 240,
+    "tiny-planet": 220,
+  } satisfies Record<WorldSize, number>,
   /** One stays a great market until a town nearer than that has so many times its people. */
   outgrown: 3.5,
   /** Merchants go where the court is: a capital counts for so many times its people. */
