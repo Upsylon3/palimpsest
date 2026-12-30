@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { provinceColours } from "../../src/globe/colours.js";
 import { paintFaces } from "../../src/globe/faces.js";
 import { globeOver } from "../../src/globe/globe-camera.js";
+import { paintsOf } from "../../src/globe/look.js";
 import { globePicture } from "../../src/globe/painter-canvas.js";
 import { TINT_WASH, TINTS, UNEVEN_MEAN } from "../../src/map/overlay/palette.js";
 import { politicalColouring } from "../../src/map/overlay/render-overlay.js";
@@ -21,6 +22,17 @@ const LOOK = {
   isAlone: false,
   lit: null,
 } as const;
+
+it("has the plain sea of a map where it lies flat under one", () => {
+  const plan = { middle: { x: 1, y: 0, z: 0 }, width: 1, height: 1, provinces: new Int32Array(0) };
+  const [round, half, flat] = [0, 0.5, 1].map((share) =>
+    paintsOf({ ...LOOK, under: { plan, share } }),
+  );
+  expect(paintsOf(LOOK)).toEqual(round);
+  expect(round!.deepSea).not.toEqual(round!.sea);
+  expect(round!.net).toBeGreaterThan(half!.net);
+  expect([flat!.deepSea, flat!.net]).toEqual([flat!.sea, 0]);
+});
 
 /** For each living realm a cell with nothing but its own land around, if there is one. */
 function middles(state: YearState): Map<number, number> {

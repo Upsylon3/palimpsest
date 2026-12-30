@@ -17,7 +17,6 @@ import {
   BLOTCH_MOST,
   LIGHT_FULL,
   NET_DEG,
-  NET_INK,
   NET_THINS_DEG,
   rgbOf,
   RING_INK,
@@ -115,6 +114,7 @@ uniform vec4 litInk;
 uniform vec3 litEdge;
 uniform vec3 sea;
 uniform vec3 deepSea;
+uniform float net;
 uniform float seaMottle;
 uniform float landMottle;
 uniform float coast;
@@ -236,7 +236,7 @@ void main() {
   if (land < 1.) {
     float depth = clamp((textureGrad(ground, look, dx, dy).r * 255. - ${num(SHALLOW)}) / ${num(255 - SHALLOW)}, 0., 1.);
     water = mottled(mix(sea, deepSea, depth), blotch, seaMottle);
-    water = over(water, ${css(INK)}, ${num(NET_INK)} * netAt(place, perPx));
+    water = over(water, ${css(INK)}, net * netAt(place, perPx));
     ${RIPPLES.map(
       ([away, ink]) =>
         `water = over(water, ${css(INK)}, ${num(ink)} * clamp((${num(RIPPLE_HALF_WIDTH)} - abs(inland + ${num(away)})) / soft + .5, 0., 1.));`,

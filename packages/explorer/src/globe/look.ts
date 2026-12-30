@@ -51,7 +51,7 @@ const CLASSIC_DEEP = "rgb(196,181,146)";
 
 /** The net of the globe at sea: so many degrees apart, and so much ink. */
 export const NET_DEG = 15;
-export const NET_INK = 0.1;
+const NET_INK = 0.1;
 /** Nearer to a pole than this only every third meridian goes on. */
 export const NET_THINS_DEG = 75;
 
@@ -85,6 +85,8 @@ const RIVERS_COVERED = 0.6;
 export interface Paints {
   sea: Rgb;
   deepSea: Rgb;
+  /** How much ink the net of the globe has at sea. */
+  net: number;
   /** How much of the paper's blotches shows on water and on land. */
   seaMottle: number;
   landMottle: number;
@@ -118,8 +120,12 @@ const undotted = (pen: Pen): Pen => {
   return { ...pen, alpha: pen.alpha * share, dash: [] };
 };
 
-export function paintsOf({ kind, style, isAlone, lit }: GlobeLook): Paints {
+export function paintsOf({ kind, style, under, isAlone, lit }: GlobeLook): Paints {
   const isPainted = style === "painted";
+  // A sheet's sea is plain, and that of the globe goes on where the sheet ends.
+  const round = 1 - (under?.share ?? 0);
+  const sea = rgbOf(isPainted ? PAINTED_SEA : SEA);
+  const deep = rgbOf(isPainted ? PAINTED_DEEP : CLASSIC_DEEP);
   const wash = washIn(kind, style, isAlone);
   const isBand = wash === null && kind !== "trade";
   const rims = isBand
@@ -128,8 +134,9 @@ export function paintsOf({ kind, style, isAlone, lit }: GlobeLook): Paints {
   const together = (isClose: boolean): number =>
     1 - rims.reduce((bare, [width, a]) => (width < FAR_PX === isClose ? bare * (1 - a) : bare), 1);
   return {
-    sea: rgbOf(isPainted ? PAINTED_SEA : SEA),
-    deepSea: rgbOf(isPainted ? PAINTED_DEEP : CLASSIC_DEEP),
+    sea,
+    deepSea: sea.map((v, i) => v + (deep[i]! - v) * round) as never,
+    net: NET_INK * round,
     seaMottle: isPainted ? PAINTED_SEA_MOTTLE : SEA_MOTTLE,
     landMottle: LAND_MOTTLE,
     coast: COAST_WIDTH,

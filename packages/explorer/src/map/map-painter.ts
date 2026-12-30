@@ -95,11 +95,22 @@ const INITIAL_CAPACITY = 192;
 /** Time spent rendering tiles in one animation frame. */
 const FRAME_BUDGET_MS = 8;
 
+/** A map that lies over something else fades away towards its rim: over so many CSS px. */
+export const RIM_PX = 72;
+/** How much of it is gone at each part of the way in from there. */
+const FADES = [
+  [0, 1],
+  [0.25, 0.84],
+  [0.5, 0.5],
+  [0.75, 0.16],
+  [1, 0],
+] as const;
+
 /**
  * Draws a flat map of `size` km on its canvases: the tiles of the land, those of what lies over it,
  * and the names. `paper` is what is seen beside the map, where its sea goes on; with null nothing
- * is, so that it can lie over something else. `schedule` asks for the next frame, when a tile from
- * elsewhere arrives.
+ * is and its rim is soft, so that it can lie over something else. `schedule` asks for the next
+ * frame, when a tile from elsewhere arrives.
  */
 export function createMapPainter(
   canvas: HTMLCanvasElement,
@@ -228,6 +239,33 @@ export function createMapPainter(
     overlayFailed.clear();
   };
 
+  /** Takes away what lies beside the map, and all the less of it the farther in from its rim. */
+  const softenRim = (c: Camera, vp: Viewport): void => {
+    const first = worldToScreen(c, vp, 0, 0);
+    const last = worldToScreen(c, vp, size.width, size.height);
+    const { width: wide, height: high } = canvas;
+    const rim = RIM_PX * dpr;
+    /** One side, whose rim lies at `at` px along x or y: from there to `inner` the map fades in. */
+    const soften = (at: number, inner: number, isAcross: boolean): void => {
+      const room = isAcross ? wide : high;
+      const [from, to] = inner > at ? [0, Math.min(room, inner)] : [Math.max(0, inner), room];
+      if (from >= to) return;
+      const fade = isAcross
+        ? ctx.createLinearGradient(at, 0, inner, 0)
+        : ctx.createLinearGradient(0, at, 0, inner);
+      for (const [stop, gone] of FADES) fade.addColorStop(stop, `rgba(0,0,0,${gone})`);
+      ctx.fillStyle = fade;
+      if (isAcross) ctx.fillRect(from, 0, to - from, high);
+      else ctx.fillRect(0, from, wide, to - from);
+    };
+    ctx.globalCompositeOperation = "destination-out";
+    soften(first.sx * dpr, first.sx * dpr + rim, true);
+    soften(last.sx * dpr, last.sx * dpr - rim, true);
+    soften(first.sy * dpr, first.sy * dpr + rim, false);
+    soften(last.sy * dpr, last.sy * dpr - rim, false);
+    ctx.globalCompositeOperation = "source-over";
+  };
+
   const draw: MapPainter["draw"] = (c, vp, next) => {
     const frameStart = performance.now();
     take(next);
@@ -301,6 +339,7 @@ export function createMapPainter(
       // The overlay tile, else the previous state's, else the nearest coarser one of either.
       drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
     }
+    if (paper === null) softenRim(c, vp);
     if (allSettled([...tiles, ...coarse], cache, failed)) previousBase.clear();
     // Once every visible overlay tile of the new state is there, the old state's are not needed.
     if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {

@@ -1,6 +1,7 @@
 import type { SheetPlan } from "@palimpsest/core";
 import type { GlobeCamera } from "../globe/globe-camera.js";
 import { worldToScreen, type Camera, type Viewport } from "../map/camera.js";
+import { RIM_PX } from "../map/map-painter.js";
 import { rollOn, sheetCamera } from "./passing.js";
 
 /** How a sheet lies over the globe. */
@@ -141,12 +142,13 @@ export class Passage {
     return sheet.draw(sheetCamera(camera, sheet.plan, this.radius), vp, { strength, turn, level });
   }
 
-  /** Whether all that is in view lies on a sheet. */
+  /** Whether all that is in view lies on a sheet, within its soft rim. */
   private isUnder(plan: SheetPlan, camera: GlobeCamera, vp: Viewport): boolean {
     if (Math.abs(rollOn(camera, plan, this.radius)) > STRAIGHT) return false;
     const flat = sheetCamera(camera, plan, this.radius);
     const first = worldToScreen(flat, vp, 0, 0);
     const last = worldToScreen(flat, vp, plan.width, plan.height);
-    return first.sx <= 0 && first.sy <= 0 && last.sx >= vp.widthCss && last.sy >= vp.heightCss;
+    if (Math.max(first.sx, first.sy) > -RIM_PX) return false;
+    return last.sx >= vp.widthCss + RIM_PX && last.sy >= vp.heightCss + RIM_PX;
   }
 }

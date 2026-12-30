@@ -230,6 +230,7 @@ class Card {
     }
     globe.numbers("sea", ...colour(paints.sea));
     globe.numbers("deepSea", ...colour(paints.deepSea));
+    globe.numbers("net", paints.net);
     globe.numbers("seaMottle", paints.seaMottle);
     globe.numbers("landMottle", paints.landMottle);
     globe.numbers("coast", paints.coast);

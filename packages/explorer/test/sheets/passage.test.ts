@@ -53,6 +53,10 @@ it("brings a sheet up once it is drawn, the next one over it, and lets the last 
   expect(passage.under!.share).toBe(one.strength);
   expect(run(400)).toEqual({ isChanging: false, whole: true, coversAll: true });
   expect([one.strength, passage.under!.share]).toEqual([1, 1]);
+  // The globe is seen through the soft rim of a sheet, 30 px beyond the view here.
+  const near = (one.plan.width / 2 - 800 - 60) / R;
+  const atRim = globeOver({ x: Math.cos(near), y: Math.sin(near), z: 0 }, 2);
+  expect(passage.draw(atRim, VP, now).coversAll).toBe(false);
 
   // One that takes too long comes all the same. What it lies over stays until it is there.
   passage.ask(two);

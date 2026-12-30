@@ -25,7 +25,6 @@ import {
   gazeOf,
   LIGHT_FULL,
   NET_DEG,
-  NET_INK,
   NET_THINS_DEG,
   paintsOf,
   rgbOf,
@@ -249,7 +248,7 @@ class Picture {
           colour.set(paints.sea);
           this.over(paints.deepSea, clamp01((dots.mean(level.ground) - SHALLOW) / (255 - SHALLOW)));
           this.mottle(blotch, paints.seaMottle);
-          this.over(INKED, NET_INK * netAt(spot, perPx));
+          this.over(INKED, paints.net * netAt(spot, perPx));
           if (inland > -LAST_RIPPLE)
             for (const [away, ink] of RIPPLES)
               this.over(INKED, ink * clamp01(RIPPLE_HALF_WIDTH + 0.5 - Math.abs(inland + away)));
