@@ -75,7 +75,7 @@ export const isDry = (rain: number, warmth: number): boolean =>
 
 /**
  * The disasters, every year. A drought begins on a landmass with dry lands (`isDry`) that are lived
- * in with a chance of 1/110 (on a planet the same again for each 23 of them): around one of them
+ * in with a chance of 1/110 (on a planet once for each 100 of them, `scale.ts`): around one of them
  * every dry province within 450 km loses 8 to 28 % of its people over 2 to 7 years (`drought`). A
  * great winter, as seldom in the cold lands of a world or of a circle (`circles.ts`), kills 5 to 15 % of the people of the cold
  * provinces within 700 km, and 8 to 24 % of herders (`great-winter`). Each volcano erupts about once

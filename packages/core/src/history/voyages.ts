@@ -60,7 +60,8 @@ export function shipReach(ctx: SimContext, realm: number): number {
 export function shipFor(ctx: SimContext, realm: number, km: number): InnovationId | undefined {
   if (km <= coastReach(ctx, realm)) return undefined;
   const far = km / scaleOf(ctx.world);
-  return far > 3000 ? "carrack" : far > 1500 ? "astrolabe" : "compass";
+  if (far <= 1500) return "compass";
+  return far <= 3000 && knows(ctx.state, realm, "astrolabe") ? "astrolabe" : "carrack";
 }
 
 /** The harbours of every realm now: its towns and cities on the sea, ascending. */

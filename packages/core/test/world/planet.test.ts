@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { INNOVATION } from "../../src/history/innovations";
+import { checkMeetings } from "../../src/history/meetings";
 import { foldName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
 import type { Geography, World } from "../../src/world/types";
+import { editable } from "../editable";
 import { checkWorld } from "../world-with";
 
 /** The mean over all cells between two latitudes, degrees north. */
@@ -42,12 +44,41 @@ function pieces({ mesh }: Geography, of: ArrayLike<number>, id: number): number 
 describe("a planet", () => {
   let made: World[] | undefined;
   const planets = (): World[] =>
-    (made ??= ["p7", "p11", "p14"].map((seed) =>
+    (made ??= ["p14", "p151", "p205"].map((seed) =>
       generateWorld({ seed, size: "tiny-planet", historyYears: 1500 }),
     ));
 
   it("keeps every rule of the land and of its history", () => {
     for (const p of planets()) checkWorld(p);
+  });
+
+  it("breaks a rule with all that passed between two lands, had no ship come", () => {
+    const found = planets().flatMap((p) => {
+      const world = editable(p);
+      for (const e of world.society.history.events) {
+        if (e.type === "lands-met")
+          Object.assign(e, { type: "flood", realms: [], provinces: [], settlements: [] });
+      }
+      const messages: string[] = [];
+      checkMeetings(world, (code, message) => messages.push(`${code}: ${message}`));
+      return messages;
+    });
+    const passed = [
+      "route-opened",
+      "settles",
+      "brings faith",
+      "brings invention",
+      "raid",
+      "war-declared",
+      "treaty-signed",
+      "rival",
+      "masters",
+      "copied",
+      "about settlement",
+      "marriage",
+      "epidemic",
+    ];
+    expect(passed.filter((what) => !found.some((message) => message.includes(what)))).toEqual([]);
   });
 
   it("has lands that meet when a ship arrives, which may have followed the coast before it crossed", () => {

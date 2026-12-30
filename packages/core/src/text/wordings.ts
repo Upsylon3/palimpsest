@@ -680,7 +680,7 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
     (w) =>
       say`In ${w.place()}${w.otherRealms(", a land of ")}, ${w.people(0)} and the sailors of ${w.settlement(0)} in ${w.realm(0)} stood before each other for the first time`,
     (w) =>
-      say`The sea between ${w.settlement(0)} in ${w.realm(0)} and ${w.place()}${w.otherRealms(" in ")} was crossed for the first time, and ${w.people(0)} learned that they were not alone`,
+      say`The sea between ${w.settlement(0)} in ${w.realm(0)} and ${w.place()}${w.otherRealms(" in ")} was crossed for the first time, and ${w.people(0)} met strangers of whom nobody there had ever heard`,
     (w) =>
       say`Out of ${w.settlement(0)}, sailors of ${w.realm(0)} went on until they found land: ${w.place()}, where ${w.people(0)}${w.otherRealms(" of ")} took them in`,
     (w) =>

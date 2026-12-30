@@ -2,6 +2,7 @@ import { cultureNow } from "../peoples/culture";
 import type { Way } from "../peoples/ways";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
+import { haveMet, realmsMet } from "./circles";
 import { imposeTribute, relationsOf, warSideOf } from "./diplomacy";
 import { seaReachKm } from "./demography";
 import { WEALTH, supplyOf } from "./economy";
@@ -205,7 +206,8 @@ export function raidLand(
  * ruler, and `raid-by-sea` for ships or `plunder` when nothing else moved the riders). It picks a
  * province beside its own, or over a sea link as far as its settlers would go (`seaReachKm`), the
  * fuller the likelier, of another people and another realm or of none: no ally, vassal or overlord,
- * nobody at war with it or who pays it tribute, and no realm 4 times stronger. Up to 3 % of the
+ * nobody at war with it or who pays it tribute, no realm 4 times stronger, and on a planet nobody
+ * whose land it has known for less than 60 years (`circles.ts`). Up to 3 % of the
  * people die or are led away; places without walls are often struck (`damage`), walled ones seldom,
  * and those away from the water seldom by ships;
  * and the raiders carry something off (`loot`), with a part of the realm's wealth (`raidLand`). From the second
@@ -219,7 +221,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
     every: 1,
     step(ctx, year) {
       const { state, society, world } = ctx;
-      const { realms, characters } = society.history;
+      const { realms, characters, settlements } = society.history;
 
       const wayOf = (people: number): Way => society.peoples[people]!.culture.subsistence;
       const raiders = realms.filter(
@@ -256,12 +258,16 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
         for (const a of alliesOf(ctx, raider)) spared.add(a);
         for (const t of treatiesInForce(ctx, "tribute", raider)) spared.add(t.parties[0]);
         spared.delete(-1);
-        const worth = (o: number): boolean =>
-          o < 0 ||
-          (!spared.has(o) &&
-            state.realmOverlord[o] !== raider &&
-            !(side![raider]! >= 0 && side![raider]! >> 1 === side![o]! >> 1) &&
-            strength[o]! <= R.dread * strength[raider]!);
+        const home = settlements[state.realmCapital[raider]!]?.province ?? -1;
+        /** Whether they could: against realm `o`, which holds `q`, or whoever lives there under none. */
+        const worth = (o: number, q: number): boolean =>
+          o < 0
+            ? haveMet(ctx, home, q, "war", year)
+            : !spared.has(o) &&
+              state.realmOverlord[o] !== raider &&
+              !(side![raider]! >= 0 && side![raider]! >> 1 === side![o]! >> 1) &&
+              strength[o]! <= R.dread * strength[raider]! &&
+              realmsMet(ctx, raider, o, "war", year);
         const ships = wayOf(people) === "fishing";
         const start = ships ? pm.seaLinkStart : pm.adjacencyStart;
         const reach = seaReachKm(cultureNow(ctx, people).seafaring) * (haven ? R.haven.reach : 1);
@@ -274,7 +280,7 @@ export function createRaidsSystem(index: SettlementIndex): HistorySystem {
             const living = state.provincePeople[q]!;
             if (living < 0 || living === people || km > reach) continue;
             if ((targets.get(q)?.km ?? Infinity) <= km) continue;
-            if (worth(state.provinceOwner[q]!)) targets.set(q, { from, km });
+            if (worth(state.provinceOwner[q]!, q)) targets.set(q, { from, km });
           }
         }
         if (targets.size === 0) continue;

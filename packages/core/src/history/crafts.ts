@@ -243,13 +243,15 @@ export function createCraftsSystem(): HistorySystem {
       for (const craft of crafts) {
         if (craft.until >= 0) continue;
         const s = craft.settlement;
+        const here = settlements[s]!.province;
         const def = CRAFTS.find((c) => c.good === craft.good)!;
         const rival = crafts.find(
           (c) =>
             c.until < 0 &&
             c.good === craft.good &&
             people(c.settlement) >= R.undersold.times * people(s) &&
-            km(c.settlement, s) <= R.undersold.apart * def.apart,
+            km(c.settlement, s) <= R.undersold.apart * def.apart &&
+            haveMet(ctx, settlements[c.settlement]!.province, here, "goods", year),
         );
         const age = year - craft.since;
         if (rival !== undefined && rng.chance(R.undersold.chance))

@@ -88,10 +88,10 @@ export function kmOverSea(ctx: SimContext, realm: number, province: number): num
  * twice with the compass. Its ships leave a harbour, a larger one likelier, for an empty province
  * on another landmass within reach over open water (`shipReach`): 500 km, 900 for a people that lives
  * by the sea, and what the compass and the astrolabe allow; on a planet up to 2,000 for one that is
- * at home at sea. There it has to be a land where nobody lives yet, or one they have known for 40
- * years. They take the land that feeds the most for its distance. Settlers go (`province-settled`), their town is named after the one they left,
+ * at home at sea, and 6,500 with the carrack. There it has to be a land where nobody lives yet, or
+ * one they have known for 40 years. They take the land that feeds the most for its distance. Settlers go (`province-settled`), their town is named after the one they left,
  * and the land is the realm's from the start: a notable `colony-founded` (causes the settling, and
- * the compass or the astrolabe where only they reach so far; settlements the new town and the
+ * the invention without which it would be too far (`shipFor`); settlements the new town and the
  * harbour). What breaks a colony away from its realm is in `unrest.ts`. Draws come from
  * `ctx.rng("colonies")`. Build one per run.
  */

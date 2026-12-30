@@ -271,6 +271,7 @@ export function createBooksSystem(): HistorySystem {
     const goals: Topic[] = [];
     const goal = (to: number, by: number): void => {
       if (state.settlementAlive[to] !== 1 || goals.some((g) => g.about.id === to)) return;
+      if (!haveMet(ctx, province, h.settlements[to]!.province, "knowledge", year)) return;
       const far = km(ctx, h.settlements[settlement]!.cell, h.settlements[to]!.cell);
       if (far >= R.travels.km && far <= R.travels.most)
         goals.push({ about: { kind: "settlement", id: to }, share: 1, by });

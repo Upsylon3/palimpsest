@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createRoundMesh } from "../../src/geometry/round-mesh";
 import { firstCircles, haveMet, meet } from "../../src/history/circles";
+import { INNOVATION, type InnovationId } from "../../src/history/innovations";
 import { createSimState, type SimContext } from "../../src/history/simulate";
+import { shipFor } from "../../src/history/voyages";
 import type { ProvinceMap } from "../../src/provinces/provinces";
 import { createStreams } from "../../src/rng/streams";
 import type { Geography } from "../../src/world/types";
@@ -54,5 +56,23 @@ describe("lands on a planet", () => {
 
   it("know each other from the start where a strait is all that lies between them", () => {
     expect(haveMet(threeLands("straits"), WEST, FAR, "marriage", 1)).toBe(true);
+  });
+
+  it("were found thanks to what those who sailed knew, never to what others did", () => {
+    const sailorsWith = (...known: InnovationId[]): SimContext =>
+      ({
+        state: {
+          peopleCulture: [],
+          realmInnovations: [known.reduce((bits, i) => bits | (1 << INNOVATION[i]), 0)],
+        },
+        society: {
+          peoples: [{ culture: { subsistence: "farming", seafaring: 0.4 } }],
+          history: { realms: [{ people: 0 }] },
+        },
+        world: { geography: { mesh: { kind: "round" } }, settings: { size: "planet" } },
+      }) as unknown as SimContext;
+    expect(shipFor(sailorsWith("compass"), 0, 1200)).toBe("compass");
+    expect(shipFor(sailorsWith("compass", "astrolabe", "carrack"), 0, 2500)).toBe("astrolabe");
+    expect(shipFor(sailorsWith("compass", "carrack"), 0, 2500)).toBe("carrack");
   });
 });
