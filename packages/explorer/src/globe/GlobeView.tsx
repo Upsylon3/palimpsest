@@ -1,9 +1,10 @@
 import type { Place, SheetPlan } from "@palimpsest/core";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Aim } from "../map/aim.js";
-import { clamp, type Point, type Viewport } from "../map/camera.js";
+import { clamp, type Inset, type Point, type Viewport } from "../map/camera.js";
 import { followSize } from "../map/follow-size.js";
 import { followGestures, PastTheEnd } from "../map/gestures.js";
+import { boxesOf, drawLitNames, type LitName } from "../map/highlight/draw.js";
 import { labelStep } from "../map/labels/at.js";
 import { LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import { pressKey, type MapKeys } from "../map/map-keys.js";
@@ -13,11 +14,18 @@ import { ZoomButtons } from "../map/ZoomButtons.js";
 import { Passage, type SheetOver } from "../sheets/passage.js";
 import { steeringBall, steeringOn, type Steering } from "../sheets/steering.js";
 import type { GlobeColours } from "./colours.js";
-import { NameBrush, NameKeeper } from "./draw-names.js";
+import {
+  besideLit,
+  drawLights,
+  namesOnGlobe,
+  NOTHING_LIT,
+  type GlobeLights,
+} from "./draw-lights.js";
+import { NameBrush, NameKeeper, type DrawnName } from "./draw-names.js";
 import type { GlobeFaces } from "./faces.js";
 import { globeLimits, globeOver, turnPath, type GlobeCamera } from "./globe-camera.js";
 import type { GlobeName } from "./globe-names.js";
-import type { GlobeLook } from "./look.js";
+import { gazeOf, type GlobeLook } from "./look.js";
 import { createPainter } from "./painter.js";
 
 /** Where the globe is asked to turn. A new key is a new request. */
@@ -45,6 +53,10 @@ export interface GlobeViewProps extends MapKeys {
   look: Omit<GlobeLook, "under">;
   /** The names for a reader this near. Another function means another year or view. */
   names?: (kmPerPx: number) => readonly GlobeName[];
+  /** What is lit over it. `colours` has the lands and the routes of that. */
+  lights?: GlobeLights;
+  /** How much of the view the panels cover, CSS px: an arrow to what is lit stands clear of them. */
+  inset?: () => Inset;
   /** The years play, one after the other. */
   isPlaying?: boolean;
   /** Something lies over the whole globe: it draws nothing until it can be seen again. */
@@ -85,9 +97,11 @@ const RIGHT_MS = 340;
 /** While the years play the names are placed anew no sooner than this, ms. */
 const NAMES_MS = 150;
 
+const NO_INSET = (): Inset => ({ left: 0, top: 0, right: 0, bottom: 0 });
+
 /** A globe that the reader turns, with its names, and the sheets of its lands. */
 export function GlobeView(all: GlobeViewProps) {
-  const { faces, colours, look, names, isPlaying, hidden, flyTo, sheet } = all;
+  const { faces, colours, look, names, lights, isPlaying, hidden, flyTo, sheet } = all;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const namesRef = useRef<HTMLCanvasElement>(null);
   const props = useRef(all);
@@ -104,7 +118,8 @@ export function GlobeView(all: GlobeViewProps) {
     if (!canvas || !over || !ctx) return;
     const { radius } = faces;
     const painter = createPainter(canvas, faces);
-    const brush = new NameBrush(ctx, cssVar("--serif", LABEL_FONT_FAMILY));
+    const family = cssVar("--serif", LABEL_FONT_FAMILY);
+    const brush = new NameBrush(ctx, family);
     const keeper = new NameKeeper();
     const paper = cssVar("--paper", "#f3ecd8");
     const ink = cssVar("--ink", "rgb(58, 44, 30)");
@@ -192,6 +207,10 @@ export function GlobeView(all: GlobeViewProps) {
       }
       // The names of the globe give way to those of the sheet.
       const share = 1 - (under?.share ?? 0);
+      const { lights = NOTHING_LIT, inset = NO_INSET } = props.current;
+      const gaze = gazeOf(camera, { ...vp, dpr: 1 }, radius, under);
+      drawLights(ctx!, lights, gaze, vp, share);
+      let own: readonly DrawnName[] = [];
       if (share > 0) {
         const { step, scale } = labelStep(1 / camera.kmPerPx);
         if (placed === null || placed.by !== names || placed.step !== step) {
@@ -201,9 +220,21 @@ export function GlobeView(all: GlobeViewProps) {
             placed = { by: names, step, since: now };
           } else schedule();
         }
-        brush.write(keeper.at(written, now, lessMotion()), camera, vp, radius, share);
+        own = keeper.at(written, now, lessMotion());
         if (keeper.isChanging(now)) schedule();
       }
+      // The open sheet names what it has of that itself.
+      const [onSheet, elsewhere] = [true, false].map((isOnSheet) => {
+        const things = lights.things.filter((thing) => thing.isOnSheet === isOnSheet);
+        return things.length === 0 ? [] : namesOnGlobe(things, own, gaze, vp, inset());
+      }) as [LitName[], LitName[]];
+      const lit = [...onSheet, ...elsewhere];
+      const beside = besideLit(own, lit, boxesOf(ctx!, lit, family), gaze, vp);
+      if (share > 0) brush.write(beside, camera, vp, radius, share);
+      ctx!.globalAlpha = share;
+      drawLitNames(ctx!, onSheet, family);
+      ctx!.globalAlpha = 1;
+      drawLitNames(ctx!, elsewhere, family);
       aim.draw(ctx!, vp, paper, ink);
       if (flight !== null || sheets.isChanging) schedule();
       if (sheets.whole) props.current.onDrawn?.();
@@ -387,7 +418,7 @@ export function GlobeView(all: GlobeViewProps) {
   }, [flyKey]);
 
   // Another year or look is taken up by the next frame: this makes sure that one comes.
-  useEffect(() => requestFrame.current(), [colours, look, names, isPlaying, hidden, sheet]);
+  useEffect(() => requestFrame.current(), [colours, look, names, lights, isPlaying, hidden, sheet]);
 
   return (
     <>

@@ -1,5 +1,5 @@
 import { stateAt } from "@palimpsest/core";
-import { provinceColours } from "../globe/colours.js";
+import { NO_COLOURS, provinceColours } from "../globe/colours.js";
 import { globeLimits, globeOver } from "../globe/globe-camera.js";
 import { homeOf } from "../globe/home.js";
 import { createCanvasPainter } from "../globe/painter-canvas.js";
@@ -59,7 +59,7 @@ function globePicture({ world, faces, atlas, tints }: MadePlanet): OffscreenCanv
   const painter = createCanvasPainter(globe, faces);
   const state = stateAt(world.society.history, world.settings.historyYears);
   const colouring = politicalColouring(huesOf(world, tints), state);
-  painter.colour({ regions: provinceColours(colouring, state), ways: null });
+  painter.colour({ ...NO_COLOURS, regions: provinceColours(colouring, state) });
   const vp = { widthCss: WIDTH, heightCss: HEIGHT, dpr: 1 };
   const { farthest } = globeLimits(vp, faces.radius);
   const look = { kind: colouring.kind, style: FIRST_STYLE, under: null, isAlone: false, lit: null };

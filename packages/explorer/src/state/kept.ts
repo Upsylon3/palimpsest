@@ -14,3 +14,16 @@ export function onceForBoth<A extends object, B extends object, V extends object
     return value;
   };
 }
+
+/** Keeps the latest `most` results that were asked for, by a key. */
+export function latest<V>(most: number): (key: string, make: () => V) => V {
+  const kept = new Map<string, V>();
+  return (key, make) => {
+    const known = kept.get(key);
+    const value = known ?? make();
+    if (known !== undefined) kept.delete(key);
+    kept.set(key, value);
+    if (kept.size > most) kept.delete(kept.keys().next().value!);
+    return value;
+  };
+}

@@ -1,11 +1,27 @@
-import { meshFromData, NO_SHEET, onSheet, type Place, type RoundMesh } from "@palimpsest/core";
+import {
+  meshFromData,
+  NO_SHEET,
+  onSheet,
+  type EntityRef,
+  type Place,
+  type RoundMesh,
+} from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { provinceColours, wayColours } from "../globe/colours.js";
 import { isUpright, northOf, turnedFrom, type GlobeCamera } from "../globe/globe-camera.js";
 import { createGlobeNames } from "../globe/globe-names.js";
 import { GlobeView, type GlobeFlight } from "../globe/GlobeView.js";
 import { homeOf } from "../globe/home.js";
+import {
+  entryOnGlobe,
+  lightOnGlobe,
+  markedLands,
+  markedWays,
+  type LitOnGlobe,
+} from "../globe/lights.js";
 import type { Viewport } from "../map/camera.js";
+import { highlightOf } from "../map/highlight/geometry.js";
+import type { HighlightStrength } from "../map/highlight/ink.js";
 import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import { cssVar } from "../map/map-painter.js";
 import { sheetCamera, sheetFor } from "../sheets/passing.js";
@@ -15,8 +31,7 @@ import type { MadePlanet } from "../worker/protocol.js";
 import { NOTHING_UNDER, refUnder, type Hover } from "./map-info.js";
 import { planetTestHook } from "./map-test-hook.js";
 import { planetGoals } from "./planet-goals.js";
-import { placeOf } from "./pages/place-of.js";
-import { SheetLayer, type Layer } from "./SheetLayer.js";
+import { refOnSheet, SheetLayer, type Layer } from "./SheetLayer.js";
 import type { Ground, StageProps } from "./stage.js";
 import type { Whole } from "./use-map-state.js";
 
@@ -44,9 +59,10 @@ const PATIENCE_MS = 400;
 /** A planet on the screen: its globe, the sheets of its lands, and what the reader does on them. */
 export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   const { world, faces, atlas } = made;
-  const { shown, map, flight, coloured, isPlaying, plan, applications, flat } = props;
-  const { onHover, onScale, onWait, onNorth } = props;
-  const { state, view, style, only } = shown;
+  const { shown, map, flight, colouring, coloured, lit, isPlaying } = props;
+  const { plan, applications, flat, onHover, onScale, onWait, onNorth } = props;
+  const { year, state, view, style, only } = shown;
+  const { yearStates } = map;
   const { radius } = faces;
   /** The sheet that a town lies on, and its plan. */
   const planOf = useCallback(
@@ -59,16 +75,50 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   const camera = useRef<GlobeCamera | null>(null);
   const viewport = useRef<Viewport | null>(null);
 
+  /** The sheet that is to be seen now. */
+  const [open, setOpen] = useState<Layer | null>(null);
+
+  const entry = useMemo(() => {
+    if (lit.entry === null) return null;
+    const { good } = lit.entry;
+    const light = good && lightOnGlobe(world, faces, yearStates, good, year);
+    return entryOnGlobe(colouring, state, lit.entry, light);
+  }, [world, faces, yearStates, colouring, state, year, lit]);
+  const table = useMemo(() => {
+    const isLit = entry === null ? undefined : (region: number) => entry.lands.has(region);
+    const isLitWay = entry === null ? undefined : (route: number) => entry.routes.has(route);
+    const isTrade = view === "trade";
+    return {
+      regions: provinceColours(coloured, state, isLit),
+      ways: isTrade ? wayColours(world, faces.lines, coloured, state, isLitWay) : null,
+    };
+  }, [world, faces, coloured, state, view, entry]);
+  const things = useMemo((): LitOnGlobe[] => {
+    const lights = (ref: EntityRef | null, strength: HighlightStrength): LitOnGlobe[] => {
+      if (ref === null) return [];
+      const here = open && refOnSheet(open.sheet, ref);
+      const isOnSheet =
+        here !== null &&
+        highlightOf(open!.ground.world, open!.ground.overlay, yearStates, here, year).bounds !==
+          null;
+      return [{ light: lightOnGlobe(world, faces, yearStates, ref, year), strength, isOnSheet }];
+    };
+    return [
+      ...lights(lit.subject, lit.isStory ? "story" : "follow"),
+      ...lights(lit.named, "hover"),
+    ];
+  }, [world, faces, yearStates, year, lit, open]);
+  const lights = useMemo(() => ({ things, entry }), [things, entry]);
   const colours = useMemo(
     () => ({
-      regions: provinceColours(coloured, state),
-      ways: view === "trade" ? wayColours(world, faces.lines, coloured, state) : null,
+      ...{ regions: table.regions, lands: markedLands(world, things) },
+      ...markedWays(table.ways, world.society.history.routes.length, things),
     }),
-    [world, faces, coloured, state, view],
+    [world, table, things],
   );
   const look = useMemo(
-    () => ({ kind: view, style, isAlone: only !== null, lit: null }),
-    [view, style, only],
+    () => ({ kind: view, style, isAlone: only !== null, lit: entry?.colour ?? null }),
+    [view, style, only, entry],
   );
   const namesIn = useMemo(
     () => createGlobeNames(world, faces, canvasMeasure(cssVar("--serif", LABEL_FONT_FAMILY))),
@@ -100,8 +150,6 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   useEffect(() => () => window.clearTimeout(waits.current.since), []);
   const layers = useRef(new Map<number, Layer>());
   const redraw = useRef<() => void>(() => {});
-  /** The sheet that is to be seen now. */
-  const [open, setOpen] = useState<Layer | null>(null);
   const seen = useRef(open);
   /** While the globe flies: the sheet it flies to, null for none. */
   const flies = useRef<{ to: number | null } | null>(null);
@@ -219,11 +267,14 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   };
 
   const goalOf = useMemo(() => {
-    const { provinces } = world.provinces;
+    const cellsIn = (provinces: readonly number[]): number[] =>
+      provinces.flatMap((p) => [...world.provinces.provinces[p]!.cells]);
     const cellsOf = (whole: Whole): readonly number[] => {
-      if (!("kind" in whole)) return whole.flatMap((p) => [...provinces[p]!.cells]);
-      const at = placeOf(world, null, whole, map.now.current.state);
-      return at === null ? [] : [mesh.cellAt(at)];
+      if (!("kind" in whole)) return cellsIn(whole);
+      const { year } = map.now.current;
+      const { lands, places } = lightOnGlobe(world, faces, map.yearStates, whole, year);
+      if (lands.length > 0) return cellsIn(lands.flatMap((land) => land.provinces));
+      return places.map((place) => mesh.cellAt(scaled(place, radius)));
     };
     return planetGoals({
       ...{ world, mesh, atlas, cellsOf },
@@ -236,7 +287,7 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
         return x === undefined ? null : { x, y: y! };
       },
     });
-  }, [world, mesh, atlas, map]);
+  }, [world, faces, mesh, atlas, map, radius]);
   const flyTo = useMemo((): GlobeFlight | null => {
     if (flight === null) return null;
     return {
@@ -258,7 +309,8 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
 
   return (
     <GlobeView
-      {...{ faces, colours, look, names, isPlaying, home, flyTo, onCameraChange, redraw }}
+      {...{ faces, colours, look, names, lights, isPlaying, home, flyTo, onCameraChange, redraw }}
+      inset={props.inset}
       sheet={open}
       hidden={props.isCovered}
       {...props.keys}

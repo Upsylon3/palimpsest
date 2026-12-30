@@ -3,6 +3,7 @@ import {
   away2,
   craftOpen,
   findRanges,
+  isElsewhere,
   middleOf,
   placeOf as placeOfCell,
   roadCourse,
@@ -16,8 +17,8 @@ import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { provincesOf } from "./facts/common.js";
 
 /**
- * Where an entity is, for a page to pan to; null when it is no place. With the scene of a flat map
- * it is where the map draws it.
+ * Where an entity is, for a page to pan to; null when it is no place, or not on this sheet of a
+ * planet. With the scene of a flat map it is where the map draws it.
  */
 export function placeOf(
   world: World,
@@ -28,7 +29,7 @@ export function placeOf(
   const mesh = world.geography.mesh;
   const h = world.society.history;
   const at = (cell: number): Place | null => {
-    if (cell < 0 || cell >= mesh.cellCount) return null;
+    if (cell < 0 || cell >= mesh.cellCount || isElsewhere(mesh, cell)) return null;
     if (scene === null) return placeOfCell(mesh, cell);
     return { x: scene.spotXY[2 * cell]!, y: scene.spotXY[2 * cell + 1]!, z: 0 };
   };
@@ -75,7 +76,8 @@ export function placeOf(
     case "event": {
       const e = h.events.get(ref.id);
       if (e === undefined) return null;
-      return at(e.cell) ?? placeOf(world, scene, { kind: "province", id: e.province }, state);
+      if (e.cell >= 0) return at(e.cell);
+      return placeOf(world, scene, { kind: "province", id: e.province }, state);
     }
     case "landmass":
       return middle(cellsWhere(world.geography.landmassOf, ref.id));

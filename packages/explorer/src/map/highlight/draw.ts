@@ -1,17 +1,23 @@
 import type { EntityRef } from "@palimpsest/core";
-import { INK } from "../atlas/palette.js";
-import type { Camera, Viewport } from "../camera.js";
+import { worldToScreen, type Camera, type Inset, type Point, type Viewport } from "../camera.js";
 import type { Rect } from "../labels/draw-labels.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import type { Highlight } from "./geometry.js";
+import {
+  DASHED_WASH,
+  HaloPen,
+  INK_SHARE,
+  INKS,
+  inOrder,
+  OUTLINE_WIDTH,
+  ROUTE_WIDTH,
+  SECOND_INK,
+  WASH,
+  WAY_WIDTH,
+  type HighlightStrength,
+  type Inks,
+} from "./ink.js";
 import { screenOf } from "./screen.js";
-
-/**
- * A hover is drawn in full and named. The subject of the tour's story stands out too, but only a
- * lost town or a fallen realm is named: the map names the others itself, and the story does. A
- * page's subject, followed through the years, is drawn faintly and unnamed.
- */
-export type HighlightStrength = "hover" | "story" | "follow";
 
 export interface DrawnHighlight {
   highlight: Highlight;
@@ -20,35 +26,7 @@ export interface DrawnHighlight {
 
 /** CSS px the map's edges keep clear of an arrow. */
 export const ARROW_EDGE_PX = 24;
-/** How much of a hover's ink an outline, a mark (a ring, a cross, a route) and the way of a treasure get. */
-const INK_SHARE: Record<HighlightStrength, { outline: number; mark: number; way: number }> = {
-  hover: { outline: 1, mark: 1, way: 1 },
-  story: { outline: 0.6, mark: 1, way: 1 },
-  follow: { outline: 1 / 3, mark: 1 / 3, way: 1 },
-};
-/** A war's second side: a red ink, as an atlas marks the other party. */
-export const SECOND_INK = "rgb(150, 52, 38)";
-const RING_PX = 10;
-/** The ring of a place where a treasure lay once, and the arrow on its way. */
-const SMALL_RING_PX = 4;
-const ARROW_PX = 5;
-const CROSS_PX = 4;
 const NAME_PX = 14;
-const DASH = [6, 4];
-
-type Inset = { left: number; top: number; right: number; bottom: number };
-
-export interface Inks {
-  ink: string;
-  paper: string;
-}
-const INKS: Inks = { ink: INK, paper: "#f3ecd8" };
-
-/** Hovers last, so that they are on top. */
-const inOrder = (items: readonly DrawnHighlight[]): DrawnHighlight[] => [
-  ...items.filter((i) => i.strength !== "hover"),
-  ...items.filter((i) => i.strength === "hover"),
-];
 
 /**
  * Draws the marks of what names in text light up, on a context set to CSS px: each outline washed
@@ -63,34 +41,13 @@ export function drawMarks(
   inks: Inks = INKS,
 ): void {
   const at = screenOf(ctx, camera, vp);
+  const pen = new HaloPen(ctx, inks.paper);
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   for (const { highlight: lit, strength } of inOrder(items)) {
     if (lit.bounds === null) continue;
-    let alpha = INK_SHARE[strength].outline;
-    // Halo then ink: a line that reads on land and sea alike.
-    const inkLine = (
-      path: () => void,
-      width: number,
-      colour: string,
-      dashed: boolean,
-      halo = true,
-    ): void => {
-      ctx.setLineDash(dashed ? DASH : []);
-      ctx.beginPath();
-      path();
-      if (halo) {
-        ctx.globalAlpha = 0.8 * alpha;
-        ctx.strokeStyle = inks.paper;
-        ctx.lineWidth = width + 2.5;
-        ctx.stroke();
-      }
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    };
+    pen.alpha = INK_SHARE[strength].outline;
     // Whether a chain's bounds meet the map, with room for the line's width.
     const cb = scene.chainBounds;
     const pad = 4 / camera.scale;
@@ -110,76 +67,32 @@ export function drawMarks(
         at.line(loop);
         ctx.closePath();
       }
-      ctx.globalAlpha = (o.dashed ? 0.07 : 0.14) * alpha;
+      ctx.globalAlpha = (o.dashed ? DASHED_WASH : WASH) * pen.alpha;
       ctx.fillStyle = colour;
       ctx.fill("nonzero");
-      inkLine(
-        () => {
-          for (const c of o.chains) if (onMap(c)) at.line(scene.chains[c]!.points);
-        },
-        2.2,
-        colour,
-        o.dashed,
-        // The wash sets an outline off the map; a halo along a whole realm would double the cost.
-        false,
-      );
+      const border = (): void => {
+        for (const c of o.chains) if (onMap(c)) at.line(scene.chains[c]!.points);
+      };
+      // The wash sets an outline off the map; a halo along a whole realm would double the cost.
+      pen.line(border, OUTLINE_WIDTH, colour, o.dashed, false);
     }
+    const along =
+      ({ roads, ships }: Highlight["ways"][number]["line"]) =>
+      (): void => {
+        for (const piece of [...roads, ...ships]) at.line(piece);
+      };
     const isWay = lit.ways.length > 0;
     for (const { line, ink, dashed, arrow } of lit.ways) {
-      alpha = INK_SHARE[strength].way * ink;
-      const way = (): void => {
-        for (const piece of [...line.roads, ...line.ships]) at.line(piece);
-      };
-      inkLine(way, 2.6, SECOND_INK, dashed);
+      pen.alpha = INK_SHARE[strength].way * ink;
+      pen.line(along(line), WAY_WIDTH, SECOND_INK, dashed);
       if (arrow === null) continue;
-      const [x, y] = [at.x(arrow.x), at.y(arrow.y)];
-      const [dx, dy] = [arrow.dx * ARROW_PX, arrow.dy * ARROW_PX];
-      const head = (): void => {
-        ctx.moveTo(x - dx - dy, y - dy + dx);
-        ctx.lineTo(x + dx, y + dy);
-        ctx.lineTo(x - dx + dy, y - dy - dx);
-      };
-      inkLine(head, 2.6, SECOND_INK, false);
+      pen.arrow(at.x(arrow.x), at.y(arrow.y), arrow.dx, arrow.dy, SECOND_INK);
     }
-    alpha = INK_SHARE[strength][isWay ? "way" : "mark"];
-    for (const r of lit.routes) {
-      inkLine(
-        () => {
-          const { roads, ships } = scene.routes.lines[r]!;
-          for (const piece of [...roads, ...ships]) at.line(piece);
-        },
-        3.5,
-        inks.ink,
-        false,
-      );
-    }
-    for (const ring of lit.rings) {
-      inkLine(
-        () => {
-          const radius = ring.small === true ? SMALL_RING_PX : RING_PX;
-          ctx.moveTo(at.x(ring.x) + radius, at.y(ring.y));
-          ctx.arc(at.x(ring.x), at.y(ring.y), radius, 0, 2 * Math.PI);
-        },
-        2,
-        isWay ? SECOND_INK : inks.ink,
-        ring.dashed,
-      );
-    }
-    for (const c of lit.crosses) {
-      const x = at.x(c.x);
-      const y = at.y(c.y);
-      inkLine(
-        () => {
-          ctx.moveTo(x - CROSS_PX, y - CROSS_PX);
-          ctx.lineTo(x + CROSS_PX, y + CROSS_PX);
-          ctx.moveTo(x + CROSS_PX, y - CROSS_PX);
-          ctx.lineTo(x - CROSS_PX, y + CROSS_PX);
-        },
-        1.6,
-        inks.ink,
-        false,
-      );
-    }
+    pen.alpha = INK_SHARE[strength][isWay ? "way" : "mark"];
+    for (const r of lit.routes) pen.line(along(scene.routes.lines[r]!), ROUTE_WIDTH, inks.ink);
+    for (const { x, y, dashed, small } of lit.rings)
+      pen.ring(at.x(x), at.y(y), isWay ? SECOND_INK : inks.ink, dashed, small);
+    for (const { x, y } of lit.crosses) pen.cross(at.x(x), at.y(y), inks.ink);
   }
   ctx.restore();
 }
@@ -195,6 +108,54 @@ export interface LitName {
   arrow: { x: number; y: number; dx: number; dy: number } | null;
 }
 
+/** The part of a view that the panels leave free, CSS px. */
+export const freeIn = (vp: Viewport, inset: Inset): Rect => ({
+  ...{ left: inset.left, top: inset.top },
+  ...{ right: vp.widthCss - inset.right, bottom: vp.heightCss - inset.bottom },
+});
+
+/** The name of what is in view at (x, y): kept clear of the panels and of the edges. */
+export function nameAt(free: Rect, ref: EntityRef, text: string, { x, y }: Point): LitName {
+  const keep = (v: number, lo: number, hi: number): number =>
+    lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
+  return {
+    ...{ ref, text, arrow: null },
+    x: keep(x, free.left + ARROW_EDGE_PX * 2, free.right - ARROW_EDGE_PX * 2),
+    y: keep(y, free.top + ARROW_EDGE_PX, free.bottom - ARROW_EDGE_PX),
+  };
+}
+
+/** The name of what is out of sight beside an arrow toward it, on the side that the view is on. */
+export function nameBy(
+  ref: EntityRef,
+  text: string,
+  arrow: NonNullable<LitName["arrow"]>,
+): LitName {
+  return { ref, text, x: arrow.x - arrow.dx * 26, y: arrow.y - arrow.dy * 22, arrow };
+}
+
+/** An arrow from the middle of what is free toward a point beside it, at the edge. */
+export function arrowTo(free: Rect, to: Point): NonNullable<LitName["arrow"]> {
+  const middle = { x: (free.left + free.right) / 2, y: (free.top + free.bottom) / 2 };
+  const far = Math.hypot(to.x - middle.x, to.y - middle.y) || 1;
+  const [dx, dy] = [(to.x - middle.x) / far, (to.y - middle.y) / far];
+  const reachX = (free.right - free.left) / 2 - ARROW_EDGE_PX;
+  const reachY = (free.bottom - free.top) / 2 - ARROW_EDGE_PX;
+  const t = Math.max(
+    0,
+    Math.min(
+      dx === 0 ? Infinity : reachX / Math.abs(dx),
+      dy === 0 ? Infinity : reachY / Math.abs(dy),
+    ),
+  );
+  return { x: middle.x + dx * t, y: middle.y + dy * t, dx, dy };
+}
+
+/** Whether something so strong is named: a story's thing only when the map has no name for it. */
+export const isNamed = (strength: HighlightStrength, ref: EntityRef, dashed: boolean): boolean =>
+  strength === "hover" ||
+  (strength === "story" && dashed && (ref.kind === "settlement" || ref.kind === "realm"));
+
 /**
  * Where the names go of what names in text light up: for a hover, its name, or an arrow toward it
  * at the edge of the map when it lies wholly outside the part the panels leave visible.
@@ -206,65 +167,24 @@ export function litNames(
   inset: Inset,
 ): LitName[] {
   const names: LitName[] = [];
-  const sx = (x: number): number => vp.widthCss / 2 + (x - camera.centerX) * camera.scale;
-  const sy = (y: number): number => vp.heightCss / 2 + (y - camera.centerY) * camera.scale;
-  const visible = {
-    left: inset.left,
-    top: inset.top,
-    right: vp.widthCss - inset.right,
-    bottom: vp.heightCss - inset.bottom,
+  const free = freeIn(vp, inset);
+  const seen = (x: number, y: number): Point => {
+    const { sx, sy } = worldToScreen(camera, vp, x, y);
+    return { x: sx, y: sy };
   };
   for (const { highlight: lit, strength } of inOrder(items)) {
-    if (lit.bounds === null) continue;
-    const lost =
-      (lit.ref.kind === "settlement" || lit.ref.kind === "realm") &&
-      [...lit.outlines, ...lit.rings].some((mark) => mark.dashed);
-    if (lit.name === null || strength === "follow" || (strength === "story" && !lost)) continue;
+    if (lit.bounds === null || lit.name === null) continue;
+    const dashed = [...lit.outlines, ...lit.rings].some((mark) => mark.dashed);
+    if (!isNamed(strength, lit.ref, dashed)) continue;
     const { ref } = lit;
-    const { text } = lit.name;
+    const { text, x, y } = lit.name;
     const [x0, y0, x1, y1] = lit.bounds;
-    const off =
-      sx(x1) < visible.left ||
-      sx(x0) > visible.right ||
-      sy(y1) < visible.top ||
-      sy(y0) > visible.bottom;
-    if (!off) {
-      // Partly in view: a name that falls under the panel or off the edge is kept on the map.
-      const keep = (v: number, lo: number, hi: number): number =>
-        lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-      const x = sx(lit.name.x);
-      const y = sy(lit.name.y);
-      names.push({
-        ref,
-        text,
-        x: keep(x, visible.left + ARROW_EDGE_PX * 2, visible.right - ARROW_EDGE_PX * 2),
-        y: keep(y, visible.top + ARROW_EDGE_PX, visible.bottom - ARROW_EDGE_PX),
-        arrow: null,
-      });
-      continue;
-    }
-    if (strength === "story") continue;
-    // An arrow from the middle of what is visible toward the thing, at the edge of the map.
-    const cx = (visible.left + visible.right) / 2;
-    const cy = (visible.top + visible.bottom) / 2;
-    let dx = (sx(x0) + sx(x1)) / 2 - cx;
-    let dy = (sy(y0) + sy(y1)) / 2 - cy;
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len;
-    dy /= len;
-    const reachX = (visible.right - visible.left) / 2 - ARROW_EDGE_PX;
-    const reachY = (visible.bottom - visible.top) / 2 - ARROW_EDGE_PX;
-    const t = Math.max(
-      0,
-      Math.min(
-        dx === 0 ? Infinity : reachX / Math.abs(dx),
-        dy === 0 ? Infinity : reachY / Math.abs(dy),
-      ),
-    );
-    const x = cx + dx * t;
-    const y = cy + dy * t;
-    // The name sits on the map's side of the arrow.
-    names.push({ ref, text, x: x - dx * 26, y: y - dy * 22, arrow: { x, y, dx, dy } });
+    const [first, last] = [seen(x0, y0), seen(x1, y1)];
+    const isOff =
+      last.x < free.left || first.x > free.right || last.y < free.top || first.y > free.bottom;
+    if (!isOff) names.push(nameAt(free, ref, text, seen(x, y)));
+    else if (strength === "hover")
+      names.push(nameBy(ref, text, arrowTo(free, seen((x0 + x1) / 2, (y0 + y1) / 2))));
   }
   return names;
 }

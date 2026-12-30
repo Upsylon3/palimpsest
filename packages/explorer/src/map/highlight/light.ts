@@ -1,6 +1,6 @@
 import type { FlatWorld, YearState } from "@palimpsest/core";
 import { INK, PAINTED_SEA, SEA } from "../atlas/palette.js";
-import type { Camera, Viewport } from "../camera.js";
+import type { Camera, Point, Viewport } from "../camera.js";
 import type { OverlayScene } from "../overlay/overlay-scene.js";
 import {
   LIT_ALPHA,
@@ -131,7 +131,6 @@ export function drawLight(
 ): void {
   if (light.loops.length === 0 && light.routes.length === 0 && light.rings.length === 0) return;
   const at = screenOf(ctx, camera, vp);
-  const shade = mixed(light.colour, INK, LIT_EDGE_INK);
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -144,7 +143,7 @@ export function drawLight(
     ctx.fillStyle = light.colour;
     ctx.fill("evenodd");
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = shade;
+    ctx.strokeStyle = edgeOf(light.colour);
     ctx.lineWidth = LIT_EDGE_WIDTH;
     ctx.stroke();
   }
@@ -162,17 +161,23 @@ export function drawLight(
     ctx.lineWidth = LIT_ROUTE_WIDTH;
     ctx.stroke();
   }
-  for (const { x, y } of light.rings) {
-    ctx.beginPath();
-    ctx.arc(at.x(x), at.y(y), RING, 0, 2 * Math.PI);
-    ctx.strokeStyle = PAPER;
-    ctx.lineWidth = 4.5;
-    ctx.stroke();
-    ctx.strokeStyle = shade;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
+  for (const { x, y } of light.rings) ringTown(ctx, { x: at.x(x), y: at.y(y) }, light.colour);
   ctx.restore();
+}
+
+/** The edge of what is lit in a colour. */
+const edgeOf = (colour: string): string => mixed(colour, INK, LIT_EDGE_INK);
+
+/** Draws a ring round a town, CSS px, that makes the good which is lit in `colour`. */
+export function ringTown(ctx: CanvasRenderingContext2D, { x, y }: Point, colour: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, RING, 0, 2 * Math.PI);
+  ctx.strokeStyle = PAPER;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = edgeOf(colour);
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 /**
