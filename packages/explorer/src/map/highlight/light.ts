@@ -16,6 +16,7 @@ import {
 import { comesUnder, washIn, type MapViewKind, type ViewColouring } from "../overlay/views.js";
 import { coastOf, groupLoops } from "../overlay/wash.js";
 import type { MapStyle } from "../style.js";
+import { onceForBoth } from "../../state/kept.js";
 import { outlineChains, outlineLoops, type Highlight } from "./geometry.js";
 import type { SignPlaces } from "../overlay/signs.js";
 import { screenOf, type Screen } from "./screen.js";
@@ -32,7 +33,7 @@ export interface Light {
   rings: readonly { x: number; y: number }[];
 }
 
-const lights = new WeakMap<ViewColouring, Map<number, Light>>();
+const lightsOn = onceForBoth<OverlayScene, ViewColouring, Map<number, Light>>(() => new Map());
 
 /** What the entry `id` of the legend of `view` has on the map in the year of `state`, in `colour`. */
 export function lightOf(
@@ -43,8 +44,7 @@ export function lightOf(
   id: number,
   colour: string,
 ): Light {
-  let known = lights.get(view);
-  if (known === undefined) lights.set(view, (known = new Map()));
+  const known = lightsOn(scene, view);
   let light = known.get(id);
   if (light === undefined) {
     const provinces: number[] = [];

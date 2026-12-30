@@ -1,4 +1,5 @@
 import type { FlatMeshData, FlatWorld, YearState } from "@palimpsest/core";
+import { onceForBoth } from "../../state/kept.js";
 
 /** One ocean label for each this many km of width. */
 export const OCEAN_SPAN_KM = 1500;
@@ -425,11 +426,7 @@ export interface RealmSites {
   area: Float64Array;
 }
 
-const realmSites = new WeakMap<YearState, RealmSites>();
-
-export function realmSitesOf(world: FlatWorld, state: YearState): RealmSites {
-  const known = realmSites.get(state);
-  if (known !== undefined) return known;
+export const realmSitesOf = onceForBoth((world: FlatWorld, state: YearState): RealmSites => {
   const mesh = world.geography.mesh;
   const realms = world.society.history.realms.length;
   const provinceOf = world.provinces.provinceOf;
@@ -446,7 +443,5 @@ export function realmSitesOf(world: FlatWorld, state: YearState): RealmSites {
     if (r >= 0 && state.realmAlive[r] === 1) area[r]! += p.areaKm2;
   });
   const sites = interiorSites(mesh, group, realms, distanceFromEdge(mesh, group, realms), SPOTS);
-  const result = { sites, area };
-  realmSites.set(state, result);
-  return result;
-}
+  return { sites, area };
+});
