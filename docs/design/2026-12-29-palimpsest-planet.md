@@ -1,6 +1,6 @@
 # A whole planet
 
-_Status: approved by the owner, 2026-12-29. Its first step, 1.6, is out. Of 2.0 the sphere and the land on it are built; the app cannot show them yet._
+_Status: approved by the owner, 2026-12-29. Its first step, 1.6, is out. Of 2.0 the sphere, the land on it and its history are built; the app cannot show them yet._
 
 The first version thinned the planet out to stay within 1.5 GB of memory. The owner then set the direction: the best first, whatever the wait and the hardware, and a lighter version for phones and slower computers afterwards. Today's worlds may change where that helps.
 
@@ -139,10 +139,10 @@ Today's way was measured on a planet with half the cells and 257,302 events. The
 - 25 to 35 per cent of a planet is land, in 3 to 7 continents. Their coasts bend much wider than those of a map: at full size whole lands looked cut with a ruler. Shelves are at most 200 m deep. 4 to 8 chains of islands lie along the way their plate moves, a volcano on the youngest island of each.
 - The bands of wind follow the sun through half a year. Without that, dry stripes ran straight round the planet.
 - Rivers fill hollows with silt, so that the rainy lowlands are not one great lake district. Northern forest covers 5 to 14 per cent of the land.
-- A cell feeds half as many people as on a map. Planet `d` has food for 804 million.
+- Good land feeds as many people as on a map, thinner land only a part of that, down to a quarter. Planet `d` has food for 1,107 million.
 - Oceans are parted in their straits, where the way between two wide seas is narrower than the smaller of them.
 - Rain follows the wind until the air is settled, once for each of four seasons. The slopes it climbs are smoothed, so that wide and narrow cells give the same climate.
-- Planet `d` has 2.3 million cells and 9,653 provinces. Its land takes 72 seconds and 683 MB.
+- Planet `d` has 2.3 million cells and 12,525 provinces. Its land takes 68 seconds, with 1,500 years of history it is 2 minutes and 48 seconds, and 1.6 GB of memory at the most.
 
 ### 5.3 The long dawn
 
@@ -181,6 +181,13 @@ What a land can feed, how large a realm can grow, what is built and what towns l
 - The tone stays sober: numbers and what followed, nothing graphic.
 
 In the picture planet the two great lands meet in 1200: 213 million people on one side, 21 million on the other. In that year none of the 36 realms on the smaller land knows the heavy plough, the watermill or the printed book. In 1500, 48 of its 49 realms know the plough, and 30 have mills and print.
+
+**As built in 2.0** (all numbers: [CALIBRATION.md](../CALIBRATION.md#the-history-of-a-planet-for-200)):
+
+- Lands joined by a border or by at most 400 km of sea are one circle. Empty lands belong to no one, so nobody is met there: they join the circle of whoever settles them.
+- Ships follow the coast, up to 3,000 km, to where the open sea is narrowest. How much of it they cross depends on how much their people is at home at sea: 500 to 2,000 km without a compass, 6,500 at most with the best ships.
+- After a meeting goods and sicknesses pass at once, knowledge after 20 years, settlers after 40, faiths and wars after 60, marriages after 100.
+- On four planets lands met one to four times, the first of them in the years 99, 742, 1342 and 1361.
 
 ### 5.6 The present
 

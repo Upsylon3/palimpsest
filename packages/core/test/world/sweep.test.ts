@@ -1,27 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { checkHistoryInvariants } from "../../src/history/invariants";
 import { foldName } from "../../src/language/names";
 import { geographyDigest, worldDigest } from "../../src/world/digest";
 import { generateWorld } from "../../src/world/generate";
 import { resolveSettings } from "../../src/world/settings";
-import { checkGeographyInvariants } from "../../src/world/invariants";
 import type { FlatWorld } from "../../src/world/types";
 import { findStories } from "../../src/stories/find";
 import { nameStats } from "../history/name-stats";
-import { checkProvinces } from "../provinces/structure";
 import { storyProblems } from "../stories/check";
 import { readSentences } from "../text/check";
+import { checkWorld } from "../world-with";
 
 // Every check that needs many worlds, on worlds built once: building one takes twenty times as
 // long as checking it.
-
-/** Fails with the seed and every rule of the geography, the history and the provinces it breaks. */
-function checkWorld(world: FlatWorld): void {
-  const broken = [...checkGeographyInvariants(world), ...checkHistoryInvariants(world)];
-  const seed = `seed ${world.settings.seed}`;
-  expect(broken.map((v) => `${v.code}: ${v.message}`).join("\n"), seed).toBe("");
-  checkProvinces(world);
-}
 
 /** Standard deviation over the mean of a count across worlds. */
 function spread(values: number[]): number {

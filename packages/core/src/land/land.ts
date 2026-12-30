@@ -50,10 +50,12 @@ export const BIOME_DENSITY: readonly number[] = (() => {
 })();
 
 /**
- * On a planet a cell feeds this share of that: its peoples begin on every continent at once, and
- * would be twice as many as those of the Earth in 1500.
+ * On a planet only the best land feeds all of that, `full` people per km² or more. Thinner land
+ * feeds its share of it (half as good land a quarter as many), at least the `least` share. Used to
+ * the full everywhere, a planet would have twice as many people as the Earth in 1500, and
+ * hardly a country much richer than the next.
  */
-const PLANET_FEEDS = 0.5;
+const PLANET_USE = { full: 30, least: 0.25 };
 
 /** The forest biomes: temperate, tropical and boreal (Taiga). */
 export const FOREST_BIOMES: readonly number[] = [
@@ -162,7 +164,8 @@ export function computeLand(mesh: Mesh, g: Geography, rng: Prng): Land {
 
     fertility[c] = Math.min(1, density / FULL_DENSITY);
     capacity[c] = density * mesh.area[c]!;
-    if (mesh.kind === "round") capacity[c]! *= PLANET_FEEDS;
+    if (mesh.kind === "round")
+      capacity[c]! *= Math.min(1, Math.max(PLANET_USE.least, density / PLANET_USE.full));
 
     const oreDraw = rng.next();
     const saltDraw = rng.next();

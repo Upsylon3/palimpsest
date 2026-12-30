@@ -4,11 +4,10 @@ import { GOODS } from "./goods";
 import { legsIn } from "./roads";
 import { INNOVATIONS, eraYear, requirementsMet } from "./innovations";
 import {
-  LOCAL_REPEAT_KM,
-  MAX_SHARED_PLACES,
   NAME_UNIQUENESS,
   foldName,
   isPlaced,
+  localNamesAt,
   namesApart,
   type NameRecord,
 } from "../language/names";
@@ -22,6 +21,7 @@ import { armsKey } from "./heraldry";
 import type { InvariantViolation, World } from "../world/types";
 import { effectiveCapacity } from "./demography";
 import type { Reckoning } from "./economy";
+import { checkMeetings } from "./meetings";
 import { SNAPSHOT_INTERVAL } from "./simulate";
 import { PLAGUE } from "./plague";
 import { landGives } from "./prizes";
@@ -131,6 +131,8 @@ const OVERFED_FACTOR = 1.05;
  *   the place; a raid on the raiders' own land, or on a place outside the province it names; damage to none or more than all of a settlement's houses, or that left more people
  *   than there were; walls weaker than the last, or not of the same ring or the next; a market in
  *   a province that has one; or any of these, or a quarter, in a settlement not standing.
+ * - `not-met`: something that passed on a planet between two lands before it could
+ *   (`checkMeetings`).
  *
  * The state checks run at every snapshot, so the last one is the final state.
  */
@@ -286,12 +288,13 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
     if (NAME_UNIQUENESS[n.kind] === "none") return;
     const key = foldName(n.text);
     const twins = byText.get(key) ?? [];
+    const { repeat, most } = localNamesAt(n);
     for (const j of twins) {
       const o = society.names[j]!;
-      const apart = local(n) && local(o) && namesApart(n, o) >= LOCAL_REPEAT_KM;
+      const apart = local(n) && local(o) && namesApart(n, o) >= repeat;
       if (!apart) add("name-unique", `names ${j} and ${i} are both "${n.text}"`);
     }
-    if (twins.length >= MAX_SHARED_PLACES) {
+    if (twins.length >= most) {
       add("name-unique", `${twins.length + 1} names are "${n.text}"`);
     }
     byText.set(key, [...twins, i]);
@@ -328,6 +331,7 @@ export function checkHistoryInvariants(world: World): InvariantViolation[] {
   checkLandmarks(world, add);
   checkBooks(world, add);
   checkTreasures(world, add);
+  checkMeetings(world, add);
   return out;
 }
 
@@ -943,22 +947,29 @@ const DEADLY: ReadonlySet<Reign["out"]> = new Set([
 function checkCaptives(world: World, add: Add): void {
   const h = world.society.history;
   const chars = h.characters;
-  for (const x of captivities(h)) {
+  const held = captivities(h);
+  /** When each prisoner married, had a child or began a landmark. */
+  const deedsOf = new Map<number, number[]>(held.map((x) => [x.ruler, []]));
+  const did = (who: number, year: number): void => void deedsOf.get(who)?.push(year);
+  for (const m of h.marriages) for (const id of [m.husband, m.wife]) did(id, m.year);
+  for (const c of chars) for (const id of [c.father, c.mother]) did(id, c.born);
+  for (const l of h.landmarks) did(l.builderCharacter, l.begun);
+  for (const x of held) {
     const who = `${x.ruler}, held by ${x.captor} from ${x.from} to ${x.to}`;
     if ((x.to < 0 ? h.years : x.to) - x.from > PRISON.years) add("captivity-endless", who);
     const inside = (year: number): boolean => year > x.from && (x.to < 0 || year < x.to);
-    for (const e of h.events) {
-      if (e.id <= x.taken || (x.freed >= 0 ? e.id >= x.freed : x.to >= 0 && e.year >= x.to))
-        continue;
+    const { events } = h;
+    const over = (id: number): boolean =>
+      x.freed >= 0 ? id >= x.freed : x.to >= 0 && events.year(id) >= x.to;
+    for (let id = x.taken + 1; id < events.length && !over(id); id++) {
+      const e = events.get(id)!;
       const leads =
         e.type === "battle" && e.subjects.some((s) => s.kind === "character" && s.id === x.ruler);
       if (leads || e.actor === x.ruler)
         add("captive-acts", `event ${e.id} (${e.type}, year ${e.year}) by ${who}`);
     }
     const deeds = [
-      ...h.marriages.filter((m) => m.husband === x.ruler || m.wife === x.ruler).map((m) => m.year),
-      ...chars.filter((c) => c.father === x.ruler || c.mother === x.ruler).map((c) => c.born),
-      ...h.landmarks.filter((l) => l.builderCharacter === x.ruler).map((l) => l.begun),
+      ...deedsOf.get(x.ruler)!,
       ...h.reigns.filter((r) => r.ruler === x.ruler && r.realm !== x.realm).map((r) => r.start),
     ];
     for (const year of deeds.filter(inside))

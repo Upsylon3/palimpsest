@@ -22,6 +22,7 @@ import {
   rngOfReigns,
   strikeDown,
 } from "./characters";
+import { realmsMet } from "./circles";
 import { ALLIANCE, VASSALAGE, imposeTribute, relationsOf } from "./diplomacy";
 import { isBloodRelative, kinOf } from "./dynasties";
 import { alive, familyOf, seatOf, type Fate } from "./family";
@@ -1061,6 +1062,8 @@ export function createWarSystem(options: WarOptions = {}): HistorySystem {
           if (year - history.realms[target]!.founded < YOUNG_REALM_YEARS) continue;
           if (atPeace(ctx, attacker, lastPeace.get(pairKey(attacker, target)), year)) continue;
           if (allies.includes(target) || isAbove(state, attacker, target)) continue;
+          // A colony's neighbours across the sea are left alone until they are known well.
+          if (!realmsMet(ctx, attacker, target, "war", year)) continue;
           const contact = contacts.get(target)!;
 
           const claimed = owned[target]!.filter((p) => state.provincePeople[p] === people);

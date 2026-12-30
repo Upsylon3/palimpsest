@@ -1,13 +1,14 @@
 import { Biome } from "../biomes/biomes";
-import { meshFromData } from "../geometry/flat-mesh";
-import { away2, kmApart, kmBetween, meanCellKm2, middleOf, walkBetween } from "../geometry/place";
+import { kmBetween, middleOf } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
-import { isForest, touchesSea } from "../land/land";
+import { isForest } from "../land/land";
 import { cultureNow } from "../peoples/culture";
 import { IndexedMinHeap } from "../util/min-heap";
 import type { World } from "../world/types";
 import type { Reckoning } from "./economy";
+import { firstCircles } from "./circles";
 import { openSeaKm, shipFactor } from "./innovations";
+import { LONGEST_CROSSING_KM, landfall, seaPorts } from "./ports";
 import { LANDMARK_STATE, warSides } from "./types";
 
 /** Path costs, per km (`legCost`). */
@@ -111,14 +112,15 @@ const graphCache = new WeakMap<object, TradeGraph>();
 const countryCache = new WeakMap<object, TradeGraph>();
 
 /**
- * The trade graph of a world, worked out once: the legs of `countryGraph` and the open-sea legs
- * (`openSeaLegs`), longer than 400 km.
+ * The trade graph of a world, worked out once: the legs of `countryGraph`, the open-sea legs
+ * (`openSeaLegs`), longer than 400 km, and on a planet those from land to land (`crossingLegs`).
  */
 export function tradeGraph(world: Pick<World, "geography" | "provinces">): TradeGraph {
   const cached = graphCache.get(world.provinces);
   if (cached !== undefined) return cached;
   const { legs, terrain } = countryLegs(world);
-  legs.push(...openSeaLegs(world));
+  const open = openSeaLegs(world);
+  legs.push(...open, ...crossingLegs(world, open));
   const out = graphOf(terrain.length, legs, terrain);
   graphCache.set(world.provinces, out);
   return out;
@@ -183,58 +185,6 @@ function countryLegs(world: Pick<World, "geography" | "provinces">): {
   return { legs, terrain };
 }
 
-/** The ports of a world, and the straight ways over water between them. */
-export interface SeaPorts {
-  /** Per province, its port: the cell of it on the sea nearest its centroid, -1 for none. */
-  port: Int32Array;
-  /** The straight line between the ports of two provinces, km. */
-  km(a: number, b: number): number;
-  /** Whether that line runs over water (checked one cell spacing at a time, past the first and last). */
-  clear(a: number, b: number): boolean;
-}
-
-const portCache = new WeakMap<object, SeaPorts>();
-
-/** The ports of a world (`SeaPorts`), found once per province map. */
-export function seaPorts(world: Pick<World, "geography" | "provinces">): SeaPorts {
-  const known = portCache.get(world.provinces);
-  if (known !== undefined) return known;
-  const pm = world.provinces;
-  const g = world.geography;
-  const mesh = meshFromData(g.mesh);
-  const n = pm.provinces.length;
-  const step = Math.sqrt(meanCellKm2(mesh));
-  const port = new Int32Array(n).fill(-1);
-  for (let p = 0; p < n; p++) {
-    const cells = pm.provinces[p]!.cells;
-    if (!pm.provinces[p]!.coastal || cells.length === 0) continue;
-    const middle = middleOf(mesh, cells);
-    let best = Infinity;
-    for (const c of cells) {
-      if (!touchesSea(g, c)) continue;
-      const d = away2(mesh, middle, c);
-      if (d < best) {
-        best = d;
-        port[p] = c;
-      }
-    }
-  }
-  const between = (a: number, b: number): number => kmApart(mesh, port[a]!, port[b]!);
-  const overWater = new Map<number, boolean>();
-  const clear = (a: number, b: number): boolean => {
-    const key = Math.min(a, b) * n + Math.max(a, b);
-    const known = overWater.get(key);
-    if (known !== undefined) return known;
-    let ok = true;
-    walkBetween(mesh, port[a]!, port[b]!, step, (c) => (ok = g.isLand[c] !== 1));
-    overWater.set(key, ok);
-    return ok;
-  };
-  const out: SeaPorts = { port, km: between, clear };
-  portCache.set(world.provinces, out);
-  return out;
-}
-
 /**
  * The open-sea legs of a world. Two ports (`seaPorts`) more than `seaKm` and at most `openKm` apart
  * are joined when the way between them runs over water, unless the two provinces share a border or
@@ -278,6 +228,48 @@ export function openSeaLegs(world: Pick<World, "geography" | "provinces">): Leg[
   return [...kept.entries()].sort((x, y) => x[0] - y[0]).map(([, leg]) => leg);
 }
 
+/** A land with so large a share of a planet's provinces is one that ships look for from anywhere. */
+const LARGE_SHARE = 0.01;
+
+/**
+ * On a planet, the legs from one circle of lands (`firstCircles`) to the others that `known` lacks:
+ * from every port to the nearest shore of each large one that open water leads to, at most 6,500 km
+ * away. None on a flat map, which is one circle.
+ */
+export function crossingLegs(
+  world: Pick<World, "geography" | "provinces">,
+  known: readonly Leg[],
+): Leg[] {
+  const { port } = seaPorts(world);
+  const n = port.length;
+  const circleOf = firstCircles(world);
+  const shores = new Map<number, number[]>();
+  const size = new Map<number, number>();
+  circleOf.forEach((circle, p) => {
+    size.set(circle, (size.get(circle) ?? 0) + 1);
+    if (port[p]! < 0) return;
+    const list = shores.get(circle);
+    if (list === undefined) shores.set(circle, [p]);
+    else list.push(p);
+  });
+  const large = [...shores].filter(([circle]) => size.get(circle)! >= LARGE_SHARE * n);
+  const seen = new Set(known.map((leg) => leg.from * n + leg.to));
+  const out: Leg[] = [];
+  for (let p = 0; p < n; p++) {
+    if (port[p]! < 0) continue;
+    for (const [circle, there] of large) {
+      if (circle === circleOf[p]) continue;
+      const way = landfall(world, p, there, LONGEST_CROSSING_KM);
+      if (way === undefined) continue;
+      const [from, to] = [Math.min(p, way.to), Math.max(p, way.to)];
+      if (seen.has(from * n + to)) continue;
+      seen.add(from * n + to);
+      out.push({ from, to, km: way.km, mode: MODE.sea });
+    }
+  }
+  return out;
+}
+
 /** What a path's cost depends on besides the land: who owns it, who sails, who is at war. */
 export interface TradeLaws {
   /** Per province, its realm, -1 for none. */
@@ -291,6 +283,8 @@ export interface TradeLaws {
   openSeaKm?(realm: number): number;
   /** Whether boats go by a canal from one province to its neighbour, never when not given. */
   hasCanal?(a: number, b: number): boolean;
+  /** Whether those of one province know the other (`haveMet`), always when not given. */
+  met?(a: number, b: number): boolean;
 }
 
 /** How a leg is travelled: as the land has it, or by the canal that was dug there (`MODE`). */
@@ -340,7 +334,7 @@ export function lawsOf(ctx: Pick<Reckoning, "world" | "society" | "state">): Tra
  * land, 0.4 along a river or a canal, 0.5 by sea (only when the owner of either end sails, times
  * the better `shipFactor` of the sailing owners, and 60 for the harbours; an open-sea leg only
  * within their `openSeaKm`); +20 % when it crosses a realm's border; impassable (Infinity) between
- * two realms at war, or by sea with no sailors.
+ * two realms at war, by sea with no sailors, or to a land that nobody has heard of.
  */
 export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const a = g.from[leg]!;
@@ -352,6 +346,7 @@ export function legCost(g: TradeGraph, laws: TradeLaws, leg: number): number {
   const mode = legMode(g, laws, leg);
   let perKm: number;
   if (mode === MODE.sea) {
+    if (laws.met?.(a, b) === false) return Infinity;
     // The ships of a sailing owner of either end: the better of the two.
     const sa = laws.sails(oa);
     const sb = laws.sails(ob);

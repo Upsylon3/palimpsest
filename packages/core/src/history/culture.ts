@@ -169,7 +169,7 @@ function drift(ctx: SimContext, w: Work, rng: Prng, year: number): void {
     const sides = new Set([h.realms[war.attacker]!.people, h.realms[war.defender]!.people]);
     for (const people of sides) wars[people] = wars[people]! + 1;
   }
-  const min = routeMin(ctx.state.provincePopulation);
+  const min = routeMin(ctx.world, ctx.state.provincePopulation);
 
   for (let people = 0; people < N; people++) {
     if (state.peopleAlive[people] !== 1 || count[people] === 0) continue;

@@ -850,8 +850,8 @@ What a planet does differently from a map ([Geography](architecture/geography.md
 | Slopes that the wind climbs  | those of the ground smoothed over 50 km                                                                   | `SLOPE_KM`                                          |
 | Silt                         | fills hollows up to 70 m deep, all of it where 500 mm a year run off at 8 °C                              | `hydrology/silt.ts`                                 |
 | Ice, tundra, northern forest | below -14, -7 and 4 °C, the forest from 200 mm of rain                                                    | `COLD` (`biomes/biomes.ts`)                         |
-| Food                         | half of what the same cell feeds on a map                                                                 | `PLANET_FEEDS` (`land/land.ts`)                     |
-| Provinces                    | 8 000 km² where the land feeds 7.5 people per km² or more, up to 60 000 where it feeds hardly any         | `WIDEST_KM2`, `WELL_FED` (`provinces/provinces.ts`) |
+| Food                         | as on a map from 30 people per km² on; below, that times the density / 30, at least a quarter of it       | `PLANET_USE` (`land/land.ts`)                       |
+| Provinces                    | 6 000 km² where the land feeds 6 people per km² or more, up to 60 000 where it feeds hardly any           | `WIDEST_KM2`, `WELL_FED` (`provinces/provinces.ts`) |
 | A strait between two oceans  | at most 0.85 times as wide as the narrower of them                                                        | `STRAIT` (`world/oceans.ts`)                        |
 
 ### What came out
@@ -882,5 +882,54 @@ What did not work:
 - the slopes of single cells in the wind: on narrow cells the same planet got 1.3 to 1.8 times the rain, so that wide ones could not stand for it
 - a lake in every hollow: belts of lakes in the rainy lowlands
 - the food of a map: 1 132 million people in 1500 on planet `d`, where the Earth had about 425
+- half of that food everywhere: land that feeds 20 people per km² or more then fed 35 million people on `d`, where it feeds 632 million now, so there was little for cities to live on
 - parting the ocean at a set distance between its middles: another cell width gave other oceans
 - letting 60 % of the continents touch: three planets of twelve then had one or two great lands, `k` a single one
+
+## The history of a planet, for 2.0.0
+
+What goes another way on a planet than on a map ([Lands that have not met](architecture/history-systems.md#lands-that-have-not-met)). The numbers were set on planets `d`, `e`, `g` and `h`, 1 500 years each, held against eight standard maps by how often a thing happens to a province.
+
+| What                                            | Value                                                                                          | Where                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Founding peoples                                | 40 to 75                                                                                       | `HISTORY_TABLE` (`world/settings.ts`)  |
+| One map's worth                                 | 530 provinces                                                                                  | `MAP_PROVINCES` (`history/scale.ts`)   |
+| Famines, droughts and great winters             | the chance of a map for each 100 lands that they can strike                                    | `MAP_LANDS`                            |
+| Great epidemics                                 | the chance of a map for each 1 600 provinces; none begins within 2 500 km of one for 100 years | `PLAGUE` (`history/plague.ts`)         |
+| Rare goods                                      | drawn for each 2 700 provinces                                                                 | `SOURCE_RULES` (`history/sources.ts`)  |
+| How far ships go over the open sea              | 500 km (900 for a people that lives by the sea) at a seafaring of 0.3, up to 2 000 at 1        | `VOYAGE_RULES` (`history/voyages.ts`)  |
+| The same with compass, astrolabe, carrack       | 1 500, 3 000 and 6 500 km                                                                      | `openSeaKm`, `VOYAGE_RULES`            |
+| How far they follow a coast to a narrower sea   | 3 000 km, and as far on the other side until they meet somebody                                | `VOYAGE_RULES`                         |
+| The chance that they find a land                | 0.02 a year for each realm, less the wider the open sea, 0 at the end of their reach           | `VOYAGE_RULES`                         |
+| What passes between two lands that have met     | goods and sicknesses at once, marriages after a century, the rest between                      | `AFTER_MEETING` (`history/circles.ts`) |
+| Royal houses, masters and great cities heard of | up to 4 000 km away                                                                            | `HEARD_KM`                             |
+| A place name comes back                         | from 500 km on (a map: 1 000), one that sounds like it from 150 (300)                          | `LOCAL_NAMES` (`language/names.ts`)    |
+
+### What came of it
+
+| Planet                            | `d`         | `e`               | `g`                  | `h`         |
+| --------------------------------- | ----------- | ----------------- | -------------------- | ----------- |
+| Provinces                         | 12 525      | 18 440            | 13 445               | 14 564      |
+| of them lived in at the present   | 9 562       | 11 405            | 8 588                | 9 973       |
+| People at the present             | 332 million | 888 million       | 571 million          | 298 million |
+| Died of great epidemics           | 194 million | 553 million       | 450 million          | 196 million |
+| Realms at the present             | 1 388       | 1 538             | 1 281                | 1 472       |
+| Towns and villages at the present | 23 307      | 67 204            | 43 109               | 21 431      |
+| of them with 10 000 people        | 356         | 2 238             | 1 358                | 190         |
+| The largest city                  | 95 000      | 238 000           | 135 000              | 67 000      |
+| Wars                              | 15 944      | 11 276            | 10 570               | 24 615      |
+| Events                            | 468 742     | 520 526           | 422 722              | 535 548     |
+| Lands met in the years            | 1361        | 99, 645, 698, 949 | 742, 937, 1222, 1413 | 1342        |
+
+- They have 522 million people in the mean; the Earth had some 425 in 1500. All four keep every rule of the generator.
+- On `d` and `h`, which have little good land, a province sees 1.5 and 2.3 times as many wars as on a map, on `e` and `g` about as many.
+- What needs crowds is rarer than on a map: for each person a planet has 0.3 times as many books, 0.4 times as many leagues and 0.6 times as many crafts. A map is drawn round good land, a planet has steppes, taiga and ice as well.
+- On `h` nobody ever learns to use the astrolabe, so its continents have no names in the present.
+
+What did not work:
+
+- a map's share of blows and sicknesses for a whole planet: three great epidemics in 1 500 years on 9 700 provinces
+- a great epidemic for each map's worth of land: again and again half of a planet's people died of them
+- letting an epidemic come back to a province: one raged on `d` from 1095 to the end and killed 237 million
+- ships that sail straight out of their harbour, 500 km without a compass (900 for a people that lives by the sea): lands met between 1390 and 1495 or never. Until 1300 the harbours of `d` lay 2 700 km from the nearest people across the sea, though the shores of their lands come within 1 561 km of each other
+- landing on empty shores: ships "met" nobody on ice and bare islands

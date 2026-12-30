@@ -7,6 +7,9 @@ import type { Prng } from "../rng/prng";
 import type { ProvinceMap } from "../provinces/provinces";
 import type { Landmass } from "../world/regions";
 import type { World } from "../world/types";
+import { haveMet } from "./circles";
+import { knows } from "./innovations";
+import { seaPorts } from "./ports";
 import type { SimContext } from "./simulate";
 
 /** A landmass of at least this area (km²) is named: continents and islands, never islets. */
@@ -228,7 +231,8 @@ function tuples(head: string, modifiers: readonly Concept[], rng: Prng): string[
  * - the volcanoes in it (`nameVolcano`).
  *
  * Names go to `ctx.society.features`, in the order landmass, seas, lakes, rivers, ranges,
- * volcanoes, each by id.
+ * volcanoes, each by id. On a planet nobody can tell yet how far a continent or an ocean goes: those
+ * get their names later (`nameContinents`, `nameOcean`).
  */
 export function nameFeaturesOnSettling(
   ctx: SimContext,
@@ -249,12 +253,19 @@ export function nameFeaturesOnSettling(
     coinName(book, language, kind, concepts, year, people, rng, at).id;
 
   const landmass = world.geography.landmasses[near.landmass];
-  if (landmass !== undefined && landmassQualifies(landmass) && names.landmass[near.landmass]! < 0) {
+  const planet = world.geography.mesh.kind === "round";
+  if (
+    landmass !== undefined &&
+    landmassQualifies(landmass) &&
+    names.landmass[near.landmass]! < 0 &&
+    !(planet && landmass.kind === "continent")
+  ) {
     const head = landmass.kind === "island" ? "island" : "land";
     names.landmass[near.landmass] = coin("landmass", tuples(head, LAND_MODIFIERS, rng));
   }
   for (const id of near.seas) {
     if (names.waterBody[id]! >= 0) continue;
+    if (planet && world.geography.waterBodies[id]!.kind === "ocean") continue;
     names.waterBody[id] = coin("sea", tuples("sea", SEA_MODIFIERS, rng));
   }
   for (const id of near.lakes) {
@@ -270,6 +281,87 @@ export function nameFeaturesOnSettling(
     names.range[id] = coin("range", tuples(rng.pick(RANGE_HEADS), COLOURS_AND_QUALITIES, rng));
   }
   for (const id of near.volcanoes) nameVolcano(ctx, id, year, people);
+}
+
+/** What a whole land is called after: its shape, or where those who map it come from or go to. */
+const CONTINENT_HEADS = [
+  ...["land", "shore", "coast", "plain", "mountain", "dale"],
+  ...["home", "sun", "moon", "star", "sky"],
+];
+const CONTINENT_MODIFIERS = conceptsOf("adjective", ["direction", "quality", "colour"]);
+const OCEAN_HEADS = ["sea", "tide", "sky", "storm"];
+
+/** Three alternative `[modifier, head]` tuples, each with a head and a modifier of its own. */
+function pairs(heads: readonly string[], modifiers: readonly Concept[], rng: Prng): string[][] {
+  return [0, 1, 2].map(() => [rng.pick(modifiers).id, rng.pick(heads)]);
+}
+
+const landOf = new WeakMap<ProvinceMap, Map<number, number>>();
+
+/** The lowest province on a landmass. */
+function provinceOn({ provinces: map }: SimContext["world"], landmass: number): number {
+  let first = landOf.get(map);
+  if (first === undefined) {
+    first = new Map();
+    for (const p of map.provinces) if (!first.has(p.landmass)) first.set(p.landmass, p.id);
+    landOf.set(map, first);
+  }
+  return first.get(landmass)!;
+}
+
+/**
+ * On a planet, the first living realm with the astrolabe that knows of a continent (it lies on it, or
+ * those who live there have met it) names it, in `year` and in its own language.
+ */
+export function nameContinents(ctx: SimContext, year: number): void {
+  const { society, state, world, book } = ctx;
+  const names = society.features.landmass;
+  let nameless = world.geography.landmasses.filter(
+    (l) => l.kind === "continent" && names[l.id]! < 0,
+  );
+  for (const { id: realm, people } of society.history.realms) {
+    if (nameless.length === 0) return;
+    if (state.realmAlive[realm] !== 1 || !knows(state, realm, "astrolabe")) continue;
+    const seat = society.history.settlements[state.realmCapital[realm]!]?.province;
+    if (seat === undefined) continue;
+    const language = society.languages[society.peoples[people]!.languageId]!;
+    nameless = nameless.filter(({ id }) => {
+      if (!haveMet(ctx, seat, provinceOn(world, id), "goods", year)) return true;
+      const rng = ctx.rng("features");
+      const concepts = pairs(CONTINENT_HEADS, CONTINENT_MODIFIERS, rng);
+      names[id] = coinName(book, language, "continent", concepts, year, people, rng).id;
+      return false;
+    });
+  }
+}
+
+/**
+ * On a planet, the first to cross an ocean name it, in `year` and in the language of `people`: the
+ * ocean on which most of the way lies from the port of one province to that of another.
+ */
+export function nameOcean(
+  ctx: SimContext,
+  from: number,
+  to: number,
+  year: number,
+  people: number,
+): void {
+  const { society, world, book } = ctx;
+  const { waterBodyOf, waterBodies } = world.geography;
+  const cells = new Uint32Array(waterBodies.length);
+  seaPorts(world).walk(from, to, (c) => {
+    if (waterBodyOf[c]! >= 0) cells[waterBodyOf[c]!]!++;
+    return true;
+  });
+  let widest = -1;
+  for (const { id, kind } of waterBodies)
+    if (kind === "ocean" && cells[id]! > (cells[widest] ?? 0)) widest = id;
+  const names = society.features.waterBody;
+  if (widest < 0 || names[widest]! >= 0) return;
+  const rng = ctx.rng("features");
+  const language = society.languages[society.peoples[people]!.languageId]!;
+  const concepts = pairs(OCEAN_HEADS, CONTINENT_MODIFIERS, rng);
+  names[widest] = coinName(book, language, "ocean", concepts, year, people, rng).id;
 }
 
 const VOLCANO_MODIFIERS = [

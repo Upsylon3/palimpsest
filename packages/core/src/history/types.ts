@@ -79,6 +79,7 @@ export type EventType =
   | "market-granted"
   | "walls-raised"
   | "raid"
+  | "lands-met"
   | "colony-founded"
   | "colony-freed"
   | "soldiers-hired"

@@ -154,6 +154,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "market-granted": "market granted",
   "walls-raised": "walls raised",
   raid: "raid",
+  "lands-met": "first landing on a strange shore",
   "colony-founded": "founding of a colony",
   "colony-freed": "freeing of a colony",
   "soldiers-hired": "hiring of soldiers",

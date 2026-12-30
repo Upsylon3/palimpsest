@@ -1,5 +1,6 @@
 import { apart2 } from "../geometry/place";
 import { cultureNow } from "../peoples/culture";
+import { haveMet } from "./circles";
 import { warSideOf } from "./diplomacy";
 import { setOwner } from "./owned";
 import {
@@ -157,6 +158,8 @@ export function createLeaguesSystem(): HistorySystem {
           if (s === from) continue;
           const d = apart2(mesh, settlements[s]!.cell, home);
           if (d > R.reach * R.reach) continue;
+          if (!haveMet(ctx, settlements[from]!.province, settlements[s]!.province, "war", year))
+            continue;
           const w = willing(s);
           if (w !== undefined) found.push({ d, w });
         }

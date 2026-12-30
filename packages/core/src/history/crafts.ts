@@ -1,4 +1,5 @@
 import { kmApart } from "../geometry/place";
+import { haveHeard, haveMet } from "./circles";
 import { actorOf } from "./characters";
 import { provinceLand } from "./economy";
 import { GOOD, suitedLands, type Good } from "./goods";
@@ -193,7 +194,11 @@ export function createCraftsSystem(): HistorySystem {
         } else {
           if (!rng.chance(R.fled.chance)) return;
           const near = homes.filter(
-            (s) => realmOf(s.id) >= 0 && realmOf(s.id) !== victor && km(s.id, town) <= R.fled.km,
+            (s) =>
+              realmOf(s.id) >= 0 &&
+              realmOf(s.id) !== victor &&
+              km(s.id, town) <= R.fled.km &&
+              haveMet(ctx, s.province, settlements[town]!.province, "knowledge", year),
           );
           if (near.length === 0) return;
           code = "craftsmen-fled";
@@ -238,13 +243,15 @@ export function createCraftsSystem(): HistorySystem {
       for (const craft of crafts) {
         if (craft.until >= 0) continue;
         const s = craft.settlement;
+        const here = settlements[s]!.province;
         const def = CRAFTS.find((c) => c.good === craft.good)!;
         const rival = crafts.find(
           (c) =>
             c.until < 0 &&
             c.good === craft.good &&
             people(c.settlement) >= R.undersold.times * people(s) &&
-            km(c.settlement, s) <= R.undersold.apart * def.apart,
+            km(c.settlement, s) <= R.undersold.apart * def.apart &&
+            haveMet(ctx, settlements[c.settlement]!.province, here, "goods", year),
         );
         const age = year - craft.since;
         if (rival !== undefined && rng.chance(R.undersold.chance))
@@ -268,7 +275,12 @@ export function createCraftsSystem(): HistorySystem {
           if (madeBy(s).length >= (people(s) >= R.second ? 2 : 1)) continue;
           const gaveUp = (c: Craft): boolean => c.settlement === s && c.good === craft.good;
           if (crafts.some((c) => gaveUp(c) && year - c.until < R.rests)) continue;
-          const same = crafts.filter((c) => c.until < 0 && c.good === craft.good);
+          const same = crafts.filter(
+            (c) =>
+              c.until < 0 &&
+              c.good === craft.good &&
+              haveHeard(ctx, p, settlements[c.settlement]!.province, "knowledge", year),
+          );
           if (same.some((c) => km(c.settlement, s) < craft.apart)) continue;
           if (same.length > 0) {
             const from = same.reduce((a, b) => (km(b.settlement, s) < km(a.settlement, s) ? b : a));

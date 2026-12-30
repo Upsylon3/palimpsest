@@ -1,4 +1,5 @@
 import { Biome } from "../biomes/biomes";
+import { kmToNearest } from "../geometry/nearest";
 import { kmApart } from "../geometry/place";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { isForest, Resource } from "../land/land";
@@ -53,8 +54,19 @@ export const PLACE_RULES = {
     most: 0.55,
     cost: 0.35,
   },
-  /** Earthquakes a year for each place within `border` cells of the edge of a plate, and how far one reaches, km. */
-  quake: { yearly: 1 / 45_000, border: 3, reach: 140, least: 0.08, most: 0.8, cost: 0.45 },
+  /**
+   * Earthquakes a year for each place near the edge of a plate, and how far one reaches, km. Near is
+   * within `border` cells on a flat map, and `belt` km on a planet with its far larger plates.
+   */
+  quake: {
+    yearly: 1 / 45_000,
+    border: 3,
+    belt: 150,
+    reach: 140,
+    least: 0.08,
+    most: 0.8,
+    cost: 0.45,
+  },
   /** The least people a place has for a disaster to be told. */
   people: 40,
 } as const;
@@ -98,9 +110,19 @@ function riversOf(ctx: SimContext): Int32Array {
   return out;
 }
 
-/** 1 for the cells within `PLACE_RULES.quake.border` cells of another plate. */
+/** 1 for the cells near the edge of a plate (`PLACE_RULES.quake`). */
 function restlessCells(ctx: SimContext): Uint8Array {
   const { mesh, plateOf } = ctx.world.geography;
+  const onEdge = (c: number): boolean => {
+    for (let i = mesh.neighborStart[c]!; i < mesh.neighborStart[c + 1]!; i++) {
+      if (plateOf[mesh.neighborList[i]!] !== plateOf[c]) return true;
+    }
+    return false;
+  };
+  if (mesh.kind === "round") {
+    const km = kmToNearest(mesh, onEdge, { limit: PLACE_RULES.quake.belt });
+    return Uint8Array.from(km, (far) => (far <= PLACE_RULES.quake.belt ? 1 : 0));
+  }
   const out = new Uint8Array(mesh.cellCount);
   let edge: number[] = [];
   const spread = (cell: number, next: number[]): void => {
@@ -108,11 +130,7 @@ function restlessCells(ctx: SimContext): Uint8Array {
     out[cell] = 1;
     next.push(cell);
   };
-  for (let c = 0; c < mesh.cellCount; c++) {
-    for (let i = mesh.neighborStart[c]!; i < mesh.neighborStart[c + 1]!; i++) {
-      if (plateOf[mesh.neighborList[i]!] !== plateOf[c]) spread(c, edge);
-    }
-  }
+  for (let c = 0; c < mesh.cellCount; c++) if (onEdge(c)) spread(c, edge);
   for (let step = 1; step < PLACE_RULES.quake.border; step++) {
     const next: number[] = [];
     for (const c of edge) {
@@ -179,10 +197,15 @@ export function createPlacesSystem(
 ): HistorySystem & { afterBattle: AfterBattle } {
   const R = PLACE_RULES;
   let lands: { river: Int32Array; restless: Uint8Array } | undefined;
-  /** By settlement: the sea beside it, how likely it is to burn and to be flooded, its last siege. */
+  /**
+   * By settlement: the sea beside it, how likely it is to burn and to be flooded by a river and by
+   * the sea, whether its ground shakes, and its last siege. Plain lists, since every year asks them.
+   */
   const sea: number[] = [];
   const burns: number[] = [];
-  const floods: { river: number; coast: number }[] = [];
+  const byRiver: number[] = [];
+  const bySea: number[] = [];
+  const shakes: boolean[] = [];
   const besieged: number[] = [];
 
   /** Strikes a place that is known to stand. */
@@ -301,7 +324,11 @@ export function createPlacesSystem(
   };
 
   /** How likely a place is to burn or to be flooded, by where it lies. */
-  const lookAt = (ctx: SimContext, id: number, river: Int32Array): void => {
+  const lookAt = (
+    ctx: SimContext,
+    id: number,
+    { river, restless }: { river: Int32Array; restless: Uint8Array },
+  ): void => {
     const { cell, people } = ctx.society.history.settlements[id]!;
     const { hydrology, biome } = ctx.world.geography;
     const b = biome[cell]!;
@@ -311,10 +338,9 @@ export function createPlacesSystem(
       built * (isForest(b) ? R.timber : b === Biome.Desert || b === Biome.Savanna ? R.earth : 1);
     const onRiver = river[cell]! >= 0 && hydrology.discharge[cell]! >= RIVER_MIN_DISCHARGE;
     const plain = (ctx.world.land.resources[cell]! & Resource.Floodplain) !== 0;
-    floods[id] = {
-      river: onRiver ? (plain ? R.flood.plain : R.flood.river) : 0,
-      coast: sea[id]! >= 0 ? R.flood.coast : 0,
-    };
+    byRiver[id] = onRiver ? (plain ? R.flood.plain : R.flood.river) : 0;
+    bySea[id] = sea[id]! >= 0 ? R.flood.coast : 0;
+    shakes[id] = restless[cell] === 1;
   };
 
   /** The other living places within `reach` km of `id` for which `there` holds, ascending by id. */
@@ -368,25 +394,24 @@ export function createPlacesSystem(
 
   /** How likely the sea is to come into a place, less so behind a dike. */
   const coastOf = (ctx: SimContext, id: number): number =>
-    floods[id]!.coast * (worksIn(ctx.state, "dike", id) ? R.flood.dike : 1);
+    bySea[id] === 0 ? 0 : bySea[id]! * (worksIn(ctx.state, "dike", id) ? R.flood.dike : 1);
 
   const flood = (ctx: SimContext, rng: Prng, year: number, id: number, river: Int32Array): void => {
     const { state } = ctx;
     const { settlements } = ctx.society.history;
-    const f = floods[id]!;
-    const byRiver = rng.next() * (f.river + coastOf(ctx, id)) < f.river;
-    const water = byRiver ? river[settlements[id]!.cell]! : sea[id]!;
+    const ofRiver = rng.next() * (byRiver[id]! + coastOf(ctx, id)) < byRiver[id]!;
+    const water = ofRiver ? river[settlements[id]!.cell]! : sea[id]!;
     const share = (): number => rng.range(R.flood.least, R.flood.most);
     const struck = [{ id, share: share() }];
     const same = (s: number): boolean =>
-      byRiver ? river[settlements[s]!.cell]! === water : sea[s] === water;
+      ofRiver ? river[settlements[s]!.cell]! === water : sea[s] === water;
     for (const other of around(ctx, id, R.flood.reach, same)) {
-      const dike = !byRiver && worksIn(state, "dike", other.id) ? R.flood.dike : 1;
+      const dike = !ofRiver && worksIn(state, "dike", other.id) ? R.flood.dike : 1;
       if (rng.chance(R.flood.others * dike)) struck.push({ id: other.id, share: share() });
     }
     const notable = struck.some((p) => isGreat(state, p.id) && p.share >= 0.45);
     const { places, effects } = strikeAll(ctx, struck, R.flood.cost);
-    const cause = { code: byRiver ? ("high-water" as const) : ("storm" as const), value: water };
+    const cause = { code: ofRiver ? ("high-water" as const) : ("storm" as const), value: water };
     tell(ctx, year, "flood", places, effects, { cause, notable });
   };
 
@@ -412,18 +437,17 @@ export function createPlacesSystem(
       const rng = ctx.rng("places");
       const { state } = ctx;
       lands ??= { river: riversOf(ctx), restless: restlessCells(ctx) };
-      const { river, restless } = lands;
+      const { river } = lands;
       const shaky: number[] = [];
       const { settlements } = ctx.society.history;
       for (let id = 0; id < settlements.length; id++) {
         if (!standing(state, id)) continue;
-        if (burns[id] === undefined) lookAt(ctx, id, river);
-        if (restless[settlements[id]!.cell] === 1) shaky.push(id);
+        if (burns[id] === undefined) lookAt(ctx, id, lands);
+        if (shakes[id]!) shaky.push(id);
         const u = rng.next();
         const fires = R.fire.yearly[state.settlementRole[id]!]! * burns[id]!;
-        const f = floods[id]!;
         if (u < fires) fire(ctx, rng, year, id);
-        else if (u < fires + f.river + coastOf(ctx, id)) flood(ctx, rng, year, id, river);
+        else if (u < fires + byRiver[id]! + coastOf(ctx, id)) flood(ctx, rng, year, id, river);
       }
       if (shaky.length > 0 && rng.chance(R.quake.yearly * shaky.length)) {
         earthquake(ctx, rng, year, rng.pick(shaky));

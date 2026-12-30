@@ -21,6 +21,7 @@ import { conceptsOf } from "../language/concepts";
 import { coinName } from "../language/names";
 import type { Prng } from "../rng/prng";
 import { actorOf, makeProphet } from "./characters";
+import { haveMet } from "./circles";
 import { familyOf, isHeld, spouseOf } from "./family";
 import { plagueCrises } from "./plague";
 import type { HistorySystem, SimContext } from "./simulate";
@@ -498,7 +499,10 @@ function foundReligion(
   });
 }
 
-/** Per province, its trade partners' provinces and volumes over the routes open now. */
+/**
+ * Per province, its trade partners' provinces and volumes over the routes open now, in lands that it
+ * has known for 60 years.
+ */
 function tradeOf(ctx: SimContext, year: number): Map<number, [number, number][]> {
   const h = ctx.society.history;
   const k = Math.floor(year / TRADE_INTERVAL);
@@ -514,6 +518,7 @@ function tradeOf(ctx: SimContext, year: number): Map<number, [number, number][]>
     if (!(v > 0)) continue;
     const a = h.settlements[r.from]!.province;
     const b = h.settlements[r.to]!.province;
+    if (!haveMet(ctx, a, b, "faith", year)) continue;
     add(a, b, v);
     add(b, a, v);
   }

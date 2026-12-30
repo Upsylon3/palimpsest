@@ -668,6 +668,26 @@ export const WORDINGS: Record<EventType, readonly Wording[]> = {
         : null;
     },
   ],
+  // Realms: whose ships they were, and who held the shore; settlements: their harbour; peoples: who
+  // lived there; provinces: that of the harbour and the shore.
+  "lands-met": [
+    (w) =>
+      say`Sailors from ${w.settlement(0)} in ${w.realm(0)} came ashore in ${w.place()}, a land that nobody they knew had ever seen, and met ${w.people(0)}${w.otherRealms(" of ")}`,
+    (w) =>
+      say`${w.people(0)} of ${w.place()}${w.otherRealms(" in ")} saw strange sails: a ship had found the way to their shore from ${w.settlement(0)}, a harbour of ${w.realm(0)}`,
+    (w) =>
+      say`A ship of ${w.realm(0)} that had left ${w.settlement(0)} for the open sea reached ${w.place()}${w.otherRealms(" in ")}, where ${w.people(0)} had never heard of its home`,
+    (w) =>
+      say`In ${w.place()}${w.otherRealms(", a land of ")}, ${w.people(0)} and the sailors of ${w.settlement(0)} in ${w.realm(0)} stood before each other for the first time`,
+    (w) =>
+      say`The sea between ${w.settlement(0)} in ${w.realm(0)} and ${w.place()}${w.otherRealms(" in ")} was crossed for the first time, and ${w.people(0)} met strangers of whom nobody there had ever heard`,
+    (w) =>
+      say`Out of ${w.settlement(0)}, sailors of ${w.realm(0)} went on until they found land: ${w.place()}, where ${w.people(0)}${w.otherRealms(" of ")} took them in`,
+    (w) =>
+      w.e.realms.length > 1
+        ? say`${w.realm(1)} received guests from beyond the sea in ${w.place()}, where ${w.people(0)} lived: the crew of a ship from ${w.settlement(0)} in ${w.realm(0)}`
+        : null,
+  ],
   // Settlements: the new town and the harbour it was founded from; provinces: the same.
   "colony-founded": [
     (w) =>

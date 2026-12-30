@@ -1,4 +1,5 @@
 import type { World } from "../world/types";
+import { realmsMet } from "./circles";
 import { WEALTH, wealthFactor } from "./economy";
 import { setOwner } from "./owned";
 import { levyOf } from "./realms";
@@ -276,7 +277,7 @@ export function relationOf(
       overlord: state.realmOverlord[a] === b || state.realmOverlord[b] === a,
       ...faithsOf(history.religions, state, a, b),
     },
-    RELATION.tradeRoutes * routeMin(state.provincePopulation),
+    RELATION.tradeRoutes * routeMin(world, state.provincePopulation),
     drivers,
   );
   return { score, drivers };
@@ -409,7 +410,7 @@ function buildYear(ctx: SimContext, run: RelationRun, year: number): YearRelatio
     ties.set(key, (ties.get(key) ?? 0) + (route.volume[k] ?? 0));
   }
 
-  const tie = RELATION.tradeRoutes * routeMin(state.provincePopulation);
+  const tie = RELATION.tradeRoutes * routeMin(ctx.world, state.provincePopulation);
   const ruler = (r: number) => chars.get(state.realmRuler[r] ?? -1);
   const factsOf = (a: number, b: number): PairFacts => {
     const ra = ruler(a);
@@ -694,6 +695,7 @@ export function createDiplomacySystem(opts: { saleChance?: number } = {}): Histo
         if (allies(a) >= ALLIANCE.most || allies(b) >= ALLIANCE.most) continue;
         if (enemies(side, a, b) || alliesOf(ctx, a).includes(b)) continue;
         if (isAbove(state, a, b) || isAbove(state, b, a)) continue;
+        if (!realmsMet(ctx, a, b, "war", year)) continue;
         const score = y.score(a, b);
         if (score < ALLIANCE.score || !rng.chance(ALLIANCE.chance)) continue;
         const near = new Set<number>([...y.neighbours[a]!, ...y.neighbours[b]!]);
@@ -743,7 +745,7 @@ export function createDiplomacySystem(opts: { saleChance?: number } = {}): Histo
         let best = -Infinity;
         for (const p of y.alive) {
           if (p === v || p === threat || y.strength[p]! <= sv || isAbove(state, v, p)) continue;
-          if (enemies(side, v, p)) continue;
+          if (enemies(side, v, p) || !realmsMet(ctx, v, p, "war", year)) continue;
           const s = y.score(v, p);
           if (s >= VASSALAGE.protectorScore && s > best) {
             best = s;

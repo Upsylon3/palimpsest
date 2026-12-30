@@ -1,10 +1,13 @@
+import type { World } from "../world/types";
 import { journeysOf } from "./asks";
+import { haveMet } from "./circles";
 import { WEALTH, realmsAtWar } from "./economy";
 import { FOODS, GOOD, GOODS, type Good } from "./goods";
 import { pirateOf } from "./havens";
 import { latestEvent } from "./log";
 import { allocate, greatMarkets, networkOf, type Flow, type Network } from "./markets";
 import { LEVY_SHARE } from "./realms";
+import { mapsWorth } from "./scale";
 import type { HistorySystem, SimContext } from "./simulate";
 import { TEMPLE_RULES, isTemple } from "./temples";
 import {
@@ -18,6 +21,7 @@ import {
   type TradeLaws,
 } from "./trade-graph";
 import { treatiesInForce } from "./treaties";
+import { shipReach } from "./voyages";
 import { warSides, type Cause, type EventType, type Route } from "./types";
 
 /** Trade is worked out every this many years; `Route.volume` has one entry per interval. */
@@ -25,24 +29,28 @@ export const TRADE_INTERVAL = 10;
 
 /** When a way counts as a trade route (docs/CALIBRATION.md). */
 export const ROUTE_RULES = {
-  /** It opens once it carries what so many of the world's people eat, by share... */
+  /** It opens once it carries what so many of the people of one map's worth eat, by share... */
   share: 0.00018,
   /** ...and at least so many units a year. */
   least: 300,
 } as const;
 
 /** The units a year that make a route in a world where so many people live, given by province. */
-export function routeMin(provincePopulation: ArrayLike<number>): number {
+export function routeMin(
+  world: Pick<World, "settings">,
+  provincePopulation: ArrayLike<number>,
+): number {
   let people = 0;
   for (let p = 0; p < provincePopulation.length; p++) people += provincePopulation[p]!;
-  return Math.max(ROUTE_RULES.least, ROUTE_RULES.share * people);
+  const maps = mapsWorth(world, provincePopulation.length);
+  return Math.max(ROUTE_RULES.least, (ROUTE_RULES.share * people) / maps);
 }
 
 /** An open route closes below this share of what it took to open one then or takes now. */
 export const CLOSE_SHARE = 0.5;
 /** Merchants wait out a war of fewer years than this before they give up a road across its front. */
 export const WAR_YEARS = 3;
-/** Only routes among the world's this many largest by volume have notable events. */
+/** Only routes among the this many largest by volume have notable events, per map's worth. */
 export const NOTABLE_ROUTES = 20;
 
 /** What a route is said to carry, and when that changes. */
@@ -100,6 +108,22 @@ function reload(route: Route, load: Float64Array, flow: Float64Array, year: numb
   return turned;
 }
 
+/** The laws of trade (`lawsOf`) where merchants cross the open sea: on a planet only to lands they know. */
+function lawsOfSea(ctx: SimContext, year: number): TradeLaws {
+  const laws = lawsOf(ctx);
+  if (ctx.world.geography.mesh.kind === "flat") return laws;
+  const reach = new Map<number, number>();
+  return {
+    ...laws,
+    met: (a, b) => haveMet(ctx, a, b, "goods", year),
+    openSeaKm(realm) {
+      let km = reach.get(realm);
+      if (km === undefined) reach.set(realm, (km = shipReach(ctx, realm)));
+      return km;
+    },
+  };
+}
+
 /** Which routes are open, by key, and which were among the largest at the last interval. */
 export interface RouteBook {
   open: Map<string, number>;
@@ -115,7 +139,7 @@ export interface RouteBook {
  * takes its flow's volume and closes below `CLOSE_SHARE` of `min`, now or when it opened, unless its
  * merchants wait (`waits`); each flow of at least `min` with no open route opens one, between the
  * markets and along the provinces that `ends` gives. Returns the ids opened and closed and those that turned to another good, and refreshes
- * `book.top`. `slots` is the length of a new route's `volume`.
+ * `book.top`, the `notable` largest. `slots` is the length of a new route's `volume`.
  */
 export function settleRoutes(
   routes: Route[],
@@ -126,6 +150,7 @@ export function settleRoutes(
   min: number,
   slots: number,
   waits: (route: Route) => boolean = () => false,
+  notable = NOTABLE_ROUTES,
 ): { opened: number[]; closed: number[]; turned: number[] } {
   const k = Math.floor(year / TRADE_INTERVAL);
   const closed: number[] = [];
@@ -170,7 +195,7 @@ export function settleRoutes(
     (a, b) => routes[b]!.volume[k]! - routes[a]!.volume[k]! || a - b,
   );
   const wasTop = book.top;
-  book.top = new Set(ranked.slice(0, NOTABLE_ROUTES));
+  book.top = new Set(ranked.slice(0, notable));
   for (const id of closed) if (wasTop.has(id)) book.top.add(id);
   return { opened, closed, turned };
 }
@@ -301,7 +326,7 @@ export function createTradeSystem(): HistorySystem {
       const { state } = ctx;
       const h = ctx.society.history;
       const g = tradeGraph(ctx.world);
-      const laws = lawsOf(ctx);
+      const laws = lawsOfSea(ctx, year);
 
       // Routes cut this year: a market gone, or a war across the path.
       for (const [key, id] of [...book.open]) {
@@ -357,7 +382,7 @@ export function createTradeSystem(): HistorySystem {
       if (year % TRADE_INTERVAL === 0) {
         scratch ??= pathScratch(g);
         const settings = ctx.world.settings;
-        const min = routeMin(state.provincePopulation);
+        const min = routeMin(ctx.world, state.provincePopulation);
         great = greatMarkets(ctx, great, year);
         const net = networkOf(
           ctx,
@@ -386,6 +411,7 @@ export function createTradeSystem(): HistorySystem {
           min,
           slots,
           (r) => frontAcross(r, laws) >= 0,
+          Math.round(NOTABLE_ROUTES * mapsWorth(ctx.world, state.provinceOwner.length)),
         );
         const k = Math.floor(year / TRADE_INTERVAL);
         for (const id of closed) {

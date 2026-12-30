@@ -2,6 +2,7 @@ import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { touchesSea } from "../land/land";
 import type { Prng } from "../rng/prng";
+import { haveMet } from "./circles";
 import { craftLand, craftOf, madeIn } from "./crafts";
 import { eventsThisYear, latestEvent } from "./log";
 import { provincesOf } from "./owned";
@@ -703,6 +704,8 @@ const LEARNING: ReadonlySet<EventType> = new Set([
   ...REALM_FOUNDINGS,
 ]);
 
+const FIRST_MADE: ReadonlySet<EventType> = new Set(["innovation-appeared"]);
+
 /** The latest event that brought innovation `i` to `realm`, or to any realm. */
 export function latestLearning(ctx: SimContext, i: number, realm = -1): HistoryEvent | undefined {
   return latestEvent(ctx.log, LEARNING, (e) =>
@@ -710,6 +713,23 @@ export function latestLearning(ctx: SimContext, i: number, realm = -1): HistoryE
       (f) => f.kind === "innovation" && f.innovation === i && (realm < 0 || f.realm === realm),
     ),
   );
+}
+
+/**
+ * The event that tells how `realm` came by innovation `i`: it learned it, or if it was founded where
+ * that was known already, somebody made it for the first time.
+ */
+export function storyOfLearning(
+  ctx: SimContext,
+  i: number,
+  realm: number,
+): HistoryEvent | undefined {
+  const own = latestLearning(ctx, i, realm);
+  return own?.type.startsWith("innovation-")
+    ? own
+    : latestEvent(ctx.log, FIRST_MADE, (e) =>
+        e.effects.some((f) => f.kind === "innovation" && f.innovation === i),
+      );
 }
 
 /**
@@ -741,7 +761,10 @@ function neighboursOf(
   return out.sort((a, b) => a - b);
 }
 
-/** Per realm, the volume of its open routes to each other realm this interval. */
+/**
+ * Per realm, the volume of its open routes to each other realm this interval; not of those to lands
+ * that it has known for less than 20 years.
+ */
 function tradeOf(ctx: SimContext, year: number): Map<number, Map<number, number>> {
   const { state } = ctx;
   const h = ctx.society.history;
@@ -758,6 +781,16 @@ function tradeOf(ctx: SimContext, year: number): Map<number, Map<number, number>
     const a = state.provinceOwner[h.settlements[r.from]!.province]!;
     const b = state.provinceOwner[h.settlements[r.to]!.province]!;
     if (!(v > 0) || a < 0 || b < 0 || a === b) continue;
+    if (
+      !haveMet(
+        ctx,
+        h.settlements[r.from]!.province,
+        h.settlements[r.to]!.province,
+        "knowledge",
+        year,
+      )
+    )
+      continue;
     add(a, b, v);
     add(b, a, v);
   }

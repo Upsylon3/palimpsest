@@ -1,4 +1,5 @@
 import { kmApart } from "../geometry/place";
+import { realmsMet } from "./circles";
 import type { Prng } from "../rng/prng";
 import { actorOf } from "./characters";
 import { relationsOf, warSideOf } from "./diplomacy";
@@ -185,6 +186,7 @@ export function createSoldiersSystem(index: SettlementIndex): HistorySystem {
             if (state.realmWealth[leader]! < (R.pay * h.men) / 2) continue;
             const km = kmApart(ctx.world.geography.mesh, seat, seatOf(ctx, h.realm));
             if (km > R.reach || h.men / (300 + km) <= score) continue;
+            if (!realmsMet(ctx, leader, h.realm, "war", year)) continue;
             score = h.men / (300 + km);
             best = h;
           }
