@@ -116,7 +116,7 @@ describe("buildOverlayScene on the tiny fixture", () => {
         ),
       );
       expect(nearest).toBeLessThan(1);
-      expect(placeOf(world, shown, { kind: "settlement", id }, present)).toEqual({ x, y });
+      expect(placeOf(world, shown, { kind: "settlement", id }, present)).toEqual({ x, y, z: 0 });
       for (const mark of marks) {
         if (history.landmarks[mark.id]!.settlement !== id) continue;
         built++;

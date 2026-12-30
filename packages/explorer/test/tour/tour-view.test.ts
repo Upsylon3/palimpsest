@@ -1,8 +1,8 @@
 import { findStories, generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
-import { buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
-import { boundsOfStory, yearAt } from "../../src/ui/tour/tour-view.js";
+import { boundsOfProvinces, buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { yearAt } from "../../src/ui/tour/tour-view.js";
 
 describe("the stops of a tour", () => {
   it.each([
@@ -15,7 +15,7 @@ describe("the stops of a tour", () => {
     const { tour } = findStories(world);
     expect(tour.length).toBeGreaterThanOrEqual(3);
     for (const story of tour) {
-      const [x0, y0, x1, y1] = boundsOfStory(scene, story)!;
+      const [x0, y0, x1, y1] = boundsOfProvinces(scene, story.provinces)!;
       expect(x0).toBeGreaterThanOrEqual(0);
       expect(y0).toBeGreaterThanOrEqual(0);
       expect(x1).toBeLessThanOrEqual(width);

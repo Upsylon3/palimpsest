@@ -174,9 +174,7 @@ export function App() {
     case "ready":
       return (
         <MapScreen
-          world={screen.world}
-          scene={screen.scene}
-          overlay={screen.overlay}
+          ground={screen}
           index={screen.index}
           stories={screen.stories}
           // The reader of a kept world has seen its tour.
@@ -184,7 +182,6 @@ export function App() {
           kept={screen.kept}
           wasSaved={screen.from?.saved ?? false}
           {...(screen.shared ? { shared: screen.shared } : {})}
-          tiles={screen.tiles}
           cover={screen.cover}
           onNewWorld={toStart}
         />

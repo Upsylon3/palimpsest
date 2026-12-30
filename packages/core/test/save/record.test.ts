@@ -21,6 +21,15 @@ describe("a world's record", () => {
     expect(worldDigest(back)).toBe(worldDigest(world));
   });
 
+  it("gives a planet back, though the record holds only the sites of its cells", () => {
+    const planet = generateWorld({ seed: "p0", size: "tiny-planet" });
+    const record = encodeWorld(planet);
+    expect(worldDigest(decodeWorld(record))).toBe(worldDigest(planet));
+    // The corners and the neighbours of the cells alone would take more.
+    const { mesh } = planet.geography;
+    expect(record.length).toBeLessThan(encode(planet, SAVE_FORMAT).length - 100 * mesh.cellCount);
+  });
+
   it("comes 1 MB at a time, in the same place, so that packing a world takes no more", () => {
     // Longer than two pieces: one ends in the middle of it.
     const large = { ...world, long: Float64Array.from({ length: 300_000 }, (_, i) => i / 7) };

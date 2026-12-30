@@ -4,30 +4,36 @@ import {
   craftOpen,
   findRanges,
   middleOf,
+  placeOf as placeOfCell,
   roadCourse,
   sourceOpen,
   type EntityRef,
+  type Place,
   type World,
   type YearState,
 } from "@palimpsest/core";
 import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { provincesOf } from "./facts/common.js";
 
-/** The map point of an entity, km, as the map draws it, for a page to pan to; null when it is no place. */
+/**
+ * Where an entity is, for a page to pan to; null when it is no place. With the scene of a flat map
+ * it is where the map draws it.
+ */
 export function placeOf(
   world: World,
-  scene: Pick<OverlayScene, "spotXY">,
+  scene: Pick<OverlayScene, "spotXY"> | null,
   ref: EntityRef,
   state: YearState,
-): { x: number; y: number } | null {
+): Place | null {
   const mesh = world.geography.mesh;
   const h = world.society.history;
-  const at = (cell: number): { x: number; y: number } | null =>
-    cell >= 0 && cell < mesh.cellCount
-      ? { x: scene.spotXY[2 * cell]!, y: scene.spotXY[2 * cell + 1]! }
-      : null;
+  const at = (cell: number): Place | null => {
+    if (cell < 0 || cell >= mesh.cellCount) return null;
+    if (scene === null) return placeOfCell(mesh, cell);
+    return { x: scene.spotXY[2 * cell]!, y: scene.spotXY[2 * cell + 1]!, z: 0 };
+  };
   /** The cell of a set that lies nearest the set's mean point. */
-  const middle = (cells: ArrayLike<number>): { x: number; y: number } | null => {
+  const middle = (cells: ArrayLike<number>): Place | null => {
     const mean = middleOf(mesh, cells);
     let best = -1;
     let bestD = Infinity;

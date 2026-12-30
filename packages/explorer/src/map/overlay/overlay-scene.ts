@@ -67,6 +67,27 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
   return box;
 }
 
+/** The box round some provinces, km; null when they are not on the map. */
+export function boundsOfProvinces(
+  {
+    chainsOfProvince: { start, items },
+    chainBounds: b,
+  }: Pick<OverlayScene, "chainBounds" | "chainsOfProvince">,
+  provinces: readonly number[],
+): Bounds | null {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of provinces) {
+    for (let i = start[p]!; i < start[p + 1]!; i++) {
+      const c = 4 * items[i]!;
+      x0 = Math.min(x0, b[c]!);
+      y0 = Math.min(y0, b[c + 1]!);
+      x1 = Math.max(x1, b[c + 2]!);
+      y1 = Math.max(y1, b[c + 3]!);
+    }
+  }
+  return x0 <= x1 ? [x0, y0, x1, y1] : null;
+}
+
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the

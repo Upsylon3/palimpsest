@@ -330,12 +330,37 @@ export interface HoverCard {
   rows: HoverRow[];
 }
 
-/** The card for what is under the pointer (ids, -1 for none), or null over no cell. */
+/**
+ * What is under the pointer: the cell, and the settlement and the landmark whose signs are drawn
+ * within its reach; -1 for none.
+ */
+export interface Hover {
+  cell: number;
+  settlement: number;
+  landmark: number;
+}
+
+export const NOTHING_UNDER: Hover = { cell: -1, settlement: -1, landmark: -1 };
+
+/** What a click there opens: the settlement, else the landmark, the province, the lake or the sea. */
+export function refUnder(world: World, { cell, settlement, landmark }: Hover): EntityRef | null {
+  if (settlement >= 0) return { kind: "settlement", id: settlement };
+  if (landmark >= 0) return { kind: "landmark", id: landmark };
+  if (cell < 0) return null;
+  const province = world.provinces.provinceOf[cell] ?? -1;
+  if (province >= 0) return { kind: "province", id: province };
+  const lake = world.geography.hydrology.lakeOf[cell] ?? -1;
+  if (lake >= 0) return { kind: "lake", id: lake };
+  const water = world.geography.waterBodyOf[cell] ?? -1;
+  return water >= 0 ? { kind: "water", id: water } : null;
+}
+
+/** The card for what is under the pointer, or null over no cell. */
 export function hoverCard(
   world: World,
   state: YearState,
   view: ViewColouring,
-  { cell, settlement, landmark }: { cell: number; settlement: number; landmark: number },
+  { cell, settlement, landmark }: Hover,
 ): HoverCard | null {
   const ground = cellFigures(world.geography, cell);
   if (ground === null) return null;

@@ -42,7 +42,7 @@ import { placeOf } from "./pages/place-of.js";
 import type { PlanControls } from "./plan/use-plan.js";
 import type { MapControls } from "./use-map-state.js";
 
-/** What the map screen draws with, renewed on every render. */
+/** What the map draws with, renewed on every render. */
 export interface Drawing {
   drawOverlay: (ctx: CanvasRenderingContext2D, key: TileKey) => boolean;
   labels: (level: number, dpr: number, scale: number) => PlacedLabel[];
@@ -54,7 +54,7 @@ export interface Drawing {
   look: TileLook;
 }
 
-/** The parts of the map screen the test hook reads and drives. */
+/** The parts of the map the test hook reads and drives. */
 export interface MapParts {
   world: FlatWorld;
   overlay: OverlayScene;

@@ -1,6 +1,4 @@
 import type { Story, StoryFamily, World } from "@palimpsest/core";
-import type { Bounds } from "../../map/camera.js";
-import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import type { MapViewKind } from "../../map/overlay/views.js";
 
 /** The view that shows what a story is about; the political one for every other family. */
@@ -29,26 +27,6 @@ const familyOf = (story: Story): StoryFamily | undefined => story.findings[0]?.f
 
 export function viewOfStory(story: Story): MapViewKind {
   return VIEW_OF[familyOf(story)!] ?? "political";
-}
-
-/** The part of the map a story is about, km: the box round its provinces; null for the whole map. */
-export function boundsOfStory(
-  scene: Pick<OverlayScene, "chainBounds" | "chainsOfProvince">,
-  story: Story,
-): Bounds | null {
-  const { start, items } = scene.chainsOfProvince;
-  const box = scene.chainBounds;
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const p of story.provinces) {
-    for (let i = start[p]!; i < start[p + 1]!; i++) {
-      const c = 4 * items[i]!;
-      x0 = Math.min(x0, box[c]!);
-      y0 = Math.min(y0, box[c + 1]!);
-      x1 = Math.max(x1, box[c + 2]!);
-      y1 = Math.max(y1, box[c + 3]!);
-    }
-  }
-  return x0 <= x1 ? [x0, y0, x1, y1] : null;
 }
 
 /** The steps the years of a story play in, at most. */

@@ -7,6 +7,7 @@ import { followGestures } from "../map/gestures.js";
 import { labelStep } from "../map/labels/at.js";
 import { LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import { pressKey, type MapKeys } from "../map/map-keys.js";
+import { cssVar } from "../map/map-painter.js";
 import { lessMotion } from "../map/motion.js";
 import { ZoomButtons } from "../map/ZoomButtons.js";
 import type { GlobeColours } from "./colours.js";
@@ -78,9 +79,6 @@ const RIGHT_MS = 340;
 const NAMES_MS = 150;
 
 const NO_INSET: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
-
-const cssVar = (name: string, fallback: string): string =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /** A globe that the reader turns, with its names. */
 export function GlobeView(all: GlobeViewProps) {
