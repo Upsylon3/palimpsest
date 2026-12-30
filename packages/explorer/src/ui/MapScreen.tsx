@@ -12,7 +12,7 @@ import { recipeOf } from "../saves/kept-world.js";
 import { createShelf } from "../sheets/sheet-client.js";
 import type { Kept } from "../worker/client.js";
 import { canvasInView } from "./canvas-in-view.js";
-import { Compass } from "./Compass.js";
+import { Compass, pointNorth } from "./Compass.js";
 import { FlatStage } from "./FlatStage.js";
 import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
@@ -29,7 +29,7 @@ import { Search } from "./Search.js";
 import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
 import { placeOf } from "./pages/place-of.js";
-import { PlanetStage } from "./PlanetStage.js";
+import { PlanetStage, type Wait } from "./PlanetStage.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
 import { Timeline, type TimelineHandle } from "./Timeline.js";
@@ -148,6 +148,9 @@ export function MapScreen(props: Props) {
   /** What the map in view is drawn from: a planet has one while a sheet is open. */
   const [sheet, setSheet] = useState<Ground | null>(null);
   const ground = made.shape === "flat" ? made : sheet;
+  const [wait, setWait] = useState<Wait>(null);
+  const compass = useRef<SVGSVGElement>(null);
+  const onNorth = useCallback((by: number) => pointNorth(compass.current, by), []);
   const whereIs = useCallback(
     (ref: EntityRef, state: YearState) => placeOf(world, overlay, ref, state),
     [world, overlay],
@@ -481,7 +484,12 @@ export function MapScreen(props: Props) {
         {made.shape === "flat" ? (
           <FlatStage ground={made} {...stage} />
         ) : (
-          <PlanetStage {...{ made, shelf: shelf! }} {...stage} onSheet={setSheet} />
+          <PlanetStage
+            {...{ made, shelf: shelf!, onNorth }}
+            {...stage}
+            onSheet={setSheet}
+            onWait={setWait}
+          />
         )}
         {planShown !== null && (
           <PlanView
@@ -603,6 +611,16 @@ export function MapScreen(props: Props) {
         )}
         <div className="bottom-bar">
           <div className="notices">
+            {wait === "drawing" && planShown === null && (
+              <div className="notice is-passing" role="status">
+                <p>Drawing the map of this land</p>
+              </div>
+            )}
+            {wait === "failed" && (
+              <Notice role="alert" onDismiss={() => setWait(null)}>
+                The map of this land could not be drawn. Reload the page and try again.
+              </Notice>
+            )}
             {notice !== null && (
               <Notice
                 role="status"
@@ -688,7 +706,7 @@ export function MapScreen(props: Props) {
             </span>
           </div>
         </div>
-        <Compass />
+        <Compass {...(made.shape === "flat" ? {} : { turns: compass })} />
         <Shortcuts />
         {tourAt !== null && <TourCard world={world} at={tourAt} year={year} tour={tour} />}
         <PagePanel

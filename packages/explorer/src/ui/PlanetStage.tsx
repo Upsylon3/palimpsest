@@ -1,7 +1,7 @@
 import { meshFromData, NO_SHEET, onSheet, type Place, type RoundMesh } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { provinceColours, wayColours } from "../globe/colours.js";
-import type { GlobeCamera } from "../globe/globe-camera.js";
+import { isUpright, northOf, turnedFrom, type GlobeCamera } from "../globe/globe-camera.js";
 import { createGlobeNames } from "../globe/globe-names.js";
 import { GlobeView, type GlobeFlight } from "../globe/GlobeView.js";
 import { homeOf } from "../globe/home.js";
@@ -20,11 +20,17 @@ import { SheetLayer, type Layer } from "./SheetLayer.js";
 import type { Ground, StageProps } from "./stage.js";
 import type { Whole } from "./use-map-state.js";
 
+/** What the reader waits for: the map of a land that is being drawn, or that cannot be drawn. */
+export type Wait = "drawing" | "failed" | null;
+
 interface Props extends StageProps {
   made: MadePlanet;
   shelf: SheetShelf;
   /** Another sheet lies open, or none. */
   onSheet: (ground: Ground | null) => void;
+  onWait: (wait: Wait) => void;
+  /** How far north is turned from what is up, radians, clockwise. */
+  onNorth: (by: number) => void;
 }
 
 /**
@@ -32,12 +38,14 @@ interface Props extends StageProps {
  * one are made ready: longer than it takes to turn it on, and than a sheet takes to go.
  */
 const AHEAD_MS = 700;
+/** The reader is told of a land that is being drawn once it has kept them waiting for so long, ms. */
+const PATIENCE_MS = 400;
 
 /** A planet on the screen: its globe, the sheets of its lands, and what the reader does on them. */
 export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   const { world, faces, atlas } = made;
   const { shown, map, flight, coloured, isPlaying, plan, applications, flat } = props;
-  const { onHover, onScale } = props;
+  const { onHover, onScale, onWait, onNorth } = props;
   const { state, view, style, only } = shown;
   const { radius } = faces;
   /** The sheet that a town lies on, and its plan. */
@@ -77,6 +85,19 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
     shelf.onChange = () => setReady([...shelf.ready()].sort((a, b) => a.plan - b.plan));
     return () => shelf.clear();
   }, [shelf]);
+  const waits = useRef<{ for: Wait; since: number }>({ for: null, since: 0 });
+  const tellWait = useCallback(
+    (next: Wait) => {
+      if (next === waits.current.for) return;
+      window.clearTimeout(waits.current.since);
+      const isSoon = next === "drawing";
+      if (!isSoon) onWait(next);
+      const since = isSoon ? window.setTimeout(() => onWait(next), PATIENCE_MS) : 0;
+      waits.current = { for: next, since };
+    },
+    [onWait],
+  );
+  useEffect(() => () => window.clearTimeout(waits.current.since), []);
   const layers = useRef(new Map<number, Layer>());
   const redraw = useRef<() => void>(() => {});
   /** The sheet that is to be seen now. */
@@ -103,12 +124,19 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
       wanted = isThere ? opened : sheetFor(c, vp, radius, opened ?? NO_SHEET, opened);
     }
     if (wanted !== null) shelf.want(opened === null ? [wanted] : [wanted, opened]);
+    if (wanted === null || layers.current.has(wanted)) tellWait(null);
+    else tellWait(shelf.hasFailed(wanted) ? "failed" : "drawing");
     const next = wanted === null ? null : (layers.current.get(wanted) ?? was);
     if (next === was) return;
     seen.current = next;
     setOpen(next);
     onOpen(next?.ground ?? null);
-  }, [atlas, radius, shelf, cellAt, onOpen]);
+  }, [atlas, radius, shelf, cellAt, onOpen, tellWait]);
+  // One that cannot be made is not waited for any longer.
+  useEffect(() => {
+    choose();
+    redraw.current();
+  }, [ready, choose]);
   const onLayer = useCallback(
     (number: number, layer: Layer | null) => {
       if (layer === null) layers.current.delete(number);
@@ -128,15 +156,18 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
       x * c.at.x + y * c.at.y + z * c.at.z;
     const byWay = atlas.plans.map((_, i) => i);
     byWay.sort((a, b) => facing(atlas.plans[b]!) - facing(atlas.plans[a]!));
-    shelf.want(nearest === NO_SHEET ? byWay.slice(0, 1) : [nearest, ...byWay]);
+    if (nearest === NO_SHEET) return shelf.want(byWay.slice(0, 1));
+    // The open one stays until the next is there.
+    const open = seen.current?.number ?? nearest;
+    shelf.want([nearest, open, ...byWay]);
   }, [atlas, shelf, cellAt]);
   useEffect(() => () => window.clearTimeout(ahead.current), []);
 
   useEffect(() => {
     // The whole hook, and what it needs, is behind the constant, so production builds drop it.
     if (!TEST_HOOK) return;
-    const sheet = (): number | null => seen.current?.number ?? null;
-    return installTestHook(planetTestHook({ world, map, camera, sheet, applications, plan }));
+    const open = (): Layer | null => seen.current;
+    return installTestHook(planetTestHook({ world, map, camera, open, applications, plan }));
   }, [world, map, applications, plan]);
 
   const onCameraChange = useCallback(
@@ -153,9 +184,10 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
       window.clearTimeout(ahead.current);
       ahead.current = window.setTimeout(lookAhead, AHEAD_MS);
       onScale(1 / c.kmPerPx);
+      onNorth(isUpright(c) ? 0 : turnedFrom(northOf(c.at), c));
       map.cameraReady();
     },
-    [onScale, map, choose, lookAhead, flat, radius, planOf],
+    [onScale, onNorth, map, choose, lookAhead, flat, radius, planOf],
   );
 
   /** What is at a place of the unit sphere. */
@@ -210,6 +242,7 @@ export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
     return {
       key: flight.key,
       isAtOnce: "camera" in flight,
+      isInVain: () => flies.current?.to != null && shelf.hasFailed(flies.current.to),
       goal(from, vp, steering) {
         const { view, sheet } = goalOf(flight, from, vp, steering, flight.inset());
         flies.current = { to: sheet };

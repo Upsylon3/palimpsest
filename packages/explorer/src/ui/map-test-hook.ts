@@ -38,9 +38,11 @@ import {
   timeTile,
 } from "../test-hook-tools.js";
 import type { TestHook } from "../test-hook.js";
+import { sheetCamera } from "../sheets/passing.js";
 import { openPage } from "./pages/page-history.js";
 import { placeOf } from "./pages/place-of.js";
 import type { PlanControls } from "./plan/use-plan.js";
+import { refOnSheet, type Layer } from "./SheetLayer.js";
 import type { MapControls } from "./use-map-state.js";
 
 /** What the map draws with, renewed on every render. */
@@ -126,18 +128,31 @@ function anyHook({ world, map, applications, plan }: AnyParts) {
 export function planetTestHook(
   parts: AnyParts & {
     camera: { readonly current: GlobeCamera | null };
-    sheet: () => number | null;
+    /** The sheet that lies open. */
+    open: () => Layer | null;
   },
 ): TestHook {
-  const { world, map, camera, sheet } = parts;
+  const { world, map, camera, open } = parts;
   const { mesh } = world.geography;
   const radius = mesh.kind === "round" ? mesh.radius : 1;
   const degrees = (radians: number): number => (180 * radians) / Math.PI;
   return {
     ...anyHook(parts),
     placeOnScreen: (ref) => {
-      const at = placeOf(world, null, ref, map.now.current.state);
-      if (camera.current === null || at === null) return null;
+      const { state } = map.now.current;
+      if (camera.current === null) return null;
+      const layer = open();
+      if (layer !== null) {
+        const { world, overlay } = layer.ground;
+        const here = refOnSheet(layer.sheet, ref);
+        const at = here && placeOf(world, overlay, here, state);
+        if (at === null) return null;
+        const flat = sheetCamera(camera.current, layer.plan, radius);
+        const { sx, sy } = worldToScreen(flat, viewport(), at.x, at.y);
+        return { x: sx, y: sy };
+      }
+      const at = placeOf(world, null, ref, state);
+      if (at === null) return null;
       const place = { x: at.x / radius, y: at.y / radius, z: at.z / radius };
       return screenOf(camera.current, viewport(), radius, place);
     },
@@ -145,7 +160,7 @@ export function planetTestHook(
       if (camera.current === null) return null;
       const { at, kmPerPx } = camera.current;
       const [north, east] = [degrees(Math.asin(at.z)), degrees(Math.atan2(at.y, at.x))];
-      return { north, east, kmPerPx, sheet: sheet() };
+      return { north, east, kmPerPx, sheet: open()?.number ?? null };
     },
   } satisfies Partial<TestHook> as unknown as TestHook;
 }

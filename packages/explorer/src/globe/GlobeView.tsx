@@ -34,6 +34,8 @@ export interface GlobeFlight {
   ) => { view: GlobeCamera; on: SheetPlan | null };
   /** The globe is there at once. */
   isAtOnce?: boolean;
+  /** Whether that sheet does not come any more: then the flight ends where it waits for it. */
+  isInVain?: () => boolean;
 }
 
 export interface GlobeViewProps extends MapKeys {
@@ -173,6 +175,10 @@ export function GlobeView(all: GlobeViewProps) {
       passage.ask(props.current.sheet ?? null);
       const sheets = passage.draw(camera, vp, now, lessMotion());
       if (passage.held !== held) take(passage.held);
+      if (waits !== null && props.current.flyTo?.isInVain?.() === true) {
+        waits = null;
+        props.current.onLanded?.();
+      }
       const { names, isPlaying = false } = props.current;
       const { under } = passage;
       const { dpr } = vp;

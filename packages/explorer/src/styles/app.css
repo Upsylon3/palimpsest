@@ -1941,6 +1941,11 @@ button.timeline-year:focus-visible {
   margin: 0;
 }
 
+/* It comes and goes by itself, and is no wider than its words. */
+.notice.is-passing {
+  align-self: center;
+}
+
 .map-screen .notice button.quiet {
   flex: none;
   height: var(--small-control);
@@ -2043,6 +2048,8 @@ button.timeline-year:focus-visible {
   position: absolute;
   right: 0.75rem;
   bottom: 0.75rem;
+  /* The middle of its rings. */
+  transform-origin: 50% 54.17%;
   pointer-events: none;
 }
 
