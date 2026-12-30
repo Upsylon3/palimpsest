@@ -302,7 +302,8 @@ export const REALMS: readonly Detector[] = [
     kind: "realm",
     least: 8,
     find: (c) => {
-      const conquests = c.of("province-conquered");
+      const conquests: HistoryEvent[][] = c.history.realms.map(() => []);
+      for (const e of c.of("province-conquered")) conquests[e.realms[0]!]!.push(e);
       return c.history.realms.flatMap((r) => {
         const cause = c.history.events
           .get(r.foundingEvent)!
@@ -310,7 +311,7 @@ export const REALMS: readonly Detector[] = [
         if (cause?.kind !== "event") return [];
         const old = c.history.events.get(cause.event)!.realms[0]!;
         const peak = peakOf(c.sizes[r.id]!);
-        const taken = conquests.filter((e) => e.realms[0] === r.id && e.realms[1] === old);
+        const taken = conquests[r.id]!.filter((e) => e.realms[1] === old);
         const after = peakOf(c.sizes[old]!.filter((x) => x.year > r.founded)).count;
         if (taken.length === 0 || peak.count <= after) return [];
         return [

@@ -155,15 +155,28 @@ export function conquestsOf(c: Chronicle): Map<number, number[]> {
   return out;
 }
 
+/** For the lists of all provinces, the provinces that each id ever has. */
+const everHeld = new WeakMap<readonly (readonly Hold[])[], Map<number, number[]>>();
+
 /** The provinces that `holds` (one list per province) gives to `id` in `year`. */
 export function provincesWith(
   holds: readonly (readonly Hold[])[],
   id: number,
   year: number,
 ): number[] {
-  const out: number[] = [];
-  for (let p = 0; p < holds.length; p++) if (idAt(holds[p]!, year) === id) out.push(p);
-  return out;
+  let ever = everHeld.get(holds);
+  if (ever === undefined) {
+    ever = new Map();
+    for (let p = 0; p < holds.length; p++) {
+      for (const holder of new Set(holds[p]!.map((h) => h.id))) {
+        const list = ever.get(holder);
+        if (list === undefined) ever.set(holder, [p]);
+        else list.push(p);
+      }
+    }
+    everHeld.set(holds, ever);
+  }
+  return (ever.get(id) ?? []).filter((p) => idAt(holds[p]!, year) === id);
 }
 
 /** The distance between the seats of two provinces, km. */

@@ -72,11 +72,14 @@ export const WARS: readonly Detector[] = [
         const key = [...x.parties].sort((a, b) => a - b).join(":");
         pairs.set(key, [...(pairs.get(key) ?? []), x.id]);
       }
+      const warsOf: War[][] = c.history.realms.map(() => []);
+      for (const w of c.history.wars)
+        for (const r of new Set(warSides(w).flat())) warsOf[r]!.push(w);
       return [...pairs.values()].map((ids) => {
         const list = ids.map((i) => c.history.treaties[i]!);
         const [a, b] = list[0]!.parties;
         const years = list.reduce((n, x) => n + endOf(c, x.ended) - x.year, 0);
-        const together = c.history.wars.filter((w) =>
+        const together = warsOf[a]!.filter((w) =>
           warSides(w).some((s) => s.includes(a) && s.includes(b)),
         );
         return {
