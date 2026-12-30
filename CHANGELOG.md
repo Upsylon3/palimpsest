@@ -11,6 +11,8 @@ All notable changes to Palimpsest are documented here. The format follows
 
 - **Towns lie closer together.** Once the good sites of a land are taken, new villages settle poorer ground too: dry plains, cold shores, rough hills. Before, a land where only one good site lay kept one or two places, however many people lived there. A standard world ends with about 2,000 settlements instead of 1,250, and with as many towns and cities among them as before. Only bare rock, ice and sand stay empty.
 - **A plague does not come back to a province it has been in.** Now and then one went round a map for half a century and struck the same people twice.
+- **Maps open sooner.** The land of a standard world is drawn in 0.2 s instead of 0.35, that of a deep one in half a second instead of one and a half. The way of a treasure is looked for when you first pick one.
+- **Ships take the shortest way.** A few of the dotted lines at sea used to make a small detour.
 - **Every seed makes another world than in 1.6.** Links from before say so when they open. Worlds that 1.6 kept still open as they are, with the towns you opened in them.
 
 ## [1.6.0] - 2026-12-29

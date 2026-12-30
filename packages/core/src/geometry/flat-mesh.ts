@@ -200,6 +200,7 @@ export function meshToData(m: MeshData): MeshData {
     polygonX: m.polygonX,
     polygonY: m.polygonY,
     isMapEdge: m.isMapEdge,
+    ...(m.landCellKm2 === undefined ? {} : { landCellKm2: m.landCellKm2 }),
   };
 }
 

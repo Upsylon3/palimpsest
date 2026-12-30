@@ -117,7 +117,7 @@ describe("buildAtlasScene", () => {
       expect(c.closed).toBe(true);
       expect(c.points.length / 2).toBeGreaterThanOrEqual(12);
     }
-    expect(scene.glyphs.length).toBeGreaterThan(0);
+    expect(scene.glyphs.x.length).toBeGreaterThan(0);
   });
 
   it("ends every river that reaches the sea on a coastline, and a lake river on a shore", () => {

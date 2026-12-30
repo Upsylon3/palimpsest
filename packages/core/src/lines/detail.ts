@@ -77,90 +77,76 @@ export function roughen(
   return cur === data ? data.slice() : cur;
 }
 
+/** Buckets along the longer side of the grid in which segments are looked up, at most. */
+const MOST_BUCKETS = 2048;
+
 /**
  * The indices of the closed loops (x,y points) that cross themselves or another loop. Segments
  * are bucketed in a grid to keep it fast.
  */
 export function loopsInCrossing(loops: readonly Float64Array[]): Set<number> {
   const found = new Set<number>();
-  let total = 0;
-  let count = 0;
-  for (const p of loops) {
-    const n = p.length / 2;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      total += span(p[2 * j]! - p[2 * i]!, p[2 * j + 1]! - p[2 * i + 1]!);
-    }
-    count += n;
-  }
+  // The segments of all loops, one loop after the other; the first of each loop, and one past the last.
+  const start = new Int32Array(loops.length + 1);
+  loops.forEach((p, k) => (start[k + 1] = start[k]! + p.length / 2));
+  const count = start[loops.length]!;
   if (count < 4) return found;
-  const cell = Math.max((total / count) * 2, 1e-9);
-  const OFFSET = 1 << 20;
-  const keyOf = (gx: number, gy: number): number => (gx + OFFSET) * 4194304 + (gy + OFFSET);
-  // Segment s of loop k: ids are packed as parallel arrays.
-  const segLoop: number[] = [];
-  const segIdx: number[] = [];
-  const segN: number[] = [];
-  const grid = new Map<number, number[]>();
+  const loopOf = new Int32Array(count);
+  const seg = new Float64Array(4 * count); // ax, ay, bx, by
+  let total = 0;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   loops.forEach((p, k) => {
-    const n = p.length / 2;
-    if (n < 3) return;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const id = segLoop.length;
-      segLoop.push(k);
-      segIdx.push(i);
-      segN.push(n);
-      const ax = p[2 * i]!;
-      const ay = p[2 * i + 1]!;
-      const bx = p[2 * j]!;
-      const by = p[2 * j + 1]!;
-      for (
-        let gx = Math.floor(Math.min(ax, bx) / cell);
-        gx <= Math.floor(Math.max(ax, bx) / cell);
-        gx++
-      ) {
-        for (
-          let gy = Math.floor(Math.min(ay, by) / cell);
-          gy <= Math.floor(Math.max(ay, by) / cell);
-          gy++
-        ) {
-          const key = keyOf(gx, gy);
-          const list = grid.get(key);
-          if (list === undefined) grid.set(key, [id]);
-          else list.push(id);
-        }
-      }
+    for (let s = start[k]!, i = 0; i < p.length; s++, i += 2) {
+      const j = i + 2 === p.length ? 0 : i + 2;
+      loopOf[s] = k;
+      seg[4 * s] = p[i]!;
+      seg[4 * s + 1] = p[i + 1]!;
+      seg[4 * s + 2] = p[j]!;
+      seg[4 * s + 3] = p[j + 1]!;
+      total += span(p[j]! - p[i]!, p[j + 1]! - p[i + 1]!);
+      x0 = Math.min(x0, p[i]!);
+      y0 = Math.min(y0, p[i + 1]!);
+      x1 = Math.max(x1, p[i]!);
+      y1 = Math.max(y1, p[i + 1]!);
     }
   });
-  const coords = (id: number): [number, number, number, number] => {
-    const p = loops[segLoop[id]!]!;
-    const i = segIdx[id]!;
-    const j = (i + 1) % segN[id]!;
-    return [p[2 * i]!, p[2 * i + 1]!, p[2 * j]!, p[2 * j + 1]!];
+
+  const cell = Math.max((2 * total) / count, Math.max(x1 - x0, y1 - y0) / MOST_BUCKETS, 1e-9);
+  const columns = Math.floor((x1 - x0) / cell) + 1;
+  // A list in each bucket: its last entry, and for each entry its segment and the one before it.
+  const last = new Int32Array(columns * (Math.floor((y1 - y0) / cell) + 1)).fill(-1);
+  const segmentOf: number[] = [];
+  const before: number[] = [];
+  /** Whether two segments that do not follow each other in one loop cross. */
+  const cross = (s: number, o: number): boolean => {
+    const k = loopOf[s]!;
+    if (k === loopOf[o]!) {
+      const gap = Math.abs(s - o);
+      if (gap <= 1 || gap === start[k + 1]! - start[k]! - 1) return false;
+    }
+    const [ax, ay, bx, by] = [seg[4 * o]!, seg[4 * o + 1]!, seg[4 * o + 2]!, seg[4 * o + 3]!];
+    const [cx, cy, dx, dy] = [seg[4 * s]!, seg[4 * s + 1]!, seg[4 * s + 2]!, seg[4 * s + 3]!];
+    const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+    if (!(d1 * d2 < 0)) return false;
+    const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+    const d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+    return d3 * d4 < 0;
   };
-  for (const list of grid.values()) {
-    for (let a = 0; a < list.length; a++) {
-      for (let b = a + 1; b < list.length; b++) {
-        const ia = list[a]!;
-        const ib = list[b]!;
-        const la = segLoop[ia]!;
-        const lb = segLoop[ib]!;
-        if (found.has(la) && found.has(lb)) continue;
-        if (la === lb) {
-          const gap = Math.abs(segIdx[ia]! - segIdx[ib]!);
-          if (gap <= 1 || gap === segN[ia]! - 1) continue;
+  for (let s = 0; s < count; s++) {
+    if (start[loopOf[s]! + 1]! - start[loopOf[s]!]! < 3) continue;
+    const [ax, ay, bx, by] = [seg[4 * s]!, seg[4 * s + 1]!, seg[4 * s + 2]!, seg[4 * s + 3]!];
+    const toX = Math.floor((Math.max(ax, bx) - x0) / cell);
+    const toY = Math.floor((Math.max(ay, by) - y0) / cell);
+    for (let gy = Math.floor((Math.min(ay, by) - y0) / cell); gy <= toY; gy++) {
+      for (let gx = Math.floor((Math.min(ax, bx) - x0) / cell); gx <= toX; gx++) {
+        const bucket = gy * columns + gx;
+        for (let e = last[bucket]!; e >= 0; e = before[e]!) {
+          if (!cross(s, segmentOf[e]!)) continue;
+          found.add(loopOf[s]!).add(loopOf[segmentOf[e]!]!);
         }
-        const [ax, ay, bx, by] = coords(ia);
-        const [cx, cy, dx, dy] = coords(ib);
-        const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-        const d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
-        const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
-        const d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
-        if (d1 * d2 < 0 && d3 * d4 < 0) {
-          found.add(la);
-          found.add(lb);
-        }
+        before.push(last[bucket]!);
+        last[bucket] = segmentOf.push(s) - 1;
       }
     }
   }

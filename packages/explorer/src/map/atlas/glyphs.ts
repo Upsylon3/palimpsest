@@ -1,7 +1,7 @@
 import { Biome, createStreams, type FlatWorld, type Polyline } from "@palimpsest/core";
 import { baseScale, maxTileLevel, TILE_SIZE, tileSizeKm, type TileKey } from "../tiles.js";
 import { SegmentGrid } from "./seg-grid.js";
-import type { Glyph, GlyphKind } from "./scene.js";
+import { GLYPH_KINDS, type Glyph, type GlyphKind, type Glyphs } from "./scene.js";
 
 /** Elevation (m) from which a cell is drawn as a mountain, and from which as a hill. */
 const MOUNTAIN_FROM = 1500;
@@ -17,6 +17,8 @@ export const MAX_GLYPH_EXTENT_PX = 16;
 export const DENSE_FROM_PX_PER_KM = 3;
 /** The extra candidates a dense cell offers. */
 const DENSE_EXTRA = 2;
+/** Buckets along the map's longer side, at most, in which the glyphs kept so far are looked up. */
+const KEPT_BUCKETS = 1024;
 /** Mountains grow from 6 px at 1500 m to 14 px at the world's highest peak. */
 const MOUNTAIN_MIN_PX = 6;
 const MOUNTAIN_MAX_PX = 14;
@@ -135,39 +137,46 @@ function fillsIn(kind: GlyphKind): boolean {
 export function placeGlyphs(
   world: Pick<FlatWorld, "geography" | "settings">,
   obstacles?: GlyphObstacles,
-): Glyph[] {
+): Glyphs {
   const g = world.geography;
   const mesh = g.mesh;
-  const n = mesh.cellCount;
   const dims = { width: mesh.width, height: mesh.height };
   const streams = createStreams(world.settings.seed);
   const rng = streams("glyphs");
   const dense = streams("glyphs-dense");
 
   let maxElevation = MOUNTAIN_FROM + 1;
-  for (let c = 0; c < n; c++) {
+  for (let c = 0; c < mesh.cellCount; c++) {
     if (g.isLand[c] === 1 && g.elevation[c]! > maxElevation) maxElevation = g.elevation[c]!;
   }
 
-  const shores = new SegmentGrid(20, mesh.width, mesh.height);
-  const rivers = new SegmentGrid(20, mesh.width, mesh.height);
-  if (obstacles) {
-    for (const l of obstacles.shores) shores.addPolyline(l.points, l.closed);
-    for (const r of obstacles.rivers) rivers.addPolyline(r.points, false, r.level);
+  const gridOf = (): SegmentGrid => new SegmentGrid(20, mesh.width, mesh.height);
+  const shores = gridOf();
+  for (const l of obstacles?.shores ?? []) shores.addPolyline(l.points, l.closed);
+  /** The rivers, by the first level that draws them. */
+  const rivers = new Map<number, SegmentGrid>();
+  for (const { points, level } of obstacles?.rivers ?? []) {
+    if (!rivers.has(level)) rivers.set(level, gridOf());
+    rivers.get(level)!.addPolyline(points, false);
   }
+  const volcanoes = gridOf();
+  for (const c of g.volcanoes) volcanoes.addPolyline(Float64Array.of(mesh.x[c]!, mesh.y[c]!), true);
 
   const maxLevel = maxTileLevel(dims);
   const scaleAt = (z: number): number => baseScale(dims) * 2 ** z;
-  // Beyond this a shore is far enough at level z: a candidate kept only from z on looks no farther.
-  const farthest = (z: number): number => (MAX_GLYPH_EXTENT_PX + EDGE_MARGIN_PX) / scaleAt(z);
   let denseLevel = 0;
   while (denseLevel <= maxLevel && scaleAt(denseLevel) < DENSE_FROM_PX_PER_KM) denseLevel++;
 
-  const glyphs: Glyph[] = [];
-  const shoreGap: number[] = []; // km to the nearest shore, Infinity beyond `farthest(from)`
-  const fromLevel: number[] = []; // the first level a candidate may be kept at
-  const offer = (c: number, kind: GlyphKind, draws: number[], from: number): void => {
-    const [pick, ua, ub, drawn] = draws as [number, number, number, number];
+  // The candidates, a list for each of their fields; those of the cells themselves, and the extra.
+  const kinds: number[] = [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const sizes: number[] = [];
+  const ranks: number[] = [];
+  const own: number[] = [];
+  const extra: number[] = [];
+  const offer = (c: number, kind: GlyphKind, draws: Float64Array, at: number): void => {
+    const [pick, ua, ub] = [draws[at]!, draws[at + 1]!, draws[at + 2]!];
     // A point of the cell: a uniform point of one of the triangles that the site makes with the
     // cell's edges (the cell is convex).
     const first = mesh.polygonStart[c]!;
@@ -180,101 +189,176 @@ export function placeGlyphs(
     const r1 = Math.sqrt(ua);
     const x = sx + r1 * ((1 - ub) * (mesh.polygonX[v0]! - sx) + ub * (mesh.polygonX[v1]! - sx));
     const y = sy + r1 * ((1 - ub) * (mesh.polygonY[v0]! - sy) + ub * (mesh.polygonY[v1]! - sy));
-
-    let gap = Infinity;
-    if (obstacles) {
-      // The point must be on the same side of every shore as the cell's site.
-      if (shores.crosses(sx, sy, x, y)) return;
-      gap = shores.nearestDistance(x, y, farthest(from));
-    }
-    const size =
+    // The point must be on the same side of every shore as the cell's site.
+    if (shores.crosses(sx, sy, x, y)) return;
+    (at === 0 ? own : extra).push(xs.length);
+    kinds.push(GLYPH_KINDS.indexOf(kind));
+    xs.push(x);
+    ys.push(y);
+    sizes.push(
       kind === "mountain"
         ? Math.min(1, (g.elevation[c]! - MOUNTAIN_FROM) / (maxElevation - MOUNTAIN_FROM))
-        : 0.5;
-    glyphs.push({ kind, x, y, size, rank: rankOf(kind, drawn), level: maxLevel + 1 });
-    shoreGap.push(gap);
-    fromLevel.push(from);
+        : 0.5,
+    );
+    ranks.push(rankOf(kind, draws[at + 3]!));
   };
-  for (let c = 0; c < n; c++) {
+  // Four draws for the cell's own candidate, then four for each of the extra ones.
+  const draws = new Float64Array(4 + 4 * DENSE_EXTRA);
+  for (let c = 0; c < mesh.cellCount; c++) {
     // Always the same draws, whether or not the cell gets a glyph.
-    const draws = [rng.next(), rng.next(), rng.next(), rng.next()];
-    const extra: number[][] = [];
-    for (let e = 0; e < DENSE_EXTRA; e++) {
-      extra.push([dense.next(), dense.next(), dense.next(), dense.next()]);
-    }
+    for (let i = 0; i < draws.length; i++) draws[i] = (i < 4 ? rng : dense).next();
     if (g.isLand[c] !== 1 || g.hydrology.lakeOf[c]! >= 0) continue;
     const kind = kindOf(g.elevation[c]!, g.biome[c]!);
     if (kind === null) continue;
     offer(c, kind, draws, 0);
-    if (fillsIn(kind) && denseLevel <= maxLevel) {
-      for (const d of extra) offer(c, kind, d, denseLevel);
-    }
+    if (!fillsIn(kind) || denseLevel > maxLevel) continue;
+    for (let at = 4; at < draws.length; at += 4) offer(c, kind, draws, at);
   }
 
-  const reach = (i: number, z: number): number =>
-    (footprintRadiusPx(glyphs[i]!.kind, glyphs[i]!.size) + EDGE_MARGIN_PX) / scaleAt(z);
-  const fits = (i: number, z: number): boolean => {
-    const need = reach(i, z);
-    if (shoreGap[i]! < need) return false;
-    const gl = glyphs[i]!;
-    if (gl.kind !== "mountain" || !obstacles) return true;
+  // From here on they go by their place in the order in which they are tried.
+  const count = xs.length;
+  const order = new Int32Array(count);
+  order.set(byRank(own, ranks));
+  order.set(byRank(extra, ranks), own.length);
+  const x = new Float64Array(count);
+  const y = new Float64Array(count);
+  /** How far (device px) it has to be from any shore, and a mountain from any river. */
+  const clear = new Float64Array(count);
+  const isMountain = new Uint8Array(count);
+  order.forEach((i, k) => {
+    x[k] = xs[i]!;
+    y[k] = ys[i]!;
+    clear[k] = footprintRadiusPx(GLYPH_KINDS[kinds[i]!]!, sizes[i]!) + EDGE_MARGIN_PX;
+    isMountain[k] = Number(GLYPH_KINDS[kinds[i]!] === "mountain");
+  });
+
+  /** Whether there is room at level z between the shores, the volcanoes and the rivers. */
+  const fits = (k: number, z: number): boolean => {
+    const [atX, atY, px] = [x[k]!, y[k]!, clear[k]!];
+    if (shores.isNear(atX, atY, px / scaleAt(z))) return false;
+    if (volcanoes.isNear(atX, atY, VOLCANO_ROOM_PX / scaleAt(z))) return false;
+    if (isMountain[k] === 0) return true;
     // A river first drawn at level L is there from L on: from the glyph's own level on, it must
     // keep clear of the river as measured at the later of the two levels.
-    let ok = true;
-    rivers.forEachNear(gl.x, gl.y, need, (d, level) => {
-      if (d < reach(i, Math.max(z, level))) ok = false;
-    });
-    return ok;
+    for (const [level, grid] of rivers)
+      if (grid.isNear(atX, atY, px / scaleAt(Math.max(z, level)))) return false;
+    return true;
   };
 
-  // Candidates that cannot fit even at the deepest level are never drawn.
-  let waiting: number[] = [];
-  for (let i = 0; i < glyphs.length; i++) if (shoreGap[i]! >= reach(i, maxLevel)) waiting.push(i);
-  waiting.sort(
-    (a, b) => fromLevel[a]! - fromLevel[b]! || glyphs[a]!.rank - glyphs[b]!.rank || a - b,
-  );
-
-  const kept: number[] = [];
-  const volcanoes = Array.from(g.volcanoes, (c) => [mesh.x[c]!, mesh.y[c]!] as const);
-  for (let z = 0; z <= maxLevel; z++) {
-    const spacing = GLYPH_SPACING_PX / scaleAt(z);
-    const room = VOLCANO_ROOM_PX / scaleAt(z);
-    const grid = new Map<number, number[]>();
-    const keyOf = (v: number): number => Math.floor(v / spacing);
-    const add = (i: number): void => {
-      const key = keyOf(glyphs[i]!.x) * 262144 + keyOf(glyphs[i]!.y);
-      const list = grid.get(key);
-      if (list === undefined) grid.set(key, [i]);
-      else list.push(i);
-    };
-    const crowded = (i: number): boolean => {
-      const { x, y } = glyphs[i]!;
-      if (volcanoes.some(([vx, vy]) => (vx - x) ** 2 + (vy - y) ** 2 < room ** 2)) return true;
-      const gx = keyOf(x);
-      const gy = keyOf(y);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          for (const j of grid.get((gx + dx) * 262144 + gy + dy) ?? []) {
-            const ex = glyphs[j]!.x - x;
-            const ey = glyphs[j]!.y - y;
-            if (ex * ex + ey * ey < spacing * spacing) return true;
-          }
-        }
-      }
-      return false;
-    };
-    for (const i of kept) add(i);
-    const rest: number[] = [];
-    for (const i of waiting) {
-      if (fromLevel[i]! <= z && fits(i, z) && !crowded(i)) {
-        glyphs[i]!.level = z;
-        add(i);
-        kept.push(i);
-      } else rest.push(i);
+  // Those kept so far in buckets, each with a list: its last one, and for each the one before.
+  const least = Math.max(dims.width, dims.height) / KEPT_BUCKETS;
+  const last = new Int32Array((KEPT_BUCKETS + 1) ** 2);
+  const before = new Int32Array(count);
+  let bucketKm = 0;
+  const bucketAt = (v: number): number =>
+    Math.max(0, Math.min(KEPT_BUCKETS, Math.floor(v / bucketKm)));
+  const add = (k: number): void => {
+    const bucket = bucketAt(y[k]!) * (KEPT_BUCKETS + 1) + bucketAt(x[k]!);
+    before[k] = last[bucket]!;
+    last[bucket] = k;
+  };
+  const isCrowdedFrom = (k: number, bx: number, by: number, spacing: number): boolean => {
+    for (let j = last[by * (KEPT_BUCKETS + 1) + bx]!; j >= 0; j = before[j]!) {
+      const ex = x[j]! - x[k]!;
+      const ey = y[j]! - y[k]!;
+      if (ex * ex + ey * ey < spacing * spacing) return true;
     }
-    waiting = rest;
+    return false;
+  };
+  const isCrowded = (k: number, spacing: number): boolean => {
+    // Most of those that are have the other one in their own bucket.
+    if (isCrowdedFrom(k, bucketAt(x[k]!), bucketAt(y[k]!), spacing)) return true;
+    const x1 = bucketAt(x[k]! + spacing);
+    const y1 = bucketAt(y[k]! + spacing);
+    for (let by = bucketAt(y[k]! - spacing); by <= y1; by++) {
+      for (let bx = bucketAt(x[k]! - spacing); bx <= x1; bx++) {
+        if (isCrowdedFrom(k, bx, by, spacing)) return true;
+      }
+    }
+    return false;
+  };
+
+  /** The level of each candidate, in the order of the cells, and those that have one. */
+  const levels = new Uint8Array(count).fill(maxLevel + 1);
+  const kept: number[] = [];
+  const waiting = new Int32Array(count);
+  let left = 0;
+  for (let z = 0; z <= maxLevel; z++) {
+    if (z === 0) for (let k = 0; k < own.length; k++) waiting[left++] = k;
+    if (z === denseLevel) for (let k = own.length; k < count; k++) waiting[left++] = k;
+    const spacing = GLYPH_SPACING_PX / scaleAt(z);
+    if (bucketKm !== Math.max(spacing, least)) {
+      bucketKm = Math.max(spacing, least);
+      last.fill(-1);
+      for (const k of kept) add(k);
+    }
+    let still = 0;
+    for (let w = 0; w < left; w++) {
+      const k = waiting[w]!;
+      if (isCrowded(k, spacing) || !fits(k, z)) {
+        waiting[still++] = k;
+        continue;
+      }
+      levels[order[k]!] = z;
+      kept.push(k);
+      add(k);
+    }
+    left = still;
   }
-  return glyphs.filter((gl) => gl.level <= maxLevel);
+
+  const glyphs: Glyphs = {
+    kind: new Uint8Array(kept.length),
+    x: new Float64Array(kept.length),
+    y: new Float64Array(kept.length),
+    size: new Float64Array(kept.length),
+    rank: new Float64Array(kept.length),
+    level: new Uint8Array(kept.length),
+  };
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    if (levels[i]! > maxLevel) continue;
+    glyphs.kind[n] = kinds[i]!;
+    glyphs.x[n] = xs[i]!;
+    glyphs.y[n] = ys[i]!;
+    glyphs.size[n] = sizes[i]!;
+    glyphs.rank[n] = ranks[i]!;
+    glyphs.level[n++] = levels[i]!;
+  }
+  return glyphs;
+}
+
+/**
+ * Candidates by their rank, and those of the same rank in their own order. Sorted by hand, since
+ * comparing them pair by pair takes ten times as long.
+ */
+function byRank(candidates: readonly number[], ranks: readonly number[]): Int32Array {
+  const n = candidates.length;
+  // As many buckets as candidates, so about one in each.
+  const bucketOf = (i: number): number => Math.floor(ranks[i]! * n);
+  const start = new Int32Array(n + 1);
+  for (const i of candidates) start[bucketOf(i) + 1]!++;
+  for (let b = 1; b <= n; b++) start[b]! += start[b - 1]!;
+  const end = start.slice();
+  const out = new Int32Array(n);
+  for (const i of candidates) {
+    const b = bucketOf(i);
+    let at = end[b]!++;
+    for (; at > start[b]! && ranks[out[at - 1]!]! > ranks[i]!; at--) out[at] = out[at - 1]!;
+    out[at] = i;
+  }
+  return out;
+}
+
+/** One of the glyphs. */
+export function glyphAt({ kind, x, y, size, rank, level }: Glyphs, i: number): Glyph {
+  return {
+    kind: GLYPH_KINDS[kind[i]!]!,
+    x: x[i]!,
+    y: y[i]!,
+    size: size[i]!,
+    rank: rank[i]!,
+    level: level[i]!,
+  };
 }
 
 /** Back to front: by y, then x and rank, so that every tile stacks the same glyphs the same way. */
@@ -292,18 +376,29 @@ export class GlyphIndex {
   private readonly size: number;
   private readonly nx: number;
   private readonly ny: number;
-  private readonly buckets: Glyph[][];
+  /** Bucket b has the glyphs `items[start[b]]` to `items[start[b + 1] - 1]`. */
+  private readonly start: Int32Array;
+  private readonly items: Int32Array;
 
   constructor(
-    glyphs: readonly Glyph[],
+    private readonly glyphs: Glyphs,
     private readonly world: { width: number; height: number },
   ) {
     this.size = Math.max(world.width, world.height) / BUCKETS_PER_SIDE;
     this.nx = Math.ceil(world.width / this.size);
     this.ny = Math.ceil(world.height / this.size);
-    this.buckets = Array.from({ length: this.nx * this.ny }, () => []);
-    for (const g of [...glyphs].sort((a, b) => a.level - b.level)) {
-      this.buckets[this.bucketOf(g.x, g.y)]!.push(g);
+    const { x, y, level } = glyphs;
+    const bucket = Int32Array.from(x, (at, i) => this.bucketOf(at, y[i]!));
+    this.start = new Int32Array(this.nx * this.ny + 1);
+    for (const b of bucket) this.start[b + 1]!++;
+    for (let b = 1; b < this.start.length; b++) this.start[b]! += this.start[b - 1]!;
+    this.items = new Int32Array(x.length);
+    const end = this.start.slice();
+    const deepest = level.reduce((a, b) => Math.max(a, b), 0);
+    for (let z = 0; z <= deepest; z++) {
+      for (let i = 0; i < level.length; i++) {
+        if (level[i] === z) this.items[end[bucket[i]!]!++] = i;
+      }
     }
   }
 
@@ -327,7 +422,9 @@ export class GlyphIndex {
     const out: Glyph[] = [];
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
-        for (const g of this.buckets[gy * this.nx + gx]!) {
+        const b = gy * this.nx + gx;
+        for (let k = this.start[b]!; k < this.start[b + 1]!; k++) {
+          const g = glyphAt(this.glyphs, this.items[k]!);
           if (g.level > key.z) break;
           if (meetsTile(g, left, top, scale)) out.push(g);
         }
@@ -347,11 +444,11 @@ export function meetsTile(g: Glyph, left: number, top: number, scale: number): b
   );
 }
 
-const indexes = new WeakMap<readonly Glyph[], GlyphIndex>();
+const indexes = new WeakMap<Glyphs, GlyphIndex>();
 
 /** The index of a scene's glyphs, built the first time it is asked for. */
 export function glyphIndexFor(
-  glyphs: readonly Glyph[],
+  glyphs: Glyphs,
   world: { width: number; height: number },
 ): GlyphIndex {
   let index = indexes.get(glyphs);

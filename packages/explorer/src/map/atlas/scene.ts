@@ -4,8 +4,11 @@ import { placeGlyphs } from "./glyphs.js";
 import { buildClimateGrid, type ClimateGrid } from "./climate.js";
 import { buildHeightGrid, type HeightGrid } from "./relief.js";
 
-export type GlyphKind =
-  "mountain" | "hill" | "broadleaf" | "palm" | "conifer" | "grass" | "marsh" | "dunes" | "ice";
+export const GLYPH_KINDS = [
+  ...(["mountain", "hill", "broadleaf", "palm", "conifer"] as const),
+  ...(["grass", "marsh", "dunes", "ice"] as const),
+];
+export type GlyphKind = (typeof GLYPH_KINDS)[number];
 export interface Glyph {
   kind: GlyphKind;
   x: number;
@@ -15,10 +18,22 @@ export interface Glyph {
   /** The first tile level at which the glyph is drawn; it is drawn at every finer one. */
   level: number;
 } // x, y in km; size 0..1; rank 0..1
+/**
+ * Every glyph of a world, an array for each of its fields: there can be close to a million, too many
+ * to be sent from one thread to the next one by one. Their kinds are places in `GLYPH_KINDS`.
+ */
+export interface Glyphs {
+  kind: Uint8Array;
+  x: Float64Array;
+  y: Float64Array;
+  size: Float64Array;
+  rank: Float64Array;
+  level: Uint8Array;
+}
 /** What the tiles of the base map are drawn from. */
 export interface TileScene {
   /** Terrain symbols, each with the first tile level that draws it. */
-  glyphs: Glyph[];
+  glyphs: Glyphs;
   /** The simplified view of each tile level, built with the scene so the main thread need not. */
   levels: LevelView[];
   /** The heights, for the shaded land of the painted look. */

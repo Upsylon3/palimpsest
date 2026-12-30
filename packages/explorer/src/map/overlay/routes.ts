@@ -1,4 +1,10 @@
-import { TRADE_INTERVAL, waterside, type FlatWorld, type YearState } from "@palimpsest/core";
+import {
+  TRADE_INTERVAL,
+  isElsewhere,
+  waterside,
+  type FlatWorld,
+  type YearState,
+} from "@palimpsest/core";
 import { Ways, type Stretch } from "./ways.js";
 
 /** The first tile level that draws trade routes (the second level). */
@@ -26,8 +32,6 @@ export interface RouteLayer {
   lines: RouteLine[];
   /** The most any route carried in any decade, for the widths. */
   maxVolume: number;
-  /** Per treasure, the way to each place it lay in from the one before; null where it stayed. */
-  treasures: (RouteLine | null)[][];
   /** Per canal, by its landmark: its line, from water to water. */
   canals: ReadonlyMap<number, CanalLine>;
 }
@@ -38,11 +42,33 @@ export interface CanalLine {
   level: number;
 }
 
+/** A way as the map draws it, with its corners rounded. */
+function lineOf(ways: Ways, way: readonly Stretch[]): RouteLine {
+  const line: RouteLine = {
+    roads: [],
+    ships: [],
+    bounds: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]),
+  };
+  const b = line.bounds;
+  for (const stretch of way) {
+    const piece = Float32Array.from(ways.rounded(stretch));
+    (stretch.isShip ? line.ships : line.roads).push(piece);
+    for (let i = 0; i < piece.length; i += 2) {
+      b[0] = Math.min(b[0]!, piece[i]!);
+      b[1] = Math.min(b[1]!, piece[i + 1]!);
+      b[2] = Math.max(b[2]!, piece[i]!);
+      b[3] = Math.max(b[3]!, piece[i + 1]!);
+    }
+  }
+  return line;
+}
+
 /**
  * Every route's line, once per world. A land or river route is a road from its first market
  * through the seats of the provinces between to its last, round the bays and the lakes, or by
  * ship over a deep one. A sea route goes by water from port to port, or from the nearest shore of
- * a market that is no port.
+ * a market that is no port. On a sheet a road has only the parts between places that are there, and
+ * a way by sea that ends elsewhere has no line at all.
  */
 export function buildRouteLayer(
   world: FlatWorld,
@@ -54,6 +80,7 @@ export function buildRouteLayer(
   const { provinces } = world.provinces;
   const ways = new Ways(world, spotXY);
   const isSea = (cell: number): boolean => g.isLand[cell] !== 1;
+  const isGone = (cell: number): boolean => isElsewhere(g.mesh, cell);
   /** The line of a sea route; null when no water joins its ends. */
   const voyage = (from: number, to: number): Stretch[] | null => {
     const [a, b] = [from, to].map((cell) => {
@@ -90,25 +117,11 @@ export function buildRouteLayer(
     }
     return out;
   };
-
-  const lineOf = (way: readonly Stretch[]): RouteLine => {
-    const line: RouteLine = {
-      roads: [],
-      ships: [],
-      bounds: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]),
-    };
-    const b = line.bounds;
-    for (const stretch of way) {
-      const piece = Float32Array.from(ways.rounded(stretch));
-      (stretch.isShip ? line.ships : line.roads).push(piece);
-      for (let i = 0; i < piece.length; i += 2) {
-        b[0] = Math.min(b[0]!, piece[i]!);
-        b[1] = Math.min(b[1]!, piece[i + 1]!);
-        b[2] = Math.max(b[2]!, piece[i]!);
-        b[3] = Math.max(b[3]!, piece[i + 1]!);
-      }
-    }
-    return line;
+  /** A road by those of the stops that lie on its way: on a sheet, the parts between places that are there. */
+  const roadBy = (stops: readonly number[]): Stretch[] => {
+    const gap = stops.findIndex(isGone);
+    if (gap < 0) return road(onTheWay(stops));
+    return [...road(onTheWay(stops.slice(0, gap))), ...roadBy(stops.slice(gap + 1))];
   };
 
   let maxVolume = 0;
@@ -118,16 +131,10 @@ export function buildRouteLayer(
     const to = h.settlements[r.to]!;
     const between = r.provinces.filter((p) => p !== from.province && p !== to.province);
     const stops = [from.cell, ...between.map((p) => provinces[p]!.seat), to.cell];
-    return lineOf((r.mode === "sea" ? voyage(from.cell, to.cell) : null) ?? road(onTheWay(stops)));
+    if (r.mode !== "sea") return lineOf(ways, roadBy(stops));
+    if (isGone(from.cell) || isGone(to.cell)) return lineOf(ways, []);
+    return lineOf(ways, voyage(from.cell, to.cell) ?? roadBy(stops));
   });
-  const treasures = h.treasures.map((t) =>
-    t.stays.map((stay, i) => {
-      const [from, to] = [t.stays[i - 1]?.settlement ?? stay.settlement, stay.settlement];
-      return from === to
-        ? null
-        : lineOf(road([h.settlements[from]!.cell, h.settlements[to]!.cell]));
-    }),
-  );
   const canals = new Map<number, CanalLine>();
   const levelAt = (cell: number): number =>
     waterside(g, cell, isSea) >= 0
@@ -138,12 +145,43 @@ export function buildRouteLayer(
           ),
         );
   for (const { id, course } of h.landmarks) {
-    if (course.length === 0) continue;
+    if (course.length === 0 || course.some(isGone)) continue;
     const level = Math.max(levelAt(course[0]!), levelAt(course.at(-1)!));
     const line = course.flatMap((cell) => [spotXY[2 * cell]!, spotXY[2 * cell + 1]!]);
-    canals.set(id, { line: lineOf([{ isShip: false, line }]), level: isFinite(level) ? level : 0 });
+    const drawn = lineOf(ways, [{ isShip: false, line }]);
+    canals.set(id, { line: drawn, level: isFinite(level) ? level : 0 });
   }
-  return { lines, maxVolume, treasures, canals };
+  return { lines, maxVolume, canals };
+}
+
+const treasureWays = new WeakMap<FlatWorld, Map<number, (RouteLine | null)[]>>();
+
+/**
+ * The way of a treasure to each place it lay in from the one before; null where it stayed, or
+ * where one of the two is not on the map. These ways are long and only that of a picked treasure
+ * is drawn, so each is looked for when it is first asked for.
+ */
+export function treasureWay(
+  world: FlatWorld,
+  spotXY: Float32Array,
+  id: number,
+): readonly (RouteLine | null)[] {
+  let known = treasureWays.get(world);
+  if (known === undefined) treasureWays.set(world, (known = new Map()));
+  let lines = known.get(id);
+  if (lines === undefined) {
+    const { settlements, treasures } = world.society.history;
+    const { mesh } = world.geography;
+    const ways = new Ways(world, spotXY);
+    const cells = treasures[id]!.stays.map((stay) => settlements[stay.settlement]!.cell);
+    lines = cells.map((to, i) => {
+      const from = cells[i - 1] ?? to;
+      const isDrawn = from !== to && !isElsewhere(mesh, from) && !isElsewhere(mesh, to);
+      return isDrawn ? lineOf(ways, ways.byRoad(from, to)) : null;
+    });
+    known.set(id, lines);
+  }
+  return lines;
 }
 
 /** A route's width in a year, CSS px: by the square root of what it carries, against the busiest. */

@@ -1,13 +1,12 @@
 /**
- * A uniform grid over line segments, for the glyph placement: how far is the nearest segment, does
- * a short segment cross one, and which segments lie near a point. Km throughout.
+ * A uniform grid over line segments, for the glyph placement: does one lie near a point, and does
+ * a short segment cross one. Km throughout.
  */
 export class SegmentGrid {
   private readonly nx: number;
   private readonly ny: number;
   private readonly buckets: Array<number[] | undefined>;
   private readonly seg: number[] = []; // ax, ay, bx, by per segment
-  private readonly tags: number[] = [];
   /** Chebyshev distance in buckets to the nearest occupied bucket, built on first use. */
   private reach: Uint16Array | null = null;
 
@@ -28,20 +27,19 @@ export class SegmentGrid {
     return Math.max(0, Math.min(this.ny - 1, Math.floor(y / this.cell)));
   }
 
-  /** Adds the segments of an x,y polyline; `tag` is handed back by `forEachNear`. */
-  addPolyline(points: Float64Array, closed: boolean, tag = 0): void {
+  /** Adds the segments of an x,y polyline; a closed one of a single point is that point. */
+  addPolyline(points: Float64Array, closed: boolean): void {
     const n = points.length / 2;
     const count = closed ? n : n - 1;
     for (let i = 0; i < count; i++) {
       const j = (i + 1) % n;
-      this.addSegment(points[2 * i]!, points[2 * i + 1]!, points[2 * j]!, points[2 * j + 1]!, tag);
+      this.addSegment(points[2 * i]!, points[2 * i + 1]!, points[2 * j]!, points[2 * j + 1]!);
     }
   }
 
-  private addSegment(ax: number, ay: number, bx: number, by: number, tag: number): void {
-    const id = this.tags.length;
+  private addSegment(ax: number, ay: number, bx: number, by: number): void {
+    const id = this.seg.length / 4;
     this.seg.push(ax, ay, bx, by);
-    this.tags.push(tag);
     // Walk the buckets of the segment's bounding box that the segment actually meets.
     const x0 = this.bx(Math.min(ax, bx));
     const x1 = this.bx(Math.max(ax, bx));
@@ -115,54 +113,27 @@ export class SegmentGrid {
     return 0;
   }
 
-  /** The distance to the nearest segment, or Infinity when it is more than `cap`. */
-  nearestDistance(x: number, y: number, cap: number): number {
+  /** Whether a segment lies less than `km` from the point. */
+  isNear(x: number, y: number, km: number): boolean {
+    const { cell, nx, ny } = this;
     const gx = this.bx(x);
     const gy = this.by(y);
     const reach = (this.reach ??= this.buildReach());
-    const d0 = reach[gy * this.nx + gx]!;
-    const maxRing = Math.ceil(cap / this.cell) + 1;
-    if (d0 > maxRing) return Infinity;
-    let best = Infinity; // squared
-    // Buckets in rings below d0 are empty; a bucket in ring r is at least (r - 1) cells away.
-    for (let r = Math.max(0, d0 - 1); r <= maxRing; r++) {
-      const least = (r - 1) * this.cell;
-      if (least > cap || (r > 1 && least * least > best)) break;
-      for (let yy = gy - r; yy <= gy + r; yy++) {
-        if (yy < 0 || yy >= this.ny) continue;
-        const dy = this.gapTo(y, yy, this.ny);
-        const edge = yy === gy - r || yy === gy + r;
-        for (let xx = gx - r; xx <= gx + r; xx += edge || r === 0 ? 1 : 2 * r) {
-          if (xx < 0 || xx >= this.nx) continue;
-          const bucket = this.buckets[yy * this.nx + xx];
+    // The buckets nearer than `reach` are empty; one in ring r is at least (r - 1) buckets away.
+    for (let r = reach[gy * nx + gx]!; (r - 1) * cell < km; r++) {
+      for (let yy = Math.max(0, gy - r); yy <= Math.min(ny - 1, gy + r); yy++) {
+        const dy = this.gapTo(y, yy, ny);
+        const isWhole = r === 0 || yy === gy - r || yy === gy + r;
+        for (let xx = gx - r; xx <= gx + r; xx += isWhole ? 1 : 2 * r) {
+          const bucket = xx < 0 || xx >= nx ? undefined : this.buckets[yy * nx + xx];
           if (bucket === undefined) continue;
-          const dx = this.gapTo(x, xx, this.nx);
-          if (dx * dx + dy * dy > best) continue;
-          for (const id of bucket) {
-            const d = this.squareToSegment(id, x, y);
-            if (d < best) best = d;
-          }
+          const dx = this.gapTo(x, xx, nx);
+          if (dx * dx + dy * dy > km * km) continue;
+          for (const id of bucket) if (Math.sqrt(this.squareToSegment(id, x, y)) < km) return true;
         }
       }
     }
-    const distance = Math.sqrt(best);
-    return distance <= cap ? distance : Infinity;
-  }
-
-  /** Calls `fn(distance, tag)` for every segment within `radius` of the point. */
-  forEachNear(x: number, y: number, radius: number, fn: (d: number, tag: number) => void): void {
-    const x0 = this.bx(x - radius);
-    const x1 = this.bx(x + radius);
-    const y0 = this.by(y - radius);
-    const y1 = this.by(y + radius);
-    for (let gy = y0; gy <= y1; gy++) {
-      for (let gx = x0; gx <= x1; gx++) {
-        for (const id of this.buckets[gy * this.nx + gx] ?? []) {
-          const d = Math.sqrt(this.squareToSegment(id, x, y));
-          if (d <= radius) fn(d, this.tags[id]!);
-        }
-      }
-    }
+    return false;
   }
 
   /** Whether the segment A-B crosses a stored segment. */

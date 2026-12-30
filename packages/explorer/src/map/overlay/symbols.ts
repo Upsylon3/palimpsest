@@ -1,5 +1,7 @@
 import {
   LANDMARK_STATE,
+  isElsewhere,
+  type FlatWorld,
   type Landmark,
   type LandmarkKind,
   type Settlement,
@@ -36,6 +38,25 @@ export const VILLAGE_LEVEL = 4;
 export const THIN_PX = 24;
 /** Air kept between two capitals' symbols (with their stars), CSS px. */
 export const CAPITAL_AIR_PX = 4;
+
+interface Records {
+  settlements: readonly Settlement[];
+  landmarks: readonly Landmark[];
+}
+const onMap = new WeakMap<FlatWorld, Records>();
+
+/** The settlements and landmarks of a world that have a place on its map: a sheet knows those of all its planet. */
+export function recordsOnMap(world: FlatWorld): Records {
+  let records = onMap.get(world);
+  if (!records) {
+    const { settlements, landmarks } = world.society.history;
+    const isHere = ({ cell }: { cell: number }): boolean =>
+      !isElsewhere(world.geography.mesh, cell);
+    records = { settlements: settlements.filter(isHere), landmarks: landmarks.filter(isHere) };
+    onMap.set(world, records);
+  }
+  return records;
+}
 
 /**
  * The symbols to draw at tile level `level` (`scale` device px per km) in the world as `state`

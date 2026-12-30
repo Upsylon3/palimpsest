@@ -1,5 +1,5 @@
 import { applyEffects, stateAt, type Effect, type World, type YearState } from "@palimpsest/core";
-import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
+import { ownerOf, sphereOf } from "../../state/year-state.js";
 import { NEAR_TINTS } from "./palette.js";
 
 /** The most entries a legend lists at first; no two of them share a tint. */
@@ -110,10 +110,27 @@ function pairsApart(world: World, groupings: readonly Grouping[]): Map<number, n
     });
   };
 
+  // All of a snapshot at once, each border from one side.
   for (const s of h.snapshots) {
-    for (let p = 0; p < provinces.length; p++) groupings.forEach((_, k) => around(s, p, k));
+    groupings.forEach(({ groupOf }, k) => {
+      const group = Int32Array.from(provinces, (_, p) => groupOf(s, p));
+      for (let p = 0; p < provinces.length; p++) {
+        for (let i = adjacencyStart[p]!; i < adjacencyStart[p + 1]!; i++) {
+          const [own, other] = [group[p]!, group[adjacency[i]!]!];
+          if (own >= 0 && own < other) pairs[k]!.set(keyOf(k, own, other), TOUCH);
+        }
+      }
+    });
   }
   const state = stateAt(h, 0);
+  /** Calls `visit` for each province of a realm and of those below it, over any number of overlords. */
+  const land = (realm: number, visit: (p: number) => void, step = 0): void => {
+    const { provinceOwner: owner, realmOverlord: overlord } = state;
+    for (let p = owner.indexOf(realm); p >= 0; p = owner.indexOf(realm, p + 1)) visit(p);
+    if (step === 7) return;
+    for (let r = overlord.indexOf(realm); r >= 0; r = overlord.indexOf(realm, r + 1))
+      land(r, visit, step + 1);
+  };
   let looked = 0;
   for (const e of h.events) {
     if (e.year <= 0) continue;
@@ -124,10 +141,9 @@ function pairsApart(world: World, groupings: readonly Grouping[]): Map<number, n
         groupings.forEach(({ effect }, k) => x.kind === effect && around(state, x.province, k));
       } else if (x.kind === "overlord" || (x.kind === "realm-alive" && !x.alive)) {
         // Every province of the realm, and of those that were below it, is in another sphere now.
-        for (let p = 0; p < provinces.length; p++) {
-          if (isUnder(state, ownerOf(state, p), x.realm))
-            groupings.forEach(({ effect }, k) => effect === "owner" && around(state, p, k));
-        }
+        groupings.forEach(
+          ({ effect }, k) => effect === "owner" && land(x.realm, (p) => around(state, p, k)),
+        );
       }
     }
   }
@@ -245,11 +261,15 @@ export function colourGroups(
   return kept;
 }
 
-/** A tint for every realm (its vassals wear it too), faith and people of `world`. */
-export function giveTints(
-  world: World,
-  colours: number,
-): { realms: Uint8Array; faiths: Uint8Array; peoples: Uint8Array } {
+/** A tint for every realm (its vassals wear it too), faith and people of a world. */
+export interface Tints {
+  realms: Uint8Array;
+  faiths: Uint8Array;
+  peoples: Uint8Array;
+}
+
+/** The tints of `world`, places in a palette of `colours`. */
+export function giveTints(world: World, colours: number): Tints {
   const groupings = [SPHERES, FAITHS, PEOPLES].map((of) => of(world));
   const [realms, faiths, peoples] = pairsApart(world, groupings).map((pairs, k) =>
     colourGroups(groupings[k]!.groups, pairs, colours),

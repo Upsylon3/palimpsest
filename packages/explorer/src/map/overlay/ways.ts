@@ -1,4 +1,4 @@
-import { meshFromData, type FlatMesh, type FlatWorld } from "@palimpsest/core";
+import { cellKm, meshFromData, type FlatMesh, type FlatWorld } from "@palimpsest/core";
 
 /**
  * What a road costs: to cross a cell on foot or on a ship, and to load and unload the ship, in km
@@ -6,9 +6,15 @@ import { meshFromData, type FlatMesh, type FlatWorld } from "@palimpsest/core";
  * saves much of the way.
  */
 const COST = { foot: 2, ship: 3, loadingKm: 60 };
-/** How far off the straight line a ship is looked for first: this many times as long, and so many km. */
-const DETOUR = 1.5;
-const DETOUR_KM = 150;
+/** The most that a way gets on by each step, in cells: the fastest stretch of ten makes 1.36. */
+const FASTEST = 1.5;
+/**
+ * How far a way is looked for where the straight one is barred: first at this many times the least
+ * that it can cost, then ever wider, and past this cost everywhere.
+ */
+const FIRST_LOOK = 2;
+const WIDER_LOOK = 1.6;
+const MOST_COST = 1 << 16;
 /** How far a line keeps from the shore, as a share of the size of a cell. */
 const OFF_SHORE = 0.3;
 /** The parts of a rounded corner. */
@@ -36,6 +42,12 @@ export class Ways {
   /** Per cell, 1 for a sea or a lake, which no province has, and 1 beside the shore of either. */
   private readonly isWater: Uint8Array;
   private readonly isShore: Uint8Array;
+  /**
+   * Per cell, what a step into it costs a road, and a ship, which no land lets in (0): more far out
+   * at sea on a sheet, where cells are larger.
+   */
+  private readonly toCross: Uint8Array;
+  private readonly toSail: Uint8Array;
   /** The search that last came to a cell, what it cost to come there, and from where. */
   private readonly seen: Int32Array;
   private readonly cost: Int32Array;
@@ -52,11 +64,21 @@ export class Ways {
     const { mesh } = this.g;
     this.mesh = meshFromData(mesh);
     const n = mesh.x.length;
-    this.size = Math.sqrt((mesh.width * mesh.height) / n);
-    this.isWater = Uint8Array.from(world.provinces.provinceOf, (p) => (p < 0 ? 1 : 0));
-    this.isShore = Uint8Array.from(this.isWater, (own, cell) =>
-      this.around(cell).some((next) => this.isWater[next] !== own) ? 1 : 0,
-    );
+    this.size = cellKm(mesh);
+    const isWater = (this.isWater = new Uint8Array(n));
+    const isShore = (this.isShore = new Uint8Array(n));
+    const toCross = (this.toCross = new Uint8Array(n));
+    const toSail = (this.toSail = new Uint8Array(n));
+    for (let cell = 0; cell < n; cell++) {
+      const across = Math.max(1, Math.round(Math.sqrt(mesh.area[cell]!) / this.size));
+      isWater[cell] = world.provinces.provinceOf[cell]! < 0 ? 1 : 0;
+      toCross[cell] = across * (isWater[cell] === 1 ? COST.ship : COST.foot);
+      toSail[cell] = this.g.isLand[cell] === 1 ? 0 : across;
+    }
+    const { neighborStart, neighborList } = mesh;
+    for (let cell = 0; cell < n; cell++)
+      for (let k = neighborStart[cell]!; k < neighborStart[cell + 1]!; k++)
+        if (isWater[neighborList[k]!] !== isWater[cell]) isShore[cell] = 1;
     [this.seen, this.cost, this.before] = [new Int32Array(n), new Int32Array(n), new Int32Array(n)];
   }
 
@@ -70,15 +92,45 @@ export class Ways {
   }
 
   /**
-   * The cheapest way from one cell to another, as its cells; null when there is none. A step from
-   * a cell to its neighbour costs a whole number, or `Infinity` where there is no way.
+   * What it costs to go from one cell to another as straight as can be; `Infinity` where that ends
+   * in ground that cannot be entered.
+   */
+  private straight(from: number, to: number, toEnter: Uint8Array, loading: number): number {
+    const { isWater } = this;
+    const { x, y, neighborStart, neighborList } = this.g.mesh;
+    let sum = 0;
+    let nearest = Infinity;
+    for (let cell = from; cell !== to;) {
+      let best = -1;
+      for (let k = neighborStart[cell]!; k < neighborStart[cell + 1]!; k++) {
+        const next = neighborList[k]!;
+        const km2 = (x[next]! - x[to]!) ** 2 + (y[next]! - y[to]!) ** 2;
+        if (km2 < nearest) [best, nearest] = [next, km2];
+      }
+      if (best < 0 || toEnter[best] === 0) return Infinity;
+      sum += toEnter[best]! + (isWater[best]! > isWater[cell]! ? loading : 0);
+      cell = best;
+    }
+    return sum;
+  }
+
+  /**
+   * The cheapest way from one cell to another, as its cells; null when there is none for a cost of
+   * `most`. A step into a cell costs `toEnter`, or cannot be made where that is 0, and a step from
+   * the land on to the water costs `loading` more. A way gets on at most `pace` km for a cost of 1,
+   * and once a cell more than that, so cells from which the rest would cost too much are left out.
    */
   private cells(
     from: number,
     to: number,
-    stepCost: (cell: number, next: number) => number,
+    toEnter: Uint8Array,
+    loading: number,
+    pace: number,
+    most: number,
   ): number[] | null {
-    const { seen, cost, before } = this;
+    const { seen, cost, before, isWater } = this;
+    const { x, y, neighborStart, neighborList } = this.g.mesh;
+    const [fromX, fromY] = [x[from]!, y[from]!];
     const search = ++this.search;
     [seen[to], cost[to]] = [search, 0];
     // The cells that can be reached at each cost, the least first.
@@ -91,16 +143,42 @@ export class Ways {
           while (way.at(-1) !== to) way.push(before[way.at(-1)!]!);
           return way;
         }
-        for (const next of this.around(cell)) {
-          const total = sum + stepCost(cell, next);
-          if (total >= (seen[next] === search ? cost[next]! : Infinity)) continue;
-          [seen[next], cost[next], before[next]] = [search, total, cell];
+        for (let k = neighborStart[cell]!; k < neighborStart[cell + 1]!; k++) {
+          const next = neighborList[k]!;
+          if (toEnter[next] === 0) continue;
+          const total = sum + toEnter[next]! + (isWater[next]! > isWater[cell]! ? loading : 0);
+          if (seen[next] === search && total >= cost[next]!) continue;
+          const left = (most - total) * pace + this.size;
+          const [dx, dy] = [x[next]! - fromX, y[next]! - fromY];
+          if (left < 0 || dx * dx + dy * dy > left * left) continue;
+          seen[next] = search;
+          cost[next] = total;
+          before[next] = cell;
           (reached[total] ??= []).push(next);
         }
       }
       reached[sum] = undefined;
     }
     return null;
+  }
+
+  /** The cheapest way from one cell to another, looked for ever farther from the straight one. */
+  private cheapest(
+    from: number,
+    to: number,
+    toEnter: Uint8Array,
+    loading: number,
+    pace: number,
+  ): number[] | null {
+    const { x, y } = this.g.mesh;
+    const straight = this.straight(to, from, toEnter, loading);
+    const km = Math.sqrt((x[from]! - x[to]!) ** 2 + (y[from]! - y[to]!) ** 2);
+    let most = straight < Infinity ? straight : (FIRST_LOOK * km) / pace + loading;
+    for (; most < MOST_COST; most *= WIDER_LOOK) {
+      const cells = this.cells(from, to, toEnter, loading, pace, most);
+      if (cells !== null) return cells;
+    }
+    return this.cells(from, to, toEnter, loading, pace, Infinity);
   }
 
   /** Whether a road or a ship may pass a point: on its own ground, and a little off the shore. */
@@ -151,16 +229,9 @@ export class Ways {
 
   /** The way of a ship from one sea cell to another; null when no water joins them. */
   bySea(from: number, to: number): number[] | null {
-    const { mesh, isLand, waterBodyOf } = this.g;
-    const { x, y } = mesh;
+    const { waterBodyOf } = this.g;
     if (waterBodyOf[from] !== waterBodyOf[to]) return null;
-    const km = (a: number, b: number): number =>
-      Math.sqrt((x[a]! - x[b]!) ** 2 + (y[a]! - y[b]!) ** 2);
-    const most = DETOUR * km(from, to) + DETOUR_KM;
-    const sail = (_: number, next: number): number => (isLand[next] === 1 ? Infinity : 1);
-    const sailNear = (cell: number, next: number): number =>
-      km(next, from) + km(next, to) < most ? sail(cell, next) : Infinity;
-    const cells = this.cells(from, to, sailNear) ?? this.cells(from, to, sail);
+    const cells = this.cheapest(from, to, this.toSail, 0, FASTEST * this.size);
     return cells === null ? null : this.taut(cells, true);
   }
 
@@ -185,9 +256,7 @@ export class Ways {
     const loading = Math.round((COST.foot * COST.loadingKm) / this.size);
     const cells = this.isClear(from, to, false)
       ? [from, to]
-      : this.cells(from, to, (cell, next) =>
-          isWater[next] === 0 ? COST.foot : COST.ship + (isWater[cell] === 0 ? loading : 0),
-        )!;
+      : this.cheapest(from, to, this.toCross, loading, (FASTEST * this.size) / COST.foot)!;
     const out: Stretch[] = [];
     for (let start = 0, end = 1; start < cells.length; start = end++) {
       const own = isWater[cells[start]!];

@@ -46,7 +46,10 @@ export { SaveError, decodeWorld, encodeWorld, piecesOf, withLists } from "./save
 export type { SaveProblem } from "./save/record.js";
 export { createStreams } from "./rng/streams.js";
 export { meshFromData } from "./geometry/flat-mesh.js";
-export { away2, kmApart, middleOf } from "./geometry/place.js";
+export { away2, cellKm, isElsewhere, kmApart, middleOf } from "./geometry/place.js";
+export { NO_SHEET, planAtlas, type Atlas, type SheetPlan } from "./sheet/atlas.js";
+export { cutSheet, cutting, type Sheet } from "./sheet/cut.js";
+export { offSheet, onSheet } from "./sheet/frame.js";
 export type { FlatMesh, FlatMeshData, MeshData } from "./geometry/mesh.js";
 export { Biome } from "./biomes/biomes.js";
 export { Resource } from "./land/land.js";

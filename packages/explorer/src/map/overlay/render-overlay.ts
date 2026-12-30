@@ -30,6 +30,7 @@ import {
   drawLandmark,
   drawSymbol,
   drawVolcano,
+  recordsOnMap,
   VOLCANO_LEVEL,
   type PlacedLandmark,
   type PlacedSymbol,
@@ -260,8 +261,8 @@ export function landmarksFor(
   const key = `${z}/${dpr}`;
   let list = byLevel.get(key);
   if (!list) {
-    const h = world.society.history;
-    list = chooseLandmarks(h.landmarks, h.settlements, scene.spotXY, state, z, scale / dpr);
+    const { landmarks, settlements } = recordsOnMap(world);
+    list = chooseLandmarks(landmarks, settlements, scene.spotXY, state, z, scale / dpr);
     byLevel.set(key, list);
   }
   return list;
@@ -288,7 +289,7 @@ export function symbolsFor(
   let list = byLevel.get(key);
   if (!list) {
     list = chooseSymbols(
-      world.society.history.settlements,
+      recordsOnMap(world).settlements,
       scene.settlementXY,
       state,
       z,
