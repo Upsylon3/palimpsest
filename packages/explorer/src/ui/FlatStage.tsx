@@ -49,7 +49,7 @@ export function FlatStage({ ground, ...props }: StageProps & { ground: Ground })
   const onCameraChange = useCallback(
     (c: Camera) => {
       camera.current = c;
-      flat.current = { ground, camera: c };
+      flat.current = { ground, camera: c, hasPlanOf: () => true };
       onScale(c.scale);
       map.cameraReady();
     },

@@ -34,6 +34,7 @@ export { placeSpots, waterside } from "./lines/spots.js";
 export { coastDetail, watersOf } from "./lines/waters.js";
 export type { Polyline, RiverLine, Waters } from "./lines/waters.js";
 export { createDetails } from "./plan/details.js";
+export { homeBiomes } from "./plan/habits.js";
 export { peopleOf } from "./plan/record.js";
 export type { Details } from "./plan/details.js";
 export { woodsOf } from "./plan/ground.js";

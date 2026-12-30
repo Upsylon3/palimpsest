@@ -29,6 +29,11 @@ export type Ready = (MadeFlat & { tiles: WorkerTiles | null }) | MadePlanet;
 export interface FlatView {
   ground: Ground;
   camera: Camera;
+  /**
+   * Whether the plan of a settlement lies on this map. That of a town of a planet lies on the sheet
+   * of its own land, though others may show the town at their rim.
+   */
+  hasPlanOf: (settlement: number) => boolean;
 }
 
 /** What stands out on the map. */

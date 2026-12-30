@@ -9,6 +9,7 @@ import { tileLevel } from "../map/tiles.js";
 import { startPlanWorker } from "../plan/plan-client.js";
 import { TEST_HOOK } from "../test-hook.js";
 import { recipeOf } from "../saves/kept-world.js";
+import { createShelf } from "../sheets/sheet-client.js";
 import type { Kept } from "../worker/client.js";
 import { canvasInView } from "./canvas-in-view.js";
 import { Compass } from "./Compass.js";
@@ -217,12 +218,23 @@ export function MapScreen(props: Props) {
     }
     return covered;
   }, []);
+  /** The sheets of a planet's lands, for its globe and for the plans of its towns. */
+  const shelf = useMemo(
+    () => (made.shape === "flat" ? null : createShelf(made, hues, () => map.now.current.state)),
+    [made, hues, map],
+  );
   /** The flat map in view, for the plans of its towns. */
   const flat = useRef<FlatView | null>(null);
-  const startPlans = useCallback(() => {
-    if (made.shape === "planet") throw new Error("a planet has no plans yet");
-    return startPlanWorker(made.world, made.scene.waters, kept);
-  }, [made, kept]);
+  const startPlans = useCallback(
+    () =>
+      startPlanWorker(
+        made.shape === "flat"
+          ? { world: made.world, waters: made.scene.waters }
+          : { world: made.world, atlas: made.atlas, sheet: shelf!.sheet },
+        kept,
+      ),
+    [made, shelf, kept],
+  );
   const {
     shown: planShown,
     plan,
@@ -467,7 +479,7 @@ export function MapScreen(props: Props) {
         {made.shape === "flat" ? (
           <FlatStage ground={made} {...stage} />
         ) : (
-          <PlanetStage {...{ made, hues }} {...stage} onSheet={setSheet} />
+          <PlanetStage {...{ made, shelf: shelf! }} {...stage} onSheet={setSheet} />
         )}
         {planShown !== null && (
           <PlanView

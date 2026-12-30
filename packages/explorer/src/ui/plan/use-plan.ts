@@ -161,7 +161,8 @@ export function usePlan(around: Around): {
       approach: async (settlement) => {
         const isIn = (room: Inset): boolean => {
           const view = flat.current;
-          return view !== null && spotOf(signOf(settlement, view), view, room) !== null;
+          if (view === null || !view.hasPlanOf(settlement)) return false;
+          return spotOf(signOf(settlement, view), view, room) !== null;
         };
         if (!isIn(inset())) {
           await new Promise<void>((resolve) => {
@@ -186,7 +187,7 @@ export function usePlan(around: Around): {
       covers: setCovered,
       moveMap: (to) => {
         for (const canvas of screen.current?.querySelectorAll<HTMLElement>(
-          ".map-canvas, .label-canvas",
+          ".map-canvas, .label-canvas, .sheet-layer > canvas",
         ) ?? []) {
           const { style } = canvas;
           if (to === null) {
@@ -195,7 +196,8 @@ export function usePlan(around: Around): {
           }
           const { spot, x, y, zoom, along, covered } = to;
           // The names go first: enlarged, they would lie across everything.
-          const gone = canvas.classList.contains("label-canvas") ? 7 * along : covered ** 3;
+          const isNames = canvas.matches(".label-canvas, canvas + canvas");
+          const gone = isNames ? 7 * along : covered ** 3;
           style.transformOrigin = `${spot.x}px ${spot.y}px`;
           style.transform = `translate(${x - spot.x}px, ${y - spot.y}px) scale(${zoom})`;
           style.opacity = String(clamp(1 - gone, 0, 1));

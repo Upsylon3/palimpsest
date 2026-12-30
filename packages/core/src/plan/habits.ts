@@ -160,12 +160,19 @@ const BENT: Readonly<Record<Way, (h: Habits, raw: Raw) => Partial<Habits>>> = {
   }),
 };
 
+/** What grows where each people comes from. */
+export const homeBiomes = ({ society, provinces, geography }: World): Uint8Array =>
+  Uint8Array.from(
+    society.peoples,
+    ({ originProvince }) => geography.biome[provinces.provinces[originProvince]!.seat]!,
+  );
+
 /**
  * How a people builds. The first peoples draw their habits by chance; a daughter people has its
  * parent's, each a little changed, so that a region looks related. The land they come from bends
  * them (no gaps in dry heat, wood where forests grow), and so does what they live by (`BENT`).
  */
-export function habitsOf(world: World, people: number): Habits {
+export function habitsOf(world: World, people: number, homes: Uint8Array): Habits {
   const { peoples } = world.society;
   const line: number[] = [];
   for (let p = people; p >= 0; p = peoples[p]!.parent) line.unshift(p);
@@ -175,8 +182,8 @@ export function habitsOf(world: World, people: number): Habits {
     for (const k of KEYS)
       raw[k] = i === 0 ? rng.next() : clamp(raw[k] + rng.range(-0.3, 0.3), 0, 1);
   });
-  const { culture, originProvince } = peoples[people]!;
-  const biome = world.geography.biome[world.provinces.provinces[originProvince]!.seat]!;
+  const { culture } = peoples[people]!;
+  const biome = homes[people]!;
   const dry = biome === Biome.Desert || biome === Biome.Savanna || biome === Biome.Shrubland;
   const wood =
     biome === Biome.Taiga || biome === Biome.TemperateForest || biome === Biome.TropicalForest;

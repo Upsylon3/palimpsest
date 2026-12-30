@@ -8,9 +8,8 @@ import { homeOf } from "../globe/home.js";
 import type { Viewport } from "../map/camera.js";
 import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import { cssVar } from "../map/map-painter.js";
-import type { Hues } from "../map/overlay/overlay-scene.js";
 import { sheetCamera, sheetFor } from "../sheets/passing.js";
-import { createShelf, type OpenSheet } from "../sheets/sheet-client.js";
+import type { OpenSheet, SheetShelf } from "../sheets/sheet-client.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import type { MadePlanet } from "../worker/protocol.js";
 import { NOTHING_UNDER, refUnder, type Hover } from "./map-info.js";
@@ -23,8 +22,7 @@ import type { Whole } from "./use-map-state.js";
 
 interface Props extends StageProps {
   made: MadePlanet;
-  /** The colours of realms, faiths and peoples, on the globe and on every sheet. */
-  hues: Hues;
+  shelf: SheetShelf;
   /** Another sheet lies open, or none. */
   onSheet: (ground: Ground | null) => void;
 }
@@ -36,12 +34,18 @@ interface Props extends StageProps {
 const AHEAD_MS = 700;
 
 /** A planet on the screen: its globe, the sheets of its lands, and what the reader does on them. */
-export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
+export function PlanetStage({ made, shelf, onSheet: onOpen, ...props }: Props) {
   const { world, faces, atlas } = made;
   const { shown, map, flight, coloured, isPlaying, plan, applications, flat } = props;
   const { onHover, onScale } = props;
   const { state, view, style, only } = shown;
   const { radius } = faces;
+  /** The sheet that a town lies on, and its plan. */
+  const planOf = useCallback(
+    (settlement: number): number =>
+      atlas.sheetOf[world.society.history.settlements[settlement]!.cell]!,
+    [world, atlas],
+  );
   const mesh = useMemo(() => meshFromData(world.geography.mesh) as RoundMesh, [world]);
   const home = useMemo(() => homeOf(world, atlas, faces), [world, atlas, faces]);
   const camera = useRef<GlobeCamera | null>(null);
@@ -68,10 +72,6 @@ export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
   );
 
   // The sheets at hand, each with the layer that draws it. The globe draws them with its frames.
-  const shelf = useMemo(
-    () => createShelf(made, hues, () => map.now.current.state),
-    [made, hues, map],
-  );
   const [ready, setReady] = useState<readonly OpenSheet[]>([]);
   useEffect(() => {
     shelf.onChange = () => setReady([...shelf.ready()].sort((a, b) => a.plan - b.plan));
@@ -145,14 +145,17 @@ export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
       viewport.current = vp;
       choose();
       const at = seen.current;
-      flat.current =
-        at === null ? null : { ground: at.ground, camera: sheetCamera(c, at.plan, radius) };
+      flat.current = at && {
+        ground: at.ground,
+        camera: sheetCamera(c, at.plan, radius),
+        hasPlanOf: (settlement) => planOf(settlement) === at.number,
+      };
       window.clearTimeout(ahead.current);
       ahead.current = window.setTimeout(lookAhead, AHEAD_MS);
       onScale(1 / c.kmPerPx);
       map.cameraReady();
     },
-    [onScale, map, choose, lookAhead, flat, radius],
+    [onScale, map, choose, lookAhead, flat, radius, planOf],
   );
 
   /** What is at a place of the unit sphere. */
@@ -228,6 +231,11 @@ export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
       {...props.keys}
       onHover={point}
       {...(props.opensPages ? { onPick: pick } : {})}
+      onZoomPast={(place, by) => {
+        if (open === null) return;
+        const { x, y } = onSheet(open.plan, radius, scaled(place, radius));
+        plan.zoomPast(x, y, by);
+      }}
       onLanded={() => {
         arrived();
         props.onLanded();

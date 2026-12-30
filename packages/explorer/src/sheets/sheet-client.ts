@@ -10,6 +10,7 @@ import { holdersIn } from "../map/labels/sites.js";
 import type { Hues, OverlayScene } from "../map/overlay/overlay-scene.js";
 import { tilesFrom, workerTilesAvailable, type WorkerTiles } from "../map/tile-client.js";
 import type { MadePlanet } from "../worker/protocol.js";
+import { SLICE_MS, whenQuiet } from "../worker/quiet.js";
 import { cutWays } from "./cut-ways.js";
 import { partsOf, type FromSheetWorker, type ToSheetWorker } from "./sheet-worker.js";
 
@@ -26,7 +27,7 @@ export interface OpenSheet {
 
 /** The sheets of a planet that are at hand. */
 export interface SheetShelf {
-  /** A sheet is ready, or gone. */
+  /** A sheet is ready, or gone, or cannot be made. */
   onChange: (() => void) | null;
   /** Those that are ready, the last wanted first. */
   ready(): readonly OpenSheet[];
@@ -35,21 +36,26 @@ export interface SheetShelf {
    * that were wanted before go when there is no room for them any more.
    */
   want(plans: readonly number[]): void;
+  /** One that is wanted cannot be made. When it is wanted anew later, that is tried again. */
+  hasFailed(plan: number): boolean;
+  /** One of them as it is cut out, for the plans of its towns, whatever else is wanted meanwhile. */
+  sheet(plan: number): Promise<Sheet>;
   /** Lets go of all. */
   clear(): void;
 }
 
 /** So many sheets are on the shelf: each takes some 300 MB. */
 const KEPT = 2;
-/** So long the page works on a sheet before it draws again, ms, and waits for a quiet moment at most. */
-const SLICE_MS = 8;
-const PATIENCE_MS = 50;
 
 interface Job {
   worker: Worker;
   /** What the page has still to do for it, a few ms at a time. */
   steps: Iterator<void, void> | null;
+  /** The sheet once it is cut, and whoever waits for it until then. */
+  sheet: Sheet | null;
+  waiting: { resolve: (sheet: Sheet) => void; reject: (error: Error) => void }[];
   open: OpenSheet | null;
+  hasFailed: boolean;
 }
 
 /**
@@ -71,9 +77,12 @@ export function createShelf(
     const worker = new Worker(new URL("./sheet.worker.ts", import.meta.url), { type: "module" });
     const send = (message: ToSheetWorker): void => worker.postMessage(message);
     const { tiles, hear, fail } = tilesFrom(send);
-    let sheet: Sheet;
     function* handOver(): Generator<void> {
-      sheet = yield* cutting(world, atlas, plan);
+      const sheet = yield* cutting(world, atlas, plan);
+      job.sheet = sheet;
+      for (const { resolve } of job.waiting.splice(0)) resolve(sheet);
+      // It may have been only for somebody who waited.
+      keep(wanted);
       const ways = cutWays(planet, faces.lines.ways, atlas.plans[plan]!, sheet);
       for (const part of partsOf(sheet, { ways, holder: holdersIn(now()) })) {
         yield;
@@ -81,33 +90,42 @@ export function createShelf(
       }
       send({ type: "make", draws });
     }
-    const job: Job = { worker, steps: handOver(), open: null };
+    const job: Job = {
+      ...{ worker, steps: handOver(), sheet: null, waiting: [], open: null, hasFailed: false },
+    };
     worker.onmessage = ({ data }: MessageEvent<FromSheetWorker>) => {
       if (data.type === "tile" || data.type === "one") return hear(data);
       if (data.type === "failed") return failed(data.message);
       const overlay = { ...data.overlay, ...hues };
       const terminate = (): void => worker.terminate();
       const drawn = draws ? Object.assign(tiles, { terminate }) : null;
-      job.open = { plan, sheet, overlay, scene: data.scene, tiles: drawn };
+      job.open = { plan, sheet: job.sheet!, overlay, scene: data.scene, tiles: drawn };
       shelf.onChange?.();
     };
     /** The globe goes on without it. */
     const failed = (message: string): void => {
       console.error(`Palimpsest: sheet ${plan} could not be made`, message);
       job.steps = null;
+      job.hasFailed = true;
+      for (const { reject } of job.waiting.splice(0)) reject(new Error(message));
       fail();
+      shelf.onChange?.();
     };
     worker.onerror = (e) => failed(e.message || "(its worker could not load)");
+    jobs.set(plan, job);
     return job;
   };
 
+  /** The one to go on with: the most wanted of those that the page still has to work on. */
+  const next = (): Job | undefined =>
+    [...wanted.map((plan) => jobs.get(plan)!), ...jobs.values()].find(({ steps }) => steps);
   let isDue = false;
   const goOn = (): void => {
-    if (isDue || !wanted.some((plan) => jobs.get(plan)?.steps)) return;
+    if (isDue || next() === undefined) return;
     isDue = true;
     whenQuiet(() => {
       isDue = false;
-      const job = wanted.map((plan) => jobs.get(plan)!).find(({ steps }) => steps !== null);
+      const job = next();
       const end = performance.now() + SLICE_MS;
       while (job?.steps && performance.now() < end)
         if (job.steps.next().done === true) job.steps = null;
@@ -118,28 +136,34 @@ export function createShelf(
   const keep = (plans: number[]): void => {
     wanted = plans;
     let hasGone = false;
-    for (const [plan, { worker, open }] of jobs) {
-      if (wanted.includes(plan)) continue;
-      worker.terminate();
+    for (const [plan, job] of jobs) {
+      if (wanted.includes(plan) || job.waiting.length > 0) continue;
+      job.worker.terminate();
+      job.steps = null;
       jobs.delete(plan);
-      hasGone ||= open !== null;
+      hasGone ||= job.open !== null;
     }
-    for (const plan of wanted) if (!jobs.has(plan)) jobs.set(plan, begin(plan));
+    for (const plan of wanted) if (!jobs.has(plan)) begin(plan);
     if (hasGone) shelf.onChange?.();
     goOn();
   };
   const shelf: SheetShelf = {
     onChange: null,
     ready: () => wanted.flatMap((plan) => jobs.get(plan)?.open ?? []),
+    hasFailed: (plan) => jobs.get(plan)?.hasFailed === true,
     want: (plans) => keep([...new Set([...plans, ...wanted])].slice(0, KEPT)),
-    clear: () => keep([]),
+    sheet: (plan) =>
+      new Promise((resolve, reject) => {
+        const { sheet, hasFailed, waiting } = jobs.get(plan) ?? begin(plan);
+        if (sheet !== null) return resolve(sheet);
+        if (hasFailed) return reject(new Error(`sheet ${plan} could not be made`));
+        waiting.push({ resolve, reject });
+        goOn();
+      }),
+    clear() {
+      for (const { waiting } of jobs.values()) waiting.length = 0;
+      keep([]);
+    },
   };
   return shelf;
-}
-
-/** Runs something when the page has nothing to draw, or soon in any case. */
-function whenQuiet(work: () => void): void {
-  if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(work, { timeout: PATIENCE_MS });
-  } else setTimeout(work);
 }

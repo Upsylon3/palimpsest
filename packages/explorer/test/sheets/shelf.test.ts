@@ -10,28 +10,12 @@ import {
   type FromSheetWorker,
   type ToSheetWorker,
 } from "../../src/sheets/sheet-worker.js";
+import { workersHere } from "../worker-here.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("makes the sheet that is wanted most first, and keeps the last two", async () => {
-  /** A worker that runs here, one message at a time. */
-  class WorkerHere {
-    onmessage: ((e: { data: FromSheetWorker }) => void) | null = null;
-    private isOver = false;
-    private readonly handle = createSheetHandler((message) => {
-      if (!this.isOver) this.onmessage?.({ data: structuredClone(message) });
-    }, setImmediate);
-    postMessage(message: ToSheetWorker): void {
-      const copy = structuredClone(message);
-      setImmediate(() => !this.isOver && this.handle(copy));
-    }
-    terminate(): void {
-      this.isOver = true;
-    }
-  }
-  vi.stubGlobal("Worker", WorkerHere);
-  vi.stubGlobal("window", { location: { search: "" } });
-
+  workersHere<ToSheetWorker, FromSheetWorker>((post) => createSheetHandler(post, setImmediate));
   const world = generateWorld({ seed: "p0", size: "tiny-planet" });
   const hues = huesOf(world, giveTints(world, TINTS.length));
   const made = { world, atlas: planAtlas(world), faces: paintFaces(world, 128) };
@@ -51,6 +35,13 @@ it("makes the sheet that is wanted most first, and keeps the last two", async ()
   await until([2, 3]);
   expect(shelf.ready()[1]).toBe(three);
   expect(seen).toEqual([[3], [3, 1], [3], [2, 3]]);
+
+  // Whoever needs a sheet itself gets it, though it is not among those that are kept.
+  const zero = shelf.sheet(0);
+  shelf.want([3, 2]);
+  expect((await zero).plan).toBe(0);
+  expect(await shelf.sheet(3)).toBe(three!.sheet);
+  expect(shelf.ready().map(({ plan }) => plan)).toEqual([3, 2]);
   shelf.clear();
   expect(shelf.ready()).toEqual([]);
 });
