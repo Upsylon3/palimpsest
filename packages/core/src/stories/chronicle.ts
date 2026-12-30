@@ -7,6 +7,7 @@ import type {
   Reign,
   War,
 } from "../history/types";
+import { WorkedOut, oneByOne } from "../list/worked-out";
 import type { World } from "../world/types";
 
 /** From `year` on, by event `event`, something has `id` (-1 for none). */
@@ -202,12 +203,8 @@ function count(sizes: Count[][], id: number, by: 1 | -1, year: number, event: nu
   list.push({ year, count: (list.at(-1)?.count ?? 0) + by, event });
 }
 
-const chronicles = new WeakMap<World, Chronicle>();
-
-/** The chronicle of `world`, read from its events once and kept. */
-export function chronicleOf(world: World): Chronicle {
-  const known = chronicles.get(world);
-  if (known !== undefined) return known;
+/** The chronicle of a world, read from its events once and kept. */
+export const chronicles = new WorkedOut(function* (world: World): Generator<void, Chronicle> {
   const history = world.society.history;
   const provinces = world.provinces.provinces.length;
   const realms = history.realms.length;
@@ -239,16 +236,17 @@ export function chronicleOf(world: World): Chronicle {
     heights: history.settlements.map((s) => ({ people: 0, year: s.founded, role: 0 })),
     learned: lists(history.innovations.length),
   };
-  readEvents(c);
-  readEntities(c);
-  chronicles.set(world, c);
+  yield* readEvents(c);
+  yield* readEntities(c);
   return c;
-}
+});
 
-function readEvents(c: Chronicle): void {
+export const chronicleOf = (world: World): Chronicle => chronicles.of(world);
+
+function* readEvents(c: Chronicle): Generator<void, void> {
   let settled = 0;
   let year = 0;
-  for (const e of c.history.events) {
+  yield* oneByOne(c.history.events, (e) => {
     for (; year < e.year; year++) c.settled[year] = settled;
     for (const x of e.effects) {
       if (x.kind === "owner") {
@@ -286,11 +284,11 @@ function readEvents(c: Chronicle): void {
     else if (e.type === "battle") c.battles[e.province]?.push(e.id);
     else if (e.type === "famine") for (const p of e.provinces) c.famines[p]!.push(e.id);
     else if (e.type === "usurpation") c.usurpations[e.realms[0]!]!.push(e.id);
-  }
+  });
   for (; year <= c.years; year++) c.settled[year] = settled;
 }
 
-function readEntities(c: Chronicle): void {
+function* readEntities(c: Chronicle): Generator<void, void> {
   const h = c.history;
   for (const r of h.realms) {
     const end = r.ended < 0 ? c.years + 1 : r.ended;
@@ -302,11 +300,13 @@ function readEntities(c: Chronicle): void {
     }
   }
   for (const r of h.reigns) c.reigns[r.realm]!.push(r);
+  yield;
   for (const list of c.reigns) list.sort((a, b) => a.start - b.start || a.id - b.id);
   for (const e of h.epidemics) {
     if (e.kind === "great") for (const p of new Set(e.provinces)) c.plagues[p]!.push(e.id);
   }
   for (const s of h.snapshots) {
+    yield;
     for (const [i, height] of c.heights.entries()) {
       const people = s.settlementPopulation[i]!;
       if (people > height.people) [height.people, height.year] = [people, s.year];

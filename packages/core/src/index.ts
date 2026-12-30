@@ -153,6 +153,8 @@ export { LIVES_AS } from "./text/ways.js";
 export { WAYS, waysOfLand } from "./peoples/ways.js";
 export type { Way } from "./peoples/ways.js";
 export { landRecords, recordsAt } from "./records/records.js";
+export { WorkedOut, oneByOne } from "./list/worked-out.js";
+export { readAhead } from "./text/ahead.js";
 export type {
   LandKey,
   LandRecord,

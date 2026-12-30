@@ -17,6 +17,7 @@ import { FlatStage } from "./FlatStage.js";
 import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
+import { useReadAhead } from "./pages/ahead.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
 import { Legend, samePointed, type Pointed } from "./Legend.js";
@@ -218,6 +219,7 @@ export function MapScreen(props: Props) {
     }
     return covered;
   }, []);
+  useReadAhead(world);
   /** The sheets of a planet's lands, for its globe and for the plans of its towns. */
   const shelf = useMemo(
     () => (made.shape === "flat" ? null : createShelf(made, hues, () => map.now.current.state)),

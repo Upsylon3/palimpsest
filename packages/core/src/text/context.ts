@@ -12,6 +12,7 @@ import type {
 } from "../history/types";
 import { HUNGER } from "../history/hunger";
 import { PLACE_EVENTS, placesStruck } from "../history/places";
+import { WorkedOut, oneByOne } from "../list/worked-out";
 import { chronicleOf, idAt, type Chronicle, type Hold } from "../stories/chronicle";
 import type { World } from "../world/types";
 import { capitalise } from "./capitalise";
@@ -63,17 +64,15 @@ function roleOf(e: HistoryEvent): SettlementRole {
 
 /** A finished history, with the ids of its events filed by what they are about. */
 class Past {
-  readonly c: Chronicle;
   private readonly files = new Map<string, number[]>();
 
-  constructor(world: World) {
-    this.c = chronicleOf(world);
-    for (const e of this.c.history.events) {
-      for (const key of keysOf(this.c, e)) {
-        const list = this.files.get(key);
-        if (list === undefined) this.files.set(key, [e.id]);
-        else list.push(e.id);
-      }
+  constructor(readonly c: Chronicle) {}
+
+  file(e: HistoryEvent): void {
+    for (const key of keysOf(this.c, e)) {
+      const list = this.files.get(key);
+      if (list === undefined) this.files.set(key, [e.id]);
+      else list.push(e.id);
     }
   }
 
@@ -814,7 +813,11 @@ const FACTS: Partial<Record<EventType, readonly Fact[]>> = {
   ],
 };
 
-const pasts = new WeakMap<World, Past>();
+export const pasts = new WorkedOut(function* (world: World): Generator<void, Past> {
+  const past = new Past(chronicleOf(world));
+  yield* oneByOne(world.society.history.events, (e) => past.file(e));
+  return past;
+});
 
 /**
  * One thing the finished record of `world` knows about an event beyond the event itself, to follow
@@ -826,8 +829,7 @@ export function factAbout(world: World, e: HistoryEvent, said: string): Piece | 
   const facts = FACTS[e.type];
   const known = world.society.history.events.get(e.id);
   if (facts === undefined || known?.type !== e.type || known.year !== e.year) return null;
-  let past = pasts.get(world);
-  if (past === undefined) pasts.set(world, (past = new Past(world)));
+  const past = pasts.of(world);
   for (const fact of facts) {
     const more = fact(past, e);
     if (more === null) continue;

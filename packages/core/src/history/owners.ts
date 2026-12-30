@@ -1,3 +1,4 @@
+import { WorkedOut, oneByOne } from "../list/worked-out";
 import type { History, Treasure, TreasureStay } from "./types";
 
 /** Who had a treasure for a while: the lord of the place it lay in, or a house of worship there. */
@@ -15,26 +16,30 @@ export interface TreasureOwner {
   withPlace: boolean;
 }
 
-const spans = new WeakMap<History, Map<number, { realm: number; from: number }[]>>();
-
-/** Who held a province from when on, read once from the log. */
-export function lordsOf(h: History, province: number): readonly { realm: number; from: number }[] {
-  let all = spans.get(h);
-  if (all === undefined) {
-    all = new Map();
-    for (const e of h.events)
-      for (const f of e.effects) {
-        if (f.kind !== "owner") continue;
-        const list = all.get(f.province);
-        const next = { realm: f.realm, from: e.year };
-        if (list === undefined) all.set(f.province, [next]);
-        else if (list.at(-1)!.from === e.year) list[list.length - 1] = next;
-        else if (list.at(-1)!.realm !== f.realm) list.push(next);
-      }
-    spans.set(h, all);
-  }
-  return all.get(province) ?? [];
+interface Lord {
+  realm: number;
+  from: number;
 }
+
+/** By province, who held it from when on, read once from the log. */
+export const lords = new WorkedOut(function* (h: History): Generator<void, Map<number, Lord[]>> {
+  const all = new Map<number, Lord[]>();
+  yield* oneByOne(h.events, (e) => {
+    for (const f of e.effects) {
+      if (f.kind !== "owner") continue;
+      const list = all.get(f.province);
+      const next = { realm: f.realm, from: e.year };
+      if (list === undefined) all.set(f.province, [next]);
+      else if (list.at(-1)!.from === e.year) list[list.length - 1] = next;
+      else if (list.at(-1)!.realm !== f.realm) list.push(next);
+    }
+  });
+  return all;
+});
+
+/** Who held a province from when on. */
+export const lordsOf = (h: History, province: number): readonly Lord[] =>
+  lords.of(h).get(province) ?? [];
 
 /** Everybody who had a treasure, in order: a town that changes hands takes its treasures along. */
 export function ownersOf(h: History, t: Treasure): TreasureOwner[] {
@@ -57,17 +62,17 @@ export function ownersOf(h: History, t: Treasure): TreasureOwner[] {
       add(-1, stay.from, stay.until, false);
       continue;
     }
-    const lords = lordsOf(h, h.settlements[settlement]!.province);
+    const held = lordsOf(h, h.settlements[settlement]!.province);
     let first = true;
     // Nobody ruled the place yet.
-    const none = Math.min(end, lords[0]?.from ?? h.years + 1);
+    const none = Math.min(end, held[0]?.from ?? h.years + 1);
     if (none > stay.from) {
       add(-1, stay.from, none > h.years ? -1 : none, false);
       first = false;
     }
-    lords.forEach((lord, i) => {
+    held.forEach((lord, i) => {
       const from = Math.max(stay.from, lord.from);
-      const until = Math.min(end, lords[i + 1]?.from ?? h.years + 1);
+      const until = Math.min(end, held[i + 1]?.from ?? h.years + 1);
       if (from > until || (from === until && !(from === stay.from && until === end))) return;
       add(lord.realm, from, until > h.years ? -1 : until, !first);
       first = false;

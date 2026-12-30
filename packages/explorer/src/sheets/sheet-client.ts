@@ -10,7 +10,7 @@ import { holdersIn } from "../map/labels/sites.js";
 import type { Hues, OverlayScene } from "../map/overlay/overlay-scene.js";
 import { tilesFrom, workerTilesAvailable, type WorkerTiles } from "../map/tile-client.js";
 import type { MadePlanet } from "../worker/protocol.js";
-import { SLICE_MS, whenQuiet } from "../worker/quiet.js";
+import { stepUntil, whenQuiet } from "../worker/quiet.js";
 import { cutWays } from "./cut-ways.js";
 import { partsOf, type FromSheetWorker, type ToSheetWorker } from "./sheet-worker.js";
 
@@ -123,12 +123,10 @@ export function createShelf(
   const goOn = (): void => {
     if (isDue || next() === undefined) return;
     isDue = true;
-    whenQuiet(() => {
+    whenQuiet((until) => {
       isDue = false;
       const job = next();
-      const end = performance.now() + SLICE_MS;
-      while (job?.steps && performance.now() < end)
-        if (job.steps.next().done === true) job.steps = null;
+      if (job?.steps && stepUntil(job.steps, until)) job.steps = null;
       goOn();
     });
   };
