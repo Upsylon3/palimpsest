@@ -1,6 +1,6 @@
 # The globe
 
-`packages/explorer/src/globe/` draws a planet as a ball that the reader turns, in any year and in every view of the map. It belongs to version 2.0, and no screen shows it before that. Up close a land of a planet is a flat world of its own, a [sheet](geography.md#the-sheets-of-a-planet), and the map draws it.
+`packages/explorer/src/globe/` draws a planet as a ball that the reader turns, in any year and in every view of the map. It belongs to version 2.0. Until that is out only `?size=planet` in the address leads to one. Up close a land of a planet is a flat world of its own, a [sheet](geography.md#the-sheets-of-a-planet), and the map draws it over the globe.
 
 What a planet looks like is split in two. What stays the same in all its years is painted once (`paintFaces`, about 7 s for a planet). What a year or a view changes is two small tables of colours, about 130 KB. So the globe turns while the years go by.
 
@@ -23,7 +23,7 @@ What a planet looks like is split in two. What stays the same in all its years i
 
 ## Colours and looks
 
-`colours.ts` makes the two tables: `provinceColours` for the regions (provinces, or climates in the land view) and `wayColours` for the routes. They come from the same `ViewColouring` as the map's own layers, so a realm has one colour everywhere. Next to its colour a region has marks: a vassal's hatching, whether something in a page lights it up, and whose land it is.
+`colours.ts` makes the two tables: `provinceColours` for the regions (provinces, or climates in the land view) and `wayColours` for the routes. They come from the same `ViewColouring` as the map's own layers, so a realm has one colour everywhere. Next to its colour a region has marks: a vassal's hatching, whether the entry of the legend that the reader points at has it, and whose land it is.
 
 `paintsOf(look)` (`look.ts`) says how strong everything is, for both painters, from the palettes of the map. `GlobeLook.under` names a sheet that lies on the globe and how far the globe has unrolled under it: at 0 it is a ball, and at 1 every place is where the sheet has it.
 
@@ -33,6 +33,15 @@ What a planet looks like is split in two. What stays the same in all its years i
 
 - **The card** (`painter-gl.ts`, `globe-shader.ts`) draws one triangle over the whole view, and every px works out what it sees. It looks once into the pictures, at the level that fits, filtered along the slant of the ground. It works out each edge from distances and not from many looks, and still every edge is smooth. The sixteen dots around tell where a border runs. How near another colour is comes from a small picture that is painted anew with every table, and read from afar. Lines are ribbons, bent by the card with the ball. A card can lose all it holds, and then everything is laid on it again.
 - **The plain canvas** (`painter-canvas.ts`) stands in when the card is missing or only a slow stand-in for one. It paints dot by dot, at most 1,000 px a side and 500 while the globe moves, and the browser makes the picture larger. Edges are plainer. Away from them both pictures are the same to 2 of 255, and a test holds the colours against the palette.
+
+## What a name lights up
+
+A name in a page, in the tour or in the search shows on the globe what it means, as on a flat map, and so does an entry of the legend. What that is for each kind comes from one table for both ([map-drawing.md](map-drawing.md#whos-who-the-highlight)). `lightOnGlobe` (`lights.ts`) gives it as places on the sphere.
+
+- **Lands and routes** are the painter's. `markedLands` tells it which province belongs to which of at most four outlines (`MOST_OUTLINES`), and `markedWays` which routes are lit. The card finds an outline as it finds a border, so it is as sharp from anywhere. A dashed one is broken by a pattern that lies on the ground.
+- **Rings, the crosses of battles and the way of a treasure** are drawn on the canvas of the names (`draw-lights.ts`). The way runs straight over the ground from one owner to the next. On a sheet it follows the roads.
+- **Names.** What is lit has its name where the globe has it anyway, or else over its place. When all of it lies behind the globe, an arrow at the rim says which way to turn it.
+- **Under a sheet** the globe marks only what the sheet has none of.
 
 ## Turning it
 
@@ -45,3 +54,14 @@ A `GlobeCamera` (`globe-camera.ts`) is the place in the middle, the way up on th
 - **Where they may stand** (`sites.ts`). The middle of a land or a realm is the place deepest inside it. Those of lands and waters are found once, those of the realms for every year.
 - **Which ones stand** (`globe-names.ts`). `createGlobeNames` has the wordings and the sizes of the map's labels. It sets the names of a year for a zoom, the weightiest first, and leaves out those that would touch another. The globe can turn under them: they lie on the ground, level with the parallels. Only another year or a zoom step sets them anew, while years play every 150 ms at most.
 - **How they are drawn** (`draw-names.ts`, `letter-sheet.ts`). A name that stays glides to its new place, others fade. Each letter is turned with the ground and becomes paler towards the rim. A browser needs too long to draw hundreds of turned letters in every frame, so they are drawn once on a sheet and copied from there.
+
+## The lands up close
+
+`ui/PlanetStage.tsx` is a planet on the screen: the globe, and over it the sheets of its lands (`src/sheets/`), each with the map of a flat world.
+
+- **When one opens** (`passing.ts`). The sheet whose lands lie nearest to the middle of the view opens once no more than 0.785 of the planet's radius is in view (`OPENS_AT`), 5,000 km of one as large as the Earth. It closes only from 1.02 on (`CLOSES_AT`), so that no view lies on the edge between the two. `sheetCamera` and `globeCamera` lead from the view of one to the same view of the other.
+- **How it comes up** (`passage.ts`). It fades in within 400 ms (`PASS_MS`), while the globe unrolls under it until every place lies where the sheet has it. The next sheet comes up over the last, which goes once the new one is there. One that is not all drawn yet comes up after 600 ms all the same (`WAIT_MS`).
+- **Moving it** (`steering.ts`). A hand moves the open sheet as it moves a flat map, and the globe turns along underneath. At rest the sheet lies upright.
+- **Where it comes from** (`sheet-client.ts`). The page cuts it out of the planet, a few milliseconds at a time, and a worker of its own makes the map and draws its tiles. All sheets have their colours from the planet, so a realm looks the same on each. Two are kept (`KEPT`), since each takes some 300 MB. Once the globe has rested for 0.7 s (`AHEAD_MS`) the sheet under the middle of the view and the next one are made ready, and so most lands open at once. Another takes two or three seconds. After 0.4 s a line above the timeline says that it is being drawn, and one that cannot be drawn says so there, too.
+- **What the screen asks for** (`ui/planet-goals.ts`). A flight to a place, a thing or the whole globe becomes a view of the planet and the sheet it lies on. It waits over its place until that sheet is there.
+- **Towns.** The plan of a town lies on the sheet of its own land, though a neighbouring one may show the town at its rim.
