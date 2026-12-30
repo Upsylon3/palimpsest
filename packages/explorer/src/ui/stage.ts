@@ -1,5 +1,5 @@
 import type { EntityRef, FlatWorld } from "@palimpsest/core";
-import type { AtlasScene } from "../map/atlas/scene.js";
+import type { TileScene } from "../map/atlas/scene.js";
 import type { Camera, Inset } from "../map/camera.js";
 import type { MapKeys } from "../map/map-keys.js";
 import type { OverlayScene } from "../map/overlay/overlay-scene.js";
@@ -12,14 +12,14 @@ import type { Hover } from "./map-info.js";
 import type { PlanControls } from "./plan/use-plan.js";
 import type { Flight, MapControls, MapShown } from "./use-map-state.js";
 
-/** A flat world with all that its map is drawn from. */
+/** A flat world, or a sheet of a planet, with all that its map is drawn from. */
 export interface Ground {
   world: FlatWorld;
-  /** With a tile worker its buffers are the worker's, but for its shores and rivers. */
-  scene: AtlasScene;
   overlay: OverlayScene;
-  /** The tile worker; null when the tiles are drawn on the page. */
+  /** What draws the tiles; null when the page does. */
   tiles: WorkerTiles | null;
+  /** What the page draws them from. With a worker its buffers are the worker's, or it is null. */
+  scene: TileScene | null;
 }
 
 /** A finished world as the screen has it: a flat one with who draws its tiles, or a planet. */

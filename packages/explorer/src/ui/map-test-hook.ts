@@ -124,9 +124,12 @@ function anyHook({ world, map, applications, plan }: AnyParts) {
 
 /** The hook of a planet: without the methods that need a flat map. */
 export function planetTestHook(
-  parts: AnyParts & { camera: { readonly current: GlobeCamera | null } },
+  parts: AnyParts & {
+    camera: { readonly current: GlobeCamera | null };
+    sheet: () => number | null;
+  },
 ): TestHook {
-  const { world, map, camera } = parts;
+  const { world, map, camera, sheet } = parts;
   const { mesh } = world.geography;
   const radius = mesh.kind === "round" ? mesh.radius : 1;
   const degrees = (radians: number): number => (180 * radians) / Math.PI;
@@ -142,7 +145,7 @@ export function planetTestHook(
       if (camera.current === null) return null;
       const { at, kmPerPx } = camera.current;
       const [north, east] = [degrees(Math.asin(at.z)), degrees(Math.atan2(at.y, at.x))];
-      return { north, east, kmPerPx, sheet: null };
+      return { north, east, kmPerPx, sheet: sheet() };
     },
   } satisfies Partial<TestHook> as unknown as TestHook;
 }

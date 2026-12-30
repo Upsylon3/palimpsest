@@ -21,14 +21,15 @@ export interface OpenSheet {
 export interface SheetShelf {
   /** A sheet is ready, or gone. */
   onChange: (() => void) | null;
-  /** Those that are ready, the most wanted first. */
+  /** Those that are ready, the last wanted first. */
   ready(): readonly OpenSheet[];
   /**
-   * Which sheets are wanted now, the most wanted first. The first two are made in this order, or
-   * kept; all others are let go of.
+   * Which sheets are wanted now, the most wanted first. They are made in this order, or kept. Those
+   * that were wanted before go when there is no room for them any more.
    */
   want(plans: readonly number[]): void;
-  dispose(): void;
+  /** Lets go of all. */
+  clear(): void;
 }
 
 /** So many sheets are on the shelf: each takes some 300 MB. */
@@ -105,23 +106,24 @@ export function createShelf(
     });
   };
 
+  const keep = (plans: number[]): void => {
+    wanted = plans;
+    let hasGone = false;
+    for (const [plan, { worker, open }] of jobs) {
+      if (wanted.includes(plan)) continue;
+      worker.terminate();
+      jobs.delete(plan);
+      hasGone ||= open !== null;
+    }
+    for (const plan of wanted) if (!jobs.has(plan)) jobs.set(plan, begin(plan));
+    if (hasGone) shelf.onChange?.();
+    goOn();
+  };
   const shelf: SheetShelf = {
     onChange: null,
     ready: () => wanted.flatMap((plan) => jobs.get(plan)?.open ?? []),
-    want(plans) {
-      wanted = [...new Set(plans)].slice(0, KEPT);
-      let hasGone = false;
-      for (const [plan, { worker, open }] of jobs) {
-        if (wanted.includes(plan)) continue;
-        worker.terminate();
-        jobs.delete(plan);
-        hasGone ||= open !== null;
-      }
-      for (const plan of wanted) if (!jobs.has(plan)) jobs.set(plan, begin(plan));
-      if (hasGone) shelf.onChange?.();
-      goOn();
-    },
-    dispose: () => shelf.want([]),
+    want: (plans) => keep([...new Set([...plans, ...wanted])].slice(0, KEPT)),
+    clear: () => keep([]),
   };
   return shelf;
 }

@@ -1,38 +1,51 @@
-import { meshFromData, type Place } from "@palimpsest/core";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { meshFromData, NO_SHEET, onSheet, type Place, type RoundMesh } from "@palimpsest/core";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { provinceColours, wayColours } from "../globe/colours.js";
 import type { GlobeCamera } from "../globe/globe-camera.js";
 import { createGlobeNames } from "../globe/globe-names.js";
 import { GlobeView, type GlobeFlight } from "../globe/GlobeView.js";
 import { homeOf } from "../globe/home.js";
-import type { GlobeLook } from "../globe/look.js";
+import type { Viewport } from "../map/camera.js";
 import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
 import { cssVar } from "../map/map-painter.js";
+import type { Hues } from "../map/overlay/overlay-scene.js";
+import { sheetCamera, sheetFor } from "../sheets/passing.js";
+import { createShelf, type OpenSheet } from "../sheets/sheet-client.js";
 import { installTestHook, TEST_HOOK } from "../test-hook.js";
 import type { MadePlanet } from "../worker/protocol.js";
 import { NOTHING_UNDER, refUnder, type Hover } from "./map-info.js";
 import { planetTestHook } from "./map-test-hook.js";
+import { planetGoals } from "./planet-goals.js";
+import { placeOf } from "./pages/place-of.js";
+import { SheetLayer, type Layer } from "./SheetLayer.js";
 import type { Ground, StageProps } from "./stage.js";
+import type { Whole } from "./use-map-state.js";
 
 interface Props extends StageProps {
   made: MadePlanet;
+  /** The colours of realms, faiths and peoples, on the globe and on every sheet. */
+  hues: Hues;
   /** Another sheet lies open, or none. */
   onSheet: (ground: Ground | null) => void;
 }
 
-/** A planet on the screen: its globe, and what the reader does on it. */
-export function PlanetStage({ made, ...props }: Props) {
+/**
+ * Once the globe has not moved for so long, ms, the sheet under the middle of the view and the next
+ * one are made ready: longer than it takes to turn it on, and than a sheet takes to go.
+ */
+const AHEAD_MS = 700;
+
+/** A planet on the screen: its globe, the sheets of its lands, and what the reader does on them. */
+export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
   const { world, faces, atlas } = made;
-  const { shown, map, flight, coloured, isPlaying, plan, applications } = props;
+  const { shown, map, flight, coloured, isPlaying, plan, applications, flat } = props;
   const { onHover, onScale } = props;
   const { state, view, style, only } = shown;
-  const mesh = useMemo(() => {
-    const mesh = meshFromData(world.geography.mesh);
-    if (mesh.kind !== "round") throw new TypeError("a flat map has no globe");
-    return mesh;
-  }, [world]);
+  const { radius } = faces;
+  const mesh = useMemo(() => meshFromData(world.geography.mesh) as RoundMesh, [world]);
   const home = useMemo(() => homeOf(world, atlas, faces), [world, atlas, faces]);
   const camera = useRef<GlobeCamera | null>(null);
+  const viewport = useRef<Viewport | null>(null);
 
   const colours = useMemo(
     () => ({
@@ -42,7 +55,7 @@ export function PlanetStage({ made, ...props }: Props) {
     [world, faces, coloured, state, view],
   );
   const look = useMemo(
-    (): GlobeLook => ({ kind: view, style, under: null, isAlone: only !== null, lit: null }),
+    () => ({ kind: view, style, isAlone: only !== null, lit: null }),
     [view, style, only],
   );
   const namesIn = useMemo(
@@ -54,29 +67,99 @@ export function PlanetStage({ made, ...props }: Props) {
     [namesIn, state, view, isPlaying],
   );
 
+  // The sheets at hand, each with the layer that draws it. The globe draws them with its frames.
+  const shelf = useMemo(() => createShelf(made, hues), [made, hues]);
+  const [ready, setReady] = useState<readonly OpenSheet[]>([]);
+  useEffect(() => {
+    shelf.onChange = () => setReady([...shelf.ready()].sort((a, b) => a.plan - b.plan));
+    return () => shelf.clear();
+  }, [shelf]);
+  const layers = useRef(new Map<number, Layer>());
+  const redraw = useRef<() => void>(() => {});
+  /** The sheet that is to be seen now. */
+  const [open, setOpen] = useState<Layer | null>(null);
+  const seen = useRef(open);
+  /** While the globe flies: the sheet it flies to, null for none. */
+  const flies = useRef<{ to: number | null } | null>(null);
+
+  /** The cell under the middle of the view, or under the pointer. */
+  const last = useRef(-1);
+  const cellAt = useCallback(
+    (place: Place): number => (last.current = mesh.cellAt(place, last.current)),
+    [mesh],
+  );
+  /** Has the sheet lie open that the view is for, if it is ready, and made ready if it is not. */
+  const choose = useCallback(() => {
+    const [c, vp, was] = [camera.current, viewport.current, seen.current];
+    if (c === null || vp === null) return;
+    const opened = was?.number ?? null;
+    let wanted = sheetFor(c, vp, radius, atlas.sheetOf[cellAt(c.at)]!, opened);
+    if (flies.current !== null && wanted !== flies.current.to) {
+      // On its way the globe passes lands that nobody asked for.
+      const isThere = opened !== null && opened === flies.current.to;
+      wanted = isThere ? opened : sheetFor(c, vp, radius, opened ?? NO_SHEET, opened);
+    }
+    if (wanted !== null) shelf.want(opened === null ? [wanted] : [wanted, opened]);
+    const next = wanted === null ? null : (layers.current.get(wanted) ?? was);
+    if (next === was) return;
+    seen.current = next;
+    setOpen(next);
+    onOpen(next?.ground ?? null);
+  }, [atlas, radius, shelf, cellAt, onOpen]);
+  const onLayer = useCallback(
+    (number: number, layer: Layer | null) => {
+      if (layer === null) layers.current.delete(number);
+      else layers.current.set(number, layer);
+      if (layer === null && seen.current?.number === number) seen.current = null;
+      choose();
+    },
+    [choose],
+  );
+  /** What the reader may look at next is made ready while the globe rests. */
+  const ahead = useRef(0);
+  const lookAhead = useCallback(() => {
+    const c = camera.current;
+    if (c === null || flies.current !== null) return;
+    const nearest = atlas.sheetOf[cellAt(c.at)]!;
+    const facing = ({ middle: { x, y, z } }: (typeof atlas.plans)[number]): number =>
+      x * c.at.x + y * c.at.y + z * c.at.z;
+    const byWay = atlas.plans.map((_, i) => i);
+    byWay.sort((a, b) => facing(atlas.plans[b]!) - facing(atlas.plans[a]!));
+    shelf.want(nearest === NO_SHEET ? byWay.slice(0, 1) : [nearest, ...byWay]);
+  }, [atlas, shelf, cellAt]);
+  useEffect(() => () => window.clearTimeout(ahead.current), []);
+
   useEffect(() => {
     // The whole hook, and what it needs, is behind the constant, so production builds drop it.
     if (!TEST_HOOK) return;
-    return installTestHook(planetTestHook({ world, map, camera, applications, plan }));
+    const sheet = (): number | null => seen.current?.number ?? null;
+    return installTestHook(planetTestHook({ world, map, camera, sheet, applications, plan }));
   }, [world, map, applications, plan]);
 
   const onCameraChange = useCallback(
-    (c: GlobeCamera) => {
+    (c: GlobeCamera, vp: Viewport) => {
       camera.current = c;
+      viewport.current = vp;
+      choose();
+      const at = seen.current;
+      flat.current =
+        at === null ? null : { ground: at.ground, camera: sheetCamera(c, at.plan, radius) };
+      window.clearTimeout(ahead.current);
+      ahead.current = window.setTimeout(lookAhead, AHEAD_MS);
       onScale(1 / c.kmPerPx);
       map.cameraReady();
     },
-    [onScale, map],
+    [onScale, map, choose, lookAhead, flat, radius],
   );
 
   /** What is at a place of the unit sphere. */
-  const last = useRef(-1);
   const under = useCallback(
     (place: Place): Hover => {
-      last.current = mesh.cellAt(place, last.current);
-      return { cell: last.current, settlement: -1, landmark: -1 };
+      if (open === null) return { ...NOTHING_UNDER, cell: cellAt(place) };
+      const at = onSheet(open.plan, radius, scaled(place, radius));
+      return open.under(at, 1 / camera.current!.kmPerPx);
     },
-    [mesh],
+    [open, cellAt, radius],
   );
   // What is under the pointer is read again when the year changes, too.
   const pointer = useRef<Place | null>(null);
@@ -94,28 +177,79 @@ export function PlanetStage({ made, ...props }: Props) {
   useLayoutEffect(readHover, [state, readHover]);
   const pick = (place: Place): void => {
     const ref = refUnder(world, under(place));
-    if (ref !== null) map.pick(ref, onPlanet(place, faces.radius));
+    if (ref !== null) map.pick(ref, scaled(place, radius));
   };
 
-  const flyTo = useMemo((): (GlobeFlight & Pick<NonNullable<typeof flight>, "inset">) | null => {
+  const goalOf = useMemo(() => {
+    const { provinces } = world.provinces;
+    const cellsOf = (whole: Whole): readonly number[] => {
+      if (!("kind" in whole)) return whole.flatMap((p) => [...provinces[p]!.cells]);
+      const at = placeOf(world, null, whole, map.now.current.state);
+      return at === null ? [] : [mesh.cellAt(at)];
+    };
+    return planetGoals({
+      ...{ world, mesh, atlas, cellsOf },
+      open: () => seen.current?.number ?? null,
+      signOn: (sheet, settlement) => {
+        const [x, y] =
+          layers.current
+            .get(sheet)
+            ?.ground.overlay.settlementXY.subarray(2 * settlement, 2 * settlement + 2) ?? [];
+        return x === undefined ? null : { x, y: y! };
+      },
+    });
+  }, [world, mesh, atlas, map]);
+  const flyTo = useMemo((): GlobeFlight | null => {
     if (flight === null) return null;
-    const { key, inset } = flight;
-    if ("at" in flight) return { key, inset, at: onPlanet(flight.at, 1 / faces.radius) };
-    return { key, inset, whole: true };
-  }, [flight, faces]);
+    return {
+      key: flight.key,
+      isAtOnce: "camera" in flight,
+      goal(from, vp, steering) {
+        const { view, sheet } = goalOf(flight, from, vp, steering, flight.inset());
+        flies.current = { to: sheet };
+        if (sheet !== null) shelf.want([sheet]);
+        return { view, on: sheet === null ? null : atlas.plans[sheet]! };
+      },
+    };
+  }, [flight, goalOf, atlas, shelf]);
+  const arrived = (): void => {
+    flies.current = null;
+    choose();
+  };
 
   return (
     <GlobeView
-      {...{ faces, colours, look, names, isPlaying, home, flyTo, onCameraChange }}
+      {...{ faces, colours, look, names, isPlaying, home, flyTo, onCameraChange, redraw }}
+      sheet={open}
       hidden={props.isCovered}
       {...props.keys}
       onHover={point}
       {...(props.opensPages ? { onPick: pick } : {})}
-      onLanded={props.onLanded}
-      onTakenOver={props.onTakenOver}
+      onLanded={() => {
+        arrived();
+        props.onLanded();
+      }}
+      onTakenOver={(wasFlying) => {
+        arrived();
+        props.onTakenOver(wasFlying);
+      }}
       onDrawn={() => props.onDrawn(state.year)}
-    />
+    >
+      <div className="sheets">
+        {ready.map((one) => (
+          <SheetLayer
+            key={one.plan}
+            open={one}
+            plan={atlas.plans[one.plan]!}
+            stage={props}
+            isOpen={open?.number === one.plan}
+            redraw={redraw}
+            onLayer={onLayer}
+          />
+        ))}
+      </div>
+    </GlobeView>
   );
 }
 
-const onPlanet = ({ x, y, z }: Place, k: number): Place => ({ x: x * k, y: y * k, z: z * k });
+const scaled = ({ x, y, z }: Place, k: number): Place => ({ x: x * k, y: y * k, z: z * k });

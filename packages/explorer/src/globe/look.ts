@@ -22,6 +22,7 @@ import {
 import { realmBorder, type Pen } from "../map/overlay/pens.js";
 import { washIn, type MapViewKind } from "../map/overlay/views.js";
 import type { MapStyle } from "../map/style.js";
+import { rollOn } from "../sheets/passing.js";
 import { northOf, rightOf, type GlobeCamera } from "./globe-camera.js";
 
 /** How a globe is drawn, besides from where and in which colours. */
@@ -167,9 +168,10 @@ export interface Gaze {
   /** How far the ball has unrolled, and about which place. */
   flat: number;
   middle: Place;
+  /** What is right and up on the sheet there, as the view is turned, */
   east: Place;
   north: Place;
-  /** Where the middle of the view lies from there on the sheet, radians east and north. */
+  /** and where the middle of the view lies from there, radians to the right and up. */
   x: number;
   y: number;
 }
@@ -210,14 +212,19 @@ export function gazeOf(
   const scaled = ({ x, y, z }: Place, k: number): Place => ({ x: x * k, y: y * k, z: z * k });
   const middle = scaled(plan.middle, 1 / radius);
   const north = northOf(middle);
+  const east = rightOf({ at: middle, up: north });
   const here = onSheet(plan, radius, scaled(at, radius));
+  const [x, y] = [(here.x - plan.width / 2) / radius, (plan.height / 2 - here.y) / radius];
+  // The sheet is seen turned, clockwise, when its up is not that of the view.
+  const roll = rollOn(camera, plan, radius);
+  const [c, s] = [Math.cos(roll), Math.sin(roll)];
+  const both = (u: number, v: number): Place => ({
+    x: u * east.x + v * north.x,
+    y: u * east.y + v * north.y,
+    z: u * east.z + v * north.z,
+  });
   return {
-    ...gaze,
-    flat: share,
-    middle,
-    north,
-    east: rightOf({ at: middle, up: north }),
-    x: (here.x - plan.width / 2) / radius,
-    y: (plan.height / 2 - here.y) / radius,
+    ...{ ...gaze, flat: share, middle, east: both(c, s), north: both(-s, c) },
+    ...{ x: c * x + s * y, y: c * y - s * x },
   };
 }

@@ -45,10 +45,9 @@ export function useFlatMap(
   const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
   const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
   const look = lookOf(style, view === "land");
-  // With the tile worker the scene's buffers are the worker's, but for its shores and rivers:
-  // nothing here may draw from them.
+  // With a worker for the tiles the scene's buffers are the worker's: nothing here may draw from them.
   const drawTile = useMemo(() => {
-    if (tiles) return undefined;
+    if (tiles !== null || scene === null) return undefined;
     const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
     return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
       renderTile(ctx, scene, size, key, paper, look);

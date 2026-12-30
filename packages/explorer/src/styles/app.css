@@ -672,6 +672,23 @@ img.world-picture {
   pointer-events: none;
 }
 
+/* The sheets of a planet lie on its globe, under its names. A turned one is cut off at the screen's edge. */
+.sheets {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.sheet-layer,
+.sheet-layer > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .plan-canvas:focus-visible,
 .map-canvas:focus-visible {
   outline: 2px solid var(--ink);
@@ -1297,7 +1314,7 @@ img.world-picture {
 }
 
 .map-screen:has(.plan-flying, .plan-open) :is(.map-zoom, .view-switcher),
-.plan-covers > :is(.map-canvas, .label-canvas) {
+.plan-covers > :is(.map-canvas, .label-canvas, .sheets) {
   visibility: hidden;
 }
 

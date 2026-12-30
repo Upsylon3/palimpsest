@@ -13,7 +13,7 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("makes the sheet that is wanted most first, and keeps the two that are wanted", async () => {
+it("makes the sheet that is wanted most first, and keeps the last two", async () => {
   /** A worker that runs here, one message at a time. */
   class WorkerHere {
     onmessage: ((e: { data: FromSheetWorker }) => void) | null = null;
@@ -46,10 +46,11 @@ it("makes the sheet that is wanted most first, and keeps the two that are wanted
   const [three] = shelf.ready();
   expect(three!.sheet.world.provinces.provinces).toHaveLength(world.provinces.provinces.length);
   expect(three!.overlay.realmTint).toBe(hues.realmTint);
+  shelf.want([3]);
   shelf.want([2, 3]);
   await until([2, 3]);
   expect(shelf.ready()[1]).toBe(three);
   expect(seen).toEqual([[3], [3, 1], [3], [2, 3]]);
-  shelf.dispose();
+  shelf.clear();
   expect(shelf.ready()).toEqual([]);
 });

@@ -467,7 +467,7 @@ export function MapScreen(props: Props) {
         {made.shape === "flat" ? (
           <FlatStage ground={made} {...stage} />
         ) : (
-          <PlanetStage made={made} {...stage} onSheet={setSheet} />
+          <PlanetStage {...{ made, hues }} {...stage} onSheet={setSheet} />
         )}
         {planShown !== null && (
           <PlanView

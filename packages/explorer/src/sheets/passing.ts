@@ -10,18 +10,22 @@ import type { Camera, Viewport } from "../map/camera.js";
 const OPENS_AT = 0.785;
 const CLOSES_AT = 1.02;
 
+/** How much of a planet is in view, the longer way, as a share of its radius. */
+export const shareInView = (kmPerPx: number, vp: Viewport, radius: number): number =>
+  (kmPerPx * Math.max(vp.widthCss, vp.heightCss)) / radius;
+
 /**
  * The sheet for a view, null for the globe alone. `nearest` is the one whose lands lie nearest to
  * the middle of the view (`Atlas.sheetOf`), `open` the one shown now.
  */
 export function sheetFor(
-  c: GlobeCamera,
+  c: Pick<GlobeCamera, "kmPerPx">,
   vp: Viewport,
   radius: number,
   nearest: number,
   open: number | null,
 ): number | null {
-  const inView = (c.kmPerPx * Math.max(vp.widthCss, vp.heightCss)) / radius;
+  const inView = shareInView(c.kmPerPx, vp, radius);
   if (nearest === NO_SHEET || inView > (open === null ? OPENS_AT : CLOSES_AT)) return null;
   return nearest;
 }
