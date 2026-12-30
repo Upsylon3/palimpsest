@@ -32,8 +32,10 @@ export interface PlanControls {
   worker(): PlanWorker;
   /** What is on its canvas, once there is something. */
   stage: { current: PlanStage | null };
-  /** Brings a settlement close on the map; false if the reader then went somewhere else. */
-  approach(settlement: number): Promise<boolean>;
+  /** Brings a settlement close on the map, unless the reader goes somewhere else meanwhile. */
+  approach(settlement: number): Promise<void>;
+  /** Whether it is close on the map now, which is then where its plan leads back to. */
+  isNear(settlement: number): boolean;
   /** Where on the map a plan grows from: the very place its middle has there. */
   spotOf(plan: Plan): Spot | null;
   /** How much of the screen the panels and the timeline take from the plan. */
@@ -95,6 +97,12 @@ export function usePlan(around: Around): {
   );
 
   const plan = useMemo<PlanControls>(() => {
+    /** Whether a settlement is close on the map, and `room` px do not hide it. */
+    const isIn = (settlement: number, room: Inset): boolean => {
+      const view = flat.current;
+      if (view === null || !view.hasPlanOf(settlement)) return false;
+      return spotOf(signOf(settlement, view), view, room) !== null;
+    };
     /** Where the sign of a settlement stands on a map, km. */
     const signOf = (id: number, { ground: { overlay } }: FlatView): Point => ({
       x: overlay.settlementXY[2 * id]!,
@@ -159,19 +167,15 @@ export function usePlan(around: Around): {
       worker: () => (worker.current ??= start()),
       stage,
       approach: async (settlement) => {
-        const isIn = (room: Inset): boolean => {
-          const view = flat.current;
-          if (view === null || !view.hasPlanOf(settlement)) return false;
-          return spotOf(signOf(settlement, view), view, room) !== null;
-        };
-        if (!isIn(inset())) {
-          await new Promise<void>((resolve) => {
-            arrived.current = resolve;
-            map.approach(settlement);
-          });
-        }
+        if (isIn(settlement, inset())) return;
+        await new Promise<void>((resolve) => {
+          arrived.current = resolve;
+          map.approach(settlement);
+        });
+      },
+      isNear: (settlement) => {
         home.current = flat.current;
-        return isIn(everywhere);
+        return isIn(settlement, everywhere);
       },
       spotOf: ({ at, core }) => {
         const middle = { x: (at[0] + core[0]) / 1000, y: (at[1] + core[1]) / 1000 };
