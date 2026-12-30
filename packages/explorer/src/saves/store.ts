@@ -1,9 +1,11 @@
 import { isInTheMaking, surplus, type KeptWorld } from "./kept-world.js";
+import { joinedParts, partsOf } from "./parts.js";
 
 /**
  * The worlds kept in this browser, in IndexedDB: the entries in one store, in another each world's
- * packed record under the same id, so that the list never reads the worlds themselves, and in the
- * third the packed details of every settlement that was opened, under the world's id and its own.
+ * packed record, so that the list never reads the worlds themselves, and in the third the packed
+ * details of every settlement that was opened, under the world's id and its own. A record lies
+ * under the id, and what is too long for one value goes on under `[id, 1]`, `[id, 2]` and so on.
  * The page and the workers use it. The site shares its origin with others, hence the name.
  */
 const NAME = "palimpsest-worlds";
@@ -62,16 +64,30 @@ async function transact<T>(
 const entryOf = (stores: Stores, id: string): Promise<KeptWorld | undefined> =>
   resultOf<KeptWorld | undefined>(stores.worlds.get(id));
 
-/** The keys of all details of a world: `[id, settlement]`, and an array sorts after any number. */
+/** The keys `[id, number]` of a world's details and parts: an array sorts after any number. */
 const ofWorld = (id: string): IDBKeyRange => IDBKeyRange.bound([id], [id, []]);
 
 const drop = (stores: Stores, ids: string[]): void => {
   for (const id of ids) {
     stores.worlds.delete(id);
     stores.records.delete(id);
+    stores.records.delete(ofWorld(id));
     stores.details.delete(ofWorld(id));
   }
 };
+
+function putRecord({ records }: Stores, id: string, packed: ArrayBuffer): void {
+  records.delete(ofWorld(id));
+  partsOf(packed).forEach((part, i) => records.put(part, i === 0 ? id : [id, i]));
+}
+
+async function getRecord({ records }: Stores, id: string): Promise<ArrayBuffer | null> {
+  const [first, others] = await Promise.all([
+    resultOf<ArrayBuffer | undefined>(records.get(id)),
+    resultOf<ArrayBuffer[]>(records.getAll(ofWorld(id))),
+  ]);
+  return first === undefined ? null : joinedParts([first, ...others]);
+}
 
 /** Adds the details of a settlement; those it has already stay as they are. */
 async function addDetails(stores: Stores, id: string, details: PackedDetails): Promise<void> {
@@ -94,24 +110,21 @@ export async function findWorld(id: string): Promise<KeptWorld | null> {
 }
 
 /** The packed record of a kept world. */
-export async function readRecord(id: string): Promise<ArrayBuffer | null> {
-  const record = await transact("readonly", ({ records }) =>
-    resultOf<ArrayBuffer | undefined>(records.get(id)),
-  );
-  return record ?? null;
-}
+export const readRecord = (id: string): Promise<ArrayBuffer | null> =>
+  transact("readonly", (stores) => getRecord(stores, id));
 
 /** All that is kept of a world: its packed record, and the details of the settlements opened. */
 export async function readWorld(
   id: string,
 ): Promise<{ record: ArrayBuffer; details: PackedDetails[] } | null> {
-  return transact("readonly", async ({ records, details }) => {
+  return transact("readonly", async (stores) => {
+    const { details } = stores;
     const [record, keys, packed] = await Promise.all([
-      resultOf<ArrayBuffer | undefined>(records.get(id)),
+      getRecord(stores, id),
       resultOf(details.getAllKeys(ofWorld(id))),
       resultOf<ArrayBuffer[]>(details.getAll(ofWorld(id))),
     ]);
-    if (record === undefined) return null;
+    if (record === null) return null;
     const settlements = keys as [string, number][];
     return {
       record,
@@ -161,7 +174,7 @@ export async function keepWorld(
     transact("readwrite", async (stores) => {
       const before = await entryOf(stores, world.id);
       const entry = before?.saved ? { ...world, name: before.name, saved: true } : world;
-      stores.records.put(packed, world.id);
+      putRecord(stores, world.id, packed);
       stores.worlds.put(entry);
       // Such a world may not be the one it was made of before: its settlements are drawn anew.
       if (isInTheMaking(world.version)) stores.details.delete(ofWorld(world.id));
