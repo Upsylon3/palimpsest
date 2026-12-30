@@ -1,5 +1,12 @@
-import { cutting, meshFromData, type RoundMesh, type Sheet } from "@palimpsest/core";
+import {
+  cutting,
+  meshFromData,
+  type RoundMesh,
+  type Sheet,
+  type YearState,
+} from "@palimpsest/core";
 import type { TileScene } from "../map/atlas/scene.js";
+import { holdersIn } from "../map/labels/sites.js";
 import type { Hues, OverlayScene } from "../map/overlay/overlay-scene.js";
 import { tilesFrom, workerTilesAvailable, type WorkerTiles } from "../map/tile-client.js";
 import type { MadePlanet } from "../worker/protocol.js";
@@ -47,11 +54,13 @@ interface Job {
 
 /**
  * The sheets of a planet, each cut on the page, which has the planet, and made into a map by a
- * worker of its own, which goes on to draw its tiles. All have the hues of the planet.
+ * worker of its own, which goes on to draw its tiles. All have the hues of the planet. `now` is the
+ * year that is shown.
  */
 export function createShelf(
   { world, atlas, faces }: Pick<MadePlanet, "world" | "atlas" | "faces">,
   hues: Hues,
+  now: () => YearState,
 ): SheetShelf {
   const planet = meshFromData(world.geography.mesh) as RoundMesh;
   const draws = workerTilesAvailable();
@@ -66,7 +75,7 @@ export function createShelf(
     function* handOver(): Generator<void> {
       sheet = yield* cutting(world, atlas, plan);
       const ways = cutWays(planet, faces.lines.ways, atlas.plans[plan]!, sheet);
-      for (const part of partsOf(sheet, ways)) {
+      for (const part of partsOf(sheet, { ways, holder: holdersIn(now()) })) {
         yield;
         send({ type: "part", part });
       }

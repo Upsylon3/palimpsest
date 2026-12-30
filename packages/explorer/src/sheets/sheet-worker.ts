@@ -1,7 +1,10 @@
 import type { FlatGeography, FlatMeshData, FlatWorld, Sheet } from "@palimpsest/core";
-import type { Ways } from "../globe/lines.js";
 import { buildAtlasScene, type TileScene } from "../map/atlas/scene.js";
-import { buildOverlayLines, type OverlayLines } from "../map/overlay/overlay-scene.js";
+import {
+  buildOverlayLines,
+  type FromPlanet,
+  type OverlayLines,
+} from "../map/overlay/overlay-scene.js";
 import {
   createTileHandler,
   drawTileBitmap,
@@ -10,7 +13,7 @@ import {
 } from "../map/tile-worker.js";
 
 /** What the map of a sheet is made from: of the records of its planet only where things lie. */
-export interface SheetGround {
+export interface SheetGround extends FromPlanet {
   mesh: FlatMeshData;
   geography: Omit<FlatGeography, "mesh">;
   settings: FlatWorld["settings"];
@@ -20,11 +23,10 @@ export interface SheetGround {
   /** The cell of each settlement. */
   settlements: Int32Array;
   canals: { id: number; course: number[] }[];
-  ways: Ways;
 }
 
 /** The ground of a sheet in parts that are each sent within a few ms. */
-export function* partsOf({ world }: Sheet, ways: Ways): Generator<Partial<SheetGround>> {
+export function* partsOf({ world }: Sheet, planet: FromPlanet): Generator<Partial<SheetGround>> {
   const { mesh, ...geography } = world.geography;
   const { settlements, landmarks } = world.society.history;
   yield { mesh };
@@ -35,7 +37,7 @@ export function* partsOf({ world }: Sheet, ways: Ways): Generator<Partial<SheetG
     provinces: world.provinces.provinces.length,
     settlements: Int32Array.from(settlements, ({ cell }) => cell),
     canals: landmarks.flatMap(({ id, course }) => (course.length > 0 ? [{ id, course }] : [])),
-    ways,
+    ...planet,
   };
 }
 
@@ -90,10 +92,10 @@ export function createSheetHandler(
     }
     if (message.type !== "make") return drawTiles(message);
     try {
-      const { ways } = ground;
+      const { ways, holder } = ground as SheetGround;
       const world = worldOf(ground as SheetGround);
       const { waters, ...scene } = buildAtlasScene(world);
-      const overlay = buildOverlayLines(world, { waters, ...scene }, undefined, ways);
+      const overlay = buildOverlayLines(world, { waters, ...scene }, undefined, { ways, holder });
       const { width, height } = world.geography.mesh;
       ground = {};
       if (message.draws) drawTiles({ type: "scene", scene, size: { width, height } });

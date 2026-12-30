@@ -75,6 +75,8 @@ export function SheetLayer({ open, plan, stage, isOpen, redraw, onLayer }: Props
     const painter = createMapPainter(canvas.current!, names.current, size, null, again);
     if (painter === null) return;
     let isGone = false;
+    /** Its names are placed in a frame of their own, once its first tiles are there. */
+    let hasNames = false;
     const stopSizing = followSize([canvas.current!, names.current!], again);
     onLayer(open.plan, {
       ...{ number: open.plan, plan, sheet, ground },
@@ -84,7 +86,11 @@ export function SheetLayer({ open, plan, stage, isOpen, redraw, onLayer }: Props
         lies.style.opacity = `${strength}`;
         lies.style.transform = turn === 0 ? "" : `rotate(${turn}rad)`;
         lies.style.zIndex = `${level}`;
-        return painter.draw(camera, vp, now.current.layers);
+        const { labels, ...bare } = now.current.layers;
+        const drawn = painter.draw(camera, vp, hasNames ? { ...bare, labels } : bare);
+        if (hasNames || !drawn.whole) return drawn;
+        hasNames = true;
+        return { pending: true, whole: false };
       },
       hide: () => {
         lies.style.visibility = "hidden";

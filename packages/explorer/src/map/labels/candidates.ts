@@ -419,7 +419,7 @@ export function labelCandidates(
   // Realms: sized by their area, but never wider than the room the realm has at the level. A
   // realm is written in up to three ways, tried in this order: its full name ("KINGDOM OF X"),
   // the name alone ("X"), and the full name over two lines ("KINGDOM OF" above "X").
-  const { sites: realmAt, area: realmArea } = realmSitesOf(world, state);
+  const { sites: realmAt, area: realmArea } = realmSitesOf(world, s, state);
   for (let r = 0; !isLand && r < realmAt.cell.length; r++) {
     const cell = realmAt.cell[r]!;
     if (cell < 0 || state.realmAlive[r] !== 1) continue;

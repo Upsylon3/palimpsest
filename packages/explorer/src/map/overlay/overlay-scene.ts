@@ -1,4 +1,4 @@
-import { placeSpots, type FlatWorld, type World } from "@palimpsest/core";
+import { placeSpots, stateAt, type FlatWorld, type World } from "@palimpsest/core";
 import type { Ways } from "../../globe/lines.js";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
@@ -11,7 +11,7 @@ import {
   type BorderSet,
   type Chains,
 } from "./borders.js";
-import { buildLabelSites, type LabelSites } from "../labels/sites.js";
+import { buildLabelSites, holdersIn, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { giveTints, type Tints } from "./tints.js";
@@ -92,6 +92,14 @@ export function boundsOfProvinces(
 /** What the views take their colours from. The globe of a planet and all its sheets have the same. */
 export type Hues = Pick<OverlayScene, "realmTint" | "palettes">;
 
+/** What the map of a sheet needs of the history of its planet. */
+export interface FromPlanet {
+  /** Its ways of trade, as they run on the sheet. */
+  ways: Ways;
+  /** The realm that holds each province when the sheet opens, -1 for none. */
+  holder: Int32Array;
+}
+
 /** All the rest: where things lie and how the lines run. */
 export type OverlayLines = Omit<OverlayScene, keyof Hues>;
 
@@ -114,13 +122,13 @@ export const buildOverlayScene = (
  * All of it but for the colours: the border chains, where each settlement stands and the lines of
  * the trade routes. With the atlas scene it also knows the drawn shores, for the harbours and the
  * borders along a coast, and the level at which each river and each kind of ground first appears,
- * for the labels and the key. A sheet has its ways of trade, like its colours, from its planet.
+ * for the labels and the key. A sheet has some of it, like its colours, from its planet.
  */
 export function buildOverlayLines(
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
-  ways?: Ways,
+  planet?: FromPlanet,
 ): OverlayLines {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
@@ -149,7 +157,7 @@ export function buildOverlayLines(
     settlementXY,
     riverLevel,
     groundLevel,
-    labelSites: buildLabelSites(world),
-    routes: buildRouteLayer(world, spotXY, riverLevel, ways),
+    labelSites: buildLabelSites(world, planet?.holder ?? holdersIn(stateAt(h, h.years))),
+    routes: buildRouteLayer(world, spotXY, riverLevel, planet?.ways),
   };
 }

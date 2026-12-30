@@ -11,6 +11,7 @@ import { expect, test } from "vitest";
 import { globeLines, POINT_NUMBERS } from "../../src/globe/lines.js";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { labelCandidates } from "../../src/map/labels/candidates.js";
+import { holdersIn } from "../../src/map/labels/sites.js";
 import { buildOverlayLines, huesOf } from "../../src/map/overlay/overlay-scene.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { giveTints } from "../../src/map/overlay/tints.js";
@@ -29,13 +30,15 @@ const mesh = meshFromData(planet.geography.mesh) as RoundMesh;
 const atlas = planAtlas(planet);
 const lines = globeLines(planet);
 const hues = huesOf(planet, giveTints(planet, TINTS.length));
+const holder = holdersIn(stateAt(planet.society.history, YEARS));
 
 const sheets = new Map<number, ReturnType<typeof makeSheet>>();
 function makeSheet(i: number) {
   const sheet = cutSheet(planet, atlas, i);
   const scene = buildAtlasScene(sheet.world);
   const ways = cutWays(mesh, lines.ways, atlas.plans[i]!, sheet);
-  const overlay = { ...buildOverlayLines(sheet.world, scene, undefined, ways), ...hues };
+  const made = buildOverlayLines(sheet.world, scene, undefined, { ways, holder });
+  const overlay = { ...made, ...hues };
   return { world: sheet.world, scene, overlay };
 }
 function sheetOf(i: number): ReturnType<typeof makeSheet> {

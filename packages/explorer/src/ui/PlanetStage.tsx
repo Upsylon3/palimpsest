@@ -68,7 +68,10 @@ export function PlanetStage({ made, hues, onSheet: onOpen, ...props }: Props) {
   );
 
   // The sheets at hand, each with the layer that draws it. The globe draws them with its frames.
-  const shelf = useMemo(() => createShelf(made, hues), [made, hues]);
+  const shelf = useMemo(
+    () => createShelf(made, hues, () => map.now.current.state),
+    [made, hues, map],
+  );
   const [ready, setReady] = useState<readonly OpenSheet[]>([]);
   useEffect(() => {
     shelf.onChange = () => setReady([...shelf.ready()].sort((a, b) => a.plan - b.plan));

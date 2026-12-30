@@ -1,4 +1,4 @@
-import { generateWorld, planAtlas } from "@palimpsest/core";
+import { generateWorld, planAtlas, stateAt } from "@palimpsest/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { paintFaces } from "../../src/globe/faces.js";
 import { huesOf } from "../../src/map/overlay/overlay-scene.js";
@@ -35,7 +35,7 @@ it("makes the sheet that is wanted most first, and keeps the last two", async ()
   const world = generateWorld({ seed: "p0", size: "tiny-planet" });
   const hues = huesOf(world, giveTints(world, TINTS.length));
   const made = { world, atlas: planAtlas(world), faces: paintFaces(world, 128) };
-  const shelf = createShelf(made, hues);
+  const shelf = createShelf(made, hues, () => stateAt(world.society.history, 0));
   const seen: number[][] = [];
   shelf.onChange = () => seen.push(shelf.ready().map(({ plan }) => plan));
   const until = (plans: number[]): Promise<void> =>

@@ -187,7 +187,7 @@ function nameSite(
   const mesh = world.geography.mesh;
   switch (ref.kind) {
     case "realm": {
-      const at = realmSitesOf(world, state).sites;
+      const at = realmSitesOf(world, s, state).sites;
       if ((at.cell[ref.id] ?? -1) >= 0) return { x: at.chordX[ref.id]!, y: at.chordY[ref.id]! };
       break;
     }
