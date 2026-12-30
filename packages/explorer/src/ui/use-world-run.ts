@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { GenerationCancelled, WorldError, startWorld, type WorldRun } from "../worker/client.js";
 import type { MadeWorld, StageProgress, WorldSource } from "../worker/protocol.js";
 import type { ShowPart } from "../worker/show-parts.js";
+import { readFirst } from "./pages/ahead.js";
 
 /**
  * What a screen does with the world once it is there. `kept` settles when it has been stored, and
@@ -26,15 +27,21 @@ export function useWorldRun(
   const callbacks = useRef({ onWorld, onProgress });
   callbacks.current = { onWorld, onProgress };
   useEffect(() => {
+    let isLeft = false;
     const run = startWorld(source, (event, show) => callbacks.current.onProgress?.(event, show));
-    run.done.then(
-      (made) => callbacks.current.onWorld(made, run.kept),
-      (error: unknown) => {
-        if (error instanceof GenerationCancelled) return;
-        setFailure(error instanceof WorldError ? error : new WorldError(String(error)));
-      },
-    );
-    return () => run.cancel();
+    const show = async (): Promise<void> => {
+      const made = await run.done;
+      if (made.shape === "planet") await readFirst(made.world);
+      if (!isLeft) callbacks.current.onWorld(made, run.kept);
+    };
+    show().catch((error: unknown) => {
+      if (error instanceof GenerationCancelled) return;
+      setFailure(error instanceof WorldError ? error : new WorldError(String(error)));
+    });
+    return () => {
+      isLeft = true;
+      run.cancel();
+    };
   }, [source]);
   return failure;
 }
