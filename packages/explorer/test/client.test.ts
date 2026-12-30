@@ -1,7 +1,7 @@
 import type { ShowPart } from "../src/worker/show-parts.js";
 import { generateWorld } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
-import type { FromWorker, StageProgress, ToWorker } from "../src/worker/protocol.js";
+import type { FromWorker, MadeWorld, StageProgress, ToWorker } from "../src/worker/protocol.js";
 import type { OverlayScene } from "../src/map/overlay/overlay-scene.js";
 import type { WorldIndex } from "../src/worker/index-build.js";
 import type { KeptWorld } from "../src/saves/kept-world.js";
@@ -53,6 +53,14 @@ const fakeScene = {
   heights: { width: 0, height: 0, step: 1, metres: new Float32Array(0) },
   climate: { width: 0, height: 0, step: 1, rgba: new Uint8ClampedArray(0) },
 };
+const flat: MadeWorld = {
+  shape: "flat",
+  world,
+  scene: fakeScene,
+  overlay: fakeOverlay,
+  index: fakeIndex,
+  stories: fakeStories,
+};
 
 describe("startWorld", () => {
   it("forwards progress in order, resolves with the world and ends the worker once it is stored", async () => {
@@ -63,31 +71,17 @@ describe("startWorld", () => {
     expect(w.sent).toEqual([{ runId: w.runId, source }]);
     w.emit({ type: "progress", runId: w.runId, event: stage(0) });
     w.emit({ type: "progress", runId: w.runId, event: stage(1) });
-    w.emit({
-      type: "done",
-      runId: w.runId,
-      world,
-      scene: fakeScene,
-      overlay: fakeOverlay,
-      index: fakeIndex,
-      stories: fakeStories,
-    });
+    w.emit({ type: "done", runId: w.runId, made: flat });
     const made = await handle.done;
-    expect(made).toEqual({
-      world,
-      scene: fakeScene,
-      overlay: fakeOverlay,
-      index: fakeIndex,
-      stories: fakeStories,
-    });
+    expect(made).toEqual(flat);
     expect(seen).toEqual([0, 1]);
     expect(made.world.society.history.events.get(0)).toEqual(world.society.history.events.get(0));
     // The reader may leave the map at once: the world is stored all the same.
     handle.cancel();
     expect(w.terminated).toBe(0);
     const entry = { id: "x" } as KeptWorld;
-    w.emit({ type: "kept", runId: w.runId, world: entry });
-    await expect(handle.kept).resolves.toEqual(entry);
+    w.emit({ type: "kept", runId: w.runId, world: entry, problem: "full" });
+    await expect(handle.kept).resolves.toEqual({ world: entry, problem: "full" });
     expect(w.terminated).toBe(1);
   });
 
@@ -103,15 +97,7 @@ describe("startWorld", () => {
     await expect(handle.kept).resolves.toBeNull();
     expect(w.terminated).toBe(1);
     w.emit({ type: "progress", runId, event: stage(2) });
-    w.emit({
-      type: "done",
-      runId,
-      world,
-      scene: fakeScene,
-      overlay: fakeOverlay,
-      index: fakeIndex,
-      stories: fakeStories,
-    });
+    w.emit({ type: "done", runId, made: flat });
     expect(seen).toEqual([]);
   });
 
@@ -131,15 +117,7 @@ describe("startWorld", () => {
     // A late message of the old run, even if it arrived on the new worker, is dropped.
     w2.emit({ type: "progress", runId: oldRun, event: stage(5) });
     w2.emit({ type: "progress", runId: w2.runId, event: stage(1) });
-    w2.emit({
-      type: "done",
-      runId: w2.runId,
-      world,
-      scene: fakeScene,
-      overlay: fakeOverlay,
-      index: fakeIndex,
-      stories: fakeStories,
-    });
+    w2.emit({ type: "done", runId: w2.runId, made: flat });
     await expect(b.done).resolves.toBeDefined();
     expect(first).toEqual([]);
     expect(second).toEqual([1]);

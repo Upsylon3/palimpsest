@@ -9,7 +9,7 @@ import {
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import type { KeptWorld } from "../src/saves/kept-world.js";
-import type { FromWorker, WorldSource } from "../src/worker/protocol.js";
+import type { FromWorker, MadeFlat, MadeWorld, WorldSource } from "../src/worker/protocol.js";
 import { createHandler, type WorldStore } from "../src/worker/handler.js";
 
 type Post = { message: FromWorker; transfers: number };
@@ -54,6 +54,18 @@ const tiny: Extract<WorldSource, { from: "seed" }> = {
   input: { seed: "handler", size: "tiny" },
 };
 
+/** The world among what was posted. */
+function madeIn(posts: Post[]): MadeWorld {
+  for (const { message } of posts) if (message.type === "done") return message.made;
+  throw new Error("no world was posted");
+}
+
+function flatIn(posts: Post[]): MadeFlat {
+  const made = madeIn(posts);
+  if (made.shape !== "flat") throw new Error("a planet was posted");
+  return made;
+}
+
 /** Of a world as the page gets it. */
 const digestOf = (world: World): string => worldDigest(withLists(world));
 
@@ -87,8 +99,7 @@ describe("worker message handler", () => {
     }
 
     const last = done[0]!;
-    if (last.message.type !== "done") throw new Error("unreachable");
-    const { world, scene, index } = last.message;
+    const { world, scene, index } = flatIn(posts);
     expect(scene.waters.rivers.length).toBe(world.geography.hydrology.rivers.length);
     expect(index.names.text).toHaveLength(world.society.names.length);
     // The page gets the world itself, not a copy: thousands of arrays.
@@ -96,11 +107,6 @@ describe("worker message handler", () => {
   });
 
   it("shows the world on its way when asked to, and makes the very same one", async () => {
-    const made = (posts: Post[]): Extract<FromWorker, { type: "done" }> => {
-      const done = posts.find((p) => p.message.type === "done")!.message;
-      if (done.type !== "done") throw new Error("unreachable");
-      return done;
-    };
     const posts = await run({ ...tiny, level: 2 });
     const parts = posts.flatMap(({ message }) =>
       message.type === "progress" ? (message.show ?? []) : [],
@@ -110,16 +116,30 @@ describe("worker message handler", () => {
     );
     const last = parts.at(-1)!;
     if (last.kind !== "year") throw new Error("unreachable");
-    const { world, scene, overlay } = made(posts);
+    const { world, scene, overlay } = flatIn(posts);
     const { snapshots } = world.society.history;
     expect(last.state.year).toBe(400);
     expect([...last.state.owner]).toEqual([...snapshots.at(-1)!.provinceOwner]);
 
     // What was made on the way for the show serves the finished map as well.
-    const unseen = made(await run(tiny));
+    const unseen = flatIn(await run(tiny));
     expect(digestOf(world)).toBe(digestOf(unseen.world));
     expect(scene).toEqual(unseen.scene);
     expect(overlay).toEqual(unseen.overlay);
+  });
+
+  it("hands over a planet with its globe, its sheets and its colours", async () => {
+    const input = { seed: "p0", size: "tiny-planet", historyYears: 100 } as const;
+    const posts = await run({ from: "seed", input });
+    const made = madeIn(posts);
+    if (made.shape !== "planet") throw new Error("a flat world was posted");
+    const { world, faces, atlas, tints, index } = made;
+    const { realms } = world.society.history;
+    expect(faces.levels[0]!.size).toBeGreaterThanOrEqual(512);
+    expect(new Set(atlas.sheetOf).size).toBeGreaterThan(1);
+    expect(tints.realms).toHaveLength(realms.length);
+    expect(index.names.text).toHaveLength(world.society.names.length);
+    expect(digestOf(world)).toBe(worldDigest(generateWorld(input)));
   });
 
   it("reports a year at least every 10 years, with ticker lines in the busy decades", async () => {
@@ -144,12 +164,15 @@ describe("worker message handler", () => {
 
   it("opens the world it kept as it was, and says so when it is gone", async () => {
     const store = memoryStore();
-    const [made, kept] = (await run(tiny, store)).slice(-2).map((p) => p.message);
-    if (made?.type !== "done" || kept?.type !== "kept") throw new Error("unreachable");
+    const posts = await run(tiny, store);
+    const kept = posts.at(-1)!.message;
+    if (kept.type !== "kept") throw new Error("unreachable");
+    expect(kept).not.toHaveProperty("problem");
     const source: WorldSource = { from: "kept", id: kept.world.id };
-    const [opened, still] = (await run(source, store)).map((p) => p.message);
-    if (opened?.type !== "done" || still?.type !== "kept") throw new Error("unreachable");
-    expect(digestOf(opened.world)).toBe(digestOf(made.world));
+    const again = await run(source, store);
+    const still = again.at(-1)!.message;
+    if (still.type !== "kept") throw new Error("unreachable");
+    expect(digestOf(madeIn(again).world)).toBe(digestOf(madeIn(posts).world));
     expect(still.world.name).toBe(kept.world.name);
 
     store.clear();
@@ -175,7 +198,19 @@ describe("worker message handler", () => {
     vi.stubGlobal("CompressionStream", undefined);
     const posts = await run(tiny, store).finally(() => vi.unstubAllGlobals());
     expect(posts.slice(-2).map((p) => p.message.type)).toEqual(["done", "kept"]);
+    expect(posts.at(-1)!.message).toMatchObject({ problem: "full" });
     expect(keep).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["QuotaExceededError", "full"],
+    ["SecurityError", "refused"],
+  ])("says why a world is not kept: %s", async (name, problem) => {
+    const store = memoryStore();
+    store.keepWorld = () => Promise.reject(new DOMException("no", name));
+    const posts = await run(tiny, store);
+    expect(posts.slice(-2).map((p) => p.message.type)).toEqual(["done", "kept"]);
+    expect(posts.at(-1)!.message).toMatchObject({ problem });
   });
 
   it("posts an error message when the input is unusable", async () => {

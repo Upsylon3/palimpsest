@@ -1,7 +1,8 @@
 import type { Details, FlatWorld, Waters } from "@palimpsest/core";
 import type { AnyCanvas } from "../map/canvas.js";
 import { workerTilesAvailable } from "../map/tile-client.js";
-import { recipeOf, worldId, type KeptWorld } from "../saves/kept-world.js";
+import { recipeOf, worldId } from "../saves/kept-world.js";
+import type { Kept } from "../worker/client.js";
 import { forgetLand } from "./draw/draw-plan.js";
 import type { Picture } from "./draw/sheet.js";
 import { LastUsed } from "./last-used.js";
@@ -36,7 +37,7 @@ type Question<M = ToPlanWorker> = M extends { question: number } ? Omit<M, "ques
 export function startPlanWorker(
   world: FlatWorld,
   waters: Waters,
-  kept: Promise<KeptWorld | null>,
+  kept: Promise<Kept | null>,
 ): PlanWorker {
   const worker = new Worker(new URL("./plan.worker.ts", import.meta.url), { type: "module" });
   const send = (message: ToPlanWorker): void => worker.postMessage(message);

@@ -6,6 +6,7 @@ import type { OverlayScene } from "../map/overlay/overlay-scene.js";
 import type { Sign } from "../map/overlay/signs.js";
 import type { ViewColouring } from "../map/overlay/views.js";
 import type { WorkerTiles } from "../map/tile-client.js";
+import type { MadeFlat, MadePlanet } from "../worker/protocol.js";
 import type { Pointed } from "./Legend.js";
 import type { Hover } from "./map-info.js";
 import type { PlanControls } from "./plan/use-plan.js";
@@ -20,6 +21,9 @@ export interface Ground {
   /** The tile worker; null when the tiles are drawn on the page. */
   tiles: WorkerTiles | null;
 }
+
+/** A finished world as the screen has it: a flat one with who draws its tiles, or a planet. */
+export type Ready = (MadeFlat & { tiles: WorkerTiles | null }) | MadePlanet;
 
 /** A flat map in view, and how it is seen. */
 export interface FlatView {
@@ -54,6 +58,7 @@ export interface StageProps {
   coloured: ViewColouring;
   /** Another one when something else is lit. */
   lit: Lit;
+  isPlaying: boolean;
   /** The box that holds the map and the controls over it. */
   screen: { readonly current: HTMLElement | null };
   inset: () => Inset;

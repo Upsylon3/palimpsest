@@ -112,6 +112,12 @@ export interface TestHook {
     isOpen: boolean;
     isSharp: boolean;
   } | null;
+  /**
+   * On a planet the place in the middle, degrees, how many km make a CSS px there, and the number
+   * of the open sheet or null. Null on a flat map. A planet has none of the methods that read or
+   * time the tiles, signs and names of a flat map.
+   */
+  planet(): { north: number; east: number; kmPerPx: number; sheet: number | null } | null;
   /** How many times the timeline has handed a year to the map since the last reset. */
   yearApplications(): number;
   /** Sets that count to 0. */

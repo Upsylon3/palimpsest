@@ -1,4 +1,4 @@
-import { placeSpots, type FlatWorld } from "@palimpsest/core";
+import { placeSpots, type FlatWorld, type World } from "@palimpsest/core";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import { GLYPH_KINDS, type AtlasScene, type GlyphKind } from "../atlas/scene.js";
@@ -88,19 +88,27 @@ export function boundsOfProvinces(
   return x0 <= x1 ? [x0, y0, x1, y1] : null;
 }
 
+/** What the views take their colours from. The globe of a planet and all its sheets have the same. */
+export type Hues = Pick<OverlayScene, "realmTint" | "palettes">;
+
+export const huesOf = (world: World, { realms, faiths, peoples }: Tints): Hues => ({
+  realmTint: realms,
+  palettes: { faith: faiths, people: peoples, densitySteps: densityEdges(world) },
+});
+
 /**
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
  * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
  * drawn shores, for the harbours and the borders along a coast, and the level at which each river
- * and each kind of ground first appears, for the labels and the key. A sheet is given the tints of
+ * and each kind of ground first appears, for the labels and the key. A sheet is given the hues of
  * its planet, so that a realm has one colour on all sheets.
  */
 export function buildOverlayScene(
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
-  tints: Tints = giveTints(world, TINTS.length),
+  hues: Hues = huesOf(world, giveTints(world, TINTS.length)),
 ): OverlayScene {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
@@ -130,13 +138,7 @@ export function buildOverlayScene(
     riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
-    // Copies: a scene is sent to the page for good, and all sheets of a planet share its tints.
-    realmTint: tints.realms.slice(),
+    ...hues,
     routes: buildRouteLayer(world, spotXY, riverLevel),
-    palettes: {
-      faith: tints.faiths.slice(),
-      people: tints.peoples.slice(),
-      densitySteps: densityEdges(world),
-    },
   };
 }

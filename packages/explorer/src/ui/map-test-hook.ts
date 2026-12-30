@@ -1,4 +1,5 @@
-import { displayName, stateAt, type FlatWorld, type YearState } from "@palimpsest/core";
+import { displayName, stateAt, type FlatWorld, type World, type YearState } from "@palimpsest/core";
+import { screenOf, type GlobeCamera } from "../globe/globe-camera.js";
 import {
   fitCamera,
   worldToScreen,
@@ -54,12 +55,19 @@ export interface Drawing {
   look: TileLook;
 }
 
+interface AnyParts {
+  world: World;
+  map: MapControls;
+  /** How many years the timeline has handed over. */
+  applications: { current: number };
+  plan: Pick<PlanControls, "stage">;
+}
+
 /** The parts of the map the test hook reads and drives. */
-export interface MapParts {
+export interface MapParts extends AnyParts {
   world: FlatWorld;
   overlay: OverlayScene;
   size: WorldSize;
-  map: MapControls;
   /** The tile worker, or without it what draws a base tile here. */
   tiles: WorkerTiles | null;
   drawTile: ((ctx: CanvasRenderingContext2D, key: TileKey) => void) | undefined;
@@ -68,21 +76,82 @@ export interface MapParts {
   drawing: { readonly current: Drawing };
   camera: { readonly current: Camera | null };
   highlightDrawn: { readonly current: readonly LitName[] };
-  /** How many years the timeline has handed over. */
-  applications: { current: number };
-  plan: Pick<PlanControls, "stage">;
+}
+
+const dprNow = (): number => window.devicePixelRatio || 1;
+const viewport = (dpr = 1): Viewport => {
+  const box = document.querySelector(".map-canvas");
+  return { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr };
+};
+
+/** What the hook reads and drives of any world. */
+function anyHook({ world, map, applications, plan }: AnyParts) {
+  const { yearStates, now } = map;
+  return {
+    years: map.years,
+    year: () => now.current.year,
+    setYear: map.setYear,
+    setView: map.setView,
+    setStyle: map.setStyle,
+    highlighted: () => now.current.highlighted,
+    realmNames: () => {
+      const { state } = now.current;
+      const names: string[] = [];
+      state.realmAlive.forEach((alive, id) => {
+        if (alive === 1) names.push(displayName(world, { kind: "realm", id }, state.year));
+      });
+      return names;
+    },
+    battleWithOneCause: () => {
+      for (const e of world.society.history.events) {
+        const only = e.causes.length === 1 ? e.causes[0]! : undefined;
+        if (e.type === "battle" && only?.kind === "event") {
+          return { id: e.id, year: e.year, cause: only.event };
+        }
+      }
+      return null;
+    },
+    yearStateStats: () => ({ ...yearStates.stats }),
+    openPage: (ref) => map.open(ref, false),
+    openedPage: () => openPage(now.current.pages),
+    plan: () => plan.stage.current?.view() ?? null,
+    yearApplications: () => applications.current,
+    resetYearApplications: () => {
+      applications.current = 0;
+    },
+  } satisfies Partial<TestHook>;
+}
+
+/** The hook of a planet: without the methods that need a flat map. */
+export function planetTestHook(
+  parts: AnyParts & { camera: { readonly current: GlobeCamera | null } },
+): TestHook {
+  const { world, map, camera } = parts;
+  const { mesh } = world.geography;
+  const radius = mesh.kind === "round" ? mesh.radius : 1;
+  const degrees = (radians: number): number => (180 * radians) / Math.PI;
+  return {
+    ...anyHook(parts),
+    placeOnScreen: (ref) => {
+      const at = placeOf(world, null, ref, map.now.current.state);
+      if (camera.current === null || at === null) return null;
+      const place = { x: at.x / radius, y: at.y / radius, z: at.z / radius };
+      return screenOf(camera.current, viewport(), radius, place);
+    },
+    planet: () => {
+      if (camera.current === null) return null;
+      const { at, kmPerPx } = camera.current;
+      const [north, east] = [degrees(Math.asin(at.z)), degrees(Math.atan2(at.y, at.x))];
+      return { north, east, kmPerPx, sheet: null };
+    },
+  } satisfies Partial<TestHook> as unknown as TestHook;
 }
 
 /** `window.__palimpsest` for a finished world on the map screen. */
 export function mapTestHook(parts: MapParts): TestHook {
   const { world, overlay, size, map, tiles, drawTile, measure, labelExclusions } = parts;
-  const { drawing, camera, highlightDrawn, applications, plan } = parts;
+  const { drawing, camera, highlightDrawn } = parts;
   const { yearStates, now } = map;
-  const dprNow = (): number => window.devicePixelRatio || 1;
-  const viewport = (dpr = 1): Viewport => {
-    const box = document.querySelector(".map-canvas");
-    return { widthCss: box?.clientWidth ?? 0, heightCss: box?.clientHeight ?? 0, dpr };
-  };
   /** Draws the overlay as the map does, but as if the year were another state. */
   const drawAs =
     (state: YearState) =>
@@ -92,12 +161,8 @@ export function mapTestHook(parts: MapParts): TestHook {
     };
   let timingCanvas: HTMLCanvasElement | null = null;
   return {
-    years: map.years,
-    year: () => now.current.year,
-    setYear: map.setYear,
-    setView: map.setView,
-    setStyle: map.setStyle,
-    highlighted: () => now.current.highlighted,
+    ...anyHook(parts),
+    planet: () => null,
     highlightDrawn: () => ({
       names: highlightDrawn.current.filter((n) => n.arrow === null).map((n) => n.text),
       arrows: highlightDrawn.current.flatMap(({ text, arrow }) =>
@@ -126,14 +191,6 @@ export function mapTestHook(parts: MapParts): TestHook {
       const fresh = stateAt(world.society.history, now.current.year);
       const placed = placeAt(world, overlay, fresh, level, dpr, at, text);
       return { ms: performance.now() - t0, placed: placed.length };
-    },
-    realmNames: () => {
-      const { state } = now.current;
-      const names: string[] = [];
-      state.realmAlive.forEach((alive, id) => {
-        if (alive === 1) names.push(displayName(world, { kind: "realm", id }, state.year));
-      });
-      return names;
     },
     realmShares: () => {
       const at = camera.current;
@@ -176,16 +233,6 @@ export function mapTestHook(parts: MapParts): TestHook {
     },
     timeFitOverlayTiles: () =>
       fitTiles(size).map((key) => timeTile(drawing.current.drawOverlay, key)),
-    battleWithOneCause: () => {
-      for (const e of world.society.history.events) {
-        const only = e.causes.length === 1 ? e.causes[0]! : undefined;
-        if (e.type === "battle" && only?.kind === "event") {
-          return { id: e.id, year: e.year, cause: only.event };
-        }
-      }
-      return null;
-    },
-    yearStateStats: () => ({ ...yearStates.stats }),
     tintPixels: () => {
       const draw = drawing.current.drawOverlay;
       return fitTiles(size).reduce((sum, key) => sum + countTintPixels(draw, key), 0);
@@ -204,18 +251,11 @@ export function mapTestHook(parts: MapParts): TestHook {
       const bare: YearState = { ...state, year: -1, settlementAlive: none };
       return symbolInkAt(drawing.current.drawOverlay, drawAs(bare), camera.current, size, x, y);
     },
-    openPage: (ref) => map.open(ref, false),
-    openedPage: () => openPage(now.current.pages),
     placeOnScreen: (ref) => {
       const at = placeOf(world, overlay, ref, now.current.state);
       if (camera.current === null || at === null) return null;
       const { sx, sy } = worldToScreen(camera.current, viewport(), at.x, at.y);
       return { x: sx, y: sy };
-    },
-    plan: () => plan.stage.current?.view() ?? null,
-    yearApplications: () => applications.current,
-    resetYearApplications: () => {
-      applications.current = 0;
     },
     drawnLabels: () => {
       const at = camera.current;

@@ -18,6 +18,7 @@ export const hook = <K extends Reading>(page: Page, name: K): Promise<ReturnType
   ) as Promise<ReturnType<TestHook[K]>>;
 
 export const map = (page: Page): Locator => page.getByLabel(/^Map of the world/);
+export const globe = (page: Page): Locator => page.getByLabel(/^Globe of the world/);
 export const details = (page: Page): Locator => page.getByRole("group", { name: "Cell details" });
 
 /** Two animation frames: React has committed whatever the last event asked for. */
@@ -76,9 +77,9 @@ export const labelInk = (page: Page): Promise<number> =>
 export const openSettings = (page: Page): Promise<void> => page.getByText("Settings").click();
 
 /**
- * Makes the world of `seed` from the start screen, opened with `query`, and waits for its map and
- * for the test hook. Without a query the world is a standard one. Its tour would move the map
- * under the tests, so it stays closed unless the query says otherwise.
+ * Makes the world of `seed` from the start screen, opened with `query`, and waits for its map or
+ * its globe and for the test hook. Without a query the world is a standard one. Its tour would move
+ * the map under the tests, so it stays closed unless the query says otherwise.
  */
 export async function generate(page: Page, seed: string, query = ""): Promise<void> {
   const params = new URLSearchParams(query);
@@ -88,7 +89,7 @@ export async function generate(page: Page, seed: string, query = ""): Promise<vo
   await page.getByLabel("Seed").fill(seed);
   await page.getByRole("button", { name: "New world" }).click();
   // A standard world takes a few seconds, and many more on a loaded machine.
-  await expect(map(page)).toBeVisible({ timeout: 60_000 });
+  await expect(map(page).or(globe(page))).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => window.__palimpsest !== undefined);
 }
 

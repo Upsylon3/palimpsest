@@ -1,20 +1,15 @@
-import {
-  describePlain,
-  type EntityRef,
-  type Stories,
-  type World,
-  type YearState,
-} from "@palimpsest/core";
+import { describePlain, type EntityRef, type World, type YearState } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Inset } from "../map/camera.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
+import { huesOf } from "../map/overlay/overlay-scene.js";
 import { hasMoreSigns, signsOf } from "../map/overlay/signs.js";
 import { MAP_VIEWS, onlyEntry, onMap, regionAt, viewColouring } from "../map/overlay/views.js";
 import { tileLevel } from "../map/tiles.js";
 import { startPlanWorker } from "../plan/plan-client.js";
 import { TEST_HOOK } from "../test-hook.js";
-import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
-import type { WorldIndex } from "../worker/index-build.js";
+import { recipeOf } from "../saves/kept-world.js";
+import type { Kept } from "../worker/client.js";
 import { canvasInView } from "./canvas-in-view.js";
 import { Compass } from "./Compass.js";
 import { FlatStage } from "./FlatStage.js";
@@ -32,6 +27,7 @@ import { Search } from "./Search.js";
 import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
 import { placeOf } from "./pages/place-of.js";
+import { PlanetStage } from "./PlanetStage.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
 import { Timeline, type TimelineHandle } from "./Timeline.js";
@@ -49,7 +45,7 @@ import { chosenText } from "./settings-text.js";
 import { encodeView, showInAddress, type SharedView } from "./share.js";
 import type { WealthMeasure } from "../state/province-figures.js";
 import { refKey } from "./refs.js";
-import type { FlatView, Ground, Lit, StageProps } from "./stage.js";
+import type { FlatView, Ground, Lit, Ready, StageProps } from "./stage.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState, type MapShown } from "./use-map-state.js";
@@ -87,15 +83,12 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
 }
 
 interface Props {
-  /** The world and all that its map is drawn from. */
-  ground: Ground;
-  index: WorldIndex;
-  /** What the world has to tell. */
-  stories: Stories;
+  /** The world and all that its map or its globe is drawn from. */
+  made: Ready;
   /** Whether the map opens with the tour of the stories, as it does for a world new to the reader. */
   opensTour: boolean;
   /** The world's entry among the kept worlds, once it has been stored. */
-  kept: Promise<KeptWorld | null>;
+  kept: Promise<Kept | null>;
   /** Whether it was already saved when it was opened. */
   wasSaved: boolean;
   /** The view a shared link asked for: its year and page are shown first. */
@@ -139,21 +132,20 @@ function viewOf(
 }
 
 /**
- * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
- * world and, once something is clicked, the page panel.
+ * The finished world: the atlas map or the globe with a scale bar, a compass, a hover panel, the
+ * timeline, New world and, once something is clicked, the page panel.
  */
-export function MapScreen({
-  ground,
-  index,
-  stories,
-  opensTour,
-  kept,
-  wasSaved,
-  shared,
-  cover,
-  onNewWorld,
-}: Props) {
-  const { world, scene, overlay } = ground;
+export function MapScreen(props: Props) {
+  const { made, opensTour, kept, wasSaved, shared, cover, onNewWorld } = props;
+  const { world, index, stories } = made;
+  const overlay = made.shape === "flat" ? made.overlay : null;
+  const hues = useMemo(
+    () => (made.shape === "flat" ? made.overlay : huesOf(made.world, made.tints)),
+    [made],
+  );
+  /** What the map in view is drawn from: a planet has one while a sheet is open. */
+  const [sheet, setSheet] = useState<Ground | null>(null);
+  const ground = made.shape === "flat" ? made : sheet;
   const whereIs = useCallback(
     (ref: EntityRef, state: YearState) => placeOf(world, overlay, ref, state),
     [world, overlay],
@@ -164,8 +156,8 @@ export function MapScreen({
   const [opens] = useState(() => opensTour && !tourOff());
   const { at: tourAt, tour } = useTour(stories, shown, map, opens);
   const colouring = useMemo(
-    () => viewColouring(view, world, overlay, state, wealthBy),
-    [view, world, overlay, state, wealthBy],
+    () => viewColouring(view, world, hues, state, wealthBy),
+    [view, world, hues, state, wealthBy],
   );
   // What the map has in colour of it: all, or what the reader chose in the legend.
   const coloured = useMemo(
@@ -227,10 +219,10 @@ export function MapScreen({
   }, []);
   /** The flat map in view, for the plans of its towns. */
   const flat = useRef<FlatView | null>(null);
-  const startPlans = useCallback(
-    () => startPlanWorker(world, scene.waters, kept),
-    [world, scene, kept],
-  );
+  const startPlans = useCallback(() => {
+    if (made.shape === "planet") throw new Error("a planet has no plans yet");
+    return startPlanWorker(made.world, made.scene.waters, kept);
+  }, [made, kept]);
   const {
     shown: planShown,
     plan,
@@ -274,12 +266,12 @@ export function MapScreen({
       // object across years.
       chip: (ref) => {
         const { colouring, style } = colours.current;
-        const colour = chipColour(overlay, map.now.current.state, ref, colouring);
+        const colour = chipColour(hues, map.now.current.state, ref, colouring);
         return colour === null ? null : onMap(colour, colouring.kind, style);
       },
     }),
     // A new view or style makes a new reader, so every chip in text takes its colour.
-    [map, overlay, view, wealthBy, style],
+    [map, hues, view, wealthBy, style],
   );
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -306,12 +298,16 @@ export function MapScreen({
       ? pointed
       : null;
   const dpr = window.devicePixelRatio || 1;
-  const level = scale === null ? 0 : tileLevel(scale, dpr, world.geography.mesh);
+  const level =
+    scale === null || ground === null ? 0 : tileLevel(scale, dpr, ground.world.geography.mesh);
   // The tour has the map for its story, and the key is not shown.
   const hasSigns = tourAt === null && (isKeyOpen || keptSign !== null);
   const signs = useMemo(
-    () => (hasSigns ? signsOf(world, overlay, state, colouring, style, level, dpr) : []),
-    [hasSigns, world, overlay, state, colouring, style, level, dpr],
+    () =>
+      hasSigns && ground !== null
+        ? signsOf(ground.world, ground.overlay, state, colouring, style, level, dpr)
+        : [],
+    [hasSigns, ground, state, colouring, style, level, dpr],
   );
   const litSign = signs.find((s) => s.id === (pointedSign ?? keptSign)) ?? null;
   const subject = openPage(pages);
@@ -428,6 +424,39 @@ export function MapScreen({
 
   const bar = scale === null ? null : scaleBar(scale);
   const card = hoverCard(world, state, colouring, hover);
+  const stage: StageProps = {
+    ...{ shown, map, flight: stageFlight, colouring, coloured, lit: litNow, isPlaying },
+    ...{ screen, inset, labelExclusions, plan, flat, applications },
+    cover: cover ?? null,
+    controlsKey: `${pageOpen}|${tourAt?.stop}`,
+    isCovered: plans.isCovered,
+    // While a plan is on its way a tap opens nothing: on a phone the page would lie over it.
+    opensPages: planShown === null,
+    keys: {
+      onTypeYear: () => timeline.current?.typeYear(),
+      onPlay,
+      onDigit: (d) => {
+        const picked = MAP_VIEWS[d - 1];
+        if (picked !== undefined) map.setView(picked.kind);
+      },
+      onOtherStyle: () => map.setStyle(style === "painted" ? "classic" : "painted"),
+    },
+    onScale: setScale,
+    onHover,
+    onLanded: () => {
+      tour.landed();
+      plan.mapRests();
+    },
+    onTakenOver: (wasFlying) => {
+      tour.takenOver();
+      // A press before the map has set off does not keep it from getting there.
+      if (wasFlying) plan.mapRests();
+    },
+    onDrawn: (year) => {
+      drawnYear.current = year;
+      tour.drawn(year);
+    },
+  };
 
   return (
     <CardReader base={reader} text={cardFor}>
@@ -435,40 +464,11 @@ export function MapScreen({
         className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}${plans.isCovered ? " plan-covers" : ""}`}
         ref={screen}
       >
-        <FlatStage
-          ground={ground}
-          {...{ shown, map, flight: stageFlight, colouring, coloured, lit: litNow }}
-          {...{ screen, inset, labelExclusions, plan, flat, applications }}
-          cover={cover ?? null}
-          controlsKey={`${pageOpen}|${tourAt?.stop}`}
-          isCovered={plans.isCovered}
-          // While a plan is on its way a tap opens nothing: on a phone the page would lie over it.
-          opensPages={planShown === null}
-          keys={{
-            onTypeYear: () => timeline.current?.typeYear(),
-            onPlay,
-            onDigit: (d) => {
-              const picked = MAP_VIEWS[d - 1];
-              if (picked !== undefined) map.setView(picked.kind);
-            },
-            onOtherStyle: () => map.setStyle(style === "painted" ? "classic" : "painted"),
-          }}
-          onScale={setScale}
-          onHover={onHover}
-          onLanded={() => {
-            tour.landed();
-            plan.mapRests();
-          }}
-          onTakenOver={(wasFlying) => {
-            tour.takenOver();
-            // A press before the map has set off does not keep it from getting there.
-            if (wasFlying) plan.mapRests();
-          }}
-          onDrawn={(year) => {
-            drawnYear.current = year;
-            tour.drawn(year);
-          }}
-        />
+        {made.shape === "flat" ? (
+          <FlatStage ground={made} {...stage} />
+        ) : (
+          <PlanetStage made={made} {...stage} onSheet={setSheet} />
+        )}
         {planShown !== null && (
           <PlanView
             key={planShown.settlement}
@@ -512,21 +512,23 @@ export function MapScreen({
               />
             )}
           </Legend>
-          <SignKey
-            signs={signs}
-            hasMore={hasMoreSigns(level)}
-            kept={keptSign}
-            isOpen={isKeyOpen}
-            onOpen={(isOpen) => {
-              setKeyOpen(isOpen);
-              if (isOpen && isNarrow()) setLegendOpen(false);
-            }}
-            onPoint={setPointedSign}
-            onKeep={(sign) => {
-              setKeptSign(sign);
-              if (sign !== null && isNarrow()) setKeyOpen(false);
-            }}
-          />
+          {ground !== null && (
+            <SignKey
+              signs={signs}
+              hasMore={hasMoreSigns(level)}
+              kept={keptSign}
+              isOpen={isKeyOpen}
+              onOpen={(isOpen) => {
+                setKeyOpen(isOpen);
+                if (isOpen && isNarrow()) setLegendOpen(false);
+              }}
+              onPoint={setPointedSign}
+              onKeep={(sign) => {
+                setKeptSign(sign);
+                if (sign !== null && isNarrow()) setKeyOpen(false);
+              }}
+            />
+          )}
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>

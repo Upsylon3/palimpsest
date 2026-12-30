@@ -1,6 +1,7 @@
 import { GROUND } from "../map/atlas/climate.js";
 import { INK, LAND, RIPPLE_HALF_WIDTH, RIPPLES } from "../map/atlas/palette.js";
 import type { Viewport } from "../map/camera.js";
+import { context2d, type AnyCanvas } from "../map/canvas.js";
 import {
   HATCH_GAP,
   HATCH_LINE,
@@ -395,8 +396,8 @@ const MOST_PX = 1000;
 const MOST_PX_MOVING = 500;
 
 /** Draws the globe where a page has no graphics card. */
-export function createCanvasPainter(canvas: HTMLCanvasElement, faces: GlobeFaces): GlobePainter {
-  const ctx = canvas.getContext("2d");
+export function createCanvasPainter(canvas: AnyCanvas, faces: GlobeFaces): GlobePainter {
+  const ctx = context2d(canvas);
   if (ctx === null) throw new Error("A 2D canvas is not available");
   let colours: GlobeColours = { regions: new Uint8Array(0), ways: null };
   /** The picture as it was laid last, and for what. */

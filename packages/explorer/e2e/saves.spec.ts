@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { generate, generateTiny, hook, map } from "./helpers.js";
+import { generate, generateTiny, globe, hook, map } from "./helpers.js";
 
 // The worlds kept in the browser: through reloads, updates of the app and a full disk.
 
@@ -112,7 +112,7 @@ test("a planet that finds no room says so by itself, and can be looked at all th
   await leaveRoom(page, 20_000);
   await generate(page, "p0", "?size=tiny-planet");
   await expect(page.getByText(/no room to keep this planet/)).toBeVisible();
-  await expect(page.getByLabel(/^Globe of/)).toBeVisible();
+  await expect(globe(page)).toBeVisible();
 });
 
 test("Save says when the browser has no room, and the map goes on", async ({ page }) => {

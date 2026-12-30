@@ -2,7 +2,7 @@ import { cutSheet, generateWorld, isElsewhere, planAtlas, stateAt } from "@palim
 import { expect, test } from "vitest";
 import { buildAtlasScene } from "../../src/map/atlas/scene.js";
 import { labelCandidates } from "../../src/map/labels/candidates.js";
-import { buildOverlayScene } from "../../src/map/overlay/overlay-scene.js";
+import { buildOverlayScene, huesOf } from "../../src/map/overlay/overlay-scene.js";
 import { TINTS } from "../../src/map/overlay/palette.js";
 import { giveTints } from "../../src/map/overlay/tints.js";
 
@@ -14,8 +14,7 @@ const planet = generateWorld({ seed: "p8", size: "tiny-planet", historyYears: YE
 const atlas = planAtlas(planet);
 
 test("goods go by ship where the simulation says so, and a way to elsewhere runs out of sight", () => {
-  const tints = giveTints(planet, TINTS.length);
-  const realms = [...tints.realms];
+  const hues = huesOf(planet, giveTints(planet, TINTS.length));
   const wrong = new Set<string>();
   const { adjacency, adjacencyStart } = planet.provinces;
   const isBeside = (p: number, q: number): boolean =>
@@ -24,15 +23,10 @@ test("goods go by ship where the simulation says so, and a way to elsewhere runs
   atlas.plans.forEach((_, i) => {
     const { world } = cutSheet(planet, atlas, i);
     const { mesh } = world.geography;
-    const { routes, realmTint } = buildOverlayScene(
-      world,
-      buildAtlasScene(world),
-      undefined,
-      tints,
-    );
-    // Every sheet has the colours of the planet, though each scene is sent to the page for good.
-    expect([...realmTint]).toEqual(realms);
-    structuredClone(realmTint, { transfer: [realmTint.buffer] });
+    const scene = buildAtlasScene(world);
+    const { routes, realmTint } = buildOverlayScene(world, scene, undefined, hues);
+    // Every sheet has the colours of the planet.
+    expect(realmTint).toBe(hues.realmTint);
 
     const { settlements, routes: all } = world.society.history;
     const isThere = (cell: number): boolean => !isElsewhere(mesh, cell);
