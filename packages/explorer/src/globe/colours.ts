@@ -84,7 +84,8 @@ export function wayColours(
   for (const { id, volume } of routes) {
     if (state.routeActive[id] !== 1) continue;
     const hasColour = view.only === undefined || comesUnder(view, id, view.only);
-    const width = routeWidth(lines, volume, state.year) * (hasColour ? TRADE_ROUTE_WIDTH_SCALE : 1);
+    const width =
+      routeWidth(lines.ways, volume, state.year) * (hasColour ? TRADE_ROUTE_WIDTH_SCALE : 1);
     const alpha = hasColour ? TRADE_ROUTE_ALPHA : OTHER_ROUTE_ALPHA;
     table.set(rgbOf(hasColour ? view.colourOf(id) : INK), WAY_BYTES * id);
     table[WAY_BYTES * id + 3] = Math.round(255 * alpha);

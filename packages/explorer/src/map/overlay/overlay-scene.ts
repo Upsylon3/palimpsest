@@ -1,4 +1,5 @@
 import { placeSpots, type FlatWorld, type World } from "@palimpsest/core";
+import type { Ways } from "../../globe/lines.js";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import { GLYPH_KINDS, type AtlasScene, type GlyphKind } from "../atlas/scene.js";
@@ -97,18 +98,26 @@ export const huesOf = (world: World, { realms, faiths, peoples }: Tints): Hues =
 });
 
 /**
+ * What a sheet has from its planet: its hues, so that a realm has one colour everywhere, and the
+ * ways of trade that lie on it, so that they run as on the globe.
+ */
+export interface FromPlanet {
+  hues: Hues;
+  ways: Ways;
+}
+
+/**
  * Everything the political layer needs that does not depend on the year, built once per world
  * (in the worker): the border chains, where each settlement stands, a tint per realm, the
  * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
  * drawn shores, for the harbours and the borders along a coast, and the level at which each river
- * and each kind of ground first appears, for the labels and the key. A sheet is given the hues of
- * its planet, so that a realm has one colour on all sheets.
+ * and each kind of ground first appears, for the labels and the key.
  */
 export function buildOverlayScene(
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
-  hues: Hues = huesOf(world, giveTints(world, TINTS.length)),
+  planet?: FromPlanet,
 ): OverlayScene {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
@@ -138,7 +147,7 @@ export function buildOverlayScene(
     riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
-    ...hues,
-    routes: buildRouteLayer(world, spotXY, riverLevel),
+    ...(planet?.hues ?? huesOf(world, giveTints(world, TINTS.length))),
+    routes: buildRouteLayer(world, spotXY, riverLevel, planet?.ways),
   };
 }

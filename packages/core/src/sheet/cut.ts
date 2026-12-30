@@ -31,6 +31,8 @@ export interface Sheet {
    * stands for all places elsewhere.
    */
   cellOf: Int32Array;
+  /** The cell of the sheet for one of the planet: its last one for all that lie elsewhere. */
+  placed: (cell: number) => number;
   /**
    * The planet's number of each thing that is numbered anew. What leaves the sheet and comes back,
    * as a river can, is there twice.
@@ -38,8 +40,12 @@ export interface Sheet {
   planetIds: Record<"landmass" | "water" | "lake" | "river" | "range" | "volcano", Int32Array>;
 }
 
-/** So far beyond the frame cells are taken, too, as a share of the radius: 200 km on a full planet. */
+/**
+ * So far beyond the frame cells are taken, too, as a share of the radius: 200 km on a full planet.
+ * With large cells it is so many of them, for what leaves the sheet to go on out of sight.
+ */
 const BEYOND = 0.0314;
+const CELLS_BEYOND = 3;
 /** Where the last cell lies, km, and the depth of the sea there, m. */
 const FAR_OFF = -1e6;
 const DEEP = -4000;
@@ -157,7 +163,7 @@ function* renumber(of: Int32Array, count: number): Generator<void, Int32Array> {
 function* layOut(planet: RoundMeshData, frame: Frame, spacing: number): Generator<void, Cells> {
   const { cellCount, radius, spaceX, spaceY, spaceZ } = planet;
   const flat = new Flattener(frame, radius);
-  const beyond = Math.max(BEYOND * radius, 2 * spacing);
+  const beyond = Math.max(BEYOND * radius, CELLS_BEYOND * spacing);
   /** Whatever is farther from the middle, straight, is not among them. */
   const most = 2 * radius * dsin((span(frame.width, frame.height) / 2 + 2 * beyond) / (2 * radius));
 
@@ -390,6 +396,7 @@ export function* cutting(world: World, atlas: Atlas, plan: number): Generator<vo
   return {
     plan,
     cellOf: cells.cellOf,
+    placed,
     planetIds,
     world: {
       ...world,

@@ -24,7 +24,19 @@ export interface GlobeLines {
   points: Float32Array;
   /** How many points there are up to the end of each river. */
   riverEnds: Uint32Array;
-  /** The most that any route ever carried, for the widths of the ways. */
+  ways: Ways;
+}
+
+/** Ways of trade, as the cells where they turn. */
+export interface Ways {
+  /**
+   * Twice the number of each cell, and one more where a ship brings the goods there. On a sheet a
+   * way can have many parts, each after the first with a -1 before it.
+   */
+  turns: Int32Array;
+  /** Where the way of each route begins in `turns`, and at last where they end. */
+  start: Uint32Array;
+  /** The most that any route ever carried, for the widths. */
   maxVolume: number;
 }
 
@@ -146,6 +158,8 @@ export function globeLines(world: World): GlobeLines {
     return left;
   };
   const { settlements, routes } = society.history;
+  const turns: number[] = [];
+  const start = new Uint32Array(routes.length + 1);
   for (const route of routes) {
     const [from, to] = [settlements[route.from]!, settlements[route.to]!];
     const stretches: { isShip: boolean; cells: number[] }[] = [];
@@ -187,13 +201,20 @@ export function globeLines(world: World): GlobeLines {
     }
     goByRoad([...onLand, to.cell]);
     let along = 0;
+    turns.push(2 * from.cell);
     for (const { isShip, cells } of stretches) {
       const spots = cells.map((cell) => spotOf(cell, isShip ? 1 : 0));
       along = write(route.id, bent(rounded(spots, radius), radius), along);
+      for (const cell of cells.slice(1)) turns.push(2 * cell + (isShip ? 1 : 0));
     }
+    start[route.id + 1] = turns.length;
   }
   const maxVolume = routes.reduce((most, r) => r.volume.reduce((m, v) => Math.max(m, v), most), 0);
-  return { points: Float32Array.from(points), riverEnds: Uint32Array.from(riverEnds), maxVolume };
+  return {
+    points: Float32Array.from(points),
+    riverEnds: Uint32Array.from(riverEnds),
+    ways: { turns: Int32Array.from(turns), start, maxVolume },
+  };
 }
 
 /**

@@ -53,6 +53,7 @@ export {
   cellKm,
   isElsewhere,
   kmApart,
+  kmBetween,
   middleOf,
   placeOf,
   walkBetween,
@@ -61,7 +62,7 @@ export type { Place } from "./geometry/place.js";
 export { NO_SHEET, planAtlas, type Atlas, type SheetPlan } from "./sheet/atlas.js";
 export { cutSheet, cutting, type Sheet } from "./sheet/cut.js";
 export { offSheet, onSheet, type Frame } from "./sheet/frame.js";
-export type { FlatMesh, FlatMeshData, MeshData } from "./geometry/mesh.js";
+export type { FlatMesh, FlatMeshData, MeshData, RoundMesh } from "./geometry/mesh.js";
 export { Biome } from "./biomes/biomes.js";
 export { Resource } from "./land/land.js";
 export { CONCEPTS } from "./language/concepts.js";
