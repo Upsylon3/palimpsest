@@ -1,3 +1,5 @@
+import { cellLatitudes } from "../climate/latitude";
+import { roundMeshOf, roundMeshToData } from "../geometry/round-mesh";
 import { EventList } from "../history/events";
 import type { Character } from "../history/types";
 import { PackedList, type PackedData } from "../list/packed-list";
@@ -57,10 +59,32 @@ const PIECE = 1 << 20;
  * asked for, and the world has to stay where it is until the last.
  */
 export const piecesOf = (world: World): Generator<Uint8Array<ArrayBuffer>> =>
-  piecesIn(world, SAVE_FORMAT);
+  piecesIn(recordedOf(world), SAVE_FORMAT);
 
 /** The whole world as bytes. */
-export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> => encode(world, SAVE_FORMAT);
+export const encodeWorld = (world: World): Uint8Array<ArrayBuffer> =>
+  encode(recordedOf(world), SAVE_FORMAT);
+
+/**
+ * What is written of a world. The cells of a planet all follow from where their sites lie, and so
+ * do their latitudes: the rest would be more than a third of its record.
+ */
+function recordedOf(world: World): object {
+  const { mesh } = world.geography;
+  if (mesh.kind === "flat") return world;
+  const { kind, radius, spaceX, spaceY, spaceZ } = mesh;
+  const sites = { kind, radius, spaceX, spaceY, spaceZ };
+  return { ...world, geography: { ...world.geography, mesh: sites, latitude: undefined } };
+}
+
+/** The world of what was written, with its cells whole again. */
+function worldOf(recorded: World): World {
+  const { geography, settings } = recorded;
+  if (geography.mesh.kind !== "round") return recorded;
+  const mesh = roundMeshOf(geography.mesh);
+  const latitude = cellLatitudes(mesh, settings);
+  return { ...recorded, geography: { ...geography, mesh: roundMeshToData(mesh), latitude } };
+}
 
 /**
  * A value as bytes: the format, the length of the text, the value as JSON text with a marker for
@@ -139,9 +163,9 @@ export function withLists<W extends World>(world: W): W {
 
 /** The world of a record. Throws a `SaveError` when it gives none. */
 export function decodeWorld(record: Uint8Array): World {
-  const world = decode(record, SAVE_FORMAT, OLDEST_FORMAT) as unknown as World;
+  const recorded = decode(record, SAVE_FORMAT, OLDEST_FORMAT) as unknown as World;
   try {
-    return withLists(world);
+    return withLists(worldOf(recorded));
   } catch (error) {
     throw new SaveError("damaged", error);
   }

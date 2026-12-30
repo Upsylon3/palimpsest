@@ -1,5 +1,6 @@
 import {
   chosenSettings,
+  isRound,
   worldName,
   type ChosenSettings,
   type World,
@@ -27,8 +28,9 @@ export interface KeptWorld {
   picture: string | null;
 }
 
-/** How many worlds are kept that the reader did not save. */
+/** How many worlds are kept that the reader did not save, and how many planets besides them. */
 export const KEPT_UNSAVED = 5;
+export const KEPT_PLANETS = 2;
 
 /** What it takes to make a world again: all a link says of the world it was copied from. */
 export type Recipe = Pick<KeptWorld, "seed" | "size" | "years" | "chosen" | "version">;
@@ -66,9 +68,17 @@ export function keptWorldOf(world: World, called = ""): KeptWorld {
 
 /** The ids of the worlds to let go of: those not saved, beyond the ones opened last. */
 export function surplus(worlds: readonly KeptWorld[]): string[] {
-  return worlds
-    .filter((w) => !w.saved)
-    .sort((a, b) => b.opened - a.opened)
-    .slice(KEPT_UNSAVED)
-    .map((w) => w.id);
+  const unsaved = worlds.filter((w) => !w.saved).sort((a, b) => b.opened - a.opened);
+  const beyond = (of: readonly KeptWorld[], kept: number): string[] =>
+    of.slice(kept).map((w) => w.id);
+  return [
+    ...beyond(
+      unsaved.filter((w) => !isRound(w.size)),
+      KEPT_UNSAVED,
+    ),
+    ...beyond(
+      unsaved.filter((w) => isRound(w.size)),
+      KEPT_PLANETS,
+    ),
+  ];
 }
