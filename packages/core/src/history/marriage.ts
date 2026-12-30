@@ -1,5 +1,6 @@
 import { kmApart } from "../geometry/place";
 import { marryNewcomer } from "./characters";
+import { haveHeard, haveMet } from "./circles";
 import { heirUnder, kinOf } from "./dynasties";
 import {
   addRole,
@@ -246,7 +247,8 @@ const free = (ctx: SimContext, fam: Family, id: number): boolean =>
  * The marriage system, every year after the characters: in the circle's order, each unmarried
  * adult under 55 marries with chance 0.3 (0.2 after a spouse's death). The candidates are the
  * circle's unmarried adults of the other sex and of a dynasty other than theirs, at most 15
- * years apart in age and not their `closeKin` (who can be of another house: a brother who
+ * years apart in age, of a land that theirs has known for a century (`haveHeard`) and not their
+ * `closeKin` (who can be of another house: a brother who
  * founded a cadet branch, the children of a queen's second husband); the best `matchScore` of up
  * to 12 of them, drawn at random, is taken (the first on a tie), else a spouse new to the history
  * (`marryNewcomer`). A match between two ruling houses is a royal marriage (`royalMarriage`).
@@ -283,7 +285,8 @@ export function createMarriageSystem(): HistorySystem {
             x.sex !== c.sex &&
             x.dynasty !== c.dynasty &&
             Math.abs(ageAt(x, year) - age) <= MARKET.ageGap &&
-            !closeKin(x, c)
+            !closeKin(x, c) &&
+            haveHeard(ctx, c.birthProvince, x.birthProvince, "marriage", year)
           );
         });
         wed.add(id);
@@ -328,8 +331,8 @@ export const PEACE_MARRIAGE_CHANCE = 0.2;
 /**
  * At the peace `event` that ended war `war` between realms `a` and `b` (both alive): with chance
  * 0.2 (from `rng`, the war's stream), an unmarried adult of each realm's ruling house under 55,
- * of opposite sexes, at most 15 years apart and not close kin (the closest in age, then the
- * lowest ids), marry at once in a royal marriage caused by the peace, whose treaty has the war.
+ * of opposite sexes, at most 15 years apart, not close kin and of lands that have known each other
+ * for a century (the closest in age, then the lowest ids), marry at once in a royal marriage caused by the peace, whose treaty has the war.
  * Nothing when either house has no such partner.
  */
 export function peaceMarriage(
@@ -361,9 +364,10 @@ export function peaceMarriage(
   let gap = Infinity;
   for (const x of ours) {
     for (const z of theirs) {
-      if (chars.get(x)!.sex === chars.get(z)!.sex || closeKin(chars.get(x)!, chars.get(z)!))
-        continue;
-      const d = Math.abs(chars.get(x)!.born - chars.get(z)!.born);
+      const [cx, cz] = [chars.get(x)!, chars.get(z)!];
+      if (cx.sex === cz.sex || closeKin(cx, cz)) continue;
+      if (!haveMet(ctx, cx.birthProvince, cz.birthProvince, "marriage", year)) continue;
+      const d = Math.abs(cx.born - cz.born);
       if (d <= MARKET.ageGap && d < gap) {
         gap = d;
         pair = [x, z];

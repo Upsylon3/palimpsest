@@ -3,6 +3,7 @@ import type { Prng } from "../rng/prng";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { LIFE } from "../peoples/ways";
 import { actorOf } from "./characters";
+import { haveMet } from "./circles";
 import { GOOD, GOODS } from "./goods";
 import { habitsOf } from "./habits";
 import { knows } from "./innovations";
@@ -139,10 +140,11 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
     return best;
   };
 
-  /** A living place within `reach` km of `from`, the likelier the nearer and larger it is; -1 for none. */
+  /** A living place they know within `reach` km of `from`, the likelier the nearer and larger it is; -1 for none. */
   const refuge = (
     ctx: SimContext,
     rng: Prng,
+    year: number,
     from: number,
     reach: number,
     struck: readonly number[],
@@ -150,13 +152,14 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
     const { mesh } = ctx.world.geography;
     const { settlements } = ctx.society.history;
     const { settlementAlive, settlementPopulation } = ctx.state;
-    const at = settlements[from]!.cell;
+    const { cell: at, province: home } = settlements[from]!;
     const ids: number[] = [];
     const weights: number[] = [];
     for (const id of settlementsNear(ctx, index, at)) {
       if (id === from || settlementAlive[id] !== 1 || struck.includes(id)) continue;
       const people = settlementPopulation[id]!;
       if (people < R.quarters[0]) continue;
+      if (!haveMet(ctx, home, settlements[id]!.province, "settlers", year)) continue;
       const km = kmApart(mesh, settlements[id]!.cell, at);
       if (km >= reach) continue;
       ids.push(id);
@@ -206,7 +209,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
         f.share >= R.refugees.lost &&
         f.before >= R.refugees.people
       ) {
-        const settlement = refuge(ctx, rng, f.settlement, R.refugees.reach, placesStruck(e));
+        const settlement = refuge(ctx, rng, year, f.settlement, R.refugees.reach, placesStruck(e));
         if (settlement < 0) continue;
         const of = f.settlement;
         plan(rng, year, R.refugees, { settlement, kind: "newcomers", of, people: -1, cause: e.id });
@@ -225,7 +228,7 @@ export function createTownsSystem(index: SettlementIndex): HistorySystem {
         plan(rng, year, R.settlers, { settlement, kind: "newcomers", of: -1, people, cause: e.id });
     } else if (e.type === "settlement-abandoned") {
       const of = e.settlements[0]!;
-      const settlement = refuge(ctx, rng, of, R.refugees.reach, []);
+      const settlement = refuge(ctx, rng, year, of, R.refugees.reach, []);
       if (settlement >= 0)
         plan(rng, year, R.leavers, { settlement, kind: "newcomers", of, people: -1, cause: e.id });
     } else if (e.type === "battle" || e.type === "siege" || e.type === "raid") {

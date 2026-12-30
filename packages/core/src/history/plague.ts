@@ -1,5 +1,9 @@
+import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
+import { isRound } from "../world/settings";
 import { plagueDeaths } from "./characters";
+import { knownLands } from "./circles";
+import { mapsWorth, timesIn } from "./scale";
 import type { HistorySystem, SimContext, SimState } from "./simulate";
 import { TRADE_INTERVAL, routeMin } from "./trade";
 import type { Cause, Epidemic } from "./types";
@@ -8,19 +12,32 @@ type Kind = Epidemic["kind"];
 
 /** The epidemic knobs (docs/CALIBRATION.md). */
 export const PLAGUE = {
-  /** Yearly chance of a great epidemic, times the crowding and trade factors below. */
+  /**
+   * Yearly chance of a great epidemic, times the crowding and trade factors below. They are those of
+   * lands that know each other: a planet has several such worlds until ships join them.
+   */
   greatChance: 0.003,
+  /** On a planet it is for so many provinces: with no shore to stop it, one goes through more of them. */
+  greatLands: 1600,
   /** The crowding factor is the largest city's people over this, capped at 1. */
   greatCity: 20_000,
-  /** The trade factor is the open routes' volume over what makes this many routes (`routeMin`), capped at 1. */
+  /**
+   * The trade factor is the open routes' volume over what makes this many routes (`routeMin`), per
+   * map's worth, capped at 1.
+   */
   greatTrade: 160,
-  /** No great epidemic breaks out within this many years of the last one's outbreak. */
+  /** No great epidemic breaks out within this many years of the last one's outbreak... */
   greatGap: 100,
-  /** Yearly chance of a lesser epidemic. */
+  /** ...on a planet, within so many km of where that one began: about as far as a flat map goes. */
+  greatKm: 2500,
+  /** Yearly chance of a lesser epidemic, per map's worth. */
   lesserChance: 0.02,
   /** Yearly chance that a sick province infects each land neighbour. */
   adjacent: { great: 0.25, lesser: 0.15 },
-  /** Yearly chance that it infects each province of a route through it, times the route's volume over the busiest's. */
+  /**
+   * Yearly chance that it infects each province of a route through it, times the route's volume over
+   * the busiest's (on a planet, over what the busiest of each map's worth carry).
+   */
   route: 0.15,
   /** Years a province stays sick, then years it is immune. */
   sickYears: { great: 2, lesser: 1 },
@@ -47,6 +64,24 @@ export interface SpreadGraph {
   routes: readonly { id: number; provinces: readonly number[]; weight: number }[];
 }
 
+const throughOf = new WeakMap<SpreadGraph, ReadonlyMap<number, readonly number[]>>();
+
+/** Per province, the routes that lead through it, by their place in `g.routes`. */
+function routesThrough(g: SpreadGraph): ReadonlyMap<number, readonly number[]> {
+  const known = throughOf.get(g);
+  if (known !== undefined) return known;
+  const through = new Map<number, number[]>();
+  g.routes.forEach((r, i) => {
+    for (const p of new Set(r.provinces)) {
+      const list = through.get(p);
+      if (list === undefined) through.set(p, [i]);
+      else list.push(i);
+    }
+  });
+  throughOf.set(g, through);
+  return through;
+}
+
 /** A province newly infected, and the route it came along (-1 over land). */
 export interface Infection {
   province: number;
@@ -66,14 +101,7 @@ export function spread(
   open: (p: number) => boolean,
   rng: Prng,
 ): Infection[] {
-  const through = new Map<number, number[]>();
-  g.routes.forEach((r, i) => {
-    for (const p of new Set(r.provinces)) {
-      const list = through.get(p);
-      if (list === undefined) through.set(p, [i]);
-      else list.push(i);
-    }
-  });
+  const through = routesThrough(g);
   const out: Infection[] = [];
   const hit = new Set<number>();
   const tryInfect = (q: number, chance: number, route: number): void => {
@@ -102,6 +130,8 @@ interface Work {
   /** Per province: the last year it was sick (-1 never), and the event that brought that sickness. */
   lastYear: Int32Array;
   lastEvent: Int32Array;
+  /** Per epidemic that goes on: the provinces it has been in, which it does not come back to. */
+  struck: Map<number, Set<number>>;
   /** Per epidemic: the provinces sick now, its `epidemic-began` event and each realm's `epidemic-reached`. */
   sick: Map<number, number[]>;
   began: number[];
@@ -120,6 +150,7 @@ function workOf(ctx: SimContext): Work {
       immuneUntil: new Int32Array(n).fill(-1),
       lastYear: new Int32Array(n).fill(-1),
       lastEvent: new Int32Array(n).fill(-1),
+      struck: new Map(),
       sick: new Map(),
       began: [],
       reached: [],
@@ -148,7 +179,6 @@ function routesNow(
   // The plague runs before trade, which works out an interval in its first year.
   const k = Math.floor(year / TRADE_INTERVAL) - (year % TRADE_INTERVAL === 0 ? 1 : 0);
   const open: { id: number; provinces: readonly number[]; volume: number }[] = [];
-  let max = 0;
   const volumeOf = new Float64Array(h.settlements.length);
   for (const r of h.routes) {
     if (ctx.state.routeActive[r.id] !== 1) continue;
@@ -157,14 +187,20 @@ function routesNow(
     open.push({ id: r.id, provinces: r.provinces, volume: v });
     volumeOf[r.from] = volumeOf[r.from]! + v;
     volumeOf[r.to] = volumeOf[r.to]! + v;
-    if (v > max) max = v;
   }
+  const busiest = open.map((r) => r.volume).sort((a, b) => b - a);
+  const nth = Math.round(mapsWorth(ctx.world, pm.provinces.length));
+  const most = busiest[Math.min(nth, busiest.length) - 1]!;
   const total = open.reduce((sum, r) => sum + r.volume, 0);
   return {
     graph: {
       adjacencyStart: pm.adjacencyStart,
       adjacency: pm.adjacency,
-      routes: open.map((r) => ({ id: r.id, provinces: r.provinces, weight: r.volume / max })),
+      routes: open.map((r) => ({
+        id: r.id,
+        provinces: r.provinces,
+        weight: Math.min(1, r.volume / most),
+      })),
     },
     volumeOf,
     shareOf: new Map(open.map((r) => [r.id, (100 * r.volume) / total])),
@@ -213,6 +249,7 @@ function infect(
   w.epidemicOf[p] = e.id;
   w.sickUntil[p] = year + PLAGUE.sickYears[e.kind] - 1;
   w.sick.get(e.id)!.push(p);
+  w.struck.get(e.id)!.add(p);
   e.provinces.push(p);
   e.infected.push(year);
   const owner = state.provinceOwner[p]!;
@@ -248,13 +285,56 @@ function infect(
   w.lastEvent[p] = event;
 }
 
+/** Lands that know each other, and what breeds sickness there. */
+interface Lands {
+  /** Which circle they go by (`knownLands`). */
+  id: number;
+  provinces: number;
+  people: number;
+  /** The people of its largest town, and what its routes carry. */
+  largest: number;
+  trade: number;
+}
+
+/** The lands of the world that know each other, by ascending circle: one of them, on a flat map. */
+function landsOf(ctx: SimContext, volumeOf: Float64Array): Lands[] {
+  const { state } = ctx;
+  const { settlements } = ctx.society.history;
+  const known = knownLands(ctx);
+  const all: Lands[] = Array.from(known, (_, id) => ({
+    id,
+    provinces: 0,
+    people: 0,
+    largest: 0,
+    trade: 0,
+  }));
+  for (let p = 0; p < state.circleOf.length; p++) {
+    const lands = all[known[state.circleOf[p]!]!]!;
+    lands.provinces++;
+    lands.people += state.provincePopulation[p]!;
+  }
+  for (const { id, province } of settlements) {
+    if (state.settlementAlive[id] !== 1) continue;
+    const lands = all[known[state.circleOf[province]!]!]!;
+    lands.largest = Math.max(lands.largest, state.settlementPopulation[id] ?? 0);
+    lands.trade += volumeOf[id]! / 2;
+  }
+  return all.filter((lands) => lands.provinces > 0);
+}
+
+/** The great epidemics that rage or broke out less than `gap` years ago: they hold off others. */
+const greatLately = (ctx: SimContext, year: number, gap: number): Epidemic[] =>
+  ctx.society.history.epidemics.filter(
+    (e) => e.kind === "great" && (e.ended < 0 || year - e.began < gap),
+  );
+
 /**
- * A new epidemic, if one breaks out this year: a great one with chance `greatChance x crowding x
- * trade` (none while another great one rages or within `greatGap` years of its outbreak), else a lesser one with chance `lesserChance`. It begins at a market at the end of an open
- * route, weighted by the volume of its routes (a lesser one, before any route, at a town or city
- * weighted by its people), whose province can fall sick.
+ * The new epidemics of this year, in each of the lands that know each other (`landsOf`), as often as
+ * their part of the world makes it: great ones, with chance `greatChance x crowding x trade` (none on
+ * a flat map while another great one rages or within `greatGap` years of its outbreak, on a planet
+ * none near it), else lesser ones, with chance `lesserChance` for each map's worth.
  */
-function outbreak(
+function outbreaks(
   ctx: SimContext,
   w: Work,
   rng: Prng,
@@ -262,39 +342,56 @@ function outbreak(
   volumeOf: Float64Array,
   knobs: PlagueKnobs,
 ): void {
+  const { state, world } = ctx;
+  const isSpared =
+    !isRound(world.settings.size) && greatLately(ctx, year, knobs.greatGap).length > 0;
+  const usual = PLAGUE.greatTrade * routeMin(world, state.provincePopulation);
+  const all = state.provincePeople.length;
+  const maps = mapsWorth(world, all);
+  const wide = mapsWorth(world, all, PLAGUE.greatLands);
+  for (const lands of landsOf(ctx, volumeOf)) {
+    const part = lands.provinces / all;
+    const crowding = Math.min(1, lands.largest / PLAGUE.greatCity);
+    const reach = Math.min(1, lands.trade / (usual * maps * part));
+    const great = timesIn(rng, isSpared ? 0 : knobs.greatChance * crowding * reach, wide * part);
+    for (let n = great; n > 0; n--) outbreak(ctx, w, rng, year, volumeOf, "great", lands, knobs);
+    if (great > 0) continue;
+    for (let n = timesIn(rng, knobs.lesserChance, maps * part); n > 0; n--)
+      outbreak(ctx, w, rng, year, volumeOf, "lesser", lands, knobs);
+  }
+}
+
+/**
+ * An epidemic begins at a market at the end of an open route, weighted by the volume of its routes
+ * (a lesser one, before any route, at a town or city weighted by its people), whose province can
+ * fall sick. A great one that would begin near another (`greatKm`) does not.
+ */
+function outbreak(
+  ctx: SimContext,
+  w: Work,
+  rng: Prng,
+  year: number,
+  volumeOf: Float64Array,
+  kind: Kind,
+  lands: Lands,
+  knobs: PlagueKnobs,
+): void {
   const { state } = ctx;
   const h = ctx.society.history;
-  let largest = 0;
-  let trade = 0;
-  for (let s = 0; s < h.settlements.length; s++) {
-    if (state.settlementAlive[s] !== 1) continue;
-    largest = Math.max(largest, state.settlementPopulation[s] ?? 0);
-    trade += volumeOf[s]!;
-  }
-  trade /= 2;
-  const crowding = Math.min(1, largest / PLAGUE.greatCity);
-  const reach = Math.min(1, trade / (PLAGUE.greatTrade * routeMin(ctx.state.provincePopulation)));
-  // One great epidemic at a time, and none within `greatGap` years of the last one's outbreak.
-  let raging = false;
-  for (const e of h.epidemics) {
-    if (e.kind === "great" && (e.ended < 0 || year - e.began < knobs.greatGap)) raging = true;
-  }
-  let kind: Kind | undefined;
-  if (rng.chance(raging ? 0 : knobs.greatChance * crowding * reach)) kind = "great";
-  else if (rng.chance(knobs.lesserChance)) kind = "lesser";
-  if (kind === undefined) return;
-
+  const { trade } = lands;
   const open = openIn(ctx, w, year);
-  const byTrade = trade > 0;
   const candidates: number[] = [];
   const weights: number[] = [];
-  for (let s = 0; s < h.settlements.length; s++) {
-    if (state.settlementAlive[s] !== 1 || !open(h.settlements[s]!.province)) continue;
-    const weight = byTrade
-      ? volumeOf[s]!
-      : state.settlementRole[s]! >= 1
-        ? (state.settlementPopulation[s] ?? 0)
-        : 0;
+  const known = knownLands(ctx);
+  for (const { id: s, province } of h.settlements) {
+    if (state.settlementAlive[s] !== 1 || !open(province)) continue;
+    if (known[state.circleOf[province]!] !== lands.id) continue;
+    const weight =
+      trade > 0
+        ? volumeOf[s]!
+        : state.settlementRole[s]! >= 1
+          ? (state.settlementPopulation[s] ?? 0)
+          : 0;
     if (!(weight > 0)) continue;
     candidates.push(s);
     weights.push(weight);
@@ -302,6 +399,10 @@ function outbreak(
   if (candidates.length === 0) return;
   const origin = candidates[rng.weightedIndex(weights)]!;
   const s = h.settlements[origin]!;
+  const { mesh } = ctx.world.geography;
+  const isNear = (e: Epidemic): boolean =>
+    kmApart(mesh, h.settlements[e.origin]!.cell, s.cell) < PLAGUE.greatKm;
+  if (kind === "great" && greatLately(ctx, year, knobs.greatGap).some(isNear)) return;
 
   const e: Epidemic = {
     id: h.epidemics.length,
@@ -310,7 +411,7 @@ function outbreak(
     began: year,
     ended: -1,
     deaths: 0,
-    population: Math.round(state.provincePopulation.reduce((n, v) => n + v, 0)),
+    population: Math.round(lands.people),
     realms: [],
     provinces: [],
     infected: [],
@@ -318,6 +419,7 @@ function outbreak(
   h.epidemics.push(e);
   state.epidemicActive.push(1);
   w.sick.set(e.id, []);
+  w.struck.set(e.id, new Set());
   w.reached.push(new Map());
   const causes: Cause[] = [
     condition(ctx, "crowding", s.province, state.settlementPopulation[origin] ?? 0),
@@ -351,7 +453,7 @@ function outbreak(
  * The plague system, every year after demography, drawing from `history.plague`. In order:
  * the epidemics spread from the provinces sick last year (`spread`); provinces whose sickness
  * ended last year recover and are immune; an epidemic with no sick province left ends
- * (`epidemic-ended`); a new one may break out (`outbreak`); then every sick province loses a
+ * (`epidemic-ended`); new ones may break out (`outbreaks`); then every sick province loses a
  * share of its people (its settlements follow, as the settlements system shares the province's
  * people out), and the ruling families living there may die (`plagueDeaths`).
  */
@@ -384,13 +486,17 @@ export function createPlagueSystem(opts: Partial<PlagueKnobs> = {}): HistorySyst
           w.immuneUntil[p] = w.sickUntil[p]! + PLAGUE.immuneYears[e.kind];
         }
         w.sick.set(id, still);
-        for (const inf of spread(graph, sources, e.kind, openIn(ctx, w, year), rng)) {
+        const open = openIn(ctx, w, year);
+        const struck = w.struck.get(id)!;
+        const isNew = (p: number): boolean => open(p) && !struck.has(p);
+        for (const inf of spread(graph, sources, e.kind, isNew, rng)) {
           infect(ctx, w, e, inf.province, year, { ...inf, share: shareOf.get(inf.route) ?? 0 });
         }
         if (w.sick.get(id)!.length > 0) continue;
         e.ended = year;
         state.epidemicActive[id] = 0;
         w.sick.delete(id);
+        w.struck.delete(id);
         ctx.log.add({
           year,
           type: "epidemic-ended",
@@ -409,7 +515,7 @@ export function createPlagueSystem(opts: Partial<PlagueKnobs> = {}): HistorySyst
         });
       }
 
-      outbreak(ctx, w, rng, year, volumeOf, knobs);
+      outbreaks(ctx, w, rng, year, volumeOf, knobs);
       if (w.sick.size === 0) return;
 
       const cities = new Uint8Array(state.provincePeople.length);

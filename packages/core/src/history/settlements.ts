@@ -105,6 +105,8 @@ export interface SettlementIndex {
   ruined: Int32Array;
   /** Per province, its living settlements, ascending by id (oldest first). */
   living: number[][];
+  /** Per province, the year before which no free site will be found there: 0 when there may be one. */
+  fullTill: Float64Array;
   /** All settlements by where they lie, from the first use on. */
   nearby: Nearby | undefined;
   /** Per people, how many of its settlement names use each head concept. */
@@ -132,6 +134,7 @@ export function createSettlementIndex(): SettlementIndex {
     occupant: new Int32Array(0),
     ruined: new Int32Array(0),
     living: [],
+    fullTill: new Float64Array(0),
     nearby: undefined,
     heads: new Map(),
     cities: new Set(),
@@ -160,6 +163,7 @@ function ensureIndex(ctx: SimContext, index: SettlementIndex): SettlementIndex {
   index.occupant = new Int32Array(cells).fill(-1);
   index.ruined = new Int32Array(cells).fill(-1);
   index.living = ctx.world.provinces.provinces.map(() => []);
+  index.fullTill = new Float64Array(index.living.length);
   index.nearby = new Nearby(ctx.world.geography.mesh, NEAR_KM);
   for (const s of ctx.society.history.settlements) {
     enter(index, s.cell, 1);
@@ -247,6 +251,19 @@ function bestFreeSite(
   best = pick(0, free);
   if (best >= 0) return best;
   return pick(0, (cell) => !isOccupied(ctx, index, cell));
+}
+
+/**
+ * A province without a free site has none until one of its ruins is old enough, or a place in it or
+ * next to it is given up (`giveUp` sees to that).
+ */
+function nextRoom(ctx: SimContext, index: SettlementIndex, province: number, year: number): number {
+  let next = Infinity;
+  for (const cell of ctx.world.provinces.provinces[province]!.cells) {
+    const old = index.ruined[cell]! + RUIN_YEARS;
+    if (index.ruined[cell]! >= 0 && old > year) next = Math.min(next, old);
+  }
+  return next;
 }
 
 /**
@@ -379,8 +396,12 @@ export function foundSettlement(
   const people = state.provincePeople[province]!;
   if (people < 0) return -1;
   ensureIndex(ctx, index);
+  if (year < index.fullTill[province]!) return -1;
   const cell = bestFreeSite(ctx, index, province, year, index.living[province]!.length === 0);
-  if (cell < 0) return -1;
+  if (cell < 0) {
+    index.fullTill[province] = nextRoom(ctx, index, province, year);
+    return -1;
+  }
 
   const language = society.languages[society.peoples[people]!.languageId]!;
   const name = coinName(
@@ -529,6 +550,18 @@ function giveUp(
   state.settlementPopulation[victim] = 0;
   index.ruined[settlement.cell] = year;
   index.living[province] = index.living[province]!.filter((id) => id !== victim);
+  // The country around it is free again, on whichever side of the border.
+  const { mesh } = ctx.world.geography;
+  const { provinceOf } = ctx.world.provinces;
+  index.fullTill[province] = 0;
+  for (
+    let i = mesh.neighborStart[settlement.cell]!;
+    i < mesh.neighborStart[settlement.cell + 1]!;
+    i++
+  ) {
+    const beside = provinceOf[mesh.neighborList[i]!]!;
+    if (beside >= 0) index.fullTill[beside] = 0;
+  }
   ctx.log.add({
     year,
     type: "settlement-abandoned",

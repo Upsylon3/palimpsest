@@ -128,6 +128,7 @@ const EVENT_TYPES: Record<EventType, true> = {
   "market-granted": true,
   "walls-raised": true,
   raid: true,
+  "lands-met": true,
   "colony-founded": true,
   "colony-freed": true,
   "soldiers-hired": true,
@@ -1377,6 +1378,15 @@ function fixture(base: World): {
       });
   });
 
+  add(570, "lands-met", {
+    province: p1,
+    realms: [0, 1],
+    peoples: [1],
+    settlements: [0],
+    provinces: [p0, p1],
+    causes: [cond("sea-crossing", { province: p0, realm: 0, people: 0, value: 1240 })],
+  });
+
   // The reigns on realm 1: ruler 0 until his death in 300, his son 1 until his uncle 3 seizes the
   // throne in 310.
   const reign = (id: number, ruler: number, start: number, end: number): Reign => ({
@@ -1996,7 +2006,7 @@ describe("describeEvent", () => {
       for (const e of w.society.history.events) hash.update(describePlain(w, e) + "\n");
     }
     expect(hash.digest("hex")).toBe(
-      "ba185963eb0e0a25a3561d1d08219a2c331e12003f83e8da40a8221fa3a00b2e",
+      "a082bbf351737a7d4498a7d0f9a4d832b00dfd05e5f76a06649784fa2c32f60f",
     );
   });
 

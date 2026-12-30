@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { touchesSea } from "../../src/land/land";
-import { seaPorts } from "../../src/history/trade-graph";
+import { seaPorts } from "../../src/history/ports";
 import type { HistoryEvent } from "../../src/history/types";
 import { generateWorld } from "../../src/world/generate";
 import type { World } from "../../src/world/types";

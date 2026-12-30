@@ -1,12 +1,13 @@
 import { MinHeap } from "../util/min-heap";
-import type { Mesh } from "./mesh";
+import type { MeshData } from "./mesh";
+import { kmApart } from "./place";
 
 /**
  * How far each cell lies from the nearest one that `isSource` picks, km from cell to cell over those
  * that `isOpen` lets through (all, unless told otherwise). Infinity beyond `limit`.
  */
 export function kmToNearest(
-  mesh: Mesh,
+  mesh: MeshData,
   isSource: (cell: number) => boolean,
   o: { isOpen?: (cell: number) => boolean; limit?: number } = {},
 ): Float64Array {
@@ -26,7 +27,7 @@ export function kmToNearest(
     if (d > km[c]!) continue;
     for (let k = neighborStart[c]!; k < neighborStart[c + 1]!; k++) {
       const nb = neighborList[k]!;
-      const far = d + mesh.distance(c, nb);
+      const far = d + kmApart(mesh, c, nb);
       if (far >= km[nb]! || far > limit || o.isOpen?.(nb) === false) continue;
       km[nb] = far;
       heap.push(far, nb);

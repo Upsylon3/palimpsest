@@ -1,4 +1,5 @@
 import { kmApart } from "../geometry/place";
+import { MinHeap } from "../util/min-heap";
 import type { World } from "../world/types";
 import { GOOD, GOODS, GOOD_DEFS, type Good } from "./goods";
 import { latestEvent } from "./log";
@@ -102,48 +103,61 @@ interface Way {
 /** The way that is worth the most among the shortest ways over `legs`, if any makes a great road. */
 export function bestWay(legs: readonly Leg[]): Way | undefined {
   const R = ROAD_RULES;
-  const next = new Map<number, Leg[]>();
-  for (const l of legs) {
-    for (const s of [l.a, l.b]) {
-      const list = next.get(s);
-      if (list === undefined) next.set(s, [l]);
-      else list.push(l);
-    }
+  const markets = [...new Set(legs.flatMap((l) => [l.a, l.b]))].sort((a, b) => a - b);
+  const indexOf = new Map(markets.map((m, i) => [m, i]));
+  const next = markets.map((): { leg: Leg; to: number }[] => []);
+  for (const leg of legs) {
+    const [a, b] = [indexOf.get(leg.a)!, indexOf.get(leg.b)!];
+    next[a]!.push({ leg, to: b });
+    next[b]!.push({ leg, to: a });
   }
-  const markets = [...next.keys()].sort((a, b) => a - b);
+  const heap = new MinHeap(2 * legs.length + 1);
+  /** Per market reached: how far it is, and the leg that leads there from the one before it. */
+  const km = new Float64Array(markets.length);
+  const worth = new Float64Array(markets.length);
+  const steps = new Int32Array(markets.length);
+  const before = new Int32Array(markets.length);
+  const by: Leg[] = [];
+  /** The markets reached, as they were first seen, and the place of each in that list. */
+  const seen: number[] = [];
+  const placeOf = new Int32Array(markets.length);
+  const done = new Uint8Array(markets.length);
   let best: Way | undefined;
-  for (const from of markets) {
-    const km = new Map([[from, 0]]);
-    const by = new Map<number, { leg: Leg; from: number; worth: number; legs: number }>();
-    const done = new Set<number>();
-    for (;;) {
-      let at = -1;
-      for (const [s, d] of km) if (!done.has(s) && (at < 0 || d < km.get(at)!)) at = s;
-      if (at < 0) break;
-      done.add(at);
-      for (const leg of next.get(at)!) {
-        const to = leg.a === at ? leg.b : leg.a;
-        const d = km.get(at)! + leg.km;
-        if (done.has(to) || d >= (km.get(to) ?? Infinity)) continue;
-        km.set(to, d);
-        const before = by.get(at);
-        const worth = (before?.worth ?? 0) + leg.km * leg.weight;
-        by.set(to, { leg, from: at, worth, legs: (before?.legs ?? 0) + 1 });
+  for (let from = 0; from < markets.length; from++) {
+    km.fill(Infinity);
+    done.fill(0);
+    seen.length = 0;
+    seen.push(from);
+    [km[from], worth[from], steps[from], placeOf[from]] = [0, 0, 0, 0];
+    heap.push(0, 0);
+    while (heap.size > 0) {
+      const at = seen[heap.peekValue()]!;
+      heap.pop();
+      if (done[at] === 1) continue;
+      done[at] = 1;
+      for (const { leg, to } of next[at]!) {
+        const far = km[at]! + leg.km;
+        if (done[to] === 1 || far >= km[to]!) continue;
+        if (km[to] === Infinity) placeOf[to] = seen.push(to) - 1;
+        km[to] = far;
+        worth[to] = worth[at]! + leg.km * leg.weight;
+        steps[to] = steps[at]! + 1;
+        before[to] = at;
+        by[to] = leg;
+        heap.push(far, placeOf[to]!);
       }
     }
-    for (const [to, way] of by) {
-      const long = km.get(to)!;
-      if (to < from || way.legs < R.legs || long < R.km || way.worth < R.least * long) continue;
-      if (best !== undefined && way.worth <= best.worth) continue;
-      const stops = [to];
+    for (const to of seen) {
+      if (to <= from || steps[to]! < R.legs || km[to]! < R.km) continue;
+      if (worth[to]! < R.least * km[to]!) continue;
+      if (best !== undefined && worth[to]! <= best.worth) continue;
+      const stops = [markets[to]!];
       const routes: number[] = [];
-      for (let s = to; s !== from;) {
-        const b = by.get(s)!;
-        routes.unshift(b.leg.route);
-        stops.unshift(b.from);
-        s = b.from;
+      for (let m = to; m !== from; m = before[m]!) {
+        routes.unshift(by[m]!.route);
+        stops.unshift(markets[before[m]!]!);
       }
-      best = { stops, routes, worth: way.worth };
+      best = { stops, routes, worth: worth[to]! };
     }
   }
   return best;

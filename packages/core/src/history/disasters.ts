@@ -6,6 +6,7 @@ import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
 import { nameVolcano } from "./features";
 import { strikePlace } from "./places";
+import { strikeLands } from "./scale";
 import { buryPlace, livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
 import type { Cause, Effect } from "./types";
@@ -15,7 +16,7 @@ export const DISASTER_RULES = {
     /** A land is dry with less rain a year than this, mm, and so much more for each degree of its mean. */
     rain: 210,
     perDegree: 30,
-    /** Yearly chance on a landmass where so many dry provinces are lived in; less for fewer. */
+    /** By landmass and its dry provinces that are lived in (`Blows`). */
     yearly: 1 / 110,
     enough: 10,
     /** How far it reaches, km, how long it lasts, and the share of the people it costs in all. */
@@ -26,7 +27,7 @@ export const DISASTER_RULES = {
   winter: {
     /** A land is cold with a yearly mean of this or less, °C. */
     cold: 5,
-    /** Yearly chance in a world where so many cold provinces are lived in; less for fewer. */
+    /** In lands that know each other, by their cold provinces that are lived in (`Blows`). */
     yearly: 1 / 110,
     enough: 10,
     reach: 700,
@@ -74,8 +75,9 @@ export const isDry = (rain: number, warmth: number): boolean =>
 
 /**
  * The disasters, every year. A drought begins on a landmass with dry lands (`isDry`) that are lived
- * in with a chance of 1/110: around one of them every dry province within 450 km loses 8 to 28 % of
- * its people over 2 to 7 years (`drought`). A great winter kills 5 to 15 % of the people of the cold
+ * in with a chance of 1/110 (on a planet the same again for each 23 of them): around one of them
+ * every dry province within 450 km loses 8 to 28 % of its people over 2 to 7 years (`drought`). A
+ * great winter, as seldom in the cold lands of a world or of a circle (`circles.ts`), kills 5 to 15 % of the people of the cold
  * provinces within 700 km, and 8 to 24 % of herders (`great-winter`). Each volcano erupts about once
  * in 300 years, mostly weakly: it destroys places near it (`damage`), the nearest for good
  * (`settlement-abandoned`), and its ash spoils harvests as far as 600 km away (a `famine` it caused);
@@ -93,15 +95,16 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
     return (cell) => kmApart(mesh, cell, from);
   };
   const seat = (ctx: SimContext, p: number): number => ctx.world.provinces.provinces[p]!.seat;
-  /** Those of `provinces` whose seats lie within `reach` km of the seat of `centre`. */
+  /** Those of `provinces` on the same side of the sea whose seats lie within `reach` km of that of `centre`. */
   const around = (
     ctx: SimContext,
-    provinces: number[],
+    provinces: readonly number[],
     centre: number,
     reach: number,
   ): number[] => {
     const km = kmFrom(ctx, seat(ctx, centre));
-    return provinces.filter((p) => km(seat(ctx, p)) <= reach);
+    const { circleOf } = ctx.state;
+    return provinces.filter((p) => circleOf[p] === circleOf[centre] && km(seat(ctx, p)) <= reach);
   };
   const take = (ctx: SimContext, p: number, people: number): void => {
     const { provincePopulation } = ctx.state;
@@ -149,7 +152,12 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
     value,
   });
 
-  const drought = (ctx: SimContext, rng: Prng, year: number, dry: number[]): void => {
+  const drought = (
+    ctx: SimContext,
+    rng: Prng,
+    year: number,
+    dry: readonly number[],
+  ): readonly number[] => {
     const D = R.drought;
     const centre = rng.pick(dry);
     const hit = around(ctx, dry, centre, D.reach);
@@ -166,9 +174,15 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
     if (years > 1) droughts.push({ until: year + years - 1, dying });
     const rain = Math.round(lands!.rain[centre]!);
     tell(ctx, year, "drought", centre, hit, lost, years, [about(ctx, "dry-land", centre, rain)]);
+    return hit;
   };
 
-  const winter = (ctx: SimContext, rng: Prng, year: number, cold: number[]): void => {
+  const winter = (
+    ctx: SimContext,
+    rng: Prng,
+    year: number,
+    cold: readonly number[],
+  ): readonly number[] => {
     const W = R.winter;
     const { state, society } = ctx;
     const centre = rng.pick(cold);
@@ -183,6 +197,7 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
     }
     const mean = Math.round(lands!.warmth[centre]!);
     tell(ctx, year, "great-winter", centre, hit, lost, 1, [about(ctx, "cold-land", centre, mean)]);
+    return hit;
   };
 
   const eruption = (ctx: SimContext, rng: Prng, year: number, volcano: number): void => {
@@ -286,23 +301,18 @@ export function createDisastersSystem(index: SettlementIndex): HistorySystem {
       droughts = droughts.filter((d) => d.until > year);
 
       const dry: number[][] = world.geography.landmasses.map(() => []);
-      const cold: number[] = [];
+      const cold: number[][] = state.metSince.map(() => []);
       for (let p = 0; p < state.provincePeople.length; p++) {
         if (state.provincePeople[p]! < 0) continue;
         const [rain, warmth] = [lands.rain[p]!, lands.warmth[p]!];
-        if (warmth <= R.winter.cold) cold.push(p);
+        if (warmth <= R.winter.cold) cold[state.circleOf[p]!]!.push(p);
         if (isDry(rain, warmth) && !thirsty.has(p))
           dry[world.provinces.provinces[p]!.landmass]!.push(p);
       }
-      for (const list of dry) {
-        if (list.length === 0) continue;
-        const often = Math.min(1, list.length / R.drought.enough);
-        if (rng.chance(R.drought.yearly * often)) drought(ctx, rng, year, list);
-      }
-      if (cold.length > 0) {
-        const often = Math.min(1, cold.length / R.winter.enough);
-        if (rng.chance(R.winter.yearly * often)) winter(ctx, rng, year, cold);
-      }
+      for (const list of dry)
+        strikeLands(world, rng, list, R.drought, (left) => drought(ctx, rng, year, left));
+      for (const list of cold)
+        strikeLands(world, rng, list, R.winter, (left) => winter(ctx, rng, year, left));
       for (let v = 0; v < world.geography.volcanoes.length; v++) {
         if (rng.chance(R.eruption.yearly)) eruption(ctx, rng, year, v);
       }

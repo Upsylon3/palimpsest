@@ -12,7 +12,7 @@ import { touchesSea } from "../land/land";
 import { isGreat, strikePlace } from "./places";
 import { livingSettlements, type SettlementIndex } from "./settlements";
 import type { HistorySystem, SimContext } from "./simulate";
-import { seaPorts } from "./trade-graph";
+import { seaPorts } from "./ports";
 import { TRAITS, TRAIT_EFFECTS, traitFactor } from "./traits";
 import { alliesOf, treatiesInForce } from "./treaties";
 import { GOVERNMENT, type Cause, type Effect } from "./types";

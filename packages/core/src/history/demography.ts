@@ -13,6 +13,7 @@ import type { Prng } from "../rng/prng";
 import { travelCost } from "../provinces/provinces";
 import { nameFeaturesOnSettling } from "./features";
 import { foundSettlement, refreshPopulations, type SettlementIndex } from "./settlements";
+import { strikeLands, type Blows } from "./scale";
 import type { Cause } from "./types";
 import type { HistorySystem, SimContext } from "./simulate";
 
@@ -25,10 +26,8 @@ export const GROWTH_RATE: Readonly<Record<Way, number>> = {
   forest: 0.012,
 };
 
-/** Yearly chance, per landmass with people, of a bad harvest... */
-export const FAMINE_CHANCE = 0.02;
-/** ...where this many of its provinces are settled; with fewer it is less in proportion. */
-export const FAMINE_PROVINCES = 10;
+/** Bad harvests on a landmass, by its settled provinces. */
+export const FAMINE: Blows = { yearly: 0.02, enough: 10 };
 /** Provinces within this many km of the centre of a bad harvest can be hit. */
 export const FAMINE_RADIUS_KM = 300;
 /** Only provinces above this share of their capacity are hit. */
@@ -96,10 +95,10 @@ export function effectiveCapacity(province: number, people: number, ctx: Fields)
 /**
  * Demography, every year. Each province with people grows by `r P (1 - P / K)` with K its
  * effective capacity (a province with K = 0 is left alone). Then each landmass with people has
- * a 2 % chance (less in proportion with fewer than 10 settled provinces) of a bad harvest centred
- * on a random settled province: every province of the landmass within 300 km that is above 60 % of
- * its capacity loses 10 to 25 %, in one `famine` event (cause `bad-harvest`, notable from 20 000
- * deaths). Draws come from `ctx.rng("demography")`.
+ * a 2 % chance (less in proportion with fewer than 10 settled provinces, more often on a planet:
+ * `strikeLands`) of a bad harvest centred on a random settled province: every province of the
+ * landmass within 300 km that is above 60 % of its capacity loses 10 to 25 %, in one `famine` event
+ * (cause `bad-harvest`, notable from 20 000 deaths). Draws come from `ctx.rng("demography")`.
  */
 export function createDemographySystem(): HistorySystem {
   return {
@@ -124,17 +123,17 @@ export function createDemographySystem(): HistorySystem {
         }
       }
 
-      for (const list of settled) {
-        const often = Math.min(1, list.length / FAMINE_PROVINCES);
-        if (list.length === 0 || !rng.chance(FAMINE_CHANCE * often)) continue;
-        famine(ctx, rng, list, year);
-      }
+      for (const list of settled)
+        strikeLands(world, rng, list, FAMINE, (lands) => famine(ctx, rng, lands, year));
     },
   };
 }
 
-/** A bad harvest around a random province of `settled` (ascending ids, all on one landmass). */
-function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: number): void {
+/**
+ * A bad harvest around a random province of `settled` (ascending ids, all on one landmass). Returns
+ * the provinces it hit.
+ */
+function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: number): number[] {
   const { state, world } = ctx;
   const mesh = world.geography.mesh;
   const provinces = world.provinces.provinces;
@@ -156,7 +155,7 @@ function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: nu
     hit.push(p);
     peoples.add(people);
   }
-  if (hit.length === 0) return;
+  if (hit.length === 0) return hit;
   ctx.log.add({
     year,
     type: "famine",
@@ -180,6 +179,7 @@ function famine(ctx: SimContext, rng: Prng, settled: readonly number[], year: nu
     effects: [],
     notable: deaths >= NOTABLE_FAMINE_DEATHS,
   });
+  return hit;
 }
 
 const PROVINCE_MODIFIERS = [

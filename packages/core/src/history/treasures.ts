@@ -1,4 +1,5 @@
 import { coinName } from "../language/names";
+import { haveMet } from "./circles";
 import { GOOD, GOODS, type Good } from "./goods";
 import { km } from "./religion";
 import { habitsOf } from "./habits";
@@ -560,7 +561,8 @@ export function createTreasuresSystem(): HistorySystem {
               state.settlementAlive[s.id] === 1 &&
               state.settlementRole[s.id]! >= 1 &&
               ownerOf(s.id) >= 0 &&
-              km(ctx, s.cell, h.settlements[lost]!.cell) < 1500,
+              km(ctx, s.cell, h.settlements[lost]!.cell) < 1500 &&
+              haveMet(ctx, s.province, h.settlements[lost]!.province, "goods", year),
           );
           if (markets.length === 0) return;
           find(t, rng.pick(markets).id, theft);

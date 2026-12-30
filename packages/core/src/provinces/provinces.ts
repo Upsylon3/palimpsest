@@ -45,7 +45,7 @@ export const PROVINCE_TARGET_KM2: Record<WorldSize, number> = {
   tiny: 20000,
   standard: 8000,
   deep: 6000,
-  planet: 8000,
+  planet: 6000,
   "tiny-planet": 20000,
 };
 
@@ -55,7 +55,7 @@ export const PROVINCE_TARGET_KM2: Record<WorldSize, number> = {
  * WELL_FED people per km², up to so many km² where it feeds hardly anybody.
  */
 const WIDEST_KM2: Partial<Record<WorldSize, number>> = { planet: 60_000 };
-const WELL_FED = 7.5;
+const WELL_FED = 6;
 
 /** The longest sea route that still counts as a link, km. */
 export const MAX_SEA_LINK_KM: Record<WorldSize, number> = {

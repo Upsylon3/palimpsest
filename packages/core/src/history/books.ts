@@ -2,6 +2,7 @@ import { asksAt } from "./asks";
 import { conceptsOf } from "../language/concepts";
 import type { Prng } from "../rng/prng";
 import { makeScholar } from "./characters";
+import { haveHeard, haveMet } from "./circles";
 import { familyOf, isHeld } from "./family";
 import { INNOVATIONS, canLearn, knows, latestLearning, learn, secretsNow } from "./innovations";
 import { latestEvent } from "./log";
@@ -122,8 +123,10 @@ export function createBooksSystem(): HistorySystem {
   const shelves = new Map<number, Set<number>>();
   const titles = new Set<string>();
   const written = new Set<string>();
-  /** The events that were looked at for what they burned. */
+  /** The events that were looked at for what they burned, and the landmarks for what is a school. */
   let seen = 0;
+  let looked = 0;
+  const allSchools: number[] = [];
 
   const shelf = (settlement: number): Set<number> => {
     let set = shelves.get(settlement);
@@ -146,7 +149,8 @@ export function createBooksSystem(): HistorySystem {
     cause: number,
   ): void => {
     const { books, settlements } = ctx.society.history;
-    const mine = shelf(settlement);
+    const mine = shelves.get(settlement);
+    if (mine === undefined) return;
     const gone = [...mine].sort((a, b) => a - b).filter(() => rng.chance(chance));
     if (gone.length === 0) return;
     const lost: number[] = [];
@@ -174,6 +178,24 @@ export function createBooksSystem(): HistorySystem {
       actor: -1,
     });
     for (const id of lost) books[id]!.lost = event;
+  };
+
+  /** The open routes of the year last asked for, from either end, `nth` in the order of the routes. */
+  const roads = { year: -1, from: new Map<number, { a: number; b: number; nth: number }[]>() };
+  const roadsFrom = ({ state, society }: SimContext, year: number): (typeof roads)["from"] => {
+    if (roads.year === year) return roads.from;
+    [roads.year, roads.from] = [year, new Map()];
+    const add = (a: number, b: number, nth: number): void => {
+      const list = roads.from.get(a);
+      if (list === undefined) roads.from.set(a, [{ a, b, nth }]);
+      else list.push({ a, b, nth });
+    };
+    for (const { id, from, to } of society.history.routes) {
+      if (state.routeActive[id] !== 1) continue;
+      add(from, to, 2 * id);
+      add(to, from, 2 * id + 1);
+    }
+    return roads.from;
   };
 
   /** What a book written in `settlement` could be about: the weight of each kind is shared out. */
@@ -257,16 +279,11 @@ export function createBooksSystem(): HistorySystem {
     let edge = [settlement];
     for (let hop = 0; hop < R.travels.markets && edge.length > 0; hop++) {
       const next: number[] = [];
-      for (const r of h.routes) {
-        if (state.routeActive[r.id] !== 1) continue;
-        for (const [a, b] of [
-          [r.from, r.to],
-          [r.to, r.from],
-        ] as const) {
-          if (!edge.includes(a) || first.has(b)) continue;
-          first.set(b, hop === 0 ? b : first.get(a)!);
-          next.push(b);
-        }
+      const steps = edge.flatMap((a) => roadsFrom(ctx, year).get(a) ?? []);
+      for (const { a, b } of steps.sort((x, y) => x.nth - y.nth)) {
+        if (first.has(b)) continue;
+        first.set(b, hop === 0 ? b : first.get(a)!);
+        next.push(b);
       }
       edge = next;
     }
@@ -274,11 +291,13 @@ export function createBooksSystem(): HistorySystem {
     const holy = h.religions[faith]?.holySites[0];
     if (holy !== undefined) goal(holy, -1);
     let greatest = -1;
-    for (const x of h.settlements) {
-      if (state.provinceOwner[x.province] === realm) continue;
-      const people = state.settlementPopulation[x.id]!;
-      if (people > (greatest < 0 ? R.travels.great : state.settlementPopulation[greatest]!))
-        greatest = x.id;
+    let most: number = R.travels.great;
+    for (let id = 0; id < h.settlements.length; id++) {
+      const people = state.settlementPopulation[id]!;
+      if (people <= most) continue;
+      const there = h.settlements[id]!.province;
+      if (state.provinceOwner[there] === realm) continue;
+      if (haveHeard(ctx, province, there, "knowledge", year)) [greatest, most] = [id, people];
     }
     if (greatest >= 0) goal(greatest, -1);
     add("travels", R.weights.travels, goals);
@@ -417,10 +436,13 @@ export function createBooksSystem(): HistorySystem {
       }
 
       // New books, and copies for other places.
+      for (; looked < h.landmarks.length; looked++)
+        if (h.landmarks[looked]!.kind === "school") allSchools.push(looked);
       const schools = new Map<number, { realm: number; id: number }>();
-      for (const l of h.landmarks) {
-        if (l.kind !== "school" || state.landmarkState[l.id] !== LANDMARK_STATE.standing) continue;
-        schools.set(l.settlement, { realm: state.provinceOwner[l.province]!, id: l.id });
+      for (const id of allSchools) {
+        if (state.landmarkState[id] !== LANDMARK_STATE.standing) continue;
+        const { settlement, province } = h.landmarks[id]!;
+        schools.set(settlement, { realm: state.provinceOwner[province]!, id });
       }
       /** Whether people print in a place. */
       const prints = (settlement: number): boolean =>
@@ -442,20 +464,30 @@ export function createBooksSystem(): HistorySystem {
           }
       if (h.books.length === 0) return;
 
+      /** Where a copy may go to from each place that has books. */
       const ways = new Map<number, number[]>();
       const way = (a: number, b: number): void => {
+        if (!shelves.has(a)) return;
         const list = ways.get(a);
         if (list === undefined) ways.set(a, [b]);
         else list.push(b);
       };
       for (const r of h.routes) {
         if (state.routeActive[r.id] !== 1) continue;
+        if (!shelves.has(r.from) && !shelves.has(r.to)) continue;
+        const [from, to] = [h.settlements[r.from]!.province, h.settlements[r.to]!.province];
+        if (!haveMet(ctx, from, to, "knowledge", year)) continue;
         way(r.from, r.to);
         way(r.to, r.from);
       }
+      const schoolsOf = new Map<number, number[]>();
+      for (const [a, { realm }] of schools) {
+        const list = schoolsOf.get(realm);
+        if (list === undefined) schoolsOf.set(realm, [a]);
+        else list.push(a);
+      }
       for (const [a, { realm }] of schools)
-        for (const [b, other] of schools)
-          if (a !== b && realm >= 0 && realm === other.realm) way(a, b);
+        for (const b of realm < 0 ? [] : schoolsOf.get(realm)!) if (a !== b) way(a, b);
       /** Whether the realm of a place could learn craft `i` there. */
       const lacks = (settlement: number, i: number): boolean => {
         const realm = state.provinceOwner[h.settlements[settlement]!.province]!;
@@ -465,7 +497,9 @@ export function createBooksSystem(): HistorySystem {
         if (book.lost >= 0) continue;
         const have = book.copies.filter((x) => x.until < 0);
         const free = (s: number): boolean =>
-          !shelf(s).has(book.id) && state.settlementAlive[s] === 1 && state.settlementRole[s]! >= 1;
+          shelves.get(s)?.has(book.id) !== true &&
+          state.settlementAlive[s] === 1 &&
+          state.settlementRole[s]! >= 1;
         // A craft is wanted most where nobody knows it.
         const craft = book.about?.kind === "innovation" ? book.about.id : -1;
         if (craft >= 0 && rng.chance(R.wanted)) {

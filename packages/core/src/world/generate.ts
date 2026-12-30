@@ -6,6 +6,7 @@ import type { Mesh, MeshData } from "../geometry/mesh";
 import { createFlatMesh, meshFromData, meshToData } from "../geometry/flat-mesh";
 import { computeLand } from "../land/land";
 import { createCharacterSystem } from "../history/characters";
+import { firstCircles } from "../history/circles";
 import { createMarriageSystem } from "../history/marriage";
 import { createDemographySystem, createExpansionSystem } from "../history/demography";
 import { EventLog } from "../history/log";
@@ -24,6 +25,7 @@ import { createSourcesSystem } from "../history/sources";
 import { createRoadsSystem } from "../history/roads";
 import { createTreasuresSystem } from "../history/treasures";
 import { createTradeSystem } from "../history/trade";
+import { createVoyagesSystem } from "../history/voyages";
 import { createWarSystem } from "../history/war";
 import { createDiplomacySystem } from "../history/diplomacy";
 import { createDisastersSystem } from "../history/disasters";
@@ -82,8 +84,9 @@ import {
 /**
  * The history systems in the order they run each year, built afresh for every run so that no
  * system keeps state between worlds: demography, plague, expansion, settlements, splits, realms,
- * hordes, characters, marriage, unrest, leagues, temples, war, raids, diplomacy, sources, crafts, trade, colonies, religion, culture,
- * innovations, disasters, what strikes places, landmarks, towns.
+ * hordes, characters, marriage, unrest, leagues, temples, war, raids, diplomacy, sources, crafts,
+ * voyages, trade, colonies, religion, culture, innovations, disasters, what strikes places, landmarks,
+ * towns.
  */
 export function createHistorySystems(): HistorySystem[] {
   const index = createSettlementIndex();
@@ -109,6 +112,7 @@ export function createHistorySystems(): HistorySystem[] {
     createDiplomacySystem(),
     createSourcesSystem(),
     createCraftsSystem(),
+    createVoyagesSystem(),
     createTradeSystem(),
     createRoadsSystem(),
     createColoniesSystem(index),
@@ -282,7 +286,7 @@ export function generateWorld(
     society: inMaking,
     book,
     log: new EventLog(),
-    state: createSimState(provinces.provinces.length),
+    state: createSimState(provinces.provinces.length, firstCircles({ geography, provinces })),
     streams,
   });
   foundPeoples(ctx, streams("peoples"));

@@ -7,6 +7,7 @@ import type { Prng } from "../rng/prng";
 import { asksAt } from "./asks";
 import { captivityOf } from "./captivity";
 import { actorOf } from "./characters";
+import { familyOf } from "./family";
 import { nameRemainingHeights } from "./features";
 import { habitsOf, type Habits } from "./habits";
 import { eraYear, knows, landOf } from "./innovations";
@@ -29,6 +30,7 @@ import type {
   Landmark,
   LandmarkKind,
   LandmarkStateCode,
+  Reign,
   Subject,
 } from "./types";
 
@@ -790,6 +792,16 @@ interface Year {
   /** Per province, the volume of the open routes through it; and the ports among the busiest. */
   routeVolume: Float64Array;
   busyPorts: Set<number>;
+  /** What the usual trade route carries (`routeMin`). */
+  usualTrade: number;
+  /** Per realm, the reigns that ended in the last `tombYears` years, the latest first. */
+  pastReigns: Map<number, Reign[]>;
+  /** The schools that stand. */
+  schools: Landmark[];
+  /** Per realm, its provinces on the way of a great road between two markets, road by road. */
+  roadside(): Map<number, { province: number; road: number }[]>;
+  /** Per realm, what is carried from one of its provinces to the next (both in one number). */
+  carried(): Map<number, Map<number, number>>;
   /** The standing settlements of some provinces, by people, the most first (ties to the lower id). */
   settlementsOf(provinces: readonly number[]): number[];
 }
@@ -821,7 +833,24 @@ function yearOf(ctx: SimContext, index: SettlementIndex, year: number): Year {
     )
     .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   const top = Math.ceil(ports.length * LANDMARK_RULES.portShare);
+  const pastReigns = new Map<number, Reign[]>();
+  for (let i = h.reigns.length - 1; i >= 0; i--) {
+    const reign = h.reigns[i]!;
+    if (reign.end < 0 || year - reign.end > LANDMARK_RULES.tombYears) continue;
+    const list = pastReigns.get(reign.realm);
+    if (list === undefined) pastReigns.set(reign.realm, [reign]);
+    else list.push(reign);
+  }
+  let roadside: Map<number, { province: number; road: number }[]> | undefined;
+  let carried: Map<number, Map<number, number>> | undefined;
   return {
+    roadside: () => (roadside ??= roadsideIn(ctx, year)),
+    carried: () => (carried ??= carriedIn(ctx, year)),
+    usualTrade: routeMin(ctx.world, state.provincePopulation),
+    pastReigns,
+    schools: h.landmarks.filter(
+      (l) => l.kind === "school" && state.landmarkState[l.id] === LANDMARK_STATE.standing,
+    ),
     sites: sitesOf(ctx),
     owned: provincesOf(state),
     threats,
@@ -832,6 +861,54 @@ function yearOf(ctx: SimContext, index: SettlementIndex, year: number): Year {
         .flatMap((p) => livingSettlements(ctx, index, p))
         .sort((a, b) => state.settlementPopulation[b]! - state.settlementPopulation[a]! || a - b),
   };
+}
+
+/** The provinces between two markets on the great roads that are open, by the realm that holds them. */
+function roadsideIn(
+  { state, society }: SimContext,
+  year: number,
+): Map<number, { province: number; road: number }[]> {
+  const h = society.history;
+  const out = new Map<number, { province: number; road: number }[]>();
+  for (const road of h.roads) {
+    if (!roadOpen(road, year)) continue;
+    for (const leg of legsIn(h, roadCourse(road, year).stops, year)) {
+      if (leg.mode === "sea") continue;
+      const ends = [leg.from, leg.to].map((s) => h.settlements[s]!.province);
+      for (const province of leg.provinces) {
+        if (ends.includes(province)) continue;
+        const owner = state.provinceOwner[province]!;
+        const list = out.get(owner);
+        if (list === undefined) out.set(owner, [{ province, road: road.id }]);
+        else list.push({ province, road: road.id });
+      }
+    }
+  }
+  return out;
+}
+
+/** What the open routes carry between two neighbouring provinces of one realm, by that realm. */
+function carriedIn(
+  { state, society, world }: SimContext,
+  year: number,
+): Map<number, Map<number, number>> {
+  const out = new Map<number, Map<number, number>>();
+  const P = world.provinces.provinces.length;
+  const k = Math.floor(year / 10);
+  for (const { id, provinces, volume } of society.history.routes) {
+    if (state.routeActive[id] !== 1) continue;
+    const v = volume[k] ?? volume[k - 1] ?? 0;
+    for (let i = 1; i < provinces.length; i++) {
+      const [a, b] = [provinces[i - 1]!, provinces[i]!];
+      const owner = state.provinceOwner[a]!;
+      if (state.provinceOwner[b] !== owner) continue;
+      let legs = out.get(owner);
+      if (legs === undefined) out.set(owner, (legs = new Map()));
+      const leg = Math.min(a, b) * P + Math.max(a, b);
+      legs.set(leg, (legs.get(leg) ?? 0) + v);
+    }
+  }
+  return out;
 }
 
 /** Every project realm `r` could begin this year, one per kind at most: the best site of each. */
@@ -967,7 +1044,7 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
 
   // River crossing: a bridge where busy routes cross a river, the busiest such province.
   const river = landOf(world).river;
-  const busy = LANDMARK_RULES.bridgeTrade * routeMin(state.provincePopulation);
+  const busy = LANDMARK_RULES.bridgeTrade * y.usualTrade;
   let crossing = -1;
   for (const q of provinces) {
     if (river[q] !== 1 || !(y.routeVolume[q]! >= busy) || has(y.sites.inProvince, q, "bridge"))
@@ -1027,10 +1104,8 @@ function projectsFor(ctx: SimContext, r: number, year: number, y: Year): Project
       ? R.tombOfAshes
       : R.tombReign;
   if (capital >= 0 && state.settlementAlive[capital] === 1 && !asks.includes("birds")) {
-    for (let i = h.reigns.length - 1; i >= 0; i--) {
-      const reign = h.reigns[i]!;
-      if (reign.end < 0 || year - reign.end > R.tombYears) continue;
-      if (reign.realm !== r || reign.end - reign.start < least) continue;
+    for (const reign of y.pastReigns.get(r) ?? []) {
+      if (reign.end - reign.start < least) continue;
       const dead = h.characters.get(reign.ruler)!;
       if (dead.died !== reign.end || workOf(ctx).entombed.has(dead.id)) continue;
       if (!dead.traits.includes("ambitious") && !dead.traits.includes("pious")) continue;
@@ -1079,7 +1154,7 @@ function laterProject(
       if (ruler < 0 || actorOf(state, r) !== ruler || w.shown.has(ruler)) return undefined;
       const won = w.won.get(r);
       const isVictor = won?.ruler === ruler && year - won.year <= R.statueWar;
-      const reign = h.reigns.find((x) => x.realm === r && x.end < 0);
+      const reign = h.reigns[familyOf(ctx).reignOf[r] ?? -1];
       const isVain =
         h.characters.get(ruler)!.traits.includes("ambitious") &&
         reign !== undefined &&
@@ -1106,33 +1181,23 @@ function laterProject(
     // Where there is a school there are people who count the stars.
     case "observatory": {
       if (era < R.skyEra) return undefined;
-      const school = h.landmarks.find(
-        (l) =>
-          l.kind === "school" &&
-          state.landmarkState[l.id] === LANDMARK_STATE.standing &&
-          state.provinceOwner[l.province] === r &&
-          !has(l.settlement),
+      const school = y.schools.find(
+        (l) => state.provinceOwner[l.province] === r && !has(l.settlement),
       );
       return school && inTown(school.settlement, "school", school.id);
     }
     // Merchants on a great road sleep between two markets, in the busiest province that has no inn.
     case "inn": {
-      let best: Project | undefined;
-      for (const road of h.roads) {
-        if (!roadOpen(road, year)) continue;
-        for (const leg of legsIn(h, roadCourse(road, year).stops, year)) {
-          if (leg.mode === "sea") continue;
-          const ends = [leg.from, leg.to].map((s) => h.settlements[s]!.province);
-          for (const p of leg.provinces) {
-            if (state.provinceOwner[p] !== r || ends.includes(p)) continue;
-            if (y.sites.inProvince.get(p)?.has(kind) === true) continue;
-            if (best !== undefined && y.routeVolume[p]! <= y.routeVolume[best.province]!) continue;
-            const { seat } = world.provinces.provinces[p]!;
-            best = project(kind, p, -1, seat, "great-road", r, road.id);
-          }
-        }
+      let best: { province: number; road: number } | undefined;
+      for (const at of y.roadside().get(r) ?? []) {
+        if (y.sites.inProvince.get(at.province)?.has(kind) === true) continue;
+        if (best === undefined || y.routeVolume[at.province]! > y.routeVolume[best.province]!)
+          best = at;
       }
-      return best;
+      if (best === undefined) return undefined;
+      const { province, road } = best;
+      const { seat } = world.provinces.provinces[province]!;
+      return project(kind, province, -1, seat, "great-road", r, road);
     }
     // The biggest town that the sea came into, as long as people remember.
     case "dike": {
@@ -1171,18 +1236,7 @@ function laterProject(
     // Where most goods are carried over low land from one water to another, boats could go.
     case "canal": {
       if (era < R.canalEra) return undefined;
-      const carried = new Map<number, number>();
       const P = world.provinces.provinces.length;
-      const k = Math.floor(year / 10);
-      for (const { id, provinces, volume } of h.routes) {
-        if (state.routeActive[id] !== 1) continue;
-        for (let i = 1; i < provinces.length; i++) {
-          const ends = [provinces[i - 1]!, provinces[i]!].sort((a, b) => a - b) as [number, number];
-          if (ends.some((p) => state.provinceOwner[p] !== r)) continue;
-          const leg = ends[0] * P + ends[1];
-          carried.set(leg, (carried.get(leg) ?? 0) + (volume[k] ?? volume[k - 1] ?? 0));
-        }
-      }
       const { provinceOf } = world.provinces;
       const isDug = (a: number, b: number): boolean =>
         h.landmarks.some(
@@ -1192,8 +1246,8 @@ function laterProject(
             state.landmarkState[id] !== LANDMARK_STATE.ruined,
         );
       let best: Project | undefined;
-      let most = R.canalTrade * routeMin(state.provincePopulation);
-      for (const [leg, volume] of carried) {
+      let most = R.canalTrade * y.usualTrade;
+      for (const [leg, volume] of y.carried().get(r) ?? []) {
         const [a, b] = [Math.floor(leg / P), leg % P];
         if (volume <= most || isDug(a, b)) continue;
         const course = canalCourse(world, a, b);

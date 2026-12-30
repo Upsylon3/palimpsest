@@ -66,6 +66,10 @@ export interface SimState {
   realmInnovations: number[];
   /** Per landmark, its state (`LANDMARK_STATE`). */
   landmarkState: number[];
+  /** Per province, the circle of lands it belongs to (`circles.ts`). */
+  circleOf: Int32Array;
+  /** Per pair of circles, the year in which they met, -1 while they have not. */
+  metSince: Int32Array[];
 }
 
 /** A history while it is made: its characters may still change, and its log is `SimContext.log`. */
@@ -93,8 +97,15 @@ export interface HistorySystem {
   step(ctx: SimContext, year: number): void;
 }
 
-/** A state of an empty world with `provinceCount` provinces: nobody anywhere, no entities. */
-export function createSimState(provinceCount: number): SimState {
+/**
+ * A state of an empty world with `provinceCount` provinces: nobody anywhere, no entities. The lands
+ * are one circle unless `circleOf` (`firstCircles`) says otherwise.
+ */
+export function createSimState(
+  provinceCount: number,
+  circleOf: Int32Array = new Int32Array(provinceCount),
+): SimState {
+  const circles = 1 + circleOf.reduce((most, circle) => Math.max(most, circle), 0);
   return {
     provincePopulation: new Float64Array(provinceCount),
     provincePeople: new Int32Array(provinceCount).fill(-1),
@@ -124,6 +135,8 @@ export function createSimState(provinceCount: number): SimState {
     settlementName: [],
     realmInnovations: [],
     landmarkState: [],
+    circleOf: circleOf.slice(),
+    metSince: Array.from({ length: circles }, () => new Int32Array(circles).fill(-1)),
   };
 }
 

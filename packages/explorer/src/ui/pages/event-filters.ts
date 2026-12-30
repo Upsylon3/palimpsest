@@ -95,6 +95,7 @@ export const EVENT_FILTER_OF: Record<EventType, Exclude<EventFilter, "all">> = {
   raid: "wars",
   "soldiers-hired": "wars",
   feud: "wars",
+  "lands-met": "places",
   "colony-founded": "places",
   "colony-freed": "rulers",
   "league-formed": "rulers",

@@ -1,11 +1,15 @@
 import { kmApart } from "../geometry/place";
 import type { Prng } from "../rng/prng";
+import { firstCircles } from "./circles";
 import { GOOD, GOODS, GOOD_DEFS, suitedLands, type Good } from "./goods";
 import { eraYear } from "./innovations";
+import { mapsWorth } from "./scale";
 import type { HistorySystem, SimContext } from "./simulate";
 
 /** Where in a world the rare goods lie, and when people find them. */
 export const SOURCE_RULES = {
+  /** A planet draws for each of its regions of so many provinces, about one for each continent. */
+  region: 2700,
   /** A world whose land suits a rare good has it with this chance, and so many of them at least. */
   there: 0.62,
   least: 3,
@@ -36,7 +40,7 @@ interface Lode {
 /**
  * Draws where the rare goods of a world lie: each good with land for it is there with a chance of
  * 0.62 (three at least), in one to three parts of the world, each a middle and the lands near it
- * that suit the good too.
+ * that suit the good too, on the same side of the sea. A planet draws so for each of its regions.
  */
 export function lodesOf(world: SimContext["world"], rng: Prng): Lode[] {
   const R = SOURCE_RULES;
@@ -53,30 +57,35 @@ export function lodesOf(world: SimContext["world"], rng: Prng): Lode[] {
   const able = possible.filter((x) => x.suits.length > 0);
   const least = [...able].sort((a, b) => a.draw - b.draw).slice(0, R.least);
   const out: Lode[] = [];
+  const circleOf = firstCircles(world);
+  const regions = Math.round(mapsWorth(world, provinces.length, R.region));
   for (const x of able) {
-    if (x.draw >= R.there && !least.includes(x)) continue;
-    const { rare } = GOOD_DEFS[x.good];
+    const rare = GOOD_DEFS[x.good].rare!;
     const middles: number[] = [];
-    let from = rng.range(rare!.from, rare!.to);
-    const parts = rng.int(1, rare!.parts ?? R.parts);
-    for (let k = 0; k < parts; k++) {
-      const open = x.suits.filter((p) => middles.every((q) => km(p, q) >= R.apart));
-      if (open.length === 0) break;
-      const middle = open[rng.weightedIndex(open.map((p) => lands[x.good]![p]!))]!;
-      middles.push(middle);
-      out.push({
-        good: x.good,
-        provinces: x.suits
-          .map((p) => ({ p, d: km(p, middle) }))
-          .filter(({ d }) => d <= R.reach)
-          .sort((a, b) => a.d - b.d || a.p - b.p)
-          .slice(0, R.provinces)
-          .map(({ p }) => p)
-          .sort((a, b) => a - b),
-        from,
-        lasts: rare!.lasts === undefined ? Infinity : rare!.lasts * rng.range(...R.lasts),
-      });
-      from += rng.range(...(rare!.later ?? R.later));
+    for (let region = 0; region < regions; region++) {
+      const there = region === 0 ? x.draw < R.there || least.includes(x) : rng.chance(R.there);
+      if (!there) continue;
+      let from = rng.range(rare.from, rare.to);
+      const parts = rng.int(1, rare.parts ?? R.parts);
+      for (let k = 0; k < parts; k++) {
+        const open = x.suits.filter((p) => middles.every((q) => km(p, q) >= R.apart));
+        if (open.length === 0) break;
+        const middle = open[rng.weightedIndex(open.map((p) => lands[x.good]![p]!))]!;
+        middles.push(middle);
+        out.push({
+          good: x.good,
+          provinces: x.suits
+            .map((p) => ({ p, d: km(p, middle) }))
+            .filter(({ p, d }) => d <= R.reach && circleOf[p] === circleOf[middle])
+            .sort((a, b) => a.d - b.d || a.p - b.p)
+            .slice(0, R.provinces)
+            .map(({ p }) => p)
+            .sort((a, b) => a - b),
+          from,
+          lasts: rare.lasts === undefined ? Infinity : rare.lasts * rng.range(...R.lasts),
+        });
+        from += rng.range(...(rare.later ?? R.later));
+      }
     }
   }
   return out;

@@ -67,7 +67,7 @@ export interface Kin {
   /** The living members of `dynasty`, ascending. */
   members(dynasty: number): readonly number[];
   /** Who laid down a crown, and is never chosen again. */
-  readonly left?: ReadonlySet<number>;
+  readonly left?: Pick<ReadonlySet<number>, "has">;
 }
 
 /** The weights of an election score. */
@@ -240,6 +240,23 @@ export function heirUnder(
 }
 
 /**
+ * Whether `who` is a forebear of `of`. Only those born after `who` can lead to them, so that the
+ * search stays short however far back the line is known.
+ */
+function isForebear(chars: List<Character>, who: number, of: number): boolean {
+  const { born } = chars.get(who)!;
+  const line = new Set([of]);
+  for (const id of line) {
+    const { father, mother } = chars.get(id)!;
+    for (const parent of [father, mother]) {
+      if (parent === who) return true;
+      if (parent >= 0 && chars.get(parent)!.born > born) line.add(parent);
+    }
+  }
+  return false;
+}
+
+/**
  * When the law finds nobody: the nearest living blood relative of `late` (by steps through
  * parents and children, then the eldest), members of `late`'s dynasty first (the male line),
  * then anyone else (the female line); never a forebear of `late`. -1 for none within 8 steps.
@@ -247,19 +264,10 @@ export function heirUnder(
 export function nearestRelative(kin: Kin, late: number): number {
   const chars = kin.chars;
   const dynasty = chars.get(late)!.dynasty;
-  const forebears = new Set<number>();
-  for (let up = [late]; up.length > 0;) {
-    const next: number[] = [];
-    for (const id of up) {
-      for (const p of [chars.get(id)!.father, chars.get(id)!.mother]) {
-        if (p >= 0 && !forebears.has(p)) {
-          forebears.add(p);
-          next.push(p);
-        }
-      }
-    }
-    up = next;
-  }
+  const mayFollow = (id: number): boolean =>
+    alive(chars.get(id)!) && kin.left?.has(id) !== true && !isForebear(chars, id, late);
+  // Without any of the dynasty left to look for, the first other relative will do.
+  const isLast = dynasty < 0 || !kin.members(dynasty).some((id) => id !== late && mayFollow(id));
   const seen = new Set<number>([late]);
   let ring = [late];
   let fallback = -1;
@@ -273,15 +281,14 @@ export function nearestRelative(kin: Kin, late: number): number {
         next.push(k);
       }
     }
-    const free = next.filter(
-      (id) => alive(chars.get(id)!) && !forebears.has(id) && kin.left?.has(id) !== true,
-    );
+    const free = next.filter(mayFollow);
     const own = eldestOf(
       chars,
       free.filter((id) => dynasty >= 0 && chars.get(id)!.dynasty === dynasty),
     );
     if (own >= 0) return own;
     if (fallback < 0) fallback = eldestOf(chars, free);
+    if (isLast && fallback >= 0) return fallback;
     ring = next;
   }
   return fallback;
@@ -294,21 +301,7 @@ export function nearestRelative(kin: Kin, late: number): number {
  */
 export function isBloodRelative(kin: Kin, of: number, who: number, steps = 8): boolean {
   const chars = kin.chars;
-  if (who === of || who < 0 || of < 0) return false;
-  const forebears = new Set<number>();
-  for (let up = [of]; up.length > 0;) {
-    const next: number[] = [];
-    for (const id of up) {
-      for (const p of [chars.get(id)!.father, chars.get(id)!.mother]) {
-        if (p >= 0 && !forebears.has(p)) {
-          forebears.add(p);
-          next.push(p);
-        }
-      }
-    }
-    up = next;
-  }
-  if (forebears.has(who)) return false;
+  if (who === of || who < 0 || of < 0 || isForebear(chars, who, of)) return false;
   // From both of them, the smaller circle first, until the two meet.
   const circles = [of, who].map((id) => ({ seen: new Set([id]), ring: [id] }));
   for (let step = 0; step < steps; step++) {
@@ -458,6 +451,7 @@ export const rngOfDynasties = (ctx: SimContext): Prng => ctx.rng("dynasties");
 /** The simulation's view of the family, for the pure rules above. */
 export function kinOf(ctx: SimContext, fam: Family): Kin {
   const chars = ctx.society.history.characters;
+  const held = new Set([...fam.captives.values()].map((c) => c.ruler));
   return {
     chars,
     children: (id) =>
@@ -465,10 +459,7 @@ export function kinOf(ctx: SimContext, fam: Family): Kin {
         (a, b) => chars.get(a)!.born - chars.get(b)!.born || a - b,
       ),
     members: (d) => membersOf(fam, d),
-    left:
-      fam.captives.size === 0
-        ? fam.left
-        : new Set([...fam.left, ...[...fam.captives.values()].map((c) => c.ruler)]),
+    left: { has: (id) => fam.left.has(id) || held.has(id) },
   };
 }
 

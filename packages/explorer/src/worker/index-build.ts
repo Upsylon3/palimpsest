@@ -60,13 +60,15 @@ export const INDEX_KINDS: readonly EntityKind[] = [
 const GIVEN_SLOT = 255;
 
 /**
- * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" where the entity kind
- * says "water"; every other word is the same. A given name, which many characters carry, has
- * none (`GIVEN_SLOT`). A kind the table lacks is a bug, so it throws.
+ * The place of a kind of name in `INDEX_KINDS`. A name record says "sea" or "ocean" where the entity
+ * kind says "water", and "continent" where it says "landmass"; every other word is the same. A given
+ * name, which many characters carry, has none (`GIVEN_SLOT`). A kind the table lacks is a bug, so it
+ * throws.
  */
 function slotOf(kind: NameKind | EntityKind): number {
   if (kind === "given") return GIVEN_SLOT;
-  const entity: EntityKind = kind === "sea" ? "water" : kind;
+  const entity: EntityKind =
+    kind === "sea" || kind === "ocean" ? "water" : kind === "continent" ? "landmass" : kind;
   const slot = INDEX_KINDS.indexOf(entity);
   if (slot < 0) throw new Error(`index-build: "${kind}" is not one of the index kinds`);
   return slot;

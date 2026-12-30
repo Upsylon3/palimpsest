@@ -1,7 +1,11 @@
+import { expect } from "vitest";
+import { checkHistoryInvariants } from "../src/history/invariants";
 import type { HistoryEvent } from "../src/history/types";
 import { generateWorld } from "../src/world/generate";
+import { checkGeographyInvariants } from "../src/world/invariants";
 import type { FlatSize, WorldSettingsInput } from "../src/world/settings";
-import type { FlatWorld } from "../src/world/types";
+import type { FlatWorld, World } from "../src/world/types";
+import { checkProvinces } from "./provinces/structure";
 
 /**
  * The first of some standard worlds in which `has` holds. What a seed makes changes with every
@@ -36,7 +40,13 @@ export function worldsWith(
 }
 
 /** How many events of these worlds are what a test needs. */
-export const countEvents = (
-  worlds: readonly FlatWorld[],
-  is: (e: HistoryEvent) => boolean,
-): number => worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);
+export const countEvents = (worlds: readonly World[], is: (e: HistoryEvent) => boolean): number =>
+  worlds.reduce((n, w) => n + w.society.history.events.filter(is).length, 0);
+
+/** Fails with the seed and every rule of the geography, the history and the provinces it breaks. */
+export function checkWorld(world: World): void {
+  const broken = [...checkGeographyInvariants(world), ...checkHistoryInvariants(world)];
+  const seed = `seed ${world.settings.seed}`;
+  expect(broken.map((v) => `${v.code}: ${v.message}`).join("\n"), seed).toBe("");
+  checkProvinces(world);
+}

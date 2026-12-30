@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { INNOVATION } from "../../src/history/innovations";
+import { foldName } from "../../src/language/names";
 import { generateWorld } from "../../src/world/generate";
-import { checkGeographyInvariants } from "../../src/world/invariants";
 import type { Geography, World } from "../../src/world/types";
+import { checkWorld } from "../world-with";
 
 /** The mean over all cells between two latitudes, degrees north. */
 function mean(p: World, what: "temperature" | "precipitation", from: number, to: number): number {
@@ -40,12 +42,43 @@ function pieces({ mesh }: Geography, of: ArrayLike<number>, id: number): number 
 describe("a planet", () => {
   let made: World[] | undefined;
   const planets = (): World[] =>
-    (made ??= ["p0", "p1", "p2"].map((seed) =>
-      generateWorld({ seed, size: "tiny-planet", historyYears: 100 }),
+    (made ??= ["p7", "p11", "p14"].map((seed) =>
+      generateWorld({ seed, size: "tiny-planet", historyYears: 1500 }),
     ));
 
-  it("keeps every rule of the land", () => {
-    for (const p of planets()) expect(checkGeographyInvariants(p)).toEqual([]);
+  it("keeps every rule of the land and of its history", () => {
+    for (const p of planets()) checkWorld(p);
+  });
+
+  it("has lands that meet when a ship arrives, which may have followed the coast before it crossed", () => {
+    const crossedFrom = planets().flatMap((p) =>
+      [...p.society.history.events.of("lands-met")].map((e) => {
+        const crossing = e.causes.find((c) => c.kind === "condition" && c.code === "sea-crossing");
+        return crossing?.kind === "condition" && crossing.province !== e.provinces[0];
+      }),
+    );
+    expect(crossedFrom).toContain(true);
+  });
+
+  it("has continents without a name until somebody can map them, and nothing else has that name", () => {
+    let named = 0;
+    for (const { geography, society } of planets()) {
+      const { names, features, history } = society;
+      for (const land of geography.landmasses) {
+        const name = names[features.landmass[land.id]!];
+        if (land.kind !== "continent" || name === undefined) continue;
+        named++;
+        const mapped = history.innovations[INNOVATION.astrolabe]!.year;
+        expect(mapped).toBeGreaterThanOrEqual(0);
+        expect(name.coinedYear).toBeGreaterThanOrEqual(mapped);
+        // A person may be called anything.
+        const same = names.filter(
+          (n) => n.kind !== "given" && foldName(n.text) === foldName(name.text),
+        );
+        expect(same).toEqual([name]);
+      }
+    }
+    expect(named).toBeGreaterThan(0);
   });
 
   it("is cold at both poles, wet at the equator and dry between", () => {
