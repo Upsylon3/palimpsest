@@ -12,13 +12,18 @@ import type { FlatGeography, FlatWorld, World } from "../world/types";
 import type { Atlas } from "./atlas";
 import { Flattener, type Frame } from "./frame";
 
-/** A part of a planet as a flat world, which the map and the plans of towns draw like any other. */
+/**
+ * A part of a planet as a flat world, for drawing: the map and the plans of towns do that as with
+ * any other. Whoever wants figures, ranks or words asks the planet, since a sheet knows nothing
+ * about the lands of a province elsewhere.
+ */
 export interface Sheet {
   /** Its number in `Atlas.plans`. */
   plan: number;
   /**
    * Its cells, lands, waters, rivers, ranges and volcanoes have numbers of their own; provinces,
-   * settlements, realms, events and all else have those of the planet.
+   * settlements, realms, events and all else have those of the planet. Of an event only the cell is
+   * the sheet's: a river or a volcano that it tells of has the planet's number.
    */
   world: FlatWorld;
   /**
@@ -173,8 +178,10 @@ function* layOut(planet: RoundMeshData, frame: Frame, spacing: number): Generato
   const y = new Float64Array(n + 1);
   const neighborStart = new Int32Array(n + 2);
   const neighborList = new Int32Array(sides);
+  yield;
   const polygonStart = new Int32Array(n + 2);
   const polygonX = new Float64Array(sides);
+  yield;
   const polygonY = new Float64Array(sides);
   const area = new Float64Array(n + 1);
   const isMapEdge = new Uint8Array(n + 1);
@@ -266,7 +273,7 @@ function* cutWaters(
   const rivers: River[] = [];
   const riverIds: number[] = [];
   const firstOf = new Int32Array(planet.rivers.length);
-  yield* inSteps(planet.rivers.length, RECORDS, (first, end) => {
+  yield* inSteps(planet.rivers.length, RECORDS / 4, (first, end) => {
     for (const river of planet.rivers.slice(first, end)) {
       firstOf[river.id] = rivers.length;
       let from = 0;
@@ -305,8 +312,9 @@ function* cutWaters(
 }
 
 /**
- * Cuts a sheet out of a planet, a few ms of work at a time, so that a page can draw in between.
- * Its rim becomes sea, so that every coast closes and every river has a mouth, out of sight.
+ * Cuts a sheet out of a planet, a few ms of work at a time (at most about 10, for the ranges of a
+ * full planet), so that a page can draw in between. Its rim becomes sea, so that every coast closes
+ * and every river has a mouth, out of sight.
  */
 export function* cutting(world: World, atlas: Atlas, plan: number): Generator<void, Sheet> {
   const { geography: g, land, provinces: map, society } = world;

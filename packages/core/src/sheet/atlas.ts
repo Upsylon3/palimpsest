@@ -159,6 +159,7 @@ export function planAtlas(world: World): Atlas {
       break;
     }
   }
+  if (sheets.length > NO_SHEET) throw new RangeError("a planet has too many lands");
   const plans = sheets.map(({ middle, ids }): SheetPlan => ({
     middle,
     width: side,

@@ -109,11 +109,12 @@ export function buildOverlayScene(
     riverLevel,
     groundLevel,
     labelSites: buildLabelSites(world),
-    realmTint: tints.realms,
+    // Copies: a scene is sent to the page for good, and all sheets of a planet share its tints.
+    realmTint: tints.realms.slice(),
     routes: buildRouteLayer(world, spotXY, riverLevel),
     palettes: {
-      faith: tints.faiths,
-      people: tints.peoples,
+      faith: tints.faiths.slice(),
+      people: tints.peoples.slice(),
       densitySteps: densityEdges(world),
     },
   };

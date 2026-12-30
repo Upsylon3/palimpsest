@@ -6,6 +6,11 @@ import { cellKm, meshFromData, type FlatMesh, type FlatWorld } from "@palimpsest
  * saves much of the way.
  */
 const COST = { foot: 2, ship: 3, loadingKm: 60 };
+/**
+ * Where a sheet has cut land off, its rim is sea, out of sight. A ship takes that way only where
+ * the waters of the sheet join nowhere else: a step costs so many times as much there.
+ */
+const BY_THE_RIM = 10;
 /** The most that a way gets on by each step, in cells: the fastest stretch of ten makes 1.36. */
 const FASTEST = 1.5;
 /**
@@ -43,8 +48,8 @@ export class Ways {
   private readonly isWater: Uint8Array;
   private readonly isShore: Uint8Array;
   /**
-   * Per cell, what a step into it costs a road, and a ship, which no land lets in (0): more far out
-   * at sea on a sheet, where cells are larger.
+   * Per cell, what a step into it costs a road, and a ship, which neither land nor lake lets in
+   * (0): more far out at sea on a sheet, where cells are larger.
    */
   private readonly toCross: Uint8Array;
   private readonly toSail: Uint8Array;
@@ -53,6 +58,8 @@ export class Ways {
   private readonly cost: Int32Array;
   private readonly before: Int32Array;
   private search = 0;
+  /** Per cell that lets a ship in, which of the waters that hang together it is in, from 1 on. */
+  private waters: Int32Array | undefined;
   private readonly roads = new Map<number, readonly Stretch[]>();
 
   constructor(
@@ -73,7 +80,9 @@ export class Ways {
       const across = Math.max(1, Math.round(Math.sqrt(mesh.area[cell]!) / this.size));
       isWater[cell] = world.provinces.provinceOf[cell]! < 0 ? 1 : 0;
       toCross[cell] = across * (isWater[cell] === 1 ? COST.ship : COST.foot);
-      toSail[cell] = this.g.isLand[cell] === 1 ? 0 : across;
+      if (this.isSea(cell)) toSail[cell] = across;
+      else if (isWater[cell] === 1 && this.g.waterBodyOf[cell]! < 0)
+        toSail[cell] = across * BY_THE_RIM;
     }
     const { neighborStart, neighborList } = mesh;
     for (let cell = 0; cell < n; cell++)
@@ -227,12 +236,36 @@ export class Ways {
     return line;
   }
 
+  /** Whether a cell is one of the sea: not of a lake, nor of land that the rim of a sheet cuts off. */
+  isSea(cell: number): boolean {
+    const kind = this.g.waterBodies[this.g.waterBodyOf[cell]!]?.kind;
+    return kind !== undefined && kind !== "lake";
+  }
+
+  private findWaters(): Int32Array {
+    const { toSail } = this;
+    const waters = new Int32Array(toSail.length);
+    let count = 0;
+    for (let first = 0; first < waters.length; first++) {
+      if (waters[first] !== 0 || toSail[first] === 0) continue;
+      waters[first] = ++count;
+      const cells = [first];
+      for (const cell of cells) {
+        for (const next of this.around(cell)) {
+          if (waters[next] !== 0 || toSail[next] === 0) continue;
+          waters[next] = count;
+          cells.push(next);
+        }
+      }
+    }
+    return waters;
+  }
+
   /** The way of a ship from one sea cell to another; null when no water joins them. */
   bySea(from: number, to: number): number[] | null {
-    const { waterBodyOf } = this.g;
-    if (waterBodyOf[from] !== waterBodyOf[to]) return null;
-    const cells = this.cheapest(from, to, this.toSail, 0, FASTEST * this.size);
-    return cells === null ? null : this.taut(cells, true);
+    this.waters ??= this.findWaters();
+    if (this.waters[from] !== this.waters[to]) return null;
+    return this.taut(this.cheapest(from, to, this.toSail, 0, FASTEST * this.size)!, true);
   }
 
   /**
@@ -285,7 +318,7 @@ export class Ways {
   offShore(cell: number): number {
     const near = new Set([cell]);
     for (const c of near) {
-      if (this.g.isLand[c] !== 1) return c;
+      if (this.isSea(c)) return c;
       for (const next of this.around(c)) near.add(next);
     }
     return -1;

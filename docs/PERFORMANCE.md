@@ -296,14 +296,14 @@ After the last core stage the worker builds the atlas scene (`buildAtlasScene`: 
 
 Measured on the machine above, in Node 26 with a throwaway script that generated the world, ran `buildAtlasScene` once to warm up, then timed three further runs (all within 6% of each other) and summed the byte lengths of the buffers `transferablesOf({ world, scene })` returns, which is what the `done` message transfers (1 MB is 10^6 bytes). The payload moves between threads by transfer, not by copy, so its size costs memory and no time. A deep world's wait is therefore dominated by generation (3.9 s) and the scene build (3.1 s) together; tiles are then drawn on demand on the main thread.
 
-**Glyphs as arrays, and a shorter search for roads (2.0).** The signs of the land are one array for each property instead of an object each, the grid of the climates is filled without a list per point, and the search for a road leaves out what can no longer be cheaper. The pictures are the same, to the last bit. Only a line of ships is now truly the shortest, where it used to be one of the first found. Times are the middle of five runs, in seconds, alone on the fast cores.
+**Glyphs as arrays, and a shorter search for roads (2.0).** The signs of the land are one array for each property instead of an object each, the grid of the climates is filled without a list per point, and the search for a road leaves out what can no longer be cheaper. The pictures are the same, to the last bit. Only a line of ships here and there is another one: that through the fewest cells, where it used to be one of the first found. Times are the middle of five runs, in seconds, alone on the fast cores.
 
 | What is drawn once per world | standard (perf-1) before | now  | deep (perf-1) before | now  |
 | ---------------------------- | ------------------------ | ---- | -------------------- | ---- |
 | the ground                   | 0.34                     | 0.19 | 1.48                 | 0.50 |
 | what lies over it            | 0.27                     | 0.21 | 0.66                 | 0.47 |
 
-**A land of a planet (2.0).** Planet `d` has 30 sheets. `planAtlas` takes 0.7 s, once per planet, and so do the tints of its realms, faiths and peoples, 1.3 s. `cutSheet` stays under 21 ms at a time.
+**A land of a planet (2.0).** Planet `d` has 30 sheets. `planAtlas` takes 0.7 s, once per planet, and so do the tints of its realms, faiths and peoples, 1.3 s. The longest step of `cutting` takes about 10 ms.
 
 | Sheet of planet `d`        | cells   | signs   | cut    | ground | over it | in all |
 | -------------------------- | ------- | ------- | ------ | ------ | ------- | ------ |

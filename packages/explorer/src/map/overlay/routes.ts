@@ -1,6 +1,7 @@
 import {
   TRADE_INTERVAL,
   isElsewhere,
+  seaPorts,
   waterside,
   type FlatWorld,
   type YearState,
@@ -42,6 +43,12 @@ export interface CanalLine {
   level: number;
 }
 
+/** A place that a road leads through: a market, or the seat of a province. */
+interface Stop {
+  cell: number;
+  province: number;
+}
+
 /** A way as the map draws it, with its corners rounded. */
 function lineOf(ways: Ways, way: readonly Stretch[]): RouteLine {
   const line: RouteLine = {
@@ -64,11 +71,12 @@ function lineOf(ways: Ways, way: readonly Stretch[]): RouteLine {
 }
 
 /**
- * Every route's line, once per world. A land or river route is a road from its first market
- * through the seats of the provinces between to its last, round the bays and the lakes, or by
- * ship over a deep one. A sea route goes by water from port to port, or from the nearest shore of
- * a market that is no port. On a sheet a road has only the parts between places that are there, and
- * a way by sea that ends elsewhere has no line at all.
+ * Every route's line, once per world. A road leads from its first market through the seats of the
+ * provinces between to its last, round the bays and the lakes, or by ship over a deep one; between
+ * two provinces that are no neighbours the goods go by ship from port to port. A sea route goes by
+ * water all the way, from the nearest shore of a market that is no port, if one sea joins its ends.
+ * On a sheet a road that goes on elsewhere runs out of sight, and a way by sea that ends elsewhere
+ * has no line at all.
  */
 export function buildRouteLayer(
   world: FlatWorld,
@@ -77,14 +85,17 @@ export function buildRouteLayer(
 ): RouteLayer {
   const h = world.society.history;
   const g = world.geography;
-  const { provinces } = world.provinces;
+  const { provinces, adjacency, adjacencyStart } = world.provinces;
+  const isBeside = (p: number, q: number): boolean =>
+    adjacency.subarray(adjacencyStart[p], adjacencyStart[p + 1]).includes(q);
+  const { port } = seaPorts(world);
   const ways = new Ways(world, spotXY);
-  const isSea = (cell: number): boolean => g.isLand[cell] !== 1;
+  const isWet = (cell: number): boolean => g.isLand[cell] !== 1;
   const isGone = (cell: number): boolean => isElsewhere(g.mesh, cell);
   /** The line of a sea route; null when no water joins its ends. */
   const voyage = (from: number, to: number): Stretch[] | null => {
     const [a, b] = [from, to].map((cell) => {
-      const beside = waterside(g, cell, isSea);
+      const beside = waterside(g, cell, (c) => ways.isSea(c));
       const port = beside < 0 ? [] : [spotXY[2 * cell]!, spotXY[2 * cell + 1]!];
       return { port, off: beside < 0 ? ways.offShore(cell) : beside };
     }) as [{ port: number[]; off: number }, { port: number[]; off: number }];
@@ -109,6 +120,7 @@ export function buildRouteLayer(
   const road = (stops: readonly number[]): Stretch[] => {
     const out: { isShip: boolean; line: number[] }[] = [];
     for (let i = 1; i < stops.length; i++) {
+      if (stops[i] === stops[i - 1]) continue;
       for (const { isShip, line } of ways.byRoad(stops[i - 1]!, stops[i]!)) {
         const last = out.at(-1);
         if (last?.isShip === isShip) last.line.push(...line.slice(2));
@@ -117,11 +129,50 @@ export function buildRouteLayer(
     }
     return out;
   };
-  /** A road by those of the stops that lie on its way: on a sheet, the parts between places that are there. */
-  const roadBy = (stops: readonly number[]): Stretch[] => {
-    const gap = stops.findIndex(isGone);
-    if (gap < 0) return road(onTheWay(stops));
-    return [...road(onTheWay(stops.slice(0, gap))), ...roadBy(stops.slice(gap + 1))];
+  /** How far a cell lies beyond the frame of the map, km; below 0 inside. */
+  const beyond = (cell: number): number => {
+    const [x, y] = [g.mesh.x[cell]!, g.mesh.y[cell]!];
+    return Math.max(-x, x - g.mesh.width, -y, y - g.mesh.height);
+  };
+  /**
+   * Out of sight on the way from a province to the next, which has its seat elsewhere: the
+   * outermost of its cells that are there, or without any those of the first. Nothing where all of
+   * them are in sight.
+   */
+  const wayOut = (from: number, next: number): number[] => {
+    const cells = [next, from].map((p) => provinces[p]!.cells).find((c) => c.length > 0)!;
+    const last = cells.reduce((a, b) => (beyond(b) > beyond(a) ? b : a));
+    return beyond(last) > 0 ? [last] : [];
+  };
+  /** A road by those of its stops that lie on the way: on a sheet each part of it that is there. */
+  const roadBy = (stops: readonly Stop[]): Stretch[] => {
+    const out: Stretch[] = [];
+    for (let i = 0; i < stops.length; i++) {
+      if (isGone(stops[i]!.cell)) continue;
+      const cells = i > 0 ? wayOut(stops[i]!.province, stops[i - 1]!.province) : [];
+      for (; i < stops.length && !isGone(stops[i]!.cell); i++) cells.push(stops[i]!.cell);
+      if (i < stops.length) cells.push(...wayOut(stops[i - 1]!.province, stops[i]!.province));
+      out.push(...road(onTheWay(cells)));
+    }
+    return out;
+  };
+  /** The way from stop to stop: by road between neighbours, else by ship from port to port. */
+  const byLegs = (stops: readonly Stop[]): Stretch[] => {
+    const out: Stretch[] = [];
+    let onLand = [stops[0]!];
+    for (let i = 1; i < stops.length; i++) {
+      const [last, next] = [stops[i - 1]!, stops[i]!];
+      const [from, to] = [port[last.province]!, port[next.province]!];
+      const isOver = !isBeside(last.province, next.province) && from >= 0 && to >= 0;
+      const ship = isOver ? voyage(from, to) : null;
+      if (ship !== null) {
+        out.push(...roadBy([...onLand, { cell: from, province: last.province }]), ...ship);
+        onLand = [{ cell: to, province: next.province }];
+      }
+      onLand.push(next);
+    }
+    out.push(...roadBy(onLand));
+    return out;
   };
 
   let maxVolume = 0;
@@ -130,14 +181,15 @@ export function buildRouteLayer(
     const from = h.settlements[r.from]!;
     const to = h.settlements[r.to]!;
     const between = r.provinces.filter((p) => p !== from.province && p !== to.province);
-    const stops = [from.cell, ...between.map((p) => provinces[p]!.seat), to.cell];
-    if (r.mode !== "sea") return lineOf(ways, roadBy(stops));
+    const seats = between.map((province): Stop => ({ cell: provinces[province]!.seat, province }));
+    const stops = [from, ...seats, to];
+    if (r.mode !== "sea") return lineOf(ways, byLegs(stops));
     if (isGone(from.cell) || isGone(to.cell)) return lineOf(ways, []);
-    return lineOf(ways, voyage(from.cell, to.cell) ?? roadBy(stops));
+    return lineOf(ways, voyage(from.cell, to.cell) ?? byLegs(stops));
   });
   const canals = new Map<number, CanalLine>();
   const levelAt = (cell: number): number =>
-    waterside(g, cell, isSea) >= 0
+    waterside(g, cell, isWet) >= 0
       ? 0
       : Math.min(
           ...g.hydrology.rivers.flatMap(({ id, cells }) =>
