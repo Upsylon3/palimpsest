@@ -14,10 +14,16 @@ export interface Details {
 
 /**
  * The plan of a settlement, with the families that live on it and what the place tells. `waters`
- * are the shores and rivers of the map, from whoever has them.
+ * are the shores and rivers of the map, from whoever has them, and `homes` what grows where each
+ * people comes from, for a sheet of a planet (`createPlan`).
  */
-export function createDetails(world: FlatWorld, settlement: number, waters?: Waters): Details {
-  const plan = createPlan(world, settlement, waters);
+export function createDetails(
+  world: FlatWorld,
+  settlement: number,
+  waters?: Waters,
+  homes?: Uint8Array,
+): Details {
+  const plan = createPlan(world, settlement, waters, homes);
   const streams = createStreams(`${world.settings.seed}/plan/${settlement}`);
   const families = familiesOf(world, plan, streams);
   return { plan, families, legends: legendsOf(world, plan, families, streams) };

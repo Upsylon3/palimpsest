@@ -1,4 +1,4 @@
-import { generateWorld } from "@palimpsest/core";
+import { generateWorld, type WorldSize } from "@palimpsest/core";
 import { describe, expect, it } from "vitest";
 import { keptWorldOf, surplus, worldId, type KeptWorld } from "../src/saves/kept-world.js";
 import { decodeView, encodeView } from "../src/ui/share.js";
@@ -24,13 +24,20 @@ describe("kept worlds", () => {
     expect(dry.chosen).toEqual({ landFraction: 0.6, turbulence: 0.9 });
   });
 
+  const world = (opened: number, saved = false, size: WorldSize = "tiny"): KeptWorld => ({
+    ...{ id: `w${opened}`, name: "", seed: "", size, years: 400, version: "" },
+    ...{ picture: null, opened, saved },
+  });
+
   it("lets go of all but the five opened last, and never of a saved one", () => {
-    const world = (opened: number, saved = false): KeptWorld => ({
-      ...{ id: `w${opened}`, name: "", seed: "", size: "tiny", years: 400, version: "" },
-      ...{ picture: null, opened, saved },
-    });
     const five = [30, 10, 50, 40, 20].map((t) => world(t));
     expect(surplus(five)).toEqual([]);
     expect(surplus([world(60), ...five, world(1, true), world(5)])).toEqual(["w10", "w5"]);
+  });
+
+  it("keeps the last two planets nobody saved, besides the last five other worlds", () => {
+    const sixWorlds = [30, 10, 50, 40, 20, 60].map((t) => world(t));
+    const threePlanets = [25, 5, 35].map((t) => world(t, false, "planet"));
+    expect(surplus([...sixWorlds, ...threePlanets]).sort()).toEqual(["w10", "w5"]);
   });
 });

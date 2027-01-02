@@ -1,4 +1,6 @@
 import type { FlatMeshData, FlatWorld, YearState } from "@palimpsest/core";
+import { ownerOf } from "../../state/year-state.js";
+import type { Csr } from "../../worker/index-build.js";
 
 /** One ocean label for each this many km of width. */
 export const OCEAN_SPAN_KM = 1500;
@@ -6,12 +8,14 @@ export const OCEAN_SPAN_KM = 1500;
 const SEA_EDGE_MARGIN = 0.1;
 
 /**
- * The places labels go that do not depend on the year, built once per world (in the worker, with
- * the overlay scene): plain typed arrays, so they travel in `done` like the rest. A sea or ocean
- * has one entry per label (an ocean one for each 1 500 km of width), sorted by body, the one
- * farthest from land first.
+ * The places labels go, built once per world (in the worker, with the overlay scene). All but those
+ * of the realms do not depend on the year: plain typed arrays, so they travel in `done` like the
+ * rest. A sea or ocean has one entry per label (an ocean one for each 1 500 km of width), sorted by
+ * body, the one farthest from land first.
  */
 export interface LabelSites {
+  /** Those of the realms in the year that the map opens with, for the other years to start from. */
+  realms: RealmLands;
   landmass: Sites;
   province: Sites;
   lake: Sites;
@@ -70,50 +74,154 @@ export interface Sites {
   spotChord: Float64Array;
 }
 
+/** Where the name of one group of cells goes, as `Sites` has it for all of them. */
+interface Site {
+  cell: number;
+  radius: number;
+  chord: Chord;
+  spots: readonly Chord[];
+}
+
+/** Where the names of the realms go as long as each province has the holder it has here. */
+export interface RealmLands {
+  /** The realm that holds each province, -1 for none. */
+  holder: Int32Array;
+  /** By realm; one without land on the map has no place. */
+  sites: readonly (Site | null | undefined)[];
+}
+
 /** Whether a cell lies on the map itself: a sheet goes on a little beyond its frame, where no name belongs. */
 export const isInFrame = ({ x, y, width, height }: FlatMeshData, cell: number): boolean =>
   x[cell]! >= 0 && x[cell]! <= width && y[cell]! >= 0 && y[cell]! <= height;
 
-interface Bfs {
-  hops: Int32Array;
-  /** Cells of each group with a neighbour outside it. */
-  boundary: number[][];
+/** The cells of each group, ascending; `group[c]` is the group of cell `c`, -1 for none. */
+function groupsOf(group: Int32Array, groups: number): Csr {
+  const start = new Int32Array(groups + 1);
+  for (let c = 0; c < group.length; c++) if (group[c]! >= 0) start[group[c]! + 1]!++;
+  for (let g = 0; g < groups; g++) start[g + 1]! += start[g]!;
+  const next = start.slice(0, groups);
+  const items = new Int32Array(start[groups]!);
+  for (let c = 0; c < group.length; c++) if (group[c]! >= 0) items[next[group[c]!]!++] = c;
+  return { start, items };
 }
 
-/**
- * Breadth-first distance, in cells, from the edge of each group: `group[c]` is the group of cell
- * `c` (-1 for none), and a cell with a neighbour in another group (or none) is on its edge.
- */
-function distanceFromEdge(mesh: FlatMeshData, group: Int32Array, groups: number): Bfs {
-  const n = mesh.cellCount;
-  const hops = new Int32Array(n).fill(-1);
-  const boundary: number[][] = Array.from({ length: groups }, () => []);
-  const queue = new Int32Array(n);
-  let tail = 0;
-  for (let c = 0; c < n; c++) {
-    const g = group[c]!;
-    if (g < 0) continue;
-    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-      if (group[mesh.neighborList[k]!] !== g) {
-        hops[c] = 0;
-        queue[tail++] = c;
-        boundary[g]!.push(c);
+const cellsOf = ({ start, items }: Csr, g: number): Int32Array =>
+  items.subarray(start[g], start[g + 1]);
+
+const OUTSIDE = -1;
+const UNSEEN = -2;
+
+/** Looks for the places of names in groups of cells, one group after the other. */
+class SiteFinder {
+  /** How far from the edge of the group at hand each of its cells lies, in cells; -1 for all others. */
+  readonly hops: Int32Array;
+  private readonly queue: Int32Array;
+  private atHand: Int32Array = new Int32Array(0);
+
+  constructor(private readonly mesh: FlatMeshData) {
+    this.hops = new Int32Array(mesh.cellCount).fill(OUTSIDE);
+    this.queue = new Int32Array(mesh.cellCount);
+  }
+
+  /** Takes a group in hand, and gives the cells of its edge: those with a neighbour outside it. */
+  take(cells: Int32Array): number[] {
+    const { mesh, hops, queue } = this;
+    for (const c of this.atHand) hops[c] = OUTSIDE;
+    this.atHand = cells;
+    for (const c of cells) hops[c] = UNSEEN;
+    const edge: number[] = [];
+    for (const c of cells) {
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        if (hops[mesh.neighborList[k]!] !== OUTSIDE) continue;
+        queue[edge.push(c) - 1] = c;
         break;
       }
     }
-  }
-  for (let head = 0; head < tail; head++) {
-    const c = queue[head]!;
-    const g = group[c]!;
-    for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
-      const nb = mesh.neighborList[k]!;
-      if (group[nb] === g && hops[nb]! < 0) {
+    // One that is all there is has no edge: its cells all lie as deep.
+    for (const c of edge.length > 0 ? edge : cells) hops[c] = 0;
+    for (let [head, tail] = [0, edge.length]; head < tail; head++) {
+      const c = queue[head]!;
+      for (let k = mesh.neighborStart[c]!; k < mesh.neighborStart[c + 1]!; k++) {
+        const nb = mesh.neighborList[k]!;
+        if (hops[nb] !== UNSEEN) continue;
         hops[nb] = hops[c]! + 1;
         queue[tail++] = nb;
       }
     }
+    return edge;
   }
-  return { hops, boundary };
+
+  /**
+   * The cell farthest from the edge of a group: the most hops from it, and among those the one
+   * nearest their centre, so a broad realm gets its middle and not the first of many equals. With
+   * up to `spots` other places.
+   */
+  siteIn(cells: Int32Array, spots: number): Site | null {
+    if (cells.length === 0) return null;
+    const { mesh, hops } = this;
+    const edge = this.take(cells);
+    let deepest = 0;
+    for (const c of cells) if (hops[c]! > deepest) deepest = hops[c]!;
+    const inmost = cells.filter((c) => hops[c] === deepest);
+    let [sx, sy] = [0, 0];
+    for (const c of inmost) {
+      sx += mesh.x[c]!;
+      sy += mesh.y[c]!;
+    }
+    let cell = -1;
+    let near = Infinity;
+    for (const c of inmost) {
+      const dx = mesh.x[c]! - sx / inmost.length;
+      const dy = mesh.y[c]! - sy / inmost.length;
+      const d = dx * dx + dy * dy;
+      if (d >= near) continue;
+      near = d;
+      cell = c;
+    }
+    const chord = bestChord(mesh, cells, cell);
+    return {
+      ...{ cell, radius: radiusAt(mesh, cell, edge), chord },
+      spots: spots > 0 ? this.spotsIn(cells, cell, chord.width, deepest, spots) : [],
+    };
+  }
+
+  /**
+   * Up to `count` other places in the group at hand, chosen farthest-first among the cells of its
+   * inner half (at least half as many hops from the edge as the site) and at least 0.3 of the site's
+   * chord from the places chosen so far (and 4 cells), each with the widest run of the rows round it.
+   */
+  private spotsIn(
+    cells: Int32Array,
+    site: number,
+    siteChord: number,
+    deepest: number,
+    count: number,
+  ): Chord[] {
+    const { mesh, hops } = this;
+    const inner = cells.filter((c) => hops[c]! * 2 >= deepest);
+    const apart = Math.max(0.3 * siteChord, 4 * Math.sqrt(mesh.area[site]!));
+    /** km² from each to the nearest of the places so far. */
+    const nearest = new Float64Array(inner.length).fill(Infinity);
+    const spots: Chord[] = [];
+    for (let last = site; ;) {
+      let pick = -1;
+      let most = apart * apart;
+      for (let i = 0; i < inner.length; i++) {
+        const dx = mesh.x[inner[i]!]! - mesh.x[last]!;
+        const dy = mesh.y[inner[i]!]! - mesh.y[last]!;
+        const d = Math.min(nearest[i]!, dx * dx + dy * dy);
+        nearest[i] = d;
+        if (pick < 0 ? d >= most : d > most) {
+          pick = i;
+          most = d;
+        }
+      }
+      if (pick < 0) return spots;
+      last = inner[pick]!;
+      spots.push(bestChord(mesh, cells, last));
+      if (spots.length === count) return spots;
+    }
+  }
 }
 
 /** km from `cell` to the nearest of the group's edge cells, plus half a cell to reach the edge itself. */
@@ -129,166 +237,52 @@ function radiusAt(mesh: FlatMeshData, cell: number, edge: readonly number[]): nu
   return Math.sqrt(best === Infinity ? 0 : best) + Math.sqrt(mesh.area[cell]!) / 2;
 }
 
-/**
- * The cell farthest from the edge of each group: the most hops from it, and among those the one
- * nearest their centre, so a broad realm gets its middle and not the first of many equals.
- */
-function interiorSites(
-  mesh: FlatMeshData,
-  group: Int32Array,
-  groups: number,
-  bfs: Bfs,
-  spots = 0,
-): Sites {
-  const best = new Int32Array(groups).fill(-1);
-  for (let c = 0; c < mesh.cellCount; c++) {
-    const g = group[c]!;
-    if (g >= 0 && bfs.hops[c]! > best[g]!) best[g] = bfs.hops[c]!;
-  }
-  const sx = new Float64Array(groups);
-  const sy = new Float64Array(groups);
-  const count = new Int32Array(groups);
-  for (let c = 0; c < mesh.cellCount; c++) {
-    const g = group[c]!;
-    if (g >= 0 && bfs.hops[c] === best[g]) {
-      sx[g]! += mesh.x[c]!;
-      sy[g]! += mesh.y[c]!;
-      count[g]!++;
-    }
-  }
-  const cell = new Int32Array(groups).fill(-1);
-  const near = new Float64Array(groups).fill(Infinity);
-  for (let c = 0; c < mesh.cellCount; c++) {
-    const g = group[c]!;
-    if (g < 0 || bfs.hops[c] !== best[g]) continue;
-    const dx = mesh.x[c]! - sx[g]! / count[g]!;
-    const dy = mesh.y[c]! - sy[g]! / count[g]!;
-    const d = dx * dx + dy * dy;
-    if (d < near[g]!) {
-      near[g] = d;
-      cell[g] = c;
-    }
-  }
-  const radius = new Float64Array(groups);
-  const chord = new Float64Array(groups);
-  const chordX = new Float64Array(groups);
-  const chordY = new Float64Array(groups);
-  const rows: number[][] = Array.from({ length: groups }, () => []);
-  for (let c = 0; c < mesh.cellCount; c++) {
-    const g = group[c]!;
-    if (g < 0 || cell[g]! < 0) continue;
-    if (rowOf(mesh, cell[g]!, c) !== null) rows[g]!.push(c);
-  }
-  for (let g = 0; g < groups; g++) {
-    if (cell[g]! < 0) continue;
-    radius[g] = radiusAt(mesh, cell[g]!, bfs.boundary[g]!);
-    const best = bestChord(mesh, rows[g]!, cell[g]!);
-    chord[g] = best.width;
-    chordX[g] = best.x;
-    chordY[g] = best.y;
-  }
-  const spotsOf = spots > 0 ? spotSites(mesh, group, groups, bfs, cell, chord, best, spots) : null;
-  return {
-    cell,
-    radius,
-    chord,
-    chordX,
-    chordY,
-    spotStart: spotsOf?.start ?? new Int32Array(groups + 1),
-    spotX: spotsOf?.x ?? new Float64Array(0),
-    spotY: spotsOf?.y ?? new Float64Array(0),
-    spotChord: spotsOf?.chord ?? new Float64Array(0),
+/** The places of `groups` groups as plain arrays. */
+function packed(sites: LabelSites["realms"]["sites"], groups: number): Sites {
+  const out: Sites = {
+    cell: new Int32Array(groups).fill(-1),
+    radius: new Float64Array(groups),
+    chord: new Float64Array(groups),
+    chordX: new Float64Array(groups),
+    chordY: new Float64Array(groups),
+    spotStart: new Int32Array(groups + 1),
+    ...{ spotX: new Float64Array(0), spotY: new Float64Array(0), spotChord: new Float64Array(0) },
   };
-}
-
-/**
- * Up to `count` other places in each group, chosen farthest-first among the cells of its inner
- * half (at least half as many hops from the edge as the site) and at least 0.3 of the site's chord
- * from the places chosen so far (and 4 cells), each with the widest run of the rows round it.
- */
-function spotSites(
-  mesh: FlatMeshData,
-  group: Int32Array,
-  groups: number,
-  bfs: Bfs,
-  site: Int32Array,
-  siteChord: Float64Array,
-  deepest: Int32Array,
-  count: number,
-): { start: Int32Array; x: Float64Array; y: Float64Array; chord: Float64Array } {
-  const cellsOf: number[][] = Array.from({ length: groups }, () => []);
-  for (let c = 0; c < mesh.cellCount; c++) if (group[c]! >= 0) cellsOf[group[c]!]!.push(c);
-  const start = new Int32Array(groups + 1);
-  const xs: number[] = [];
-  const ys: number[] = [];
-  const widths: number[] = [];
+  const spots: Chord[] = [];
   for (let g = 0; g < groups; g++) {
-    start[g] = xs.length;
-    const first = site[g]!;
-    if (first < 0) continue;
-    const inner = cellsOf[g]!.filter((c) => bfs.hops[c]! * 2 >= deepest[g]!);
-    const w = Math.sqrt(mesh.area[first]!);
-    const apart = Math.max(0.3 * siteChord[g]!, 4 * w);
-    const nearest = new Float64Array(inner.length);
-    for (let i = 0; i < inner.length; i++) {
-      nearest[i] = Math.hypot(
-        mesh.x[inner[i]!]! - mesh.x[first]!,
-        mesh.y[inner[i]!]! - mesh.y[first]!,
-      );
+    const site = sites[g];
+    if (site) {
+      out.cell[g] = site.cell;
+      out.radius[g] = site.radius;
+      out.chord[g] = site.chord.width;
+      out.chordX[g] = site.chord.x;
+      out.chordY[g] = site.chord.y;
+      spots.push(...site.spots);
     }
-    for (let k = 0; k < count; k++) {
-      let pick = -1;
-      for (let i = 0; i < inner.length; i++) {
-        if (nearest[i]! >= apart && (pick < 0 || nearest[i]! > nearest[pick]!)) pick = i;
-      }
-      if (pick < 0) break;
-      const cell = inner[pick]!;
-      for (let i = 0; i < inner.length; i++) {
-        const d = Math.hypot(
-          mesh.x[inner[i]!]! - mesh.x[cell]!,
-          mesh.y[inner[i]!]! - mesh.y[cell]!,
-        );
-        if (d < nearest[i]!) nearest[i] = d;
-      }
-      const run = bestChord(
-        mesh,
-        cellsOf[g]!.filter((c) => rowOf(mesh, cell, c) !== null),
-        cell,
-      );
-      xs.push(run.x);
-      ys.push(run.y);
-      widths.push(run.width);
-    }
+    out.spotStart[g + 1] = spots.length;
   }
-  start[groups] = xs.length;
-  return {
-    start,
-    x: Float64Array.from(xs),
-    y: Float64Array.from(ys),
-    chord: Float64Array.from(widths),
-  };
-}
-
-/** The row (-ROWS..ROWS, in cell widths from `cell`'s height) a cell `c` lies in, or null when it is farther off. */
-function rowOf(mesh: FlatMeshData, cell: number, c: number): number | null {
-  const w = Math.sqrt(mesh.area[cell]!);
-  const k = Math.round((mesh.y[c]! - mesh.y[cell]!) / w);
-  return Math.abs(k) <= ROWS ? k : null;
+  out.spotX = Float64Array.from(spots, ({ x }) => x);
+  out.spotY = Float64Array.from(spots, ({ y }) => y);
+  out.spotChord = Float64Array.from(spots, ({ width }) => width);
+  return out;
 }
 
 /**
  * The widest unbroken run of cells (a run goes on while the gap to the next cell is under 2.2
  * cell widths) in any of the rows round `cell` that holds a cell within 2.2 widths of it, taken
- * from `cells` (every cell of the group near the site's height). The site's own row wins a tie,
+ * from the `cells` of its group. The site's own row wins a tie,
  * then the nearer rows, so a group that is as wide in every row keeps its name at the site.
  */
-export function bestChord(mesh: FlatMeshData, cells: readonly number[], cell: number): Chord {
+export function bestChord(mesh: FlatMeshData, cells: Iterable<number>, cell: number): Chord {
   const w = Math.sqrt(mesh.area[cell]!);
-  const x0 = mesh.x[cell]!;
+  const [x0, y0] = [mesh.x[cell]!, mesh.y[cell]!];
   const rows: number[][] = Array.from({ length: 2 * ROWS + 1 }, () => []);
+  // Only every so many cells of a broad group are as near its height as that.
+  const reach = (ROWS + 1) * w;
   for (const c of cells) {
-    const k = rowOf(mesh, cell, c);
-    if (k !== null) rows[k + ROWS]!.push(mesh.x[c]!);
+    const dy = mesh.y[c]! - y0;
+    if (dy > reach || dy < -reach) continue;
+    rows[Math.round(dy / w) + ROWS]?.push(mesh.x[c]!);
   }
   let best: Chord = { width: w, x: x0, y: mesh.y[cell]! };
   let bestRank = Infinity;
@@ -313,7 +307,8 @@ export function bestChord(mesh: FlatMeshData, cells: readonly number[], cell: nu
   return best;
 }
 
-export function buildLabelSites(world: FlatWorld): LabelSites {
+/** `holder` has the realm that holds each province when the map opens, if that is known. */
+export function buildLabelSites(world: FlatWorld, holder?: Int32Array): LabelSites {
   const g = world.geography;
   const mesh = g.mesh;
   const n = mesh.cellCount;
@@ -334,22 +329,21 @@ export function buildLabelSites(world: FlatWorld): LabelSites {
       seaGroup[c] = g.waterBodyOf[c]!;
     }
   }
-  const lands = g.landmasses.length;
-  const landBfs = distanceFromEdge(mesh, landGroup, lands);
-  const provinces = world.provinces.provinces.length;
-  const provinceBfs = distanceFromEdge(mesh, provinceGroup, provinces);
-  const lakes = g.hydrology.lakes.length;
-  const lakeBfs = distanceFromEdge(mesh, lakeGroup, lakes);
-  // A sea's edge is its shore: a neighbour that is not in the same sea (land, lake or another sea).
-  const seas = g.waterBodies.length;
-  const seaBfs = distanceFromEdge(mesh, seaGroup, seas);
+  const finder = new SiteFinder(mesh);
+  const sitesOf = (group: Int32Array, groups: number, spots = 0): Sites => {
+    const by = groupsOf(group, groups);
+    const sites = Array.from({ length: groups }, (_, i) => finder.siteIn(cellsOf(by, i), spots));
+    return packed(sites, groups);
+  };
 
-  // The water cell farthest from land, in each slice of the body's width.
-  const seaCells: number[][] = Array.from({ length: seas }, () => []);
-  for (let c = 0; c < n; c++) if (seaGroup[c]! >= 0) seaCells[seaGroup[c]!]!.push(c);
+  // The water cell farthest from land, in each slice of the body's width. A sea's edge is its shore:
+  // a neighbour that is not in the same sea (land, lake or another sea).
+  const seas = groupsOf(seaGroup, g.waterBodies.length);
   const edge = SEA_EDGE_MARGIN * Math.min(mesh.width, mesh.height);
-  const seaSites = seaCells.map((cells, id): SeaSite[] => {
+  const seaSites = g.waterBodies.map((_, id): SeaSite[] => {
+    const cells = cellsOf(seas, id);
     if (cells.length === 0) return [];
+    const shore = finder.take(cells);
     let x0 = Infinity;
     let x1 = -Infinity;
     for (const c of cells) {
@@ -372,18 +366,18 @@ export function buildLabelSites(world: FlatWorld): LabelSites {
         if (pass && !inside(c)) continue;
         const k = sliceOf(c);
         if (!pass && best[k]! >= 0) continue;
-        if (best[k]! < 0 || seaBfs.hops[c]! > seaBfs.hops[best[k]!]!) best[k] = c;
+        if (best[k]! < 0 || finder.hops[c]! > finder.hops[best[k]!]!) best[k] = c;
       }
     }
     return Array.from(best)
       .filter((c) => c >= 0)
       .map((cell) => ({
         cell,
-        radius: radiusAt(mesh, cell, seaBfs.boundary[id]!),
+        radius: radiusAt(mesh, cell, shore),
         // Along its own slice: the row runs on through the others, whose names would stand there too.
         chord: bestChord(
           mesh,
-          cells.filter((c) => sliceOf(c) === sliceOf(cell) && rowOf(mesh, cell, c) !== null),
+          cells.filter((c) => sliceOf(c) === sliceOf(cell)),
           cell,
         ),
       }));
@@ -405,10 +399,12 @@ export function buildLabelSites(world: FlatWorld): LabelSites {
       seaChordY.push(site.chord.y);
     }
   });
+  const nowhere = { holder: new Int32Array(world.provinces.provinces.length).fill(-1), sites: [] };
   return {
-    landmass: interiorSites(mesh, landGroup, lands, landBfs, SPOTS),
-    province: interiorSites(mesh, provinceGroup, provinces, provinceBfs),
-    lake: interiorSites(mesh, lakeGroup, lakes, lakeBfs),
+    realms: holder === undefined ? nowhere : new RealmFinder(world, nowhere).withHolder(holder),
+    landmass: sitesOf(landGroup, g.landmasses.length, SPOTS),
+    province: sitesOf(provinceGroup, world.provinces.provinces.length),
+    lake: sitesOf(lakeGroup, g.hydrology.lakes.length),
     seaBody: Int32Array.from(seaBody),
     seaCell: Int32Array.from(seaCell),
     seaRadius: Float64Array.from(seaRadius),
@@ -425,28 +421,70 @@ export interface RealmSites {
   area: Float64Array;
 }
 
-const realmSites = new WeakMap<YearState, RealmSites>();
+/** Finds the realms' places year after year: anew only for those whose land is not the same. */
+class RealmFinder {
+  private readonly finder: SiteFinder;
+  private readonly provinces: Csr;
+  private readonly years = new WeakMap<YearState, RealmSites>();
 
-export function realmSitesOf(world: FlatWorld, state: YearState): RealmSites {
-  const known = realmSites.get(state);
-  if (known !== undefined) return known;
-  const mesh = world.geography.mesh;
-  const realms = world.society.history.realms.length;
-  const provinceOf = world.provinces.provinceOf;
-  const group = new Int32Array(mesh.cellCount).fill(-1);
-  for (let c = 0; c < mesh.cellCount; c++) {
-    const p = provinceOf[c]!;
-    if (p < 0 || !isInFrame(mesh, c)) continue;
-    const r = state.provinceOwner[p]!;
-    if (r >= 0 && state.realmAlive[r] === 1) group[c] = r;
+  constructor(
+    private readonly world: FlatWorld,
+    private last: RealmLands,
+  ) {
+    const { mesh } = world.geography;
+    this.finder = new SiteFinder(mesh);
+    const onMap = world.provinces.provinceOf.map((p, c) => (isInFrame(mesh, c) ? p : -1));
+    this.provinces = groupsOf(onMap, world.provinces.provinces.length);
   }
-  const area = new Float64Array(realms);
-  world.provinces.provinces.forEach((p, i) => {
-    const r = state.provinceOwner[i]!;
-    if (r >= 0 && state.realmAlive[r] === 1) area[r]! += p.areaKm2;
-  });
-  const sites = interiorSites(mesh, group, realms, distanceFromEdge(mesh, group, realms), SPOTS);
-  const result = { sites, area };
-  realmSites.set(state, result);
-  return result;
+
+  withHolder(holder: Int32Array): RealmLands {
+    const { last, finder, provinces } = this;
+    /** The provinces of each realm that has some more or some less. */
+    const lands = new Map<number, number[]>();
+    holder.forEach((realm, p) => {
+      const before = last.holder[p]!;
+      if (realm === before) return;
+      for (const r of [realm, before]) if (r >= 0) lands.set(r, []);
+    });
+    holder.forEach((realm, p) => lands.get(realm)?.push(p));
+    const sites = [...last.sites];
+    for (const [realm, held] of lands) {
+      const parts = held.map((p) => cellsOf(provinces, p));
+      const cells = new Int32Array(parts.reduce((sum, part) => sum + part.length, 0));
+      let at = 0;
+      for (const part of parts) {
+        cells.set(part, at);
+        at += part.length;
+      }
+      sites[realm] = finder.siteIn(cells.sort(), SPOTS);
+    }
+    return (this.last = { holder, sites });
+  }
+
+  in(state: YearState): RealmSites {
+    let found = this.years.get(state);
+    if (found !== undefined) return found;
+    const { realms } = this.world.society.history;
+    const holder = holdersIn(state);
+    const area = new Float64Array(realms.length);
+    this.world.provinces.provinces.forEach(({ areaKm2 }, p) => {
+      if (holder[p]! >= 0) area[holder[p]!]! += areaKm2;
+    });
+    found = { sites: packed(this.withHolder(holder).sites, realms.length), area };
+    this.years.set(state, found);
+    return found;
+  }
+}
+
+/** The realm that holds each province in a year, -1 for none. */
+export const holdersIn = (state: YearState): Int32Array =>
+  state.provinceOwner.map((_, p) => ownerOf(state, p));
+
+const finders = new WeakMap<LabelSites, RealmFinder>();
+
+/** The realms' places in a year; `known` is of the same map. */
+export function realmSitesOf(world: FlatWorld, known: LabelSites, state: YearState): RealmSites {
+  let finder = finders.get(known);
+  if (finder === undefined) finders.set(known, (finder = new RealmFinder(world, known.realms)));
+  return finder.in(state);
 }

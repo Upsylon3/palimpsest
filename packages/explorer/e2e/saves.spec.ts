@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { generateTiny, hook, map } from "./helpers.js";
+import { generate, generateTiny, globe, hook, map } from "./helpers.js";
 
 // The worlds kept in the browser: through reloads, updates of the app and a full disk.
 
@@ -98,11 +98,25 @@ test(
   },
 );
 
-test("Save says when the browser has no room, and the map goes on", async ({ page }) => {
+/** Lets the browser keep no more than so many bytes. */
+async function leaveRoom(page: Page, quotaSize: number): Promise<void> {
   await page.goto("");
   const { origin } = new URL(page.url());
   const devtools = await page.context().newCDPSession(page);
-  await devtools.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 20_000 });
+  await devtools.send("Storage.overrideQuotaForOrigin", { origin, quotaSize });
+}
+
+test("a planet that finds no room says so by itself, and can be looked at all the same", async ({
+  page,
+}) => {
+  await leaveRoom(page, 20_000);
+  await generate(page, "p0", "?size=tiny-planet");
+  await expect(page.getByText(/no room to keep this planet/)).toBeVisible();
+  await expect(globe(page)).toBeVisible();
+});
+
+test("Save says when the browser has no room, and the map goes on", async ({ page }) => {
+  await leaveRoom(page, 20_000);
   await generateTiny(page, "full");
   await button(page, "Save").click();
   await expect(page.getByText(/no room left/)).toBeVisible();

@@ -3,21 +3,18 @@ import { INK, LAND, RIPPLE_HALF_WIDTH, RIPPLES } from "../map/atlas/palette.js";
 import {
   HATCH_THINNER,
   LIT_EDGE_WIDTH,
-  LIT_ROUTE_CASING_WIDTH,
-  LIT_ROUTE_WIDTH,
   PAINTED_LAND,
   PAPER,
   VEIL_ALPHA,
 } from "../map/overlay/palette.js";
 import { SHIP_DOT, SHIP_GAP } from "../map/overlay/routes.js";
-import { HATCHED, LIT, NOBODY, WHICH, WIDTH_PARTS } from "./colours.js";
+import { HATCHED, LIT, MOST_OUTLINES, NOBODY, WHICH, WIDTH_PARTS } from "./colours.js";
 import { RIM_SHARE, SHALLOW } from "./faces.js";
 import {
   BLOTCH,
   BLOTCH_MOST,
   LIGHT_FULL,
   NET_DEG,
-  NET_INK,
   NET_THINS_DEG,
   rgbOf,
   RING_INK,
@@ -115,6 +112,7 @@ uniform vec4 litInk;
 uniform vec3 litEdge;
 uniform vec3 sea;
 uniform vec3 deepSea;
+uniform float net;
 uniform float seaMottle;
 uniform float landMottle;
 uniform float coast;
@@ -129,6 +127,15 @@ uniform vec4 pen[2];
 uniform float penWidth[2];
 uniform float hatchGap;
 uniform float hatchLine;
+/** The outlines round lands that stand out: by province a bit for each that it is in, */
+uniform usampler2D marks;
+uniform int outlines;
+/** the ink and how much of it the line has, how much covers the land, and whether it is dashed. */
+uniform vec4 outlineInk[${MOST_OUTLINES}];
+uniform vec2 outlineLand[${MOST_OUTLINES}];
+/** Half the width of the line in px, and from dash to dash, in dots. */
+uniform float outlineWidth;
+uniform float dashGap;
 out vec4 colour;
 
 const float HALF_PI = 1.57079632679;
@@ -184,6 +191,45 @@ Two nearestTwo(uint look[16], float weight[16], float all) {
 }
 
 vec3 over(vec3 under, vec3 paint, float share) { return mix(under, paint, share); }
+
+/** The outlines over what is painted. \`dots\` of the largest picture lie on a px. */
+vec3 outlined(vec3 seen, vec2 at, int side, float dots, float inland, float soft, float land) {
+  // The dots are as large as the line is wide, or none would tell how far off its middle is.
+  int L = int(clamp(ceil(log2(dots * (outlineWidth + .5)) - .3), 0., levels - 1.));
+  float size = side0 / exp2(float(L));
+  vec2 on = at * size - .5;
+  ivec2 first = ivec2(floor(on)) - 1;
+  vec2 part = on - vec2(first);
+  ivec2 last = ivec2(int(size) - 1);
+  vec4 within = vec4(0.);
+  float all = 1e-6;
+  for (int k = 0; k < 16; k++) {
+    ivec2 ij = ivec2(k & 3, k >> 2);
+    uint region = texelFetch(province, ivec3(clamp(first + ij, ivec2(0), last), side), L).r;
+    if (region == OPEN_SEA) continue;
+    vec2 off = vec2(ij) - part;
+    float near = max(0., 1. - dot(off, off) / 4.);
+    ivec2 look = ivec2(region & 255u, region >> 8);
+    uint bits = look.y < textureSize(marks, 0).y ? texelFetch(marks, look, 0).r : 0u;
+    all += near * near;
+    within += near * near * vec4(bits & 1u, (bits >> 1) & 1u, (bits >> 2) & 1u, (bits >> 3) & 1u);
+  }
+  within /= all;
+  vec4 lead = 2. * within - 1.;
+  vec4 off = .98 * lead * (1. + .4 * abs(lead * lead * lead)) * exp2(float(L)) * perDot / perPx;
+  vec2 dash = sin(at * side0 * 3.14159265 / dashGap);
+  float left = clamp(dash.x * dash.y * 4. + .5, 0., 1.);
+  float shore = clamp((outlineWidth - abs(inland)) / soft + .5, 0., 1.);
+  for (int m = 0; m < outlines; m++) {
+    float inside = clamp(off[m] / soft + .5, 0., 1.);
+    seen = over(seen, outlineInk[m].rgb, outlineLand[m].x * inside * land);
+    bool isMixed = within[m] > .001 && within[m] < .999;
+    float line = isMixed ? land * clamp((outlineWidth - abs(off[m])) / soft + .5, 0., 1.) : 0.;
+    line = max(line, inside * shore);
+    seen = over(seen, outlineInk[m].rgb, outlineInk[m].a * line * (outlineLand[m].y > .5 ? left : 1.));
+  }
+  return seen;
+}
 vec3 mottled(vec3 under, float blotch, float amount) {
   return blotch > 0.
     ? mix(under, ${vec(BLOTCH)}, blotch * ${num(BLOTCH_MOST)} * amount)
@@ -236,7 +282,7 @@ void main() {
   if (land < 1.) {
     float depth = clamp((textureGrad(ground, look, dx, dy).r * 255. - ${num(SHALLOW)}) / ${num(255 - SHALLOW)}, 0., 1.);
     water = mottled(mix(sea, deepSea, depth), blotch, seaMottle);
-    water = over(water, ${css(INK)}, ${num(NET_INK)} * netAt(place, perPx));
+    water = over(water, ${css(INK)}, net * netAt(place, perPx));
     ${RIPPLES.map(
       ([away, ink]) =>
         `water = over(water, ${css(INK)}, ${num(ink)} * clamp((${num(RIPPLE_HALF_WIDTH)} - abs(inland + ${num(away)})) / soft + .5, 0., 1.));`,
@@ -338,6 +384,8 @@ void main() {
     seen = stands ? mix(seen, litInk.rgb, litInk.a) : mix(seen, mix(sea, thin, land), ${num(VEIL_ALPHA)});
     seen = over(seen, litEdge, land * clamp((${num(LIT_EDGE_WIDTH / 2)} * dpr - edge) / soft + .5, 0., 1.));
   }
+  if (outlines > 0 && inland > -outlineWidth - soft)
+    seen = outlined(seen, at, side, dots, inland, soft, land);
   seen = min(vec3(1.), seen * mix(ballLight(q, sine), 1., unrolled));
   if (unrolled > 0.) { colour = vec4(seen, 1.); return; }
   // A thin line runs round the ball, half of it on the page.
@@ -354,12 +402,10 @@ export const RIBBON = 4;
 /** The points of the lines as the ribbons ask for them: two of its own, and one before and after. */
 export const LINE_POINTS = ["before", "from", "to", "after"] as const;
 
-/** What the lines of a pass are. */
+/** What the lines of a pass are: rivers, all ways, or only those that are picked by a mark. */
 export const RIVERS = 0;
 export const WAYS = 1;
-/** Only the ways that are lit: first the paper under them, then they themselves. */
-export const LIT_CASINGS = 2;
-export const LIT_WAYS = 3;
+export const PICKED = 2;
 
 export const LINE = `${HEAD}${BALL_LIGHT}
 // Where a point is on the unit sphere and how far along its line, the line, and one number more.
@@ -367,6 +413,10 @@ ${LINE_POINTS.map((name, k) => `layout(location = ${2 * k}) in vec4 ${name};\nla
 
 uniform usampler2D ways;
 uniform int pass;
+/** For the ways that are picked: the bits of the marks that pick one, the ink and the width. */
+uniform int picks;
+uniform vec4 pickInk;
+uniform float pickWidth;
 /** Half the picture, in px. */
 uniform vec2 middle;
 uniform float perPx;
@@ -377,7 +427,6 @@ uniform vec2 onSheet;
 uniform float unrolled;
 uniform vec4 riverInk;
 uniform vec2 riverWidths;
-uniform vec3 litInk;
 /** How much of the lines is left under the veil. */
 uniform float left;
 
@@ -413,11 +462,10 @@ void main() {
   } else {
     int way = int(fromOf.x);
     uvec2 look = texelFetch(ways, ivec2(way & 255, way >> 8), 0).rg;
-    if ((look.x >> 24) == 0u || (pass >= ${LIT_CASINGS} && (look.y & 0xff00u) == 0u)) return;
+    if (pass == ${PICKED} ? (int(look.y) & picks) == 0 : (look.x >> 24) == 0u) return;
     ink = vec4(look.x & 255u, (look.x >> 8) & 255u, (look.x >> 16) & 255u, look.x >> 24) / 255.;
     width = float(look.y & 255u) / ${num(WIDTH_PARTS)} * dpr;
-    if (pass == ${LIT_CASINGS}) { ink = vec4(${css(PAPER)}, 1.); width = ${num(LIT_ROUTE_CASING_WIDTH)} * dpr; }
-    else if (pass == ${LIT_WAYS}) { ink = vec4(litInk, 1.); width = ${num(LIT_ROUTE_WIDTH)} * dpr; }
+    if (pass == ${PICKED}) { ink = pickInk; width = pickWidth * dpr; }
     else if (toOf.y > .5) {
       // The dots stay where they are on the ground until the view is twice as close.
       gap = ${num(SHIP_DOT + SHIP_GAP)} * dpr + width;
@@ -450,7 +498,7 @@ void main() {
   along = (isEnd ? to.w : from.w) / perPx + dot(corner, way) * reach;
   float light = mix(ballLight(end.xy * perPx, max(0., end.z)), 1., unrolled);
   ink.rgb *= light;
-  ink.a *= smoothstep(0., .1, min(a.z, b.z)) * (pass < ${LIT_CASINGS} ? left : 1.);
+  ink.a *= smoothstep(0., .1, min(a.z, b.z)) * (pass == ${PICKED} ? 1. : left);
   gl_Position = vec4((end.xy + corner * reach) / middle, 0., 1.);
 }`;
 

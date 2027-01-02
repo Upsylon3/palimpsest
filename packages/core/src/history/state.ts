@@ -321,16 +321,19 @@ export const stateAt = (history: History, year: number): YearState => statesOf(h
  */
 export function* everyYear(history: History): Generator<YearState, void, undefined> {
   const { snapshots, years } = history;
+  let following = new Span(history, 0);
   for (let i = 0; i < snapshots.length; i++) {
     const base = snapshots[i]!;
     const next = snapshots[i + 1];
-    const span = new Span(history, i);
+    const span = following;
+    if (next !== undefined) following = new Span(history, i + 1);
     span.unpack();
     const state = copyOf(base, base.year);
     let at = 0;
     for (; state.year < (next?.year ?? years + 1); state.year++) {
       if (next !== undefined && state.year > base.year) interpolate(state, base, next, span.losses);
       for (; span.year(at) <= state.year; at++) applyEffects(state, span.effects[at]!);
+      following.unpack(AHEAD);
       yield state;
     }
   }

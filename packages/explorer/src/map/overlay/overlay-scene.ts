@@ -1,4 +1,5 @@
-import { placeSpots, type FlatWorld } from "@palimpsest/core";
+import { placeSpots, stateAt, type FlatWorld, type World } from "@palimpsest/core";
+import type { Ways } from "../../globe/lines.js";
 import type { Csr } from "../../worker/index-build.js";
 import { riverFirstLevels } from "../atlas/level-view.js";
 import { GLYPH_KINDS, type AtlasScene, type GlyphKind } from "../atlas/scene.js";
@@ -10,7 +11,7 @@ import {
   type BorderSet,
   type Chains,
 } from "./borders.js";
-import { buildLabelSites, type LabelSites } from "../labels/sites.js";
+import { buildLabelSites, holdersIn, type LabelSites } from "../labels/sites.js";
 import { TINTS } from "./palette.js";
 import { buildRouteLayer, type RouteLayer } from "./routes.js";
 import { giveTints, type Tints } from "./tints.js";
@@ -67,20 +68,68 @@ export function landBounds({ chainBounds: b }: Pick<OverlayScene, "chainBounds">
   return box;
 }
 
-/**
- * Everything the political layer needs that does not depend on the year, built once per world
- * (in the worker): the border chains, where each settlement stands, a tint per realm, the
- * lines of the trade routes and the map views' palettes. With the atlas scene it also knows the
- * drawn shores, for the harbours and the borders along a coast, and the level at which each river
- * and each kind of ground first appears, for the labels and the key. A sheet is given the tints of
- * its planet, so that a realm has one colour on all sheets.
- */
-export function buildOverlayScene(
+/** The box round some provinces, km; null when they are not on the map. */
+export function boundsOfProvinces(
+  {
+    chainsOfProvince: { start, items },
+    chainBounds: b,
+  }: Pick<OverlayScene, "chainBounds" | "chainsOfProvince">,
+  provinces: readonly number[],
+): Bounds | null {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of provinces) {
+    for (let i = start[p]!; i < start[p + 1]!; i++) {
+      const c = 4 * items[i]!;
+      x0 = Math.min(x0, b[c]!);
+      y0 = Math.min(y0, b[c + 1]!);
+      x1 = Math.max(x1, b[c + 2]!);
+      y1 = Math.max(y1, b[c + 3]!);
+    }
+  }
+  return x0 <= x1 ? [x0, y0, x1, y1] : null;
+}
+
+/** What the views take their colours from. The globe of a planet and all its sheets have the same. */
+export type Hues = Pick<OverlayScene, "realmTint" | "palettes">;
+
+/** What the map of a sheet needs of the history of its planet. */
+export interface FromPlanet {
+  /** Its ways of trade, as they run on the sheet. */
+  ways: Ways;
+  /** The realm that holds each province when the sheet opens, -1 for none. */
+  holder: Int32Array;
+}
+
+/** All the rest: where things lie and how the lines run. */
+export type OverlayLines = Omit<OverlayScene, keyof Hues>;
+
+export const huesOf = (world: World, { realms, faiths, peoples }: Tints): Hues => ({
+  realmTint: realms,
+  palettes: { faith: faiths, people: peoples, densitySteps: densityEdges(world) },
+});
+
+/** The scene of a world, once per world (in the worker). */
+export const buildOverlayScene = (
   world: FlatWorld,
   atlas?: Pick<AtlasScene, "waters" | "glyphs">,
   borders?: BorderSet,
-  tints: Tints = giveTints(world, TINTS.length),
-): OverlayScene {
+): OverlayScene => ({
+  ...buildOverlayLines(world, atlas, borders),
+  ...huesOf(world, giveTints(world, TINTS.length)),
+});
+
+/**
+ * All of it but for the colours: the border chains, where each settlement stands and the lines of
+ * the trade routes. With the atlas scene it also knows the drawn shores, for the harbours and the
+ * borders along a coast, and the level at which each river and each kind of ground first appears,
+ * for the labels and the key. A sheet has some of it, like its colours, from its planet.
+ */
+export function buildOverlayLines(
+  world: FlatWorld,
+  atlas?: Pick<AtlasScene, "waters" | "glyphs">,
+  borders?: BorderSet,
+  planet?: FromPlanet,
+): OverlayLines {
   const mesh = world.geography.mesh;
   const { coastlines = [], lakeShores = [] } = atlas?.waters ?? {};
   const shores = [...coastlines, ...lakeShores];
@@ -108,14 +157,7 @@ export function buildOverlayScene(
     settlementXY,
     riverLevel,
     groundLevel,
-    labelSites: buildLabelSites(world),
-    // Copies: a scene is sent to the page for good, and all sheets of a planet share its tints.
-    realmTint: tints.realms.slice(),
-    routes: buildRouteLayer(world, spotXY, riverLevel),
-    palettes: {
-      faith: tints.faiths.slice(),
-      people: tints.peoples.slice(),
-      densitySteps: densityEdges(world),
-    },
+    labelSites: buildLabelSites(world, planet?.holder ?? holdersIn(stateAt(h, h.years))),
+    routes: buildRouteLayer(world, spotXY, riverLevel, planet?.ways),
   };
 }

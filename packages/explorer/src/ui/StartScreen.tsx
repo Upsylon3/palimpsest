@@ -7,9 +7,12 @@ import { FirstMap } from "./first-map/FirstMap.js";
 import { FIRST_MAP } from "./first-map/first-map.js";
 import { WorldList } from "./WorldList.js";
 
-/** Tests add `?size=tiny` to the address to get a small, quick world. */
-function sizeOverride(): "tiny" | null {
-  return new URLSearchParams(window.location.search).get("size") === "tiny" ? "tiny" : null;
+/** Sizes that the settings do not offer, to be had with `?size=` in the address. */
+const HIDDEN = ["tiny", "tiny-planet", "planet"] as const;
+
+function sizeOverride(): (typeof HIDDEN)[number] | null {
+  const asked = new URLSearchParams(window.location.search).get("size");
+  return HIDDEN.find((size) => size === asked) ?? null;
 }
 
 interface Props {
@@ -64,7 +67,7 @@ export function StartScreen({ wishes, onWishes, onStart, onOpen, onFile }: Props
                 setError(null);
                 onWishes(next);
               }}
-              usualYears={size === "tiny" ? 400 : 1500}
+              usualYears={size === "tiny" || size === "tiny-planet" ? 400 : 1500}
               seedError={error === null ? undefined : "seed-error"}
             />
             <label className="file-button">

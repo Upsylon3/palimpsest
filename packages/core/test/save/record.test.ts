@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { RoundMeshData } from "../../src/geometry/mesh";
 import {
   OLDEST_FORMAT,
   SAVE_FORMAT,
@@ -19,6 +20,18 @@ describe("a world's record", () => {
     const back = decodeWorld(encodeWorld(world));
     expect(back).toStrictEqual(world);
     expect(worldDigest(back)).toBe(worldDigest(world));
+  });
+
+  it("gives a planet back, though the record holds only the sites of its cells", () => {
+    const planet = generateWorld({ seed: "p0", size: "tiny-planet" });
+    const record = encodeWorld(planet);
+    expect(worldDigest(decodeWorld(record))).toBe(worldDigest(planet));
+    // The neighbours of the cells and their corners all follow from the sites.
+    const { neighborList, corner, cornerX, cornerY, cornerZ } = planet.geography
+      .mesh as RoundMeshData;
+    const left = [neighborList, corner, cornerX, cornerY, cornerZ];
+    const bytes = left.reduce((sum, { byteLength }) => sum + byteLength, 0);
+    expect(record.length).toBeLessThan(encode(planet, SAVE_FORMAT).length - bytes);
   });
 
   it("comes 1 MB at a time, in the same place, so that packing a world takes no more", () => {

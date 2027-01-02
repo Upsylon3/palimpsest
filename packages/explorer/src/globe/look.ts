@@ -22,6 +22,7 @@ import {
 import { realmBorder, type Pen } from "../map/overlay/pens.js";
 import { washIn, type MapViewKind } from "../map/overlay/views.js";
 import type { MapStyle } from "../map/style.js";
+import { rollOn } from "../sheets/passing.js";
 import { northOf, rightOf, type GlobeCamera } from "./globe-camera.js";
 
 /** How a globe is drawn, besides from where and in which colours. */
@@ -50,7 +51,7 @@ const CLASSIC_DEEP = "rgb(196,181,146)";
 
 /** The net of the globe at sea: so many degrees apart, and so much ink. */
 export const NET_DEG = 15;
-export const NET_INK = 0.1;
+const NET_INK = 0.1;
 /** Nearer to a pole than this only every third meridian goes on. */
 export const NET_THINS_DEG = 75;
 
@@ -84,6 +85,8 @@ const RIVERS_COVERED = 0.6;
 export interface Paints {
   sea: Rgb;
   deepSea: Rgb;
+  /** How much ink the net of the globe has at sea. */
+  net: number;
   /** How much of the paper's blotches shows on water and on land. */
   seaMottle: number;
   landMottle: number;
@@ -117,8 +120,12 @@ const undotted = (pen: Pen): Pen => {
   return { ...pen, alpha: pen.alpha * share, dash: [] };
 };
 
-export function paintsOf({ kind, style, isAlone, lit }: GlobeLook): Paints {
+export function paintsOf({ kind, style, under, isAlone, lit }: GlobeLook): Paints {
   const isPainted = style === "painted";
+  // A sheet's sea is plain, and that of the globe goes on where the sheet ends.
+  const round = 1 - (under?.share ?? 0);
+  const sea = rgbOf(isPainted ? PAINTED_SEA : SEA);
+  const deep = rgbOf(isPainted ? PAINTED_DEEP : CLASSIC_DEEP);
   const wash = washIn(kind, style, isAlone);
   const isBand = wash === null && kind !== "trade";
   const rims = isBand
@@ -127,8 +134,9 @@ export function paintsOf({ kind, style, isAlone, lit }: GlobeLook): Paints {
   const together = (isClose: boolean): number =>
     1 - rims.reduce((bare, [width, a]) => (width < FAR_PX === isClose ? bare * (1 - a) : bare), 1);
   return {
-    sea: rgbOf(isPainted ? PAINTED_SEA : SEA),
-    deepSea: rgbOf(isPainted ? PAINTED_DEEP : CLASSIC_DEEP),
+    sea,
+    deepSea: sea.map((v, i) => v + (deep[i]! - v) * round) as never,
+    net: NET_INK * round,
     seaMottle: isPainted ? PAINTED_SEA_MOTTLE : SEA_MOTTLE,
     landMottle: LAND_MOTTLE,
     coast: COAST_WIDTH,
@@ -167,9 +175,10 @@ export interface Gaze {
   /** How far the ball has unrolled, and about which place. */
   flat: number;
   middle: Place;
+  /** What is right and up on the sheet there, as the view is turned, */
   east: Place;
   north: Place;
-  /** Where the middle of the view lies from there on the sheet, radians east and north. */
+  /** and where the middle of the view lies from there, radians to the right and up. */
   x: number;
   y: number;
 }
@@ -210,14 +219,19 @@ export function gazeOf(
   const scaled = ({ x, y, z }: Place, k: number): Place => ({ x: x * k, y: y * k, z: z * k });
   const middle = scaled(plan.middle, 1 / radius);
   const north = northOf(middle);
+  const east = rightOf({ at: middle, up: north });
   const here = onSheet(plan, radius, scaled(at, radius));
+  const [x, y] = [(here.x - plan.width / 2) / radius, (plan.height / 2 - here.y) / radius];
+  // The sheet is seen turned, clockwise, when its up is not that of the view.
+  const roll = rollOn(camera, plan, radius);
+  const [c, s] = [Math.cos(roll), Math.sin(roll)];
+  const both = (u: number, v: number): Place => ({
+    x: u * east.x + v * north.x,
+    y: u * east.y + v * north.y,
+    z: u * east.z + v * north.z,
+  });
   return {
-    ...gaze,
-    flat: share,
-    middle,
-    north,
-    east: rightOf({ at: middle, up: north }),
-    x: (here.x - plan.width / 2) / radius,
-    y: (plan.height / 2 - here.y) / radius,
+    ...{ ...gaze, flat: share, middle, east: both(c, s), north: both(-s, c) },
+    ...{ x: c * x + s * y, y: c * y - s * x },
   };
 }

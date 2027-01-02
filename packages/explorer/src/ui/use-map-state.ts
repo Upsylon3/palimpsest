@@ -1,14 +1,11 @@
-import type { EntityRef, World, YearState } from "@palimpsest/core";
+import type { EntityRef, Place, World, YearState } from "@palimpsest/core";
 import { useMemo, useRef, useState } from "react";
-import type { Bounds, Camera, Point } from "../map/camera.js";
-import type { Flight, Goal } from "../map/MapView.js";
-import type { OverlayScene } from "../map/overlay/overlay-scene.js";
+import type { Camera } from "../map/camera.js";
 import type { MapViewKind } from "../map/overlay/views.js";
 import type { MapStyle } from "../map/style.js";
 import type { WealthMeasure } from "../state/province-figures.js";
 import { createYearStates, type YearStates } from "../state/year-state.js";
 import { keepStyle, styleToOpen } from "./kept-style.js";
-import { placeOf } from "./pages/place-of.js";
 import {
   NO_PAGES,
   back,
@@ -23,6 +20,27 @@ import {
 import { nextHighlight } from "./reader.js";
 import { refKey } from "./refs.js";
 import { pageExists, type SharedView } from "./share.js";
+
+/**
+ * Where the reader is taken. It says what is looked for; whatever shows the world knows the way
+ * there: to a place, as close as the map is; to the sign of a settlement, as close as it gets; to
+ * the whole of a thing, of some provinces or (null) of the world; only as far as it takes to have a
+ * place, or what is in the middle (null), clear of the panels; back by as much as the map made way
+ * for a panel that is gone; or, at once, to a view it had.
+ */
+export type Goal =
+  | { at: Place }
+  | { sign: number }
+  | { whole: Whole | null }
+  | { clear: Place | null }
+  | { comesBack: true }
+  | { camera: Camera };
+
+/** A thing that is to be seen whole, or some provinces. */
+export type Whole = EntityRef | readonly number[];
+
+/** A new key is a new request. */
+export type Flight = { key: number } & Goal;
 
 /** What the map shows. */
 export interface MapShown {
@@ -64,14 +82,14 @@ export interface MapControls {
   setStyle(style: MapStyle): void;
   /** Opens a page; with `pan`, the map also goes to its place. */
   open(ref: EntityRef, pan: boolean): void;
-  /** Opens the page of what the reader picked at a point of the map (km), which stays in sight. */
-  pick(ref: EntityRef, at: Point): void;
+  /** Opens the page of what the reader picked at a place, which stays in sight. */
+  pick(ref: EntityRef, at: Place): void;
   back(): void;
   forward(): void;
-  /** Flies to a part of the map (km) and zooms to fit it; null is the whole map. */
-  show(bounds: Bounds | null): void;
-  /** Flies to a point (km) and as close as the map gets to it. */
-  approach(at: { x: number; y: number }): void;
+  /** Flies to a thing or to some provinces and zooms to fit the whole; null is the whole map. */
+  show(whole: Whole | null): void;
+  /** Flies to the sign of a settlement, as close as the map gets to it. */
+  approach(settlement: number): void;
   /** Is back at a view the map had. */
   goBackTo(camera: Camera): void;
   /** The town's plan of `but` is gone: pans to the place of the page that is open, unless it is that. */
@@ -86,11 +104,12 @@ export interface MapControls {
 
 /**
  * What the map of `world` shows (the year, the view and its style, the open page, what is lit) and
- * what changes it, starting from the view a shared link asked for.
+ * what changes it, starting from the view a shared link asked for. `whereIs` tells where a thing is
+ * in a year's state, null when it is no place.
  */
 export function useMapState(
   world: World,
-  overlay: OverlayScene,
+  whereIs: (ref: EntityRef, state: YearState) => Place | null,
   shared: SharedView | undefined,
 ): MapShown & { flight: Flight | null; map: MapControls } {
   const years = world.society.history.years;
@@ -120,8 +139,8 @@ export function useMapState(
     const within = (y: number): number => Math.min(years, Math.max(0, Math.round(y)));
     const fly = (to: Goal): void => setFlight((was) => ({ ...to, key: (was?.key ?? 0) + 1 }));
     const flyToPlace = (ref: EntityRef | null): boolean => {
-      const at = ref === null ? null : placeOf(world, overlay, ref, now.current.state);
-      if (at !== null) fly({ x: at.x, y: at.y });
+      const at = ref === null ? null : whereIs(ref, now.current.state);
+      if (at !== null) fly({ at });
       return at !== null;
     };
     const go = (next: PageHistory, pan: boolean): void => {
@@ -164,8 +183,8 @@ export function useMapState(
       },
       back: () => step(back(now.current.pages)),
       forward: () => step(forward(now.current.pages)),
-      show: (bounds) => fly({ bounds }),
-      approach: ({ x, y }) => fly({ x, y, isClosest: true }),
+      show: (whole) => fly({ whole }),
+      approach: (sign) => fly({ sign }),
       goBackTo: (camera) => fly({ camera }),
       backFrom: (but) => {
         const page = openPage(now.current.pages);
@@ -186,7 +205,7 @@ export function useMapState(
       hover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "hover", ref })),
       unhover: (ref) => setHighlighted((was) => nextHighlight(was, { type: "unhover", ref })),
     };
-  }, [world, years, yearStates]);
+  }, [whereIs, years, yearStates]);
 
   return { ...shown, flight, map };
 }

@@ -4,21 +4,28 @@ import {
   decodeWorld,
   findStories,
   generateWorld,
+  isRound,
   piecesOf,
-  type FlatWorld,
+  planAtlas,
+  type World,
 } from "@palimpsest/core";
 import { buildWorldIndex } from "./index-build.js";
+import { paintFaces } from "../globe/faces.js";
 import { buildAtlasScene } from "../map/atlas/scene.js";
 import { buildOverlayScene } from "../map/overlay/overlay-scene.js";
+import { TINTS } from "../map/overlay/palette.js";
+import { giveTints } from "../map/overlay/tints.js";
 import { readWorldFile, type WorldFile } from "../saves/files.js";
 import { keptWorldOf, type KeptWorld } from "../saves/kept-world.js";
 import { pack, unpack } from "../saves/pack.js";
 import { drawPicture } from "../saves/picture.js";
+import { isFull } from "../saves/store.js";
 import type {
   FromWorker,
   MadeWorld,
   OpenProblem,
   StageProgress,
+  StoreProblem,
   ToWorker,
   WorldSource,
 } from "./protocol.js";
@@ -46,9 +53,9 @@ class OpenError extends Error {
 /**
  * The worker's message handler, separate from the worker global so tests can drive it.
  * Progress messages carry no pipeline arrays (they are still in use); what the show draws is made
- * for the page, and transferred but for the atlas's lines. The finished world and its scenes are
- * handed over to the page: a copy would take their memory twice more, 0.2 GB for a deep world. So
- * what the worker stores of the world is packed before.
+ * for the page, and transferred but for the atlas's lines. The finished world and what is drawn of
+ * it are handed over to the page: a copy would take their memory twice more, 0.2 GB for a deep world
+ * and 0.7 GB for a planet. So what the worker stores of the world is packed before.
  */
 export function createHandler(post: Post, store: WorldStore): (message: ToWorker) => Promise<void> {
   return async ({ runId, source }) => {
@@ -78,13 +85,14 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
         made = await open(packed);
         entry = keptWorldOf(made.world);
       }
-      post({ type: "done", runId, ...made }, transferablesOf(made));
+      post({ type: "done", runId, made }, transferablesOf(made));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const told = error instanceof SaveError || error instanceof OpenError;
       post({ type: "error", runId, message, ...(told ? { problem: error.problem } : {}) }, []);
       return;
     }
+    let problem: StoreProblem | null = null;
     try {
       if (source.from === "kept") {
         await store.changeWorld(entry.id, { opened: entry.opened });
@@ -103,8 +111,9 @@ export function createHandler(post: Post, store: WorldStore): (message: ToWorker
     } catch (error) {
       // The map is there all the same. Save tries again, and tells the reader when it cannot.
       console.warn("Palimpsest: this world is not kept", error);
+      if (source.from !== "kept") problem = taken === null || isFull(error) ? "full" : "refused";
     }
-    post({ type: "kept", runId, world: entry }, []);
+    post({ type: "kept", runId, world: entry, ...(problem === null ? {} : { problem }) }, []);
   };
 }
 
@@ -115,12 +124,9 @@ interface Taken {
 }
 
 /** Null when it fails: the world is shown all the same. */
-async function take(
-  { world, scene, overlay }: MadeWorld,
-  packed: () => Promise<ArrayBuffer>,
-): Promise<Taken | null> {
+async function take(made: MadeWorld, packed: () => Promise<ArrayBuffer>): Promise<Taken | null> {
   // A world without its picture is better than no world.
-  const picture = await drawPicture(world, scene, overlay).catch(() => null);
+  const picture = await drawPicture(made).catch(() => null);
   try {
     return { packed: await packed(), picture };
   } catch (error) {
@@ -140,9 +146,9 @@ function generate(
   { input, level }: Extract<WorldSource, { from: "seed" }>,
   early: MadeEarly,
   onProgress: Progress,
-): FlatWorld {
+): World {
   const partsOf = level === undefined ? null : showParts(level, early);
-  const world = generateWorld(input, (e) => {
+  return generateWorld(input, (e) => {
     const event: StageProgress = {
       stage: e.stage,
       stageIndex: e.stageIndex,
@@ -157,22 +163,32 @@ function generate(
     if (show && show.length > 0) onProgress(event, show);
     else onProgress(event);
   });
-  return asFlat(world);
 }
 
 async function open(packed: BlobPart): Promise<MadeWorld> {
   const world = decodeWorld(await unpack(packed));
   try {
-    return prepare(asFlat(world));
+    return prepare(world);
   } catch (error) {
     console.error(error);
     throw new OpenError("unreadable", "This version cannot show the world");
   }
 }
 
+/** So many dots lie along each side of a globe's faces: 5 km apart, and 2 on a tiny planet. */
+const FACE_DOTS = { planet: 2048, "tiny-planet": 512 };
+
 /** The last step: the screen shows "Drawing the map" once the core stages are done. */
-function prepare(world: FlatWorld, early: MadeEarly = {}): MadeWorld {
-  const scene = early.scene ?? buildAtlasScene(world);
-  const overlay = buildOverlayScene(world, scene, early.borders);
-  return { world, scene, overlay, index: buildWorldIndex(world), stories: findStories(world) };
+function prepare(world: World, early: MadeEarly = {}): MadeWorld {
+  const { size } = world.settings;
+  const told = { index: buildWorldIndex(world), stories: findStories(world) };
+  if (isRound(size)) {
+    const faces = paintFaces(world, FACE_DOTS[size]);
+    const tints = giveTints(world, TINTS.length);
+    return { shape: "planet", world, faces, atlas: planAtlas(world), tints, ...told };
+  }
+  const flat = asFlat(world);
+  const scene = early.scene ?? buildAtlasScene(flat);
+  const overlay = buildOverlayScene(flat, scene, early.borders);
+  return { shape: "flat", world: flat, scene, overlay, ...told };
 }

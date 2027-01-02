@@ -23,7 +23,7 @@ This page holds what every change needs. Read it, then the guide of the area you
 | [Stories](architecture/stories.md)                       | How the unusual things of a history are found, weighed against 500 other worlds and told                                             |
 | [Plans](architecture/plans.md)                           | How a settlement seen from above is drawn from its history: its ground, streets, houses, walls and fields, for all years at once     |
 | [Worker and tiles](architecture/worker-and-tiles.md)     | Generation off the main thread, the world index, the camera and the tile pyramid                                                     |
-| [The globe](architecture/globe.md)                       | How a planet is drawn as a ball: its pictures, its lines, its colours for every year, its names, with a graphics card and without    |
+| [The globe](architecture/globe.md)                       | How a planet is drawn as a ball, with a graphics card and without, and how the maps of its lands open over it                        |
 | [Map drawing](architecture/map-drawing.md)               | The atlas, the political overlay and its views, the labels, the highlight                                                            |
 | [Pages and search](architecture/pages-and-search.md)     | The timeline, shared links, the page panel, charts, family trees, search                                                             |
 | [Saved worlds](architecture/saved-worlds.md)             | How a world is written as bytes and as a file, kept in the browser, and what becomes of older ones                                   |

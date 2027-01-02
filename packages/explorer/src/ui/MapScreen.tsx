@@ -1,55 +1,35 @@
-import {
-  describePlain,
-  meshFromData,
-  type EntityRef,
-  type FlatWorld,
-  type Stories,
-} from "@palimpsest/core";
+import { describePlain, type EntityRef, type World, type YearState } from "@palimpsest/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPaperPattern } from "../map/atlas/paper.js";
-import { labelStep, placeAt } from "../map/labels/at.js";
-import { canvasMeasure, LABEL_FONT_FAMILY } from "../map/labels/draw-labels.js";
-import type { PlacedLabel } from "../map/labels/place.js";
-import { renderTile } from "../map/atlas/render-tile.js";
-import type { AtlasScene } from "../map/atlas/scene.js";
-import { asideCamera, fitCamera, type Camera, type Inset, type Viewport } from "../map/camera.js";
-import { landBounds, type OverlayScene } from "../map/overlay/overlay-scene.js";
-import { renderOverlayTile } from "../map/overlay/render-overlay.js";
+import type { Inset } from "../map/camera.js";
 import { LEGEND_TITLES, legendOf } from "../map/overlay/legend.js";
+import { huesOf } from "../map/overlay/overlay-scene.js";
 import { hasMoreSigns, signsOf } from "../map/overlay/signs.js";
 import { MAP_VIEWS, onlyEntry, onMap, regionAt, viewColouring } from "../map/overlay/views.js";
-import {
-  boxesOf,
-  drawLitNames,
-  drawMarks,
-  litNames,
-  type DrawnHighlight,
-  type LitName,
-} from "../map/highlight/draw.js";
-import { highlightOf } from "../map/highlight/geometry.js";
-import { drawLight, drawSign, lightOf, lightOfGood } from "../map/highlight/light.js";
-import { MapView, type LitNames } from "../map/MapView.js";
-import { lookOf } from "../map/style.js";
-import { tileLevel, type TileKey } from "../map/tiles.js";
-import { installTestHook, TEST_HOOK } from "../test-hook.js";
-import { recipeOf, type KeptWorld } from "../saves/kept-world.js";
-import type { WorldIndex } from "../worker/index-build.js";
+import { tileLevel } from "../map/tiles.js";
+import { startPlanWorker } from "../plan/plan-client.js";
+import { TEST_HOOK } from "../test-hook.js";
+import { recipeOf } from "../saves/kept-world.js";
+import { createShelf } from "../sheets/sheet-client.js";
+import type { Kept } from "../worker/client.js";
 import { canvasInView } from "./canvas-in-view.js";
-import { Compass } from "./Compass.js";
+import { Compass, pointNorth } from "./Compass.js";
+import { FlatStage } from "./FlatStage.js";
 import { Notice } from "./Notice.js";
 import { PagePanel } from "./PagePanel.js";
 import { CardReader } from "./HoverCard.js";
+import { useReadAhead } from "./pages/ahead.js";
 import { cardText } from "./pages/card.js";
 import { chipColour } from "./chips.js";
 import { Legend, samePointed, type Pointed } from "./Legend.js";
 import { RadioRow } from "./RadioRow.js";
 import { Shortcuts } from "./Shortcuts.js";
 import { ViewSwitcher } from "./ViewSwitcher.js";
-import { mapTestHook } from "./map-test-hook.js";
 import type { Reader } from "./reader.js";
 import { Search } from "./Search.js";
 import { SignKey } from "./SignKey.js";
 import { openPage } from "./pages/page-history.js";
+import { placeOf } from "./pages/place-of.js";
+import { PlanetStage, type Wait } from "./PlanetStage.js";
 import { PlanView } from "./plan/PlanView.js";
 import { usePlan } from "./plan/use-plan.js";
 import { Timeline, type TimelineHandle } from "./Timeline.js";
@@ -59,24 +39,21 @@ import {
   HOVER_ROWS_MAX,
   HOVER_ROWS_SHORT,
   hoverCard,
-  landmarkNear,
+  NOTHING_UNDER,
   scaleBar,
-  settlementNear,
+  type Hover,
 } from "./map-info.js";
 import { chosenText } from "./settings-text.js";
 import { encodeView, showInAddress, type SharedView } from "./share.js";
-import type { WorkerTiles } from "../map/tile-client.js";
 import type { WealthMeasure } from "../state/province-figures.js";
 import { refKey } from "./refs.js";
-import { Cover } from "./show/Cover.js";
+import type { FlatView, Ground, Lit, Ready, StageProps } from "./stage.js";
 import { TourCard } from "./tour/TourCard.js";
 import { useTour } from "./tour/use-tour.js";
 import { useMapState, type MapShown } from "./use-map-state.js";
 import { usePlay } from "./use-play.js";
 import { useSave } from "./use-save.js";
 
-/** The most (year, level, dpr) placements kept; a timeline drag asks for many years. */
-const PLACEMENTS_KEPT = 48;
 /** Air kept round a control, CSS px. */
 const CONTROL_AIR = 6;
 
@@ -108,22 +85,16 @@ function controlRects(screen: HTMLElement): DOMRectReadOnly[] {
 }
 
 interface Props {
-  world: FlatWorld;
-  scene: AtlasScene;
-  overlay: OverlayScene;
-  index: WorldIndex;
-  /** What the world has to tell. */
-  stories: Stories;
+  /** The world and all that its map or its globe is drawn from. */
+  made: Ready;
   /** Whether the map opens with the tour of the stories, as it does for a world new to the reader. */
   opensTour: boolean;
   /** The world's entry among the kept worlds, once it has been stored. */
-  kept: Promise<KeptWorld | null>;
+  kept: Promise<Kept | null>;
   /** Whether it was already saved when it was opened. */
   wasSaved: boolean;
   /** The view a shared link asked for: its year and page are shown first. */
   shared?: SharedView;
-  /** The tile worker, which holds the atlas scene; without it the tiles are drawn here. */
-  tiles?: WorkerTiles | null;
   /** The last picture of the world in the making, which the map takes the place of. */
   cover?: HTMLCanvasElement | null;
   onNewWorld: () => void;
@@ -146,7 +117,7 @@ const WEALTH_BY: readonly { value: WealthMeasure; label: string }[] = [
 
 /** What a link to this world, and to what is shown of it, shares. */
 function viewOf(
-  world: FlatWorld,
+  world: World,
   { year, pages, view, wealthBy, style }: MapShown,
   plan: number | undefined,
 ): SharedView {
@@ -163,99 +134,44 @@ function viewOf(
 }
 
 /**
- * The finished world: the atlas map with a scale bar, a compass, a hover panel, the timeline, New
- * world and, once something is clicked, the page panel.
+ * The finished world: the atlas map or the globe with a scale bar, a compass, a hover panel, the
+ * timeline, New world and, once something is clicked, the page panel.
  */
-export function MapScreen({
-  world,
-  scene,
-  overlay,
-  index,
-  stories,
-  opensTour,
-  kept,
-  wasSaved,
-  shared,
-  tiles,
-  cover,
-  onNewWorld,
-}: Props) {
-  const mesh = useMemo(() => meshFromData(world.geography.mesh), [world]);
-  const size = useMemo(() => ({ width: mesh.width, height: mesh.height }), [mesh]);
-  const shown = useMapState(world, overlay, shared);
+export function MapScreen(props: Props) {
+  const { made, opensTour, kept, wasSaved, shared, cover, onNewWorld } = props;
+  const { world, index, stories } = made;
+  const overlay = made.shape === "flat" ? made.overlay : null;
+  const hues = useMemo(
+    () => (made.shape === "flat" ? made.overlay : huesOf(made.world, made.tints)),
+    [made],
+  );
+  /** What the map in view is drawn from: a planet has one while a sheet is open. */
+  const [sheet, setSheet] = useState<Ground | null>(null);
+  const ground = made.shape === "flat" ? made : sheet;
+  const [wait, setWait] = useState<Wait>(null);
+  const compass = useRef<SVGSVGElement>(null);
+  const onNorth = useCallback((by: number) => pointNorth(compass.current, by), []);
+  const whereIs = useCallback(
+    (ref: EntityRef, state: YearState) => placeOf(world, overlay, ref, state),
+    [world, overlay],
+  );
+  const shown = useMapState(world, whereIs, shared);
   const { map, year, state, view, wealthBy, style, only, pages, highlighted, flight } = shown;
-  const look = lookOf(style, view === "land");
-  // With the tile worker the scene's buffers are the worker's, but for its shores and rivers:
-  // nothing here may draw from them.
-  const drawTile = useMemo(() => {
-    if (tiles) return undefined;
-    const paper = createPaperPattern(document.createElement("canvas").getContext("2d")!);
-    return (ctx: CanvasRenderingContext2D, key: TileKey): void =>
-      renderTile(ctx, scene, size, key, paper, look);
-  }, [scene, size, tiles, look]);
 
   const [opens] = useState(() => opensTour && !tourOff());
-  const [isDrawn, setDrawn] = useState(false);
-  const { at: tourAt, tour } = useTour(stories, overlay, shown, map, opens);
-  const { years, yearStates } = map;
+  const { at: tourAt, tour } = useTour(stories, shown, map, opens);
   const colouring = useMemo(
-    () => viewColouring(view, world, overlay, state, wealthBy),
-    [view, world, overlay, state, wealthBy],
+    () => viewColouring(view, world, hues, state, wealthBy),
+    [view, world, hues, state, wealthBy],
   );
   // What the map has in colour of it: all, or what the reader chose in the legend.
   const coloured = useMemo(
     () => (only === null ? colouring : onlyEntry(colouring, only)),
     [colouring, only],
   );
-  const drawOverlay = useMemo(
-    () =>
-      (ctx: CanvasRenderingContext2D, key: TileKey): boolean => {
-        const dpr = window.devicePixelRatio || 1;
-        return renderOverlayTile(ctx, overlay, world, state, key, dpr, coloured, style);
-      },
-    [overlay, world, state, coloured, style],
-  );
-
-  // The names: placed per (year, level, dpr) the first time they are wanted, then kept.
-  const measure = useMemo(() => {
-    const family = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim();
-    return canvasMeasure(family || LABEL_FONT_FAMILY);
-  }, []);
-  const placements = useRef(new Map<string, PlacedLabel[]>());
-  useEffect(() => placements.current.clear(), [world, overlay]);
-  const labels = useMemo(
-    () =>
-      (level: number, dpr: number, scale: number): PlacedLabel[] => {
-        const { step } = labelStep(scale);
-        // The other views name the same things.
-        const names = view === "trade" || view === "land" ? view : "political";
-        const key = `${state.year}/${level}/${dpr}/${step}/${names}`;
-        const kept = placements.current.get(key);
-        if (kept !== undefined) return kept;
-        const placed = placeAt(world, overlay, state, level, dpr, scale, measure, names);
-        placements.current.set(key, placed);
-        if (placements.current.size > PLACEMENTS_KEPT) {
-          placements.current.delete(placements.current.keys().next().value!);
-        }
-        return placed;
-      },
-    [world, overlay, state, size, measure, view],
-  );
-  // A realm's name slides only where its box stays off the other realms' land in the year shown.
-  const labelInRealm = useMemo(
-    () =>
-      (realm: number, x: number, y: number): boolean | null => {
-        const cell = mesh.cellAt(x, y);
-        const province = cell < 0 ? -1 : (world.provinces.provinceOf[cell] ?? -1);
-        const owner = province < 0 ? -1 : (state.provinceOwner[province] ?? -1);
-        return owner < 0 ? null : owner === realm;
-      },
-    [mesh, world, state],
-  );
-  // What is drawn now, for what runs outside a render.
-  const drawing = useRef({ drawOverlay, labels, labelInRealm, colouring, coloured, style, look });
-  drawing.current = { drawOverlay, labels, labelInRealm, colouring, coloured, style, look };
-  const camera = useRef<Camera | null>(null);
+  // The colours now, for what runs outside a render.
+  const colours = useRef({ colouring, style });
+  colours.current = { colouring, style };
   // The controls' rectangles are measured once and kept until the layout may have changed: after
   // a render (a panel appears, the scale bar changes) and when the screen is resized.
   const screen = useRef<HTMLElement>(null);
@@ -280,34 +196,6 @@ export function MapScreen({
   // How many years the timeline has handed over (for the throttle test through the hook).
   const applications = useRef(0);
 
-  // A click opens the nearest drawn settlement within reach, else the province, else the lake or
-  // the water under it: the same settlement the hover panel names.
-  const onPick = useCallback(
-    (x: number, y: number) => {
-      const at = camera.current?.scale;
-      if (at === undefined) return;
-      const dpr = window.devicePixelRatio || 1;
-      const level = tileLevel(at, dpr, size);
-      const { state, view } = map.now.current;
-      const settlement = settlementNear(world, overlay, state, level, at, x, y, dpr);
-      const landmark =
-        settlement >= 0 ? -1 : landmarkNear(world, overlay, state, level, at, x, y, dpr, view);
-      const cell = mesh.cellAt(x, y);
-      let ref: EntityRef | null = null;
-      if (settlement >= 0) ref = { kind: "settlement", id: settlement };
-      else if (landmark >= 0) ref = { kind: "landmark", id: landmark };
-      else if (cell >= 0) {
-        const province = world.provinces.provinceOf[cell] ?? -1;
-        const lake = world.geography.hydrology.lakeOf[cell] ?? -1;
-        const water = world.geography.waterBodyOf[cell] ?? -1;
-        if (province >= 0) ref = { kind: "province", id: province };
-        else if (lake >= 0) ref = { kind: "lake", id: lake };
-        else if (water >= 0) ref = { kind: "water", id: water };
-      }
-      if (ref !== null) map.pick(ref, { x, y });
-    },
-    [mesh, world, overlay, size, map],
-  );
   // How much of the map the panels cover, CSS px: the page takes the right side, or the bottom as
   // a sheet; the tour's card takes the left side or the bottom, whichever leaves more of the map.
   const inset = useCallback((): Inset => {
@@ -334,30 +222,36 @@ export function MapScreen({
     }
     return covered;
   }, []);
-  // The whole map, with its land beside the legend as far as there is room.
-  const land = useMemo(() => landBounds(overlay), [overlay]);
-  const home = useCallback(
-    (vp: Viewport): Camera => {
-      const legend = screen.current?.querySelector(".map-legend ul")?.getBoundingClientRect();
-      const left = screen.current?.getBoundingClientRect().left ?? 0;
-      if (legend === undefined) return fitCamera(size, vp);
-      const inset = { left: legend.right - left + 2 * CONTROL_AIR, top: 0, right: 0, bottom: 0 };
-      return asideCamera(size, vp, inset, land);
-    },
-    [size, land],
+  useReadAhead(world);
+  /** The sheets of a planet's lands, for its globe and for the plans of its towns. */
+  const shelf = useMemo(
+    () => (made.shape === "flat" ? null : createShelf(made, hues, () => map.now.current.state)),
+    [made, hues, map],
+  );
+  /** The flat map in view, for the plans of its towns. */
+  const flat = useRef<FlatView | null>(null);
+  const startPlans = useCallback(
+    () =>
+      startPlanWorker(
+        made.shape === "flat"
+          ? { world: made.world, waters: made.scene.waters }
+          : { world: made.world, atlas: made.atlas, sheet: shelf!.sheet },
+        kept,
+      ),
+    [made, shelf, kept],
   );
   const {
     shown: planShown,
     plan,
     ...plans
   } = usePlan({
-    ...{ world, waters: scene.waters, overlay, size, map, flight, kept, camera, screen, inset },
-    shared: shared?.plan,
+    ...{ world, flat, map, flight, screen, inset },
+    ...{ shared: shared?.plan, start: startPlans },
   });
   const planOf = planShown?.settlement;
-  const mapFlight = useMemo(() => {
+  const stageFlight = useMemo((): StageProps["flight"] => {
     if (flight === null) return null;
-    if (!("bounds" in flight)) return { ...flight, inset };
+    if (!("whole" in flight)) return { ...flight, inset };
     // What is shown whole keeps clear of the timeline, too.
     const clear = (): Inset => {
       const covered = inset();
@@ -384,18 +278,17 @@ export function MapScreen({
       hover: map.hover,
       unhover: map.unhover,
       goToYear: map.jumpToYear,
-      show: (ref) =>
-        map.show(highlightOf(world, overlay, yearStates, ref, map.now.current.year).bounds),
+      show: map.show,
       // The year and the colours are read as the chip is drawn: the reader itself stays the same
       // object across years.
       chip: (ref) => {
-        const { colouring, style } = drawing.current;
-        const colour = chipColour(overlay, map.now.current.state, ref, colouring);
+        const { colouring, style } = colours.current;
+        const colour = chipColour(hues, map.now.current.state, ref, colouring);
         return colour === null ? null : onMap(colour, colouring.kind, style);
       },
     }),
     // A new view or style makes a new reader, so every chip in text takes its colour.
-    [map, world, overlay, yearStates, view, wealthBy, style],
+    [map, hues, view, wealthBy, style],
   );
   // Only the scale and the hovered cell are state, so panning alone re-renders nothing here.
   const [scale, setScale] = useState<number | null>(null);
@@ -421,19 +314,19 @@ export function MapScreen({
     legend.entries.some((e) => e.id === pointed.id)
       ? pointed
       : null;
-  const level = scale === null ? 0 : tileLevel(scale, window.devicePixelRatio || 1, size);
+  const dpr = window.devicePixelRatio || 1;
+  const level =
+    scale === null || ground === null ? 0 : tileLevel(scale, dpr, ground.world.geography.mesh);
   // The tour has the map for its story, and the key is not shown.
   const hasSigns = tourAt === null && (isKeyOpen || keptSign !== null);
   const signs = useMemo(
     () =>
-      hasSigns
-        ? signsOf(world, overlay, state, colouring, style, level, window.devicePixelRatio || 1)
+      hasSigns && ground !== null
+        ? signsOf(ground.world, ground.overlay, state, colouring, style, level, dpr)
         : [],
-    [hasSigns, world, overlay, state, colouring, style, level],
+    [hasSigns, ground, state, colouring, style, level, dpr],
   );
   const litSign = signs.find((s) => s.id === (pointedSign ?? keptSign)) ?? null;
-  // What is lit, drawn each frame; the test hook reads the names drawn last.
-  const highlightDrawn = useRef<readonly LitName[]>([]);
   const subject = openPage(pages);
   const subjectKey = refKey(subject);
   // The events of the open page, or of the plan, marked on the timeline in the order of their years.
@@ -450,45 +343,24 @@ export function MapScreen({
     (id: number) => describePlain(world, world.society.history.events.get(id)!),
     [world],
   );
-  // The open page's subject is followed through the years, or else the tour's story stands out.
-  const lit = subject ?? tourAt?.story.subject ?? null;
-  const pointedKey =
-    pointedNow === null ? "" : `${pointedNow.id}:${refKey(pointedNow.good)}:${view}:${style}`;
-  const signKey = litSign === null ? "" : `${litSign.id}:${level}:${view}:${style}`;
-  const highlightKey = `${refKey(highlighted)}|${refKey(subject)}|${refKey(lit)}|${year}|${only}|${pointedKey}|${signKey}`;
-  const drawHighlights = useCallback(
-    (ctx: CanvasRenderingContext2D, camera: Camera, vp: Viewport, family: string): LitNames => {
-      if (pointedNow !== null) {
-        const { id, colour, good } = pointedNow;
-        const light =
-          good === null
-            ? lightOf(world, overlay, state, colouring, id, colour)
-            : lightOfGood(highlightOf(world, overlay, yearStates, good, year), colour);
-        const isFilled = style === "painted" && only === null && good === null;
-        drawLight(ctx, light, overlay, camera, vp, view, style, isFilled);
-      } else if (litSign?.places) drawSign(ctx, litSign.places(), overlay, camera, vp, style);
-      const items: DrawnHighlight[] = [];
-      if (lit !== null && refKey(lit) !== refKey(highlighted)) {
-        const highlight = highlightOf(world, overlay, yearStates, lit, year);
-        items.push({ highlight, strength: subject === null ? "story" : "follow" });
-      }
-      // The light of the legend is all there is to see of what it names.
-      if (highlighted !== null && pointed === null) {
-        const highlight = highlightOf(world, overlay, yearStates, highlighted, year);
-        items.push({ highlight, strength: "hover" });
-      }
-      drawMarks(ctx, items, overlay, camera, vp);
-      const names = litNames(items, camera, vp, inset());
-      highlightDrawn.current = names;
-      return {
-        of: names.map((n) => n.ref),
-        boxes: boxesOf(ctx, names, family),
-        draw: () => drawLitNames(ctx, names, family),
-      };
-    },
-    // The key stands for the subject and for what is pointed at, new objects on every render.
-    [world, overlay, state, colouring, yearStates, highlightKey, inset],
-  );
+  // The open page's subject is followed through the years, or else the tour's story stands out. The
+  // light of the legend is all there is to see of what it names.
+  const followed = subject ?? tourAt?.story.subject ?? null;
+  const isNamed = refKey(followed) === refKey(highlighted);
+  const lit: Lit = {
+    subject: isNamed ? null : followed,
+    isStory: subject === null,
+    named: pointed === null ? highlighted : null,
+    entry: pointedNow,
+    sign: litSign,
+  };
+  const litKey = [
+    ...[refKey(lit.subject), lit.isStory, refKey(lit.named)],
+    ...(pointedNow === null ? [""] : [pointedNow.id, pointedNow.colour, refKey(pointedNow.good)]),
+    litSign === null ? "" : `${litSign.id}:${level}`,
+  ].join("|");
+  // Its parts are new objects on every render: the key stands for them.
+  const litNow = useMemo(() => lit, [litKey, signs]);
   // Escape brings every colour and sign back, when nothing that is open has a use for the key.
   const isTour = tourAt !== null;
   useEffect(() => {
@@ -507,37 +379,6 @@ export function MapScreen({
   );
   const closePage = useCallback(() => map.closePage(), [map]);
   const pageOpen = openPage(pages) !== null;
-  useEffect(() => {
-    // The whole hook, and what it needs, is behind the constant, so production builds drop it.
-    if (!TEST_HOOK) return;
-    return installTestHook(
-      mapTestHook({
-        world,
-        overlay,
-        size,
-        map,
-        tiles: tiles ?? null,
-        drawTile,
-        measure,
-        labelExclusions,
-        drawing,
-        camera,
-        highlightDrawn,
-        applications,
-        plan,
-      }),
-    );
-  }, [world, overlay, size, map, tiles, drawTile, measure, labelExclusions, plan]);
-
-  const onCameraChange = useCallback(
-    (c: Camera) => {
-      camera.current = c;
-      setScale(c.scale);
-      map.cameraReady();
-    },
-    [map],
-  );
-
   // The address bar shows a link to this world, year and page: at once, then 300 ms after the
   // year or the page last changed, so a drag along the timeline does not rewrite it every frame.
   const addressWritten = useRef(false);
@@ -579,45 +420,19 @@ export function MapScreen({
     else clipboard.writeText(window.location.href).then(() => say("yes"), failed);
   }, [world, map, planOf]);
 
-  // What is under the pointer: the cell, and the settlement whose drawn symbol is within reach.
-  // Both are re-read when the pointer moves, the camera moves under it or the year changes, and
-  // the state only changes when one of them does.
-  const pointerKm = useRef<{ x: number; y: number } | null>(null);
-  const [hover, setHover] = useState({ cell: -1, settlement: -1, landmark: -1 });
-  const readHover = useCallback(() => {
-    const p = pointerKm.current;
-    const at = camera.current?.scale;
-    const next = { cell: -1, settlement: -1, landmark: -1 };
-    if (p !== null) {
-      next.cell = mesh.cellAt(p.x, p.y);
-      if (at !== undefined) {
-        const dpr = window.devicePixelRatio || 1;
-        const level = tileLevel(at, dpr, size);
-        const { state, view } = map.now.current;
-        next.settlement = settlementNear(world, overlay, state, level, at, p.x, p.y, dpr);
-        next.landmark = landmarkNear(world, overlay, state, level, at, p.x, p.y, dpr, view);
-      }
-      // What stands on the shore may be drawn over the cell beside its own; a canal is no one spot.
-      const { settlements, landmarks } = world.society.history;
-      const work = landmarks[next.landmark];
-      const under = settlements[next.settlement] ?? (work?.course.length === 0 ? work : undefined);
-      if (under !== undefined) next.cell = under.cell;
-    }
-    setHover((was) =>
-      was.cell === next.cell && was.settlement === next.settlement && was.landmark === next.landmark
-        ? was
-        : next,
-    );
-  }, [mesh, world, overlay, size, map]);
+  // What is under the pointer: it changes only when one of the three does.
+  const [hover, setHover] = useState(NOTHING_UNDER);
   const onHover = useCallback(
-    (x: number, y: number) => {
-      pointerKm.current = Number.isNaN(x) ? null : { x, y };
-      readHover();
-    },
-    [readHover],
+    (next: Hover) =>
+      setHover((was) =>
+        was.cell === next.cell &&
+        was.settlement === next.settlement &&
+        was.landmark === next.landmark
+          ? was
+          : next,
+      ),
+    [],
   );
-  // In a layout effect, so a year change never shows a settlement that year has thinned away.
-  useLayoutEffect(readHover, [state, readHover]);
 
   // The entry of the legend that the land under the pointer comes under.
   const regionUnder = regionAt(world, view, hover.cell);
@@ -626,6 +441,39 @@ export function MapScreen({
 
   const bar = scale === null ? null : scaleBar(scale);
   const card = hoverCard(world, state, colouring, hover);
+  const stage: StageProps = {
+    ...{ shown, map, flight: stageFlight, colouring, coloured, lit: litNow, isPlaying },
+    ...{ screen, inset, labelExclusions, plan, flat, applications },
+    cover: cover ?? null,
+    controlsKey: `${pageOpen}|${tourAt?.stop}`,
+    isCovered: plans.isCovered,
+    // While a plan is on its way a tap opens nothing: on a phone the page would lie over it.
+    opensPages: planShown === null,
+    keys: {
+      onTypeYear: () => timeline.current?.typeYear(),
+      onPlay,
+      onDigit: (d) => {
+        const picked = MAP_VIEWS[d - 1];
+        if (picked !== undefined) map.setView(picked.kind);
+      },
+      onOtherStyle: () => map.setStyle(style === "painted" ? "classic" : "painted"),
+    },
+    onScale: setScale,
+    onHover,
+    onLanded: () => {
+      tour.landed();
+      plan.mapRests();
+    },
+    onTakenOver: (wasFlying) => {
+      tour.takenOver();
+      // A press before the map has set off does not keep it from getting there.
+      if (wasFlying) plan.mapRests();
+    },
+    onDrawn: (year) => {
+      drawnYear.current = year;
+      tour.drawn(year);
+    },
+  };
 
   return (
     <CardReader base={reader} text={cardFor}>
@@ -633,56 +481,14 @@ export function MapScreen({
         className={`map-screen${pageOpen ? " page-open" : ""}${tourAt === null ? "" : " tour-open"}${plans.isCovered ? " plan-covers" : ""}`}
         ref={screen}
       >
-        <MapView
-          world={size}
-          {...(drawTile ? { drawTile } : {})}
-          tileSource={tiles ?? null}
-          look={look}
-          drawOverlay={drawOverlay}
-          onTypeYear={() => timeline.current?.typeYear()}
-          onPlay={onPlay}
-          onDigit={(d) => {
-            const picked = MAP_VIEWS[d - 1];
-            if (picked !== undefined) map.setView(picked.kind);
-          }}
-          onOtherStyle={() => map.setStyle(style === "painted" ? "classic" : "painted")}
-          labels={labels}
-          labelExclusions={labelExclusions}
-          labelRedrawKey={`${pageOpen}|${tourAt?.stop}`}
-          labelInRealm={labelInRealm}
-          onHover={onHover}
-          // While a plan is on its way a tap opens nothing: on a phone the page would lie over it.
-          onPick={planShown === null ? onPick : undefined}
-          onZoomPast={plan.zoomPast}
-          hidden={plans.isCovered}
-          flyTo={mapFlight}
-          home={home}
-          onLanded={() => {
-            tour.landed();
-            plan.mapRests();
-          }}
-          onTakenOver={(wasFlying) => {
-            tour.takenOver();
-            // A press before the map has set off does not keep it from getting there.
-            if (wasFlying) plan.mapRests();
-          }}
-          onDrawn={() => {
-            setDrawn(true);
-            drawnYear.current = year;
-            tour.drawn(year);
-          }}
-          onCameraChange={onCameraChange}
-          drawHighlights={drawHighlights}
-          highlightKey={highlightKey}
-        />
-        {cover && (
-          <Cover
-            picture={cover}
-            isDrawn={isDrawn}
-            aside={() => {
-              const at = camera.current;
-              return at === null ? 0 : (size.width / 2 - at.centerX) * at.scale;
-            }}
+        {made.shape === "flat" ? (
+          <FlatStage ground={made} {...stage} />
+        ) : (
+          <PlanetStage
+            {...{ made, shelf: shelf!, onNorth }}
+            {...stage}
+            onSheet={setSheet}
+            onWait={setWait}
           />
         )}
         {planShown !== null && (
@@ -728,21 +534,23 @@ export function MapScreen({
               />
             )}
           </Legend>
-          <SignKey
-            signs={signs}
-            hasMore={hasMoreSigns(level)}
-            kept={keptSign}
-            isOpen={isKeyOpen}
-            onOpen={(isOpen) => {
-              setKeyOpen(isOpen);
-              if (isOpen && isNarrow()) setLegendOpen(false);
-            }}
-            onPoint={setPointedSign}
-            onKeep={(sign) => {
-              setKeptSign(sign);
-              if (sign !== null && isNarrow()) setKeyOpen(false);
-            }}
-          />
+          {ground !== null && (
+            <SignKey
+              signs={signs}
+              hasMore={hasMoreSigns(level)}
+              kept={keptSign}
+              isOpen={isKeyOpen}
+              onOpen={(isOpen) => {
+                setKeyOpen(isOpen);
+                if (isOpen && isNarrow()) setLegendOpen(false);
+              }}
+              onPoint={setPointedSign}
+              onKeep={(sign) => {
+                setKeptSign(sign);
+                if (sign !== null && isNarrow()) setKeyOpen(false);
+              }}
+            />
+          )}
         </ViewSwitcher>
         <div className="map-top">
           <button type="button" className="quiet" onClick={onNewWorld}>
@@ -803,6 +611,16 @@ export function MapScreen({
         )}
         <div className="bottom-bar">
           <div className="notices">
+            {wait === "drawing" && planShown === null && (
+              <div className="notice is-passing" role="status">
+                <p>Drawing the map of this land</p>
+              </div>
+            )}
+            {wait === "failed" && (
+              <Notice role="alert" onDismiss={() => setWait(null)}>
+                The map of this land could not be drawn. Reload the page and try again.
+              </Notice>
+            )}
             {notice !== null && (
               <Notice
                 role="status"
@@ -845,7 +663,7 @@ export function MapScreen({
           </div>
           <Timeline
             ref={timeline}
-            years={years}
+            years={map.years}
             year={year}
             onYearTyped={map.jumpToYear}
             marks={marks}
@@ -888,7 +706,7 @@ export function MapScreen({
             </span>
           </div>
         </div>
-        <Compass />
+        <Compass {...(made.shape === "flat" ? {} : { turns: compass })} />
         <Shortcuts />
         {tourAt !== null && <TourCard world={world} at={tourAt} year={year} tour={tour} />}
         <PagePanel

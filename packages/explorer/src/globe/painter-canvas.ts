@@ -1,6 +1,8 @@
 import { GROUND } from "../map/atlas/climate.js";
 import { INK, LAND, RIPPLE_HALF_WIDTH, RIPPLES } from "../map/atlas/palette.js";
 import type { Viewport } from "../map/camera.js";
+import { context2d, type AnyCanvas } from "../map/canvas.js";
+import { DASH_GAP, OUTLINE_WIDTH } from "../map/highlight/ink.js";
 import {
   HATCH_GAP,
   HATCH_LINE,
@@ -11,7 +13,15 @@ import {
   VEIL_ALPHA,
 } from "../map/overlay/palette.js";
 import { strokeLines } from "./canvas-lines.js";
-import { HATCHED, LIT, NOBODY, REGION_BYTES, WHICH, type GlobeColours } from "./colours.js";
+import {
+  HATCHED,
+  LIT,
+  NO_COLOURS,
+  NOBODY,
+  REGION_BYTES,
+  WHICH,
+  type MarkedLands,
+} from "./colours.js";
 import { dotAngle, SHALLOW, shoreDots, type GlobeFaces, type Paper } from "./faces.js";
 import type { GlobeCamera } from "./globe-camera.js";
 import type { GlobePainter } from "./painter.js";
@@ -24,7 +34,6 @@ import {
   gazeOf,
   LIGHT_FULL,
   NET_DEG,
-  NET_INK,
   NET_THINS_DEG,
   paintsOf,
   rgbOf,
@@ -76,10 +85,11 @@ export function globePicture(
   camera: GlobeCamera,
   vp: Viewport,
   look: GlobeLook,
+  lands: MarkedLands | null = null,
 ): Uint8ClampedArray<ArrayBuffer> {
   const picture = new Picture(faces, vp);
   picture.lay(gazeOf(camera, vp, faces.radius, look.under), look);
-  return picture.painted(regions, look);
+  return picture.painted(regions, look, lands);
 }
 
 /** Where a px looks: a side of the cube, and how far along its rows and columns, from 0 to 1. */
@@ -169,11 +179,12 @@ class Picture {
   readonly height: number;
   /** The water and the bare land, before it is lit; clear beside the ball. */
   private readonly bare: Uint8ClampedArray<ArrayBuffer>;
-  // Per px: what it shows, the region of its land, how far inland it is in px as they are in the
-  // middle of the ball, how much of the paint is missing, how much of a vassal's is left, and how
-  // bright the ball is.
+  // Per px: what it shows, the region of its land and the province, how far inland it is in px as
+  // they are in the middle of the ball, how much of the paint is missing, how much of a vassal's is
+  // left, and how bright the ball is.
   private readonly shows: Uint8Array;
   private readonly region: Uint16Array;
+  private readonly province: Uint16Array;
   private readonly inland: Float32Array;
   private readonly missing: Float32Array;
   private readonly hatched: Float32Array;
@@ -190,6 +201,7 @@ class Picture {
     this.bare = new Uint8ClampedArray(4 * px);
     this.shows = new Uint8Array(px);
     this.region = new Uint16Array(px);
+    this.province = new Uint16Array(px);
     this.inland = new Float32Array(px);
     this.missing = new Float32Array(px);
     this.hatched = new Float32Array(px);
@@ -232,6 +244,7 @@ class Picture {
         if (inland > 0) {
           shows[px] = DRY;
           this.region[px] = region[dots.nearest]!;
+          this.province[px] = level.province[dots.nearest]!;
           if (paints.isPainted) colour.set(PLAIN);
           else dots.mix(climate, colour);
           this.mottle(blotch, paints.landMottle);
@@ -248,7 +261,7 @@ class Picture {
           colour.set(paints.sea);
           this.over(paints.deepSea, clamp01((dots.mean(level.ground) - SHALLOW) / (255 - SHALLOW)));
           this.mottle(blotch, paints.seaMottle);
-          this.over(INKED, NET_INK * netAt(spot, perPx));
+          this.over(INKED, paints.net * netAt(spot, perPx));
           if (inland > -LAST_RIPPLE)
             for (const [away, ink] of RIPPLES)
               this.over(INKED, ink * clamp01(RIPPLE_HALF_WIDTH + 0.5 - Math.abs(inland + away)));
@@ -262,12 +275,16 @@ class Picture {
   }
 
   /** The picture with the paint on the land, the ink between its regions, and the light. */
-  painted(regions: Uint8Array, look: GlobeLook): Uint8ClampedArray<ArrayBuffer> {
+  painted(
+    regions: Uint8Array,
+    look: GlobeLook,
+    lands: MarkedLands | null,
+  ): Uint8ClampedArray<ArrayBuffer> {
     const { width, height, vp, colour, bare, shows, region, inland, bright } = this;
     const paints = paintsOf(look);
     const rgba = new Uint8ClampedArray(bare);
     const px = (css: number): number => Math.max(1, Math.round(css * vp.dpr));
-    const [close, far] = [px(CLOSE_PX), px(FAR_PX)];
+    const [close, far, dash] = [px(CLOSE_PX), px(FAR_PX), px(DASH_GAP)];
     const lines = paints.borders.map((pen) => ({
       reach: px(pen.width / 2),
       rgb: rgbOf(pen.colour),
@@ -289,11 +306,12 @@ class Picture {
       row: number,
       away: number,
       tell: (of: number) => number,
+      by = region,
     ): number => {
-      const own = region[p]!;
+      const own = by[p]!;
       const here = tell(own);
       const isOther = (q: number): number =>
-        shows[q] === DRY && region[q] !== own && tell(region[q]!) !== here ? 1 : 0;
+        shows[q] === DRY && by[q] !== own && tell(by[q]!) !== here ? 1 : 0;
       return (
         (col >= away ? isOther(p - away) : 0) +
         (col + away < width ? isOther(p + away) : 0) +
@@ -335,6 +353,17 @@ class Picture {
           const shore = (marks & LIT) > 0 ? clamp01(half + 0.5 - inland[p]!) : 0;
           this.over(paints.lit.edge, isEdge ? 1 : shore);
         }
+        lands?.outlines.forEach(({ rgb, ink, wash, dashed }, k) => {
+          if (!isLand) return;
+          const isIn = (of: number): number => ((lands.of[of] ?? 0) >> k) & 1;
+          const half = (OUTLINE_WIDTH * vp.dpr) / 2;
+          const own = isIn(this.province[p]!);
+          this.over(rgb, wash * own);
+          const isEdge = others(p, col, row, px(OUTLINE_WIDTH / 2), isIn, this.province) > 0;
+          const line = isEdge ? 1 : own * clamp01(half + 0.5 - inland[p]!);
+          const isGap = dashed && (Math.floor(col / dash) + Math.floor(row / dash)) % 2 === 0;
+          this.over(rgb, isGap ? 0 : ink * line);
+        });
         for (let k = 0; k < 3; k++) rgba[4 * p + k] = colour[k]! * bright[p]!;
       }
     }
@@ -395,10 +424,10 @@ const MOST_PX = 1000;
 const MOST_PX_MOVING = 500;
 
 /** Draws the globe where a page has no graphics card. */
-export function createCanvasPainter(canvas: HTMLCanvasElement, faces: GlobeFaces): GlobePainter {
-  const ctx = canvas.getContext("2d");
+export function createCanvasPainter(canvas: AnyCanvas, faces: GlobeFaces): GlobePainter {
+  const ctx = context2d(canvas);
   if (ctx === null) throw new Error("A 2D canvas is not available");
-  let colours: GlobeColours = { regions: new Uint8Array(0), ways: null };
+  let colours = NO_COLOURS;
   /** The picture as it was laid last, and for what. */
   let picture: Picture | null = null;
   let laidFor = "";
@@ -425,10 +454,11 @@ export function createCanvasPainter(canvas: HTMLCanvasElement, faces: GlobeFaces
       const { width, height } = picture;
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
-      ctx.putImageData(new ImageData(picture.painted(colours.regions, look), width, height), 0, 0);
+      const { regions, lands } = colours;
+      ctx.putImageData(new ImageData(picture.painted(regions, look, lands), width, height), 0, 0);
       ctx.save();
       ctx.translate(width / 2, height / 2);
-      strokeLines(ctx, faces.lines, colours.ways, gaze, paintsOf(look), camera.kmPerPx, dpr);
+      strokeLines(ctx, faces.lines, colours, gaze, paintsOf(look), camera.kmPerPx, dpr);
       if (look.under === null) drawRing(ctx, 1 / gaze.perPx, dpr);
       ctx.restore();
     },

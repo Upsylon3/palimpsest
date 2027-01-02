@@ -585,6 +585,7 @@ export const PLACES: readonly Detector[] = [
     least: 8000,
     find: (c) => {
       const all = c.heights.map((h) => h.people).sort((a, b) => b - a);
+      const last = new Map(all.map((people, i) => [people, i]));
       return c.heights.flatMap(({ people, year }, id) =>
         people > 0
           ? [
@@ -595,7 +596,7 @@ export const PLACES: readonly Detector[] = [
                 to: year,
                 // How many others grew as large is known in the present, but for the largest of all.
                 known: people === all[0] ? year : c.years,
-                facts: { others: all.lastIndexOf(people) },
+                facts: { others: last.get(people)! },
               },
             ]
           : [],

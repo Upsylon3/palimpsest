@@ -9,6 +9,7 @@ import type {
   QuarterKind,
   WallKind,
 } from "../history/types";
+import { WorkedOut, oneByOne } from "../list/worked-out";
 import type { FlatWorld } from "../world/types";
 import { span } from "./geometry";
 
@@ -77,14 +78,12 @@ interface Loss {
   after: number;
 }
 
-const losses = new WeakMap<History, Map<number, Loss[]>>();
-
 /** What each settlement lost, in order. The log is long, so it is read for all of them at once. */
-function lossesOf(history: History): ReadonlyMap<number, readonly Loss[]> {
-  let all = losses.get(history);
-  if (all !== undefined) return all;
-  losses.set(history, (all = new Map()));
-  for (const { year, effects } of history.events) {
+export const losses = new WorkedOut(function* (
+  history: History,
+): Generator<void, ReadonlyMap<number, readonly Loss[]>> {
+  const all = new Map<number, Loss[]>();
+  yield* oneByOne(history.events, ({ year, effects }) => {
     for (const f of effects) {
       if (f.kind !== "damage") continue;
       const loss = { year, before: f.before, after: f.after };
@@ -92,14 +91,14 @@ function lossesOf(history: History): ReadonlyMap<number, readonly Loss[]> {
       if (list === undefined) all.set(f.settlement, [loss]);
       else list.push(loss);
     }
-  }
+  });
   return all;
-}
+});
 
 /** The people of a settlement in every year from `from` to `to`: straight lines between snapshots, broken where it lost some. */
 export function peopleOf(history: History, id: number, from: number, to: number): Float32Array {
   const { snapshots } = history;
-  const lost = (lossesOf(history).get(id) ?? []).filter((l) => l.year >= from && l.year <= to);
+  const lost = (losses.of(history).get(id) ?? []).filter((l) => l.year >= from && l.year <= to);
   const out = new Float32Array(to - from + 1);
   const draw = (y0: number, p0: number, y1: number, p1: number): void => {
     for (let y = Math.max(y0, from); y <= Math.min(y1, to); y++)

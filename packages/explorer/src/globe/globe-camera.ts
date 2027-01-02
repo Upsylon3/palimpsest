@@ -45,6 +45,19 @@ export function northOf(at: Place): Place {
 
 export const isUpright = ({ at, up }: GlobeCamera): boolean => dot(up, northOf(at)) > 1 - 1e-9;
 
+/** Of a way through space the part that lies on the ground of a place, brought to length 1. */
+export const turnedTo = (at: Place, way: Place): Place => mixed(way, 1, at, -dot(way, at));
+
+/** How far what is up elsewhere is turned on the screen of a view, radians, clockwise. */
+export function turnedFrom(up: Place, c: GlobeCamera): number {
+  return Math.atan2(dot(cross(up, c.up), c.at), dot(up, c.up));
+}
+
+/** The view with all that is seen turned so far on the screen, radians, clockwise. */
+export function rolled(c: GlobeCamera, angle: number): GlobeCamera {
+  return angle === 0 ? c : { ...c, up: turned(c.up, c.at, angle) };
+}
+
 /** A place in the middle, with north up. */
 export function globeOver(at: Place, kmPerPx: number): GlobeCamera {
   return { at, up: northOf(at), kmPerPx };
@@ -219,8 +232,7 @@ export function turnPath(
     { centerX: far * radius, centerY: 0, scale: 1 / to.kmPerPx },
     vp,
   );
-  const last = turned(from.up, axis, far);
-  const roll = Math.atan2(dot(cross(last, to.up), to.at), dot(last, to.up));
+  const roll = turnedFrom(turned(from.up, axis, far), to);
   return (t) => {
     if (t >= 1) return to;
     const { centerX, scale } = flight(t);

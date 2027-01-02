@@ -45,6 +45,17 @@ const firstOf = async (page: Page, role: "City" | "Town") => {
   return clear ?? all[0]!;
 };
 
+/** Holds back the worker that the plans come from, and gives what lets it go. */
+const plansHeld = async (page: Page): Promise<() => void> => {
+  let letGo = (): void => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/plan\.worker/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return letGo;
+};
+
 test("zooming on leads into a city, and out again to the same spot", ENGINES, async ({ page }) => {
   await generateTiny(page, "hello");
   const city = await firstOf(page, "City");
@@ -153,19 +164,31 @@ test("plan budget: a town opens from its page in 1 s", async ({ page }) => {
   await expect(plan(page)).toBeHidden();
 });
 
+test("zooming out while a plan is still laid out calls it off", async ({ page }) => {
+  const letGo = await plansHeld(page);
+  await generateTiny(page, "hello");
+  const city = await firstOf(page, "City");
+  await page.mouse.click(city.x, city.y);
+  await page.getByRole("button", { name: "See it up close" }).click();
+  await expect(card(page)).toContainText("Laying out its streets");
+  await expect.poll(() => page.url()).toContain("plan=");
+  const at = await placeAtRest(page, { kind: "settlement", id: linked(page) });
+  await page.mouse.move(at.x, at.y);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 300);
+  await nextFrames(page);
+  letGo();
+  await expect(card(page)).toBeHidden();
+  await expect(plan(page)).toBeHidden();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
 
   test("a tap on the map while a plan is still laid out opens no page over it", async ({
     page,
   }) => {
-    // The plan's worker is held back, so that the tap comes in time.
-    let letGo = (): void => {};
-    const held = new Promise<void>((resolve) => (letGo = resolve));
-    await page.route(/plan\.worker/, async (route) => {
-      await held;
-      await route.continue();
-    });
+    // So that the tap comes in time.
+    const letGo = await plansHeld(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await generateTiny(page, "hello");
     const city = await firstOf(page, "City");

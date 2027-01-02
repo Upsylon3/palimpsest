@@ -1,6 +1,4 @@
-import type { EntityRef } from "@palimpsest/core";
 import { useEffect, useRef } from "react";
-import { sameRef } from "../ui/refs.js";
 import {
   cameraAt,
   cameraFor,
@@ -25,34 +23,9 @@ import { Aim } from "./aim.js";
 import { followSize } from "./follow-size.js";
 import { followGestures, PastTheEnd } from "./gestures.js";
 import { pressKey, type MapKeys } from "./map-keys.js";
+import { createMapPainter, cssVar, type MapLayers } from "./map-painter.js";
 import { lessMotion } from "./motion.js";
-import { drawLabels, LABEL_FONT_FAMILY, type InRealm, type Rect } from "./labels/draw-labels.js";
-import type { PlacedLabel } from "./labels/place.js";
-import {
-  TILE_SIZE,
-  PINNED_LEVELS,
-  TileCache,
-  cacheCapacityFor,
-  keyOf,
-  pinnedTiles,
-  tileLevel,
-  allSettled,
-  nearestFirst,
-  pickTile,
-  renderTiles,
-  retireTiles,
-  tileSizeKm,
-  visibleTiles,
-  type TileKey,
-  type TileLook,
-  type TilePick,
-  type TileRenderer,
-  type TileSource,
-} from "./tiles.js";
 import { ZoomButtons } from "./ZoomButtons.js";
-
-/** A cached tile: a canvas drawn here, or a bitmap the tile worker drew. */
-type Tile = HTMLCanvasElement | ImageBitmap;
 
 /**
  * Where the camera is asked to go: to a point (km), at the zoom it has or at its closest; only as
@@ -60,7 +33,7 @@ type Tile = HTMLCanvasElement | ImageBitmap;
  * by as much as it made way for a panel that is gone; to a part of the map, which it zooms to fit
  * (null for the whole map); or, at once, to a view it had.
  */
-export type Goal =
+export type MapGoal =
   | { x: number; y: number; isClosest?: boolean }
   | { clear: Point | null }
   | { comesBack: true }
@@ -68,40 +41,12 @@ export type Goal =
   | { camera: Camera };
 
 /** A new key is a new request. */
-export type Flight = { key: number } & Goal;
+export type MapFlight = { key: number } & MapGoal;
 
-export interface MapViewProps extends MapKeys {
+export interface MapViewProps extends MapKeys, MapLayers {
   world: { width: number; height: number };
-  /** Paints one tile into a TILE_SIZE x TILE_SIZE canvas, on the main thread. */
-  drawTile?: (ctx: CanvasRenderingContext2D, key: TileKey) => void;
-  /**
-   * Draws the base tiles elsewhere (the tile worker) instead of `drawTile`: the view asks it for
-   * the tiles it lacks and draws each as it arrives, so drawing them takes no time here.
-   */
-  tileSource?: TileSource | null;
-  /**
-   * How the base tiles look. When it changes they are drawn again (`drawTile` is a new function
-   * then) while the ones in the old look stay on screen until the new ones are ready.
-   */
-  look?: TileLook;
-  /**
-   * Paints one tile of the layer drawn over the base (transparent where there is nothing). A new
-   * function means a new state of that layer, such as another year: its tiles are drawn again
-   * while the previous ones stay on screen until the new ones are ready. Returning false says the
-   * tile came out empty, and it is then kept as one shared blank.
-   */
-  drawOverlay?: (ctx: CanvasRenderingContext2D, key: TileKey) => void | boolean;
-  /**
-   * The names to draw at a tile level (and device pixel ratio), over everything, on a canvas of
-   * their own sized in CSS px. A new function means another year: the labels are drawn again.
-   */
-  labels?: (level: number, dpr: number, scale: number) => readonly PlacedLabel[];
-  /** The controls on the map, in CSS px of the map: a label that meets one is not drawn. */
-  labelExclusions?: () => readonly DOMRectReadOnly[];
   /** Changes when the exclusions do (a panel appears, say), so the labels are drawn again. */
   labelRedrawKey?: unknown;
-  /** Whether a point (km) lies in a realm in the year shown: a realm's name slides only within it. */
-  labelInRealm?: InRealm;
   /** The pointer's position in km, or NaN twice when it leaves. */
   onHover?: (x: number, y: number) => void;
   /** A click (not the end of a drag or half of a double click) at a point of the map, km. */
@@ -117,7 +62,7 @@ export interface MapViewProps extends MapKeys {
    * Asks the camera to fly somewhere. `inset` is read when it sets off and gives the CSS px of the
    * map the panels cover, so the place comes to the middle of what is left in view.
    */
-  flyTo?: (Flight & { inset?: () => Inset }) | null;
+  flyTo?: (MapFlight & { inset?: () => Inset }) | null;
   /** The camera the map opens with and that shows the whole of it: `fitCamera` when left out. */
   home?: (vp: Viewport) => Camera;
   /** The camera has arrived where `flyTo` asked. */
@@ -130,38 +75,10 @@ export interface MapViewProps extends MapKeys {
   /** A frame showed every tile in view in the state asked for (the year, the view). */
   onDrawn?: () => void;
   onCameraChange?: (c: Camera) => void;
-  /**
-   * Draws what is lit on the label canvas, set to CSS px, every frame: its marks at once, under
-   * the names of the map, and what is to go over them when asked (`LitNames.draw`).
-   */
-  drawHighlights?: (
-    ctx: CanvasRenderingContext2D,
-    camera: Camera,
-    vp: Viewport,
-    family: string,
-  ) => LitNames;
-  /** Changes when what is lit does, so the label canvas is drawn again. */
-  highlightKey?: unknown;
 }
 
-/** The names of what is lit, which lie over those of the map. */
-export interface LitNames {
-  /** What they name: its own name on the map gives way to them. */
-  of: readonly EntityRef[];
-  /** The boxes they take up, CSS px: the other names keep clear of them. */
-  boxes: readonly Rect[];
-  draw(): void;
-}
-
-/**
- * The cache holds at least 192 tiles, about 48 MB at 256 KB each (256 x 256 x 4 bytes), and
- * grows to 1.5 x the visible tiles. Large high-dpr screens can reach a few hundred tiles.
- */
-const INITIAL_CAPACITY = 192;
 /** The factor of one press of a zoom button or of the + and - keys. */
 const ZOOM_STEP = 1.5;
-/** Time spent rendering tiles in one animation frame. */
-const FRAME_BUDGET_MS = 8;
 const PAPER = "#f3ecd8";
 /** How long the camera takes to pan to a page's place, ms (at once when motion is reduced). */
 const PAN_MS = 320;
@@ -170,129 +87,30 @@ const FLY_MS = 1200;
 
 const NO_INSET: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
 
-function cssVar(name: string, fallback: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-}
-
-export function MapView({
-  world,
-  drawTile,
-  tileSource,
-  look,
-  drawOverlay,
-  labels,
-  labelExclusions,
-  labelRedrawKey,
-  labelInRealm,
-  onHover,
-  onPick,
-  onZoomPast,
-  hidden = false,
-  onTypeYear,
-  onPlay,
-  onDigit,
-  onOtherStyle,
-  flyTo,
-  home,
-  onLanded,
-  onTakenOver,
-  onDrawn,
-  onCameraChange,
-  drawHighlights,
-  highlightKey,
-}: MapViewProps) {
+export function MapView(all: MapViewProps) {
+  const { world, flyTo, hidden = false, labelRedrawKey } = all;
+  const { drawTile, look, drawOverlay, labels, labelExclusions, labelInRealm } = all;
+  const { drawHighlights } = all;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelCanvasRef = useRef<HTMLCanvasElement>(null);
-  const props = useRef({
-    home,
-    drawTile,
-    tileSource,
-    look,
-    drawOverlay,
-    labels,
-    labelExclusions,
-    labelInRealm,
-    onHover,
-    onPick,
-    onZoomPast,
-    hidden,
-    onTypeYear,
-    onPlay,
-    onDigit,
-    onOtherStyle,
-    flyTo,
-    onLanded,
-    onTakenOver,
-    onDrawn,
-    onCameraChange,
-    drawHighlights,
-  });
-  props.current = {
-    home,
-    drawTile,
-    tileSource,
-    look,
-    drawOverlay,
-    labels,
-    labelExclusions,
-    labelInRealm,
-    onHover,
-    onPick,
-    onZoomPast,
-    hidden,
-    onTypeYear,
-    onPlay,
-    onDigit,
-    onOtherStyle,
-    flyTo,
-    onLanded,
-    onTakenOver,
-    onDrawn,
-    onCameraChange,
-    drawHighlights,
-  };
+  const props = useRef(all);
+  props.current = all;
   // Set by the effect: zooms about the centre of the view by a factor.
   const zoomCentre = useRef<(factor: number) => void>(() => {});
   // Set by the effect: flies the camera somewhere, at once when motion is reduced.
-  const fly = useRef<(to: Flight, inset?: Inset) => void>(() => {});
+  const fly = useRef<(to: MapFlight, inset?: Inset) => void>(() => {});
   // Set by the effect: asks for a frame, so a new drawing function is picked up while idle.
   const requestFrame = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
     const labelCanvas = labelCanvasRef.current;
     const labelCtx = labelCanvas?.getContext("2d") ?? null;
-    const labelFamily = cssVar("--serif", LABEL_FONT_FAMILY);
-
-    // A bitmap from the worker holds its pixels until closed: the cache closes those it drops.
-    const cache = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS, (tile) => {
-      if (!(tile instanceof HTMLCanvasElement)) tile.close();
-    });
-    // Tiles whose drawing failed: not retried (and not logged again) until the cache is reset.
-    const failed = new Set<string>();
-    // The overlay's own tiles, keyed like the base's. When its drawing function changes the tiles
-    // move to `previous` and are drawn in place of the new ones until those are ready, so a change
-    // of year never shows a blank map. `previous` is emptied once the new tiles are all there.
-    const overlayCache = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
-    const previousOverlay = new TileCache<HTMLCanvasElement>(INITIAL_CAPACITY, PINNED_LEVELS);
-    const overlayFailed = new Set<string>();
-    // The base tiles of the look before, standing in for the new ones in the same way.
-    const previousBase = new TileCache<Tile>(INITIAL_CAPACITY, PINNED_LEVELS, (tile) => {
-      if (!(tile instanceof HTMLCanvasElement)) tile.close();
-    });
-    let lastLook = props.current.look ?? "atlas";
-    let lastOverlay = props.current.drawOverlay;
     let vp: Viewport = { widthCss: 0, heightCss: 0, dpr: 1 };
     let camera: Camera | null = null;
     let raf = 0;
     let disposed = false;
-    let lastDraw = props.current.drawTile;
-    // The tile source in use, and the list last asked of it (sent again only when it changes).
-    let source: TileSource | null = null;
-    let lastWant = "";
     const paper = cssVar("--paper", PAPER);
     const ink = cssVar("--ink", "rgb(58, 44, 30)");
 
@@ -301,6 +119,8 @@ export function MapView({
       raf = requestAnimationFrame(frame);
     };
     requestFrame.current = schedule;
+    const painter = createMapPainter(canvas, labelCanvas, world, paper, schedule);
+    if (!painter) return;
 
     const centre = (): Point => ({ x: vp.widthCss / 2, y: vp.heightCss / 2 });
     // The hover reports what the pointer is on, or the ring that marks the middle while the keys
@@ -325,202 +145,18 @@ export function MapView({
       schedule();
     };
 
-    const resetTiles = (): void => {
-      cache.clear();
-      failed.clear();
-      source?.reset();
-      lastWant = "";
-      overlayCache.clear();
-      previousOverlay.clear();
-      overlayFailed.clear();
-      previousBase.clear();
-    };
-
-    const tileRenderer: TileRenderer<HTMLCanvasElement> = {
-      create: () => {
-        const tile = document.createElement("canvas");
-        tile.width = TILE_SIZE;
-        tile.height = TILE_SIZE;
-        return { tile, ctx: tile.getContext("2d") };
-      },
-      draw: (tctx, key) => props.current.drawTile?.(tctx, key),
-      now: () => performance.now(),
-      budgetMs: FRAME_BUDGET_MS,
-      report: (key, error) => console.error(`Palimpsest: tile ${keyOf(key)} failed to draw`, error),
-    };
-
-    // Tiles from the source are cached as they come; a failure is kept like one drawn here.
-    const attachSource = (next: TileSource | null): void => {
-      if (source) source.onTile = null;
-      source = next;
-      resetTiles();
-      if (!source) return;
-      source.onTile = (key, tile, error) => {
-        if (tile) cache.set(key, tile);
-        else if (!failed.has(keyOf(key))) {
-          failed.add(keyOf(key));
-          tileRenderer.report(key, error);
-        }
-        schedule();
-      };
-    };
-    attachSource(props.current.tileSource ?? null);
-
-    // Empty overlay tiles (open sea, unowned land with nothing on it) all share this one canvas.
-    const blank = document.createElement("canvas");
-    blank.width = TILE_SIZE;
-    blank.height = TILE_SIZE;
-    const overlayRenderer: TileRenderer<HTMLCanvasElement> = {
-      ...tileRenderer,
-      draw: (tctx, key) => props.current.drawOverlay?.(tctx, key),
-      blank,
-      report: (key, error) =>
-        console.error(`Palimpsest: overlay tile ${keyOf(key)} failed to draw`, error),
-    };
-
-    /** Draws a picked tile (or the part of a coarser one that covers the key's area) into a rectangle. */
-    const drawPicked = (
-      pick: TilePick<Tile> | null,
-      key: TileKey,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-    ): void => {
-      if (!pick || pick.tile === blank) return;
-      const k = pick.up;
-      const part = TILE_SIZE / 2 ** k;
-      const sx = (key.tx & (2 ** k - 1)) * part;
-      const sy = (key.ty & (2 ** k - 1)) * part;
-      ctx!.drawImage(pick.tile, sx, sy, part, part, x, y, w, h);
-    };
-
     function frame(): void {
       raf = 0;
       if (disposed || !camera || props.current.hidden) return;
-      const frameStart = performance.now();
-      if ((props.current.tileSource ?? null) !== source) {
-        lastDraw = props.current.drawTile;
-        attachSource(props.current.tileSource ?? null);
-      } else if ((props.current.look ?? "atlas") !== lastLook) {
-        lastDraw = props.current.drawTile;
-        retireTiles(cache, previousBase);
-        failed.clear();
-        source?.reset();
-        lastWant = "";
-      } else if (props.current.drawTile !== lastDraw) {
-        lastDraw = props.current.drawTile;
-        resetTiles();
-      }
-      lastLook = props.current.look ?? "atlas";
-      if (props.current.drawOverlay !== lastOverlay) {
-        lastOverlay = props.current.drawOverlay;
-        // The tiles drawn so far stand in for the new ones; older stand-ins give way to them.
-        retireTiles(overlayCache, previousOverlay);
-        overlayFailed.clear();
-      }
-      const { dpr } = vp;
-      const c = camera;
-      ctx!.setTransform(1, 0, 0, 1, 0, 0);
-      ctx!.fillStyle = paper;
-      ctx!.fillRect(0, 0, canvas!.width, canvas!.height);
-
-      const tiles = visibleTiles(c, vp, world, true);
-      cache.setCapacity(cacheCapacityFor(tiles.length));
-      previousBase.setCapacity(cacheCapacityFor(tiles.length));
-      // Render missing tiles, those nearest the centre of the view first, within the budget.
-      const isMissing = (t: TileKey): boolean =>
-        !failed.has(keyOf(t)) && cache.get(t) === undefined;
-      const missing = nearestFirst(tiles.filter(isMissing), world, c.centerX, c.centerY);
-      // The pinned coarse levels come after the visible tiles, once, within the same budget.
-      const coarse = pinnedTiles();
-      if (source) {
-        // The worker draws them: ask for what is missing when that changes, and wait for it.
-        const wanted = [...missing, ...coarse.filter(isMissing)];
-        const list = wanted.map(keyOf).join(" ");
-        if (list !== lastWant) {
-          lastWant = list;
-          source.want(wanted, lastLook);
-        }
-      } else renderTiles([...missing, ...coarse], cache, failed, tileRenderer);
-
-      // The overlay is drawn after the base, with what is left of the frame's budget (at least
-      // one tile, so it always moves on).
-      const hasOverlay = props.current.drawOverlay !== undefined;
-      const overlayMissing = (t: TileKey): boolean =>
-        hasOverlay && !overlayFailed.has(keyOf(t)) && overlayCache.get(t) === undefined;
-      if (hasOverlay) {
-        overlayCache.setCapacity(cacheCapacityFor(tiles.length));
-        previousOverlay.setCapacity(cacheCapacityFor(tiles.length));
-        const wanted = nearestFirst(tiles.filter(overlayMissing), world, c.centerX, c.centerY);
-        renderTiles([...wanted, ...coarse], overlayCache, overlayFailed, {
-          ...overlayRenderer,
-          budgetMs: Math.max(0, FRAME_BUDGET_MS - (performance.now() - frameStart)),
-        });
-      }
-
-      // A tile the worker owes is not waited for here: its arrival asks for a frame.
-      let pending =
-        (!source && coarse.some(isMissing)) || (hasOverlay && coarse.some(overlayMissing));
-      // Whether every tile in view is there, in the state asked for.
-      let whole = true;
-      for (const key of tiles) {
-        const size = tileSizeKm(key.z, world);
-        const a = worldToScreen(c, vp, key.tx * size, key.ty * size);
-        const b = worldToScreen(c, vp, (key.tx + 1) * size, (key.ty + 1) * size);
-        // Rounded outwards to whole device pixels, so neighbouring tiles leave no seam.
-        const x0 = Math.floor(a.sx * dpr);
-        const y0 = Math.floor(a.sy * dpr);
-        const x1 = Math.ceil(b.sx * dpr);
-        const y1 = Math.ceil(b.sy * dpr);
-        // A tile that failed is not waited for: the coarser tile stands in for it.
-        if (isMissing(key)) {
-          whole = false;
-          if (!source) pending = true;
-        }
-        drawPicked(pickTile(key, [cache, previousBase]), key, x0, y0, x1 - x0, y1 - y0);
-        if (!hasOverlay) continue;
-        if (overlayMissing(key)) {
-          whole = false;
-          pending = true;
-        }
-        // The overlay tile, else the previous state's, else the nearest coarser one of either.
-        drawPicked(pickTile(key, [overlayCache, previousOverlay]), key, x0, y0, x1 - x0, y1 - y0);
-      }
-      if (allSettled([...tiles, ...coarse], cache, failed)) previousBase.clear();
-      // Once every visible overlay tile of the new state is there, the old state's are not needed.
-      if (hasOverlay && allSettled([...tiles, ...coarse], overlayCache, overlayFailed)) {
-        previousOverlay.clear();
-      }
-
-      // The names, on their own canvas in CSS px (the context is scaled by the dpr).
-      if (labelCanvas && labelCtx) {
-        labelCtx.setTransform(1, 0, 0, 1, 0, 0);
-        labelCtx.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
-        labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const lit = props.current.drawHighlights?.(labelCtx, c, vp, labelFamily);
-        const names = props.current.labels;
-        if (names) {
-          let placed = names(tileLevel(c.scale, dpr, world), dpr, c.scale);
-          let exclusions: readonly Rect[] = props.current.labelExclusions?.() ?? [];
-          if (lit !== undefined && lit.of.length > 0) {
-            placed = placed.filter((p) => !lit.of.some((ref) => sameRef(ref, p.ref)));
-            exclusions = [...exclusions, ...lit.boxes];
-          }
-          drawLabels(labelCtx, placed, c, exclusions, vp, labelFamily, props.current.labelInRealm);
-        }
-        lit?.draw();
-        aim.draw(labelCtx, vp, paper, ink);
-      }
+      const { pending, whole } = painter!.draw(camera, vp, props.current);
+      if (labelCtx) aim.draw(labelCtx, vp, paper, ink);
       // Only keep going while tiles are still missing; an idle map runs no loop.
       if (pending) schedule();
       if (whole) props.current.onDrawn?.();
     }
 
     const onSize = (next: Viewport): void => {
-      const dprChanged = next.dpr !== vp.dpr;
       vp = next;
-      if (dprChanged) resetTiles();
       if (!camera) camera = whole();
       else {
         const lim = zoomLimits(world, vp);
@@ -712,7 +348,6 @@ export function MapView({
 
     return () => {
       disposed = true;
-      if (source) source.onTile = null;
       if (raf) cancelAnimationFrame(raf);
       stopSizing();
       stopFlight();
@@ -722,7 +357,7 @@ export function MapView({
       fly.current = () => {};
       requestFrame.current = () => {};
       canvas.removeEventListener("keydown", onKeyDown);
-      resetTiles();
+      painter.dispose();
     };
   }, [world]);
 
@@ -744,7 +379,7 @@ export function MapView({
       labelExclusions,
       labelRedrawKey,
       labelInRealm,
-      highlightKey,
+      drawHighlights,
       hidden,
     ],
   );

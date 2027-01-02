@@ -5,6 +5,7 @@ import type {
   MadeWorld,
   OpenProblem,
   StageProgress,
+  StoreProblem,
   ToWorker,
   WorldSource,
 } from "./protocol.js";
@@ -28,21 +29,29 @@ export class WorldError extends Error {
   }
 }
 
+/** A world's entry among the kept worlds; with a `problem` when it could not join them. */
+export interface Kept {
+  world: KeptWorld;
+  problem?: StoreProblem;
+}
+
 export interface WorldRun {
   /** Stops the run and rejects `done`. Once the world is there it does nothing. */
   cancel(): void;
   done: Promise<MadeWorld>;
   /**
-   * The world's entry among the kept worlds, once the worker has stored it or found that it
-   * cannot; null when the run ended before that. Never rejects.
+   * The world's entry, once the worker has stored it or found that it cannot; null when the run
+   * ended before that. Never rejects.
    */
-  kept: Promise<KeptWorld | null>;
+  kept: Promise<Kept | null>;
 }
 
 const defaultWorkerFactory = (): Worker =>
   new Worker(new URL("./world.worker.ts", import.meta.url), { type: "module" });
 
 let nextRunId = 1;
+
+const readable = <M extends MadeWorld>(made: M): M => ({ ...made, world: withLists(made.world) });
 
 /**
  * Makes or opens a world in a fresh worker, which goes on after `done` to store it and is then
@@ -62,12 +71,12 @@ export function startWorld(
     resolveDone = resolve;
     rejectDone = reject;
   });
-  let resolveKept!: (world: KeptWorld | null) => void;
-  const kept = new Promise<KeptWorld | null>((resolve) => {
+  let resolveKept!: (kept: Kept | null) => void;
+  const kept = new Promise<Kept | null>((resolve) => {
     resolveKept = resolve;
   });
 
-  const end = (world: KeptWorld | null): void => {
+  const end = (kept: Kept | null): void => {
     const w = worker;
     worker = null;
     if (w) {
@@ -76,7 +85,7 @@ export function startWorld(
       w.onmessageerror = null;
       w.terminate();
     }
-    resolveKept(world);
+    resolveKept(kept);
   };
   const fail = (error: Error): void => {
     end(null);
@@ -94,10 +103,10 @@ export function startWorld(
         onProgress(message.event, message.show);
       } else if (message.type === "done") {
         isDone = true;
-        const { world, scene, overlay, index, stories } = message;
-        resolveDone({ world: withLists(world), scene, overlay, index, stories });
+        resolveDone(readable(message.made));
       } else if (message.type === "kept") {
-        end(message.world);
+        const { world, problem } = message;
+        end(problem === undefined ? { world } : { world, problem });
       } else {
         fail(new WorldError(message.message, message.problem));
       }

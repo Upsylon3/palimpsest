@@ -9,7 +9,7 @@ import { farmedReach, fieldsOf, treesOf, type Field } from "./country";
 import { cropsIn, cropsOf, type Crop } from "./crops";
 import { Buckets, clamp, mix, span, type Point } from "./geometry";
 import { groundOf } from "./ground";
-import { habitsOf, type Habits, type Roof } from "./habits";
+import { habitsOf, homeBiomes, type Habits, type Roof } from "./habits";
 import { goThroughYears, housesFor } from "./life";
 import { recordOf } from "./record";
 import { quaysOf, type Quay } from "./quays";
@@ -160,12 +160,14 @@ function own(habits: Habits, rng: Prng): Habits {
 /**
  * Draws up the plan of a settlement from its record: the same world gives the same plan everywhere.
  * It lies on the shores and rivers of the map (`waters`), which take a while to make: whoever has
- * them, or wants several plans, hands them over.
+ * them, or wants several plans, hands them over. On a sheet of a planet `homes` are the planet's
+ * (`homeBiomes`), since a people may come from elsewhere.
  */
 export function createPlan(
   world: FlatWorld,
   id: number,
   waters: Waters = watersOf(world.geography),
+  homes: Uint8Array = homeBiomes(world),
 ): Plan {
   const h = world.society.history;
   const s = h.settlements[id]!;
@@ -182,7 +184,7 @@ export function createPlan(
   const habitsFor = (people: number): Habits => {
     let known = byPeople.get(people);
     if (known === undefined) {
-      known = own(habitsOf(world, people), streams(`habits-${people}`));
+      known = own(habitsOf(world, people, homes), streams(`habits-${people}`));
       byPeople.set(people, known);
     }
     return known;

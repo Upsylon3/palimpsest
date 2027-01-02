@@ -1,7 +1,14 @@
 import type { Viewport } from "../map/camera.js";
-import { HATCH_GAP, HATCH_LINE, VEIL_ALPHA } from "../map/overlay/palette.js";
 import { RIVER_INK } from "../map/atlas/palette.js";
-import { REGION_BYTES, type GlobeColours } from "./colours.js";
+import { DASH_GAP, OUTLINE_WIDTH } from "../map/highlight/ink.js";
+import { HATCH_GAP, HATCH_LINE, VEIL_ALPHA } from "../map/overlay/palette.js";
+import {
+  NO_COLOURS,
+  REGION_BYTES,
+  WAY_BYTES,
+  type GlobeColours,
+  type MarkedLands,
+} from "./colours.js";
 import { dotAngle, type GlobeFaces } from "./faces.js";
 import type { GlobeCamera } from "./globe-camera.js";
 import {
@@ -9,14 +16,14 @@ import {
   LINE,
   LINE_INK,
   LINE_POINTS,
-  LIT_CASINGS,
-  LIT_WAYS,
+  PICKED,
   RIBBON,
   RIVERS,
   WAYS,
   WHICH_COLOUR,
   WHOLE,
 } from "./globe-shader.js";
+import { pickedWays } from "./canvas-lines.js";
 import { POINT_NUMBERS, riverPoints } from "./lines.js";
 import {
   CLOSE_PX,
@@ -31,8 +38,12 @@ import {
 import type { GlobePainter } from "./painter.js";
 
 /** The pictures that the shader reads, by the unit of the card that holds them. */
-const UNITS = ["province", "relief", "ground", "paper", "nearby", "table", "ways"] as const;
-type Unit = (typeof UNITS)[number];
+const PICTURES = ["province", "relief", "ground", "paper", "nearby"] as const;
+/** and the tables: they have so many bytes for a look. */
+const TABLES = { table: REGION_BYTES, ways: WAY_BYTES, marks: 1 } as const;
+type Table = keyof typeof TABLES;
+type Unit = (typeof PICTURES)[number] | Table;
+const UNITS: readonly Unit[] = [...PICTURES, "table", "ways", "marks"];
 
 /** So many looks stand in a row of a table: a power of 2, as the shaders have it. */
 const TABLE_ROW = 256;
@@ -48,7 +59,7 @@ export function createGlPainter(canvas: HTMLCanvasElement, faces: GlobeFaces): G
   });
   if (gl === null) return null;
   let card = new Card(gl, faces);
-  let colours: GlobeColours = { regions: new Uint8Array(0), ways: null };
+  let colours = NO_COLOURS;
   let last: (() => void) | null = null;
   // The card may let go of all it holds, when a laptop wakes up or a driver starts again.
   const onLost = (e: Event): void => e.preventDefault();
@@ -85,7 +96,7 @@ class Card {
   private readonly points: WebGLBuffer;
   private readonly rivers: WebGLVertexArrayObject;
   private readonly ways: WebGLVertexArrayObject;
-  private hasWays = false;
+  private colours: GlobeColours = NO_COLOURS;
   private readonly textures = new Map<Unit, WebGLTexture>();
   private readonly buffer: WebGLFramebuffer;
   private readonly nearbyLevel: number;
@@ -159,11 +170,11 @@ class Card {
       true,
     );
 
-    for (const unit of ["table", "ways"] as const) {
+    for (const unit of Object.keys(TABLES) as Table[]) {
       this.use(unit);
       for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
         gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
-      this.fillTable(new Uint8Array(0));
+      this.fillTable(unit, new Uint8Array(0));
     }
 
     // One point of no line stands before all others, and two after them.
@@ -178,15 +189,16 @@ class Card {
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
-  colour({ regions, ways }: GlobeColours): void {
-    this.regions = regions.length / REGION_BYTES;
-    this.use("table");
-    this.fillTable(regions);
-    this.nearbyIs = "old";
-    this.hasWays = ways !== null;
-    if (ways === null) return;
-    this.use("ways");
-    this.fillTable(ways);
+  colour(next: GlobeColours): void {
+    const { colours } = this;
+    this.colours = next;
+    if (next.regions !== colours.regions) {
+      this.regions = next.regions.length / REGION_BYTES;
+      this.fillTable("table", next.regions);
+      this.nearbyIs = "old";
+    }
+    if (next.ways !== null && next.ways !== colours.ways) this.fillTable("ways", next.ways);
+    if (next.lands !== null && next.lands !== colours.lands) this.fillTable("marks", next.lands.of);
   }
 
   draw(camera: GlobeCamera, vp: Viewport, look: GlobeLook): void {
@@ -230,6 +242,7 @@ class Card {
     }
     globe.numbers("sea", ...colour(paints.sea));
     globe.numbers("deepSea", ...colour(paints.deepSea));
+    globe.numbers("net", paints.net);
     globe.numbers("seaMottle", paints.seaMottle);
     globe.numbers("landMottle", paints.landMottle);
     globe.numbers("coast", paints.coast);
@@ -249,6 +262,7 @@ class Card {
     }
     globe.numbers("hatchGap", 2 ** Math.round(Math.log2(HATCH_GAP * vp.dpr * dotsPerPx)));
     globe.numbers("hatchLine", (HATCH_LINE * vp.dpr) / 2);
+    this.tellOutlines(this.colours.lands, vp.dpr, dotsPerPx);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // The lines, over the paint.
@@ -266,7 +280,6 @@ class Card {
     line.numbers("riverInk", ...colour(rgbOf(RIVER_INK)), paints.rivers);
     line.numbers("riverWidths", ...riverWidths(camera.kmPerPx));
     line.numbers("left", paints.lit === null ? 1 : 1 - VEIL_ALPHA);
-    if (paints.lit !== null) line.numbers("litInk", ...colour(paints.lit.rgb));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const strike = (pass: number, of: WebGLVertexArrayObject, count: number): void => {
@@ -275,12 +288,14 @@ class Card {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, RIBBON, count);
     };
     strike(RIVERS, this.rivers, riverPoints(faces.lines, camera.kmPerPx));
-    if (this.hasWays) {
+    if (this.colours.ways !== null) {
       const count = points.length / POINT_NUMBERS - (riverEnds.at(-1) ?? 0);
       strike(WAYS, this.ways, count);
-      if (paints.lit !== null) {
-        strike(LIT_CASINGS, this.ways, count);
-        strike(LIT_WAYS, this.ways, count);
+      for (const { bits, rgb, ink, width } of pickedWays(paints, this.colours.wayInks)) {
+        line.whole("picks", bits);
+        line.numbers("pickInk", ...colour(rgb), ink);
+        line.numbers("pickWidth", width);
+        strike(PICKED, this.ways, count);
       }
     }
     gl.bindVertexArray(null);
@@ -319,23 +334,33 @@ class Card {
     return array;
   }
 
-  /** Puts a table, two numbers a look, into the picture in hand. */
-  private fillTable(table: Uint8Array): void {
+  /** Tells the globe which lands have an outline. */
+  private tellOutlines(lands: MarkedLands | null, dpr: number, dotsPerPx: number): void {
+    const { globe } = this;
+    globe.whole("outlines", lands?.outlines.length ?? 0);
+    if (lands === null) return;
+    globe.numbers("outlineWidth", (OUTLINE_WIDTH * dpr) / 2);
+    globe.numbers("dashGap", 2 ** Math.round(Math.log2(DASH_GAP * dpr * dotsPerPx)));
+    lands.outlines.forEach(({ rgb, ink, wash, dashed }, k) => {
+      const [r, g, b] = rgb;
+      globe.numbers(`outlineInk[${k}]`, r / 255, g / 255, b / 255, ink);
+      globe.numbers(`outlineLand[${k}]`, wash, dashed ? 1 : 0);
+    });
+  }
+
+  /** Writes a table, one or two numbers a look. */
+  private fillTable(unit: Table, table: Uint8Array): void {
     const { gl } = this;
-    const rows = Math.max(1, Math.ceil(table.length / 8 / TABLE_ROW));
-    const whole = new Uint32Array(2 * TABLE_ROW * rows);
-    new Uint8Array(whole.buffer).set(table);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RG32UI,
-      TABLE_ROW,
-      rows,
-      0,
-      gl.RG_INTEGER,
-      gl.UNSIGNED_INT,
-      whole,
-    );
+    const bytes = TABLES[unit];
+    const rows = Math.max(1, Math.ceil(table.length / bytes / TABLE_ROW));
+    const whole = new Uint8Array(bytes * TABLE_ROW * rows);
+    whole.set(table);
+    this.use(unit);
+    const [all, format, type, data] =
+      bytes === 1
+        ? ([gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, whole] as const)
+        : ([gl.RG32UI, gl.RG_INTEGER, gl.UNSIGNED_INT, new Uint32Array(whole.buffer)] as const);
+    gl.texImage2D(gl.TEXTURE_2D, 0, all, TABLE_ROW, rows, 0, format, type, data);
   }
 
   /** Paints which colour each dot of the cube has, and the same from ever farther away. */
@@ -396,8 +421,7 @@ class Card {
     let texture = this.textures.get(unit);
     if (texture === undefined) this.textures.set(unit, (texture = gl.createTexture()));
     gl.activeTexture(gl.TEXTURE0 + UNITS.indexOf(unit));
-    const isTable = unit === "table" || unit === "ways";
-    gl.bindTexture(isTable ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY, texture);
+    gl.bindTexture(unit in TABLES ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY, texture);
   }
 }
 

@@ -190,13 +190,14 @@ export const FORM_NOUNS: readonly string[] = [
 type Timeline = { year: number; event: number; form: GovernmentForm }[];
 
 /**
- * Per history, the government of each realm over time, read once from the effects of its events.
- * It assumes a finished history: `displayName` is never called while the log is still growing.
+ * Per history, the government of each realm over time, read once from the effects of its events:
+ * kept by its list of realms, which the sheets of a planet share. It assumes a finished history:
+ * `displayName` is never called while the log is still growing.
  */
-const governments = new WeakMap<History, Map<number, Timeline>>();
+const governments = new WeakMap<History["realms"], Map<number, Timeline>>();
 
 function timelines(history: History): Map<number, Timeline> {
-  let all = governments.get(history);
+  let all = governments.get(history.realms);
   if (all === undefined) {
     all = new Map();
     for (const e of history.events.of("government-changed", ...REALM_FOUNDINGS)) {
@@ -208,7 +209,7 @@ function timelines(history: History): Map<number, Timeline> {
         else line.push(entry);
       }
     }
-    governments.set(history, all);
+    governments.set(history.realms, all);
   }
   return all;
 }

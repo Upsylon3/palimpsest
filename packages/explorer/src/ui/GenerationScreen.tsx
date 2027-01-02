@@ -32,6 +32,18 @@ interface Told {
 
 const NOTHING_YET: Told = { finished: 0, year: "", left: "", percent: 0, lines: [] };
 
+/** A planet in the making: there is nothing to see yet but what the panel tells. */
+class Unseen {
+  private told: StageProgress[] = [];
+  hear(event: StageProgress): void {
+    this.told.push(event);
+  }
+  frame(): StageProgress[] {
+    return this.told.splice(0);
+  }
+  fit(): void {}
+}
+
 /** The panel once the show has reached what the worker told in `events`. */
 function after(was: Told, events: readonly StageProgress[], left: string, percent: number): Told {
   let { finished, year, lines } = was;
@@ -53,20 +65,21 @@ function after(was: Told, events: readonly StageProgress[], left: string, percen
 /** A world in the making: the show over the whole window, and a panel that tells how far it is. */
 export function GenerationScreen({ input, style, onCancel, onWorld }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const show = useRef<Show | null>(null);
+  const show = useRef<Show | Unseen | null>(null);
   const clock = useRef<TimeLeft | null>(null);
   const [told, setTold] = useState(NOTHING_YET);
   const { size: asked = "standard" } = input;
-  if (isRound(asked)) throw new RangeError("the show is drawn on a flat map");
-  const size = SIZE_TABLE[asked];
+  const size = isRound(asked) ? null : SIZE_TABLE[asked];
   const source = useMemo<WorldSource>(() => {
+    if (size === null) return { from: "seed", input };
     const { innerWidth, innerHeight, devicePixelRatio } = window;
     const { level } = placeOf(size, innerWidth, innerHeight, devicePixelRatio);
     return { from: "seed", input, level };
   }, [input, size]);
 
   useEffect(() => {
-    const picture = new Show(canvas.current!, size, lookOf(style), lessMotion());
+    const picture =
+      size === null ? new Unseen() : new Show(canvas.current!, size, lookOf(style), lessMotion());
     const time = new TimeLeft(input, performance.now());
     show.current = picture;
     clock.current = time;
@@ -77,7 +90,7 @@ export function GenerationScreen({ input, style, onCancel, onWorld }: Props) {
       frame = requestAnimationFrame(draw);
     });
     const resized = new ResizeObserver(() => picture.fit());
-    resized.observe(canvas.current!);
+    if (canvas.current !== null) resized.observe(canvas.current);
     return () => {
       cancelAnimationFrame(frame);
       resized.disconnect();
@@ -97,12 +110,14 @@ export function GenerationScreen({ input, style, onCancel, onWorld }: Props) {
   return (
     <main className="generating">
       <h1 className="visually-hidden">Palimpsest</h1>
-      <canvas
-        ref={canvas}
-        className="show"
-        role="img"
-        aria-label="The world taking shape: its land, its peoples and its realms"
-      />
+      {size !== null && (
+        <canvas
+          ref={canvas}
+          className="show"
+          role="img"
+          aria-label="The world taking shape: its land, its peoples and its realms"
+        />
+      )}
       {/* Only this line is live, so a screen reader hears each step, not every year. */}
       <p className="visually-hidden" role="status" aria-live="polite">
         {failure === null && current !== undefined

@@ -672,6 +672,23 @@ img.world-picture {
   pointer-events: none;
 }
 
+/* The sheets of a planet lie on its globe, under its names. A turned one is cut off at the screen's edge. */
+.sheets {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.sheet-layer,
+.sheet-layer > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .plan-canvas:focus-visible,
 .map-canvas:focus-visible {
   outline: 2px solid var(--ink);
@@ -1297,7 +1314,7 @@ img.world-picture {
 }
 
 .map-screen:has(.plan-flying, .plan-open) :is(.map-zoom, .view-switcher),
-.plan-covers > :is(.map-canvas, .label-canvas) {
+.plan-covers > :is(.map-canvas, .label-canvas, .sheets) {
   visibility: hidden;
 }
 
@@ -1924,6 +1941,11 @@ button.timeline-year:focus-visible {
   margin: 0;
 }
 
+/* It comes and goes by itself, and is no wider than its words. */
+.notice.is-passing {
+  align-self: center;
+}
+
 .map-screen .notice button.quiet {
   flex: none;
   height: var(--small-control);
@@ -2026,6 +2048,8 @@ button.timeline-year:focus-visible {
   position: absolute;
   right: 0.75rem;
   bottom: 0.75rem;
+  /* The middle of its rings. */
+  transform-origin: 50% 54.17%;
   pointer-events: none;
 }
 

@@ -16,7 +16,9 @@ let world: FlatWorld;
 beforeAll(() => {
   // At least two of everything to rank.
   world = worldsWith({ size: "tiny", historyYears: 1500 }, ["records-1", "f"], (worlds) =>
-    contestsOf(worlds.at(-1)!).every((c) => c.peaks.filter((p) => p.length > 0).length > 1),
+    contestsOf(worlds.at(-1)!).every(
+      ({ peaks: { start } }) => start.filter((at, i) => i > 0 && at > start[i - 1]!).length > 1,
+    ),
   ).at(-1)!;
 });
 

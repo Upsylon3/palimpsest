@@ -1,10 +1,9 @@
 import { kmApart } from "../geometry/place";
 import { findRanges } from "../history/features";
 import type { YearState } from "../history/state";
-import { entryAt } from "../stories/chronicle";
 import type { EntityKind, EntityRef } from "../text/entity";
 import type { World } from "../world/types";
-import { contestsOf, type Peak, type RecordKey } from "./contests";
+import { contestsOf, lastBy, type RecordKey } from "./contests";
 
 export type { RecordKey };
 
@@ -37,19 +36,21 @@ export interface LandRecord {
 
 /**
  * The first places among `n` competitors, by the figure of each: the most first. A record stands
- * until it is beaten, so on a tie the first to reach it is ahead, then the lower id. `figure` may
- * give nothing for one who does not come up to `least`, the figure of the last place.
+ * until it is beaten, so on a tie the first to reach it is ahead, then the lower id. `yearOf` tells
+ * when one reached its figure.
  */
 function ranked(
   kind: EntityKind,
   n: number,
-  figure: (id: number, least: number) => Peak | undefined,
+  figures: Float64Array,
+  yearOf: (id: number) => number,
 ): RecordEntry[] {
   const top: RecordEntry[] = [];
+  let least = 0;
   for (let id = 0; id < n; id++) {
-    const its = figure(id, top.length < PLACES ? 0 : top[PLACES - 1]!.value);
-    if (its === undefined || its.value <= 0) continue;
-    const { year, value } = its;
+    const value = figures[id]!;
+    if (value <= 0 || value < least) continue;
+    const year = yearOf(id);
     let place = top.length;
     while (place > 0) {
       const above = top[place - 1]!;
@@ -59,9 +60,14 @@ function ranked(
     if (place >= PLACES) continue;
     top.splice(place, 0, { ref: { kind, id }, value, year });
     top.length = Math.min(top.length, PLACES);
+    if (top.length === PLACES) least = top[PLACES - 1]!.value;
   }
   return top;
 }
+
+/** The figures of one contest, now and at best. They are looked through at once, and not kept. */
+let mine = new Float64Array(0);
+let best = new Float64Array(0);
 
 /**
  * The record holders at the end of the year of `state`: who has the most of each thing then, and
@@ -70,20 +76,20 @@ function ranked(
 export function recordsAt(world: World, state: YearState): WorldRecord[] {
   const { year } = state;
   return contestsOf(world).map(({ key, kind, peaks, now }) => {
-    const values = now?.(state);
-    const today = (id: number): Peak => ({ year, value: values?.[id] ?? 0 });
-    const best = (id: number, least: number): Peak | undefined => {
-      const all = peaks[id]!;
-      const mine = values?.[id] ?? 0;
-      if (Math.max(mine, all.at(-1)?.value ?? 0) < least) return undefined;
-      const before = entryAt(all, year);
-      return before !== undefined && before.value >= mine ? before : { year, value: mine };
+    const n = peaks.start.length - 1;
+    if (mine.length < n) [mine, best] = [new Float64Array(n), new Float64Array(n)];
+    if (now === null) mine.fill(0, 0, n);
+    else now(state, mine);
+    const today = now === null ? null : ranked(kind, n, mine, () => year);
+    for (let id = 0; id < n; id++) {
+      const at = lastBy(peaks, id, year);
+      best[id] = at < 0 ? mine[id]! : Math.max(mine[id]!, peaks.value[at]!);
+    }
+    const reached = (id: number): number => {
+      const at = lastBy(peaks, id, year);
+      return at >= 0 && peaks.value[at]! >= mine[id]! ? peaks.year[at]! : year;
     };
-    return {
-      key,
-      now: values === undefined ? null : ranked(kind, peaks.length, today),
-      ever: ranked(kind, peaks.length, best),
-    };
+    return { key, now: today, ever: ranked(kind, n, best, reached) };
   });
 }
 
@@ -99,10 +105,12 @@ export function landRecords(world: World): LandRecord[] {
   };
   const list = (key: LandKey, names: Int32Array, figure: (id: number) => number): LandRecord => ({
     key,
-    holders: ranked(key, names.length, (id) => ({
-      year: 0,
-      value: names[id]! < 0 ? 0 : figure(id),
-    })).map(({ ref, value }) => ({ ref, value })),
+    holders: ranked(
+      key,
+      names.length,
+      Float64Array.from(names, (name, id) => (name < 0 ? 0 : figure(id))),
+      () => 0,
+    ).map(({ ref, value }) => ({ ref, value })),
   });
   return [
     list("landmass", landmass, (id) => landmasses[id]!.areaKm2),

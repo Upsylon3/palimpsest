@@ -24,6 +24,63 @@ export function workerTilesAvailable(): boolean {
 }
 
 /**
+ * The tiles of a map that a worker draws: what the map asks goes to `send`, and what the worker
+ * answers comes back by `hear`. `fail` tells whoever waits for a tile that none will come.
+ */
+export function tilesFrom(send: (message: Exclude<ToTileWorker, { type: "scene" }>) => void): {
+  tiles: Omit<WorkerTiles, "terminate">;
+  hear: (message: Extract<FromTileWorker, { type: "tile" | "one" }>) => void;
+  fail: () => void;
+} {
+  let epoch = 0;
+  let wanted: TileLook = "painted";
+  let nextId = 1;
+  const asked = new Map<
+    number,
+    { resolve: (b: ImageBitmap) => void; reject: (e: Error) => void }
+  >();
+  const tiles: Omit<WorkerTiles, "terminate"> = {
+    onTile: null,
+    want: (keys, look) => {
+      wanted = look;
+      send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })), look });
+    },
+    reset: () => {
+      epoch++;
+      send({ type: "want", epoch, keys: [], look: wanted });
+    },
+    drawOne: (key, look) =>
+      new Promise((resolve, reject) => {
+        const id = nextId++;
+        asked.set(id, { resolve, reject });
+        send({ type: "one", id, key: { ...key }, look });
+      }),
+  };
+  return {
+    tiles,
+    hear(m) {
+      if (m.type === "one") {
+        const waiting = asked.get(m.id);
+        asked.delete(m.id);
+        if (m.bitmap) waiting?.resolve(m.bitmap);
+        else waiting?.reject(new Error(m.error ?? "the tile was not drawn"));
+        return;
+      }
+      // An answer to a list the map has given up: its tile is not wanted any more.
+      if (m.epoch !== epoch || tiles.onTile === null) {
+        m.bitmap?.close();
+        return;
+      }
+      tiles.onTile(m.key, m.bitmap ?? null, m.error);
+    },
+    fail() {
+      for (const { reject } of asked.values()) reject(new Error("the tile worker failed"));
+      asked.clear();
+    },
+  };
+}
+
+/**
  * Starts the tile worker and, once it reports that it runs, hands it the scene but for its shores
  * and rivers. The buffers are transferred, not copied, so the main thread can no longer draw from
  * the scene: call this only once per scene. Returns null where tiles cannot be drawn in a worker. A worker that fails
@@ -53,38 +110,7 @@ export function startTileWorker(
     else waiting.push([message, transfer]);
   };
 
-  let epoch = 0;
-  let wanted: TileLook = "painted";
-  let nextId = 1;
-  const asked = new Map<
-    number,
-    { resolve: (b: ImageBitmap) => void; reject: (e: Error) => void }
-  >();
-  const tiles: WorkerTiles = {
-    onTile: null,
-    want: (keys, look) => {
-      wanted = look;
-      send({ type: "want", epoch, keys: keys.map((k) => ({ ...k })), look });
-    },
-    reset: () => {
-      epoch++;
-      send({ type: "want", epoch, keys: [], look: wanted });
-    },
-    drawOne: (key, look) =>
-      new Promise((resolve, reject) => {
-        const id = nextId++;
-        asked.set(id, { resolve, reject });
-        send({ type: "one", id, key: { ...key }, look });
-      }),
-    terminate: () => {
-      dead = true;
-      worker.terminate();
-    },
-  };
-  const failAsked = (): void => {
-    for (const { reject } of asked.values()) reject(new Error("the tile worker failed"));
-    asked.clear();
-  };
+  const { tiles, hear, fail } = tilesFrom((message) => send(message));
   worker.onmessage = (e: MessageEvent<FromTileWorker>) => {
     const m = e.data;
     if (m.type === "ready") {
@@ -98,27 +124,19 @@ export function startTileWorker(
       for (const [message, transfer] of waiting.splice(0)) worker.postMessage(message, transfer);
       return;
     }
-    if (m.type === "one") {
-      const waiting = asked.get(m.id);
-      asked.delete(m.id);
-      if (m.bitmap) waiting?.resolve(m.bitmap);
-      else waiting?.reject(new Error(m.error ?? "the tile was not drawn"));
-      return;
-    }
-    // An answer to a list the map has given up: its tile is not wanted any more.
-    if (m.epoch !== epoch || tiles.onTile === null) {
-      m.bitmap?.close();
-      return;
-    }
-    tiles.onTile(m.key, m.bitmap ?? null, m.error);
+    hear(m);
   };
   worker.onerror = (e) => {
     console.error("Palimpsest: the tile worker failed", e.message || "(it could not load)");
-    failAsked();
+    fail();
     if (running) return;
     dead = true;
     worker.terminate();
     onFail();
   };
-  return tiles;
+  const terminate = (): void => {
+    dead = true;
+    worker.terminate();
+  };
+  return Object.assign(tiles, { terminate });
 }

@@ -75,12 +75,13 @@ export function PlanView(props: Props) {
       // Without a flight the map comes along once the plan is there: before that it would only take
       // the time for land that nobody gets to see.
       const flies = !lessMotion();
-      const [details, isNear] = await Promise.all([
+      const [details] = await Promise.all([
         worker.open(settlement),
-        flies ? plan.approach(settlement) : true,
+        flies ? plan.approach(settlement) : null,
       ]);
       if (isGone) return;
-      if (!isNear) return plan.closed();
+      // Whoever has gone away from it on the map meanwhile does not want it any more.
+      if (flies && !plan.isNear(settlement)) return plan.closed();
       const places = placesOn(world, details);
       setAsked({ plan: details.plan, places });
       const meant = (x: number, y: number, at: Point): PlanPlace | null => {
@@ -113,6 +114,7 @@ export function PlanView(props: Props) {
       setPhase("open");
       if (!flies) {
         await plan.approach(settlement);
+        plan.isNear(settlement);
         // In this frame it asks for its tiles, so that they are ready when the reader goes back.
         await new Promise(requestAnimationFrame);
         if (isGone) return;

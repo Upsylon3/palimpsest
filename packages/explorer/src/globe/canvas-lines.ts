@@ -1,4 +1,5 @@
-import { RIVER_INK } from "../map/atlas/palette.js";
+import { INK, RIVER_INK } from "../map/atlas/palette.js";
+import { HALO_SHARE, HALO_WIDER, ROUTE_WIDTH } from "../map/highlight/ink.js";
 import {
   LIT_ROUTE_CASING_WIDTH,
   LIT_ROUTE_WIDTH,
@@ -6,21 +7,45 @@ import {
   VEIL_ALPHA,
 } from "../map/overlay/palette.js";
 import { routePen, takePen, type Pen } from "../map/overlay/pens.js";
-import { WAY_BYTES, WIDTH_PARTS } from "./colours.js";
+import { MARKS, WAY_BYTES, WIDTH_PARTS, type GlobeColours } from "./colours.js";
 import { POINT_NUMBERS, riverPoints, type GlobeLines } from "./lines.js";
-import { riverWidths, seenIn, type Gaze, type Paints } from "./look.js";
+import { rgbOf, riverWidths, seenIn, type Gaze, type Paints, type Rgb } from "./look.js";
 
 /** The rivers are drawn in so many widths, each river in one. */
 const RIVER_STEPS = 4;
 
-/**
- * Draws the rivers of a globe and the ways of its trade on a plain canvas, whose middle is (0, 0).
- * `ways` tells the look of the ways (`wayColours`), if they show at all.
- */
+/** What is drawn over the ways once more, in this order: only those with one of the `bits`. */
+interface Picked {
+  /** As the last four bytes of a way have them, the lowest first: whether it is lit, and its marks. */
+  bits: number;
+  rgb: Rgb;
+  ink: number;
+  /** CSS px. */
+  width: number;
+}
+
+/** The ways that are lit, then those of the things named in text, each with some paper under it. */
+export function pickedWays({ lit }: Paints, wayInks: readonly number[]): Picked[] {
+  const paper = rgbOf(PAPER);
+  const isLit = 0xff << 8;
+  const out: Picked[] = [];
+  if (lit !== null) {
+    out.push({ bits: isLit, rgb: paper, ink: 1, width: LIT_ROUTE_CASING_WIDTH });
+    out.push({ bits: isLit, rgb: lit.rgb, ink: 1, width: LIT_ROUTE_WIDTH });
+  }
+  wayInks.forEach((ink, bit) => {
+    const bits = 1 << (8 * (MARKS - 4) + bit);
+    out.push({ bits, rgb: paper, ink: HALO_SHARE * ink, width: ROUTE_WIDTH + HALO_WIDER });
+    out.push({ bits, rgb: rgbOf(INK), ink, width: ROUTE_WIDTH });
+  });
+  return out;
+}
+
+/** Draws the rivers of a globe and the ways of its trade on a plain canvas, whose middle is (0, 0). */
 export function strokeLines(
   ctx: CanvasRenderingContext2D,
   lines: GlobeLines,
-  ways: Uint8Array | null,
+  { ways, wayInks }: Pick<GlobeColours, "ways" | "wayInks">,
   gaze: Gaze,
   paints: Paints,
   kmPerPx: number,
@@ -59,24 +84,25 @@ export function strokeLines(
   });
 
   if (ways === null) return;
-  const lit = new Path2D();
+  const picked = pickedWays(paints, wayInks).map((pen) => ({ ...pen, path: new Path2D() }));
   for (let first = riverEnds.at(-1) ?? 0; first < points.length / POINT_NUMBERS;) {
     const [route, ship] = [points[POINT_NUMBERS * first + 4]!, points[POINT_NUMBERS * first + 5]!];
     let end = first + 1;
     while (points[POINT_NUMBERS * end + 4] === route && points[POINT_NUMBERS * end + 5] === ship)
       end++;
-    const [r, g, b, alpha, width, isLit] = ways.subarray(WAY_BYTES * route, WAY_BYTES * route + 6);
-    if (alpha! > 0) {
+    const look = ways.subarray(WAY_BYTES * route, WAY_BYTES * (route + 1));
+    const [r, g, b, alpha, width, isLit] = look;
+    const marks = (isLit! << 8) | (look[MARKS]! << (8 * (MARKS - 4)));
+    if (alpha! > 0 || marks > 0) {
       const path = new Path2D();
       trace(path, first, end);
       const colour = `rgb(${r},${g},${b})`;
-      stroke(path, routePen(width! / WIDTH_PARTS, ship === 1, colour, (alpha! / 255) * left));
-      if (isLit === 1) lit.addPath(path);
+      if (alpha! > 0)
+        stroke(path, routePen(width! / WIDTH_PARTS, ship === 1, colour, (alpha! / 255) * left));
+      for (const pen of picked) if ((marks & pen.bits) !== 0) pen.path.addPath(path);
     }
     first = end;
   }
-  if (paints.lit === null) return;
-  stroke(lit, { colour: PAPER, alpha: 1, width: LIT_ROUTE_CASING_WIDTH, dash: [] });
-  const colour = `rgb(${paints.lit.rgb.join(",")})`;
-  stroke(lit, { colour, alpha: 1, width: LIT_ROUTE_WIDTH, dash: [] });
+  for (const { path, rgb, ink, width } of picked)
+    stroke(path, { colour: `rgb(${rgb.join(",")})`, alpha: ink, width, dash: [] });
 }

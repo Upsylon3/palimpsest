@@ -1,20 +1,11 @@
-import type { EntityRef, FlatWorld, Plan, Waters } from "@palimpsest/core";
+import type { EntityRef, Plan, World } from "@palimpsest/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  clamp,
-  worldToScreen,
-  zoomLimits,
-  type Camera,
-  type Inset,
-  type WorldSize,
-} from "../../map/camera.js";
-import type { Flight } from "../../map/MapView.js";
-import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
+import { clamp, worldToScreen, zoomLimits, type Inset, type Point } from "../../map/camera.js";
 import type { Spot } from "../../plan/camera.js";
-import { startPlanWorker, type PlanWorker } from "../../plan/plan-client.js";
+import type { PlanWorker } from "../../plan/plan-client.js";
 import type { MapMoved, PlanStage } from "../../plan/stage.js";
-import type { KeptWorld } from "../../saves/kept-world.js";
-import type { MapControls } from "../use-map-state.js";
+import type { FlatView } from "../stage.js";
+import type { Flight, MapControls } from "../use-map-state.js";
 
 /** How far off a settlement may be for the map to zoom on into it, CSS px. */
 const REACH = { ofPointer: 90, ofMiddle: 160 };
@@ -41,8 +32,10 @@ export interface PlanControls {
   worker(): PlanWorker;
   /** What is on its canvas, once there is something. */
   stage: { current: PlanStage | null };
-  /** Brings a settlement close on the map; false if the reader then went somewhere else. */
-  approach(settlement: number): Promise<boolean>;
+  /** Brings a settlement close on the map, unless the reader goes somewhere else meanwhile. */
+  approach(settlement: number): Promise<void>;
+  /** Whether it is close on the map now, which is then where its plan leads back to. */
+  isNear(settlement: number): boolean;
   /** Where on the map a plan grows from: the very place its middle has there. */
   spotOf(plan: Plan): Spot | null;
   /** How much of the screen the panels and the timeline take from the plan. */
@@ -57,19 +50,18 @@ export interface PlanControls {
 }
 
 interface Around {
-  world: FlatWorld;
-  waters: Waters;
-  overlay: OverlayScene;
-  size: WorldSize;
+  world: World;
+  /** The flat map in view, null while there is none. */
+  flat: { readonly current: FlatView | null };
   map: MapControls;
   flight: Flight | null;
-  kept: Promise<KeptWorld | null>;
-  camera: { readonly current: Camera | null };
   screen: { readonly current: HTMLElement | null };
   /** How much of the map the panels cover. */
   inset: () => Inset;
   /** The settlement whose plan a shared link asked for. */
   shared: number | undefined;
+  /** Starts the worker that the plans come from. */
+  start: () => PlanWorker;
 }
 
 /**
@@ -83,7 +75,7 @@ export function usePlan(around: Around): {
   dismiss: () => void;
   plan: PlanControls;
 } {
-  const { world, waters, overlay, size, map, flight, kept, camera, screen, inset, shared } = around;
+  const { world, flat, map, flight, screen, inset, shared, start } = around;
   const settlements = world.society.history.settlements;
   const [shown, setShown] = useState<OpenPlan | null>(() =>
     shared !== undefined && shared < settlements.length
@@ -95,7 +87,7 @@ export function usePlan(around: Around): {
   const worker = useRef<PlanWorker | null>(null);
   const stage = useRef<PlanStage | null>(null);
   const arrived = useRef(() => {});
-  const home = useRef<Camera | null>(null);
+  const home = useRef<FlatView | null>(null);
   useEffect(
     () => () => {
       worker.current?.end();
@@ -105,20 +97,25 @@ export function usePlan(around: Around): {
   );
 
   const plan = useMemo<PlanControls>(() => {
-    const placeOf = (id: number): { x: number; y: number } => ({
+    /** Whether a settlement is close on the map, and `room` px do not hide it. */
+    const isIn = (settlement: number, room: Inset): boolean => {
+      const view = flat.current;
+      if (view === null || !view.hasPlanOf(settlement)) return false;
+      return spotOf(signOf(settlement, view), view, room) !== null;
+    };
+    /** Where the sign of a settlement stands on a map, km. */
+    const signOf = (id: number, { ground: { overlay } }: FlatView): Point => ({
       x: overlay.settlementXY[2 * id]!,
       y: overlay.settlementXY[2 * id + 1]!,
     });
-    /** Where a place (km) is on the screen, if the map is close to it and `room` px do not hide it. */
-    const spotOf = (
-      place: { x: number; y: number },
-      at: Camera | null,
-      room: Inset,
-    ): Spot | null => {
+    /** Where a point (km) of a map is on the screen, if it is close and `room` px do not hide it. */
+    const spotOf = (point: Point, view: FlatView, room: Inset): Spot | null => {
       const box = screen.current;
-      if (at === null || box === null) return null;
+      if (box === null) return null;
+      const at = view.camera;
+      const size = view.ground.world.geography.mesh;
       const vp = { widthCss: box.clientWidth, heightCss: box.clientHeight, dpr: 1 };
-      const { sx: x, sy: y } = worldToScreen(at, vp, place.x, place.y);
+      const { sx: x, sy: y } = worldToScreen(at, vp, point.x, point.y);
       const isInView =
         x >= room.left &&
         x <= vp.widthCss - room.right &&
@@ -148,15 +145,15 @@ export function usePlan(around: Around): {
             : { ...was, leaves: true },
         ),
       zoomPast: (x, y, by) => {
-        const at = camera.current;
-        if (at === null) return;
+        const view = flat.current;
+        if (view === null) return;
         const { year } = map.now.current;
-        const reach = (by === "click" ? REACH.ofMiddle : REACH.ofPointer) / at.scale;
+        const reach = (by === "click" ? REACH.ofMiddle : REACH.ofPointer) / view.camera.scale;
         let nearest = -1;
         let least = reach;
         for (const { id, founded } of settlements) {
-          const place = placeOf(id);
-          const far = Math.hypot(place.x - x, place.y - y);
+          const sign = signOf(id, view);
+          const far = Math.hypot(sign.x - x, sign.y - y);
           if (founded > year || far > least) continue;
           nearest = id;
           least = far;
@@ -167,22 +164,22 @@ export function usePlan(around: Around): {
         arrived.current();
         arrived.current = () => {};
       },
-      worker: () => (worker.current ??= startPlanWorker(world, waters, kept)),
+      worker: () => (worker.current ??= start()),
       stage,
       approach: async (settlement) => {
-        const sign = placeOf(settlement);
-        if (spotOf(sign, camera.current, inset()) === null) {
-          await new Promise<void>((resolve) => {
-            arrived.current = resolve;
-            map.approach(sign);
-          });
-        }
-        home.current = camera.current;
-        return spotOf(sign, home.current, everywhere) !== null;
+        if (isIn(settlement, inset())) return;
+        await new Promise<void>((resolve) => {
+          arrived.current = resolve;
+          map.approach(settlement);
+        });
+      },
+      isNear: (settlement) => {
+        home.current = flat.current;
+        return isIn(settlement, everywhere);
       },
       spotOf: ({ at, core }) => {
-        const place = { x: (at[0] + core[0]) / 1000, y: (at[1] + core[1]) / 1000 };
-        return spotOf(place, home.current, everywhere);
+        const middle = { x: (at[0] + core[0]) / 1000, y: (at[1] + core[1]) / 1000 };
+        return home.current === null ? null : spotOf(middle, home.current, everywhere);
       },
       inset: () => {
         const room = inset();
@@ -194,7 +191,7 @@ export function usePlan(around: Around): {
       covers: setCovered,
       moveMap: (to) => {
         for (const canvas of screen.current?.querySelectorAll<HTMLElement>(
-          ".map-canvas, .label-canvas",
+          ".map-canvas, .label-canvas, .sheet-layer > canvas",
         ) ?? []) {
           const { style } = canvas;
           if (to === null) {
@@ -203,7 +200,8 @@ export function usePlan(around: Around): {
           }
           const { spot, x, y, zoom, along, covered } = to;
           // The names go first: enlarged, they would lie across everything.
-          const gone = canvas.classList.contains("label-canvas") ? 7 * along : covered ** 3;
+          const isNames = canvas.matches(".label-canvas, canvas + canvas");
+          const gone = isNames ? 7 * along : covered ** 3;
           style.transformOrigin = `${spot.x}px ${spot.y}px`;
           style.transform = `translate(${x - spot.x}px, ${y - spot.y}px) scale(${zoom})`;
           style.opacity = String(clamp(1 - gone, 0, 1));
@@ -211,7 +209,7 @@ export function usePlan(around: Around): {
       },
       uncover: () => {
         setCovered(false);
-        if (home.current !== null) map.goBackTo(home.current);
+        if (home.current !== null) map.goBackTo(home.current.camera);
       },
       closed: () => {
         home.current = null;
@@ -227,11 +225,11 @@ export function usePlan(around: Around): {
         setProblem("This plan could not be drawn. Reload the page and try again.");
       },
     };
-  }, [world, waters, overlay, size, map, kept, camera, screen, inset, settlements]);
+  }, [flat, map, screen, inset, start, settlements]);
 
   // The tour flies the map to its next story, or back to the whole map: the plan makes way.
   useEffect(() => {
-    if (flight !== null && "bounds" in flight) setShown(null);
+    if (flight !== null && "whole" in flight) setShown(null);
   }, [flight]);
 
   // Back on the map: on to the place of the page that is open, if the reader has gone on to

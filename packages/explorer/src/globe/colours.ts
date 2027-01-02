@@ -11,12 +11,39 @@ import { ownerOf, sphereOf } from "../state/year-state.js";
 import type { GlobeLines } from "./lines.js";
 import { rgbOf, type Rgb } from "./look.js";
 
-/** What a year and a view have in colour: a new year or another view changes nothing else. */
+/**
+ * What a year and a view have in colour, and what is lit: another year, another view or a name that
+ * the reader points at changes nothing else.
+ */
 export interface GlobeColours {
   /** By `provinceColours`. */
   regions: Uint8Array;
-  /** By `wayColours`; null in a view that shows no trade. */
+  /** By `wayColours` and `markedWays`; null when no way is to be seen. */
   ways: Uint8Array | null;
+  /** The lands with an outline (`markedLands`), null when none has one. */
+  lands: MarkedLands | null;
+  /** How much ink the ways get that are marked, by the bit that marks them. */
+  wayInks: readonly number[];
+}
+
+export const NO_COLOURS: GlobeColours = {
+  ...{ regions: new Uint8Array(0), ways: null, lands: null, wayInks: [] },
+};
+
+/** So many outlines there are at most, each of a land of its own. */
+export const MOST_OUTLINES = 4;
+
+/** Lands that stand out by an outline in ink, and a little of that ink over them. */
+export interface MarkedLands {
+  /** Per province a bit for each of the outlines round it. */
+  of: Uint8Array;
+  outlines: readonly {
+    rgb: Rgb;
+    /** How much ink the line has, and how much covers the land. */
+    ink: number;
+    wash: number;
+    dashed: boolean;
+  }[];
 }
 
 /** So many bytes tell the look of a region in a table of colours. */
@@ -30,10 +57,13 @@ export const NOBODY = 65535;
 
 /** More than there are climates, the regions of the land view. */
 const CLIMATES = 32;
+/** The regions of the land in a view: provinces, or in the land view climates. */
+export const regionsIn = ({ kind }: ViewColouring, { provinceOwner }: YearState): number =>
+  kind === "land" ? CLIMATES : provinceOwner.length;
 
 /**
- * The look of every region of the land in a view and a year: a province, or in the land view a
- * climate. First its colour, then the marks of a vassal and of what is lit, and its realm.
+ * The look of every region of the land in a view and a year (`regionsIn`): first its colour, then
+ * the marks of a vassal and of what is lit, and its realm.
  */
 export function provinceColours(
   view: ViewColouring,
@@ -41,7 +71,7 @@ export function provinceColours(
   isLit?: (region: number) => boolean,
 ): Uint8Array {
   const isLand = view.kind === "land";
-  const count = isLand ? CLIMATES : state.provinceOwner.length;
+  const count = regionsIn(view, state);
   const table = new Uint8Array(REGION_BYTES * count);
   const known = new Map<string, { rgb: Rgb; which: number }>();
   for (let region = 0; region < count; region++) {
@@ -66,8 +96,12 @@ export function provinceColours(
   return table;
 }
 
-/** So many bytes tell the look of a way: its colour, how strong, how wide, and whether it is lit. */
+/**
+ * So many bytes tell the look of a way: its colour, how strong, how wide, whether it is lit, and a
+ * bit for each thing that marks it.
+ */
 export const WAY_BYTES = 8;
+export const MARKS = 6;
 /** The width counts in so many parts of a CSS px. */
 export const WIDTH_PARTS = 32;
 
@@ -84,7 +118,8 @@ export function wayColours(
   for (const { id, volume } of routes) {
     if (state.routeActive[id] !== 1) continue;
     const hasColour = view.only === undefined || comesUnder(view, id, view.only);
-    const width = routeWidth(lines, volume, state.year) * (hasColour ? TRADE_ROUTE_WIDTH_SCALE : 1);
+    const width =
+      routeWidth(lines.ways, volume, state.year) * (hasColour ? TRADE_ROUTE_WIDTH_SCALE : 1);
     const alpha = hasColour ? TRADE_ROUTE_ALPHA : OTHER_ROUTE_ALPHA;
     table.set(rgbOf(hasColour ? view.colourOf(id) : INK), WAY_BYTES * id);
     table[WAY_BYTES * id + 3] = Math.round(255 * alpha);

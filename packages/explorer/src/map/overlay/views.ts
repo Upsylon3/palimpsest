@@ -1,7 +1,7 @@
 import { cargoAt, type Biome, type World, type YearState } from "@palimpsest/core";
 import type { Chains } from "./borders.js";
 import { GOOD_KINDS, kindOf } from "./good-kinds.js";
-import type { OverlayScene } from "./overlay-scene.js";
+import type { Hues, OverlayScene } from "./overlay-scene.js";
 import {
   CLIMATE_TINTS,
   CLIMATE_WASH,
@@ -158,32 +158,32 @@ export function densityStep(edges: readonly number[], density: number): number {
 }
 
 /** The land view of each world: the same in every year, so its outlines are joined once. */
-const landViews = new WeakMap<OverlayScene, ViewColouring>();
+const landViews = new WeakMap<Hues, ViewColouring>();
 
 /** How `kind` colours the land in the year of `state`; `by` is what the wealth view goes by. */
 export function viewColouring(
   kind: MapViewKind,
   world: World,
-  scene: OverlayScene,
+  hues: Hues,
   state: YearState,
   by: WealthMeasure = "person",
 ): ViewColouring {
   switch (kind) {
     case "political":
-      return politicalColouring(scene, state);
+      return politicalColouring(hues, state);
     case "faith":
       return {
         kind,
         groupOf: (p) => state.provinceReligion[p]!,
         entryOf: (g) => g,
-        colourOf: (g) => TINTS[scene.palettes.faith[g]! % TINTS.length]!,
+        colourOf: (g) => TINTS[hues.palettes.faith[g]! % TINTS.length]!,
       };
     case "peoples":
       return {
         kind,
         groupOf: (p) => state.provincePeople[p]!,
         entryOf: (g) => g,
-        colourOf: (g) => TINTS[scene.palettes.people[g]! % TINTS.length]!,
+        colourOf: (g) => TINTS[hues.palettes.people[g]! % TINTS.length]!,
       };
     case "wealth": {
       // The fifths of the year, 0 the richest.
@@ -197,7 +197,7 @@ export function viewColouring(
       };
     }
     case "population": {
-      const edges = scene.palettes.densitySteps;
+      const edges = hues.palettes.densitySteps;
       const density = densityIn(world, state);
       return {
         kind,
@@ -218,7 +218,7 @@ export function viewColouring(
       };
     }
     case "land": {
-      const known = landViews.get(scene);
+      const known = landViews.get(hues);
       if (known !== undefined) return known;
       const view: ViewColouring = {
         kind,
@@ -226,7 +226,7 @@ export function viewColouring(
         colourOf: (biome) => CLIMATE_TINTS[biome as Biome] ?? PAINTED_LAND,
         entryOf: (biome) => biome,
       };
-      landViews.set(scene, view);
+      landViews.set(hues, view);
       return view;
     }
   }

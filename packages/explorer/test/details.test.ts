@@ -10,8 +10,8 @@ describe("the details of a settlement", () => {
     keepDetails: async (_id, { settlement, packed }) => void kept.set(settlement, packed),
   };
   const world = generateWorld({ seed: "details", size: "tiny" });
-  const waters = watersOf(world.geography);
-  const open = (settlement: number) => openDetails(world, waters, "a world", settlement, store);
+  const ground = { world, waters: watersOf(world.geography) };
+  const open = (settlement: number) => openDetails(() => ground, "a world", settlement, store);
   /** Keeps what is there of a settlement as if another version had drawn only one street of it. */
   const drawnElse = async (settlement: number): Promise<void> => {
     const other = decodeDetails(await unpack(kept.get(settlement)!));

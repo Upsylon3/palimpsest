@@ -38,6 +38,7 @@ import {
 import type { BorderChain } from "./borders.js";
 import { comesUnder, linesOf, showsRoutes, washIn, type ViewColouring } from "./views.js";
 import { cutToLand, groupLoops, paintWash, unevenPigment, type WashLoop } from "./wash.js";
+import { onceForBoth } from "../../state/kept.js";
 import { isUnder, ownerOf, sphereOf } from "../../state/year-state.js";
 
 export { TINTS };
@@ -224,9 +225,13 @@ function addStrip(ctx: CanvasRenderingContext2D, s: Strip, d: number): void {
   ctx.closePath();
 }
 
-/** Symbols per state, level and dpr: the same for every tile, so a tile never recomputes them. */
-const symbolCache = new WeakMap<YearState, Map<string, PlacedSymbol[]>>();
-const landmarkCache = new WeakMap<YearState, Map<string, PlacedLandmark[]>>();
+/** Symbols per map, state, level and dpr: the same for every tile, so a tile never recomputes them. */
+const symbolsIn = onceForBoth<OverlayScene, YearState, Map<string, PlacedSymbol[]>>(
+  () => new Map(),
+);
+const landmarksIn = onceForBoth<OverlayScene, YearState, Map<string, PlacedLandmark[]>>(
+  () => new Map(),
+);
 
 /** From which zoom level on canals are drawn, once the rivers that they join are. */
 const CANAL_LEVEL = 1;
@@ -256,8 +261,7 @@ export function landmarksFor(
   scale: number,
   dpr = 1,
 ): PlacedLandmark[] {
-  let byLevel = landmarkCache.get(state);
-  if (!byLevel) landmarkCache.set(state, (byLevel = new Map()));
+  const byLevel = landmarksIn(scene, state);
   const key = `${z}/${dpr}`;
   let list = byLevel.get(key);
   if (!list) {
@@ -280,11 +284,7 @@ export function symbolsFor(
   scale: number,
   dpr = 1,
 ): PlacedSymbol[] {
-  let byLevel = symbolCache.get(state);
-  if (!byLevel) {
-    byLevel = new Map();
-    symbolCache.set(state, byLevel);
-  }
+  const byLevel = symbolsIn(scene, state);
   const key = `${z}/${dpr}`;
   let list = byLevel.get(key);
   if (!list) {
@@ -304,18 +304,10 @@ export function symbolsFor(
 const BANDS = BAND_STEPS.map((d) => [d, BAND_ALPHA] as const);
 
 /** The outlines of every group's land per colouring: the same for every tile of the year. */
-const washCache = new WeakMap<ViewColouring, Map<number, WashLoop[]>>();
-function washesOf(
-  chains: readonly BorderChain[],
-  colouring: ViewColouring,
-): Map<number, WashLoop[]> {
-  let washes = washCache.get(colouring);
-  if (!washes) {
-    washes = groupLoops(chains, colouring.groupOf);
-    washCache.set(colouring, washes);
-  }
-  return washes;
-}
+const washesOf = onceForBoth(
+  (chains: readonly BorderChain[], colouring: ViewColouring): Map<number, WashLoop[]> =>
+    groupLoops(chains, colouring.groupOf),
+);
 
 /** Strokes dotted lines along the given chains; each stretch carries its distance along the chain, so dots join across tiles. */
 function strokeDotted(

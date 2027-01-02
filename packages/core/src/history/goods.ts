@@ -1,6 +1,7 @@
 import { Biome } from "../biomes/biomes";
 import { RIVER_MIN_DISCHARGE } from "../hydrology/rivers";
 import { Resource, touchesSea } from "../land/land";
+import { WorkedOut } from "../list/worked-out";
 import type { World } from "../world/types";
 import type { Route } from "./types";
 
@@ -268,26 +269,29 @@ function within(x: number, from: number, to: number): boolean {
   return x >= from && x < to;
 }
 
-const suited = new WeakMap<object, Partial<Record<Good, Float32Array>>>();
+type Suited = Partial<Record<Good, Float32Array>>;
+type Grounds = Pick<World, "geography" | "land" | "provinces">;
+
+/** Worked out once for the provinces of a world. */
+export const suited = new WorkedOut(suitedIn, (world) => world.provinces);
 
 /**
  * Per good that the weather and the lie of the land decide, and per province, how well its land
  * suits it: the share of its cells from a quarter on, or 1 for one cell of what is found rather
- * than grown. Worked out once per world.
+ * than grown.
  */
-export function suitedLands(
-  world: Pick<World, "geography" | "land" | "provinces">,
-): Partial<Record<Good, Float32Array>> {
-  const cached = suited.get(world.provinces);
-  if (cached !== undefined) return cached;
+export const suitedLands = (world: Grounds): Suited => suited.of(world);
+
+function* suitedIn(world: Grounds): Generator<void, Suited> {
   const g = world.geography;
   const { provinces } = world.provinces;
-  const out: Partial<Record<Good, Float32Array>> = {};
+  const out: Suited = {};
   const rules = (Object.entries(SUITS) as [Good, { on: "share" | "any"; suits: Suits }][]).map(
     ([good, rule]) => ({ ...rule, of: (out[good] = new Float32Array(provinces.length)) }),
   );
   const count = new Float64Array(rules.length);
-  provinces.forEach((p, id) => {
+  for (const [id, p] of provinces.entries()) {
+    if (id % 64 === 63) yield;
     count.fill(0);
     for (const c of p.cells) {
       const sea = touchesSea(g, c);
@@ -299,8 +303,7 @@ export function suitedLands(
       const share = count[i]! / Math.max(1, p.cells.length);
       r.of[id] = r.on === "any" ? (share > 0 ? 1 : 0) : share >= ENOUGH ? share : 0;
     });
-  });
-  suited.set(world.provinces, out);
+  }
   return out;
 }
 

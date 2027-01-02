@@ -1,12 +1,11 @@
 import type { Stories, Story } from "@palimpsest/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lessMotion } from "../../map/motion.js";
-import type { OverlayScene } from "../../map/overlay/overlay-scene.js";
 import { openPage } from "../pages/page-history.js";
 import { refKey } from "../refs.js";
 import type { MapControls, MapShown } from "../use-map-state.js";
 import { NO_TOUR, nextTour, type TourEvent } from "./tour-state.js";
-import { boundsOfStory, viewOfStory, yearAt } from "./tour-view.js";
+import { viewOfStory, yearAt } from "./tour-view.js";
 
 /** How long the years of a story take to play, ms. */
 const PLAY_MS = 3000;
@@ -43,7 +42,6 @@ export interface TourStop {
  */
 export function useTour(
   { tour: stories }: Stories,
-  overlay: OverlayScene,
   shown: MapShown,
   map: MapControls,
   opens: boolean,
@@ -78,7 +76,7 @@ export function useTour(
         map.setView(viewOfStory(story));
         // Where less motion is asked for, the years play only when the reader asks.
         setYear(lessMotion() && event.type !== "again" ? story.to : story.from);
-        map.show(boundsOfStory(overlay, story));
+        map.show(story.provinces);
       }
     };
     const tour: TourControls = {
@@ -101,7 +99,7 @@ export function useTour(
       },
     };
     return { tour, send, setYear };
-  }, [stories, overlay, map]);
+  }, [stories, map]);
   useEffect(() => () => window.clearTimeout(first.current.timer), []);
 
   // A year or a page the tour did not set is the reader's doing.

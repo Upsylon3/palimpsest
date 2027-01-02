@@ -34,6 +34,7 @@ export { placeSpots, waterside } from "./lines/spots.js";
 export { coastDetail, watersOf } from "./lines/waters.js";
 export type { Polyline, RiverLine, Waters } from "./lines/waters.js";
 export { createDetails } from "./plan/details.js";
+export { homeBiomes } from "./plan/habits.js";
 export { peopleOf } from "./plan/record.js";
 export type { Details } from "./plan/details.js";
 export { woodsOf } from "./plan/ground.js";
@@ -53,6 +54,7 @@ export {
   cellKm,
   isElsewhere,
   kmApart,
+  kmBetween,
   middleOf,
   placeOf,
   walkBetween,
@@ -60,8 +62,8 @@ export {
 export type { Place } from "./geometry/place.js";
 export { NO_SHEET, planAtlas, type Atlas, type SheetPlan } from "./sheet/atlas.js";
 export { cutSheet, cutting, type Sheet } from "./sheet/cut.js";
-export { offSheet, onSheet } from "./sheet/frame.js";
-export type { FlatMesh, FlatMeshData, MeshData } from "./geometry/mesh.js";
+export { offSheet, onSheet, type Frame } from "./sheet/frame.js";
+export type { FlatMesh, FlatMeshData, MeshData, RoundMesh } from "./geometry/mesh.js";
 export { Biome } from "./biomes/biomes.js";
 export { Resource } from "./land/land.js";
 export { CONCEPTS } from "./language/concepts.js";
@@ -151,6 +153,8 @@ export { LIVES_AS } from "./text/ways.js";
 export { WAYS, waysOfLand } from "./peoples/ways.js";
 export type { Way } from "./peoples/ways.js";
 export { landRecords, recordsAt } from "./records/records.js";
+export { WorkedOut, oneByOne } from "./list/worked-out.js";
+export { readAhead } from "./text/ahead.js";
 export type {
   LandKey,
   LandRecord,

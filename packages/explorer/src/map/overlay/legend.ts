@@ -128,12 +128,17 @@ function climatesOf(world: World): [biome: number, share: number][] {
   return known;
 }
 
-/** How many vassals a realm has in `state`, those of its vassals among them. */
-function vassalsOf(view: ViewColouring, state: YearState, lord: number): string | undefined {
-  let n = 0;
-  for (let r = 0; r < state.realmAlive.length; r++)
-    if (r !== lord && state.realmAlive[r] === 1 && view.entryOf(r) === lord) n++;
-  return n === 0 ? undefined : n === 1 ? "1 vassal" : `${n} vassals`;
+/** What to say of the vassals that each realm has in `state`, those of its vassals among them. */
+function vassalsIn(view: ViewColouring, state: YearState): (lord: number) => string | undefined {
+  const many = new Map<number, number>();
+  for (let r = 0; r < state.realmAlive.length; r++) {
+    const lord = state.realmAlive[r] === 1 ? view.entryOf(r) : r;
+    if (lord !== r) many.set(lord, (many.get(lord) ?? 0) + 1);
+  }
+  return (lord) => {
+    const n = many.get(lord);
+    return n === undefined ? undefined : n === 1 ? "1 vassal" : `${n} vassals`;
+  };
 }
 
 /**
@@ -170,8 +175,9 @@ export function legendOf(
   switch (kind) {
     case "political": {
       const { provinces } = world.provinces;
+      const vassalsOf = vassalsIn(view, state);
       entries = ranked(view, state, (p) => provinces[p]!.areaKm2).map((id) =>
-        named("realm", id, vassalsOf(view, state, id)),
+        named("realm", id, vassalsOf(id)),
       );
       // It may be there all the same, in the sphere of another.
       missing = (id) =>

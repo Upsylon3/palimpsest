@@ -1,13 +1,11 @@
-import type { Effect, World } from "@palimpsest/core";
+import { oneByOne, WorkedOut, type Effect, type World } from "@palimpsest/core";
 
 /** By what was set and of which province, realm, settlement or craft: the events that set it, in order. */
-const setters = new WeakMap<World, Map<string, number[]>>();
-
-function settersOf(world: World): Map<string, number[]> {
-  let known = setters.get(world);
-  if (known !== undefined) return known;
-  setters.set(world, (known = new Map()));
-  for (const e of world.society.history.events) {
+export const setters = new WorkedOut(function* (
+  world: World,
+): Generator<void, Map<string, number[]>> {
+  const known = new Map<string, number[]>();
+  yield* oneByOne(world.society.history.events, (e) => {
     for (const x of e.effects) {
       const of =
         "province" in x
@@ -25,9 +23,9 @@ function settersOf(world: World): Map<string, number[]> {
       if (list === undefined) known.set(key, [e.id]);
       else if (list.at(-1) !== e.id) list.push(e.id);
     }
-  }
+  });
   return known;
-}
+});
 
 /**
  * The event that made something so in `year`: the last one by then that set the owner of province
@@ -40,6 +38,6 @@ export function whyOf(
   year: number,
 ): number | undefined {
   const { events } = world.society.history;
-  const all = settersOf(world).get(`${what}:${id}`) ?? [];
+  const all = setters.of(world).get(`${what}:${id}`) ?? [];
   return all.filter((e) => events.get(e)!.year <= year).at(-1);
 }

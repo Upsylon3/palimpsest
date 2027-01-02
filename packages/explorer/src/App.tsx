@@ -1,9 +1,10 @@
 import type { WorldSettingsInput } from "@palimpsest/core";
 import { useEffect, useRef, useState } from "react";
-import { startTileWorker, type WorkerTiles } from "./map/tile-client.js";
+import { startTileWorker } from "./map/tile-client.js";
 import { isInTheMaking, worldId, type KeptWorld } from "./saves/kept-world.js";
 import { findWorld } from "./saves/store.js";
-import type { MadeWorld, WorldSource } from "./worker/protocol.js";
+import type { Kept } from "./worker/client.js";
+import type { WorldSource } from "./worker/protocol.js";
 import { GenerationScreen } from "./ui/GenerationScreen.js";
 import { MapScreen } from "./ui/MapScreen.js";
 import { OpeningScreen, type Opened } from "./ui/OpeningScreen.js";
@@ -11,6 +12,7 @@ import { styleToOpen } from "./ui/kept-style.js";
 import { NO_WISHES } from "./ui/SettingsDrawer.js";
 import { StartScreen } from "./ui/StartScreen.js";
 import { decodeView, settingsOf, showInAddress, type SharedView } from "./ui/share.js";
+import type { Ready } from "./ui/stage.js";
 import type { OnWorld } from "./ui/use-world-run.js";
 import "./styles/app.css";
 
@@ -20,17 +22,17 @@ type Screen =
   | { name: "finding"; shared: SharedView }
   | { name: "generating"; input: WorldSettingsInput; shared?: SharedView }
   | { name: "opening"; source: WorldSource; what: Opened; shared?: SharedView }
-  | (MadeWorld & {
+  | {
       name: "ready";
+      /** With a tile worker, that then holds the atlas scene of a flat world. */
+      made: Ready;
       /** The entry of the kept world it was opened from; null for a new world and one from a file. */
       from: KeptWorld | null;
-      kept: Promise<KeptWorld | null>;
+      kept: Promise<Kept | null>;
       shared?: SharedView;
-      /** The tile worker, which then holds the atlas scene; null when tiles are drawn here. */
-      tiles: WorkerTiles | null;
       /** The last picture of the world in the making: it fades once the map is drawn. */
       cover: HTMLCanvasElement | null;
-    });
+    };
 
 /** A shared link in the address skips the start screen: its world is opened or made at once. */
 function screenOfAddress(): Screen {
@@ -79,7 +81,8 @@ export function App() {
   const current = useRef(screen);
   const setScreen = (next: Screen): void => {
     const was = current.current;
-    if (was.name === "ready" && was !== next) was.tiles?.terminate();
+    if (was.name === "ready" && was !== next && was.made.shape === "flat")
+      was.made.tiles?.terminate();
     current.current = next;
     setScreenState(next);
   };
@@ -115,23 +118,20 @@ export function App() {
   const toMap =
     (from: KeptWorld | null, shared?: SharedView): OnWorld =>
     (made, kept, picture) => {
+      const screenOf = (made: Ready): Screen => ({
+        ...{ name: "ready", made, from, kept, cover: picture ?? null },
+        ...(shared ? { shared } : {}),
+      });
+      if (made.shape === "planet") return setScreen(screenOf(made));
       // The tile worker is started here, once per world (an event, not a render): the scene's
       // buffers move to it, so it must never be handed over twice.
       const { width, height } = made.world.geography.mesh;
-      const ready: Screen = {
-        ...made,
-        name: "ready",
-        from,
-        kept,
-        tiles: null,
-        cover: picture ?? null,
-        ...(shared ? { shared } : {}),
-      };
       // A worker that cannot run never got the scene: this map then draws its own tiles.
       const onFail = (): void => {
-        if (current.current === ready) setScreen({ ...ready, tiles: null });
+        if (current.current === ready) setScreen(screenOf({ ...made, tiles: null }));
       };
-      ready.tiles = startTileWorker(made.scene, { width, height }, onFail);
+      const tiles = startTileWorker(made.scene, { width, height }, onFail);
+      const ready = screenOf({ ...made, tiles });
       setScreen(ready);
     };
 
@@ -174,17 +174,12 @@ export function App() {
     case "ready":
       return (
         <MapScreen
-          world={screen.world}
-          scene={screen.scene}
-          overlay={screen.overlay}
-          index={screen.index}
-          stories={screen.stories}
+          made={screen.made}
           // The reader of a kept world has seen its tour.
           opensTour={screen.shared === undefined && screen.from === null}
           kept={screen.kept}
           wasSaved={screen.from?.saved ?? false}
           {...(screen.shared ? { shared: screen.shared } : {})}
-          tiles={screen.tiles}
           cover={screen.cover}
           onNewWorld={toStart}
         />
